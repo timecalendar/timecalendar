@@ -6,3 +6,5 @@ allowBuilds:
   "@parcel/watcher": false
   esbuild: false
   protobufjs: false
+minimumReleaseAgeExclude:
+  - "@lyrolab/mobile-shared@1.2.0"

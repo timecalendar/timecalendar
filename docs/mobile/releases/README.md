@@ -70,9 +70,10 @@ fingerprint policy and **both store-build profiles** already exist, and builds u
 [EAS / distribution](../architecture-book/eas.md) page and ADRs
 [006](../architecture-book/decisions/006-eas-distribution.md) /
 [037](../architecture-book/decisions/037-self-hosted-ota-runtime.md) /
-[040](../architecture-book/decisions/040-local-store-builds-and-store-preview.md); the commands
-live in the [EAS operator guide](../../../mobile/EAS.md). The [OTA](../ota/README.md) folder is
-**exploration** — how that decision was reached — and is not maintained against the config.
+[040](../architecture-book/decisions/040-local-store-builds-and-store-preview.md); the current
+`expo.dev`-free `@lyrolab/mobile-shared` + Fastlane commands and GitHub Actions workflows live in
+the [mobile release operator guide](../../../mobile/RELEASES.md). The [OTA](../ota/README.md) folder
+is **exploration** — how that decision was reached — and is not maintained against the config.
 
 ## Backend selection in release lanes
 

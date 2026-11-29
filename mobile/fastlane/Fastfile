@@ -1,0 +1,12 @@
+# frozen_string_literal: true
+
+# Minimal consumer Fastfile powered by @lyrolab/mobile-shared.
+# Keep all channel, signing, and store settings in mobile-release.config.json.
+helper_path = ENV.fetch(
+  "MOBILE_SHARED_FASTLANE_HELPER",
+  File.expand_path("../node_modules/@lyrolab/mobile-shared/fastlane/lib/mobile_shared.rb", __dir__)
+)
+
+require helper_path
+
+MobileShared.register_lanes!(self)

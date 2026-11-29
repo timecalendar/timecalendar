@@ -1,0 +1,125 @@
+name: Mobile updates
+run-name: "Mobile updates: ${{ github.event_name == 'push' && 'publish to preview' || format('{0} production', inputs.action) }}"
+
+"on":
+  push:
+    branches:
+      - main
+    paths:
+      - mobile/**
+      - "!**.md"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do on production
+        required: true
+        type: choice
+        default: publish
+        options:
+          - publish
+          - rollback
+      ref:
+        description: Commit on main to act on. Publish defaults to the last preview publish, rollback to the head of the dispatched ref.
+        required: false
+        type: string
+        default: ""
+      rollout:
+        description: Share of production devices a published update reaches, 1 to 100
+        required: false
+        type: number
+        default: 10
+
+concurrency:
+  group: mobile-ota-${{ github.event_name == 'push' && 'preview' || 'production' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Publish to preview
+    if: github.event_name == 'push'
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@3a97e1c3f666d1fd6b44f55878a88ce61d4a371f # v1.2.0
+    with:
+      working-directory: mobile
+      runner: ubuntu-latest
+      branch: preview
+      channel: preview
+      env-var-name: OTA_CHANNEL
+      env-var-value: preview
+      extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
+      mobile-shared-version: 1.2.0
+    secrets:
+      xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
+
+  target:
+    name: Check the commit and the rollout
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ref: ${{ steps.target.outputs.ref }}
+      rollout: ${{ steps.target.outputs.rollout }}
+    steps:
+      - name: Resolve the commit and check it is on main
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTION: ${{ inputs.action }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_ROLLOUT: ${{ inputs.rollout }}
+        run: |
+          set -euo pipefail
+
+          rollout=""
+          if [[ "$ACTION" == publish ]]; then
+            if ! { [[ "$INPUT_ROLLOUT" =~ ^[0-9]+$ ]] && (( INPUT_ROLLOUT >= 1 && INPUT_ROLLOUT <= 100 )); }; then
+              echo "::error::rollout must be a whole number from 1 to 100."
+              exit 1
+            fi
+            # The server takes 1 to 99 as a staged rollout and no value as every device.
+            if (( INPUT_ROLLOUT < 100 )); then rollout="$INPUT_ROLLOUT"; fi
+          fi
+
+          ref="$INPUT_REF"
+          if [[ -z "$ref" && "$ACTION" == publish ]]; then
+            ref=$(gh run list --workflow mobile-ota.yaml --event push --branch main --status success \
+              --limit 1 --json headSha --jq '.[0].headSha // ""')
+            [[ -n "$ref" ]] || { echo "::error::No successful preview publish yet: pass a ref."; exit 1; }
+          fi
+          ref="${ref:-$GITHUB_SHA}"
+          [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::ref must be a commit, a branch or a tag."; exit 1; }
+
+          # Compared from main, a commit on main is identical to it or behind it.
+          read -r status sha < <(gh api "repos/$GH_REPO/compare/main...$ref" \
+            --jq '[.status, .merge_base_commit.sha] | @tsv')
+          [[ "$status" == identical || "$status" == behind ]] || { echo "::error::$ref is not on main."; exit 1; }
+          {
+            echo "ref=$sha"
+            echo "rollout=$rollout"
+          } >> "$GITHUB_OUTPUT"
+
+  production:
+    name: ${{ inputs.action == 'rollback' && 'Roll back production' || 'Publish to production' }}
+    if: github.event_name == 'workflow_dispatch'
+    needs: target
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@3a97e1c3f666d1fd6b44f55878a88ce61d4a371f # v1.2.0
+    with:
+      working-directory: mobile
+      runner: ubuntu-latest
+      action: ${{ inputs.action }}
+      ref: ${{ needs.target.outputs.ref }}
+      branch: production
+      channel: production
+      rollout-percentage: ${{ needs.target.outputs.rollout }}
+      env-var-name: OTA_CHANNEL
+      env-var-value: production
+      extra-env: BACKEND_ENVIRONMENT_CAPABILITY=production
+      mobile-shared-version: 1.2.0
+    secrets:
+      xprem-token: ${{ secrets.XPREM_TOKEN_PRODUCTION }}

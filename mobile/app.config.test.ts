@@ -1,13 +1,15 @@
+import fs from "node:fs"
+import path from "node:path"
+
 import type { ConfigContext, ExpoConfig } from "expo/config"
 
 import configure from "./app.config"
-import easConfig from "./eas.json"
+import releaseConfig from "./mobile-release.config.json"
 import { addPerfClient } from "./perf/with-perf-build"
 
 type ConfigEnvironment = {
   APP_VARIANT?: string | undefined
   BACKEND_ENVIRONMENT_CAPABILITY?: string | undefined
-  EAS_PROJECT_ID?: string | undefined
   OTA_CHANNEL?: string | undefined
 }
 
@@ -21,24 +23,12 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
   for (const key of [
     "APP_VARIANT",
     "BACKEND_ENVIRONMENT_CAPABILITY",
-    "EAS_PROJECT_ID",
     "OTA_CHANNEL",
   ] as const) {
     if (environment[key] === undefined) delete process.env[key]
   }
 
   return configure({ config: {} } as ConfigContext)
-}
-
-const containsKey = (value: unknown, target: string): boolean => {
-  if (Array.isArray(value)) {
-    return value.some((entry) => containsKey(entry, target))
-  }
-  if (value === null || typeof value !== "object") return false
-
-  return Object.entries(value).some(
-    ([key, entry]) => key === target || containsKey(entry, target),
-  )
 }
 
 afterEach(() => {
@@ -57,6 +47,7 @@ describe("Expo distribution configuration", () => {
       googleServicesFile: "./firebase/GoogleService-Info.dev.plist",
       supportsTablet: true,
       requireFullScreen: false,
+      entitlements: { "aps-environment": "development" },
       infoPlist: {
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true },
       },
@@ -69,6 +60,7 @@ describe("Expo distribution configuration", () => {
     expect(config.updates).toEqual({ enabled: false })
     expect(config.runtimeVersion).toEqual({ policy: "fingerprint" })
     expect(config.extra?.backendEnvironmentCapability).toBe("development")
+    expect(config.extra?.eas).toBeUndefined()
   })
 
   it("gives the perf variant its own id on the development runtime", () => {
@@ -82,6 +74,9 @@ describe("Expo distribution configuration", () => {
       googleServicesFile: "./firebase/google-services.dev.json",
     })
     expect(config.ios?.bundleIdentifier).toBe("fr.samuelprak.timecalendar.perf")
+    expect(config.ios?.entitlements).toEqual({
+      "aps-environment": "development",
+    })
     expect(config.scheme).toBe("timecalendar-perf")
     expect(config.name).toBe("TimeCalendar (Perf)")
     expect(config.updates).toEqual({ enabled: false })
@@ -128,7 +123,7 @@ describe("Expo distribution configuration", () => {
   })
 
   it.each(["preview", "production"] as const)(
-    "resolves the signed xprem contract for %s",
+    "resolves the signed xprem contract and production APNs entitlement for %s",
     (channel) => {
       const config = resolveConfig({
         OTA_CHANNEL: channel,
@@ -140,6 +135,7 @@ describe("Expo distribution configuration", () => {
         googleServicesFile: "./firebase/GoogleService-Info.plist",
         supportsTablet: true,
         requireFullScreen: false,
+        entitlements: { "aps-environment": "production" },
       })
       expect(config.orientation).toBe("default")
       expect(config.ios?.infoPlist).not.toHaveProperty("NSAppTransportSecurity")
@@ -147,6 +143,9 @@ describe("Expo distribution configuration", () => {
         package: "fr.samuelprak.timecalendar",
         googleServicesFile: "./firebase/google-services.json",
       })
+      expect(config.plugins).toContain(
+        "./plugins/with-android-release-signing.js",
+      )
       expect(config.updates).toEqual({
         enabled: true,
         url: "https://ota.timecalendar.app/manifest",
@@ -163,31 +162,11 @@ describe("Expo distribution configuration", () => {
         },
       })
       expect(config.runtimeVersion).toEqual({ policy: "fingerprint" })
-      expect(config.extra?.eas?.projectId).toBe(
-        "3b427ef6-1aae-4175-8217-ea447ee6df6b",
-      )
+      expect(config.extra?.eas).toBeUndefined()
+      expect(JSON.stringify(config)).not.toContain("expo.dev")
       expect(config.extra?.backendEnvironmentCapability).toBe(channel)
     },
   )
-
-  it("keeps EAS project linkage independent from xprem delivery", () => {
-    const config = resolveConfig({
-      EAS_PROJECT_ID: "11111111-2222-3333-4444-555555555555",
-      OTA_CHANNEL: "production",
-      BACKEND_ENVIRONMENT_CAPABILITY: "preview",
-    })
-
-    expect(config.extra?.eas?.projectId).toBe(
-      "11111111-2222-3333-4444-555555555555",
-    )
-    expect(config.updates?.url).toBe("https://ota.timecalendar.app/manifest")
-    expect(config.updates?.requestHeaders).toEqual({
-      "expo-channel-name": "production",
-      "expo-app-id": "e89170b9-5b32-44f0-8f78-33eadb60ec28",
-      "xprem-branch": "",
-    })
-    expect(config.extra?.backendEnvironmentCapability).toBe("preview")
-  })
 
   it.each([undefined, "beta"])(
     "rejects an invalid release OTA channel (%s)",
@@ -198,52 +177,57 @@ describe("Expo distribution configuration", () => {
     },
   )
 
-  it("keeps lane-specific eas.json profile guarantees with no second channel authority", () => {
-    expect(containsKey(easConfig, "channel")).toBe(false)
-    expect(easConfig.build.development).toEqual({
-      developmentClient: true,
-      distribution: "internal",
-      env: {
-        APP_VARIANT: "development",
-        BACKEND_ENVIRONMENT_CAPABILITY: "development",
-      },
-      ios: { simulator: true },
-      android: { buildType: "apk" },
+  it("drops eas.json and enforces lane-specific mobile-release.config.json guarantees", () => {
+    expect(fs.existsSync(path.join(__dirname, "eas.json"))).toBe(false)
+    expect(JSON.stringify(releaseConfig)).not.toContain("expo.dev")
+    expect(releaseConfig).not.toHaveProperty("eas")
+    expect(releaseConfig).not.toHaveProperty("expoProjectId")
+
+    // Private match git URL must never be committed in this public repo.
+    expect(releaseConfig.ios).not.toHaveProperty("matchGitUrl")
+
+    expect(releaseConfig.android).toEqual({
+      projectDir: "android",
+      keystorePathEnv: "ANDROID_KEYSTORE_PATH",
+      keystorePasswordEnv: "ANDROID_KEYSTORE_PASSWORD",
+      keyAliasEnv: "ANDROID_KEY_ALIAS",
+      keyPasswordEnv: "ANDROID_KEY_PASSWORD",
+      serviceAccountJsonPathEnv: "GOOGLE_PLAY_JSON_KEY_PATH",
     })
 
     for (const channel of ["preview", "production"] as const) {
-      expect(easConfig.build[channel]).toEqual({
-        distribution: "store",
-        autoIncrement: true,
-        env: {
-          OTA_CHANNEL: channel,
-          BACKEND_ENVIRONMENT_CAPABILITY: channel,
-        },
-        android: { buildType: "app-bundle" },
+      expect(releaseConfig.channels[channel].env).toEqual({
+        OTA_CHANNEL: channel,
+        BACKEND_ENVIRONMENT_CAPABILITY: channel,
+      })
+      expect(releaseConfig.channels[channel].ios).toMatchObject({
+        bundleIdentifier: "fr.samuelprak.timecalendar",
+        scheme: "TimeCalendar",
+        workspace: "ios/TimeCalendar.xcworkspace",
+        xcodeproj: "ios/TimeCalendar.xcodeproj",
+        matchType: "appstore",
+        exportMethod: "app-store",
+      })
+      // Both preview and production upload to Play's internal track first so
+      // a production-channel build is verified on real devices before Play
+      // promotion (never promoting a preview-channel build).
+      expect(releaseConfig.channels[channel].android).toEqual({
+        applicationId: "fr.samuelprak.timecalendar",
+        gradleTask: "bundleRelease",
+        track: "internal",
       })
     }
 
-    expect(easConfig.submit.preview).toEqual({
-      ios: {
-        ascAppId: "1479613630",
-      },
-      android: {
-        serviceAccountKeyPath: "../ci/keys/eas-android-sa-key.json",
-        track: "internal",
-      },
+    expect(releaseConfig.channels.preview.ios).toMatchObject({
+      uploader: "pilot",
+      testflightGroups: ["The Team"],
     })
-    expect(easConfig.submit.preview.ios.ascAppId).not.toBe("$EXPO_ASC_APP_ID")
-
-    expect(easConfig.submit.production).toEqual({
-      ios: {
-        ascAppId: "1479613630",
-      },
-      android: {
-        serviceAccountKeyPath: "../ci/keys/eas-android-sa-key.json",
-        track: "internal",
-      },
+    expect(releaseConfig.channels.production.ios).toMatchObject({
+      uploader: "altool",
     })
-    expect(JSON.stringify(easConfig.submit)).not.toContain("$EXPO_")
+    expect(releaseConfig.channels.production.ios).not.toHaveProperty(
+      "testflightGroups",
+    )
   })
 
   it.each([undefined, "", "beta", "PREVIEW"])(
@@ -262,17 +246,15 @@ describe("Expo distribution configuration", () => {
     },
   )
 
-  it("keeps backend capability independent from identity, OTA, Firebase, and EAS linkage", () => {
+  it("keeps backend capability independent from identity, OTA, and Firebase", () => {
     const config = resolveConfig({
       APP_VARIANT: "development",
       BACKEND_ENVIRONMENT_CAPABILITY: "preview",
-      EAS_PROJECT_ID: "custom-project",
     })
 
-    expect(config.extra).toMatchObject({
+    expect(config.extra).toEqual({
       appVariant: "development",
       backendEnvironmentCapability: "preview",
-      eas: { projectId: "custom-project" },
     })
     expect(config.ios?.bundleIdentifier).toBe("fr.samuelprak.timecalendar.dev")
     expect(config.ios?.googleServicesFile).toBe(

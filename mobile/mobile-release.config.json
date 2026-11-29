@@ -1,0 +1,56 @@
+{
+  "appName": "TimeCalendar",
+  "outputDir": "build/releases",
+  "ios": {},
+  "android": {
+    "projectDir": "android",
+    "keystorePathEnv": "ANDROID_KEYSTORE_PATH",
+    "keystorePasswordEnv": "ANDROID_KEYSTORE_PASSWORD",
+    "keyAliasEnv": "ANDROID_KEY_ALIAS",
+    "keyPasswordEnv": "ANDROID_KEY_PASSWORD",
+    "serviceAccountJsonPathEnv": "GOOGLE_PLAY_JSON_KEY_PATH"
+  },
+  "channels": {
+    "preview": {
+      "env": {
+        "OTA_CHANNEL": "preview",
+        "BACKEND_ENVIRONMENT_CAPABILITY": "preview"
+      },
+      "ios": {
+        "bundleIdentifier": "fr.samuelprak.timecalendar",
+        "scheme": "TimeCalendar",
+        "workspace": "ios/TimeCalendar.xcworkspace",
+        "xcodeproj": "ios/TimeCalendar.xcodeproj",
+        "matchType": "appstore",
+        "exportMethod": "app-store",
+        "uploader": "pilot",
+        "testflightGroups": ["The Team"]
+      },
+      "android": {
+        "applicationId": "fr.samuelprak.timecalendar",
+        "gradleTask": "bundleRelease",
+        "track": "internal"
+      }
+    },
+    "production": {
+      "env": {
+        "OTA_CHANNEL": "production",
+        "BACKEND_ENVIRONMENT_CAPABILITY": "production"
+      },
+      "ios": {
+        "bundleIdentifier": "fr.samuelprak.timecalendar",
+        "scheme": "TimeCalendar",
+        "workspace": "ios/TimeCalendar.xcworkspace",
+        "xcodeproj": "ios/TimeCalendar.xcodeproj",
+        "matchType": "appstore",
+        "exportMethod": "app-store",
+        "uploader": "altool"
+      },
+      "android": {
+        "applicationId": "fr.samuelprak.timecalendar",
+        "gradleTask": "bundleRelease",
+        "track": "internal"
+      }
+    }
+  }
+}
