@@ -1,5 +1,5 @@
 name: Mobile release
-run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ !inputs.submit && ', build only' || '' }})"
+run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ inputs.artifact_run_id != '' && format(', submit run {0}', inputs.artifact_run_id) || (!inputs.submit && ', build only' || '') }})"
 
 "on":
   workflow_dispatch:
@@ -22,7 +22,7 @@ run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ !inp
           - ios
           - android
       ref:
-        description: Commit, tag, or branch on main to build. Defaults to the dispatched ref.
+        description: Commit, tag, or branch on main to build. Defaults to the dispatched ref (or the artifact run's commit when artifact_run_id is set).
         required: false
         type: string
         default: ""
@@ -31,6 +31,11 @@ run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ !inp
         required: false
         type: boolean
         default: false
+      artifact_run_id:
+        description: Optional GitHub Actions run ID from a previous build-only run to submit verified artifacts without rebuilding (requires submit=true)
+        required: false
+        type: string
+        default: ""
       ios_runner:
         description: macOS runner label or JSON array string (defaults to MOBILE_IOS_RUNNER variable or macos-26)
         required: false
@@ -46,6 +51,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   target:
@@ -54,6 +60,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       ref: ${{ steps.target.outputs.ref }}
     steps:
@@ -63,10 +70,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           INPUT_REF: ${{ inputs.ref }}
+          INPUT_SUBMIT: ${{ inputs.submit }}
+          INPUT_ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
         run: |
           set -euo pipefail
 
-          ref="${INPUT_REF:-$GITHUB_SHA}"
+          if [[ -n "$INPUT_ARTIFACT_RUN_ID" ]]; then
+            if [[ ! "$INPUT_ARTIFACT_RUN_ID" =~ ^[0-9]+$ ]]; then
+              echo "::error::artifact_run_id must be a numeric GitHub Actions run ID."
+              exit 1
+            fi
+            if [[ "$INPUT_SUBMIT" != "true" ]]; then
+              echo "::error::artifact_run_id requires submit=true."
+              exit 1
+            fi
+            run_sha="$(gh run view "$INPUT_ARTIFACT_RUN_ID" --repo "$GH_REPO" --json headSha --jq '.headSha // ""')"
+            [[ -n "$run_sha" ]] || { echo "::error::Could not resolve headSha for run $INPUT_ARTIFACT_RUN_ID."; exit 1; }
+            if [[ -n "$INPUT_REF" ]]; then
+              if [[ ! "$INPUT_REF" =~ ^[A-Za-z0-9._/-]+$ || "$INPUT_REF" == *..* || "$INPUT_REF" == -* ]]; then
+                echo "::error::ref must be a commit, a branch or a tag."
+                exit 1
+              fi
+              read -r _ input_sha < <(gh api "repos/$GH_REPO/compare/main...$INPUT_REF" \
+                --jq '[.status, .merge_base_commit.sha] | @tsv')
+              if [[ "$input_sha" != "$run_sha" ]]; then
+                echo "::error::ref ($INPUT_REF -> $input_sha) does not match artifact run $INPUT_ARTIFACT_RUN_ID ($run_sha)."
+                exit 1
+              fi
+            fi
+            ref="$run_sha"
+          else
+            ref="${INPUT_REF:-$GITHUB_SHA}"
+          fi
+
           if [[ ! "$ref" =~ ^[A-Za-z0-9._/-]+$ || "$ref" == *..* || "$ref" == -* ]]; then
             echo "::error::ref must be a commit, a branch or a tag."
             exit 1
@@ -76,11 +112,17 @@ jobs:
           read -r status sha < <(gh api "repos/$GH_REPO/compare/main...$ref" \
             --jq '[.status, .merge_base_commit.sha] | @tsv')
           [[ "$status" == identical || "$status" == behind ]] || { echo "::error::$ref is not on main."; exit 1; }
+
+          if ! gh api "repos/$GH_REPO/contents/mobile/mobile-release.config.json?ref=$sha" >/dev/null 2>&1; then
+            echo "::error::Commit $sha does not contain mobile/mobile-release.config.json and cannot run a mobile-shared native release."
+            exit 1
+          fi
+
           echo "ref=$sha" >> "$GITHUB_OUTPUT"
 
   release:
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@5ed6d2b0679348bedd21d51b8b503fa4da01e9a4 # v1.2.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@c9d161c2924a440203b37437cfc3bbac93a19055 # v1.3.0
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -89,7 +131,8 @@ jobs:
       android-runner: ubuntu-latest
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'macos-26' }}
       submit: ${{ inputs.submit }}
-      mobile-shared-version: 1.2.2
+      artifact-run-id: ${{ inputs.artifact_run_id }}
+      mobile-shared-version: 1.3.0
     secrets:
       # iOS signing & App Store Connect
       match-git-url: ${{ secrets.MATCH_GIT_URL }}

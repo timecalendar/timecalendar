@@ -43,8 +43,16 @@ Trigger **Mobile release** (`workflow_dispatch`) manually with:
 
 - `profile`: `preview` or `production`
 - `platform`: `all`, `ios`, or `android`
-- `ref`: optional git ref (annotated tag, branch, or SHA) reachable from `main`
-- `submit`: defaults to `false` (build-only; stages signed `.ipa`/`.aab` binaries and a portable `release-manifest.json` under `build/releases/<channel>/` and uploads them as workflow artifacts for 7 days so an operator can verify and then run `mobile-shared release submit --manifest <downloaded>/release-manifest.json`). Opt into `submit: true` only when approving build + SHA-256 verification + store upload in one dispatch.
+- `ref`: optional git ref (annotated tag, branch, or SHA) reachable from `main` (defaults to the dispatched ref, or the artifact run's commit when `artifact_run_id` is set)
+- `submit`: defaults to `false` (build-only; stages signed `.ipa`/`.aab` binaries and a portable `release-manifest.json` under `build/releases/<channel>/` and uploads one workflow artifact per platform for 7 days). Submit those exact verified artifacts without rebuilding either:
+  - in GitHub Actions by dispatching **Mobile release** again with `submit: true` and `artifact_run_id: <build-run-id>` (matching `profile` and `platform`), or
+  - locally per downloaded artifact:
+    ```bash
+    pnpm exec mobile-shared release submit --channel preview --platform android --manifest /path/to/preview/release-manifest.json
+    pnpm exec mobile-shared release submit --channel preview --platform ios --manifest /path/to/preview/release-manifest.json
+    ```
+  Opt into `submit: true` with no `artifact_run_id` only when approving build + SHA-256 verification + store upload in a single dispatch.
+- `artifact_run_id`: optional GitHub Actions run ID from a previous build-only run to download and submit its verified artifacts without rebuilding (requires `submit: true`)
 - `ios_runner`: optional macOS runner label or JSON array (defaults to `vars.MOBILE_IOS_RUNNER` or `macos-26`)
 
 Android builds run on `ubuntu-latest`; iOS builds run on `macos-26` (or any configured macOS runner). Temporary keystores, `.p8` keys, SSH deploy keys, and CI keychains are always wiped in `if: always()` steps.

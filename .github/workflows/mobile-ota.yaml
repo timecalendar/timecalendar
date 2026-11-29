@@ -42,7 +42,7 @@ jobs:
     # Opt-in via repository variable MOBILE_OTA_AUTO_PREVIEW='true' once XPREM_TOKEN_PREVIEW
     # is configured and the mobile preview release gate is open.
     if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@5ed6d2b0679348bedd21d51b8b503fa4da01e9a4 # v1.2.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@c9d161c2924a440203b37437cfc3bbac93a19055 # v1.3.0
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -51,7 +51,7 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: preview
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
-      mobile-shared-version: 1.2.2
+      mobile-shared-version: 1.3.0
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
 
@@ -95,7 +95,9 @@ jobs:
             # has workflow status=success and must not be promoted to production).
             while IFS=$'\t' read -r run_id run_sha; do
               [[ -n "$run_id" ]] || continue
-              if [[ "$(gh run view "$run_id" --json jobs --jq 'any(.jobs[]; .conclusion == "success")')" == "true" ]]; then
+              preview_succeeded="$(gh run view "$run_id" --json jobs \
+                --jq 'any(.jobs[]; .conclusion == "success" and (.name | startswith("Publish to preview")))')"
+              if [[ "$preview_succeeded" == "true" ]]; then
                 ref="$run_sha"
                 break
               fi
@@ -122,7 +124,7 @@ jobs:
     name: ${{ inputs.action == 'rollback' && 'Roll back production' || 'Publish to production' }}
     if: github.event_name == 'workflow_dispatch'
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@5ed6d2b0679348bedd21d51b8b503fa4da01e9a4 # v1.2.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@c9d161c2924a440203b37437cfc3bbac93a19055 # v1.3.0
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -134,6 +136,6 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: production
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=production
-      mobile-shared-version: 1.2.2
+      mobile-shared-version: 1.3.0
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PRODUCTION }}
