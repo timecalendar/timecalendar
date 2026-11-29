@@ -22,7 +22,7 @@ run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ inpu
           - ios
           - android
       ref:
-        description: Commit, tag, or branch on main to build. Defaults to the dispatched ref (or the artifact run's commit when artifact_run_id is set).
+        description: Commit, tag, or branch on main to build. Defaults to the dispatched ref (or the artifact manifest's commit when artifact_run_id is set).
         required: false
         type: string
         default: ""
@@ -69,6 +69,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_PLATFORM: ${{ inputs.platform }}
           INPUT_REF: ${{ inputs.ref }}
           INPUT_SUBMIT: ${{ inputs.submit }}
           INPUT_ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
@@ -84,21 +86,70 @@ jobs:
               echo "::error::artifact_run_id requires submit=true."
               exit 1
             fi
-            run_sha="$(gh run view "$INPUT_ARTIFACT_RUN_ID" --repo "$GH_REPO" --json headSha --jq '.headSha // ""')"
-            [[ -n "$run_sha" ]] || { echo "::error::Could not resolve headSha for run $INPUT_ARTIFACT_RUN_ID."; exit 1; }
+
+            read -r run_path run_event run_status < <(gh api "repos/$GH_REPO/actions/runs/$INPUT_ARTIFACT_RUN_ID" \
+              --jq '[.path, .event, .status] | @tsv')
+            if [[ "$run_path" != ".github/workflows/mobile-release.yaml" || "$run_event" != "workflow_dispatch" || "$run_status" != "completed" ]]; then
+              echo "::error::Run $INPUT_ARTIFACT_RUN_ID ($run_path, $run_event, $run_status) is not a completed workflow_dispatch run of .github/workflows/mobile-release.yaml."
+              exit 1
+            fi
+
+            artifacts_json="$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$INPUT_ARTIFACT_RUN_ID/artifacts?per_page=100")"
+            if [[ "$INPUT_PLATFORM" == "all" ]]; then
+              target_platforms=(android ios)
+            else
+              target_platforms=("$INPUT_PLATFORM")
+            fi
+
+            tmp_dir="$(mktemp -d)"
+            trap 'rm -rf "$tmp_dir"' EXIT
+            manifest_sha=""
+
+            for plat in "${target_platforms[@]}"; do
+              artifact_name="$(printf '%s' "$artifacts_json" | jq -r --arg prefix "mobile-release-${INPUT_PROFILE}-${plat}-" \
+                '[.[] | .artifacts[] | select(.expired == false and (.name | startswith($prefix)))] | sort_by(.created_at) | last | .name // ""')"
+              if [[ -z "$artifact_name" ]]; then
+                echo "::error::No unexpired ${INPUT_PROFILE} ${plat} build artifact found in run ${INPUT_ARTIFACT_RUN_ID}."
+                exit 1
+              fi
+
+              plat_dir="${tmp_dir}/${plat}"
+              mkdir -p "$plat_dir"
+              gh run download "$INPUT_ARTIFACT_RUN_ID" --repo "$GH_REPO" --name "$artifact_name" --dir "$plat_dir"
+              manifest_file="${plat_dir}/${INPUT_PROFILE}/release-manifest.json"
+              if [[ ! -f "$manifest_file" ]]; then
+                echo "::error::Artifact '${artifact_name}' does not contain ${INPUT_PROFILE}/release-manifest.json."
+                exit 1
+              fi
+
+              read -r m_channel m_sha < <(jq -r '[.channel // "", .gitCommitSha // ""] | @tsv' "$manifest_file")
+              if [[ "$m_channel" != "$INPUT_PROFILE" ]]; then
+                echo "::error::Artifact '${artifact_name}' channel '${m_channel}' does not match requested profile '${INPUT_PROFILE}'."
+                exit 1
+              fi
+              if [[ ! "$m_sha" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::Artifact '${artifact_name}' has invalid gitCommitSha '${m_sha}'."
+                exit 1
+              fi
+              if [[ -n "$manifest_sha" && "$manifest_sha" != "$m_sha" ]]; then
+                echo "::error::Artifact commits differ across platforms (${manifest_sha} vs ${m_sha})."
+                exit 1
+              fi
+              manifest_sha="$m_sha"
+            done
+
             if [[ -n "$INPUT_REF" ]]; then
               if [[ ! "$INPUT_REF" =~ ^[A-Za-z0-9._/-]+$ || "$INPUT_REF" == *..* || "$INPUT_REF" == -* ]]; then
                 echo "::error::ref must be a commit, a branch or a tag."
                 exit 1
               fi
-              read -r _ input_sha < <(gh api "repos/$GH_REPO/compare/main...$INPUT_REF" \
-                --jq '[.status, .merge_base_commit.sha] | @tsv')
-              if [[ "$input_sha" != "$run_sha" ]]; then
-                echo "::error::ref ($INPUT_REF -> $input_sha) does not match artifact run $INPUT_ARTIFACT_RUN_ID ($run_sha)."
+              input_sha="$(gh api "repos/$GH_REPO/commits/$INPUT_REF" --jq '.sha // ""')"
+              if [[ "$input_sha" != "$manifest_sha" ]]; then
+                echo "::error::ref ($INPUT_REF -> $input_sha) does not match artifact manifest commit ($manifest_sha)."
                 exit 1
               fi
             fi
-            ref="$run_sha"
+            ref="$manifest_sha"
           else
             ref="${INPUT_REF:-$GITHUB_SHA}"
           fi
@@ -122,7 +173,7 @@ jobs:
 
   release:
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@c9d161c2924a440203b37437cfc3bbac93a19055 # v1.3.0
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@d6eb659ec402b5b3f4e362b8f635ae7a6f2f2c3e # v1.3.1
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -132,7 +183,7 @@ jobs:
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'macos-26' }}
       submit: ${{ inputs.submit }}
       artifact-run-id: ${{ inputs.artifact_run_id }}
-      mobile-shared-version: 1.3.0
+      mobile-shared-version: 1.3.1
     secrets:
       # iOS signing & App Store Connect
       match-git-url: ${{ secrets.MATCH_GIT_URL }}
