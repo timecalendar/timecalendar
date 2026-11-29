@@ -9,6 +9,7 @@
 
   "excludedPaths": [
     ":(exclude)**/package-lock.json",
+    ":(exclude)**/pnpm-lock.yaml",
     ":(exclude)**/node_modules/**",
     ":(exclude)**/*.lock",
     ":(exclude)mobile/src/api/generated/**",
