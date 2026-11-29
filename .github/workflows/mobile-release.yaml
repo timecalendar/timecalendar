@@ -87,12 +87,19 @@ jobs:
               exit 1
             fi
 
-            read -r run_path run_event run_status < <(gh api "repos/$GH_REPO/actions/runs/$INPUT_ARTIFACT_RUN_ID" \
-              --jq '[.path, .event, .status] | @tsv')
-            if [[ "$run_path" != ".github/workflows/mobile-release.yaml" || "$run_event" != "workflow_dispatch" || "$run_status" != "completed" ]]; then
-              echo "::error::Run $INPUT_ARTIFACT_RUN_ID ($run_path, $run_event, $run_status) is not a completed workflow_dispatch run of .github/workflows/mobile-release.yaml."
+            read -r run_path run_event run_status run_head_branch run_head_sha < <(gh api "repos/$GH_REPO/actions/runs/$INPUT_ARTIFACT_RUN_ID" \
+              --jq '[.path, .event, .status, .head_branch, .head_sha] | @tsv')
+            if [[ "$run_path" != ".github/workflows/mobile-release.yaml" || "$run_event" != "workflow_dispatch" || "$run_status" != "completed" || "$run_head_branch" != "main" ]]; then
+              echo "::error::Run $INPUT_ARTIFACT_RUN_ID ($run_path, $run_event, $run_status, branch=$run_head_branch) is not a completed workflow_dispatch run of .github/workflows/mobile-release.yaml on main."
               exit 1
             fi
+            if [[ ! "$run_head_sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Run $INPUT_ARTIFACT_RUN_ID has invalid head_sha '$run_head_sha'."
+              exit 1
+            fi
+            read -r run_head_status _ < <(gh api "repos/$GH_REPO/compare/main...$run_head_sha" \
+              --jq '[.status, .merge_base_commit.sha] | @tsv')
+            [[ "$run_head_status" == identical || "$run_head_status" == behind ]] || { echo "::error::Run $INPUT_ARTIFACT_RUN_ID workflow revision ($run_head_sha) is not on main."; exit 1; }
 
             artifacts_json="$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$INPUT_ARTIFACT_RUN_ID/artifacts?per_page=100")"
             if [[ "$INPUT_PLATFORM" == "all" ]]; then
@@ -173,7 +180,7 @@ jobs:
 
   release:
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@d6eb659ec402b5b3f4e362b8f635ae7a6f2f2c3e # v1.3.1
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@9e5baf67ca421ee7e9c86d774355ea1501c754ee # v1.3.2
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -183,7 +190,7 @@ jobs:
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'macos-26' }}
       submit: ${{ inputs.submit }}
       artifact-run-id: ${{ inputs.artifact_run_id }}
-      mobile-shared-version: 1.3.1
+      mobile-shared-version: 1.3.2
     secrets:
       # iOS signing & App Store Connect
       match-git-url: ${{ secrets.MATCH_GIT_URL }}
