@@ -46,7 +46,7 @@ lint, tests or CI before they are documented). For a load-bearing decision, also
 | `accessibility.md` | The `ThemedText` heading-role contract + what lint can/can't encode |
 | `theming.md` | The `src/theme/` token layer, `buildNavTheme`, the `src/components/chrome/` wrapper seam |
 | `firebase.md` | Crashlytics + Analytics behind the `@/firebase` seam, one project per environment |
-| `eas.md` | Build profiles, `fingerprint` runtime policy, local store builds, channels, no cross-channel promotion |
+| `eas.md` | Release channels, `fingerprint` runtime policy, `@lyrolab/mobile-shared` store builds, no cross-channel promotion |
 | `calendar.md` | The calendar surface — `@howljs/calendar-kit` behind a chrome seam, events-source seam, sync, details |
 | `features.md` | Per-feature index (Settings, Personal events, School selection, Calendar, Home, Hidden events, …) |
 
@@ -54,7 +54,7 @@ lint, tests or CI before they are documented). For a load-bearing decision, also
 
 - **`docs/mobile/releases/`** — the operator guide and readiness checklist: signing custody, the
   first store preview, the v4 cutover, and what is still owner-only. Read it with `eas.md`.
-- **`mobile/EAS.md`** — the commands.
+- **`mobile/RELEASES.md`** — the `@lyrolab/mobile-shared` + Fastlane release and OTA commands.
 - **`docs/mobile/ota/`** is **exploration**: how that decision was reached. It is not maintained
   against the config and must not be read as rules. `eas.md` and the ADRs win.
 

@@ -39,8 +39,10 @@ permissions:
 jobs:
   preview:
     name: Publish to preview
-    if: github.event_name == 'push'
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@3a97e1c3f666d1fd6b44f55878a88ce61d4a371f # v1.2.0
+    # Opt-in via repository variable MOBILE_OTA_AUTO_PREVIEW='true' once XPREM_TOKEN_PREVIEW
+    # is configured and the mobile preview release gate is open.
+    if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@caab892b5bc863d159d4ff38eea7346177ae39e4 # v1.2.1
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -49,7 +51,7 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: preview
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
-      mobile-shared-version: 1.2.0
+      mobile-shared-version: 1.2.1
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
 
@@ -93,7 +95,10 @@ jobs:
             [[ -n "$ref" ]] || { echo "::error::No successful preview publish yet: pass a ref."; exit 1; }
           fi
           ref="${ref:-$GITHUB_SHA}"
-          [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::ref must be a commit, a branch or a tag."; exit 1; }
+          if [[ ! "$ref" =~ ^[A-Za-z0-9._/-]+$ || "$ref" == *..* || "$ref" == -* ]]; then
+            echo "::error::ref must be a commit, a branch or a tag."
+            exit 1
+          fi
 
           # Compared from main, a commit on main is identical to it or behind it.
           read -r status sha < <(gh api "repos/$GH_REPO/compare/main...$ref" \
@@ -108,7 +113,7 @@ jobs:
     name: ${{ inputs.action == 'rollback' && 'Roll back production' || 'Publish to production' }}
     if: github.event_name == 'workflow_dispatch'
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@3a97e1c3f666d1fd6b44f55878a88ce61d4a371f # v1.2.0
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@caab892b5bc863d159d4ff38eea7346177ae39e4 # v1.2.1
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -120,6 +125,6 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: production
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=production
-      mobile-shared-version: 1.2.0
+      mobile-shared-version: 1.2.1
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PRODUCTION }}

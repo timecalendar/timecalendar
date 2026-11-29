@@ -57,3 +57,9 @@ example
 
 # ESLint
 .eslintcache
+
+# Fastlane generated outputs
+fastlane/Gemfile.lock
+fastlane/README.md
+fastlane/report.xml
+fastlane/test_output/

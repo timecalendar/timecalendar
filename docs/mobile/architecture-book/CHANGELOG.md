@@ -1,3 +1,9 @@
+## 2026-11-29 — Self-hosted mobile OTA and native store releases via `@lyrolab/mobile-shared`
+
+- Dropped `expo.dev` / EAS (`mobile/eas.json`, `mobile/EAS.md`, `extra.eas.projectId`) in favor of `@lyrolab/mobile-shared` + Fastlane (`mobile/mobile-release.config.json`, `mobile/fastlane/`, `mobile/plugins/with-android-release-signing.js`) and GitHub Actions workflows (`.github/workflows/mobile-ota.yaml`, `.github/workflows/mobile-release.yaml`).
+- Operator commands and secret setup moved from `mobile/EAS.md` to [`mobile/RELEASES.md`](../../../mobile/RELEASES.md) ([eas.md](./eas.md), [`.claude/rules/mobile.md`](../../../.claude/rules/mobile.md)).
+- Automatic push-to-`main` preview OTA in `.github/workflows/mobile-ota.yaml` is gated behind `vars.MOBILE_OTA_AUTO_PREVIEW == 'true'` until `XPREM_TOKEN_PREVIEW` is configured and the preview release gate is open.
+
 ## 2026-10-27 — School picker, group picker, provider selection and guide page on the design system
 
 - `Thumbnail` is the primitive for list-leading images: a `logoSurface` chip with a hairline ring,
