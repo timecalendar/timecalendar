@@ -27,10 +27,10 @@ run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ !inp
         type: string
         default: ""
       submit:
-        description: Upload verified signed artifacts to App Store Connect / Google Play
+        description: Upload verified signed artifacts to App Store Connect / Google Play (defaults to false for build-only artifact verification first)
         required: false
         type: boolean
-        default: true
+        default: false
       ios_runner:
         description: macOS runner label or JSON array string (defaults to MOBILE_IOS_RUNNER variable or macos-26)
         required: false
@@ -80,7 +80,7 @@ jobs:
 
   release:
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@caab892b5bc863d159d4ff38eea7346177ae39e4 # v1.2.1
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@5ed6d2b0679348bedd21d51b8b503fa4da01e9a4 # v1.2.2
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -89,7 +89,7 @@ jobs:
       android-runner: ubuntu-latest
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'macos-26' }}
       submit: ${{ inputs.submit }}
-      mobile-shared-version: 1.2.1
+      mobile-shared-version: 1.2.2
     secrets:
       # iOS signing & App Store Connect
       match-git-url: ${{ secrets.MATCH_GIT_URL }}

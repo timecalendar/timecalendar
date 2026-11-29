@@ -24,6 +24,7 @@
         "matchType": "appstore",
         "exportMethod": "app-store",
         "uploader": "pilot",
+        "waitForProcessing": true,
         "testflightGroups": ["The Team"]
       },
       "android": {
