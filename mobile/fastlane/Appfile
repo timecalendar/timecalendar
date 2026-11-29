@@ -1,0 +1,4 @@
+# frozen_string_literal: true
+
+# App identifiers and store credentials are resolved dynamically from
+# mobile-release.config.json and environment variables per release channel.

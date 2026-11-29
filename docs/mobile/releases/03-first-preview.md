@@ -66,7 +66,7 @@ Complete these in order:
    and OTA channel/runtime fingerprint.
 
 The operator selects the explicit profile and the recorded artifact path, never “latest.” The
-exact commands are in [`mobile/EAS.md`](../../../mobile/EAS.md).
+current `@lyrolab/mobile-shared` + Fastlane commands are in [`mobile/RELEASES.md`](../../../mobile/RELEASES.md).
 
 ## 3.4 What Expo needs from the owner
 

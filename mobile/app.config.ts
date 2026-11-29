@@ -3,6 +3,27 @@ import type { ConfigContext, ExpoConfig } from "expo/config"
 import { PERF_APPLICATION_ID, withPerfBuild } from "./perf/with-perf-build"
 
 type BackendEnvironmentCapability = "development" | "preview" | "production"
+type ReleaseOtaChannel = "preview" | "production"
+
+const XPREM_UPDATE_URL = "https://ota.timecalendar.app/manifest"
+
+// Per-channel xprem app targets. Both lanes currently point at the original
+// TimeCalendar xprem app until ota.timecalendar.app is split into separate
+// TimeCalendar Preview and TimeCalendar Production apps with dedicated
+// ./codesigning/certs/preview.pem and ./codesigning/certs/production.pem certs.
+const XPREM_CHANNEL_APPS: Record<
+  ReleaseOtaChannel,
+  { appId: string; codeSigningCertificate: string }
+> = {
+  preview: {
+    appId: "e89170b9-5b32-44f0-8f78-33eadb60ec28",
+    codeSigningCertificate: "./codesigning/certs/certificate.pem",
+  },
+  production: {
+    appId: "e89170b9-5b32-44f0-8f78-33eadb60ec28",
+    codeSigningCertificate: "./codesigning/certs/certificate.pem",
+  },
+}
 
 const parseBackendEnvironmentCapability = (
   value: unknown,
@@ -11,9 +32,7 @@ const parseBackendEnvironmentCapability = (
     ? value
     : "production"
 
-const getOtaChannel = (
-  isDev: boolean,
-): "preview" | "production" | undefined => {
+const getOtaChannel = (isDev: boolean): ReleaseOtaChannel | undefined => {
   if (isDev) return undefined
 
   const channel = process.env.OTA_CHANNEL
@@ -53,13 +72,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ? "./firebase/GoogleService-Info.dev.plist"
     : "./firebase/GoogleService-Info.plist"
 
-  // EAS Build/Submit seam (add-mobile-eas). The real projectId was produced by
-  // `eas init` and is committed here as the fallback — it is NOT a secret (it
-  // ships in the binary and the EAS project is public-by-id). EAS_PROJECT_ID can
-  // override it. xprem delivery is configured independently below. See eas.md.
-  const easProjectId =
-    process.env.EAS_PROJECT_ID ?? "3b427ef6-1aae-4175-8217-ea447ee6df6b"
-
   const expoConfig: ExpoConfig = {
     ...config,
     name: isPerf
@@ -69,6 +81,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : "TimeCalendar",
     slug: "timecalendar",
     version: "4.0.0",
+    platforms: ["ios", "android"],
     orientation: "default",
     icon: "./assets/images/icon.png",
     scheme: isPerf
@@ -94,15 +107,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       googleServicesFile: googleServicesIOS,
       // Export-compliance: the app uses only standard/exempt encryption (HTTPS/TLS
       // to the API, unencrypted MMKV, platform-standard Firebase crypto — no
-      // proprietary algorithm). Sets ITSAppUsesNonExemptEncryption=false so EAS
-      // stops prompting per build and a future store submission is pre-cleared.
+      // proprietary algorithm). Sets ITSAppUsesNonExemptEncryption=false so store
+      // submissions are pre-cleared without interactive prompts.
       config: { usesNonExemptEncryption: false },
       // APNs push entitlement (ADR 026). The RNFB messaging plugin does NOT inject
-      // aps-environment (it only wires the Android notification icon), and EAS
-      // managed credentials set it per provisioning profile — declaring it here
-      // makes the capability explicit + prebuild-verifiable. "development"; EAS
-      // promotes it to "production" for a release/store build.
-      entitlements: { "aps-environment": "development" },
+      // aps-environment (it only wires the Android notification icon). Set it per
+      // build identity so Fastlane app-store exports match the distribution
+      // provisioning profile directly without EAS credential rewriting.
+      entitlements: { "aps-environment": isDev ? "development" : "production" },
       infoPlist: {
         // FCM background receive (ADR 026): remote-notification wakes the app for
         // background data messages so the top-level background handler can run.
@@ -140,6 +152,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-localization",
       "expo-updates",
       "./modules/legacy-migration-source/app.plugin.js",
+      "./plugins/with-android-release-signing.js",
       // Local SQLite (Drizzle migration runner lives in src/db). expo-sqlite and
       // react-native-mmkv v4/Nitro both link under the existing iOS
       // useFrameworks "static" set below — no new expo-build-properties (D8).
@@ -221,9 +234,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       reactCompiler: true,
     },
     extra: {
-      eas: {
-        projectId: easProjectId,
-      },
       // The runtime variant, read at runtime via
       // `Constants.expoConfig?.extra?.appVariant` (src/config/variant.ts). It gates
       // the dev-only import deep link (src/app/dev-import.tsx / ADR 030): the route
@@ -234,24 +244,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       appVariant: isDev ? "development" : "production",
       backendEnvironmentCapability,
     },
-    updates: isDev
-      ? { enabled: false }
-      : {
-          enabled: true,
-          url: "https://ota.timecalendar.app/manifest",
-          fallbackToCacheTimeout: 0,
-          codeSigningCertificate: "./codesigning/certs/certificate.pem",
-          codeSigningMetadata: {
-            keyid: "main",
-            alg: "rsa-v1_5-sha256",
+    updates:
+      isDev || otaChannel === undefined
+        ? { enabled: false }
+        : {
+            enabled: true,
+            url: XPREM_UPDATE_URL,
+            fallbackToCacheTimeout: 0,
+            codeSigningCertificate:
+              XPREM_CHANNEL_APPS[otaChannel].codeSigningCertificate,
+            codeSigningMetadata: {
+              keyid: "main",
+              alg: "rsa-v1_5-sha256",
+            },
+            requestHeaders: {
+              "expo-channel-name": otaChannel,
+              "expo-app-id": XPREM_CHANNEL_APPS[otaChannel].appId,
+              // Empty means xprem's channel mapping decides the branch.
+              "xprem-branch": "",
+            },
           },
-          requestHeaders: {
-            "expo-channel-name": otaChannel,
-            "expo-app-id": "e89170b9-5b32-44f0-8f78-33eadb60ec28",
-            // Empty means xprem's channel mapping decides the branch.
-            "xprem-branch": "",
-          },
-        },
   }
 
   return isPerf ? withPerfBuild(expoConfig) : expoConfig

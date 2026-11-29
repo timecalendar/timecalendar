@@ -6,3 +6,6 @@ allowBuilds:
   "@parcel/watcher": false
   esbuild: false
   protobufjs: false
+# First-party package: its releases are consumed right after publishing.
+minimumReleaseAgeExclude:
+  - "@lyrolab/mobile-shared"

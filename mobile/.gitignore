@@ -5,6 +5,7 @@ node_modules/
 
 # Expo
 .expo/
+build/
 dist/
 web-build/
 expo-env.d.ts
@@ -33,6 +34,8 @@ yarn-error.*
 .DS_Store
 *.pem
 !codesigning/certs/certificate.pem
+!codesigning/certs/preview.pem
+!codesigning/certs/production.pem
 codesigning/keys/
 codesigning/private/
 **/private-keys/
@@ -54,3 +57,9 @@ example
 
 # ESLint
 .eslintcache
+
+# Fastlane generated outputs
+fastlane/Gemfile.lock
+fastlane/README.md
+fastlane/report.xml
+fastlane/test_output/
