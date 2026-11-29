@@ -114,7 +114,7 @@ command to run on this machine and paste back.
 ⚠️ **Deadline: before the first 4.0 store build** — the certificate is embedded in the binary
 at build time; missing it costs a full extra store release ([doc 6 §6.15](./06-your-questions-answered.md)).
 
-**Complete for the deployed xprem v3.1.2 app.** The dashboard created the `TimeCalendar` app in
+**Complete for the deployed xprem v3.2.8 app.** The dashboard created the `TimeCalendar` app in
 database-key mode, generated and encrypted its per-app private key, and exposed the corresponding
 public certificate. The certificate is committed at
 `mobile/codesigning/certs/certificate.pem`; its verified SHA-256 fingerprint is

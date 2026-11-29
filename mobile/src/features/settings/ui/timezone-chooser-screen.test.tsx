@@ -86,7 +86,10 @@ jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: jest.fn() }))
 
 const mockFocusEffect = jest.mocked(useFocusEffect)
 const mockColorScheme = jest.mocked(useColorScheme)
-const platformWithPad = Platform as typeof Platform & { isPad: boolean }
+const platformWithPad = Platform as typeof Platform & {
+  isPad: boolean
+  Version: typeof Platform.Version
+}
 const originalPlatform = {
   OS: Platform.OS,
   Version: Platform.Version,
@@ -107,7 +110,7 @@ afterEach(async () => {
   clearTimezoneRuntimeSupportCache()
   jest.mocked(router.back).mockClear()
   Platform.OS = originalPlatform.OS
-  Platform.Version = originalPlatform.Version
+  platformWithPad.Version = originalPlatform.Version
   platformWithPad.isPad = originalPlatform.isPad
   await i18n.changeLanguage("en")
   jest.restoreAllMocks()
@@ -286,7 +289,7 @@ describe("TimezoneChooserScreen", () => {
 
   it("closes once on iOS and leaves preferences intact on sheet unmount", async () => {
     Platform.OS = "ios"
-    Platform.Version = "18.0"
+    platformWithPad.Version = "18.0"
     setString(SETTINGS_KEYS.timezone, "Europe/Paris")
     const view = await render(<TimezoneChooserScreen />)
 

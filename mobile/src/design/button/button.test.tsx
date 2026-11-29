@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@testing-library/react-native"
+import type { ComponentRef } from "react"
 import type { Pressable, PressableProps, View } from "react-native"
 
 import { useColorScheme } from "@/hooks/use-color-scheme"
@@ -39,10 +40,12 @@ jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
   ).default
   return {
     __esModule: true,
-    default: forwardRef<View, PressableProps>((props, ref) => {
-      mockPressableProps(props)
-      return createElement(Actual, { ...props, ref })
-    }),
+    default: forwardRef<ComponentRef<typeof View>, PressableProps>(
+      (props, ref) => {
+        mockPressableProps(props)
+        return createElement(Actual, { ...props, ref })
+      },
+    ),
   }
 })
 

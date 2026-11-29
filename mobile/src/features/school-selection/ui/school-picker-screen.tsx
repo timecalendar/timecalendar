@@ -148,7 +148,7 @@ export default function SchoolPickerScreen() {
                 <ThemedView style={styles.listFooter}>
                   <Button variant="text" size="small" {...missingSchool} />
                 </ThemedView>
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               isLoading ? (

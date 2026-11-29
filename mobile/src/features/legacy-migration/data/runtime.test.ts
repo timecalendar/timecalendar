@@ -1,4 +1,4 @@
-/** @jest-environment node */
+/** @jest-environment ./jest/node-environment.js */
 import { fixtureSource } from "@/test-support/legacy-fixtures"
 import { openMigrationTestDatabase } from "@/test-support/migration-sqlite"
 

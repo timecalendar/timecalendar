@@ -3,7 +3,9 @@ import { router } from "expo-router"
 import {
   AccessibilityInfo,
   type EmitterSubscription,
+  type StyleProp,
   StyleSheet,
+  type ViewStyle,
 } from "react-native"
 import { cancelAnimation, withTiming } from "react-native-reanimated"
 
@@ -82,7 +84,7 @@ describe("WelcomeScreen", () => {
       expect(layout.contentWidth).toBe(width === 390 ? 342 : 640)
       for (const owner of owners) {
         const content = owner.children[0] as unknown as {
-          props: { style: unknown }
+          props: { style: StyleProp<ViewStyle> }
         }
         expect(StyleSheet.flatten(content.props.style)).toMatchObject({
           maxWidth: layout.maxContentWidth! + 2 * layout.gutter,
@@ -227,7 +229,7 @@ describe("WelcomeScreen", () => {
       props: { style: { minHeight?: number }[] }
     }
     const bar = StyleSheet.flatten(lane.props.style)
-    expect(bar.minHeight).toBe(MinTouchTarget + Spacing.three)
+    expect(bar?.minHeight).toBe(MinTouchTarget + Spacing.three)
     expect(bar).not.toHaveProperty("height")
     expect(
       StyleSheet.flatten(getByTestId("onboarding-page-indicator").props.style)

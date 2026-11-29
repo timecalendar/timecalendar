@@ -5,6 +5,12 @@
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  // Reanimated 4.7+ and Worklets 0.13+ require their Jest resolver so Jest
+  // loads the JS/web-safe initializers instead of native-only entrypoints.
+  resolver: "<rootDir>/jest/reanimated-resolver.js",
+  // Jest 30's default testMatch includes .cjs/.mjs; those suites in perf/ and
+  // scripts/ run directly under `node --test`, not Jest.
+  testPathIgnorePatterns: ["/node_modules/", "\\.(c|m)js$"],
   moduleNameMapper: {
     // The `@/assets/*` path alias maps to ./assets (tsconfig), but the jest-expo
     // preset only derives `@/*` → ./src from baseUrl — so an asset require like
@@ -37,6 +43,9 @@ module.exports = {
     // setup-splash mocks expo-splash-screen (native preventAutoHide/hideAsync,
     // hit at import + on mount) and AccessibilityInfo's reduced-motion read.
     "<rootDir>/jest/setup-splash.ts",
+    // RN 0.88's Fabric findNodeHandle returns null for test-renderer refs;
+    // assign deterministic tags per non-null mounted ref for focus tests.
+    "<rootDir>/jest/setup-find-node-handle.ts",
     // setup-expo-ui mocks @expo/ui's native universal controls (no off-device
     // JS) so the Settings screen renders and its picker onValueChange can be
     // driven under Jest. After setup-storage/setup-i18n since the screen reaches
@@ -51,8 +60,10 @@ module.exports = {
     // bridge. Its mock renders every page and exposes the imperative methods so
     // tests drive production onPageSelected state without a native runtime.
     "<rootDir>/jest/setup-pager-view.ts",
-    // Register Reanimated's supported Jest matchers/runtime before suites render
+    // Register Gesture Handler's Jest native mocks (v3 UI runtime bindings)
+    // and Reanimated's supported Jest matchers/runtime before suites render
     // feature-owned UI-thread styles.
+    "<rootDir>/jest/setup-gesture-handler.ts",
     "<rootDir>/jest/setup-reanimated.ts",
   ],
   // Per-test wall-clock budget (ADR 044, TIM-273). Jest's 5 000 ms default is

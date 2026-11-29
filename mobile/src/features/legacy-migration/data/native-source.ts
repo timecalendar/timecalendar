@@ -20,7 +20,7 @@ export async function* readLegacyBytes(
   const handle = file.open(FileMode.ReadOnly)
   try {
     while (true) {
-      const bytes = handle.readBytes(64 * 1024)
+      const bytes = await handle.readBytes(64 * 1024)
       if (bytes.length === 0) return
       yield bytes
       // Yield between chunks so the bounded parser does not monopolize Hermes.

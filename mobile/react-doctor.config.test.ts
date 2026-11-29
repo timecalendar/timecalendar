@@ -72,8 +72,8 @@ describe("React Doctor repository contract", () => {
       join(__dirname, "../.github/workflows/ci-mobile.yml"),
       "utf8",
     )
-    const install = workflow.indexOf("run: npm ci")
-    const doctor = workflow.indexOf("run: npm run react-doctor:changed")
+    const install = workflow.indexOf("run: pnpm install --frozen-lockfile")
+    const doctor = workflow.indexOf("run: pnpm run react-doctor:changed")
 
     expect(workflow).toContain("fetch-depth: 0")
     expect(workflow).toContain(

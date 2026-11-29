@@ -45,8 +45,8 @@ no selector.
 Only `development` sets `APP_VARIANT`; `preview`/`production` omit it so they take the
 production default in `app.config.ts`. Release config requires exactly `OTA_CHANNEL=preview` or
 `OTA_CHANNEL=production`; there is no implicit production fallback and no `channel` key in
-`eas.json`. **Verify with the variant diff:** `OTA_CHANNEL=production npx expo config --json` vs
-`APP_VARIANT=development npx expo config --json`
+`eas.json`. **Verify with the variant diff:** `OTA_CHANNEL=production pnpm exec expo config --json` vs
+`APP_VARIANT=development pnpm exec expo config --json`
 — the production config must show `fr.samuelprak.timecalendar` and the
 `timecalendar-samuelprak` Firebase files; the dev config the `.dev` id and the
 `timecalendar-dev` files.
@@ -58,33 +58,34 @@ source contract lives in `app.config.ts`; `app.config.test.ts` proves each resol
 Expo's generated preview targets without leaving native directories behind:
 
 ```bash
-npm run verify:ios-device-contract
+pnpm run verify:ios-device-contract
 ```
 
 The command requires `TARGETED_DEVICE_FAMILY=1,2`, iOS 16.4, portrait plus both landscapes, no
-effective full-screen requirement, Android API 24, and no Android portrait/resize lock.
+effective full-screen requirement, `FirebaseApp.configure()` in generated `AppDelegate.swift`,
+Android API 24, and no Android portrait/resize lock.
 
 ## Building
 
 Run on the macOS host, one platform per invocation (`--platform all` is unavailable locally):
 
 ```bash
-OTA_CHANNEL=preview npx eas build --profile preview --platform ios     --local --output ./build/preview-ios.ipa
-OTA_CHANNEL=preview npx eas build --profile preview --platform android --local --output ./build/preview-android.aab
+OTA_CHANNEL=preview pnpm dlx eas-cli build --profile preview --platform ios     --local --output ./build/preview-ios.ipa
+OTA_CHANNEL=preview pnpm dlx eas-cli build --profile preview --platform android --local --output ./build/preview-android.aab
 ```
 
 Requires `eas login` (managed credentials are downloaded at build time, not stored here), plus
 Xcode, fastlane, CocoaPods and the Android SDK/NDK installed on the host.
 
-Install dependencies under the Node version pinned in the repo-root `.nvmrc` (Node 24). A host default `node` older than
-that pin fails `npm ci` in `mobile/` against the committed lockfile; the pinned version installs it
-unchanged.
+Install dependencies under the Node version pinned in the repo-root `.nvmrc` (Node 24) and the
+`pnpm` version declared in `mobile/package.json` (`packageManager`). Run
+`pnpm install --frozen-lockfile` in `mobile/` against the committed `pnpm-lock.yaml`.
 
 The Android `.aab` also builds on a Linux/WSL host with the Android SDK and a JDK (proved with the
 2026-09-07 preview, [release document 3](../docs/mobile/releases/03-first-preview.md) §3.8). Three
-host-side steps are required there, in order: `nvm use` the `.nvmrc` Node (the build's `npm ci`
-fails under a newer npm), run `npm ci` in `mobile/` with that same npm so the local fingerprint
-matches the build copy's, and give Gradle more JVM memory in `~/.gradle/gradle.properties`
+host-side steps are required there, in order: `nvm use` the `.nvmrc` Node, run
+`pnpm install --frozen-lockfile` in `mobile/` so the local fingerprint matches the build copy's,
+and give Gradle more JVM memory in `~/.gradle/gradle.properties`
 (`org.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=2g`). Every failed local build still consumes
 the remote `autoIncrement`; reset the counter with `eas build:version:set` before retrying.
 
@@ -103,7 +104,7 @@ A `development` build keeps no app code. After an install or `pm clear` it opens
 (server list), not the app. Point it at Metro:
 
 ```bash
-npm start                                   # in mobile/, port 8081
+pnpm start                                  # in mobile/, port 8081
 adb reverse tcp:8081 tcp:8081               # Android emulator or device
 adb shell am start -a android.intent.action.VIEW \
   -d "timecalendar-dev://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081" \
@@ -131,8 +132,8 @@ upload — a rebuild can resolve different packages or take a new build number, 
 no longer refers to it.
 
 ```bash
-OTA_CHANNEL=preview npx eas submit --profile preview --platform ios     --path ./build/preview-ios.ipa --groups "The team"
-OTA_CHANNEL=preview npx eas submit --profile preview --platform android --path ./build/preview-android.aab
+OTA_CHANNEL=preview pnpm dlx eas-cli submit --profile preview --platform ios     --path ./build/preview-ios.ipa --groups "The team"
+OTA_CHANNEL=preview pnpm dlx eas-cli submit --profile preview --platform android --path ./build/preview-android.aab
 ```
 
 `OTA_CHANNEL` is required to submit, not only to build: `eas submit` resolves the Expo config, and
@@ -177,7 +178,7 @@ is not part of the mobile release path.
   fingerprint and therefore **requires a fresh native build**; it will not (and must not) ship
   as an OTA. This is the intended safety property, not a bug: if an expected OTA "doesn't
   apply," check whether the change touched native config.
-- Updates are served by **self-hosted xprem** (ADR 037), published with `eoas`, not `eas update`.
+- Updates are served by **self-hosted xprem** `v3.2.8` (ADR 037), published with `eoas@3.2.8`, not `eas update`.
   Release config uses `https://ota.timecalendar.app/manifest` and sends `expo-channel-name`
   (`OTA_CHANNEL`), `expo-app-id` (`e89170b9-5b32-44f0-8f78-33eadb60ec28`) and an empty
   `xprem-branch`. Development disables automatic updates. Publishing, channel administration,

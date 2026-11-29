@@ -1,5 +1,19 @@
 import { setUpTests } from "react-native-reanimated"
 
+// Reanimated 4.7's JS/Jest runtime statically imports these internal
+// react-native-web helpers even in native-only projects without
+// react-native-web installed. Stub them virtually for Jest.
+jest.mock(
+  "react-native-web/dist/cjs/exports/StyleSheet/compiler/createReactDOMStyle.js",
+  () => ({}),
+  { virtual: true },
+)
+jest.mock(
+  "react-native-web/dist/cjs/exports/StyleSheet/preprocess.js",
+  () => ({}),
+  { virtual: true },
+)
+
 type MockScrollHandlerKey =
   | "onScroll"
   | "onBeginDrag"

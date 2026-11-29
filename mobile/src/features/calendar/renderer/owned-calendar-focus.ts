@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import {
+  type ComponentRef,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react"
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -9,10 +15,13 @@ import type { SharedValue } from "react-native-reanimated"
 
 import type { PageColumnV1 } from "@/features/calendar/data"
 
-type FocusTarget = { node: View; dateKey: string; minute: number }
+type ViewInstance = ComponentRef<typeof View>
+type TextInstance = ComponentRef<typeof Text>
+
+type FocusTarget = { node: ViewInstance; dateKey: string; minute: number }
 type FocusMemory = { key: string; dateKey: string }
 export type CalendarPageTitleTarget = {
-  node: Text
+  node: TextInstance
   label: string
   contextHeading: string
   pageKey: string
@@ -34,7 +43,7 @@ function requestRestoredFocus({
   onFocused,
 }: {
   targets: Map<string, FocusTarget>
-  headings: Map<string, View>
+  headings: Map<string, ViewInstance>
   pageTitleTarget: CalendarPageTitleTarget | null | undefined
   heading: string
   pageKey: string
@@ -77,7 +86,7 @@ function requestRestoredFocus({
   return requestAnimationFrame(() => {
     if (!isCurrent() || lastRestore.current === restoreKey) return
     const handle = findNodeHandle(node)
-    if (handle !== null) {
+    if (handle != null) {
       lastRestore.current = restoreKey
       AccessibilityInfo.setAccessibilityFocus(handle)
       onFocused(titleFocused)
@@ -110,7 +119,7 @@ export function useCalendarFocusRestoration({
   scrollTo: (offset: number) => void
 }) {
   const [targets] = useState(() => new Map<string, FocusTarget>())
-  const [headings] = useState(() => new Map<string, View>())
+  const [headings] = useState(() => new Map<string, ViewInstance>())
   const lastFocused = useRef<FocusMemory | null>(null)
   const lastRestore = useRef<string | null>(null)
   const lastAnnounced = useRef<string | null>(null)
@@ -121,7 +130,7 @@ export function useCalendarFocusRestoration({
     key: string,
     dateKey: string,
     minute: number,
-    node: View | null,
+    node: ViewInstance | null,
   ) => {
     if (node === null) targets.delete(key)
     else if (!targets.has(key)) targets.set(key, { node, dateKey, minute })
@@ -136,7 +145,7 @@ export function useCalendarFocusRestoration({
       return
     lastFocused.current = { key, dateKey }
   }
-  const registerHeading = (dateKey: string, node: View | null) => {
+  const registerHeading = (dateKey: string, node: ViewInstance | null) => {
     if (node === null) headings.delete(dateKey)
     else headings.set(dateKey, node)
   }

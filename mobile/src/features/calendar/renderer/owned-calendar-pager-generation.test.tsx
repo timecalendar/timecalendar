@@ -1,7 +1,11 @@
 import { act, render } from "@testing-library/react-native"
 import { useLayoutEffect } from "react"
 import { View } from "react-native"
-import { Gesture, GestureDetector } from "react-native-gesture-handler"
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler"
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils"
 import * as Reanimated from "react-native-reanimated"
 
@@ -59,9 +63,11 @@ function PagerProbe({
     recordStep?.(pager.step)
   })
   return (
-    <GestureDetector gesture={pager.nativeGesture}>
-      <View />
-    </GestureDetector>
+    <GestureHandlerRootView>
+      <GestureDetector gesture={pager.nativeGesture}>
+        <View />
+      </GestureDetector>
+    </GestureHandlerRootView>
   )
 }
 

@@ -1,4 +1,11 @@
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react"
+import {
+  type ComponentRef,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -45,7 +52,7 @@ export function KeyboardSafeActionLayout({
 }: KeyboardSafeActionLayoutProps) {
   const centered = contentPlacement === "center"
   const { laneStyle, onLayout } = useAdaptiveLayout(lane)
-  const ownerRef = useRef<View>(null)
+  const ownerRef = useRef<ComponentRef<typeof View>>(null)
   const keyboardTopRef = useRef<number | null>(null)
   const [keyboardVerticalOffset, setKeyboardVerticalOffset] = useState(0)
   const [keyboardOverlap, setKeyboardOverlap] = useState<number | null>(null)

@@ -1,4 +1,4 @@
-/** @jest-environment node */
+/** @jest-environment ./jest/node-environment.js */
 import type { MigrationRun } from "@/db/legacy-migration"
 import { FIXTURE_ID, FIXTURE_TIME } from "@/test-support/legacy-fixtures"
 

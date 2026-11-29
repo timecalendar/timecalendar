@@ -1,4 +1,4 @@
-/** @jest-environment node */
+/** @jest-environment ./jest/node-environment.js */
 import type { SQLInputValue } from "node:sqlite"
 
 import { getString, remove, STORAGE_KEYS } from "@/storage"

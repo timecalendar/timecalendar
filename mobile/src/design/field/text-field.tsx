@@ -1,4 +1,10 @@
-import { type ReactNode, type Ref, useId, useState } from "react"
+import {
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+  useId,
+  useState,
+} from "react"
 import {
   Platform,
   type StyleProp,
@@ -24,7 +30,7 @@ import {
 
 export type TextFieldLayoutStyle = ButtonLayoutStyle
 
-export type TextFieldRef = TextInput
+export type TextFieldRef = ComponentRef<typeof TextInput>
 
 export type TextFieldProps = Omit<
   TextInputProps,

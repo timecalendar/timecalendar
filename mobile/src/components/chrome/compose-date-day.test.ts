@@ -67,9 +67,7 @@ it("pins the @expo/ui Compose date picker to UTC-midnight days", () => {
     "utf8",
   )
 
+  expect(source).toContain("initialSelectedDateMillis = props.initialDate,")
   expect(source).toContain("initialSelectedDateMillis = initialDate,")
-  expect(source).toContain(
-    "initialSelectedDateMillis = initialDate ?: fallbackDate,",
-  )
   expect(source).toContain("toUtcDayMillis(")
 })

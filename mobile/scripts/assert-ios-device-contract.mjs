@@ -125,6 +125,13 @@ const resolvePlistPath = (iosRoot, plistPath) => {
   return path.resolve(iosRoot, relativePath)
 }
 
+export const verifyAppDelegateFirebase = (appDelegateSource) => {
+  assert.ok(
+    appDelegateSource.includes("FirebaseApp.configure()"),
+    "Generated AppDelegate.swift must inject FirebaseApp.configure()",
+  )
+}
+
 export const verifyGeneratedProject = (iosRoot) => {
   const project = xcode.project(findProjectFile(iosRoot))
   project.parseSync()
@@ -149,9 +156,20 @@ export const verifyGeneratedProject = (iosRoot) => {
   const infoPlist = plist.parse(fs.readFileSync(resolvedPlistPath, "utf8"))
   const { orientationsByKey } = verifyInfoPlist(infoPlist)
 
+  const appDelegatePath = path.join(
+    path.dirname(resolvedPlistPath),
+    "AppDelegate.swift",
+  )
+  assert.ok(
+    fs.existsSync(appDelegatePath),
+    `Application AppDelegate.swift does not exist at ${appDelegatePath}`,
+  )
+  verifyAppDelegateFirebase(fs.readFileSync(appDelegatePath, "utf8"))
+
   console.log(`Application target: ${unquote(applicationTarget.target.name)}`)
   console.log(`TARGETED_DEVICE_FAMILY=${family}`)
   console.log(`UIRequiresFullScreen=${infoPlist.UIRequiresFullScreen}`)
+  console.log("FirebaseApp.configure()=present")
   for (const [orientationKey, orientations] of Object.entries(
     orientationsByKey,
   )) {
@@ -263,6 +281,12 @@ const runSelfTest = () => {
         ],
       }),
     /must not disable iPad resizing/,
+  )
+
+  verifyAppDelegateFirebase("FirebaseApp.configure()")
+  assert.throws(
+    () => verifyAppDelegateFirebase("class AppDelegate: ExpoAppDelegate {}"),
+    /must inject FirebaseApp\.configure\(\)/,
   )
 
   console.log("iOS device-contract parser self-test passed")

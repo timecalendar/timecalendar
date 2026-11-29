@@ -160,8 +160,8 @@ describe("SchoolPickerScreen", () => {
     const style = StyleSheet.flatten(
       list.props.contentContainerStyle as StyleProp<ViewStyle>,
     )
-    expect(style.maxWidth).toBeUndefined()
-    expect(style.paddingHorizontal ?? 0).toBe(0)
+    expect(style?.maxWidth).toBeUndefined()
+    expect(style?.paddingHorizontal ?? 0).toBe(0)
     expect(StyleSheet.flatten(owner.props.style).paddingTop ?? 0).toBe(0)
   })
 
@@ -176,7 +176,7 @@ describe("SchoolPickerScreen", () => {
       const { getByTestId } = await render(<SchoolPickerScreen />)
       const owner = getByTestId("onboarding-school-content")
       const list = owner.children[0] as unknown as {
-        props: { contentContainerStyle: unknown }
+        props: { contentContainerStyle: StyleProp<ViewStyle> }
       }
 
       expect(StyleSheet.flatten(owner.props.style)).toMatchObject({

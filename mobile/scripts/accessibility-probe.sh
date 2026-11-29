@@ -20,7 +20,7 @@ device="$3"
 
 case "$platform:$action" in
   android:build)
-    npm run android -- --device "$device"
+    pnpm run android --device "$device"
     ;;
   android:launch)
     adb -s "$device" shell am start -W \
@@ -37,7 +37,7 @@ case "$platform:$action" in
     adb -s "$device" shell pm clear "$APP_ID"
     ;;
   ios:build)
-    npm run ios -- --device "$device"
+    pnpm run ios --device "$device"
     ;;
   ios:launch)
     echo "Open this URL in Safari on the named device:"

@@ -1,5 +1,6 @@
 import { act, render } from "@testing-library/react-native"
 import { Platform } from "react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils"
 import * as Reanimated from "react-native-reanimated"
 
@@ -65,23 +66,25 @@ async function renderShell(os: "android" | "ios") {
   const scrollTo = jest.spyOn(Reanimated, "scrollTo")
   const onDateCommitted = jest.fn()
   const view = await render(
-    <OwnedCalendarShell
-      heading="Monday, June 15th, 2026"
-      mode="week"
-      anchor={ANCHOR}
-      displayZone={ZONE}
-      locale="en"
-      firstWeekday={1}
-      showWeekends
-      currentDate={new Date("2026-08-01T12:00:00.000Z")}
-      uses24HourClock
-      initialVerticalOffset={0}
-      initialPixelsPerHour={60}
-      presentPage={presenter()}
-      onDateCommitted={onDateCommitted}
-      onVerticalOffsetSettled={jest.fn()}
-      onZoomSettled={jest.fn()}
-    />,
+    <GestureHandlerRootView>
+      <OwnedCalendarShell
+        heading="Monday, June 15th, 2026"
+        mode="week"
+        anchor={ANCHOR}
+        displayZone={ZONE}
+        locale="en"
+        firstWeekday={1}
+        showWeekends
+        currentDate={new Date("2026-08-01T12:00:00.000Z")}
+        uses24HourClock
+        initialVerticalOffset={0}
+        initialPixelsPerHour={60}
+        presentPage={presenter()}
+        onDateCommitted={onDateCommitted}
+        onVerticalOffsetSettled={jest.fn()}
+        onZoomSettled={jest.fn()}
+      />
+    </GestureHandlerRootView>,
   )
   const pager = await placeCalendarPager()
   scrollTo.mockClear()

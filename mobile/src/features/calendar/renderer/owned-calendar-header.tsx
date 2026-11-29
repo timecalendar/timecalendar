@@ -1,3 +1,4 @@
+import type { ComponentRef } from "react"
 import { StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, {
   type SharedValue,
@@ -35,7 +36,10 @@ export function OwnedCalendarDateHeader({
   todayKey,
   todayLabel,
 }: {
-  registerHeading: (dateKey: string, node: View | null) => void
+  registerHeading: (
+    dateKey: string,
+    node: ComponentRef<typeof View> | null,
+  ) => void
   pages: readonly HeaderPage[]
   pageWidth: number
   contentWidth: number
@@ -133,7 +137,10 @@ function HeaderSlot({
   committed: boolean
   todayKey: string
   todayLabel: string
-  registerHeading: (dateKey: string, node: View | null) => void
+  registerHeading: (
+    dateKey: string,
+    node: ComponentRef<typeof View> | null,
+  ) => void
 }) {
   const theme = useTheme()
   const colorScheme = useColorScheme()

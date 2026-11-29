@@ -23,6 +23,6 @@ rsync -a \
 ln -s "$project_root/node_modules" "$work_root/mobile/node_modules"
 
 cd "$work_root/mobile"
-OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview npx expo prebuild --platform all --clean --no-install
+OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo prebuild --platform all --clean --no-install
 node "$project_root/scripts/assert-ios-device-contract.mjs" "$work_root/mobile/ios"
 node "$project_root/scripts/assert-android-device-contract.mjs" "$work_root/mobile/android"

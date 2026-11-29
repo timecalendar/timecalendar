@@ -1,5 +1,6 @@
 import { Stack } from "expo-router"
 import {
+  type ComponentRef,
   type Dispatch,
   type SetStateAction,
   useLayoutEffect,
@@ -122,7 +123,7 @@ function CalendarHeaderTitle({
   color: string
   onTitleTargetChange: Dispatch<SetStateAction<CalendarPageTitleTarget | null>>
 }) {
-  const titleRef = useRef<Text>(null)
+  const titleRef = useRef<ComponentRef<typeof Text>>(null)
   const { fontScale } = useWindowDimensions()
   const visibleTitle = fontScale >= 2.5 ? compactTitle : title
   const label = `${title}, ${contextHeading}`

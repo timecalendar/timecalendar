@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   Pressable,
   type StyleProp,
   StyleSheet,
-  type TextInput as RNTextInput,
   TextInput,
   type TextStyle,
   View,
@@ -125,19 +130,16 @@ function ChecklistRow({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const inputRef = useRef<RNTextInput>(null)
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const [text, onType] = useDraftContent(item.content, onContentChange)
 
   // Auto-focus the newly-added item (D6) — focus once the live read renders the
   // new row. lint can't know which input to focus; it is authorial intent
   // (like the heading-role contract), so it lives in the component.
-  const setRef = useCallback(
-    (node: RNTextInput | null) => {
-      inputRef.current = node
-      if (autoFocus && node !== null) node.focus()
-    },
-    [autoFocus],
-  )
+  const setRef = (node: ComponentRef<typeof TextInput> | null) => {
+    inputRef.current = node
+    if (autoFocus && node !== null) node.focus()
+  }
 
   return (
     <View style={styles.row} testID={`checklist-row-${item.uuid}`}>

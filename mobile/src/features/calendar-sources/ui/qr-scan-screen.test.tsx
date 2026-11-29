@@ -1,6 +1,12 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
 import { router } from "expo-router"
-import { Linking, Platform, StyleSheet } from "react-native"
+import {
+  Linking,
+  Platform,
+  type StyleProp,
+  StyleSheet,
+  type ViewStyle,
+} from "react-native"
 
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
@@ -304,7 +310,7 @@ describe("QrScanScreen", () => {
     )
 
     const content = overlay.children[0] as unknown as {
-      props: { style: unknown }
+      props: { style: StyleProp<ViewStyle> }
     }
     const layout = resolveResponsiveLayout(1024, "readable")
     expect(StyleSheet.flatten(content.props.style)).toMatchObject({
