@@ -28,13 +28,13 @@ describe("the CI time-zone matrix", () => {
     expect(job).toContain(`tz: [${ZONES.join(", ")}]`)
     const step = testStep(job)
     expect(step).toContain("TZ: ${{ matrix.tz }}")
-    expect(step).toMatch(/run: npm test\n?$/)
+    expect(step).toMatch(/run: pnpm test\n?$/)
   })
 
   it("pins the coverage run to UTC", () => {
     const step = testStep(jobBlock(workflow, "test-mobile"))
     expect(step).toContain("TZ: UTC")
-    expect(step).toContain("run: npm test -- --coverage")
+    expect(step).toContain("run: pnpm test --coverage")
   })
 
   it("reproduces the same zones locally", () => {

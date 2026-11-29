@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { useEffect } from "react"
+import { type ComponentRef, useEffect } from "react"
 import {
   type LayoutChangeEvent,
   PixelRatio,
@@ -49,7 +49,7 @@ export type PageEventHandlers = {
     key: string,
     dateKey: string,
     minute: number,
-    node: View | null,
+    node: ComponentRef<typeof View> | null,
   ) => void
   isEventActivationBlocked: () => boolean
   onProbeDiagnostic?:

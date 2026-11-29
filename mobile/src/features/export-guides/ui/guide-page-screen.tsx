@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { type RefObject, useEffect, useRef } from "react"
+import { type ComponentRef, type RefObject, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AccessibilityInfo,
@@ -73,7 +73,7 @@ export default function GuidePageScreen() {
   const params = useLocalSearchParams<{ pageIndex?: string | string[] }>()
   const pageIndex = parsePageIndex(params.pageIndex)
   const { state, dispatch } = useImportDraft()
-  const focusTarget = useRef<View>(null)
+  const focusTarget = useRef<ComponentRef<typeof View>>(null)
 
   const { selector, requestedProvider } = guideRequest(state)
   const loadsPageZero =
@@ -163,7 +163,7 @@ export default function GuidePageScreen() {
       },
     })
     const handle = findNodeHandle(focusTarget.current)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
   }, [pageIndex, snapshotState])
 
   const shownPage = state.phase === "blocked" ? null : validPage
@@ -204,7 +204,7 @@ function GuidePageContent({
 }: {
   state: ActiveGuideState
   pageIndex: number
-  focusTarget: RefObject<View | null>
+  focusTarget: RefObject<ComponentRef<typeof View> | null>
   dispatch: (action: ImportJourneyAction) => void
 }) {
   const { t } = useTranslation()

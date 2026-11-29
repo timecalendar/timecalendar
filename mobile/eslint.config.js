@@ -144,9 +144,9 @@ const storageBackendImportPatterns = [
 // review covers adversaries (same posture as raw-fetch).
 const chromeSeamImportPatterns = [
   {
-    regex: "^expo-router/unstable-native-tabs($|/)",
+    regex: "^expo-router/(unstable-)?native-tabs($|/)",
     message:
-      "Use the @/components/chrome seam — expo-router/unstable-native-tabs is imported only inside src/components/chrome/.",
+      "Use the @/components/chrome seam — expo-router/native-tabs is imported only inside src/components/chrome/.",
   },
   {
     regex: "^expo-glass-effect($|/)",

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import { State } from "react-native-gesture-handler"
+import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
   getByGestureTestId,
@@ -108,23 +108,25 @@ async function renderShell() {
   const onDateCommitted = jest.fn()
   const presentPage = presenter()
   const shell = (anchor: Date) => (
-    <OwnedCalendarShell
-      heading="Monday, June 15th, 2026"
-      mode="week"
-      anchor={anchor}
-      displayZone={ZONE}
-      locale="en"
-      firstWeekday={1}
-      showWeekends
-      currentDate={new Date("2026-08-01T12:00:00.000Z")}
-      uses24HourClock
-      initialVerticalOffset={0}
-      initialPixelsPerHour={60}
-      presentPage={presentPage}
-      onDateCommitted={onDateCommitted}
-      onVerticalOffsetSettled={jest.fn()}
-      onZoomSettled={jest.fn()}
-    />
+    <GestureHandlerRootView>
+      <OwnedCalendarShell
+        heading="Monday, June 15th, 2026"
+        mode="week"
+        anchor={anchor}
+        displayZone={ZONE}
+        locale="en"
+        firstWeekday={1}
+        showWeekends
+        currentDate={new Date("2026-08-01T12:00:00.000Z")}
+        uses24HourClock
+        initialVerticalOffset={0}
+        initialPixelsPerHour={60}
+        presentPage={presentPage}
+        onDateCommitted={onDateCommitted}
+        onVerticalOffsetSettled={jest.fn()}
+        onZoomSettled={jest.fn()}
+      />
+    </GestureHandlerRootView>
   )
   const view = await render(shell(ANCHOR))
   const pager = await placeCalendarPager()

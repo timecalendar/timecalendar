@@ -28,12 +28,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
 
       # These proofs are pure bash + node against files in the repo — no device, no
       # emulator, no Maestro (test_run_e2e.sh drives a fake one on PATH, and
@@ -48,22 +53,22 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./mobile
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Test performance accounting without a device
         working-directory: ./mobile
-        run: npm run test:perf
+        run: pnpm run test:perf
 
       - name: Check changed mobile code with React Doctor
         working-directory: ./mobile
-        run: npm run react-doctor:changed
+        run: pnpm run react-doctor:changed
 
       - name: Check generated API client matches the committed spec
         working-directory: ./mobile
         run: |
-          npm run generate
+          pnpm run generate
           git diff --exit-code src/api/generated || {
-            echo "::error::mobile/src/api/generated is out of date with openapi/openapi.json — run 'npm run generate' in mobile/ and commit the result"
+            echo "::error::mobile/src/api/generated is out of date with openapi/openapi.json — run 'pnpm run generate' in mobile/ and commit the result"
             exit 1
           }
 
@@ -74,15 +79,15 @@ jobs:
         working-directory: ./mobile
         env:
           APP_VARIANT: development
-        run: npx expo customize tsconfig.json
+        run: pnpm exec expo customize tsconfig.json
 
       - name: Typecheck
         working-directory: ./mobile
-        run: npx tsc --noEmit
+        run: pnpm exec tsc --noEmit
 
       - name: Lint
         working-directory: ./mobile
-        run: npm run lint
+        run: pnpm run lint
 
       # The production build runs the React Compiler with panicThreshold NONE,
       # so a component it cannot compile ships unmemoized without an error, and
@@ -90,16 +95,16 @@ jobs:
       # component compiling.
       - name: Check the calendar renderer compiles with the React Compiler
         working-directory: ./mobile
-        run: npm run react-compiler:check
+        run: pnpm run react-compiler:check
 
       # Coverage gated (K-3, ADR 003 — revisit fired): the coverageThreshold lives
       # in mobile/jest.config.js (90% logic / 70% global floor); CI just runs the
-      # same `npm test -- --coverage` entrypoint as local — the gate is in config.
+      # same `pnpm test --coverage` entrypoint as local — the gate is in config.
       - name: Test
         working-directory: ./mobile
         env:
           TZ: UTC
-        run: npm test -- --coverage
+        run: pnpm test --coverage
 
   # The unit suite passes in any process zone (testing.md → Time zones). These
   # legs run it under the largest positive offset, the largest negative offset
@@ -115,19 +120,24 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v6
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: ./mobile
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Test
         working-directory: ./mobile
         env:
           TZ: ${{ matrix.tz }}
-        run: npm test
+        run: pnpm test

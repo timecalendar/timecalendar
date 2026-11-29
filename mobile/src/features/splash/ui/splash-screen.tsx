@@ -1,4 +1,4 @@
-import * as ExpoSplashScreen from "expo-splash-screen"
+import { hideAsync, preventAutoHideAsync } from "expo-splash-screen"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AccessibilityInfo, Animated, StyleSheet } from "react-native"
@@ -11,7 +11,7 @@ import { useAppReady } from "./use-app-ready"
 // Keep the native static splash up until JS is ready (design D1). Called in the
 // global scope without awaiting per the SDK guidance — calling it inside the
 // component/effect can run too late, after the native splash already hid.
-void ExpoSplashScreen.preventAutoHideAsync()
+void preventAutoHideAsync()
 
 // Fade-out duration when motion is allowed. Skipped entirely under reduced
 // motion (design D2) — the final frame is identical, only the motion is lost.
@@ -61,7 +61,7 @@ export function SplashScreen() {
   // native splash. The JS overlay is already covering the screen, so there is
   // no flash of empty content (D1).
   useEffect(() => {
-    void ExpoSplashScreen.hideAsync()
+    void hideAsync()
   }, [])
 
   useEffect(() => {

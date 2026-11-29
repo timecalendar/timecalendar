@@ -1,4 +1,4 @@
-import { NativeTabs as ExpoNativeTabs } from "expo-router/unstable-native-tabs"
+import { NativeTabs as ExpoNativeTabs } from "expo-router/native-tabs"
 import type { ComponentProps } from "react"
 import { Platform } from "react-native"
 

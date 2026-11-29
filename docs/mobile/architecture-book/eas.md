@@ -75,7 +75,7 @@ R2 assets, the existing production Postgres service as its control plane, and si
 ClickHouse is deliberately omitted because Crashlytics remains the client observability system.
 
 The deployed control plane is live at `https://ota.timecalendar.app`. Its `TimeCalendar` app UUID
-is `e89170b9-5b32-44f0-8f78-33eadb60ec28`, and xprem v3.1.2 uses its database-managed per-app
+is `e89170b9-5b32-44f0-8f78-33eadb60ec28`, and xprem v3.2.8 (`eoas@3.2.8`) uses its database-managed per-app
 signing key as the single trust root. The exported public certificate is committed at
 `mobile/codesigning/certs/certificate.pem`; its SHA-256 fingerprint is
 `D9:24:B6:3E:67:2D:0F:D3:3D:28:F9:C9:24:C5:33:89:62:8E:83:3B:92:94:08:50:01:66:1B:E8:6F:4D:64:4A`.

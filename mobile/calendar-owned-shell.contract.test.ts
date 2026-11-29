@@ -18,7 +18,7 @@ const packageJson = JSON.parse(
   devDependencies?: Record<string, string>
   scripts?: Record<string, string>
 }
-const packageLock = readFileSync(join(root, "package-lock.json"), "utf8")
+const packageLock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8")
 const eslintConfig = readFileSync(join(root, "eslint.config.js"), "utf8")
 const vendorName = ["calendar", "kit"].join("-")
 const vendorPackage = ["@howljs", vendorName].join("/")
@@ -138,7 +138,7 @@ describe("owned Calendar paging repository contract", () => {
     expect(packageJson.devDependencies).not.toHaveProperty("patch-package")
     expect(packageJson.scripts).not.toHaveProperty("postinstall")
     expect(packageLock).not.toContain(vendorPackage)
-    expect(packageLock).not.toContain('"patch-package"')
+    expect(packageLock).not.toContain("patch-package")
     expect(existsSync(join(root, "patches"))).toBe(false)
     expect(existsSync(join(root, "jest", "calendar-kit"))).toBe(false)
     expect(jestConfig.setupFilesAfterEnv).not.toEqual(
@@ -394,7 +394,7 @@ describe("owned Calendar paging repository contract", () => {
     expect(chooser.match(/<Modal\b/g)?.length).toBe(1)
     expect(shell).toContain("<EventChooser")
     expect(focus).toContain(
-      "type FocusTarget = { node: View; dateKey: string; minute: number }",
+      "type FocusTarget = { node: ViewInstance; dateKey: string; minute: number }",
     )
     expect(focus).toContain("new Map<string, FocusTarget>()")
     expect(focus).toContain("scrollTo: (offset: number) => void")

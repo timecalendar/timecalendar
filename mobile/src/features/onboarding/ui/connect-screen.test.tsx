@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react-native"
 import { router } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
-import { StyleSheet } from "react-native"
+import { type StyleProp, StyleSheet, type ViewStyle } from "react-native"
 
 import { useImportDraft } from "@/features/onboarding/draft"
 import type { SchoolListItem } from "@/features/school-selection/data"
@@ -143,7 +143,7 @@ describe("ConnectScreen", () => {
     )
 
     const content = owner.children[0] as unknown as {
-      props: { style: unknown }
+      props: { style: StyleProp<ViewStyle> }
     }
     const layout = resolveResponsiveLayout(1024, "readable")
     expect(StyleSheet.flatten(content.props.style)).toMatchObject({

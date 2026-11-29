@@ -1,6 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
-import type { Pressable, PressableProps, View } from "react-native"
-import { StyleSheet } from "react-native"
+import type { ComponentRef } from "react"
+import {
+  type Pressable,
+  type PressableProps,
+  type StyleProp,
+  StyleSheet,
+  type View,
+  type ViewStyle,
+} from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
 import { Colors, MinTouchTarget, Radii, StateOpacity } from "@/theme"
@@ -19,10 +26,12 @@ jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
   ).default
   return {
     __esModule: true,
-    default: forwardRef<View, PressableProps>((props, ref) => {
-      mockPressableProps(props)
-      return createElement(Actual, { ...props, ref })
-    }),
+    default: forwardRef<ComponentRef<typeof View>, PressableProps>(
+      (props, ref) => {
+        mockPressableProps(props)
+        return createElement(Actual, { ...props, ref })
+      },
+    ),
   }
 })
 
@@ -204,7 +213,9 @@ describe.each(["ios", "android"] as const)("on %s", (platform) => {
 
   it("merges the caller style last", async () => {
     const { view } = await renderField({ style: { marginTop: 7 } })
-    const root = view.toJSON() as unknown as { props: { style: unknown } }
+    const root = view.toJSON() as unknown as {
+      props: { style: StyleProp<ViewStyle> }
+    }
     expect(StyleSheet.flatten(root.props.style)).toMatchObject({
       marginTop: 7,
     })

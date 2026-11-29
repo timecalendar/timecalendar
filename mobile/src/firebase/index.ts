@@ -42,7 +42,7 @@ export function logEvent(
   name: string,
   params?: Record<string, string | number>,
 ): Promise<void> {
-  return analyticsLogEvent(getAnalytics(), name, params)
+  return Promise.resolve(analyticsLogEvent(getAnalytics(), name, params))
 }
 
 /** Append a message to the current Crashlytics session log (breadcrumb). */

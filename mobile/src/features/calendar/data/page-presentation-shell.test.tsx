@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { OwnedCalendarShell } from "@/features/calendar/renderer"
 import i18n from "@/i18n"
@@ -77,23 +78,25 @@ describe("page presentation labels match what the owned shell renders", () => {
         environment,
       })
     await render(
-      <OwnedCalendarShell
-        heading="Monday, June 15th, 2026"
-        mode="week"
-        anchor={anchor}
-        displayZone="UTC"
-        locale="en"
-        firstWeekday={1}
-        showWeekends
-        currentDate={new Date("2026-08-01T12:00:00.000Z")}
-        uses24HourClock
-        initialVerticalOffset={0}
-        initialPixelsPerHour={60}
-        presentPage={presentPage}
-        onDateCommitted={jest.fn()}
-        onVerticalOffsetSettled={jest.fn()}
-        onZoomSettled={jest.fn()}
-      />,
+      <GestureHandlerRootView>
+        <OwnedCalendarShell
+          heading="Monday, June 15th, 2026"
+          mode="week"
+          anchor={anchor}
+          displayZone="UTC"
+          locale="en"
+          firstWeekday={1}
+          showWeekends
+          currentDate={new Date("2026-08-01T12:00:00.000Z")}
+          uses24HourClock
+          initialVerticalOffset={0}
+          initialPixelsPerHour={60}
+          presentPage={presentPage}
+          onDateCommitted={jest.fn()}
+          onVerticalOffsetSettled={jest.fn()}
+          onZoomSettled={jest.fn()}
+        />
+      </GestureHandlerRootView>,
     )
     await placeCalendarPager()
 

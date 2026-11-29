@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native"
-import { type ComponentProps, createRef } from "react"
+import { type ComponentProps, type ComponentRef, createRef } from "react"
 import {
   AccessibilityInfo,
   AppState,
@@ -15,7 +15,7 @@ import {
   StyleSheet,
   Text,
 } from "react-native"
-import { State } from "react-native-gesture-handler"
+import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
   getByGestureTestId,
@@ -199,7 +199,9 @@ describe("OwnedCalendarShell", () => {
     onZoomSettled,
   }
   const shell = (overrides: Partial<ShellProps> = {}) => (
-    <OwnedCalendarShell {...props} presentPage={presenter()} {...overrides} />
+    <GestureHandlerRootView>
+      <OwnedCalendarShell {...props} presentPage={presenter()} {...overrides} />
+    </GestureHandlerRootView>
   )
   const renderPlaced = async (element: ReturnType<typeof shell>) => {
     const view = await render(element)
@@ -744,7 +746,7 @@ describe("OwnedCalendarShell", () => {
       heading: "Monday, June 22nd, 2026",
     }
     const destinationPage = pageKey(WEEK, ANCHOR_INDEX + 1)
-    const titleRef = createRef<Text>()
+    const titleRef = createRef<ComponentRef<typeof Text>>()
     const onContextSettled = jest.fn()
     const focus = jest.spyOn(AccessibilityInfo, "setAccessibilityFocus")
     const titled = (overrides: Partial<ShellProps>) => (
@@ -804,7 +806,10 @@ describe("OwnedCalendarShell", () => {
     try {
       const { view } = await renderPlaced(shell({ presentPage }))
       await focusEvent("offscreen-late")
-      const scrollTo = jest.spyOn(scrollRef.current as ScrollView, "scrollTo")
+      const scrollTo = jest.spyOn(
+        scrollRef.current as ComponentRef<typeof ScrollView>,
+        "scrollTo",
+      )
       try {
         await view.rerender(shell({ presentPage, routeFocused: false }))
         await view.rerender(shell({ presentPage, routeFocused: true }))
@@ -1844,7 +1849,10 @@ describe("OwnedCalendarShell", () => {
         }),
       )
       await focusEvent("late-focus")
-      const scrollTo = jest.spyOn(scrollRef.current as ScrollView, "scrollTo")
+      const scrollTo = jest.spyOn(
+        scrollRef.current as ComponentRef<typeof ScrollView>,
+        "scrollTo",
+      )
       const eventReveals = () =>
         scrollTo.mock.calls.filter(
           ([options]) =>

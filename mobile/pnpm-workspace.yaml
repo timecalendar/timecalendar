@@ -1,0 +1,8 @@
+# Standalone pnpm settings for mobile/ (not a multi-package workspace).
+# Every package below either ships prebuilt binaries via optional dependencies
+# or runs an optional postinstall script this React Native app does not use.
+allowBuilds:
+  "@firebase/util": false
+  "@parcel/watcher": false
+  esbuild: false
+  protobufjs: false

@@ -5,5 +5,5 @@ set -euo pipefail
 
 for zone in Pacific/Kiritimati Pacific/Pago_Pago America/St_Johns; do
   echo "== TZ=$zone"
-  TZ="$zone" npx jest --ci "$@"
+  TZ="$zone" pnpm exec jest --ci "$@"
 done

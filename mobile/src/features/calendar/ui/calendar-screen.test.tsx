@@ -1,14 +1,16 @@
 import {
   act,
   fireEvent,
-  render,
+  render as rtlRender,
   renderHook,
   screen,
   waitFor,
 } from "@testing-library/react-native"
 import * as Localization from "expo-localization"
 import { router, useIsFocused, useLocalSearchParams } from "expo-router"
+import type { ReactElement } from "react"
 import { AccessibilityInfo, AppState, Platform, StyleSheet } from "react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
 import { isDevVariant } from "@/config/variant"
@@ -237,6 +239,9 @@ function calendarEvent(
     ...overrides,
   }
 }
+
+const render = (ui: ReactElement) =>
+  rtlRender(ui, { wrapper: GestureHandlerRootView })
 
 function weekPageId(date: Date) {
   const space = { mode: "week", firstWeekday: 1 } as const

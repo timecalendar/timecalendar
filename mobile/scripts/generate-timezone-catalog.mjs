@@ -102,7 +102,7 @@ if (process.argv.includes("--check")) {
   const existing = await readFile(outputPath, "utf8").catch(() => "")
   if (existing !== content) {
     console.error(
-      "Generated timezone catalog is stale. Run npm run generate:timezone-catalog.",
+      "Generated timezone catalog is stale. Run pnpm run generate:timezone-catalog.",
     )
     process.exitCode = 1
   }

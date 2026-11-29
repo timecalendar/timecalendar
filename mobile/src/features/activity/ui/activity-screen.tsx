@@ -159,7 +159,7 @@ export function ActivityScreen() {
                       busy: refreshing,
                     }}
                   />
-                ) : null
+                ) : undefined
               }
               ListEmptyComponent={
                 <StatusView

@@ -122,16 +122,21 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
 
       - name: Install mobile dependencies
         working-directory: ./mobile
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -144,7 +149,7 @@ jobs:
           APP_VARIANT: development
           BACKEND_ENVIRONMENT_CAPABILITY: development
           EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
-        run: npx expo prebuild --platform android --clean
+        run: pnpm exec expo prebuild --platform android --clean
 
       # Release config embeds the JS bundle (no Metro). EXPO_PUBLIC_API_URL is
       # baked here, at bundle time: 10.0.2.2 is the host loopback from the emulator.
@@ -224,7 +229,7 @@ jobs:
     # A cold xcodebuild is ~20-40 min. The CocoaPods download cache (the spec
     # repo + downloaded pods, outside the repo tree) survives `prebuild --clean`
     # and shaves the pod-install step; DerivedData lives under the cleaned ios/
-    # so it can't be cached across runs. npm is cached by setup-node.
+    # so it can't be cached across runs. pnpm is cached by setup-node.
     timeout-minutes: 75
     env:
       # Maestro boots its XCTest driver with `xcodebuild test-without-building`,
@@ -250,16 +255,21 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
 
       - name: Install mobile dependencies
         working-directory: ./mobile
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       # Survives `prebuild --clean` (lives outside the repo); speeds pod install.
       - name: Cache CocoaPods downloads
@@ -268,7 +278,7 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods
-          key: cocoapods-${{ hashFiles('mobile/package-lock.json') }}
+          key: cocoapods-${{ hashFiles('mobile/pnpm-lock.yaml') }}
           restore-keys: cocoapods-
 
       # macOS runners have no Docker (no nested virt). Provision Postgres/Redis
@@ -293,7 +303,7 @@ jobs:
           APP_VARIANT: development
           BACKEND_ENVIRONMENT_CAPABILITY: development
           EXPO_PUBLIC_API_URL: http://localhost:3005
-        run: npx expo prebuild --platform ios --clean
+        run: pnpm exec expo prebuild --platform ios --clean
 
       # Release config embeds the JS bundle (no Metro). EXPO_PUBLIC_API_URL baked
       # here: localhost reaches the host server from the iOS simulator.
