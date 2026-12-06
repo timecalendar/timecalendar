@@ -6,13 +6,42 @@ import {
 } from "modules/calendar-sync/models/calendar-sync-context"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
-import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
-import { CalendarService } from "modules/calendar/services/calendar.service"
+import { Calendar } from "modules/calendar/models/calendar.entity"
+import {
+  CalendarRepository,
+  CalendarSyncMetadataRow,
+} from "modules/calendar/repositories/calendar.repository"
+import {
+  CalendarService,
+  SerializedCalendarsPayload,
+} from "modules/calendar/services/calendar.service"
+import { School } from "modules/school/models/school.entity"
 import { withCalendarSyncSpan } from "modules/calendar-sync/calendar-sync-tracing"
 import {
   CalendarSyncMetricsService,
   CalendarSyncOutcome,
 } from "./calendar-sync-metrics.service"
+
+const metadataRowToSyncCalendar = (row: CalendarSyncMetadataRow): Calendar =>
+  ({
+    id: row.id,
+    token: row.token,
+    name: row.name,
+    url: row.url,
+    schoolName: row.schoolName,
+    schoolId: row.schoolId ?? undefined,
+    school: row.schoolId
+      ? ({
+          id: row.schoolId,
+          code: row.schoolCode ?? undefined,
+          name: row.schoolEntityName ?? undefined,
+        } as School)
+      : undefined,
+    lastUpdatedAt: row.lastUpdatedAt,
+    syncPlannedAt: row.syncPlannedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }) as Calendar
 
 @Injectable()
 export class CalendarSyncAllService {
@@ -22,6 +51,14 @@ export class CalendarSyncAllService {
     private readonly calendarService: CalendarService,
     private readonly metrics: CalendarSyncMetricsService,
   ) {}
+
+  supportsSerializedFastPath(): boolean {
+    return (
+      typeof this.calendarRepository.findMetadataForSync === "function" &&
+      typeof this.calendarService.findCalendarsForPublicSerialized ===
+        "function"
+    )
+  }
 
   async syncAllForUser(
     { tokens }: SyncCalendarsDto,
@@ -50,7 +87,10 @@ export class CalendarSyncAllService {
             (calendar) =>
               withCalendarSyncSpan("calendar_sync.calendar_work", () =>
                 this.metrics.measurePhase("calendar_work", () =>
-                  this.calendarSyncService.sync(calendar, context),
+                  this.calendarSyncService.sync(calendar, {
+                    ...context,
+                    returnFullEntity: false,
+                  }),
                 ),
               ),
             context.signal,
@@ -62,17 +102,130 @@ export class CalendarSyncAllService {
               ? "partial_deadline"
               : "client_cancelled"
         }
-        await this.calendarRepository.setCalendarsLastAccessedAt(
-          tokens,
-          new Date(),
-        )
-        return await withCalendarSyncSpan(
-          "calendar_sync.response_hydration",
-          () =>
+        const [, response] = await Promise.all([
+          this.calendarRepository.setCalendarsLastAccessedAt(
+            tokens,
+            new Date(),
+          ),
+          withCalendarSyncSpan("calendar_sync.response_hydration", () =>
             this.metrics.measurePhase("response_hydration", () =>
               this.calendarService.findCalendarsForPublic(tokens),
             ),
+          ),
+        ])
+        return response
+      } catch (error) {
+        outcome = "error"
+        throw error
+      } finally {
+        this.metrics.recordBatch(performance.now() - startedAt, outcome, counts)
+      }
+    })
+  }
+
+  /**
+   * Fast HTTP path for `POST /calendars/sync`:
+   *  1. One lightweight metadata query checks due status AND reads `ctid` versions
+   *     without touching megabytes of `calendar_content.events`.
+   *  2. Only due calendars run upstream fetch/parse/diff/persist.
+   *  3. Warm path reuses the already-fetched metadata and serves pre-serialized /
+   *     pre-gzipped JSON directly while updating `lastAccessedAt` in parallel.
+   */
+  async syncAllForUserSerialized(
+    { tokens }: SyncCalendarsDto,
+    context: CalendarSyncContext = {},
+    wantsGzip = false,
+  ): Promise<SerializedCalendarsPayload> {
+    return withCalendarSyncSpan("calendar_sync.batch", async () => {
+      const startedAt = performance.now()
+      let outcome: CalendarSyncOutcome = "success"
+      let counts = { selected: 0, started: 0, completed: 0 }
+      try {
+        const now = new Date()
+        const metadata = await withCalendarSyncSpan(
+          "calendar_sync.candidate_selection",
+          () =>
+            this.metrics.measurePhase("candidate_selection", () =>
+              this.calendarRepository.findMetadataForSync(tokens),
+            ),
         )
+
+        const dueCalendars: Calendar[] = []
+        const nowMs = now.getTime()
+        for (let i = 0; i < metadata.length; i++) {
+          if (metadata[i].syncPlannedAt.getTime() < nowMs) {
+            dueCalendars.push(metadataRowToSyncCalendar(metadata[i]))
+          }
+        }
+        // Preserve ascending syncPlannedAt priority order
+        dueCalendars.sort(
+          (a, b) => a.syncPlannedAt.getTime() - b.syncPlannedAt.getTime(),
+        )
+
+        counts.selected = dueCalendars.length
+        if (dueCalendars.length > 0) {
+          counts = {
+            ...counts,
+            ...(await runBoundedCalendarSync(
+              dueCalendars,
+              (calendar) =>
+                withCalendarSyncSpan("calendar_sync.calendar_work", () =>
+                  this.metrics.measurePhase("calendar_work", () =>
+                    this.calendarSyncService.sync(calendar, {
+                      ...context,
+                      returnFullEntity: false,
+                    }),
+                  ),
+                ),
+              context.signal,
+            )),
+          }
+        }
+        if (context.signal?.reason instanceof CalendarSyncAbortError) {
+          outcome =
+            context.signal.reason.kind === "deadline"
+              ? "partial_deadline"
+              : "client_cancelled"
+        }
+
+        // Only touch `lastAccessedAt` for calendars that haven't been marked
+        // within the last 5 minutes (inactivity pruning is 14 days). Eliminates
+        // hot-row lock contention and MVCC churn on repeated warm mobile syncs.
+        const STALE_ACCESS_MS = 5 * 60_000
+        const accessNow = new Date()
+        const accessNowMs = accessNow.getTime()
+        const tokensNeedingAccessUpdate: string[] = []
+        for (let i = 0; i < metadata.length; i++) {
+          const last = metadata[i].lastAccessedAt
+          if (
+            !last ||
+            Math.abs(accessNowMs - last.getTime()) >= STALE_ACCESS_MS
+          ) {
+            tokensNeedingAccessUpdate.push(metadata[i].token)
+          }
+        }
+
+        // If any calendar was due/synced, refresh metadata so `contentCtid` &
+        // `lastUpdatedAt` reflect the newly committed rows. On the warm path
+        // (0 due calendars), reuse the metadata we already fetched!
+        const [, response] = await Promise.all([
+          tokensNeedingAccessUpdate.length > 0
+            ? this.calendarRepository.setCalendarsLastAccessedAt(
+                tokensNeedingAccessUpdate,
+                accessNow,
+              )
+            : Promise.resolve(),
+          withCalendarSyncSpan("calendar_sync.response_hydration", () =>
+            this.metrics.measurePhase("response_hydration", () =>
+              this.calendarService.findCalendarsForPublicSerialized(tokens, {
+                preloadedMetadata:
+                  dueCalendars.length === 0 ? metadata : undefined,
+                wantsGzip,
+              }),
+            ),
+          ),
+        ])
+        return response
       } catch (error) {
         outcome = "error"
         throw error

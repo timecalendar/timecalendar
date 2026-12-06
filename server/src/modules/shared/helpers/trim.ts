@@ -1,1 +1,1 @@
-export const trimNewLines = (str: string) => str.replace(/^\s+|\s+$/g, "")
+export const trimNewLines = (str: string) => str.trim()

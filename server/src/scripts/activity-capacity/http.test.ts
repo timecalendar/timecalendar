@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { DataSource } from "typeorm"
 import { NestExpressApplication } from "@nestjs/platform-express"
-import { calendarLogPageLateralSql } from "modules/calendar-log/repositories/activity-search.queries"
+import { fusedCalendarLogPageMetaSql } from "modules/calendar-log/repositories/activity-search.queries"
 import {
   CohortSpec,
   MANY_CHANGES_COHORT,
@@ -138,7 +138,7 @@ describe("Activity route capacity measurement", () => {
   })
 
   it("resolves the production-owned lateral query without a private copy", () => {
-    expect(activityCapacityPageSql).toBe(calendarLogPageLateralSql)
+    expect(activityCapacityPageSql).toBe(fusedCalendarLogPageMetaSql)
     const source = readFileSync(
       __filename.replace(/\.test\.ts$/, ".ts"),
       "utf8",

@@ -7,6 +7,8 @@ import { CreateCalendarDto } from "modules/calendar-sync/models/dto/create-calen
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-sync-all.service"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
+import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
+import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
 @ApiTags("Calendars")
@@ -28,7 +30,7 @@ export class CalendarSyncController {
     @Body() payload: SyncCalendarsDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ) {
+  ): Promise<CalendarWithContent[]> {
     const controller = new AbortController()
     const abortForDisconnect = () => {
       if (!response.writableEnded) {
@@ -42,9 +44,39 @@ export class CalendarSyncController {
     response.once("close", abortForDisconnect)
 
     try {
-      return await this.calendarSyncAllService.syncAllForUser(payload, {
-        signal: controller.signal,
-      })
+      const useSerializedFastPath =
+        typeof response?.setHeader === "function" &&
+        typeof response?.end === "function" &&
+        typeof this.calendarSyncAllService.supportsSerializedFastPath ===
+          "function" &&
+        this.calendarSyncAllService.supportsSerializedFastPath()
+
+      if (!useSerializedFastPath) {
+        return await this.calendarSyncAllService.syncAllForUser(payload, {
+          signal: controller.signal,
+        })
+      }
+
+      const wantsGzip = acceptsGzip(request.headers?.["accept-encoding"])
+      const serialized =
+        await this.calendarSyncAllService.syncAllForUserSerialized(
+          payload,
+          { signal: controller.signal },
+          wantsGzip,
+        )
+
+      response.setHeader("Content-Type", "application/json; charset=utf-8")
+      if (typeof response.vary === "function") {
+        response.vary("Accept-Encoding")
+      } else {
+        response.setHeader("Vary", "Accept-Encoding")
+      }
+      if (serialized.gzipped) {
+        response.setHeader("Content-Encoding", "gzip")
+      }
+      response.setHeader("Content-Length", serialized.body.byteLength)
+      response.status(201).end(serialized.body)
+      return undefined as unknown as CalendarWithContent[]
     } finally {
       clearTimeout(deadline)
       request.off("aborted", abortForDisconnect)

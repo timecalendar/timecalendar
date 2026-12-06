@@ -33,18 +33,28 @@ export const eventEquals = (
   return a.uid === b.uid
 }
 
+/**
+ * Injective, allocation-light comparison key.
+ * Length-prefixing `title` and distinguishing `null` vs string `location` makes
+ * it collision-free for arbitrary characters while avoiding `JSON.stringify`
+ * array allocations on hot diff loops.
+ */
 export const eventComparisonKey = (
   event: EventForChangeDetection,
   compareWithContent = false,
-) =>
-  compareWithContent
-    ? JSON.stringify([
-        event.title,
-        event.location,
-        event.startsAt.getTime(),
-        event.endsAt.getTime(),
-      ])
-    : event.uid
+): string => {
+  if (!compareWithContent) return event.uid
+  const title = event.title ?? ""
+  const locationPart =
+    event.location === null
+      ? "N"
+      : event.location === undefined
+      ? "U"
+      : `S:${event.location}`
+  return `${event.startsAt.getTime()}|${event.endsAt.getTime()}|${
+    title.length
+  }:${title}|${locationPart}`
+}
 
 /** Retain the first event for each key to preserve the previous Array.find semantics. */
 export const buildEventIndex = <T extends EventForChangeDetection>(
@@ -52,7 +62,9 @@ export const buildEventIndex = <T extends EventForChangeDetection>(
   compareWithContent = false,
 ) => {
   const index = new Map<string, T>()
-  for (const event of events) {
+  const len = events.length
+  for (let i = 0; i < len; i++) {
+    const event = events[i]
     const key = eventComparisonKey(event, compareWithContent)
     // Keep the first match to preserve the previous Array.find semantics.
     if (!index.has(key)) index.set(key, event)
@@ -85,8 +97,9 @@ export const shouldSkipPastEventPair = (
   newEvent: EventForChangeDetection | undefined,
   referenceDate: Date,
 ): boolean => {
+  const refMs = referenceDate.getTime()
   return (
-    isEventInPast(oldEvent, referenceDate) &&
-    (!newEvent || isEventInPast(newEvent, referenceDate))
+    oldEvent.startsAt.getTime() < refMs &&
+    (!newEvent || newEvent.startsAt.getTime() < refMs)
   )
 }

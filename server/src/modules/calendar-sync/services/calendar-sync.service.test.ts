@@ -685,14 +685,11 @@ describe("CalendarSyncService", () => {
         .findOneByOrFail({ id: calendar.id })
       const controller = new AbortController()
       const reason = new CalendarSyncAbortError("deadline")
-      const calendarRepository = dataSource.getRepository(Calendar)
-      const originalSave = calendarRepository.save.bind(calendarRepository)
       jest
-        .spyOn(calendarRepository, "save")
-        .mockImplementationOnce(async (...args) => {
-          const saved = await originalSave(...args)
+        .spyOn(metrics, "measurePhase")
+        .mockImplementationOnce(async (_phase, work) => {
           controller.abort(reason)
-          return saved
+          return work()
         })
       const transaction = jest.spyOn(contentRepository, "saveWithTransaction")
 

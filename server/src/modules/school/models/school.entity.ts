@@ -4,12 +4,19 @@ import {
   CreateDateColumn,
   DeleteDateColumn,
   Entity,
+  Index,
   OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm"
 
 @Entity()
+@Index("IDX_school_visible_name", ["visible", "name"], {
+  where: '"deletedAt" IS NULL',
+})
+@Index("IDX_school_seoUrl", ["seoUrl"], {
+  where: '"deletedAt" IS NULL',
+})
 export class School {
   @PrimaryGeneratedColumn("uuid")
   id: string

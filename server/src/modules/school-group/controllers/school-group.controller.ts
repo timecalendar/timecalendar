@@ -6,13 +6,17 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Req,
+  Res,
 } from "@nestjs/common"
 import { ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger"
+import { Request, Response } from "express"
 import { FindSchoolGroupsRepDto } from "modules/school-group/models/find-school-groups-rep.dto"
 import { GetSchoolGroupsIcalUrlRepDto } from "modules/school-group/models/get-school-groups-ical-url-rep.dto"
 import { GetSchoolGroupsIcalUrlDto } from "modules/school-group/models/get-school-groups-ical-url.dto"
 import { SetSchoolGroupDto } from "modules/school-group/models/set-school-group.dto"
 import { SchoolGroupService } from "modules/school-group/services/school-group.service"
+import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("schools/:schoolId/school-group")
 @ApiTags("Schools")
@@ -24,7 +28,37 @@ export class SchoolGroupController {
   @Get()
   async findSchoolGroups(
     @Param("schoolId", new ParseUUIDPipe()) schoolId: string,
+    @Req() request?: Request,
+    @Res({ passthrough: true }) response?: Response,
   ): Promise<FindSchoolGroupsRepDto> {
+    if (
+      response &&
+      typeof response.setHeader === "function" &&
+      typeof response.end === "function" &&
+      typeof this.service.findSchoolGroupsSerialized === "function"
+    ) {
+      const wantsGzip = acceptsGzip(request?.headers?.["accept-encoding"])
+      const serialized = await this.service.findSchoolGroupsSerialized(
+        schoolId,
+        wantsGzip,
+      )
+      const body =
+        wantsGzip && serialized.gzipBuffer
+          ? serialized.gzipBuffer
+          : serialized.jsonBuffer
+      response.setHeader("Content-Type", "application/json; charset=utf-8")
+      if (typeof response.vary === "function") {
+        response.vary("Accept-Encoding")
+      } else {
+        response.setHeader("Vary", "Accept-Encoding")
+      }
+      if (wantsGzip && serialized.gzipBuffer) {
+        response.setHeader("Content-Encoding", "gzip")
+      }
+      response.setHeader("Content-Length", body.byteLength)
+      response.status(200).end(body)
+      return undefined as unknown as FindSchoolGroupsRepDto
+    }
     return this.service.findSchoolGroups(schoolId)
   }
 

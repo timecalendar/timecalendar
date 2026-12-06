@@ -208,3 +208,72 @@ export const unreadCountParams = (input: {
   unreadSince: Date
   asOf: Date
 }): unknown[] => [input.calendarIds, input.unreadSince, input.asOf]
+
+/**
+ * Single-roundtrip fused token-resolution + LATERAL keyset page query omitting
+ * the potentially large `calendarChange` JSON column so immutable rows already
+ * present in memory do not detoast or transfer over the Postgres wire.
+ *
+ * Keeps the exact `LATERAL` per-calendar access path that prevents PostgreSQL
+ * from walking the global `createdAt` index on empty cohorts, while collapsing
+ * token resolution + page scan into one query.
+ *
+ * First page (`hasCursor: false`):
+ *   `$1` `text[]` tokens · `$2` `timestamp` asOfText · `$3` `int` limit
+ *
+ * Following page (`hasCursor: true`):
+ *   `$1` `text[]` tokens · `$2` `timestamp` asOfText ·
+ *   `$3` `timestamp` cursor createdAtText · `$4` `uuid` cursor id · `$5` `int` limit
+ */
+export const fusedCalendarLogPageMetaSql = (
+  hasCursor: boolean,
+  inclusive = false,
+) => `
+  WITH resolved AS MATERIALIZED (
+    SELECT "id", "name"
+    FROM "calendar"
+    WHERE "token" = ANY($1::text[])
+      AND "deletedAt" IS NULL
+  )
+  SELECT p.*, r."name" AS "calendarName"
+  FROM resolved r
+  CROSS JOIN LATERAL (
+    SELECT l."id", l."calendarId", l."createdAt", l."updatedAt",
+           l."createdAt"::text AS "createdAtText"
+    FROM "calendar_log" l
+    WHERE l."calendarId" = r."id"
+      AND l."createdAt" <= $2
+      ${
+        hasCursor
+          ? `AND (l."createdAt", l."id") ${inclusive ? "<=" : "<"} ($3, $4)`
+          : ""
+      }
+    ORDER BY l."createdAt" DESC, l."id" DESC
+    LIMIT ${hasCursor ? "$5" : "$3"}
+  ) p
+  ORDER BY p."createdAt" DESC, p."id" DESC
+  LIMIT ${hasCursor ? "$5" : "$3"}
+`
+
+/**
+ * Single-roundtrip fused token-resolution + per-calendar LATERAL `COUNT(*)`.
+ *
+ * `$1` `text[]` tokens · `$2` `timestamptz` unreadSince · `$3` `timestamp` asOfText
+ */
+export const fusedUnreadCountSql = `
+  WITH resolved AS MATERIALIZED (
+    SELECT "id"
+    FROM "calendar"
+    WHERE "token" = ANY($1::text[])
+      AND "deletedAt" IS NULL
+  )
+  SELECT COALESCE(SUM(cnt.c), 0)::int AS "unreadCount"
+  FROM resolved r
+  CROSS JOIN LATERAL (
+    SELECT COUNT(*)::int AS c
+    FROM "calendar_log" l
+    WHERE l."calendarId" = r."id"
+      AND l."createdAt" > $2
+      AND l."createdAt" <= $3
+  ) cnt
+`

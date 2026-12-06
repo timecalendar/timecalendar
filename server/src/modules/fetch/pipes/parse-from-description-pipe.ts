@@ -10,28 +10,46 @@ type FieldToParse = {
 
 export const parseFromDescriptionPipe =
   (fieldsToParse: FieldToParse[]) => (event: FetcherCalendarEvent) => {
+    if (!event.description) return event
+
     let lines = event.description.split("\n")
+    let title: string | undefined
+    let teachers: string[] | undefined
+    let removedAny = false
 
-    const newFields: Partial<Pick<FetcherCalendarEvent, "title" | "teachers">> =
-      {}
-
-    fieldsToParse.forEach(({ field, regex, removeFromDescription }) => {
-      lines.forEach((line) => {
-        const match = line.match(regex)
-        if (!match) return
+    for (let f = 0; f < fieldsToParse.length; f++) {
+      const { field, regex, removeFromDescription } = fieldsToParse[f]
+      let removed: Set<string> | null = null
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        const match = regex.exec(line)
+        if (!match) continue
         const matchingText = match[1] || match[0]
 
-        if (field === "title") newFields.title = matchingText
-        if (field === "teachers")
-          newFields.teachers = [...(newFields.teachers || []), matchingText]
+        if (field === "title") title = matchingText
+        if (field === "teachers") {
+          if (!teachers) teachers = []
+          teachers.push(matchingText)
+        }
+        if (removeFromDescription) {
+          if (!removed) removed = new Set<string>()
+          removed.add(line)
+        }
+      }
+      if (removed) {
+        removedAny = true
+        lines = lines.filter((l) => !removed!.has(l))
+      }
+    }
 
-        if (removeFromDescription) lines = lines.filter((l) => l !== line)
-      })
-    })
+    if (title === undefined && teachers === undefined && !removedAny) {
+      return event
+    }
 
     return {
       ...event,
-      ...newFields,
-      description: lines.join("\n"),
+      ...(title !== undefined ? { title } : {}),
+      ...(teachers !== undefined ? { teachers } : {}),
+      description: removedAny ? lines.join("\n") : event.description,
     } as FetcherCalendarEvent
   }

@@ -10,27 +10,31 @@ export class SubjectService {
 
   async syncEventSubjects(calendarId: string, events: CalendarEvent[]) {
     const subjects = await this.repository.findSubjects(calendarId)
-    const subjectsLength = subjects.length
+    const initialLength = subjects.length
 
-    events.forEach((event) => {
-      const subject = subjects.find((subject) =>
-        this.subjectNameMatchesEvent(subject.name, event),
-      )
+    const existingSlugs = new Set<string>()
+    for (let i = 0; i < subjects.length; i++) {
+      existingSlugs.add(slugify(subjects[i].name))
+    }
 
-      if (!subject) {
+    const seenTitles = new Set<string>()
+    for (let i = 0; i < events.length; i++) {
+      const title = events[i].title
+      if (seenTitles.has(title)) continue
+      seenTitles.add(title)
+
+      const slug = slugify(title)
+      if (!existingSlugs.has(slug)) {
+        existingSlugs.add(slug)
         subjects.push({
-          name: slugify(event.title),
+          name: slug,
           color: `#${randomColor()}`,
         })
       }
-    })
+    }
 
-    if (subjectsLength !== subjects.length) {
+    if (initialLength !== subjects.length) {
       await this.repository.updateSubjects(calendarId, subjects)
     }
-  }
-
-  private subjectNameMatchesEvent(subjectName: string, event: CalendarEvent) {
-    return slugify(subjectName) === slugify(event.title)
   }
 }

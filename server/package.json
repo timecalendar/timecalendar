@@ -33,7 +33,9 @@
     "activity:capacity:explain": "npm run app:tsnode ./src/scripts/activity-capacity/cli.ts -- explain",
     "activity:capacity:measure": "npm run app:tsnode ./src/scripts/activity-capacity/cli.ts -- measure",
     "activity:capacity:compare": "npm run app:tsnode ./src/scripts/activity-capacity/cli.ts -- compare",
-    "activity:capacity:http": "npm run app:tsnode ./src/scripts/activity-capacity/http.ts --"
+    "activity:capacity:http": "npm run app:tsnode ./src/scripts/activity-capacity/http.ts --",
+    "perf:seed": "npm run build && node dist/scripts/perf/db-fixture-seeder.js",
+    "perf:load-test": "npm run build && node dist/scripts/perf/load-test.js"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

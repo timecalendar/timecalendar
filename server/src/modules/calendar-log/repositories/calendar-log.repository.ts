@@ -1,17 +1,18 @@
 import { Injectable } from "@nestjs/common"
 import { InjectRepository } from "@nestjs/typeorm"
-import { DeepPartial, Repository, In } from "typeorm"
+import { DeepPartial, Repository } from "typeorm"
 import {
   CalendarLogCursor,
   isFragmentResumeCursor,
 } from "modules/calendar-log/models/calendar-log-cursor"
+import { CalendarChange } from "modules/calendar-log/models/calendar-change"
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import {
-  calendarLogPageLateralSql,
-  resolveCalendarsByTokenSql,
-  unreadCountSql,
+  fusedCalendarLogPageMetaSql,
+  fusedUnreadCountSql,
 } from "modules/calendar-log/repositories/activity-search.queries"
+import { ByteLruCache } from "modules/shared/cache/byte-lru-cache"
 
 /**
  * One page row: the hydrated entity plus the database's own full-precision
@@ -35,25 +36,44 @@ export interface SearchPageParams {
 export interface CountSinceParams {
   tokens: string[]
   unreadSince: Date
+  /** Snapshot watermark as Postgres timestamp text. */
   asOfText: string
 }
 
-interface ResolvedCalendar {
-  id: string
-  name: string
-}
-
-interface RawCalendarLogPageRow {
+interface RawCalendarLogMetaRow {
   id: string
   calendarId: string
-  calendarChange: CalendarLog["calendarChange"]
+  calendarName: string
   createdAt: Date
   updatedAt: Date
   createdAtText: string
 }
 
+interface RawLegacyCalendarLogMetaRow {
+  id: string
+  calendarId: string
+  calendarToken: string
+  calendarName: string
+  createdAt: Date
+  updatedAt: Date
+  createdAtText: string
+}
+
+const MAX_IMMUTABLE_CHANGE_CACHE_ENTRIES = 1_024
+const MAX_IMMUTABLE_CHANGE_CACHE_BYTES = 12 * 1024 * 1024
+
 @Injectable()
 export class CalendarLogRepository {
+  /**
+   * Byte-bounded, strongly consistent LRU cache for immutable
+   * `calendar_log.calendarChange` blobs, keyed by `${id}:${createdAtText}`.
+   * Rows in `calendar_log` are append-only and never updated in place.
+   */
+  private readonly changeCache = new ByteLruCache<string, CalendarChange>({
+    maxEntries: MAX_IMMUTABLE_CHANGE_CACHE_ENTRIES,
+    maxBytes: MAX_IMMUTABLE_CHANGE_CACHE_BYTES,
+  })
+
   constructor(
     @InjectRepository(CalendarLog)
     private readonly repository: Repository<CalendarLog>,
@@ -71,12 +91,36 @@ export class CalendarLogRepository {
     })
   }
 
-  findByCalendarTokens(tokens: string[]) {
-    return this.repository.find({
-      relations: { calendar: true },
-      where: { calendar: { token: In(tokens) } },
-      order: { createdAt: "DESC" },
-    })
+  async findByCalendarTokens(tokens: string[]): Promise<CalendarLog[]> {
+    if (tokens.length === 0) return []
+    const rows: RawLegacyCalendarLogMetaRow[] = await this.repository.query(
+      `SELECT cl."id", cl."calendarId", cl."createdAt", cl."updatedAt",
+              cl."createdAt"::text AS "createdAtText",
+              c."token" AS "calendarToken", c."name" AS "calendarName"
+       FROM "calendar" c
+       JOIN "calendar_log" cl ON cl."calendarId" = c."id"
+       WHERE c."token" = ANY($1::text[])
+         AND c."deletedAt" IS NULL
+       ORDER BY cl."createdAt" DESC`,
+      [tokens],
+    )
+    const changes = await this.resolveImmutableChanges(rows)
+    const out = new Array<CalendarLog>(rows.length)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      out[i] = {
+        id: row.id,
+        calendar: {
+          id: row.calendarId,
+          token: row.calendarToken,
+          name: row.calendarName,
+        } as Calendar,
+        calendarChange: changes[i],
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      } as CalendarLog
+    }
+    return out
   }
 
   /**
@@ -98,13 +142,6 @@ export class CalendarLogRepository {
     return row
   }
 
-  private async resolveCalendars(tokens: string[]) {
-    return this.repository.query<ResolvedCalendar[]>(
-      resolveCalendarsByTokenSql,
-      [tokens],
-    )
-  }
-
   /**
    * One page of the snapshot-bound keyset scan, newest first. The shared SQL
    * gathers a bounded branch per resolved calendar and merges those branches,
@@ -117,42 +154,96 @@ export class CalendarLogRepository {
     cursor,
     limit,
   }: SearchPageParams): Promise<CalendarLogPageRow[]> {
-    const calendars = await this.resolveCalendars(tokens)
-    if (calendars.length === 0) return []
+    if (tokens.length === 0) return []
 
-    const calendarNames = new Map(
-      calendars.map((calendar) => [calendar.id, calendar.name]),
-    )
     const parameters = cursor
-      ? [
-          calendars.map((calendar) => calendar.id),
-          asOfText,
-          cursor.createdAtText,
-          cursor.id,
-          limit,
-        ]
-      : [calendars.map((calendar) => calendar.id), asOfText, limit]
-    const rows = await this.repository.query<RawCalendarLogPageRow[]>(
-      calendarLogPageLateralSql(
+      ? [tokens, asOfText, cursor.createdAtText, cursor.id, limit]
+      : [tokens, asOfText, limit]
+    const rows = await this.repository.query<RawCalendarLogMetaRow[]>(
+      fusedCalendarLogPageMetaSql(
         Boolean(cursor),
         isFragmentResumeCursor(cursor),
       ),
       parameters,
     )
+    if (rows.length === 0) return []
 
-    return rows.map((row) => ({
-      log: Object.assign(new CalendarLog(), {
-        id: row.id,
-        calendar: {
-          id: row.calendarId,
-          name: calendarNames.get(row.calendarId) as string,
-        } as Calendar,
-        calendarChange: row.calendarChange,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }),
-      createdAtText: row.createdAtText,
-    }))
+    const changes = await this.resolveImmutableChanges(rows)
+    const out = new Array<CalendarLogPageRow>(rows.length)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      out[i] = {
+        log: Object.assign(new CalendarLog(), {
+          id: row.id,
+          calendar: {
+            id: row.calendarId,
+            name: row.calendarName,
+          } as Calendar,
+          calendarChange: changes[i],
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        }),
+        createdAtText: row.createdAtText,
+      }
+    }
+    return out
+  }
+
+  private async resolveImmutableChanges(
+    rows: Array<{ id: string; createdAtText: string }>,
+  ): Promise<CalendarChange[]> {
+    const len = rows.length
+    const result = new Array<CalendarChange>(len)
+    const missedIds: string[] = []
+    const missedIndices: number[] = []
+    const missedKeys: string[] = []
+
+    for (let i = 0; i < len; i++) {
+      const key = `${rows[i].id}:${rows[i].createdAtText}`
+      const cached = this.changeCache.get(key)
+      if (cached !== undefined) {
+        result[i] = cached
+      } else {
+        missedIds.push(rows[i].id)
+        missedIndices.push(i)
+        missedKeys.push(key)
+      }
+    }
+
+    if (missedIds.length > 0) {
+      const fetched: {
+        id: string
+        calendarChange: CalendarChange
+        bytes: number
+      }[] = await this.repository.query(
+        `SELECT "id", "calendarChange",
+                COALESCE(octet_length("calendarChange"::text), 64)::int AS "bytes"
+         FROM "calendar_log"
+         WHERE "id" = ANY($1::uuid[])`,
+        [missedIds],
+      )
+      const byId = new Map<
+        string,
+        { calendarChange: CalendarChange; bytes: number }
+      >()
+      for (let i = 0; i < fetched.length; i++) {
+        byId.set(fetched[i].id, fetched[i])
+      }
+      for (let i = 0; i < missedIndices.length; i++) {
+        const entry = byId.get(missedIds[i])
+        const change = entry?.calendarChange ?? {
+          oldItems: [],
+          newItems: [],
+          changedItems: [],
+        }
+        result[missedIndices[i]] = change
+        // Estimate V8 heap footprint as 2x serialized JSON bytes.
+        const estimatedBytes = Math.max(64, Number(entry?.bytes ?? 64)) * 2
+        this.changeCache.set(missedKeys[i], change, estimatedBytes)
+      }
+    }
+
+    return result
   }
 
   /**
@@ -174,12 +265,11 @@ export class CalendarLogRepository {
     unreadSince,
     asOfText,
   }: CountSinceParams): Promise<number> {
-    const calendars = await this.resolveCalendars(tokens)
-    if (calendars.length === 0) return 0
+    if (tokens.length === 0) return 0
 
     const [result] = await this.repository.query<{ unreadCount: number }[]>(
-      unreadCountSql,
-      [calendars.map((calendar) => calendar.id), unreadSince, asOfText],
+      fusedUnreadCountSql,
+      [tokens, unreadSince, asOfText],
     )
 
     return Number(result?.unreadCount ?? 0)

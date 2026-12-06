@@ -1,5 +1,6 @@
-import { Body, Controller, HttpCode, Post } from "@nestjs/common"
+import { Body, Controller, HttpCode, Post, Res } from "@nestjs/common"
 import { ApiOperation, ApiTags } from "@nestjs/swagger"
+import { Response } from "express"
 import { CalendarLogSearchV1Response } from "modules/calendar-log/models/dto/calendar-log-search-v1-response.dto"
 import { SearchCalendarLogsV1Dto } from "modules/calendar-log/models/dto/search-calendar-logs-v1.dto"
 import { CalendarLogService } from "modules/calendar-log/services/calendar-log.service"
@@ -32,7 +33,19 @@ export class CalendarLogV1Controller {
   })
   async searchCalendarLogs(
     @Body() payload: SearchCalendarLogsV1Dto,
+    @Res({ passthrough: true }) response?: Response,
   ): Promise<CalendarLogSearchV1Response> {
+    if (
+      response &&
+      typeof response.setHeader === "function" &&
+      typeof response.send === "function" &&
+      typeof this.service.searchV1Serialized === "function"
+    ) {
+      const json = await this.service.searchV1Serialized(payload)
+      response.setHeader("Content-Type", "application/json; charset=utf-8")
+      response.status(200).send(json)
+      return undefined as unknown as CalendarLogSearchV1Response
+    }
     return this.service.searchV1(payload)
   }
 }

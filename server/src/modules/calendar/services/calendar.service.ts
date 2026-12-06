@@ -1,12 +1,102 @@
 import { Injectable } from "@nestjs/common"
+import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
-import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import {
+  CalendarRepository,
+  CalendarSyncMetadataRow,
+} from "modules/calendar/repositories/calendar.repository"
+import { ByteLruCache } from "modules/shared/cache/byte-lru-cache"
+import { gzipFastAsync } from "modules/shared/http/accept-encoding"
+import { slugify } from "modules/shared/utils/slugify"
+import { EventSubject } from "modules/subject/models/event-subject.model"
 import { CalendarSubjectRepository } from "modules/subject/repositories/calendar-subject.repository"
+
+type CachedCalendarChunk = {
+  fingerprint: string
+  json: string
+}
+
+type CachedBatchEntry = {
+  jsonBuffer: Buffer
+  gzipBuffer?: Buffer
+}
+
+export type SerializedCalendarsPayload = {
+  body: Buffer
+  gzipped: boolean
+}
+
+const MAX_CALENDAR_CACHE_ENTRIES = 256
+const MAX_CALENDAR_CACHE_BYTES = 24 * 1024 * 1024 // 24 MB hard ceiling
+const MAX_BATCH_CACHE_ENTRIES = 32
+const MAX_BATCH_CACHE_BYTES = 12 * 1024 * 1024 // 12 MB hard ceiling
+
+const buildCalendarFingerprint = (row: CalendarSyncMetadataRow): string =>
+  `${row.token}|${row.name}|${row.schoolName ?? ""}|${row.schoolId ?? ""}|${
+    row.schoolEntityName ?? ""
+  }|${row.lastUpdatedAt.getTime()}|${row.contentCtid ?? ""}:${
+    row.contentXmin ?? ""
+  }|${row.subjectCtid ?? ""}:${row.subjectXmin ?? ""}`
+
+const serializeCalendarWithRawEvents = (
+  row: CalendarSyncMetadataRow,
+  rawEvents: Record<string, unknown>[],
+  subjects: EventSubject[],
+): string => {
+  const colorBySubjects = new Map<string, string>()
+  for (let i = 0; i < subjects.length; i++) {
+    colorBySubjects.set(subjects[i].name, subjects[i].color)
+  }
+
+  const colorByTitle = new Map<string, string>()
+  const len = rawEvents.length
+
+  // Mutate the freshly pg-parsed event objects in place instead of allocating
+  // thousands of shallow clones solely to attach `color` and `groupColor`.
+  for (let i = 0; i < len; i++) {
+    const event = rawEvents[i]
+    const title = (event.title as string) ?? ""
+    let color = colorByTitle.get(title)
+    if (color === undefined) {
+      color = colorBySubjects.get(slugify(title)) || DEFAULT_COLOR
+      colorByTitle.set(title, color)
+    }
+    event.color = color
+    event.groupColor = DEFAULT_COLOR
+  }
+
+  const calendar: CalendarForPublic = {
+    id: row.id,
+    token: row.token,
+    name: row.name,
+    schoolName: row.schoolEntityName || row.schoolName,
+    schoolId: row.schoolId ?? undefined,
+    lastUpdatedAt: row.lastUpdatedAt,
+    createdAt: row.createdAt,
+  }
+
+  return JSON.stringify({ calendar, events: rawEvents })
+}
 
 @Injectable()
 export class CalendarService {
+  private readonly calendarJsonCache = new ByteLruCache<
+    string,
+    CachedCalendarChunk
+  >({
+    maxEntries: MAX_CALENDAR_CACHE_ENTRIES,
+    maxBytes: MAX_CALENDAR_CACHE_BYTES,
+  })
+  private readonly batchResponseCache = new ByteLruCache<
+    string,
+    CachedBatchEntry
+  >({
+    maxEntries: MAX_BATCH_CACHE_ENTRIES,
+    maxBytes: MAX_BATCH_CACHE_BYTES,
+  })
+
   constructor(
     private readonly repository: CalendarRepository,
     private readonly calendarSubjectRepository: CalendarSubjectRepository,
@@ -14,30 +104,24 @@ export class CalendarService {
   ) {}
 
   async findCalendarByToken(token: string): Promise<CalendarForPublic> {
-    const calendar = await this.repository.findOneByToken(token)
-    return this.calendarHelper.forPublic(calendar)
+    return this.repository.findPublicByToken(token)
   }
 
-  /**
-   * `lastUpdatedAt` is preserved by construction: the partial carries only
-   * `name`, and `lastUpdatedAt` is written solely by the sync path. Spreading
-   * the new name onto the already-loaded entity is exactly what a re-read would
-   * return, so the response needs no second query.
-   */
   async renameCalendar(
     token: string,
     name: string,
   ): Promise<CalendarForPublic> {
-    const calendar = await this.repository.findOneByToken(token)
-    await this.repository.update(calendar.id, { name })
-    return this.calendarHelper.forPublic({ ...calendar, name })
+    return this.repository.renameByToken(token, name)
   }
 
   async findCalendarsForPublic(
     tokens: string[],
   ): Promise<CalendarWithContent[]> {
+    if (tokens.length === 0) return []
+
     const calendarsWithContent =
       await this.repository.findByTokensWithContent(tokens)
+    if (calendarsWithContent.length === 0) return []
 
     const subjects =
       await this.calendarSubjectRepository.findSubjectsByCalendarIds(
@@ -47,8 +131,119 @@ export class CalendarService {
     return calendarsWithContent.map((calendar) =>
       this.calendarHelper.withContentForPublic({
         calendar,
-        subjects: subjects[calendar.id],
+        subjects: subjects[calendar.id] ?? [],
       }),
     )
+  }
+
+  /**
+   * High-throughput serialized read path for `POST /calendars/sync`.
+   *
+   * Uses live PostgreSQL `(ctid, xmin)` tuple versions from `metadataRows` to
+   * serve strongly-consistent cached JSON + lazily async-gzipped payloads
+   * under strict byte ceilings without transferring megabytes of unchanged
+   * `CalendarContent` rows from PostgreSQL.
+   */
+  async findCalendarsForPublicSerialized(
+    tokens: string[],
+    options: {
+      preloadedMetadata?: CalendarSyncMetadataRow[]
+      wantsGzip?: boolean
+    } = {},
+  ): Promise<SerializedCalendarsPayload> {
+    const wantsGzip = options.wantsGzip ?? false
+    const metadata =
+      options.preloadedMetadata ??
+      (await this.repository.findMetadataForSync(tokens))
+
+    if (metadata.length === 0) {
+      return this.getOrBuildBatch("EMPTY", [], wantsGzip)
+    }
+
+    const fingerprints = new Array<string>(metadata.length)
+    // Capture cache-hit strings eagerly BEFORE any await so concurrent LRU
+    // evictions during DB I/O can never cause a missing entry.
+    const chunks = new Array<string>(metadata.length)
+    const missedIds: string[] = []
+    const missedIndices: number[] = []
+
+    for (let i = 0; i < metadata.length; i++) {
+      const row = metadata[i]
+      const fp = buildCalendarFingerprint(row)
+      fingerprints[i] = `${row.id}:${fp}`
+      const cached = this.calendarJsonCache.get(row.id)
+      if (cached && cached.fingerprint === fp) {
+        chunks[i] = cached.json
+      } else {
+        missedIds.push(row.id)
+        missedIndices.push(i)
+      }
+    }
+
+    const batchKey = fingerprints.join(",")
+    if (missedIds.length === 0) {
+      const cachedBatch = this.batchResponseCache.get(batchKey)
+      if (cachedBatch) {
+        return this.resolveBatchEncoding(batchKey, cachedBatch, wantsGzip)
+      }
+    } else {
+      const rawRows =
+        await this.repository.findRawContentAndSubjectsByIds(missedIds)
+      const byId = new Map(rawRows.map((r) => [r.calendarId, r]))
+
+      for (let m = 0; m < missedIndices.length; m++) {
+        const idx = missedIndices[m]
+        const row = metadata[idx]
+        const raw = byId.get(row.id)
+        const json = serializeCalendarWithRawEvents(
+          row,
+          raw?.events ?? [],
+          raw?.subjects ?? [],
+        )
+        chunks[idx] = json
+        const fp = buildCalendarFingerprint(row)
+        this.calendarJsonCache.set(
+          row.id,
+          { fingerprint: fp, json },
+          Buffer.byteLength(json, "utf8"),
+        )
+      }
+    }
+
+    return this.getOrBuildBatch(batchKey, chunks, wantsGzip)
+  }
+
+  private async getOrBuildBatch(
+    batchKey: string,
+    chunks: string[],
+    wantsGzip: boolean,
+  ): Promise<SerializedCalendarsPayload> {
+    let entry = this.batchResponseCache.get(batchKey)
+    if (!entry) {
+      const jsonString = chunks.length === 0 ? "[]" : `[${chunks.join(",")}]`
+      const jsonBuffer = Buffer.from(jsonString, "utf8")
+      entry = { jsonBuffer }
+      this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
+    }
+    return this.resolveBatchEncoding(batchKey, entry, wantsGzip)
+  }
+
+  private async resolveBatchEncoding(
+    batchKey: string,
+    entry: CachedBatchEntry,
+    wantsGzip: boolean,
+  ): Promise<SerializedCalendarsPayload> {
+    if (!wantsGzip) {
+      return { body: entry.jsonBuffer, gzipped: false }
+    }
+    if (!entry.gzipBuffer) {
+      entry.gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
+      this.batchResponseCache.set(
+        batchKey,
+        entry,
+        entry.jsonBuffer.byteLength + entry.gzipBuffer.byteLength,
+      )
+    }
+    return { body: entry.gzipBuffer, gzipped: true }
   }
 }

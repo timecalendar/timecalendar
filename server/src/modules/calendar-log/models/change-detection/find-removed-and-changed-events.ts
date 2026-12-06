@@ -3,7 +3,6 @@ import {
   buildEventIndex,
   eventComparisonKey,
   eventContentEquals,
-  shouldSkipPastEventPair,
 } from "./event-comparison-utils"
 
 /**
@@ -27,30 +26,33 @@ export const findRemovedAndChangedEvents = <T extends EventForChangeDetection>(
   const oldItems: T[] = []
   const changedItems: [T, T][] = []
   const newEventsByKey = buildEventIndex(newArray, compareWithContent)
+  const refMs = referenceDate.getTime()
+  const len = oldArray.length
 
-  oldArray.forEach((oldItem) => {
+  for (let i = 0; i < len; i++) {
+    const oldItem = oldArray[i]
     const correspondingNewEv = newEventsByKey.get(
       eventComparisonKey(oldItem, compareWithContent),
     )
-    // Check if events are in the past
-    if (shouldSkipPastEventPair(oldItem, correspondingNewEv, referenceDate)) {
-      // Do not add events in the past
-      return
+
+    if (
+      oldItem.startsAt.getTime() < refMs &&
+      (!correspondingNewEv || correspondingNewEv.startsAt.getTime() < refMs)
+    ) {
+      continue
     }
 
-    if (correspondingNewEv && !compareWithContent) {
-      // Check for changes
-      if (!eventContentEquals(oldItem, correspondingNewEv)) {
-        // item changes
+    if (correspondingNewEv) {
+      if (
+        !compareWithContent &&
+        !eventContentEquals(oldItem, correspondingNewEv)
+      ) {
         changedItems.push([oldItem, correspondingNewEv])
-        // pass to other old item
       }
-    }
-
-    if (!correspondingNewEv) {
+    } else {
       oldItems.push(oldItem)
     }
-  })
+  }
 
   return { oldItems, changedItems }
 }

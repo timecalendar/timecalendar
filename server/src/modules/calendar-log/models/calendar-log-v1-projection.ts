@@ -26,23 +26,58 @@ export interface CalendarLogV1Projection {
   oversizedAtomicEntries: number
 }
 
+export type FragmentSerialization = {
+  json: string
+  bytes: number
+}
+
+const fragmentSerializationStore = new WeakMap<
+  CalendarLogV1Fragment,
+  FragmentSerialization
+>()
+
+export const getFragmentSerialization = (
+  fragment: CalendarLogV1Fragment,
+): FragmentSerialization => {
+  const cached = fragmentSerializationStore.get(fragment)
+  if (cached) return cached
+  const json = JSON.stringify(fragment.item)
+  const entry = { json, bytes: Buffer.byteLength(json, "utf8") }
+  fragmentSerializationStore.set(fragment, entry)
+  return entry
+}
+
+const attachSerialization = (
+  fragment: CalendarLogV1Fragment,
+  json: string,
+  bytes: number,
+): CalendarLogV1Fragment => {
+  fragmentSerializationStore.set(fragment, { json, bytes })
+  return fragment
+}
+
 const emptyChange = (): CalendarChangeGet => ({
   newItems: [],
   changedItems: [],
   oldItems: [],
 })
 
-const atomicChanges = (item: CalendarLogV1): AtomicChange[] => [
-  ...item.calendarChange.newItems.map(
-    (value): AtomicChange => ({ kind: "new", value }),
-  ),
-  ...item.calendarChange.changedItems.map(
-    (value): AtomicChange => ({ kind: "changed", value }),
-  ),
-  ...item.calendarChange.oldItems.map(
-    (value): AtomicChange => ({ kind: "old", value }),
-  ),
-]
+const atomicChanges = (item: CalendarLogV1): AtomicChange[] => {
+  const { newItems, changedItems, oldItems } = item.calendarChange
+  const total = newItems.length + changedItems.length + oldItems.length
+  const out = new Array<AtomicChange>(total)
+  let k = 0
+  for (let i = 0; i < newItems.length; i++) {
+    out[k++] = { kind: "new", value: newItems[i] }
+  }
+  for (let i = 0; i < changedItems.length; i++) {
+    out[k++] = { kind: "changed", value: changedItems[i] }
+  }
+  for (let i = 0; i < oldItems.length; i++) {
+    out[k++] = { kind: "old", value: oldItems[i] }
+  }
+  return out
+}
 
 const append = (change: CalendarChangeGet, atomic: AtomicChange) => {
   switch (atomic.kind) {
@@ -68,10 +103,14 @@ const uuidPredecessor = (sourceId: string): string => {
   )}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-const fragmentId = (sourceId: string, fragmentIndex: number): string =>
+const fragmentId = (
+  sourceId: string,
+  predecessor: string,
+  fragmentIndex: number,
+): string =>
   fragmentIndex === 0
     ? sourceId
-    : `${uuidPredecessor(sourceId)}z${(
+    : `${predecessor}z${(
         BigInt(Number.MAX_SAFE_INTEGER) - BigInt(fragmentIndex)
       )
         .toString(16)
@@ -79,19 +118,16 @@ const fragmentId = (sourceId: string, fragmentIndex: number): string =>
 
 const fragmentItem = (
   source: CalendarLogV1,
-  fragmentIndex: number,
+  id: string,
   calendarChange: CalendarChangeGet,
 ): CalendarLogV1 => ({
   ...source,
-  id: fragmentId(source.id, fragmentIndex),
+  id,
   calendarChange,
 })
 
 export const serializedJsonBytes = (value: unknown): number =>
   Buffer.byteLength(JSON.stringify(value), "utf8")
-
-const atomicBytes = (atomic: AtomicChange): number =>
-  serializedJsonBytes(atomic.value)
 
 const collectionLength = (
   change: CalendarChangeGet,
@@ -119,53 +155,134 @@ export const projectCalendarLogV1 = (
     source.calendarChange.newItems.length +
     source.calendarChange.changedItems.length +
     source.calendarChange.oldItems.length
-  if (serializedJsonBytes(source) <= MAX_FRAGMENT_BYTES || totalEntries === 0) {
+
+  if (totalEntries === 0) {
+    const serializedJson = JSON.stringify(source)
     return {
       fragments: [
-        {
-          item: source,
-          startOffset: 0,
-          endOffset: totalEntries,
-          oversized: false,
-        },
+        attachSerialization(
+          {
+            item: source,
+            startOffset: 0,
+            endOffset: 0,
+            oversized: false,
+          },
+          serializedJson,
+          Buffer.byteLength(serializedJson, "utf8"),
+        ),
       ],
-      totalEntries,
+      totalEntries: 0,
       oversizedAtomicEntries: 0,
+    }
+  }
+
+  if (totalEntries <= 250) {
+    const serializedJson = JSON.stringify(source)
+    const sourceBytes = Buffer.byteLength(serializedJson, "utf8")
+    if (sourceBytes <= MAX_FRAGMENT_BYTES) {
+      return {
+        fragments: [
+          attachSerialization(
+            {
+              item: source,
+              startOffset: 0,
+              endOffset: totalEntries,
+              oversized: false,
+            },
+            serializedJson,
+            sourceBytes,
+          ),
+        ],
+        totalEntries,
+        oversizedAtomicEntries: 0,
+      }
     }
   }
 
   const entries = atomicChanges(source)
   const fragments: CalendarLogV1Fragment[] = []
+  let predecessor: string | null = null
   let change = emptyChange()
-  let item = fragmentItem(source, 0, change)
+  let item = fragmentItem(source, source.id, change)
   let startOffset = 0
   let oversizedAtomicEntries = 0
-  let currentBytes = serializedJsonBytes(item)
+  const baseEmptyBytes = serializedJsonBytes(item)
+  const subsequentEmptyBytes = baseEmptyBytes + 1 + FRAGMENT_RANK_WIDTH
+  let currentBytes = baseEmptyBytes
+
+  let newJsons: string[] = []
+  let changedJsons: string[] = []
+  let oldJsons: string[] = []
+  const envelopeMeta = (id: string) => {
+    const prefix = JSON.stringify({
+      id,
+      calendarId: source.calendarId,
+      calendarName: source.calendarName,
+      createdAt: source.createdAt,
+      updatedAt: source.updatedAt,
+    })
+    return prefix.slice(0, -1)
+  }
 
   const finish = (endOffset: number) => {
     const oversized = currentBytes > MAX_FRAGMENT_BYTES
     if (oversized) oversizedAtomicEntries += 1
-    fragments.push({ item, startOffset, endOffset, oversized })
+    const serializedJson = `${envelopeMeta(
+      item.id,
+    )},"calendarChange":{"newItems":[${newJsons.join(
+      ",",
+    )}],"changedItems":[${changedJsons.join(",")}],"oldItems":[${oldJsons.join(
+      ",",
+    )}]}}`
+    fragments.push(
+      attachSerialization(
+        {
+          item,
+          startOffset,
+          endOffset,
+          oversized,
+        },
+        serializedJson,
+        Buffer.byteLength(serializedJson, "utf8"),
+      ),
+    )
     if (endOffset < entries.length) {
+      if (predecessor === null) predecessor = uuidPredecessor(source.id)
       startOffset = endOffset
       change = emptyChange()
-      item = fragmentItem(source, fragments.length, change)
-      currentBytes = serializedJsonBytes(item)
+      newJsons = []
+      changedJsons = []
+      oldJsons = []
+      item = fragmentItem(
+        source,
+        fragmentId(source.id, predecessor, fragments.length),
+        change,
+      )
+      currentBytes = subsequentEmptyBytes
     }
   }
 
-  entries.forEach((entry, index) => {
-    const valueBytes = atomicBytes(entry)
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]
+    const valueJson = JSON.stringify(entry.value)
+    const valueBytes = Buffer.byteLength(valueJson, "utf8")
     const entryBytes =
       valueBytes + (collectionLength(change, entry.kind) > 0 ? 1 : 0)
     if (index > startOffset && currentBytes + entryBytes > MAX_FRAGMENT_BYTES) {
       finish(index)
     }
     append(change, entry)
+    if (entry.kind === "new") newJsons.push(valueJson)
+    else if (entry.kind === "changed") changedJsons.push(valueJson)
+    else oldJsons.push(valueJson)
     currentBytes +=
       valueBytes + (collectionLength(change, entry.kind) > 1 ? 1 : 0)
-  })
+  }
   finish(entries.length)
+
+  if (fragments.length === 1 && !fragments[0].oversized) {
+    fragments[0].item = source
+  }
 
   return {
     fragments,

@@ -19,9 +19,7 @@ const generateUid = (event: FetcherCalendarEvent) => {
   return components.join("")
 }
 
-const generateUidPipe: EventTransformPipe = (event: FetcherCalendarEvent) => ({
-  ...event,
-  uid: event.uid || generateUid(event),
-})
+const generateUidPipe: EventTransformPipe = (event: FetcherCalendarEvent) =>
+  event.uid ? event : { ...event, uid: generateUid(event) }
 
 export default generateUidPipe
