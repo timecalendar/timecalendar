@@ -19,6 +19,15 @@ server:
   # changes. Empty renders nothing at all; the per-environment value is written
   # in lyrolab/platform, never here.
   podAnnotations: {}
+  # Container resource requests/limits for the API server. Defaults match the
+  # pre-parameterization hardcoded values so chart upgrades are a no-op until
+  # an environment overrides them in lyrolab/platform.
+  resources:
+    requests:
+      memory: "768Mi"
+      cpu: "1000m"
+    limits:
+      memory: "768Mi"
 web:
   replicaCount: 1
   tag: ""

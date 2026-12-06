@@ -246,6 +246,35 @@ assert_checksum_web_deployment_unaffected() {
   fi
 }
 
+assert_server_resources_default_and_override() {
+  local default_render override_render
+  default_render="$(render_deployment server-deployment.yaml)"
+
+  for line in '            limits:' '              memory: 768Mi' '            requests:' '              cpu: 1000m' '              memory: 768Mi'; do
+    if ! grep -qx "$line" <<<"$default_render"; then
+      echo "Expected default server resources to contain: $line" >&2
+      return 1
+    fi
+  done
+
+  override_render="$(render_deployment server-deployment.yaml \
+    --set server.resources.requests.cpu=400m \
+    --set server.resources.requests.memory=512Mi)"
+
+  for line in '            limits:' '              memory: 768Mi' '            requests:' '              cpu: 400m' '              memory: 512Mi'; do
+    if ! grep -qx "$line" <<<"$override_render"; then
+      echo "Expected overridden server resources to contain: $line" >&2
+      return 1
+    fi
+  done
+
+  if ! diff <(render_deployment web-deployment.yaml) \
+            <(render_deployment web-deployment.yaml --set server.resources.requests.cpu=100m) >/dev/null; then
+    echo "Expected web Deployment to be unaffected by server.resources overrides" >&2
+    return 1
+  fi
+}
+
 assert_queue_concurrency 10 --set timecalendar.queueConcurrency=10
 assert_queue_concurrency 100
 assert_queue_concurrency 100 --set-string timecalendar.queueConcurrency=
@@ -267,3 +296,7 @@ assert_env_from_precedence
 assert_checksum_web_deployment_unaffected
 
 echo "TimeCalendar chart server ConfigMap checksum renders passed"
+
+assert_server_resources_default_and_override
+
+echo "TimeCalendar chart server resources renders passed"
