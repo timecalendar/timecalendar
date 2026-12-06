@@ -6,11 +6,27 @@ import {
 } from "modules/school/models/dto/find-schools-rep.dto"
 import { SchoolForSeo } from "modules/school/models/dto/school-for-seo.dto"
 import { SearchSchoolsDto } from "modules/school/models/dto/search-schools.dto"
+import { School } from "modules/school/models/school.entity"
 import { SchoolRepository } from "modules/school/repositories/school.repository"
 import { ExportGuideCatalogueStore } from "modules/export-guide/stores/export-guide-catalogue.store"
+import { gzipFastAsync } from "modules/shared/http/accept-encoding"
+
+export type SerializedSchoolsResponse = {
+  jsonBuffer: Buffer
+  gzipBuffer?: Buffer
+}
 
 @Injectable()
 export class SchoolService {
+  private readonly listCache = new WeakMap<
+    School[],
+    {
+      catalogueVersion: string
+      dto: FindSchoolsRepDto
+      serialized?: SerializedSchoolsResponse
+    }
+  >()
+
   constructor(
     private readonly repository: SchoolRepository,
     private readonly mapper: SchoolMapper,
@@ -24,19 +40,46 @@ export class SchoolService {
     return snapshot.activeVersion
   }
 
-  async findSchools(): Promise<FindSchoolsRepDto> {
+  private async resolveSchoolsList() {
     const schools = await this.repository.findAll()
     const catalogueVersion = this.catalogueVersion()
 
-    return {
-      schools: schools.map((school) =>
-        this.mapper.toSchoolForList(school, catalogueVersion),
-      ),
+    let entry = this.listCache.get(schools)
+    if (!entry || entry.catalogueVersion !== catalogueVersion) {
+      const dto: FindSchoolsRepDto = {
+        schools: schools.map((school) =>
+          this.mapper.toSchoolForList(school, catalogueVersion),
+        ),
+      }
+      entry = { catalogueVersion, dto }
+      this.listCache.set(schools, entry)
     }
+    return entry
+  }
+
+  async findSchools(): Promise<FindSchoolsRepDto> {
+    return (await this.resolveSchoolsList()).dto
+  }
+
+  async findSchoolsSerialized(
+    wantsGzip = false,
+  ): Promise<SerializedSchoolsResponse> {
+    const entry = await this.resolveSchoolsList()
+    if (!entry.serialized) {
+      entry.serialized = {
+        jsonBuffer: Buffer.from(JSON.stringify(entry.dto), "utf8"),
+      }
+    }
+    if (wantsGzip && !entry.serialized.gzipBuffer) {
+      entry.serialized.gzipBuffer = await gzipFastAsync(
+        entry.serialized.jsonBuffer,
+      )
+    }
+    return entry.serialized
   }
 
   async findSchool(schoolId: string): Promise<SchoolForList> {
-    const school = await this.repository.findOneOrFail(schoolId)
+    const school = await this.repository.findOneForListOrFail(schoolId)
     return this.mapper.toSchoolForList(school, this.catalogueVersion())
   }
 

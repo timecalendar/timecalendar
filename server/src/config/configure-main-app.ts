@@ -25,7 +25,7 @@ const configureMainApp = (
       transform: true,
     }),
   )
-  app.use(compression())
+  app.use(compression({ level: 1 }))
   app.use(helmet({ contentSecurityPolicy: false }))
   app.enableCors({ origin: "*" })
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing

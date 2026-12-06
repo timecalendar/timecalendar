@@ -33,9 +33,10 @@ export class SyncCalendarJob implements JobProcessorInterface {
   ) {}
 
   async process(job: Job<SyncCalendarJobData>) {
-    const calendar = await this.calendarRepository.findOneOrNull(
-      job.data.calendarId,
-    )
+    const calendar =
+      typeof this.calendarRepository.findOneForSync === "function"
+        ? await this.calendarRepository.findOneForSync(job.data.calendarId)
+        : await this.calendarRepository.findOneOrNull(job.data.calendarId)
     if (!calendar) return
 
     try {

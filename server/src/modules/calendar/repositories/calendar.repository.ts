@@ -9,6 +9,8 @@ import {
   Repository,
 } from "typeorm"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
+import { EventSubject } from "modules/subject/models/event-subject.model"
 
 type FindDueForSyncParams = {
   syncPlannedBefore: Date
@@ -18,6 +20,33 @@ type FindDueForSyncParams = {
 type FindDueCalendarIdsParams = {
   syncPlannedBefore: Date
   lastAccessedAtAfter: Date
+}
+
+export type CalendarSyncMetadataRow = {
+  id: string
+  token: string
+  name: string
+  url: string
+  schoolName: string | null
+  schoolId: string | null
+  schoolCode: string | null
+  schoolEntityName: string | null
+  lastUpdatedAt: Date
+  syncPlannedAt: Date
+  lastAccessedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+  calCtid: string
+  contentCtid: string | null
+  contentXmin: string | null
+  subjectCtid: string | null
+  subjectXmin: string | null
+}
+
+export type CalendarRawContentAndSubjectsRow = {
+  calendarId: string
+  events: Record<string, unknown>[] | null
+  subjects: EventSubject[] | null
 }
 
 @Injectable()
@@ -36,6 +65,14 @@ export class CalendarRepository {
   findOneOrNull(calendarId: string) {
     return this.repository.findOne({
       relations: { school: true, content: true },
+      where: { id: calendarId },
+    })
+  }
+
+  /** Lean lookup for background sync workers: skips loading CalendarContent. */
+  findOneForSync(calendarId: string) {
+    return this.repository.findOne({
+      relations: { school: true },
       where: { id: calendarId },
     })
   }
@@ -64,14 +101,103 @@ export class CalendarRepository {
     })
   }
 
-  findByIds(calendarIds: string[]) {
-    if (calendarIds.length === 0) {
-      return Promise.resolve([])
+  /**
+   * Single lean raw SQL projection for `GET /calendars/by-token/:token`.
+   * Avoids hydrating full `Calendar` and `School` entities.
+   */
+  async findPublicByToken(token: string): Promise<CalendarForPublic> {
+    const rows: Array<{
+      id: string
+      token: string
+      name: string
+      schoolName: string | null
+      schoolEntityName: string | null
+      schoolId: string | null
+      lastUpdatedAt: Date
+      createdAt: Date
+    }> = await this.repository.query(
+      `SELECT c."id", c."token", c."name", c."schoolName",
+              s."name" AS "schoolEntityName", c."schoolId",
+              c."lastUpdatedAt", c."createdAt"
+       FROM "calendar" c
+       LEFT JOIN "school" s ON s."id" = c."schoolId" AND s."deletedAt" IS NULL
+       WHERE c."token" = $1 AND c."deletedAt" IS NULL
+       LIMIT 1`,
+      [token],
+    )
+    if (rows.length === 0) {
+      throw new EntityNotFoundError(Calendar, { token })
     }
-    return this.repository.find({
-      relations: { school: true, content: true },
-      where: { id: In(calendarIds) },
-    })
+    const row = rows[0]
+    return {
+      id: row.id,
+      token: row.token,
+      name: row.name,
+      schoolName: row.schoolEntityName || row.schoolName,
+      schoolId: row.schoolId ?? undefined,
+      lastUpdatedAt: row.lastUpdatedAt,
+      createdAt: row.createdAt,
+    }
+  }
+
+  /**
+   * Single atomic round-trip rename + public projection for `PATCH /v1/calendars/:token`.
+   */
+  async renameByToken(token: string, name: string): Promise<CalendarForPublic> {
+    const rows: Array<{
+      id: string
+      token: string
+      name: string
+      schoolName: string | null
+      schoolEntityName: string | null
+      schoolId: string | null
+      lastUpdatedAt: Date
+      createdAt: Date
+    }> = await this.repository.query(
+      `WITH updated AS (
+         UPDATE "calendar"
+         SET "name" = $1, "updatedAt" = now()
+         WHERE "token" = $2 AND "deletedAt" IS NULL
+         RETURNING "id", "token", "name", "schoolName", "schoolId", "lastUpdatedAt", "createdAt"
+       )
+       SELECT u."id", u."token", u."name", u."schoolName",
+              s."name" AS "schoolEntityName", u."schoolId",
+              u."lastUpdatedAt", u."createdAt"
+       FROM updated u
+       LEFT JOIN "school" s ON s."id" = u."schoolId" AND s."deletedAt" IS NULL`,
+      [name, token],
+    )
+    if (rows.length === 0) {
+      throw new EntityNotFoundError(Calendar, { token })
+    }
+    const row = rows[0]
+    return {
+      id: row.id,
+      token: row.token,
+      name: row.name,
+      schoolName: row.schoolEntityName || row.schoolName,
+      schoolId: row.schoolId ?? undefined,
+      lastUpdatedAt: row.lastUpdatedAt,
+      createdAt: row.createdAt,
+    }
+  }
+
+  /**
+   * Lean IDs-only lookup used to validate calendar references (e.g. notification
+   * subscriptions). Never loads `school` or `content` JSON blobs.
+   */
+  async findByIds(calendarIds: string[]): Promise<Calendar[]> {
+    if (calendarIds.length === 0) {
+      return []
+    }
+    const rows: { id: string }[] = await this.repository.query(
+      `SELECT "id"
+       FROM "calendar"
+       WHERE "id" = ANY($1::uuid[])
+         AND "deletedAt" IS NULL`,
+      [calendarIds],
+    )
+    return rows.map((row) => Object.assign(new Calendar(), { id: row.id }))
   }
 
   update(calendarId: string, calendar: Partial<Calendar>) {
@@ -140,6 +266,7 @@ export class CalendarRepository {
   }
 
   findByTokensWithContent(tokens: string[]) {
+    if (tokens.length === 0) return Promise.resolve([])
     return this.repository.find({
       relations: { school: true, content: true },
       where: { token: In(tokens) },
@@ -147,7 +274,63 @@ export class CalendarRepository {
     })
   }
 
+  /**
+   * Single lightweight metadata query for `POST /calendars/sync`.
+   * Reads physical tuple IDs (`ctid`) of `calendar`, `calendar_content`, and
+   * `calendar_subject` WITHOUT detoasting or transferring megabytes of `events`
+   * JSON over the wire. Any write to any of those rows produces a new `ctid`,
+   * guaranteeing strong cache coherence.
+   */
+  async findMetadataForSync(
+    tokens: string[],
+  ): Promise<CalendarSyncMetadataRow[]> {
+    if (tokens.length === 0) return []
+    return this.repository.query(
+      `SELECT c."id", c."token", c."name", c."url", c."schoolName",
+              c."schoolId", s."code" AS "schoolCode", s."name" AS "schoolEntityName",
+              c."lastUpdatedAt", c."syncPlannedAt", c."lastAccessedAt", c."createdAt", c."updatedAt",
+              c.ctid::text AS "calCtid",
+              cc.ctid::text AS "contentCtid",
+              cc.xmin::text AS "contentXmin",
+              cs.ctid::text AS "subjectCtid",
+              cs.xmin::text AS "subjectXmin"
+       FROM "calendar" c
+       LEFT JOIN "school" s ON s."id" = c."schoolId" AND s."deletedAt" IS NULL
+       LEFT JOIN "calendar_content" cc ON cc."calendarId" = c."id"
+       LEFT JOIN "calendar_subject" cs ON cs."calendarId" = c."id" AND cs."deletedAt" IS NULL
+       WHERE c."token" = ANY($1::text[])
+         AND c."deletedAt" IS NULL
+       ORDER BY c."createdAt" DESC`,
+      [tokens],
+    )
+  }
+
+  /**
+   * Fetches raw un-hydrated JSON events + subjects for cache-missed calendar IDs
+   * in a single query.
+   */
+  async findRawContentAndSubjectsByIds(
+    calendarIds: string[],
+  ): Promise<CalendarRawContentAndSubjectsRow[]> {
+    if (calendarIds.length === 0) return []
+    return this.repository.query(
+      `SELECT cc."calendarId", cc."events", cs."subjects"
+       FROM "calendar_content" cc
+       LEFT JOIN "calendar_subject" cs
+         ON cs."calendarId" = cc."calendarId" AND cs."deletedAt" IS NULL
+       WHERE cc."calendarId" = ANY($1::uuid[])`,
+      [calendarIds],
+    )
+  }
+
   setCalendarsLastAccessedAt(tokens: string[], lastAccessedAt: Date) {
-    return this.repository.update({ token: In(tokens) }, { lastAccessedAt })
+    if (tokens.length === 0) return Promise.resolve()
+    return this.repository.query(
+      `UPDATE "calendar"
+       SET "lastAccessedAt" = $1
+       WHERE "token" = ANY($2::text[])
+         AND "deletedAt" IS NULL`,
+      [lastAccessedAt, tokens],
+    )
   }
 }

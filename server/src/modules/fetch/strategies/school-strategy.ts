@@ -17,6 +17,7 @@ const defaultOptions: SchoolStrategyOptions = {
 
 export class SchoolStrategy {
   private _options: SchoolStrategyOptions
+  private readonly compiledPipes: SchoolStrategyOptions["eventPipes"]
 
   public get options() {
     return this._options
@@ -27,6 +28,7 @@ export class SchoolStrategy {
       ...defaultOptions,
       ...options,
     }
+    this.compiledPipes = [...defaultPipes, ...this._options.eventPipes]
   }
 
   isMatchingCalendarSource(
@@ -70,9 +72,18 @@ export class SchoolStrategy {
   }
 
   transformEvents(events: FetcherCalendarEvent[]) {
-    const pipes = [...defaultPipes, ...this.options.eventPipes]
-
-    return events.map((event) => pipes.reduce((acc, pipe) => pipe(acc), event))
+    const pipes = this.compiledPipes
+    const pipeLen = pipes.length
+    const len = events.length
+    const out = new Array<FetcherCalendarEvent>(len)
+    for (let i = 0; i < len; i++) {
+      let ev = events[i]
+      for (let p = 0; p < pipeLen; p++) {
+        ev = pipes[p](ev)
+      }
+      out[i] = ev
+    }
+    return out
   }
 
   fetchEvents(url: string, context: FetchContext = {}) {

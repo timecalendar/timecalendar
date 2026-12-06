@@ -8,18 +8,54 @@ import { CalendarChangedItem } from "modules/calendar-log/models/dto/calendar-ch
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
 import { EventForChangeDetection } from "modules/calendar-log/models/change-detection/find-event-changes"
 
+const mapCalendarEvent = (
+  event: EventForChangeDetection,
+): CalendarLogEventGet => ({
+  uid: event.uid,
+  title: event.title,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  location: event.location,
+})
+
+const mapCalendarChange = (change: CalendarChange): CalendarChangeGet => {
+  const oldLen = change.oldItems.length
+  const oldItems = new Array<CalendarLogEventGet>(oldLen)
+  for (let i = 0; i < oldLen; i++) {
+    oldItems[i] = mapCalendarEvent(change.oldItems[i])
+  }
+
+  const newLen = change.newItems.length
+  const newItems = new Array<CalendarLogEventGet>(newLen)
+  for (let i = 0; i < newLen; i++) {
+    newItems[i] = mapCalendarEvent(change.newItems[i])
+  }
+
+  const changedLen = change.changedItems.length
+  const changedItems = new Array<CalendarChangedItem>(changedLen)
+  for (let i = 0; i < changedLen; i++) {
+    const [oldEv, newEv] = change.changedItems[i]
+    changedItems[i] = {
+      previousItem: mapCalendarEvent(oldEv),
+      newItem: mapCalendarEvent(newEv),
+    }
+  }
+
+  return { oldItems, newItems, changedItems }
+}
+
 @Injectable()
 export class CalendarLogMapper {
   toCalendarLogGet(entity: CalendarLog): CalendarLogGet {
-    const dto = new CalendarLogGet()
-    dto.id = entity.id
-    dto.calendarId = entity.calendar.id
-    dto.calendarToken = entity.calendar.token
-    dto.calendarName = entity.calendar.name
-    dto.calendarChange = this.mapCalendarChange(entity.calendarChange)
-    dto.createdAt = entity.createdAt
-    dto.updatedAt = entity.updatedAt
-    return dto
+    return {
+      id: entity.id,
+      calendarId: entity.calendar.id,
+      calendarToken: entity.calendar.token,
+      calendarName: entity.calendar.name,
+      calendarChange: mapCalendarChange(entity.calendarChange),
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+    }
   }
 
   /**
@@ -28,40 +64,13 @@ export class CalendarLogMapper {
    * refactor, log line, or serializer to surface.
    */
   toCalendarLogV1(entity: CalendarLog): CalendarLogV1 {
-    const dto = new CalendarLogV1()
-    dto.id = entity.id
-    dto.calendarId = entity.calendar.id
-    dto.calendarName = entity.calendar.name
-    dto.calendarChange = this.mapCalendarChange(entity.calendarChange)
-    dto.createdAt = entity.createdAt
-    dto.updatedAt = entity.updatedAt
-    return dto
-  }
-
-  private mapCalendarChange(change: CalendarChange): CalendarChangeGet {
-    const changeDto = new CalendarChangeGet()
-    changeDto.oldItems = change.oldItems.map(this.mapCalendarEvent)
-    changeDto.newItems = change.newItems.map(this.mapCalendarEvent)
-    changeDto.changedItems = change.changedItems.map(
-      ([old, newEvent]: [EventForChangeDetection, EventForChangeDetection]) => {
-        const changedItem = new CalendarChangedItem()
-        changedItem.previousItem = this.mapCalendarEvent(old)
-        changedItem.newItem = this.mapCalendarEvent(newEvent)
-        return changedItem
-      },
-    )
-    return changeDto
-  }
-
-  private mapCalendarEvent(
-    event: EventForChangeDetection,
-  ): CalendarLogEventGet {
-    const eventDto = new CalendarLogEventGet()
-    eventDto.uid = event.uid
-    eventDto.title = event.title
-    eventDto.startsAt = event.startsAt
-    eventDto.endsAt = event.endsAt
-    eventDto.location = event.location
-    return eventDto
+    return {
+      id: entity.id,
+      calendarId: entity.calendar.id,
+      calendarName: entity.calendar.name,
+      calendarChange: mapCalendarChange(entity.calendarChange),
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+    }
   }
 }

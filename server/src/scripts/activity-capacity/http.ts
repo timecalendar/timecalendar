@@ -15,7 +15,7 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import { TypeOrmModule } from "@nestjs/typeorm"
 import configureMainApp from "config/configure-main-app"
 import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
-import { calendarLogPageLateralSql } from "modules/calendar-log/repositories/activity-search.queries"
+import { fusedCalendarLogPageMetaSql } from "modules/calendar-log/repositories/activity-search.queries"
 import {
   ALL_COHORTS,
   CohortSpec,
@@ -39,7 +39,7 @@ const YEAR_UNREAD_SINCE = new Date(
 ).toISOString()
 
 /** Identity proof: the route harness and repository resolve this same export. */
-export const activityCapacityPageSql = calendarLogPageLateralSql
+export const activityCapacityPageSql = fusedCalendarLogPageMetaSql
 
 type Distribution = {
   samples: number

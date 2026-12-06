@@ -24,23 +24,20 @@ export class DatabaseFeatureFlagProvider implements Provider {
     defaultValue: boolean,
   ): Promise<ResolutionDetails<boolean>> {
     try {
-      this.logger.debug(`Evaluating flag: ${flagKey}`)
+      const enabled =
+        typeof this.repository.findEnabledByKey === "function"
+          ? await this.repository.findEnabledByKey(flagKey)
+          : (await this.repository.findByKey(flagKey))?.enabled
 
-      const flag = await this.repository.findByKey(flagKey)
-
-      if (!flag) {
-        this.logger.debug(
-          `Flag not found: ${flagKey}, using default: ${defaultValue}`,
-        )
+      if (enabled === undefined) {
         return {
           value: defaultValue,
           reason: "DEFAULT",
         }
       }
 
-      this.logger.debug(`Flag found: ${flagKey}, value: ${flag.enabled}`)
       return {
-        value: flag.enabled,
+        value: enabled,
         reason: "TARGETING_MATCH",
       }
     } catch (error) {

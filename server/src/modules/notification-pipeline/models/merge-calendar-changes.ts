@@ -15,40 +15,47 @@ export interface SerializedCalendarChange {
 }
 
 const reviveEvent = (event: SerializedEvent): EventForChangeDetection => ({
-  ...event,
-  startsAt: new Date(event.startsAt),
-  endsAt: new Date(event.endsAt),
+  uid: event.uid,
+  title: event.title,
+  location: event.location,
+  startsAt:
+    event.startsAt instanceof Date ? event.startsAt : new Date(event.startsAt),
+  endsAt: event.endsAt instanceof Date ? event.endsAt : new Date(event.endsAt),
 })
-
-const flattenCalendarChange = (
-  change: SerializedCalendarChange,
-): CalendarChangeItem[] => [
-  ...change.newItems.map((event) => ({
-    type: "new" as const,
-    event: reviveEvent(event),
-  })),
-  ...change.oldItems.map((event) => ({
-    type: "cancel" as const,
-    event: reviveEvent(event),
-  })),
-  ...change.changedItems.map(([, newEvent]) => ({
-    type: "edit" as const,
-    event: reviveEvent(newEvent),
-  })),
-]
 
 // Changes must be passed oldest-first: when several logs touch the same event
 // uid, the latest change wins (a user only cares about the final state).
 export const mergeCalendarChanges = (
   changes: SerializedCalendarChange[],
 ): CalendarChangeItem[] => {
-  const byUid = new Map<string, CalendarChangeItem>()
-  for (const change of changes) {
-    for (const item of flattenCalendarChange(change)) {
-      byUid.set(item.event.uid, item)
+  // Store raw winning entries first so overwritten intermediate events avoid
+  // unnecessary Date allocation & object cloning.
+  const winners = new Map<
+    string,
+    { type: "new" | "cancel" | "edit"; raw: SerializedEvent }
+  >()
+  for (let c = 0; c < changes.length; c++) {
+    const { newItems, oldItems, changedItems } = changes[c]
+    for (let i = 0; i < newItems.length; i++) {
+      const raw = newItems[i]
+      winners.set(raw.uid, { type: "new", raw })
+    }
+    for (let i = 0; i < oldItems.length; i++) {
+      const raw = oldItems[i]
+      winners.set(raw.uid, { type: "cancel", raw })
+    }
+    for (let i = 0; i < changedItems.length; i++) {
+      const raw = changedItems[i][1]
+      winners.set(raw.uid, { type: "edit", raw })
     }
   }
-  return [...byUid.values()]
+
+  const out = new Array<CalendarChangeItem>(winners.size)
+  let k = 0
+  for (const entry of winners.values()) {
+    out[k++] = { type: entry.type, event: reviveEvent(entry.raw) }
+  }
+  return out
 }
 
 export const filterByDaysAhead = (
@@ -56,6 +63,12 @@ export const filterByDaysAhead = (
   nbDaysAhead: number,
   now: Date,
 ): CalendarChangeItem[] => {
-  const horizon = addDays(now, nbDaysAhead)
-  return items.filter((item) => item.event.startsAt <= horizon)
+  const horizonMs = addDays(now, nbDaysAhead).getTime()
+  const out: CalendarChangeItem[] = []
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].event.startsAt.getTime() <= horizonMs) {
+      out.push(items[i])
+    }
+  }
+  return out
 }

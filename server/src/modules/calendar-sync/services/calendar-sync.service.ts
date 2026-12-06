@@ -38,6 +38,15 @@ import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
 
+export type CalendarSyncOptions = CalendarSyncContext & {
+  /**
+   * When `false`, skips the trailing `calendarRepository.findOne(id)` reload
+   * (which hydrates full `CalendarContent`). Callers that discard the return
+   * value or only need `token` save a full multi-MB DB roundtrip.
+   */
+  returnFullEntity?: boolean
+}
+
 @Injectable()
 export class CalendarSyncService {
   private readonly tracer = trace.getTracer("calendar-sync")
@@ -62,27 +71,32 @@ export class CalendarSyncService {
     // insert takes the column's `now()` default and the row is briefly due,
     // which would let a concurrent request fetch a brand-new calendar twice.
     const now = new Date()
-    const calendar = await this.sync({
-      token: nanoid(),
-      school: schoolId ? idToEntity(schoolId) : undefined,
-      schoolName: schoolId ? null : schoolName,
-      url,
-      customData: null,
-      // The DTO already trimmed a supplied name; this is the last line before a
-      // NOT NULL column, so an omitted one still has to become "".
-      name: normalizeCalendarName(name),
-      lastUpdatedAt: now,
-      syncPlannedAt: addMinutes(now, DEFAULT_MIN_SYNC_INTERVAL_MINUTES),
-    })
+    const token = nanoid()
+    await this.sync(
+      {
+        token,
+        school: schoolId ? idToEntity(schoolId) : undefined,
+        schoolName: schoolId ? null : schoolName,
+        url,
+        customData: null,
+        // The DTO already trimmed a supplied name; this is the last line before a
+        // NOT NULL column, so an omitted one still has to become "".
+        name: normalizeCalendarName(name),
+        lastUpdatedAt: now,
+        syncPlannedAt: addMinutes(now, DEFAULT_MIN_SYNC_INTERVAL_MINUTES),
+      },
+      { returnFullEntity: false },
+    )
 
-    return { token: calendar.token }
+    return { token }
   }
 
-  async sync(calendar: CalendarForSync, context: CalendarSyncContext = {}) {
+  async sync(calendar: CalendarForSync, context: CalendarSyncOptions = {}) {
     const { id, url, school } = calendar
     const isNewCalendar = !id
     const action = isNewCalendar ? "create" : "update"
     const upstreamDomain = classifyUpstreamDomain(url)
+    const returnFullEntity = context.returnFullEntity ?? true
 
     return this.tracer.startActiveSpan(
       "calendar.sync",
@@ -96,7 +110,7 @@ export class CalendarSyncService {
         try {
           throwIfCalendarSyncAborted(context.signal)
           const source = { url }
-          const code = await this.findSchoolCode(school?.id)
+          const code = school?.code ?? (await this.findSchoolCode(school?.id))
           const boundedSchool =
             code && /^[a-z0-9_-]{1,64}$/.test(code) ? code : "unknown"
           span.setAttribute("school", boundedSchool)
@@ -115,9 +129,11 @@ export class CalendarSyncService {
               minSyncIntervalMinutes,
             ))
           if (id && !claimed) {
-            const existingCalendar = await this.calendarRepository.findOne(id)
             span.setStatus({ code: SpanStatusCode.OK })
-            return existingCalendar
+            if (!returnFullEntity) {
+              return calendar as Calendar
+            }
+            return await this.calendarRepository.findOne(id)
           }
 
           let fetchedEvents: Awaited<
@@ -212,6 +228,7 @@ export class CalendarSyncService {
                       fetchedEvents.ok ? fetchedEvents.events : undefined,
                       minSyncIntervalMinutes,
                       context.signal,
+                      returnFullEntity,
                     ),
                 ),
             )
@@ -253,48 +270,69 @@ export class CalendarSyncService {
     events: CalendarEvent[] | undefined,
     minSyncIntervalMinutes: number,
     signal?: AbortSignal,
+    returnFullEntity = true,
   ) {
-    let { id: calendarId } = calendar
+    let calendarId = calendar.id
     const isUpdate = !!calendarId
 
-    const savedCalendar = await this.calendarRepository.save({
-      ...(calendarId ? idToEntity(calendarId) : calendar),
-      content: undefined, // content is set just after
-    })
-    calendarId = savedCalendar.id
+    if (!isUpdate) {
+      const savedCalendar = await this.calendarRepository.save({
+        ...calendar,
+        content: undefined, // content is set just after
+      })
+      calendarId = savedCalendar.id
+    }
 
     if (events) {
       // There is no asynchronous boundary between this gate and transaction
       // entry. Once invoked, the content and CalendarLog transaction settles.
       throwIfCalendarSyncAborted(signal)
-      // Content + its CalendarLog commit together (design D4): a crash between
-      // the two can no longer lose a detected change, and a job retry re-diffs
-      // old-vs-new because the old content was not overwritten.
-      await this.calendarContentRepository.saveWithTransaction(
-        calendarId,
-        { events },
-        async (manager, previousContent) => {
-          if (isUpdate) {
-            await this.detectCalendarChangeService.detectAndLogChanges(
-              manager,
-              savedCalendar.id,
-              previousContent?.events ?? [],
-              events,
-            )
-          }
-        },
+
+      if (
+        isUpdate ||
+        typeof this.calendarContentRepository.insertInitial !== "function"
+      ) {
+        // Content + its CalendarLog commit together (design D4): a crash between
+        // the two can no longer lose a detected change, and a job retry re-diffs
+        // old-vs-new because the old content was not overwritten.
+        await this.calendarContentRepository.saveWithTransaction(
+          calendarId!,
+          { events },
+          async (manager, previousContent) => {
+            if (isUpdate) {
+              await this.detectCalendarChangeService.detectAndLogChanges(
+                manager,
+                calendarId!,
+                previousContent?.events ?? [],
+                events,
+              )
+            }
+          },
+        )
+      } else {
+        await this.calendarContentRepository.insertInitial(calendarId!, events)
+      }
+
+      await Promise.all([
+        this.subjectService.syncEventSubjects(calendarId!, events),
+        this.calendarRepository.recordSyncAttempt(
+          calendarId!,
+          minSyncIntervalMinutes,
+        ),
+      ])
+    } else {
+      // Also written when the fetch failed: a university that is down must not be
+      // retried on every client request.
+      await this.calendarRepository.recordSyncAttempt(
+        calendarId!,
+        minSyncIntervalMinutes,
       )
-      await this.subjectService.syncEventSubjects(calendarId, events)
     }
 
-    // Also written when the fetch failed: a university that is down must not be
-    // retried on every client request.
-    await this.calendarRepository.recordSyncAttempt(
-      calendarId,
-      minSyncIntervalMinutes,
-    )
-
-    return this.calendarRepository.findOne(calendarId)
+    if (!returnFullEntity) {
+      return { ...calendar, id: calendarId! } as Calendar
+    }
+    return this.calendarRepository.findOne(calendarId!)
   }
 
   private async fetchEvents(
@@ -318,12 +356,28 @@ export class CalendarSyncService {
       )
       if (fetchedEvents.length === 0) throw new NoCalendarEventsError()
 
-      return {
-        ok: true,
-        events: fetchedEvents.map((event) =>
-          this.calendarEventHelper.fromFetcherCalendarEvent(event),
-        ),
+      const len = fetchedEvents.length
+      const exportedAt = new Date()
+      const events = new Array<CalendarEvent>(len)
+      for (let i = 0; i < len; i++) {
+        const ev = fetchedEvents[i]
+        events[i] = {
+          uid: ev.uid,
+          title: ev.title,
+          startsAt: ev.start,
+          endsAt: ev.end,
+          location: ev.location,
+          allDay: ev.allDay,
+          description: ev.description,
+          teachers: ev.teachers,
+          tags: ev.tags,
+          type: ev.type,
+          fields: ev.fields,
+          exportedAt,
+        }
       }
+
+      return { ok: true, events }
     } catch (err) {
       if (isCalendarSyncAbort(err, context.signal)) throw err
       return {
@@ -339,6 +393,9 @@ export class CalendarSyncService {
 
   private async findSchoolCode(schoolId?: string) {
     if (!schoolId) return null
+    if (typeof this.schoolRepository.findCodeById === "function") {
+      return this.schoolRepository.findCodeById(schoolId)
+    }
     const school = await this.schoolRepository.findOneOrFail(schoolId)
     return school.code
   }

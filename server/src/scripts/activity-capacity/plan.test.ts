@@ -3,6 +3,8 @@ import {
   PageShape,
   calendarLogPageParams,
   calendarLogPageSql,
+  fusedCalendarLogPageMetaSql,
+  fusedUnreadCountSql,
   pageSqlForShape,
   resolveCalendarsByTokenSql,
   unreadCountParams,
@@ -253,5 +255,34 @@ describe("activity-capacity plan tripwire", () => {
     )
 
     expect(Number(rows[0].ties)).toBeGreaterThan(0)
+  })
+
+  it("does not sequentially scan calendar_log for fused production page & unread SQL", async () => {
+    const asOfText = new Date().toISOString().replace("T", " ").replace("Z", "")
+    const pagePlan = await explain(fusedCalendarLogPageMetaSql(false), [
+      cohortTokens(CI_COHORT),
+      asOfText,
+      PAGE_SIZE + 1,
+    ])
+    expect(pagePlan).not.toMatch(/Seq Scan on calendar_log/)
+    expect(pagePlan).not.toMatch(/Seq Scan on calendar\b/)
+
+    const emptyPlan = await explain(fusedCalendarLogPageMetaSql(false), [
+      cohortTokens(CI_EMPTY_COHORT),
+      asOfText,
+      PAGE_SIZE + 1,
+    ])
+    const buffers = Number(
+      emptyPlan.match(/Buffers: shared hit=(\d+)/)?.[1] ?? 0,
+    )
+    expect(emptyPlan).not.toMatch(/Seq Scan on calendar_log/)
+    expect(buffers).toBeLessThan(CI_EMPTY_COHORT.calendars * 15)
+
+    const unreadPlan = await explain(fusedUnreadCountSql, [
+      cohortTokens(CI_COHORT),
+      new Date(Date.now() - 30 * 86_400_000),
+      asOfText,
+    ])
+    expect(unreadPlan).not.toMatch(/Seq Scan on calendar_log/)
   })
 })

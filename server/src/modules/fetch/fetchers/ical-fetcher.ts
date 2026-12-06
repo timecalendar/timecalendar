@@ -131,6 +131,8 @@ const redactRelayFailure = (error: unknown): unknown => {
   return redacted
 }
 
+const identityTransform = [(data: unknown) => data]
+
 const defaultOptions: IcalFetcherOptions = {
   withRetries: false,
 }
@@ -165,6 +167,8 @@ export class IcalFetcher implements Fetcher {
       url,
       maxRedirects: 99,
       signal: budgetController.signal,
+      responseType: "text",
+      transformResponse: identityTransform,
     }
 
     const origin = relayOrigin(this.options.relay)

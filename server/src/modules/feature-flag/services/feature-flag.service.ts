@@ -26,10 +26,14 @@ export class FeatureFlagService {
     keys: string[],
     context: Record<string, any> = {},
   ): Promise<Record<string, boolean>> {
-    const results: Record<string, boolean> = {}
+    if (keys.length === 0) return {}
 
-    for (const key of keys) {
-      results[key] = await this.evaluateFlag(key, false, context)
+    const values = await Promise.all(
+      keys.map((key) => this.evaluateFlag(key, false, context)),
+    )
+    const results: Record<string, boolean> = {}
+    for (let i = 0; i < keys.length; i++) {
+      results[keys[i]] = values[i]
     }
 
     return results

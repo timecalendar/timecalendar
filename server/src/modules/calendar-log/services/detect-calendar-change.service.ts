@@ -1,9 +1,42 @@
 import { Injectable } from "@nestjs/common"
-import { findEventChanges } from "modules/calendar-log/models/change-detection/find-event-changes"
+import {
+  EventForChangeDetection,
+  findEventChanges,
+} from "modules/calendar-log/models/change-detection/find-event-changes"
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
-import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { EntityManager } from "typeorm"
+
+const toSlimEvent = (
+  event: EventForChangeDetection,
+): EventForChangeDetection => ({
+  uid: event.uid,
+  title: event.title,
+  location: event.location,
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+})
+
+const toSlimChange = (
+  changes: CalendarChange<EventForChangeDetection>,
+): CalendarChange<EventForChangeDetection> => {
+  const oldItems = new Array<EventForChangeDetection>(changes.oldItems.length)
+  for (let i = 0; i < changes.oldItems.length; i++) {
+    oldItems[i] = toSlimEvent(changes.oldItems[i])
+  }
+  const newItems = new Array<EventForChangeDetection>(changes.newItems.length)
+  for (let i = 0; i < changes.newItems.length; i++) {
+    newItems[i] = toSlimEvent(changes.newItems[i])
+  }
+  const changedItems = new Array<
+    [EventForChangeDetection, EventForChangeDetection]
+  >(changes.changedItems.length)
+  for (let i = 0; i < changes.changedItems.length; i++) {
+    const [prev, next] = changes.changedItems[i]
+    changedItems[i] = [toSlimEvent(prev), toSlimEvent(next)]
+  }
+  return { oldItems, newItems, changedItems }
+}
 
 @Injectable()
 export class DetectCalendarChangeService {
@@ -36,9 +69,10 @@ export class DetectCalendarChangeService {
     calendarId: string,
     changes: CalendarChange,
   ) {
-    await manager.getRepository(CalendarLog).save({
-      calendar: { id: calendarId },
-      calendarChange: changes,
-    })
+    await manager.query(
+      `INSERT INTO "calendar_log" ("calendarId", "calendarChange")
+       VALUES ($1, $2::json)`,
+      [calendarId, JSON.stringify(toSlimChange(changes))],
+    )
   }
 }

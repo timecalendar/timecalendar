@@ -9,6 +9,9 @@ export const dataSourceOptions: DataSourceOptions = {
   url: DATABASE_URL,
   entities: [`${__dirname}/**/*.entity.{ts,js}`],
   migrations: [`${__dirname}/migrations/*.{ts,js}`],
+  // Required so migrations that set `transaction = false` (e.g. CREATE INDEX CONCURRENTLY)
+  // can run outside a transaction while standard migrations remain transactional.
+  migrationsTransactionMode: "each",
   logging: DATABASE_LOGGING,
 }
 

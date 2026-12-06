@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common"
-import { CalendarEventHelper } from "modules/calendar/helpers/calendar-event.helper"
+import {
+  CalendarEventHelper,
+  DEFAULT_COLOR,
+} from "modules/calendar/helpers/calendar-event.helper"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarEventForPublic } from "modules/calendar/models/dto/calendar-event-for-public.dto"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
 import { slugify } from "modules/shared/utils/slugify"
@@ -19,19 +23,44 @@ export class CalendarHelper {
     calendar,
     subjects,
   }: WithContentForPublicParams): CalendarWithContent {
-    const colorBySubjects = subjects.reduce(
-      (acc, subject) => ({ ...acc, [subject.name]: subject.color }),
-      {} as Record<string, string>,
-    )
+    const colorBySubjects = new Map<string, string>()
+    for (let i = 0; i < subjects.length; i++) {
+      colorBySubjects.set(subjects[i].name, subjects[i].color)
+    }
+
+    const colorByTitle = new Map<string, string>()
+    const rawEvents = calendar.content.events
+    const len = rawEvents.length
+    const publicEvents = new Array<CalendarEventForPublic>(len)
+
+    for (let i = 0; i < len; i++) {
+      const event = rawEvents[i]
+      let color = colorByTitle.get(event.title)
+      if (color === undefined) {
+        color = colorBySubjects.get(slugify(event.title)) || DEFAULT_COLOR
+        colorByTitle.set(event.title, color)
+      }
+      publicEvents[i] = {
+        uid: event.uid,
+        title: event.title,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        location: event.location,
+        allDay: event.allDay,
+        description: event.description,
+        teachers: event.teachers,
+        tags: event.tags,
+        type: event.type,
+        fields: event.fields,
+        exportedAt: event.exportedAt,
+        color,
+        groupColor: DEFAULT_COLOR,
+      }
+    }
 
     return {
       calendar: this.forPublic(calendar),
-      events: calendar.content.events.map((event) =>
-        this.calendarEventHelper.forPublic({
-          calendarEvent: event,
-          color: colorBySubjects[slugify(event.title)] || null,
-        }),
-      ),
+      events: publicEvents,
     }
   }
 
