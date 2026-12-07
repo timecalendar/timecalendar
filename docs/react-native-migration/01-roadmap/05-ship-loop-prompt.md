@@ -3,7 +3,7 @@
 The copy-this prompt that drives [Phase 05](./05-personal-data.md) to completion autonomously.
 Launch with `/loop <paste the fenced block below>` (no interval — dynamic self-pacing, since each
 feature is a long `/ship` pipeline). The block is self-orienting and idempotent: each wake it
-re-derives state from `origin/main` + the OpenSpec archive, ships the next feature, merges, and
+re-derives state from `origin/main` + merged PRs, ships the next feature, merges, and
 re-fires until the phase's exit criteria are met.
 
 **Like [Phase 03](./03-ship-loop-prompt.md), NOT [Phase 04](./04-ship-loop-prompt.md):** this is a
@@ -69,7 +69,7 @@ personal_events is already importer-ready (ADR 011). Ship A confirms hidden_even
 - Any design-asset gap: ship a tasteful native-default version (R-3) and inbox a polish follow-up; do NOT stall.
 
 ## Per-iteration algorithm (this prompt re-fires each wake — be idempotent)
-1. ORIENT: `git fetch origin`, check `git log origin/main` + `openspec/changes/archive/` to see which ships already merged + whether step 1 is confirmed. Read the roadmap doc for checkboxes.
+1. ORIENT: `git fetch origin`, check `git log origin/main` + merged PRs to see which ships already merged + whether step 1 is confirmed. Read the roadmap doc for checkboxes.
 2. FIRST wake only: confirm step 1 (personal events on the timeline) per the verify-only checkpoint above; tick the roadmap; do not ship it.
 3. If BOTH real ships (Hidden events, Checklists) are merged AND the inbox notes exist → verify the EXIT CRITERIA (personal events render alongside synced events; hide/un-hide works and persists; checklists persist per event; all pass full DoD on both platforms; all three irreplaceable schemas confirmed migration-ready). Tick the roadmap, then STOP the loop (do not schedule another wakeup) and report.
 4. Otherwise pick the FIRST unmerged ship (Hidden events → Checklists) and run the full `/ship` pipeline (see .claude/commands/ship.md). Delegate every phase to the sub-agents (change-planner / change-implementer / change-simplifier / change-reviewer). You own only git/PR/merge.

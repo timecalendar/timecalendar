@@ -63,7 +63,7 @@ server dependencies live in the compose-built image, not on the host.
 ## What it does
 
 The **server half** is owned by the shared, compose-first lifecycle
-`ci/e2e-server.sh` (see `openspec/changes/add-mobile-test-harness`): Docker is
+`ci/e2e-server.sh`: Docker is
 the lifecycle manager, so boot/seed/readiness/teardown/logs are Docker's job,
 not hand-rolled bash. `run_e2e.sh` calls it and owns only the Flutter half.
 

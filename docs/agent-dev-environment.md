@@ -47,7 +47,6 @@ handbook.
   R-1…R-6), `01-roadmap/` (phased step list), `02-foundation-review/`, and `inbox/`
   (handoff notes for irreducibly-human steps — Apple/Google credentials, device
   installs, console registration, manual screen-reader passes).
-- **`openspec/`** — the spec-driven change system (see §8).
 - **`README.md`** — the human-facing dev-env quickstart (this handbook is the
   agent-facing superset).
 
@@ -138,7 +137,6 @@ mobile/     React Native + Expo app (active feature work)
 server/     NestJS backend (Postgres + Redis)
 web/        Next.js web surface
 openapi/    openapi.json contract + generated JS client (npm workspace)
-openspec/   spec-driven change artifacts (changes/, specs/, archive/)
 ci/         e2e-server.sh (shared E2E server lifecycle) + certificates/ (dev TLS recipe; the pair itself is generated, not tracked)
 bin/        setup-dev.sh, setup-worktree.sh, flutter-analyze.sh
 docs/        this handbook, react-native-migration/, multi-calendars.md
@@ -372,7 +370,7 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
 
 ## 6. How changes are committed
 
-- **Conventional commits** (`feat(mobile): …`, `fix(server): …`, `chore(openspec): …`,
+- **Conventional commits** (`feat(mobile): …`, `fix(server): …`, `chore: …`,
   `refactor(mobile): …`, `docs: …`, `perf(server): …`). Subject names the scope and,
   where relevant, the Paperclip issue id and roadmap step, e.g.
   `feat(mobile): personal-events CRUD UI … (TIM-133, B2)`.
@@ -512,33 +510,18 @@ throws `[core/duplicate-app]` on a second call in one process).
 
 ---
 
-## 8. OpenSpec — the spec-driven change system
+## 8. Plans — on the ticket
 
-Every non-trivial feature is a tracked **OpenSpec change** before any code is
+Every non-trivial feature has a written plan on its ticket before any code is
 written. This is what makes the work auditable and lets a fresh agent resume.
 
-- **`openspec/changes/<name>/`** — an in-flight change: `proposal.md`, `design.md`
-  (with `## Decision` blocks for load-bearing calls), `specs/<capability>/spec.md`
-  (delta requirements), `tasks.md` (the implementer's contract — feature work **plus**
-  the Architecture Book update, local-green verification, and a CI proof test).
-- **`openspec/changes/archive/<YYYY-MM-DD>-<name>/`** — completed changes, archived
-  after merge.
-- **`openspec/specs/`** — the synced, accumulated capability specs.
-- **`openspec/config.yaml`** — `schema: spec-driven`.
+A plan covers the scope (in and out), the design with a `## Decision` block for each
+load-bearing call, testable requirements, and a task checklist. The checklist is the
+implementer's contract: feature work **plus** the Architecture Book update,
+local-green verification, and a CI proof test. Durable decisions go to the
+Architecture Book and its ADR log, not to a separate spec tree in the repository.
 
-Driven via the OpenSpec CLI and the matching skills/commands:
-
-```bash
-openspec list
-openspec new change "<name>"
-openspec status   --change "<name>" --json
-openspec instructions <artifact-id> --change "<name>" --json
-openspec validate "<name>"
-```
-
-Skills: `openspec-propose`, `openspec-apply-change`, `openspec-archive-change`,
-`openspec-explore` (mirrored as `/opsx:*` commands). The change lifecycle is wrapped
-by the `/ship` pipeline below.
+The plan lifecycle is wrapped by the `/ship` pipeline below.
 
 ---
 
@@ -550,12 +533,12 @@ so concerns stay separated. The orchestrator is the `/ship` command
 loop acts as the **conductor** — it owns git/PR/merge and dispatches the sub-agents;
 it does **not** write the change's code itself.
 
-| Stage           | Sub-agent (`.claude/agents/`)       | Does                                                                                                                                                                                                                     | Skill used              |
-| --------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
-| **1. PLAN**     | `change-planner` (opus)             | Turns a roadmap step / feature idea into a complete, apply-ready OpenSpec change (proposal + design + specs + tasks). **Decides autonomously**, records load-bearing decisions in `design.md`, inboxes human-only items. | `openspec-propose`      |
-| **2. APPLY**    | `change-implementer` (opus)         | Implements every task on the branch, updates the Architecture Book, gets **local green** (`tsc`/`lint`/`jest` in `mobile/`), commits. Also the FIX phase on reviewer findings.                                           | `openspec-apply-change` |
-| **3. SIMPLIFY** | `change-simplifier` (opus)          | Quality-only cleanup of the diff (reuse, dedup, dead-code, altitude). No behavior changes, no bug hunting. Commits only if it changed something.                                                                         | `simplify`              |
-| **4. REVIEW**   | `change-reviewer` (opus, read-only) | The **merge gate**. Runs `code-review` at high effort, verifies tasks/specs/DoD/Architecture-Book/R-1, re-runs local green, emits a structured `VERDICT: APPROVE \| REQUEST_CHANGES`.                                    | `code-review`           |
+| Stage           | Sub-agent (`.claude/agents/`)       | Does                                                                                                                                                                                                                         | Skill used    |
+| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **1. PLAN**     | `change-planner` (opus)             | Turns a roadmap step / feature idea into a complete, apply-ready plan on the ticket (scope + design + requirements + tasks). **Decides autonomously**, records load-bearing decisions in the plan, inboxes human-only items. | —             |
+| **2. APPLY**    | `change-implementer` (opus)         | Implements every task on the branch, updates the Architecture Book, gets **local green** (`tsc`/`lint`/`jest` in `mobile/`), commits. Also the FIX phase on reviewer findings.                                               | —             |
+| **3. SIMPLIFY** | `change-simplifier` (opus)          | Quality-only cleanup of the diff (reuse, dedup, dead-code, altitude). No behavior changes, no bug hunting. Commits only if it changed something.                                                                             | `simplify`    |
+| **4. REVIEW**   | `change-reviewer` (opus, read-only) | The **merge gate**. Runs `code-review` at high effort, verifies plan/DoD/Architecture-Book/R-1, re-runs local green, emits a structured `VERDICT: APPROVE \| REQUEST_CHANGES`.                                               | `code-review` |
 
 ### The `/ship` conductor flow (`.claude/commands/ship.md`)
 
@@ -567,9 +550,8 @@ it does **not** write the change's code itself.
 4. REVIEW    → change-reviewer      (parse VERDICT block)
 5. LOOP      REQUEST_CHANGES → implementer(fix) → simplifier → reviewer  (cap: 3 rounds,
              then inbox-escalate, leave PR draft, stop)
-6. ARCHIVE   openspec validate + git mv change → openspec/changes/archive/<date>-<name>
-7. PR        push, gh pr create (ready, not draft), body ends with the Claude Code footer
-8. MERGE     wait for green, then squash-merge
+6. PR        push, gh pr create (ready, not draft), body ends with the Claude Code footer
+7. MERGE     wait for green, then squash-merge
 ```
 
 ### Critical merge invariant — `main` is **NOT a protected branch**
@@ -848,8 +830,8 @@ bash bin/setup-dev.sh                     # /etc/hosts, web/.env.local, cert, re
 npm run setup:worktree                    # symlink secrets + npm ci + husky
 
 # 3. Build a feature (the pipeline)
-/ship "<roadmap step or feature>"         # plan → apply → simplify → review → archive → PR → merge
-#   or manually: openspec-propose → openspec-apply-change → simplify → code-review → openspec-archive-change
+/ship "<roadmap step or feature>"         # plan → apply → simplify → review → PR → merge
+#   or manually: plan on the ticket → implement → simplify → code-review
 
 # 4. Verify (mobile)
 cd mobile && npx tsc --noEmit && npm run lint && npm test -- --coverage

@@ -1,4 +1,4 @@
-**For:** whoever runs the Android device pass (OpenSpec `mobile-ds-activity-changelog`). The
+**For:** whoever runs the Android device pass (change `mobile-ds-activity-changelog`). The
 delivery pipeline runs the iOS simulator pass. Android builds never run on the Mac.
 
 # Activity, changelog history and changelog sheet on the design system: Android device pass

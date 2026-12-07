@@ -9,13 +9,6 @@ import { readFileSync, realpathSync } from "node:fs";
 const scriptRoot = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const wrapper = join(scriptRoot, "bin", "server-compose.sh");
 const setup = join(scriptRoot, "bin", "setup-dev.sh");
-const capabilitySpec = join(
-  scriptRoot,
-  "openspec",
-  "specs",
-  "server-compose-development-environment",
-  "spec.md",
-);
 const handbook = join(scriptRoot, "docs", "agent-dev-environment.md");
 
 function section(source, start, end) {
@@ -28,37 +21,22 @@ function section(source, start, end) {
 
 function assertDiagnosticContract() {
   const wrapperSource = readFileSync(wrapper, "utf8");
-  const specSource = readFileSync(capabilitySpec, "utf8");
   const handbookSource = readFileSync(handbook, "utf8");
 
-  const selectedConfiguration = section(
-    specSource,
-    "### Requirement: Selected configuration is diagnosable",
-    "### Requirement: Static isolation verification",
-  );
-  const unreachableProxy = section(
-    specSource,
-    "### Requirement: Unreachable TLS proxy is attributed to the nginx container",
-    "### Requirement: Local TLS material is provisioned, never committed",
-  );
   const devSetup = section(
     handbookSource,
     "## 4. Dev-environment setup",
     "### Firebase",
   );
 
-  for (const contract of [selectedConfiguration, unreachableProxy, devSetup]) {
-    assert.match(contract, /create, start, stop, restart,\s+remove/);
-    assert.match(contract, /Docker\s+resource/);
-    assert.match(contract, /provision or renew/);
-    assert.match(contract, /checkout-local/);
-  }
-  for (const contract of [selectedConfiguration, devSetup]) {
-    assert.match(contract, /project-name/);
-    assert.match(contract, /--compose-config|configuration-only output/);
-    assert.match(contract, /write(?:s)?\s+no(?:thing|\s+file)/);
-    assert.match(contract, /contact(?:s)? no service/);
-  }
+  assert.match(devSetup, /create, start, stop, restart,\s+remove/);
+  assert.match(devSetup, /Docker\s+resource/);
+  assert.match(devSetup, /provision or renew/);
+  assert.match(devSetup, /checkout-local/);
+  assert.match(devSetup, /project-name/);
+  assert.match(devSetup, /--compose-config|configuration-only output/);
+  assert.match(devSetup, /write(?:s)?\s+no(?:thing|\s+file)/);
+  assert.match(devSetup, /contact(?:s)? no service/);
   assert.match(devSetup, /gitignored and untracked/);
   assert.match(devSetup, /ci\/certificates\/cert\.pem/);
   assert.match(devSetup, /key\.pem/);

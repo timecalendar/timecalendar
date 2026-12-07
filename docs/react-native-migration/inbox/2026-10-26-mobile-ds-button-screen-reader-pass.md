@@ -30,5 +30,5 @@ anything that reads wrong goes in a new inbox note with the story id.
 
 ## Blocks
 
-Nothing; the change merges on CI and the simulator pass. This closes task 9.4 of
-`openspec/changes/add-mobile-ds-button/tasks.md`.
+Nothing; the change merges on CI and the simulator pass. This closes the change's
+screen-reader task.

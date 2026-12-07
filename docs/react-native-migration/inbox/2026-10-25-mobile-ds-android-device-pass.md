@@ -4,7 +4,7 @@
 # Design-system Android device pass (PRs #479, #480, #481)
 
 The pass ran on a Pixel 10 AVD (API 36, en-US) with a dev-variant APK built in GitHub Actions. The
-OnePlus 6 and the Windows PC were unavailable. OpenSpec change `fix-mobile-ds-android-pass` fixes
+OnePlus 6 and the Windows PC were unavailable. Change `fix-mobile-ds-android-pass` fixes
 the in-scope defects.
 
 ## Per-check results
@@ -71,7 +71,7 @@ this change cannot make.
 ## How to verify
 
 Item 1 passes on a physical device, with the results recorded in this file. Items 2 to 5 and 7
-each get a decision or a fix, either as an OpenSpec change or as an ADR.
+each get a decision or a fix, either as a planned change or as an ADR.
 
 ## Blocks
 

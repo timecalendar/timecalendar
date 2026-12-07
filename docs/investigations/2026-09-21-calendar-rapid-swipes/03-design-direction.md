@@ -58,7 +58,7 @@ in the findings. These dependency files are not modified.
 Related design context:
 
 - [Calendar architecture](../../mobile/architecture-book/calendar.md).
-- [Active local timed-event design](../../../openspec/changes/render-local-timed-calendar-events/design.md),
+- The active local timed-event design,
   whose bounded three-page query/presentation contract would need an explicit
   revision if this direction is implemented.
 - [Existing paging device checklist](../../react-native-migration/inbox/2026-09-12-calendar-week-paging-device-pass.md).

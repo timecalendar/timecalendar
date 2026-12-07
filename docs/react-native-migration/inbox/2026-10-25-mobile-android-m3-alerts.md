@@ -5,8 +5,8 @@ needed. This is a scoped follow-up, not a device task.
 
 ## What I need
 
-A dedicated OpenSpec change that makes Android confirmations render as Material 3 dialogs seeded
-with the brand pink, in light and dark. OpenSpec `fix-mobile-a11y-device-findings` (item 8)
+A dedicated change that makes Android confirmations render as Material 3 dialogs seeded
+with the brand pink, in light and dark. Change `fix-mobile-a11y-device-findings` (item 8)
 deferred it.
 
 **Current state.** React Native's `Alert.alert` on Android builds an AppCompat `AlertDialog` inside

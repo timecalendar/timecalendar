@@ -1,7 +1,7 @@
 **For:** whoever runs the device passes (TalkBack and VoiceOver quality needs a person listening,
 and Android builds run on the Windows host, not the Mac).
 
-# Component gallery (OpenSpec `add-mobile-design-system-gallery`): screen-reader and Android pass
+# Component gallery (change `add-mobile-design-system-gallery`): screen-reader and Android pass
 
 ## What I need
 
@@ -55,8 +55,7 @@ stays green.
 
 ## Already found on the iOS simulator
 
-The agent device pass (`openspec/changes/archive/2026-10-25-add-mobile-design-system-gallery/evidence.md`,
-section 8.4) found three native-list seam issues worth deciding on:
+The agent device pass found three native-list seam issues worth deciding on:
 
 - At the largest accessibility text size, a row with a trailing value and badge keeps them beside
   the title, which then wraps two to three characters per line.

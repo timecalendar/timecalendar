@@ -45,7 +45,7 @@ export default tseslint.config(
       // preset this config replaces. The three rules below are pinned to
       // their v6-equivalent behaviour so the migration reproduces the
       // previous ruleset 1:1; adopting the stricter defaults is a separate
-      // follow-up (see openspec change `server-dependency-upgrade`).
+      // follow-up.
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/no-unused-expressions": "off",
       "@typescript-eslint/no-unused-vars": ["error", { caughtErrors: "none" }],

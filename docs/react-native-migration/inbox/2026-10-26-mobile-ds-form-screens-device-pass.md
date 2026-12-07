@@ -1,4 +1,4 @@
-**For:** whoever runs the Android device and screen-reader passes (OpenSpec
+**For:** whoever runs the Android device and screen-reader passes (change
 `migrate-mobile-form-screens-to-design-system`). The iOS simulator pass runs in the delivery
 pipeline. A TalkBack session and Android rendering need a person on a device or the Windows host,
 never the Mac.

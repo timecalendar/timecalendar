@@ -1,4 +1,4 @@
-**For:** whoever runs the Android device and screen-reader passes (OpenSpec
+**For:** whoever runs the Android device and screen-reader passes (change
 `ds-5-3-personal-hidden-events`). The delivery pipeline runs the iOS simulator pass. Android
 rendering and TalkBack need a person on a device or on the Windows host. They never run on the Mac.
 

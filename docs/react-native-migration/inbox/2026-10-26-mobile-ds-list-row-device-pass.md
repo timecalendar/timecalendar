@@ -1,4 +1,4 @@
-**For:** whoever runs screen-reader and device passes on iOS and Android (OpenSpec
+**For:** whoever runs screen-reader and device passes on iOS and Android (change
 `mobile-ds-list-row`). A real VoiceOver and TalkBack session, and eyes on the rendered geometry,
 need a person on a device. Android runs on the Windows host, never the Mac.
 

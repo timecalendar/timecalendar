@@ -1,7 +1,5 @@
 # Error surface QA
 
-Implementation plan: [design](../../openspec/changes/harmonize-mobile-error-surfaces/design.md), [tasks](../../openspec/changes/harmonize-mobile-error-surfaces/tasks.md).
-
 Use the existing development build on iOS and Android. Metro is served at `http://100.106.44.20:8081` and the API at `http://100.106.44.20:3005` over Tailscale. No native rebuild is required by this change.
 
 - [ ] **QR failure:** scan a valid calendar URL that fails import. A visible heading and explanation replace the camera. There are exactly two recovery controls: filled Retry and quiet Change method. Retry uses the same attempt; rapid taps do not duplicate creation. Change method opens the chooser; selecting iCal opens its input directly and preserves institution/programme/guide completion. Back returns to the chooser. Selecting QR starts a fresh scanner.
