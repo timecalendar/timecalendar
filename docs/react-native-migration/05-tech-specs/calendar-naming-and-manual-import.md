@@ -456,7 +456,7 @@ between calendar-source metadata and event replacement.
 
 ### Ticket 4 — Reconcile naming/import specifications and architecture documentation
 
-**Outcome:** Canonical OpenSpec requirements, the RN migration roadmap, and architecture decisions
+**Outcome:** The RN migration roadmap and architecture decisions
 describe the implemented flow and its deliberate compatibility boundaries.
 
 **Scope:**

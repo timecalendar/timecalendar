@@ -1,4 +1,4 @@
-**For:** whoever runs screen-reader and device passes on Android (OpenSpec
+**For:** whoever runs screen-reader and device passes on Android (change
 `add-mobile-ds-badge-color-dot`). The iOS simulator pass runs in the delivery pipeline; a real
 TalkBack session and Android rendering need a person on a device or the Windows host, never the Mac.
 

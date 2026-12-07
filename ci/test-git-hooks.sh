@@ -25,8 +25,7 @@ trap cleanup EXIT
 # a worktree provisioned off an older branch flips it back. The two values invoke the
 # hook by different routes, and each assertion below guards a property that only one
 # route needs — which is exactly why a regression is invisible on the machine that
-# introduces it. Details:
-# openspec/changes/archive/2026-08-30-upgrade-husky-9/design.md.
+# introduces it.
 
 assert_hook_is_executable() {
   local mode
@@ -69,24 +68,17 @@ assert_lint_staged_runs_through_npx() {
 }
 
 assert_no_husky_helper_references() {
-  # Both exclusions are load-bearing, not cosmetic, and for the same reason: any
-  # file whose *job* is to explain why the v7 helper is gone has to name it. The
-  # OpenSpec proposal does (and `openspec archive` carries it to
-  # openspec/changes/archive/ permanently); so does this script, in the comment
-  # above and in the failure message below. Unscoped, this assertion is red the day
-  # it is added and red on main forever after.
-  #
-  # Note the self-reference: excluding this file was NOT in the original design,
-  # because the gate was first verified while it was still untracked and `git grep`
-  # searches tracked files only. That made it look green against the very tree it
-  # would fail on once committed.
+  # The exclusion is load-bearing, not cosmetic: this script names the v7 helper in
+  # its failure message below, so unscoped, this assertion would be red on main.
+  # `git grep` searches tracked files only, so the gate looks green while this file
+  # is untracked and only fails once it is committed.
   #
   # The rule this keeps re-teaching: scope a grep gate by PATH, never by wording,
   # and measure it against the committed tree including the documents that describe
   # the change. The criterion means "no *operative* file still sources the helper" —
   # a description of the removal is not an instance of it.
   local hits
-  hits="$(git grep -n 'husky\.sh' -- ':!openspec/changes/' ':!ci/test-git-hooks.sh' || true)"
+  hits="$(git grep -n 'husky\.sh' -- ':!ci/test-git-hooks.sh' || true)"
 
   if [[ -n "$hits" ]]; then
     echo "FAIL: operative files still reference husky 7's generated helper:" >&2

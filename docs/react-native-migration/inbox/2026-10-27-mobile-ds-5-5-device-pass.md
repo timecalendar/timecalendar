@@ -1,4 +1,4 @@
-**For:** whoever runs the Android device and screen-reader passes (OpenSpec
+**For:** whoever runs the Android device and screen-reader passes (change
 `ds-5-5-school-group-provider-guide`). The delivery pipeline runs the iOS simulator pass. Android
 rendering, TalkBack and VoiceOver judgement need a person on a device or on the Windows host. Android
 never builds on the Mac, and the Windows host (`ssh pc`) was unreachable from the pipeline on

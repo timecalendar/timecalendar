@@ -1,6 +1,6 @@
 **For:** the owner, holding an Android phone and (if the simulator pass was not possible) an iPhone.
 
-# Mobile UI defect fixes (OpenSpec `mobile-ui-defect-fixes`): device checks
+# Mobile UI defect fixes (change `mobile-ui-defect-fixes`): device checks
 
 ## What I need
 

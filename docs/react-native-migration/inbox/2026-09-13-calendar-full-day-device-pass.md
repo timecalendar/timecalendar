@@ -25,7 +25,6 @@ Automated checks from `mobile/` at the repaired working revision:
 - Focused Calendar/native-pager verification: 55 tests passed.
 - `npx tsc --noEmit`, lint, formatting, and `git diff --check`: passed.
 - React Doctor changed-code scan: no diagnostics.
-- Strict OpenSpec validation: 97 items passed.
 - Metro compiled the iOS development bundle and remains healthy on port 8081.
 
 Physical iOS/Android and assistive-technology observations remain pending below.

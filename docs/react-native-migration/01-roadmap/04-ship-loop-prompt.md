@@ -3,8 +3,8 @@
 The copy-this prompt that drives [Phase 04](./04-calendar-core.md) to completion autonomously.
 Launch with `/loop <paste the fenced block below>` (no interval — dynamic self-pacing, since the
 spike is open-ended exploration and each feature is a long `/ship` pipeline). The block is
-self-orienting and idempotent: each wake it re-derives state from `origin/main` + the OpenSpec
-archive, advances the spike-or-ship that's next, merges, and re-fires until the phase's exit
+self-orienting and idempotent: each wake it re-derives state from `origin/main` +
+merged PRs, advances the spike-or-ship that's next, merges, and re-fires until the phase's exit
 criteria are met.
 
 **Why this phase's loop is different from [Phase 03](./03-ship-loop-prompt.md):** Phase 04 is the
@@ -52,7 +52,7 @@ Flutter modules to mine for parity: calendar, event_details (view), home, activi
 - Any design-asset gap (if the calendar needs brand artifacts we don't have): inbox a "designer calendar polish" follow-up and ship a tasteful native-default-styled version (R-3); do NOT stall.
 
 ## Per-iteration algorithm (this prompt re-fires each wake — be idempotent)
-1. ORIENT: `git fetch origin`, check `git log origin/main` + `openspec/changes/archive/` to see how far the phase has progressed. Read the roadmap doc + check whether the spike ADR exists yet (decisions/ in docs/mobile/architecture-book/) — its existence is how you know the gate has been passed.
+1. ORIENT: `git fetch origin`, check `git log origin/main` + merged PRs to see how far the phase has progressed. Read the roadmap doc + check whether the spike ADR exists yet (decisions/ in docs/mobile/architecture-book/) — its existence is how you know the gate has been passed.
 2. IF the spike ADR does NOT yet exist → you are at item 0. Run the spike (exploratory, you drive it). Produce the ADR + measurements + salvaged-primitive list + inbox the on-device perf note. Land the ADR (its own tiny PR or quarantined for the rendering ship — your call). Then schedule the next wakeup.
 3. IF the spike ADR exists → pick the FIRST unmerged item in 1–5 (re-derive their shape from the ADR if you haven't) and run the full `/ship` pipeline (see .claude/commands/ship.md). Delegate every phase to the sub-agents (change-planner / change-implementer / change-simplifier / change-reviewer). You own only git/PR/merge.
 4. If ALL of 1–5 are merged AND the inbox notes exist → verify the EXIT CRITERIA (day/week/agenda render real timetables with overlaps at target frame rate on low-end Android [the perf bar is inboxed for human hardware verification]; works offline from local cache with no network; calendar surfaces pass full DoD; Reassure baselines captured). Tick the roadmap, then STOP the loop (do not schedule another wakeup) and report.

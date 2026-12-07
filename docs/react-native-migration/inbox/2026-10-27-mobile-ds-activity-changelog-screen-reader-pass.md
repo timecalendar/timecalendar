@@ -1,4 +1,4 @@
-**For:** whoever runs the manual screen-reader passes (OpenSpec `mobile-ds-activity-changelog`,
+**For:** whoever runs the manual screen-reader passes (change `mobile-ds-activity-changelog`,
 roadmap slice 5.4). The delivery pipeline runs the iOS simulator and Android visual passes. A
 VoiceOver and TalkBack pass needs a person on a device.
 

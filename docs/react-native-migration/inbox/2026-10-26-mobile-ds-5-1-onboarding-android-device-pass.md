@@ -1,7 +1,7 @@
 **For:** whoever runs the device passes (an Android build has to run on the Windows host, and the
 check needs eyes and TalkBack on a real screen).
 
-# Onboarding welcome, connect and manual import (OpenSpec `ds-5-1-onboarding-screens`): Android device pass
+# Onboarding welcome, connect and manual import (change `ds-5-1-onboarding-screens`): Android device pass
 
 ## What I need
 

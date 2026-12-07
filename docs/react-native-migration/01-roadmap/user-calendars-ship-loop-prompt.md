@@ -4,7 +4,7 @@ The copy-this prompt that drives the **user-calendars management screen** to com
 autonomously. Launch with `/loop <paste the fenced block below>` (no interval — dynamic
 self-pacing, since the ship is a long `/ship` pipeline wrapping a `/iterate-screen` device
 loop). The block is self-orienting and idempotent: each wake it re-derives state from
-`origin/main` + the OpenSpec archive, advances the ship, and re-fires until the exit
+`origin/main` + merged PRs, advances the ship, and re-fires until the exit
 criteria are met.
 
 **This ports the Flutter `user_calendars_screen`** (`app/lib/modules/calendar/screens/user_calendars_screen.dart`
@@ -102,7 +102,7 @@ Once the change is code-complete and green, run the /iterate-screen loop on user
 - Any design-asset gap: ship a tasteful native-default version (R-3) and inbox a polish follow-up; do NOT stall.
 
 ## Per-iteration algorithm (this prompt re-fires each wake — be idempotent)
-1. ORIENT: git fetch origin; check git log origin/main + openspec/changes/archive/ to see whether the ship already merged; read this doc.
+1. ORIENT: git fetch origin; check git log origin/main + merged PRs to see whether the ship already merged; read this doc.
 2. If the ship is merged AND the screen has been through /iterate-screen to a clean device pass AND the inbox notes exist → verify EXIT CRITERIA (below), tick it in docs/react-native-migration/01-roadmap/07-auxiliary-features.md (add the enumerated step if missing), STOP the loop (no further wakeup), and report.
 3. Otherwise advance the ship: if not yet code-complete/merged, run the full /ship pipeline (.claude/commands/ship.md) — delegate plan/apply/simplify/review to the sub-agents; you own only git/PR/merge. If merged but the screen hasn't been iterated to a clean device pass, run /iterate-screen next.
 4. Ship invariants: reviewer is the sole merge gate (cap 3 review rounds, then inbox-escalate + leave the PR draft only if truly stuck); wait for GREEN with gh pr checks <pr> --watch before gh pr merge --squash --delete-branch (NEVER --auto — main is unprotected); native E2E is not a feature gate — deliberately dispatch the exact ref/SHA for diagnosis when useful, while the next relevant daily attempt owns ongoing health.

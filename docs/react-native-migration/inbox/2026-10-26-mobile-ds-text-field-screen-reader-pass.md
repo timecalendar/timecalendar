@@ -1,4 +1,4 @@
-**For:** whoever runs screen-reader passes on iOS and Android (OpenSpec `mobile-ds-text-field`; a
+**For:** whoever runs screen-reader passes on iOS and Android (change `mobile-ds-text-field`; a
 real VoiceOver and TalkBack session needs a person on a device).
 
 # TextField and DateTimeField: VoiceOver and TalkBack pass

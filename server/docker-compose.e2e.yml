@@ -1,8 +1,7 @@
 # E2E overlay — adds the NestJS server as a compose-managed service on top of
 # docker-compose.yml's postgres/redis. Used via:
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml ...
-# driven by ci/e2e-server.sh. See openspec/changes/add-mobile-test-harness
-# (design D3) for the rationale: Docker owns the lifecycle (boot/health/teardown)
+# driven by ci/e2e-server.sh. Docker owns the lifecycle (boot/health/teardown)
 # so no harness hand-rolls process management or readiness polling.
 services:
   server:

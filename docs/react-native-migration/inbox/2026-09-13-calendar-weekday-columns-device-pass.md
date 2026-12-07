@@ -15,12 +15,12 @@ passed. T28 reconciles required matrix evidence.
 Reviewed renderer revision: `96e3e2d25ea4913d40ea54249d10d88e91b40518`.
 
 Use the exact pull-request head supplied with this checklist for the installed build. Revisions after
-the reviewed renderer revision contain delivery evidence and the final OpenSpec archive only; they do
+the reviewed renderer revision contain delivery evidence only; they do
 not change the renderer under test.
 
 Automated checks from `mobile/` passed at that reviewed renderer revision: 177 suites and 1,695 tests
 with coverage, TypeScript, zero-warning lint, focused renderer and repository-contract coverage,
-scoped formatting, React Doctor, repository contracts, and strict OpenSpec validation. Host
+scoped formatting, React Doctor, and repository contracts. Host
 automation verifies civil-date identity, five/seven structure, persistence semantics, seven-day
 Agenda/page ranges, native-owner inventory, synchronized header/pager progress, cancellation, and
 retained transition behavior. It does not claim native readability, alignment, gesture feel,

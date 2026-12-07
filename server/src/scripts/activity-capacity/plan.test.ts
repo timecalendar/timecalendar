@@ -39,7 +39,7 @@ import {
  *      statistics the planner is costing a table it believes is empty.
  */
 
-// Sized for the 30 s budget in the change's tasks.md, not for realism — realism
+// Sized for the 30 s budget in the change's plan, not for realism — realism
 // is the harness's job. Small enough to seed in a couple of seconds, large
 // enough that scanning it costs the planner far more than one index descent.
 const CI_SCALE = { backgroundCalendars: 400, backgroundLogs: 12_000 }

@@ -1,4 +1,4 @@
-**For:** whoever runs screen-reader passes on iOS and Android (OpenSpec `mobile-ds-status-view`).
+**For:** whoever runs screen-reader passes on iOS and Android (change `mobile-ds-status-view`).
 
 # StatusView and field-error hints: VoiceOver and TalkBack pass
 

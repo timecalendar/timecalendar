@@ -8,7 +8,7 @@
 >
 > **What this is NOT:** none of this is actioned. Per the issue, this is a compiled
 > list of observations for triage. Each item carries a severity and a suggested
-> action; nothing here was changed. Convert the items we accept into OpenSpec changes
+> action; nothing here was changed. Convert the items we accept into planned changes
 > (each through plan → apply → simplify → review) before touching code.
 >
 > **Calibration:** this is *scaffolding*, deliberately minimal, and most of it is very
@@ -229,7 +229,7 @@ not a default.
 
 ## Suggested priority order
 
-If we action these, batch them by theme so each is one tight OpenSpec change through the
+If we action these, batch them by theme so each is one tight change through the
 dev cycle:
 
 1. **Cleanup sweep (A1–A4, F3 optional)** — delete dead props/variants/script, fix the

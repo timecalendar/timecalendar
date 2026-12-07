@@ -1,5 +1,5 @@
 ---
-description: Drive one change end-to-end through the autonomous pipeline — plan → apply → simplify → review (loop) → archive → PR → wait green → zero-touch merge.
+description: Drive one change end-to-end through the autonomous pipeline — plan → apply → simplify → review (loop) → PR → wait green → zero-touch merge.
 argument-hint: <roadmap step or feature description> [change-name]
 ---
 
@@ -19,7 +19,7 @@ merging is **zero-touch** once it approves and CI is green (the user has granted
 
 ### 1. PLAN — spawn `change-planner`
 Hand it the roadmap step / feature description (and suggested change name if given). It produces
-the apply-ready OpenSpec change and returns `CHANGE / BRANCH / SUMMARY / HUMAN_BLOCKED / ADR_NOTES`.
+the apply-ready plan on the ticket and returns `CHANGE / BRANCH / SUMMARY / HUMAN_BLOCKED / ADR_NOTES`.
 - If it reports a blocking ADR fork it could not resolve, write/confirm the inbox note, stop this
   pipeline, and tell the user. Otherwise continue.
 
@@ -41,12 +41,7 @@ It runs `code-review` (high) + verifies tasks/DoD/Book and returns a `VERDICT` b
 - After **3** rounds still not approved → write an inbox escalation describing the unresolved
   disagreement, leave the PR in **draft**, stop, and tell the user. Do not merge.
 
-### 6. ARCHIVE
-- `openspec validate "<name>"` then archive:
-  `mkdir -p openspec/changes/archive && git mv openspec/changes/<name> openspec/changes/archive/<YYYY-MM-DD>-<name>`
-  (use today's date). If delta specs exist, sync them to `openspec/specs/` first. Commit the archive.
-
-### 7. PR + merge
+### 6. PR + merge
 - Push: `git push -u origin feat/mobile-<slug>`.
 - Open PR ready (not draft): `gh pr create --fill --title "..." --body "<summary + DoD + 🤖 footer>"`.
   Body ends with: `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
@@ -63,7 +58,7 @@ It runs `code-review` (high) + verifies tasks/DoD/Book and returns a `VERDICT` b
 - **Green → merge (only then):** `gh pr merge <pr> --squash --delete-branch`. Never before the
   watch reports all required jobs `SUCCESS`.
 
-### 8. Report
+### 7. Report
 Tell the user: change name, PR link, merge SHA, any inbox handoffs created, what's next.
 
 ## Parallel dispatch (multiple independent steps)

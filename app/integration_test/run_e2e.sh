@@ -15,8 +15,7 @@
 # Each `integration_test/*_flow_test.dart` file is one flow and is run as its
 # own `flutter test` process: `app.main()` calls `Firebase.initializeApp`,
 # which throws `[core/duplicate-app]` on a second call in the same process, so
-# process-per-flow is what keeps the flows isolated (see README.md /
-# openspec/changes/nominal-e2e-flows/design.md, Decision 1). The script exits
+# process-per-flow is what keeps the flows isolated (see README.md). The script exits
 # non-zero if any flow fails, and reports per-flow pass/fail.
 #
 # Usage:

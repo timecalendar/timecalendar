@@ -46,7 +46,6 @@ src/features/calendar/ui/calendar-screen.test.tsx calendar-owned-shell.contract.
 - `npm run react-doctor:changed`: passed with no diagnostics across 26 changed files.
 - `bash e2e/test_run_e2e.sh`: passed.
 - `bash e2e/test_ci_mobile_e2e.sh`: passed.
-- From the repository root, `openspec validate zoom-owned-calendar-grid`: passed.
 - From the repository root, `git diff --check`: passed.
 
 Native iOS/Android execution is unavailable on this host. Those axes are explicitly deferred to

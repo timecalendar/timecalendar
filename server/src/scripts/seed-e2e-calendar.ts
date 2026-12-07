@@ -11,8 +11,7 @@ import { seedE2eActivity } from "./seed-e2e-activity"
  * assert on deterministic data. The mechanism: the `timecalendar-dev://dev-import
  * ?token=e2e-smoke-calendar` deep link (dev-variant only) resolves this calendar,
  * upserts it into the app's `user_calendars` store, and triggers a sync — the
- * seeded events then render on the calendar/home/details surfaces (see
- * `openspec/changes/add-mobile-e2e-seeded-roundtrips`). The retired Flutter
+ * seeded events then render on the calendar/home/details surfaces. The retired Flutter
  * harness (`calendar_flow_test.dart`) formerly seeded a matching local
  * `UserCalendar`; that path is gone.
  */
@@ -49,8 +48,7 @@ export const E2E_RENAME_CALENDAR_NAME = "E2E Rename Baseline"
  * The events are dated **relative to the seed run** so they always land in the
  * calendar's current-week view. `typeorm-fixtures-cli` does not evaluate its
  * `<( )>` expressions inside JSON columns, so the relative dates cannot be
- * expressed in a YAML fixture — this guarded seed step exists instead (see
- * `openspec/changes/nominal-e2e-flows/design.md`, Decision 3).
+ * expressed in a YAML fixture — this guarded seed step exists instead.
  *
  * Three anchors (all ASCII-safe titles/locations — `mobile/e2e/README.md` avoids
  * cross-platform accent-matching fragility):
@@ -82,8 +80,7 @@ export const E2E_RENAME_CALENDAR_NAME = "E2E Rename Baseline"
  *
  * The today cluster deliberately keeps its seed-day anchor: `home.yaml` asserts
  * the *today* timeline, which no other anchor can satisfy. It therefore carries
- * the same one-midnight exposure, recorded rather than papered over — see
- * `openspec/changes/restore-mobile-e2e-local-backend-capability/tasks.md` §21.
+ * the same one-midnight exposure, recorded rather than papered over.
  *
  * UTC-"today" caveat: "today" is `now`'s **UTC** day (matching the existing UTC
  * week arithmetic). CI runs the server and device in UTC, so it is deterministic

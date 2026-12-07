@@ -5,7 +5,7 @@
 > and filenames in this handover record the workspace as it existed on 2026-09-07.
 
 **Date:** 2026-09-07 · **Branch:** `main` · **Base:** `origin/main`
-**Repo:** `/home/samuel/Projects/timecalendar` · **PR:** none
+**Repo:** repository root · **PR:** none
 
 ## Goal
 
@@ -77,7 +77,7 @@ uniqueness, and status arithmetic were verified after the edits.
 - The owner corrected the one-question-at-a-time approach: multiple focused questions per batch are
   preferred. Do not restart broad grilling now; Round 4 concluded it. Ask again only if research
   exposes a genuinely new product choice.
-- The OpenSpec explore stance was used: documentation and investigation only, no implementation or
+- An explore stance was used: documentation and investigation only, no implementation or
   technology selection.
 
 ### Compatibility is explicitly unwanted
@@ -292,11 +292,11 @@ The six intentionally unanswered architecture rows are:
   — new durable owner-answer and current-readiness record.
 - `docs/handovers/2026-09-07-owned-calendar-renderer-discovery.md:1` — this handover.
 
-No application code, native configuration, ADR, OpenSpec change, or unrelated file was modified.
+No application code, native configuration, ADR, plan, or unrelated file was modified.
 
 ## How to run / verify
 
-Run from `/home/samuel/Projects/timecalendar`.
+Run from the repository root.
 
 ```sh
 git status -sb

@@ -3,7 +3,7 @@
 The copy-this prompt that drives [Phase 03](./03-onboarding-and-sources.md) to completion
 autonomously. Launch with `/loop <paste the fenced block below>` (no interval — dynamic
 self-pacing, since each feature is a long `/ship` pipeline). The block is self-orienting and
-idempotent: each wake it re-derives state from `origin/main` + the OpenSpec archive, ships the
+idempotent: each wake it re-derives state from `origin/main` + merged PRs, ships the
 next feature, merges, and re-fires until the phase's exit criteria are met.
 
 **Decisions baked in** (confirmed 2026-06-15): one `/ship` per roadmap step · serial execution
@@ -29,7 +29,7 @@ Each item is one `/ship` run (plan → apply → simplify → review-loop → ar
 - **Android storage verification (roadmap step 6)** — verify the open Android items from data-persistence-migration.md §6 (prefs backend + sembast path) on a REAL Android device. Needs physical hardware → write a `docs/react-native-migration/inbox/` HUMAN note once and move on; it is NOT a ship.
 
 ## Per-iteration algorithm (this prompt re-fires each wake — be idempotent)
-1. ORIENT: `git fetch origin`, check `git log origin/main` + `openspec/changes/archive/` to see which of the 5 ships already merged. Read the roadmap doc for any checkboxes you've been ticking.
+1. ORIENT: `git fetch origin`, check `git log origin/main` + merged PRs to see which of the 5 ships already merged. Read the roadmap doc for any checkboxes you've been ticking.
 2. If all 5 are merged AND both inbox notes exist → Phase 3 is DONE. Verify the exit criteria (fresh user can add a calendar via school pick + QR + iCal; tokens persist across restart; Android check is inboxed), tick the roadmap, then STOP the loop (do not schedule another wakeup) and report.
 3. Otherwise pick the FIRST unmerged ship in the worklist and run the full `/ship` pipeline for it (see .claude/commands/ship.md). Delegate every phase to the sub-agents (change-planner / change-implementer / change-simplifier / change-reviewer). You own only git/PR/merge.
 4. Ship invariants: reviewer is the sole merge gate (cap 3 review rounds, then inbox-escalate + leave PR draft + skip to next only if truly stuck); wait for GREEN with `gh pr checks <pr> --watch` before `gh pr merge --squash --delete-branch` (NEVER `--auto` — main is unprotected); native E2E is not a feature gate — for runtime-heavy work, deliberately dispatch the exact ref/SHA when native diagnosis adds confidence, while the next relevant daily attempt owns ongoing health.

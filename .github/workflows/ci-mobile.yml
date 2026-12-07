@@ -5,7 +5,7 @@ name: CI mobile checks
 # native E2E jobs live in ci-mobile-e2e as a daily/manual health signal.
 on:
   # Keep the required mobile gate runnable when a follow-up commit only changes
-  # paths outside the push filter (for example, archiving an OpenSpec change).
+  # paths outside the push filter (for example, a docs-only change).
   workflow_dispatch:
   push:
     paths:

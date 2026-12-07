@@ -3,7 +3,7 @@
 The copy-this prompt that drives [Phase 06](./06-notifications.md) to completion autonomously.
 Launch with `/loop <paste the fenced block below>` (no interval — dynamic self-pacing, since each
 feature is a long `/ship` pipeline). The block is self-orienting and idempotent: each wake it
-re-derives state from `origin/main` + the OpenSpec archive, ships the next feature, merges, and
+re-derives state from `origin/main` + merged PRs, ships the next feature, merges, and
 re-fires until the phase's exit criteria are met.
 
 **Like [Phase 03](./03-ship-loop-prompt.md) / [Phase 05](./05-ship-loop-prompt.md), NOT
@@ -83,7 +83,7 @@ Each item is one full /ship (plan → apply → simplify → review-loop → arc
 - Any design-asset gap: ship a tasteful native-default version (R-3) and inbox a polish follow-up; do NOT stall.
 
 ## Per-iteration algorithm (this prompt re-fires each wake — be idempotent)
-1. ORIENT: `git fetch origin`, check `git log origin/main` + `openspec/changes/archive/` to see which ships already merged. Read the roadmap doc for checkboxes; check whether firebase.md still says "Messaging deferred" (if it does, Ship A hasn't landed).
+1. ORIENT: `git fetch origin`, check `git log origin/main` + merged PRs to see which ships already merged. Read the roadmap doc for checkboxes; check whether firebase.md still says "Messaging deferred" (if it does, Ship A hasn't landed).
 2. Pick the FIRST unmerged ship in order (A → B → C → D) and run the full `/ship` pipeline (see .claude/commands/ship.md). Delegate every phase to the sub-agents (change-planner / change-implementer / change-simplifier / change-reviewer). You own only git/PR/merge.
 3. If ALL of A–C are merged, D has a written decision (built or recorded-deferred), AND the device-verification inbox notes exist → verify the EXIT CRITERIA (push received foreground/background/killed [INBOXED for human hardware — green wiring + honest note is the bar]; tap routes correctly; subscription prefs round-trip [PUT succeeds, local store is source of truth]; both platforms; full DoD). Tick the roadmap, then STOP the loop (do not schedule another wakeup) and report.
 4. Ship invariants: reviewer is the sole merge gate (cap 3 review rounds, then inbox-escalate + leave PR draft + skip to next only if truly stuck); wait for GREEN with `gh pr checks <pr> --watch` before `gh pr merge --squash --delete-branch` (NEVER `--auto` — main is unprotected); native E2E is not a feature gate — deliberately dispatch the exact ref/SHA for messaging/routing diagnosis when useful, while the next relevant daily attempt owns ongoing health (Maestro still cannot deliver a real push, so seam tests and device evidence own that behavior).

@@ -1,7 +1,7 @@
 **For:** whoever runs the device passes, and the owner of `MenuView`'s glass
 trigger (the items below need an iOS simulator or device and an Android build).
 
-# Gallery fixtures for shared components (OpenSpec `mobile-ds-gallery-fixtures`): device findings
+# Gallery fixtures for shared components (change `mobile-ds-gallery-fixtures`): device findings
 
 ## What I need
 

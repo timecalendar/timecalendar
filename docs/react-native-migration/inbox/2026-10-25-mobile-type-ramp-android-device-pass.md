@@ -1,7 +1,7 @@
 **For:** whoever runs the device passes (an Android build has to run on the Windows host, and the
 check needs eyes on a real screen).
 
-# Platform type ramp (OpenSpec `mobile-type-ramp`): Android device pass
+# Platform type ramp (change `mobile-type-ramp`): Android device pass
 
 **Verdict:** no weight change; ADR 063 unchanged. See `2026-10-25-mobile-ds-android-device-pass.md`.
 

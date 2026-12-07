@@ -271,7 +271,7 @@ Menu, popup, server call, local update, shared-name convergence.
 
 **4. Serious documentation**
 
-Fix OpenSpec, roadmap, and architecture notes that still describe stale group/navigation behavior.
+Fix roadmap and architecture notes that still describe stale group/navigation behavior.
 
 Ticket 1 comes first. Tickets 2 and 3 follow. Ticket 4 can run beside them and closes last.
 
