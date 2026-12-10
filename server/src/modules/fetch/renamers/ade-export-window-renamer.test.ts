@@ -26,6 +26,30 @@ describe("AdeExportWindowRenamer", () => {
     },
   )
 
+  it.each(["vcal", "VCAL", "iCal"])(
+    "normalizes an explicit pair and nbWeeks for calType=%s",
+    (calType) => {
+      const pair = new URL(
+        rename(
+          `${anonymousUrl}?resources=1&projectId=2&calType=${calType}&firstDate=2020-01-01&lastDate=2020-01-08`,
+        ),
+      )
+      const weeks = new URL(
+        rename(
+          `${directUrl}?resources=1&projectId=2&calType=${calType}&nbWeeks=1`,
+        ),
+      )
+
+      for (const result of [pair, weeks]) {
+        expect(result.searchParams.get("firstDate")).toBe("2025-08-25")
+        expect(result.searchParams.get("lastDate")).toBe("2027-08-25")
+        expect(result.searchParams.has("nbWeeks")).toBe(false)
+        expect(result.searchParams.get("calType")).toBe(calType)
+        expect(result.searchParams.get("projectId")).toBe("2")
+      }
+    },
+  )
+
   it("normalizes either date order", () => {
     const result = new URL(
       rename(
@@ -71,6 +95,9 @@ describe("AdeExportWindowRenamer", () => {
     "ftp://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?calType=ical&firstDate=2020-01-01&lastDate=2020-01-02",
     "https://ade.example.fr/jsp/custom/modules/plannings/index.jsp?calType=ical&firstDate=2020-01-01&lastDate=2020-01-02",
     "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?calType=html&firstDate=2020-01-01&lastDate=2020-01-02",
+    "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?calType=&firstDate=2020-01-01&lastDate=2020-01-02",
+    "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&firstDate=2020-01-01&lastDate=2020-01-02",
+    "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&nbWeeks=4",
     "https://ade.example.fr/standard/direct_planning.jsp?calType=ical&firstDate=2020-01-01&lastDate=2020-01-02",
     "https://example.fr/calendar?calType=ical&firstDate=2020-01-01&lastDate=2020-01-02",
   ])("leaves an invalid or unsupported url unchanged: %s", (url) => {

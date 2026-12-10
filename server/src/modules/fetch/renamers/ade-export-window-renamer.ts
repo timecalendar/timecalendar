@@ -1,8 +1,15 @@
 import { getAdeExportWindow } from "modules/fetch/renamers/ade-export-window"
 import { UrlRenamer } from "modules/fetch/renamers/url-renamer"
 
-const ADE_ICAL_PATH =
+const ADE_EXPORT_PATH =
   /\/jsp\/custom\/modules\/plannings\/(?:anonymous_cal|direct_cal)\.jsp$/
+
+/**
+ * ADE serves the same export servlet for its "iCal" and "vCal" download
+ * options, and both honor `firstDate`/`lastDate`. Any other or missing
+ * `calType` is left alone: its default is not documented.
+ */
+const ADE_CALENDAR_EXPORT_TYPES = new Set(["ical", "vcal"])
 
 export class AdeExportWindowRenamer implements UrlRenamer {
   constructor(private readonly currentDate: () => Date = () => new Date()) {}
@@ -17,8 +24,10 @@ export class AdeExportWindowRenamer implements UrlRenamer {
 
     if (
       !["http:", "https:"].includes(parsedUrl.protocol) ||
-      !ADE_ICAL_PATH.test(parsedUrl.pathname) ||
-      parsedUrl.searchParams.get("calType") !== "ical"
+      !ADE_EXPORT_PATH.test(parsedUrl.pathname) ||
+      !ADE_CALENDAR_EXPORT_TYPES.has(
+        parsedUrl.searchParams.get("calType")?.toLowerCase() ?? "",
+      )
     ) {
       return url
     }
