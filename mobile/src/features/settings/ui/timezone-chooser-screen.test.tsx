@@ -1,5 +1,5 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native"
-import { router, useFocusEffect } from "expo-router"
+import { router } from "expo-router"
 import {
   AccessibilityInfo,
   AppState,
@@ -68,7 +68,7 @@ jest.mock("expo-router", () => {
     })
   return {
     router: { back: jest.fn() },
-    useFocusEffect: jest.fn(),
+    useNavigation: () => mockNavigation,
     Stack: {
       Screen: ({ options }: { options?: object }) => {
         const { HeaderActionsPreview } = jest.requireActual(
@@ -84,7 +84,6 @@ jest.mock("expo-router", () => {
 
 jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: jest.fn() }))
 
-const mockFocusEffect = jest.mocked(useFocusEffect)
 const mockColorScheme = jest.mocked(useColorScheme)
 const platformWithPad = Platform as typeof Platform & {
   isPad: boolean
@@ -95,13 +94,18 @@ const originalPlatform = {
   Version: Platform.Version,
   isPad: platformWithPad.isPad,
 }
-let focusEffect: (() => void) | undefined
+let focusListener: (() => void) | undefined
+const mockUnsubscribe = jest.fn()
+const mockNavigation = {
+  addListener: jest.fn((_event: string, listener: () => void) => {
+    focusListener = listener
+    return mockUnsubscribe
+  }),
+}
 
 beforeEach(() => {
   mockColorScheme.mockReturnValue("light")
-  mockFocusEffect.mockImplementation((callback) => {
-    focusEffect = callback
-  })
+  mockNavigation.addListener.mockClear()
 })
 
 afterEach(async () => {
@@ -117,6 +121,21 @@ afterEach(async () => {
 })
 
 describe("TimezoneChooserScreen", () => {
+  // Regression (P0): an inline useFocusEffect callback changed identity on
+  // every render, so it re-ran, setNow re-rendered, and the screen looped
+  // forever. The focus refresh now subscribes once and settles.
+  it("subscribes to focus once across renders", async () => {
+    const view = await render(<TimezoneChooserScreen />)
+    await view.rerender(<TimezoneChooserScreen />)
+    await act(() => focusListener?.())
+
+    expect(mockNavigation.addListener).toHaveBeenCalledTimes(1)
+    expect(mockNavigation.addListener).toHaveBeenCalledWith(
+      "focus",
+      expect.any(Function),
+    )
+  })
+
   it("refreshes current offsets when the app returns to the foreground", async () => {
     let listener: ((state: AppStateStatus) => void) | undefined
     const subscription = { remove: jest.fn() }
@@ -327,7 +346,7 @@ describe("TimezoneChooserScreen", () => {
     ).toBeTruthy()
 
     jest.setSystemTime(new Date("2026-07-15T12:00:00Z"))
-    await act(() => focusEffect?.())
+    await act(() => focusListener?.())
     expect(
       within(view.getByTestId("timezone-result-Europe/Paris")).getByText(
         "UTC+02:00",

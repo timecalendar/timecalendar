@@ -6,6 +6,12 @@ export {
   EventFallbackColor,
   resolveEventAppearance,
 } from "@/theme/event-appearance"
+export type { IconTileTone } from "@/theme/icon-tiles"
+export {
+  CountBadgeColors,
+  IconTileGlyph,
+  IconTileTones,
+} from "@/theme/icon-tiles"
 export { buildNavTheme } from "@/theme/nav-theme"
 export type {
   ResponsiveLane,

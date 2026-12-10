@@ -5,7 +5,10 @@ import {
 import { testID } from "@expo/ui/jetpack-compose/modifiers"
 import { Platform, StyleSheet } from "react-native"
 
-import { SeededComposeHost } from "@/components/chrome/compose-host"
+import {
+  SeededComposeHost,
+  useBottomSystemInset,
+} from "@/components/chrome/compose-host"
 import {
   materialSymbolSource,
   type NativeIcon,
@@ -26,9 +29,14 @@ export function FloatingAction({
   testID: fabTestID,
   onPress,
 }: FloatingActionProps) {
+  const bottomInset = useBottomSystemInset()
   if (Platform.OS === "ios") return null
   return (
-    <SeededComposeHost matchContents style={styles.floatingAction}>
+    <SeededComposeHost
+      matchContents
+      // Lift above Android's edge-to-edge gesture bar.
+      style={[styles.floatingAction, { bottom: Spacing.three + bottomInset }]}
+    >
       <FloatingActionButton onClick={onPress} modifiers={[testID(fabTestID)]}>
         <FloatingActionButton.Icon>
           <MaterialIcon
@@ -46,6 +54,5 @@ const styles = StyleSheet.create({
   floatingAction: {
     position: "absolute",
     right: Spacing.three,
-    bottom: Spacing.three,
   },
 })

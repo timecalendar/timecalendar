@@ -70,6 +70,7 @@ import { Platform, StyleSheet } from "react-native"
 
 import {
   SeededComposeHost,
+  useBottomSystemInset,
   useResolvedScheme,
 } from "@/components/chrome/compose-host"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
@@ -88,6 +89,9 @@ import {
 import { joinRowName } from "@/design/list/row-name"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
 import {
+  CountBadgeColors,
+  IconTileGlyph,
+  IconTileTones,
   Layout,
   ListGeometry,
   useIsAccessibilityTextSize,
@@ -236,6 +240,7 @@ export function NativeList({
 }: NativeListProps) {
   const colorScheme = useResolvedScheme()
   const theme = useTheme()
+  const bottomInset = useBottomSystemInset()
   return (
     <NativeListContext.Provider value>
       {Platform.OS === "ios" ? (
@@ -249,11 +254,14 @@ export function NativeList({
       ) : (
         <SeededComposeHost useViewportSizeMeasurement style={styles.fill}>
           <LazyColumn
+            // The last row clears Android's edge-to-edge gesture bar.
             contentPadding={{
               top: 0,
-              bottom: reservesFloatingAction
-                ? Layout.fabClearance
-                : LIST_BOTTOM_PADDING,
+              bottom:
+                bottomInset +
+                (reservesFloatingAction
+                  ? Layout.fabClearance
+                  : LIST_BOTTOM_PADDING),
             }}
             modifiers={[fillMaxSize()]}
           >
@@ -467,16 +475,16 @@ function activateRow(props: NativeListRowProps) {
 }
 
 function SwiftIconTile({ icon }: { icon: NativeIcon }) {
-  const theme = useTheme()
+  const scheme = useResolvedScheme()
   return (
     <SwiftImage
       systemName={icon.ios}
       size={17}
-      color={theme.onPrimary}
+      color={IconTileGlyph}
       modifiers={[
         frame({ width: 29, height: 29 }),
         background(
-          theme.primaryStrong,
+          IconTileTones[scheme][icon.tone ?? "brand"],
           shapes.roundedRectangle({
             cornerRadius: 7,
             roundedCornerStyle: "continuous",
@@ -553,13 +561,14 @@ function SwiftRowLabel({
 }
 
 function SwiftBadge({ children }: { children: string }) {
+  const badge = CountBadgeColors[useResolvedScheme()]
   return (
     <SwiftText
       modifiers={[
         font({ textStyle: "subheadline" }),
-        foregroundStyle("white"),
+        foregroundStyle(badge.foreground),
         swiftPadding({ horizontal: 7, vertical: 2 }),
-        background("red", shapes.capsule()),
+        background(badge.background, shapes.capsule()),
       ]}
     >
       {children}

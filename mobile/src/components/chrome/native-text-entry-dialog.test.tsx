@@ -184,6 +184,19 @@ describe("NativeTextEntryDialog on Android", () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
+  it("seeds the brand theme and blocks hardware Back while saving", async () => {
+    const view = await render(<NativeTextEntryDialog {...props} />)
+    expect(
+      screen.getByTestId("native-text-entry-dialog-android-host").props
+        .seedColor,
+    ).toBe(Colors.light.primary)
+
+    await view.rerender(<NativeTextEntryDialog {...props} pending />)
+    expect(
+      screen.getByTestId(props.ids.dialog).props.properties.dismissOnBackPress,
+    ).toBe(false)
+  })
+
   it("marks only validation failures as invalid and preserves operation retry input", async () => {
     const view = await render(
       <NativeTextEntryDialog

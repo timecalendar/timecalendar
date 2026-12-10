@@ -274,8 +274,8 @@ export default function RootLayout() {
                     options={{ headerShown: false }}
                   />
                 </Stack>
-                {/* Above the Stack: covers the whole app during startup, fades out (or
-              cuts under reduced motion) once useAppReady() resolves. */}
+                {/* Renders nothing: fades the native splash out (or cuts it under
+              reduced motion) once the gates above have settled. */}
                 <SplashScreen />
               </ThemeProvider>
             </PersistQueryClientProvider>

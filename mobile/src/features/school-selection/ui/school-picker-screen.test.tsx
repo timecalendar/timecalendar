@@ -65,6 +65,8 @@ let mockInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual("react-native")
   return {
+    SafeAreaInsetsContext: jest.requireActual("react-native-safe-area-context")
+      .SafeAreaInsetsContext,
     SafeAreaView: ({
       children,
       edges,

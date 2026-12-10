@@ -1,9 +1,10 @@
 import { Section as SwiftSection } from "@expo/ui/swift-ui"
 import { fireEvent, render, within } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { usePlatform } from "@/test-support/platform"
-import { Colors, Layout } from "@/theme"
+import { Colors, CountBadgeColors, IconTileTones, Layout } from "@/theme"
 
 import {
   NativeList,
@@ -209,6 +210,10 @@ describe("native list chrome on ios", () => {
       "swiftui-image-person",
     ])
     expect(tiles[0]?.props.color).toBe(Colors.dark.onPrimary)
+    // Untoned tiles keep the brand rose.
+    expect(JSON.stringify(backgroundOf(tiles[0]))).toContain(
+      IconTileTones.dark.brand,
+    )
     expect(
       within(view.getByTestId("nav")).getByTestId(
         "swiftui-image-chevron.forward",
@@ -676,6 +681,19 @@ describe("native list chrome on android", () => {
       view.getByTestId("compose-lazy-column-scroll-owner").props.contentPadding,
     ).toEqual({ top: 0, bottom: 24 })
   })
+
+  it("adds the gesture-bar inset so the last row clears edge-to-edge", async () => {
+    const view = await render(
+      <SafeAreaInsetsContext.Provider
+        value={{ top: 0, right: 0, bottom: 48, left: 0 }}
+      >
+        <NativeList reservesFloatingAction />
+      </SafeAreaInsetsContext.Provider>,
+    )
+    expect(
+      view.getByTestId("compose-lazy-column-scroll-owner").props.contentPadding,
+    ).toEqual({ top: 0, bottom: 48 + Layout.fabClearance })
+  })
 })
 
 describe("android row semantics", () => {
@@ -1017,5 +1035,37 @@ describe("SwiftUI container identifiers on ios", () => {
       "SwiftUI Section received an accessibility identifier; it cascades onto every child (lint-format.md → L12)",
     )
     consoleError.mockRestore()
+  })
+})
+
+function backgroundOf(node: { props: { modifiers?: unknown } } | undefined) {
+  return (node?.props.modifiers as { $type: string }[] | undefined)?.find(
+    (modifier) => modifier.$type === "background",
+  )
+}
+
+describe("ios icon tiles and badges", () => {
+  usePlatform("ios")
+
+  it("paints each tile with its semantic tone and the badge with theme tokens", async () => {
+    const view = await render(
+      <NativeList>
+        <NativeListSection>
+          <NativeListRow
+            kind="navigation"
+            label="Weekends"
+            icon={{ ios: "sun.max", android: "view_week", tone: "orange" }}
+            badge="2"
+            testID="toned"
+          />
+        </NativeListSection>
+      </NativeList>,
+    )
+    const tile = view.getByTestId("swiftui-image-sun.max")
+    expect(JSON.stringify(backgroundOf(tile))).toContain(
+      IconTileTones.dark.orange,
+    )
+    const badge = within(view.getByTestId("toned")).getByText("2")
+    expect(badge.props.foreground).toBe(CountBadgeColors.dark.foreground)
   })
 })

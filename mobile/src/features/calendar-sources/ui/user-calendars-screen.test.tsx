@@ -27,6 +27,8 @@ jest.mock("@/features/calendar-sources/data", () => ({
 jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual("react-native")
   return {
+    SafeAreaInsetsContext: jest.requireActual("react-native-safe-area-context")
+      .SafeAreaInsetsContext,
     SafeAreaView: ({
       children,
       ...props

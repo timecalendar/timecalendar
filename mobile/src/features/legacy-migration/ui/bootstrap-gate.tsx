@@ -33,8 +33,8 @@ export function BootstrapGate({
     }
   }, [attempt, initialize])
   useEffect(() => {
-    // The JS splash overlay (which hides the native one) mounts below this
-    // gate; release the native splash so the retry below is reachable.
+    // The SplashScreen releaser (which hides the native splash) mounts below
+    // this gate; release the native splash so the retry below is reachable.
     if (state === "failed") void hideAsync().catch(() => undefined)
   }, [state])
   if (state === "failed")
