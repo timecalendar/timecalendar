@@ -53,9 +53,18 @@ Trigger **Mobile release** (`workflow_dispatch`) manually with:
     ```
   Opt into `submit: true` with no `artifact_run_id` only when approving build + SHA-256 verification + store upload in a single dispatch.
 - `artifact_run_id`: optional GitHub Actions run ID from a previous build-only run to download and submit its verified artifacts without rebuilding (requires `submit: true`)
-- `ios_runner`: optional macOS runner label or JSON array (defaults to `vars.MOBILE_IOS_RUNNER` or `macos-26`)
+- `ios_runner`: optional macOS runner label or JSON array (defaults to `vars.MOBILE_IOS_RUNNER` or `xcode-27`)
+- `fingerprint`: optional native fingerprint label shown in the run name (set automatically by `mobile-ota.yaml` on fingerprint changes)
 
-Android builds run on `ubuntu-latest`; iOS builds run on `macos-26` (or any configured macOS runner). Temporary keystores, `.p8` keys, SSH deploy keys, and CI keychains are always wiped in `if: always()` steps.
+Android builds run on `ubuntu-latest`; iOS builds run on GitHub-hosted `xcode-27` (macOS 27 / Xcode 27.1+, satisfying App Store Connect SDK requirements) or any configured macOS runner. Temporary keystores, `.p8` keys, SSH deploy keys, and CI keychains are always wiped in `if: always()` steps.
+
+### Automatic preview binaries on native fingerprint changes
+
+When `MOBILE_OTA_AUTO_PREVIEW=true`, every push to `main` touching `mobile/**` (ignoring `*.md`) runs both the preview OTA publish and a fingerprint check for **both iOS and Android** (`preview-binary` in `.github/workflows/mobile-ota.yaml`). If no non-failed, non-cancelled submitted `Mobile release: preview` run already carries a platform's fingerprint hash, it automatically dispatches `mobile-release.yaml` (`profile=preview`, `submit=true`) for the platform(s) that changed (`ios`, `android`, or `all`).
+
+- **TestFlight delivery:** internal group `The Team` uses automatic distribution (`Automatic for Xcode Builds`) in App Store Connect, so `mobile-release.config.json` intentionally omits `testflightGroups` and `waitForProcessing` (App Store Connect rejects explicit group assignment on auto-distributing internal groups).
+- **Play Internal delivery:** Android `.aab` builds upload directly to the Google Play `internal` track.
+- **Failed builds:** a failed or cancelled build does not count, so the next push to `main` touching `mobile/**` retries it (and if a `platform=all` run succeeded on one platform and failed on the other, only the failed platform is retried).
 
 ### Local Mac / Linux commands
 
@@ -81,8 +90,8 @@ iOS release signing uses Fastlane `match` (read-only in CI) against the private 
 
 - `runtimeVersion: { policy: "fingerprint" }` ensures OTA updates only apply to binaries with a matching native runtime fingerprint. Any native dependency/plugin/config change changes the fingerprint and requires a fresh native build.
 - Updates are served by self-hosted `xprem` `v3.2.8` at `https://ota.timecalendar.app/manifest` using pinned `eoas@3.2.8` via `@lyrolab/mobile-shared` (`mobile-shared ota publish` / `rollback`), signed with `rsa-v1_5-sha256` (`keyid: "main"`).
-- **Preview OTA:** `.github/workflows/mobile-ota.yaml` publishes to the `preview` channel/branch on pushes to `main` touching `mobile/**` (ignoring `*.md`) when the repository variable `MOBILE_OTA_AUTO_PREVIEW` is set to `true` (opt-in so `main` stays green before `XPREM_TOKEN_PREVIEW` is configured and while release gates are closed), injecting `OTA_CHANNEL=preview` and `BACKEND_ENVIRONMENT_CAPABILITY=preview`.
-- **Production OTA & rollback:** trigger **Mobile updates** (`workflow_dispatch`) with `action` (`publish` or `rollback`), optional `ref` (must be on `main`; `publish` defaults to the last successful preview publish), and `rollout` (`1`–`100`, defaulting to `10`).
+- **Preview OTA:** `.github/workflows/mobile-ota.yaml` publishes to the `preview` channel/branch on pushes to `main` touching `mobile/**` (ignoring `*.md`) when the repository variable `MOBILE_OTA_AUTO_PREVIEW` is set to `true`, injecting `OTA_CHANNEL=preview` and `BACKEND_ENVIRONMENT_CAPABILITY=preview`. You can also dispatch **Mobile updates** manually with `channel=preview` and any branch, tag, SHA, or non-fork `#PR` to test unmerged JS changes on a preview binary.
+- **Production OTA & rollback:** trigger **Mobile updates** (`workflow_dispatch`) with `channel=production`, `action` (`publish` or `rollback`), optional `ref` (must be on `main`; `publish` defaults to the last successful preview publish), and `rollout` (`1`–`100`, defaulting to `10`).
 
 ### Splitting `ota.timecalendar.app` into Preview and Production apps
 
@@ -115,8 +124,8 @@ Configure these repository secrets in GitHub Settings → Secrets and variables 
 
 Repository variables:
 
-- `MOBILE_OTA_AUTO_PREVIEW` — set to `true` to enable automatic preview OTA publishes on pushes to `main` touching `mobile/**` (once `XPREM_TOKEN_PREVIEW` is set and the preview release gate is open).
-- `MOBILE_IOS_RUNNER` — optional override for the default `macos-26` iOS runner (for example, `'["self-hosted", "mac-mini-build"]'`).
+- `MOBILE_OTA_AUTO_PREVIEW` — set to `true` to enable automatic preview OTA publishes and fingerprint-triggered TestFlight / Play Internal builds on pushes to `main` touching `mobile/**`.
+- `MOBILE_IOS_RUNNER` — optional override for the default `xcode-27` iOS runner (for example, `'["self-hosted", "mac-mini-build"]'`).
 
 ## Opening a development build on a fresh install
 
