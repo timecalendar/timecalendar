@@ -31,11 +31,9 @@ jest.mock("react-native", () => {
     }
 
   const descriptors = Object.getOwnPropertyDescriptors(actual)
-  Reflect.deleteProperty(descriptors, "KeyboardAvoidingView")
   Reflect.deleteProperty(descriptors, "ScrollView")
   return Object.defineProperties(
     {
-      KeyboardAvoidingView: transparent("keyboard-avoiding-layout"),
       ScrollView: transparent("keyboard-scroll-layout"),
     },
     descriptors,
@@ -171,14 +169,17 @@ describe("InstitutionNameScreen", () => {
 
       it("lifts the tappable Continue control above the keyboard", async () => {
         const view = await render(<InstitutionNameScreen />)
-        const avoiding = view.getByTestId("keyboard-avoiding-layout")
+        const avoiding = view.getByTestId(
+          "onboarding-institution-keyboard-layout",
+        )
         const scroll = view.getByTestId("keyboard-scroll-layout")
         const actions = view.getByTestId(
           "onboarding-institution-keyboard-layout-actions",
         )
         const cta = view.getByTestId("onboarding-institution-continue")
 
-        expect(avoiding.props.behavior).toBe("height")
+        expect(avoiding.props.behavior).toBe("padding")
+        expect(avoiding.props.automaticOffset).toBe(true)
         expect(scroll.props.keyboardShouldPersistTaps).toBe("handled")
         expect(
           StyleSheet.flatten(scroll.props.contentContainerStyle),
@@ -204,7 +205,7 @@ describe("InstitutionNameScreen", () => {
     describe("on Android", () => {
       usePlatform("android")
 
-      it("keeps the sticky action on the keyboard-inset path", async () => {
+      it("keeps the sticky action on the same keyboard-controller path", async () => {
         const view = await render(<InstitutionNameScreen />)
         const region = view.getByTestId(
           "onboarding-institution-keyboard-layout",
@@ -215,7 +216,8 @@ describe("InstitutionNameScreen", () => {
         )
         const cta = view.getByTestId("onboarding-institution-continue")
 
-        expect(view.queryByTestId("keyboard-avoiding-layout")).toBeNull()
+        expect(region.props.behavior).toBe("padding")
+        expect(region.props.automaticOffset).toBe(true)
         expect(region).toContainElement(actions)
         expect(scroll.props.keyboardShouldPersistTaps).toBe("handled")
         expect(

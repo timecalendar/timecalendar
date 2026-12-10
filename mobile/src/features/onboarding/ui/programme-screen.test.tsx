@@ -35,11 +35,9 @@ jest.mock("react-native", () => {
     }
 
   const descriptors = Object.getOwnPropertyDescriptors(actual)
-  Reflect.deleteProperty(descriptors, "KeyboardAvoidingView")
   Reflect.deleteProperty(descriptors, "ScrollView")
   return Object.defineProperties(
     {
-      KeyboardAvoidingView: transparent("keyboard-avoiding-layout"),
       ScrollView: transparent("keyboard-scroll-layout"),
     },
     descriptors,
@@ -256,10 +254,11 @@ describe("ProgrammeScreen", () => {
 
     it("keeps Continue as the sole sticky sibling after the scroll", async () => {
       const { avoiding, scroll, cta } = await expectStickyProgrammeCta(
-        "keyboard-avoiding-layout",
+        "onboarding-programme-keyboard-layout",
       )
 
-      expect(avoiding.props.behavior).toBe("height")
+      expect(avoiding.props.behavior).toBe("padding")
+      expect(avoiding.props.automaticOffset).toBe(true)
       expect(
         StyleSheet.flatten(scroll.props.contentContainerStyle),
       ).toMatchObject({ flexGrow: 1, justifyContent: "center" })
@@ -292,12 +291,13 @@ describe("ProgrammeScreen", () => {
   describe("on Android", () => {
     usePlatform("android")
 
-    it("keeps the sticky CTA on the keyboard-inset path", async () => {
-      const { view, cta } = await expectStickyProgrammeCta(
+    it("keeps the sticky CTA on the same keyboard-controller path", async () => {
+      const { avoiding, cta } = await expectStickyProgrammeCta(
         "onboarding-programme-keyboard-layout",
       )
 
-      expect(view.queryByTestId("keyboard-avoiding-layout")).toBeNull()
+      expect(avoiding.props.behavior).toBe("padding")
+      expect(avoiding.props.automaticOffset).toBe(true)
       expect(StyleSheet.flatten(cta.props.style)).toMatchObject({
         minHeight: MinTouchTarget,
         backgroundColor: Colors.light.primaryStrong,

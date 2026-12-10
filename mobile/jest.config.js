@@ -90,6 +90,9 @@ module.exports = {
     // feature-owned UI-thread styles.
     "<rootDir>/jest/setup-gesture-handler.ts",
     "<rootDir>/jest/setup-reanimated.ts",
+    // react-native-keyboard-controller is native-only; its shipped Jest mock
+    // renders the keyboard-safe layouts as plain Views (runtime.md).
+    "<rootDir>/jest/setup-keyboard-controller.ts",
   ],
   // Per-test wall-clock budget (ADR 044, TIM-273). Jest's 5 000 ms default is
   // sized for trivial units; this harness mounts real React Native trees under

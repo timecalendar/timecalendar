@@ -11,9 +11,11 @@ import "@/firebase"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "expo-status-bar"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { KeyboardProvider } from "react-native-keyboard-controller"
 
 import { queryClient } from "@/api/query-client"
 import { startQueryManagers } from "@/api/query-managers"
@@ -114,6 +116,19 @@ function ActivityRuntime() {
   return null
 }
 
+// GestureHandlerRootView remains the outermost wrapper for the Expo runtime and
+// the app's current and future owned gesture consumers. KeyboardProvider drives
+// react-native-keyboard-controller's frame-by-frame keyboard values for
+// KeyboardSafeActionLayout on iOS and Android edge-to-edge, so it wraps every
+// screen (runtime.md → Native deps).
+function NativeRoot({ children }: { children: ReactNode }) {
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <KeyboardProvider>{children}</KeyboardProvider>
+    </GestureHandlerRootView>
+  )
+}
+
 export default function RootLayout() {
   const { t } = useTranslation()
   const colorScheme = useColorScheme()
@@ -122,9 +137,7 @@ export default function RootLayout() {
     Colors[colorScheme === "dark" ? "dark" : "light"],
   )
   return (
-    // GestureHandlerRootView remains the outermost wrapper for the Expo runtime
-    // and the app's current and future owned gesture consumers.
-    <GestureHandlerRootView style={styles.root}>
+    <NativeRoot>
       <BootstrapGate initialize={initializeSchema}>
         <EnvironmentRuntimeGate>
           <BootstrapGate initialize={runLegacyMigration}>
@@ -262,7 +275,7 @@ export default function RootLayout() {
           </BootstrapGate>
         </EnvironmentRuntimeGate>
       </BootstrapGate>
-    </GestureHandlerRootView>
+    </NativeRoot>
   )
 }
 

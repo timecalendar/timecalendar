@@ -285,6 +285,17 @@ const rawTouchablesImportPath = {
   message: "Use Button from @/design (ADR 067, lint-format.md → Buttons).",
 }
 
+// Keyboard avoidance belongs to react-native-keyboard-controller behind
+// KeyboardSafeActionLayout (runtime.md → Native deps): RN's KeyboardAvoidingView
+// compares a parent-relative frame with a window-space keyboard and drifts under
+// Android edge-to-edge.
+const rawKeyboardAvoidingImportPath = {
+  name: "react-native",
+  importNames: ["KeyboardAvoidingView"],
+  message:
+    "Use KeyboardSafeActionLayout from @/design (react-native-keyboard-controller, runtime.md → Native deps).",
+}
+
 // L11: zone offsets come from the instant (lint-format.md → L11). The root and
 // `fp` barrels expose getTimezoneOffset (also as a default-import member), and
 // each has its own sub-path export; dynamic import() is banned in
@@ -377,6 +388,7 @@ const restrictedImports = (
       ...(banSymbolView ? [symbolViewImportPath] : []),
       ...(banZoneOffsetTrap ? zoneOffsetTrapImportPaths : []),
       rawTouchablesImportPath,
+      rawKeyboardAvoidingImportPath,
     ],
   },
 ]
