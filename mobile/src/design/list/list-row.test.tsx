@@ -515,9 +515,15 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     expect(flat(view.getByText("Delete")).color).toBe(theme.destructive)
   })
 
-  it("draws ListRowSeparator only on iOS", async () => {
-    const view = await render(<ListRowSeparator leadingWidth={40} />)
-    expect(view.toJSON() === null).toBe(!ios)
+  it("draws ListRowSeparator in the palette divider color", async () => {
+    const view = await render(
+      <ListRowSeparator leadingWidth={40} testID="divider" />,
+    )
+    const divider = view.getByTestId("divider", { includeHiddenElements: true })
+    expect(flat(divider).paddingStart).toBe(16 + 40 + 16)
+    expect(flat(divider.children[0] as never).backgroundColor).toBe(
+      ios ? Colors.light.separator : "#outlineVariant",
+    )
   })
 })
 
@@ -525,28 +531,33 @@ describe("grouped ListRow geometry on android", () => {
   usePlatform("android")
 
   it.each([
-    ["first", 20, 4, 2],
-    ["middle", 4, 4, 2],
-    ["last", 4, 20, 0],
-    ["single", 20, 20, 0],
-  ] as const)("%s row corners and gap", async (position, top, bottom, gap) => {
-    const view = await render(
-      <ListRow
-        label="Row"
-        position={position}
-        onPress={jest.fn()}
-        testID="row"
-      />,
-    )
-    const container = flat(view.getByTestId("row").parent!)
-    expect(container.borderTopLeftRadius).toBe(top)
-    expect(container.borderBottomRightRadius).toBe(bottom)
-    expect(container.marginBottom).toBe(gap)
-    expect(container.overflow).toBe("hidden")
-    expect(
-      view.queryByTestId("row-separator", { includeHiddenElements: true }),
-    ).toBeNull()
-  })
+    ["first", 28, 0, true],
+    ["middle", 0, 0, true],
+    ["last", 0, 28, false],
+    ["single", 28, 28, false],
+  ] as const)(
+    "%s row corners and divider",
+    async (position, top, bottom, divided) => {
+      const view = await render(
+        <ListRow
+          label="Row"
+          position={position}
+          onPress={jest.fn()}
+          testID="row"
+        />,
+      )
+      const container = flat(view.getByTestId("row").parent!)
+      expect(container.borderTopLeftRadius).toBe(top)
+      expect(container.borderBottomRightRadius).toBe(bottom)
+      expect(container.marginBottom).toBeUndefined()
+      expect(container.backgroundColor).toBe("#surfaceContainer")
+      expect(container.overflow).toBe("hidden")
+      expect(
+        view.queryByTestId("row-separator", { includeHiddenElements: true }) !==
+          null,
+      ).toBe(divided)
+    },
+  )
 
   it("draws a flat leading icon in the secondary palette color", async () => {
     const view = await render(
@@ -571,7 +582,7 @@ describe("grouped ListRow geometry on ios", () => {
   })
 
   it.each([
-    ["26.0", 26],
+    ["26.0", 24],
     ["18.4", 10],
   ])("rounds the group at iOS %s with radius %d", async (version, radius) => {
     versionSpy = jest.spyOn(Platform, "Version", "get").mockReturnValue(version)

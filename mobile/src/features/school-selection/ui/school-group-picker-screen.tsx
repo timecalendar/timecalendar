@@ -78,6 +78,7 @@ function SchoolGroupPicker() {
     <>
       <Stack.Screen options={{ title: t("onboarding.group.title") }} />
       <RootPage
+        surface="grouped"
         scrollsUnderHeader
         testID="onboarding-group-content"
         lane="standard"

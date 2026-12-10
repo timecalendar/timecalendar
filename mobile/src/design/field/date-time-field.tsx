@@ -1,9 +1,15 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
-import { useState } from "react"
-import { Platform, Pressable, type StyleProp, StyleSheet } from "react-native"
+import { type ReactNode, useState } from "react"
+import {
+  Platform,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+} from "react-native"
 
 import { DateTimePicker } from "@/components/chrome"
-import { FieldInset, useFieldBoxStyle } from "@/design/field/field-box"
+import { type FieldVariant, useFieldBoxStyle } from "@/design/field/field-box"
 import { fieldErrorHint } from "@/design/field/field-error-hint"
 import {
   FieldChrome,
@@ -12,7 +18,7 @@ import {
 import { ThemedText } from "@/design/text/themed-text"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { MinTouchTarget } from "@/theme"
+import { MinTouchTarget, Spacing } from "@/theme"
 
 export type DateTimeFieldProps = {
   label: string
@@ -22,6 +28,9 @@ export type DateTimeFieldProps = {
   onChange: (value: Date) => void
   error?: string | null | undefined
   disabled?: boolean
+  // `grouped` is the form-row layout for a ListCell: the label leads and the
+  // value trails on one line (the iOS picker hugs the trailing edge).
+  variant?: FieldVariant
   testID?: string
   style?: StyleProp<TextFieldLayoutStyle>
 }
@@ -54,19 +63,49 @@ export function DateTimeField({
   onChange,
   error,
   disabled = false,
+  variant = "boxed",
   testID,
   style,
 }: DateTimeFieldProps) {
+  const grouped = variant === "grouped"
   const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
   if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
   const uses24HourClock = useUses24HourClock()
   // The native picker follows the OS scheme, not the Settings override.
   const themeVariant = useColorScheme() === "dark" ? "dark" : "light"
-  const box = useFieldBoxStyle({ focused: false, error: Boolean(error) })
+  const box = useFieldBoxStyle(
+    { focused: false, error: Boolean(error) },
+    variant,
+  )
   const wallClock = toZonedTime(value, zone)
   const commit = (date: Date) => onChange(fromZonedTime(date, zone))
 
   if (Platform.OS !== "android") {
+    const picker = (
+      <DateTimePicker
+        {...(testID !== undefined ? { testID } : {})}
+        mode="datetime"
+        themeVariant={themeVariant}
+        value={wallClock}
+        disabled={disabled}
+        alignment={grouped ? "trailing" : "leading"}
+        accessibilityLabel={label}
+        onValueChange={onPicked(commit)}
+      />
+    )
+    if (grouped) {
+      return (
+        <GroupedRow
+          label={label}
+          error={error}
+          disabled={disabled}
+          testID={testID}
+          style={style}
+        >
+          <View style={styles.trailing}>{picker}</View>
+        </GroupedRow>
+      )
+    }
     return (
       <FieldChrome
         label={label}
@@ -75,16 +114,7 @@ export function DateTimeField({
         testID={testID}
         style={style}
       >
-        <DateTimePicker
-          {...(testID !== undefined ? { testID } : {})}
-          mode="datetime"
-          themeVariant={themeVariant}
-          value={wallClock}
-          disabled={disabled}
-          alignment="leading"
-          accessibilityLabel={label}
-          onValueChange={onPicked(commit)}
-        />
+        {picker}
       </FieldChrome>
     )
   }
@@ -92,8 +122,9 @@ export function DateTimeField({
   // TalkBack reads a focusable node's name instead of its child text, so the
   // name carries the value.
   const display = formatValue(value)
+  const Container = grouped ? GroupedRow : FieldChrome
   return (
-    <FieldChrome
+    <Container
       label={label}
       error={error}
       disabled={disabled}
@@ -111,13 +142,19 @@ export function DateTimeField({
         style={StyleSheet.flatten([
           ...box.style,
           styles.row,
+          grouped ? styles.trailing : null,
           {
-            paddingHorizontal: FieldInset.horizontal - box.borderWidth,
-            paddingVertical: FieldInset.vertical - box.borderWidth,
+            paddingHorizontal: box.inset.horizontal - box.borderWidth,
+            paddingVertical: box.inset.vertical - box.borderWidth,
           },
         ])}
       >
-        <ThemedText>{display}</ThemedText>
+        <ThemedText
+          tone={grouped ? "secondary" : "primary"}
+          style={grouped ? styles.trailingText : undefined}
+        >
+          {display}
+        </ThemedText>
       </Pressable>
       {step.kind === "date" && (
         <DateTimePicker
@@ -151,6 +188,49 @@ export function DateTimeField({
           onDismiss={() => setStep({ kind: "closed" })}
         />
       )}
+    </Container>
+  )
+}
+
+type GroupedRowProps = {
+  label: string
+  error?: string | null | undefined
+  disabled?: boolean
+  testID?: string | undefined
+  style?: StyleProp<TextFieldLayoutStyle>
+  children: ReactNode
+}
+
+// The control carries the label as its accessible name, so the visible label
+// beside it is hidden from assistive tech rather than read twice.
+function GroupedRow({
+  label,
+  error,
+  disabled = false,
+  testID,
+  style,
+  children,
+}: GroupedRowProps) {
+  return (
+    <FieldChrome
+      label=""
+      error={error}
+      disabled={disabled}
+      variant="grouped"
+      testID={testID}
+      style={style}
+    >
+      <View style={styles.groupedRow}>
+        <ThemedText
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          {...(testID === undefined ? {} : { testID: `${testID}-label` })}
+          style={styles.groupedLabel}
+        >
+          {label}
+        </ThemedText>
+        {children}
+      </View>
     </FieldChrome>
   )
 }
@@ -160,4 +240,13 @@ const styles = StyleSheet.create({
     minHeight: MinTouchTarget,
     justifyContent: "center",
   },
+  groupedRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: Spacing.three,
+  },
+  groupedLabel: { flexShrink: 1 },
+  trailing: { flexGrow: 1, alignItems: "flex-end" },
+  trailingText: { textAlign: "right" },
 })

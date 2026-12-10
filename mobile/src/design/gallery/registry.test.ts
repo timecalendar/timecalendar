@@ -16,9 +16,12 @@ type HeaderSlot = ((props: object) => ReactNode) | undefined
 // them beside the story to check what TalkBack reaches.
 jest.mock("expo-router", () => {
   const { createElement: create, Fragment } = jest.requireActual("react")
+  const { mockStack } = jest.requireActual("@/test-support/stack-toolbar")
   return {
     router: { push: jest.fn() },
     Stack: {
+      // iOS header items render as inspectable views (stack-toolbar.tsx).
+      Toolbar: mockStack.Toolbar,
       Screen: ({
         options,
       }: {

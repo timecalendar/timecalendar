@@ -35,6 +35,7 @@ export {
   EventSurfaceContext,
   useEventSurfaceAppearance,
 } from "./event-surface/event-surface-context"
+export { UndoBanner, type UndoBannerProps } from "./feedback/undo-banner"
 export {
   ColorSwatchField,
   type ColorSwatchFieldProps,
@@ -63,6 +64,7 @@ export {
 export { headerScrollProps } from "./layout/header-scroll-props"
 export { KeyboardSafeActionLayout } from "./layout/keyboard-safe-action-layout"
 export { PageIntro, RootPage } from "./layout/root-page"
+export { ListCell, type ListCellProps } from "./list/list-cell"
 export {
   ListRow,
   type ListRowLayoutStyle,
@@ -93,6 +95,12 @@ export {
   StatusView,
   type StatusViewProps,
 } from "./status/status-view"
+export {
+  SwipeableRow,
+  type SwipeableRowProps,
+  type SwipeAction,
+  type SwipeActionTone,
+} from "./swipe/swipeable-row"
 export {
   type TextTone,
   ThemedText,

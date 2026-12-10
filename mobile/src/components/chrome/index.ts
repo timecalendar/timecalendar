@@ -9,12 +9,24 @@ export {
   FloatingAction,
   type FloatingActionProps,
 } from "@/components/chrome/floating-action"
-export { GlassSurface } from "@/components/chrome/glass-surface"
+export {
+  GlassSurface,
+  useGlassAvailable,
+  useReduceTransparency,
+} from "@/components/chrome/glass-surface"
 export {
   type HeaderAction,
   type HeaderActionOptions,
   useHeaderActions,
 } from "@/components/chrome/header-action"
+export {
+  type HeaderMenu,
+  type HeaderMenuAction,
+  type HeaderMenuSection,
+  HeaderToolbar,
+  type HeaderToolbarAction,
+  type HeaderToolbarProps,
+} from "@/components/chrome/header-toolbar"
 export { NativeTabs } from "@/components/chrome/native-tabs"
 export {
   NativeTextEntryDialog,
@@ -25,6 +37,19 @@ export {
   buildCompactRootScreenOptions,
   useHeaderOverlapInset,
 } from "@/components/chrome/root-screen-options"
+export {
+  modalRoute,
+  pageRoute,
+  type RoutePlatform,
+  SheetCornerRadius,
+  type SheetDetent,
+  sheetRoute,
+} from "@/components/chrome/route-presets"
+export {
+  SheetHeader,
+  type SheetHeaderAction,
+  type SheetHeaderProps,
+} from "@/components/chrome/sheet-header"
 
 // @expo/ui — wrapper landed (A2 / TIM-131). The Settings screen is the first
 // `@expo/ui` consumer (discharging the theming-D6 deferral), so the boundary-only
@@ -51,7 +76,10 @@ export {
 } from "@/components/chrome/expo-ui"
 export {
   type ListPalette,
+  type PageSurface,
+  PageSurfaceContext,
   useListPalette,
+  usePageSurface,
 } from "@/components/chrome/list-palette"
 export { NativeErrorNotice } from "@/components/chrome/native-error-notice"
 export type { NativeIcon } from "@/components/chrome/native-icons"

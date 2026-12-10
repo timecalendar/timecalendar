@@ -16,7 +16,7 @@ import {
 } from "react-native"
 
 import type { ButtonLayoutStyle } from "@/design/button/button"
-import { FieldInset, useFieldBoxStyle } from "@/design/field/field-box"
+import { type FieldVariant, useFieldBoxStyle } from "@/design/field/field-box"
 import { fieldErrorHint } from "@/design/field/field-error-hint"
 import { FieldError } from "@/design/status/error-surfaces"
 import { ThemedText } from "@/design/text/themed-text"
@@ -61,6 +61,9 @@ export type TextFieldProps = Omit<
   hint?: string
   disabled?: boolean
   multiline?: boolean
+  // `grouped` drops the outlined box for a field placed in a ListCell: the
+  // label sits above a borderless input and the cell's card is the box.
+  variant?: FieldVariant
   testID?: string
   style?: StyleProp<TextFieldLayoutStyle>
   ref?: Ref<TextFieldRef>
@@ -77,6 +80,7 @@ type FieldChromeProps = {
   helper?: string | undefined
   error?: string | null | undefined
   disabled?: boolean
+  variant?: FieldVariant
   testID?: string | undefined
   style?: StyleProp<TextFieldLayoutStyle>
   children: ReactNode
@@ -91,15 +95,23 @@ export function FieldChrome({
   helper,
   error,
   disabled = false,
+  variant = "boxed",
   testID,
   style,
   children,
 }: FieldChromeProps) {
   const dimmed = disabled ? styles.disabled : undefined
+  const grouped = variant === "grouped"
   return (
-    <View style={StyleSheet.flatten([styles.root, style])}>
+    <View
+      style={StyleSheet.flatten([
+        grouped ? styles.groupedRoot : styles.root,
+        style,
+      ])}
+    >
       <ThemedText
-        type="smallBold"
+        type={grouped ? "small" : "smallBold"}
+        tone={grouped ? "secondary" : "primary"}
         nativeID={labelNativeID}
         testID={derived(testID, "label")}
         style={dimmed}
@@ -136,6 +148,7 @@ export function TextField({
   hint,
   disabled = false,
   multiline = false,
+  variant = "boxed",
   testID,
   style,
   ref,
@@ -150,7 +163,7 @@ export function TextField({
   const { fontScale } = useWindowDimensions()
   const [focused, setFocused] = useState(false)
   const ios = Platform.OS === "ios"
-  const box = useFieldBoxStyle({ focused, error: Boolean(error) })
+  const box = useFieldBoxStyle({ focused, error: Boolean(error) }, variant)
   const body = TypeRamp.body.style
   const lineHeight = body.lineHeight ?? 0
 
@@ -161,6 +174,7 @@ export function TextField({
       helper={helper}
       error={error}
       disabled={disabled}
+      variant={variant}
       testID={testID}
       style={style}
     >
@@ -193,11 +207,11 @@ export function TextField({
           style={{
             color: theme.text,
             fontSize: body.fontSize,
-            paddingHorizontal: FieldInset.horizontal - box.borderWidth,
-            paddingVertical: FieldInset.vertical - box.borderWidth,
+            paddingHorizontal: box.inset.horizontal - box.borderWidth,
+            paddingVertical: box.inset.vertical - box.borderWidth,
             minHeight: multiline
               ? MULTILINE_MIN_LINES * lineHeight * fontScale +
-                2 * FieldInset.vertical
+                2 * box.inset.vertical
               : MinTouchTarget,
             ...(multiline ? { lineHeight } : null),
           }}
@@ -209,5 +223,6 @@ export function TextField({
 
 const styles = StyleSheet.create({
   root: { gap: Spacing.two },
+  groupedRoot: { gap: Spacing.half },
   disabled: { opacity: StateOpacity.disabled },
 })

@@ -7,6 +7,8 @@ const materialSymbols = {
     require("@/assets/icons/material/arrow_back.xml") as ImageSourcePropType,
   calendar_month:
     require("@/assets/icons/material/calendar_month.xml") as ImageSourcePropType,
+  check: require("@/assets/icons/material/check.xml") as ImageSourcePropType,
+  close: require("@/assets/icons/material/close.xml") as ImageSourcePropType,
   developer_mode:
     require("@/assets/icons/material/developer_mode.xml") as ImageSourcePropType,
   dns: require("@/assets/icons/material/dns.xml") as ImageSourcePropType,
@@ -22,6 +24,8 @@ const materialSymbols = {
     require("@/assets/icons/material/history.xml") as ImageSourcePropType,
   info: require("@/assets/icons/material/info.xml") as ImageSourcePropType,
   mail: require("@/assets/icons/material/mail.xml") as ImageSourcePropType,
+  more_vert:
+    require("@/assets/icons/material/more_vert.xml") as ImageSourcePropType,
   notifications:
     require("@/assets/icons/material/notifications.xml") as ImageSourcePropType,
   palette:

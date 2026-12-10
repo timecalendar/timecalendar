@@ -2,9 +2,14 @@ import type { ReactNode } from "react"
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
-import { useHeaderOverlapInset } from "@/components/chrome"
+import {
+  type PageSurface,
+  PageSurfaceContext,
+  useHeaderOverlapInset,
+  useListPalette,
+} from "@/components/chrome"
 import { ThemedText } from "@/design/text/themed-text"
-import { type ResponsiveLane, Spacing, useTheme } from "@/theme"
+import { type ResponsiveLane, Spacing } from "@/theme"
 
 import { type AdaptiveLayout, useAdaptiveLayout } from "./adaptive-content"
 
@@ -17,6 +22,11 @@ type RootPageProps = {
   // The page's root is a scroll view with contentInsetAdjustmentBehavior
   // "automatic": it insets itself under the header, so the page must not pad.
   scrollsUnderHeader?: boolean
+  // `grouped` paints the inset-grouped canvas (iOS systemGroupedBackground)
+  // and turns every ListRow / ListCell card below it white (#1C1C1E in dark),
+  // matching the SwiftUI Form in Settings. `plain` keeps the white / black
+  // canvas of a form or a detail page.
+  surface?: PageSurface
 }
 
 export function RootPage({
@@ -26,8 +36,39 @@ export function RootPage({
   style,
   contentContainerStyle,
   scrollsUnderHeader = false,
+  surface = "plain",
 }: RootPageProps) {
-  const theme = useTheme()
+  return (
+    <PageSurfaceContext.Provider value={surface}>
+      <RootPageCanvas
+        lane={lane}
+        testID={testID}
+        style={style}
+        contentContainerStyle={contentContainerStyle}
+        scrollsUnderHeader={scrollsUnderHeader}
+      >
+        {children}
+      </RootPageCanvas>
+    </PageSurfaceContext.Provider>
+  )
+}
+
+function RootPageCanvas({
+  children,
+  lane,
+  testID,
+  style,
+  contentContainerStyle,
+  scrollsUnderHeader,
+}: {
+  children: RootPageProps["children"]
+  lane: ResponsiveLane
+  testID?: string | undefined
+  style: StyleProp<ViewStyle>
+  contentContainerStyle: StyleProp<ViewStyle>
+  scrollsUnderHeader: boolean
+}) {
+  const palette = useListPalette()
   const headerInset = useHeaderOverlapInset()
   const layout = useAdaptiveLayout(lane)
   const content =
@@ -49,7 +90,7 @@ export function RootPage({
       onLayout={layout.onLayout}
       style={[
         styles.page,
-        { backgroundColor: theme.background },
+        { backgroundColor: palette.canvas },
         !scrollsUnderHeader && headerInset > 0 && { paddingTop: headerInset },
         style,
       ]}

@@ -49,14 +49,12 @@ describe.each(["ios", "android"] as const)("ListSection on %s", (platform) => {
           expect(style.borderTopLeftRadius === 0).toBe(!opensTop)
           expect(style.borderBottomLeftRadius === 0).toBe(!closesBottom)
         } else {
-          const { outerRadius, innerRadius, segmentGap } = ListGeometry.android
-          expect(style.borderTopLeftRadius).toBe(
-            opensTop ? outerRadius : innerRadius,
-          )
+          const { groupedRadius } = ListGeometry.android
+          expect(style.borderTopLeftRadius).toBe(opensTop ? groupedRadius : 0)
           expect(style.borderBottomLeftRadius).toBe(
-            closesBottom ? outerRadius : innerRadius,
+            closesBottom ? groupedRadius : 0,
           )
-          expect(style.marginBottom).toBe(closesBottom ? 0 : segmentGap)
+          expect(style.marginBottom).toBeUndefined()
         }
       })
       expect(count).toBe(positions.length)
@@ -77,7 +75,7 @@ describe.each(["ios", "android"] as const)("ListSection on %s", (platform) => {
     const style = container(view, "row")
     expect(style.borderTopLeftRadius).not.toBe(0)
     expect(style.borderBottomLeftRadius).not.toBe(0)
-    expect(style.borderTopLeftRadius).not.toBe(ListGeometry.android.innerRadius)
+    expect(style.borderBottomLeftRadius).not.toBe(0)
   })
 
   it("titles the section with a header and adds a footer", async () => {

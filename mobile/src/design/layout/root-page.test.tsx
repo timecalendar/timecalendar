@@ -137,3 +137,25 @@ describe("PageIntro", () => {
     expect(view.queryByText("Heading")).toBeNull()
   })
 })
+
+describe("RootPage surface", () => {
+  it.each([
+    ["light", "plain", Colors.light.background],
+    ["light", "grouped", Colors.light.backgroundGrouped],
+    ["dark", "grouped", Colors.dark.backgroundGrouped],
+  ] as const)(
+    "paints the %s %s canvas",
+    async (scheme, surface, background) => {
+      mockUseColorScheme.mockReturnValue(scheme)
+      const view = await render(
+        <RootPage testID="page" surface={surface}>
+          <View />
+        </RootPage>,
+      )
+      expect(
+        StyleSheet.flatten(view.getByTestId("page").props.style)
+          .backgroundColor,
+      ).toBe(background)
+    },
+  )
+})

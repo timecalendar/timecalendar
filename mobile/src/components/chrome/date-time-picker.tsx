@@ -6,7 +6,7 @@ import { IosDateTimePicker } from "./date-time-picker-ios"
 import { ExpoDateTimePicker } from "./expo-ui"
 
 export type DateTimePickerProps = ComponentProps<typeof ExpoDateTimePicker> & {
-  alignment?: "leading"
+  alignment?: "leading" | "trailing"
   accessibilityLabel?: string
 }
 
@@ -18,7 +18,8 @@ export type DateTimePickerProps = ComponentProps<typeof ExpoDateTimePicker> & {
 // consumer to treat as a cancel.
 //
 // On iOS, `alignment` and `accessibilityLabel` opt into the composed SwiftUI
-// picker, which can hug the leading edge and carry a name; Android ignores them.
+// picker, which can hug the leading or the trailing edge (a grouped form row)
+// and carry a name; Android ignores them.
 export function DateTimePicker(pickerProps: DateTimePickerProps) {
   const { alignment, accessibilityLabel, ...props } = pickerProps
   const { value, mode, onValueChange, onChange } = props

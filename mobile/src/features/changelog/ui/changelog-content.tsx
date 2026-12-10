@@ -14,7 +14,12 @@ export function ChangelogContent({ releases, footer }: ChangelogContentProps) {
   const { t } = useTranslation()
 
   return (
-    <RootPage scrollsUnderHeader testID="changelog-safe-area" lane="readable">
+    <RootPage
+      scrollsUnderHeader
+      surface="grouped"
+      testID="changelog-safe-area"
+      lane="readable"
+    >
       {(layout) => (
         <ScrollView
           {...headerScrollProps(true)}

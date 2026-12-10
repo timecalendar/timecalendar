@@ -11,10 +11,7 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>
           {t("home.tab.label")}
         </NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require("@/assets/images/tabIcons/home.png")}
-          renderingMode="template"
-        />
+        <NativeTabs.Trigger.Icon sf="house" md="home" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="calendar" disableScrollToTop>

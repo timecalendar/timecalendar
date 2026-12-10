@@ -579,13 +579,11 @@ describe("SchoolPickerScreen", () => {
     announce.mockRestore()
   })
 
-  describe.each([
-    ["ios", 1],
-    ["android", 0],
-  ] as const)("row separators on %s", (os, count) => {
+  describe.each(["ios", "android"] as const)("row separators on %s", (os) => {
     usePlatform(os)
+    const count = 1
 
-    it("separates rows with an inset hairline only on iOS", async () => {
+    it("separates rows with a divider inset to the text", async () => {
       mockUseSchools.mockReturnValue(
         ready([
           { id: "a", name: "Alpha University", imageUrl: "" },
@@ -596,11 +594,9 @@ describe("SchoolPickerScreen", () => {
 
       const separators = queryAllByTestId("onboarding-school-separator", hidden)
       expect(separators).toHaveLength(count)
-      if (count) {
-        expect(StyleSheet.flatten(separators[0]!.props.style)).toMatchObject({
-          paddingStart: Spacing.three + 40 + Spacing.three,
-        })
-      }
+      expect(StyleSheet.flatten(separators[0]!.props.style)).toMatchObject({
+        paddingStart: Spacing.three + 40 + Spacing.three,
+      })
     })
   })
 

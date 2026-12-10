@@ -7,10 +7,11 @@ import {
 } from "react-native"
 
 import { Button } from "@/design/button/button"
+import { Icon } from "@/design/icon/icon"
 import type { StatusAction } from "@/design/status/status-view"
 import { ThemedText } from "@/design/text/themed-text"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
-import { Radii, Spacing, useTheme } from "@/theme"
+import { IconSize, Radii, Spacing, useTheme } from "@/theme"
 
 type SurfaceProps = {
   message: string
@@ -36,12 +37,13 @@ function ErrorMessage({
         <ThemedText
           type="sectionTitle"
           accessibilityRole="header"
+          themeColor="onErrorSurface"
           style={styles.title}
         >
           {title}
         </ThemedText>
       ) : null}
-      <ThemedText>{message}</ThemedText>
+      <ThemedText themeColor="onErrorSurface">{message}</ThemedText>
     </View>
   )
 }
@@ -78,19 +80,33 @@ export function ErrorNotice({
   compact?: boolean
 }) {
   const theme = useTheme()
+  // A translucent red wash (iOS systemRed tint, the M3 errorContainer role)
+  // with a leading warning glyph: an error never reads as a neutral card.
   return (
     <View
       testID={testID}
       style={[
         styles.notice,
         {
-          backgroundColor: theme.backgroundElement,
+          backgroundColor: theme.errorSurface,
           padding: compact ? Spacing.two : Spacing.three,
         },
         style,
       ]}
     >
-      <ErrorMessage title={title} message={message} />
+      <View style={styles.body}>
+        <Icon
+          ios="exclamationmark.triangle.fill"
+          android="error_outline"
+          size={IconSize.large}
+          color={theme.error}
+          scaling="text"
+          {...(testID === undefined ? {} : { testID: `${testID}-icon` })}
+        />
+        <View style={styles.message}>
+          <ErrorMessage title={title} message={message} />
+        </View>
+      </View>
       {action ? <Button variant="text" {...action} /> : null}
     </View>
   )
@@ -98,5 +114,15 @@ export function ErrorNotice({
 
 const styles = StyleSheet.create({
   title: { marginBottom: Spacing.two },
-  notice: { borderRadius: Radii.medium, gap: Spacing.two },
+  notice: {
+    borderRadius: Radii.large,
+    borderCurve: "continuous",
+    gap: Spacing.two,
+  },
+  body: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: Spacing.twoHalf,
+  },
+  message: { flex: 1 },
 })

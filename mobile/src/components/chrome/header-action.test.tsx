@@ -130,6 +130,16 @@ describe("useHeaderActions on ios", () => {
   })
 })
 
+it("maps a prominent iOS action to the tinted prominent bar item", async () => {
+  const { result } = await renderHook(() =>
+    useHeaderActions({ right: [done({ prominent: true, platform: "ios" })] }),
+  )
+  expect(headerBarItem(result.current, "right", "done")).toMatchObject({
+    variant: "prominent",
+    tintColor: Colors.light.primaryStrong,
+  })
+})
+
 describe("useHeaderActions on android", () => {
   usePlatform("android")
 
@@ -201,6 +211,21 @@ describe("useHeaderActions on android", () => {
       ).toBe("skip-android")
     },
   )
+
+  it("draws a prominent text action as a filled brand button", async () => {
+    const onPress = jest.fn()
+    const options = await optionsFor({
+      right: [done({ prominent: true, onPress })],
+    })
+    const view = await renderHeaderSide(options, "right")
+    const save = view.getByTestId("done")
+    expect(save.props.colors).toEqual({
+      containerColor: Colors.light.primaryStrong,
+      contentColor: Colors.light.onPrimary,
+    })
+    await fireEvent.press(save)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
 
   it("does not press a disabled action", async () => {
     const onPress = jest.fn()

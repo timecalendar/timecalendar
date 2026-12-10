@@ -1,12 +1,16 @@
 import type { ReactNode } from "react"
 import {
+  Platform,
   ScrollView,
   type StyleProp,
   StyleSheet,
   View,
   type ViewStyle,
 } from "react-native"
-import { KeyboardAvoidingView } from "react-native-keyboard-controller"
+import {
+  KeyboardAvoidingView,
+  KeyboardAwareScrollView,
+} from "react-native-keyboard-controller"
 
 import { type ResponsiveLane, Spacing } from "@/theme"
 
@@ -15,7 +19,10 @@ import { headerScrollProps } from "./header-scroll-props"
 
 type KeyboardSafeActionLayoutProps = {
   children: ReactNode
-  actions: ReactNode
+  // Omitted when the screen's actions live in the header (a modal editor with
+  // SheetHeader's Save): the layout is then one keyboard-aware scroller that
+  // keeps the focused field above the keyboard.
+  actions?: ReactNode
   lane?: ResponsiveLane
   testID?: string
   contentTestID?: string
@@ -46,6 +53,36 @@ export function KeyboardSafeActionLayout({
 }: KeyboardSafeActionLayoutProps) {
   const centered = contentPlacement === "center"
   const { laneStyle, onLayout } = useAdaptiveLayout(lane)
+  const scrollTestID =
+    contentTestID ?? (testID === undefined ? undefined : `${testID}-content`)
+  const contentStyle = [
+    laneStyle,
+    styles.content,
+    centered && styles.centered,
+    contentContainerStyle,
+  ]
+
+  if (actions === undefined) {
+    return (
+      <View testID={testID} onLayout={onLayout} style={styles.owner}>
+        <KeyboardAwareScrollView
+          {...headerScrollProps(
+            centered ? false : (scrollsUnderHeader ?? true),
+          )}
+          testID={scrollTestID}
+          style={styles.scroller}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={
+            Platform.OS === "ios" ? "interactive" : "on-drag"
+          }
+          bottomOffset={Spacing.four}
+          contentContainerStyle={contentStyle}
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      </View>
+    )
+  }
 
   return (
     <KeyboardAvoidingView
@@ -57,18 +94,10 @@ export function KeyboardSafeActionLayout({
     >
       <ScrollView
         {...headerScrollProps(centered ? false : (scrollsUnderHeader ?? true))}
-        testID={
-          contentTestID ??
-          (testID === undefined ? undefined : `${testID}-content`)
-        }
+        testID={scrollTestID}
         style={styles.scroller}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          laneStyle,
-          styles.content,
-          centered && styles.centered,
-          contentContainerStyle,
-        ]}
+        contentContainerStyle={contentStyle}
       >
         {children}
       </ScrollView>

@@ -1,4 +1,5 @@
 import {
+  Button as FilledButton,
   Icon as MaterialIcon,
   IconButton,
   Row,
@@ -28,6 +29,9 @@ type HeaderActionBase = {
   onPress: () => void
   disabled?: boolean | undefined
   platform?: "ios" | "android" | undefined
+  // The screen's confirm action (Save, Done): the iOS 26 prominent bar item
+  // and the Android filled button, both on the AA brand fill `primaryStrong`.
+  prominent?: boolean | undefined
 }
 
 export type HeaderAction =
@@ -66,7 +70,13 @@ export function useHeaderActions(
   if (Platform.OS === "ios") {
     const barItems = (items: HeaderAction[]) =>
       items.length > 0
-        ? () => items.map((item) => barButtonItem(item, theme.text))
+        ? () =>
+            items.map((item) =>
+              barButtonItem(
+                item,
+                item.prominent ? theme.primaryStrong : theme.text,
+              ),
+            )
         : cleared
     return {
       ...(left && { unstable_headerLeftItems: barItems(left) }),
@@ -77,7 +87,16 @@ export function useHeaderActions(
   const bar = (items: HeaderAction[]) =>
     items.length > 0
       ? function HeaderActions() {
-          return <HeaderActionBar items={items} contentColor={theme.text} />
+          return (
+            <HeaderActionBar
+              items={items}
+              contentColor={theme.text}
+              prominentColors={{
+                containerColor: theme.primaryStrong,
+                contentColor: theme.onPrimary,
+              }}
+            />
+          )
         }
       : cleared
   return {
@@ -101,6 +120,7 @@ function barButtonItem(
       icon: { type: "sfSymbol" as const, name: item.icon.ios },
     }),
     tintColor,
+    ...(item.prominent && { variant: "prominent" as const }),
     accessibilityLabel: item.accessibilityLabel,
     ...(item.accessibilityHint && {
       accessibilityHint: item.accessibilityHint,
@@ -118,9 +138,11 @@ function spokenName(item: HeaderAction) {
 function HeaderActionBar({
   items,
   contentColor,
+  prominentColors,
 }: {
   items: HeaderAction[]
   contentColor: string
+  prominentColors: { containerColor: string; contentColor: string }
 }) {
   return (
     <SeededComposeHost matchContents>
@@ -132,6 +154,31 @@ function HeaderActionBar({
             colors: { contentColor },
             modifiers: [testID(item.testID)],
           }
+          const label = (
+            // The description sits on the label: clearAndSetSemantics on
+            // the button itself would also clear its click action.
+            <MaterialText
+              maxLines={1}
+              overflow="ellipsis"
+              style={{ typography: "labelLarge" }}
+              modifiers={[
+                composeSemantics({ contentDescription: spokenName(item) }),
+              ]}
+            >
+              {item.label}
+            </MaterialText>
+          )
+          if (!item.icon && item.prominent) {
+            return (
+              <FilledButton
+                key={item.testID}
+                {...shared}
+                colors={prominentColors}
+              >
+                {label}
+              </FilledButton>
+            )
+          }
           return item.icon ? (
             <IconButton key={item.testID} {...shared}>
               <MaterialIcon
@@ -142,18 +189,7 @@ function HeaderActionBar({
             </IconButton>
           ) : (
             <TextButton key={item.testID} {...shared}>
-              {/* The description sits on the label: clearAndSetSemantics on
-                  the button itself would also clear its click action. */}
-              <MaterialText
-                maxLines={1}
-                overflow="ellipsis"
-                style={{ typography: "labelLarge" }}
-                modifiers={[
-                  composeSemantics({ contentDescription: spokenName(item) }),
-                ]}
-              >
-                {item.label}
-              </MaterialText>
+              {label}
             </TextButton>
           )
         })}
