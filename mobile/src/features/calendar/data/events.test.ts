@@ -193,6 +193,34 @@ describe("bounded calendar events seam", () => {
     expect(mockRecordError).not.toHaveBeenCalled()
   })
 
+  it("keeps a personal event that shares a hidden synced title or uid (G3-M12)", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow({ uid: "course", title: "Study" })],
+      dateOnlyRows: [],
+      error: undefined,
+      ready: true,
+      revision: "sync-1",
+    })
+    mockPersonal.mockReturnValue({
+      rows: [personalRow({ title: "Study" })],
+      error: undefined,
+      ready: true,
+      revision: "personal-1",
+    })
+    mockHidden.mockReturnValue({
+      uidHiddenEvents: ["personal-1"],
+      namedHiddenEvents: ["Study"],
+    })
+    mockCalendarSources.mockReturnValue({
+      calendars: [{ id: "cal-1", visible: true }],
+      ready: true,
+      revision: "sources-1",
+    })
+
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    expect(result.current.events.map(({ id }) => id)).toEqual(["personal-1"])
+  })
+
   it("isolates malformed siblings and emits aggregate-only diagnostics once per revision", async () => {
     mockSynced.mockReturnValue({
       timedRows: [

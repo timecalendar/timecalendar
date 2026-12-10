@@ -1,3 +1,20 @@
+## 2026-12-10 — Event uid routing, event checklists, personal and hidden events, Home clock (G3)
+
+- Event uids are encoded in routes: `eventRoute`, `personalEventFormRoute` and `eventUidFromParam`
+  carry any RFC 5545 UID through Expo Router intact. The `%`-free `~XX` form replaces plain
+  `encodeURIComponent`, which Expo Router's double decode corrupted for UIDs that hold `%XX`
+  (`a%2Fb`) or `..`. Notification taps and Activity rows use them
+  too, and a notification uid must be a non-blank string
+  ([navigation.md](./navigation.md) → Event uids travel through routes encoded).
+- Event details scrolls with `KeyboardAwareScrollView` from react-native-keyboard-controller and
+  `keyboardShouldPersistTaps="handled"`, so checklist controls work while the keyboard is open.
+  A checklist auto-focus fires once and is then cleared.
+- The personal-event form mounts its editor only in create mode or once the event resolves.
+  `useEventToEdit` returns `idle | loading | found | not-found | error`.
+- Hiding by uid or by name applies only to synced events. Personal events are never hidden
+  (`isHiddenByUser`).
+- Home reads `useCalendarClock`, so "today" updates as soon as the app returns to the foreground.
+
 ## 2026-12-10 — Onboarding, import and QR fixes from the pre-v4.0 audit (G3)
 
 - First launch: `FirstLaunchOnboardingGate` (tabs layout) pushes `/onboarding` on a fresh install

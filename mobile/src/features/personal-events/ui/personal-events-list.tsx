@@ -12,7 +12,11 @@ import {
   RootPage,
   StatusView,
 } from "@/design"
-import { formatShortDateTime, resolveLocale } from "@/features/calendar/data"
+import {
+  formatShortDateTime,
+  personalEventFormRoute,
+  resolveLocale,
+} from "@/features/calendar/data"
 import {
   type PersonalEvent,
   usePersonalEvents,
@@ -125,7 +129,7 @@ function EventRow({
       }}
       position={position}
       trailing="chevron"
-      href={`/personal-event-form?uid=${event.uid}`}
+      href={personalEventFormRoute(event.uid)}
       // The label is exactly the title: the shared Maestro flow matches the
       // row by its title cross-platform, and the edit affordance is the hint.
       accessibilityLabel={event.title}

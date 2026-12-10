@@ -76,7 +76,7 @@ jest.mock("@/features/personal-events/form", () => {
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
-  router: { back: jest.fn(), dismiss: jest.fn(), canDismiss: jest.fn() },
+  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
   Stack: { Screen: (props: unknown) => mockStackScreen(props) },
 }))
 
@@ -94,8 +94,10 @@ const mockUseSaveEvent = useSaveEvent as jest.Mock
 const mockUseDeleteEvent = useDeleteEvent as jest.Mock
 const mockUseEventToEdit = useEventToEdit as jest.Mock
 const mockBack = router.back as jest.Mock
-const mockDismiss = router.dismiss as jest.Mock
 const mockCanDismiss = router.canDismiss as jest.Mock
+const mockDismiss = router.dismiss as jest.Mock
+
+const found = (event: PersonalEvent) => ({ status: "found", event })
 let mockAlert: jest.SpiedFunction<typeof Alert.alert>
 
 const editEvent: PersonalEvent = {
@@ -119,7 +121,7 @@ const secondEditEvent: PersonalEvent = {
 
 function useEditEvent() {
   mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
-  mockUseEventToEdit.mockReturnValue(editEvent)
+  mockUseEventToEdit.mockReturnValue(found(editEvent))
 }
 
 function latestAlert() {
@@ -133,15 +135,15 @@ function latestAlert() {
 beforeEach(() => {
   mockAlert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
   mockBack.mockReset()
-  mockDismiss.mockReset()
   mockCanDismiss.mockReset().mockReturnValue(true)
+  mockDismiss.mockReset()
   mockStackScreen.mockClear()
   mockSave.mockClear().mockResolvedValue(true)
   mockRemove.mockClear().mockResolvedValue(true)
   mockUseLocalSearchParams.mockReturnValue({})
   mockUseSaveEvent.mockReturnValue({ save: mockSave, failed: false })
   mockUseDeleteEvent.mockReturnValue({ remove: mockRemove, failed: false })
-  mockUseEventToEdit.mockReturnValue(undefined)
+  mockUseEventToEdit.mockReturnValue({ status: "idle" })
 })
 
 afterEach(() => {
@@ -291,13 +293,15 @@ describe("PersonalEventFormScreen", () => {
 
   it("prefills edit mode when the event resolves after the first render", async () => {
     mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
+    mockUseEventToEdit.mockReturnValue({ status: "loading" })
     const view = await render(<PersonalEventFormScreen />)
-    expect(view.getByTestId("personal-event-title-input")).toHaveProp(
-      "value",
-      "",
-    )
+    // G3-M11: no editor (so no Save that would mint a duplicate) until the
+    // event resolves — a loading status instead.
+    expect(view.getByTestId("personal-event-form-loading")).toBeTruthy()
+    expect(view.queryByTestId("personal-event-title-input")).toBeNull()
+    expect(view.queryByTestId("personal-event-save")).toBeNull()
 
-    mockUseEventToEdit.mockReturnValue(editEvent)
+    mockUseEventToEdit.mockReturnValue(found(editEvent))
     await view.rerender(<PersonalEventFormScreen />)
 
     await waitFor(() => expect(view.getByDisplayValue("Old")).toBeTruthy())
@@ -325,11 +329,11 @@ describe("PersonalEventFormScreen", () => {
     await waitFor(() => expect(view.getByDisplayValue("Old")).toBeTruthy())
 
     mockUseLocalSearchParams.mockReturnValue({ uid: secondEditEvent.uid })
-    mockUseEventToEdit.mockReturnValue(editEvent)
+    mockUseEventToEdit.mockReturnValue({ status: "loading" })
     await view.rerender(<PersonalEventFormScreen />)
     expect(view.queryByDisplayValue("Old")).toBeNull()
 
-    mockUseEventToEdit.mockReturnValue(secondEditEvent)
+    mockUseEventToEdit.mockReturnValue(found(secondEditEvent))
     await view.rerender(<PersonalEventFormScreen />)
     expect(view.getByDisplayValue("Second")).toBeTruthy()
   })
@@ -340,7 +344,7 @@ describe("PersonalEventFormScreen", () => {
     await waitFor(() => expect(view.getByDisplayValue("Old")).toBeTruthy())
 
     mockUseLocalSearchParams.mockReturnValue({})
-    mockUseEventToEdit.mockReturnValue(editEvent)
+    mockUseEventToEdit.mockReturnValue({ status: "idle" })
     await view.rerender(<PersonalEventFormScreen />)
 
     expect(view.getByTestId("personal-event-title-input")).toHaveProp(
@@ -783,7 +787,7 @@ describe("PersonalEventFormScreen", () => {
       uid: editEvent.uid,
       origin: "event-details",
     })
-    mockUseEventToEdit.mockReturnValue(editEvent)
+    mockUseEventToEdit.mockReturnValue(found(editEvent))
     const { getByTestId } = await render(<PersonalEventFormScreen />)
     await fireEvent.press(getByTestId("personal-event-delete"))
 
@@ -803,7 +807,7 @@ describe("PersonalEventFormScreen", () => {
       uid: editEvent.uid,
       origin: "event-details",
     })
-    mockUseEventToEdit.mockReturnValue(editEvent)
+    mockUseEventToEdit.mockReturnValue(found(editEvent))
     const { getByTestId } = await render(<PersonalEventFormScreen />)
     await fireEvent.press(getByTestId("personal-event-delete"))
 
@@ -814,6 +818,37 @@ describe("PersonalEventFormScreen", () => {
 
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1))
     expect(mockDismiss).not.toHaveBeenCalled()
+  })
+
+  it("decodes an encoded uid route param before loading it (G3-C4)", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ uid: ["event~2F1@example.fr"] })
+    await render(<PersonalEventFormScreen />)
+    expect(mockUseEventToEdit).toHaveBeenCalledWith("event/1@example.fr")
+  })
+
+  it("shows not-found instead of an editor for a deleted event — no duplicate on save (G3-M11)", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ uid: "gone" })
+    mockUseEventToEdit.mockReturnValue({ status: "not-found" })
+    const view = await render(<PersonalEventFormScreen />)
+
+    expect(
+      view.getByText("This event no longer exists.", { exact: false }),
+    ).toBeTruthy()
+    expect(view.queryByTestId("personal-event-save")).toBeNull()
+    expect(view.queryByTestId("personal-event-title-input")).toBeNull()
+
+    await fireEvent.press(view.getByTestId("personal-event-form-go-back"))
+    expect(mockBack).toHaveBeenCalledTimes(1)
+    expect(mockSave).not.toHaveBeenCalled()
+  })
+
+  it("shows a load error instead of an editor when the read fails (G3-M11)", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
+    mockUseEventToEdit.mockReturnValue({ status: "error" })
+    const view = await render(<PersonalEventFormScreen />)
+
+    expect(view.getByText("The event could not be loaded.")).toBeTruthy()
+    expect(view.queryByTestId("personal-event-save")).toBeNull()
   })
 
   it("keeps populated values and the error visible after failure, then permits retry", async () => {

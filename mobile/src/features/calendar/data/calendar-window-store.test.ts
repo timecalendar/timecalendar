@@ -491,6 +491,23 @@ describe("selectPageEvents", () => {
     ])
   })
 
+  it("never hides a personal event by a synced hide-by-name or uid (G3-M12)", async () => {
+    const at = "2026-10-01T08:00:00.000Z"
+    const { page } = await readyWith([
+      event("course", at, { title: "Sport" }),
+      event("mine", at, {
+        title: "Sport",
+        identity: { source: "personal", uid: "mine" },
+        userCalendarId: undefined,
+      }),
+    ])
+    const filtered = page(CENTER, {
+      hiddenUids: new Set(["mine"]),
+      hiddenNames: new Set(["Sport"]),
+    })
+    expect(filtered.events.map((e) => e.identity.uid)).toEqual(["mine"])
+  })
+
   it("hides synced events until visible calendars are known", () => {
     const snapshot = {
       displayZone: "UTC",

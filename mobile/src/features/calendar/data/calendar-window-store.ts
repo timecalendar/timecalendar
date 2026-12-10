@@ -1,6 +1,7 @@
 import type { ChecklistProgressMap } from "@/features/event-checklists"
 
 import type { CalendarEventRejectionCounts } from "./event-decoder"
+import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 import { type PageIndex, type PageSpace } from "./page-index"
 import type { CalendarEvent } from "./types"
 import type { FirstWeekday } from "./week"
@@ -369,10 +370,7 @@ export interface PageEvents {
   revision: number
 }
 
-export interface PageEventFilter {
-  hiddenUids: ReadonlySet<string>
-  hiddenNames: ReadonlySet<string>
-}
+export type PageEventFilter = HiddenEventFilter
 
 /**
  * The page's chunk rows with the user's filters applied. A page whose chunk
@@ -401,9 +399,7 @@ export function selectPageEvents(
       : entry.events.filter(
           (event) =>
             !event.canceled &&
-            !filter.hiddenUids.has(event.identity.uid) &&
-            (event.title === undefined ||
-              !filter.hiddenNames.has(event.title)) &&
+            !isHiddenByUser(event, filter) &&
             (event.identity.source === "personal" ||
               (event.userCalendarId !== undefined &&
                 visible?.has(event.userCalendarId) === true)),

@@ -133,7 +133,7 @@ describe("useDeleteEvent", () => {
 })
 
 describe("useEventToEdit", () => {
-  it("loads an existing event via getById for a uid", async () => {
+  it("is loading until getById resolves, then found", async () => {
     mockGetById.mockResolvedValueOnce(sampleEvent)
     const { result } = await renderHook(() => useEventToEdit("u1"))
 
@@ -141,20 +141,46 @@ describe("useEventToEdit", () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(result.current).toEqual(sampleEvent)
+    expect(result.current).toEqual({ status: "found", event: sampleEvent })
   })
 
-  it("returns undefined for create (no uid) and does not call getById", async () => {
+  it("reports loading before the read settles", async () => {
+    mockGetById.mockReturnValueOnce(new Promise(() => {}))
+    const { result } = await renderHook(() => useEventToEdit("u1"))
+    expect(result.current).toEqual({ status: "loading" })
+  })
+
+  it("is idle for create (no uid) and does not call getById", async () => {
     const { result } = await renderHook(() => useEventToEdit())
-    expect(result.current).toBeUndefined()
+    expect(result.current).toEqual({ status: "idle" })
     expect(mockGetById).not.toHaveBeenCalled()
+  })
+
+  it("reports not-found for a uid that matches no event (G3-M11)", async () => {
+    mockGetById.mockResolvedValueOnce(undefined)
+    const { result } = await renderHook(() => useEventToEdit("gone"))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current).toEqual({ status: "not-found" })
+  })
+
+  it("records a failed read and reports error, never an unhandled rejection (G3-M11)", async () => {
+    mockGetById.mockRejectedValueOnce(new Error("db closed"))
+    const { result } = await renderHook(() => useEventToEdit("u1"))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(result.current).toEqual({ status: "error" })
+    expect(mockRecordError).toHaveBeenCalled()
   })
 
   it("drops a stale fetch when the uid changes mid-flight", async () => {
     // The first fetch (u1) stays pending; rerender to u2 (resolves immediately).
     // The effect cleanup for u1 flips its `active` to false, so when u1 finally
-    // resolves its .then runs with `active === false` and does NOT setEvent —
-    // the `if (active)` false branch (the stale-fetch guard).
+    // resolves its .then runs with `active === false` and does NOT settle —
+    // the stale-fetch guard.
     let resolveFirst: (value: typeof sampleEvent) => void = () => {}
     const second = { ...sampleEvent, uid: "u2", title: "Second" }
     mockGetById
@@ -175,13 +201,32 @@ describe("useEventToEdit", () => {
       await Promise.resolve()
     })
     // u2 resolved and is the current event.
-    expect(result.current).toEqual(second)
+    expect(result.current).toEqual({ status: "found", event: second })
 
     // Now resolve the stale u1 fetch: its guard drops it (no state change).
     await act(async () => {
       resolveFirst({ ...sampleEvent, title: "Stale" })
       await Promise.resolve()
     })
-    expect(result.current).toEqual(second)
+    expect(result.current).toEqual({ status: "found", event: second })
+  })
+
+  it("reads a changed uid as loading at once — never the previous event", async () => {
+    mockGetById
+      .mockResolvedValueOnce(sampleEvent)
+      .mockReturnValueOnce(new Promise(() => {}))
+    const { result, rerender } = await renderHook(
+      ({ uid }: { uid: string }) => useEventToEdit(uid),
+      { initialProps: { uid: "u1" } },
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.status).toBe("found")
+
+    await act(async () => {
+      rerender({ uid: "u2" })
+    })
+    expect(result.current).toEqual({ status: "loading" })
   })
 })
