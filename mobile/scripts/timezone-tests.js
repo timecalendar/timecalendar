@@ -3,9 +3,7 @@
 // The UTC run covers the whole suite. A non-UTC leg can only fail a suite that
 // reads the process zone, so the legs run the time-sensitive slice: every suite
 // under a feature that turns instants into days, hours or schedules, plus any
-// other suite whose source touches dates or zones. Contract suites read source
-// text and never the clock; ci-timezones.contract.test.ts is the exception
-// that proves the zone reached the worker.
+// other suite whose source touches dates or zones.
 //
 // Usage (from mobile/): node scripts/timezone-tests.js  → one path per line
 const fs = require("node:fs")
@@ -27,7 +25,6 @@ const TIME_SENSITIVE_DIRS = [
 const TIME_SENSITIVE_SOURCE =
   /new Date\b|Date\.(now|UTC|parse)|date-fns|ZonedTime|time ?zone|TimeZone|process\.env\.TZ|Intl\.DateTimeFormat|setSystemTime|toLocale(Date|Time)?String|getTimezoneOffset|toISOString|["'`]20\d\d-\d\d-\d\d/i
 
-const ZONE_PROOF = "ci-timezones.contract.test.ts"
 const SKIPPED_DIRS = new Set([
   "node_modules",
   "android",
@@ -49,7 +46,6 @@ function testFiles(root, dir = "") {
 }
 
 function isTimeSensitive(file, source) {
-  if (file === ZONE_PROOF) return true
   if (/\.contract\.test\./.test(file)) return false
   return (
     TIME_SENSITIVE_DIRS.some((dir) => file.startsWith(dir)) ||

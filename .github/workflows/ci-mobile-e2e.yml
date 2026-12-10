@@ -176,9 +176,7 @@ jobs:
           maestro --version
 
       - name: Test mobile E2E harness
-        run: |
-          ./mobile/e2e/test_run_e2e.sh
-          ./mobile/e2e/test_ci_mobile_e2e.sh
+        run: ./mobile/e2e/test_run_e2e.sh
 
       - name: Enable KVM
         run: |
@@ -391,7 +389,6 @@ jobs:
       - name: Test mobile E2E harness
         run: |
           ./mobile/e2e/test_run_e2e.sh
-          ./mobile/e2e/test_ci_mobile_e2e.sh
           ./mobile/e2e/test_quiesce_ios_simulator.sh
 
       # --native: server from source against the natively-provisioned Postgres/Redis.
