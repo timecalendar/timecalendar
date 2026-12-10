@@ -11,6 +11,9 @@ const shell = [
   "app-tabs.test.tsx",
   "app-tabs.tsx",
   "chrome",
+  // The root layout's Expo Router ErrorBoundary (composed by src/app/_layout).
+  "root-error-boundary.test.tsx",
+  "root-error-boundary.tsx",
   "settings-route-structure.test.ts",
   "shell.contract.test.ts",
 ]

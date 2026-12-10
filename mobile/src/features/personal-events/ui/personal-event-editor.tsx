@@ -2,7 +2,7 @@ import { router } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { KeyboardSafeActionLayout } from "@/design"
+import { haptics, KeyboardSafeActionLayout } from "@/design"
 import type { AppLocale } from "@/features/calendar/data"
 import type { PersonalEvent } from "@/features/personal-events/data"
 import {
@@ -81,6 +81,7 @@ export function PersonalEventEditor({
       .save(buildEventFromForm(values, existing))
       .finally(() => setSaving(false))
     if (saved) {
+      haptics.success()
       router.back()
     }
   }

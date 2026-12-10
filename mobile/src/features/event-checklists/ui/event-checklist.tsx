@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native"
 
-import { ErrorNotice, ThemedText } from "@/design"
+import { ErrorNotice, haptics, ThemedText } from "@/design"
 import {
   type ChecklistItem,
   useChecklist,
@@ -80,7 +80,10 @@ export function EventChecklist({ eventUid }: { eventUid: string }) {
               autoFocus={item.uuid === focusUuid}
               inputStyle={inputStyle}
               onContentChange={(text) => setContent(item.uuid, text)}
-              onToggle={() => setChecked(item.uuid, !item.isChecked)}
+              onToggle={() => {
+                haptics.selection()
+                setChecked(item.uuid, !item.isChecked)
+              }}
               onMoveUp={() => moveUp(item.uuid)}
               onMoveDown={() => moveDown(item.uuid)}
               onRemove={() => remove(item.uuid)}

@@ -1,21 +1,20 @@
-import { reloadAsync, useUpdates } from "expo-updates"
-import { useEffect, useRef } from "react"
-import { AppState, type AppStateStatus } from "react-native"
+import { useUpdates } from "expo-updates"
+import { useEffect } from "react"
+import { AppState } from "react-native"
 
 import { recordUnknownError, setCrashlyticsAttributes } from "@/firebase"
 
-let attributesInstalled = false
-let reloadAttempted = false
+import { getForegroundUpdateController } from "./foreground-updates"
+import { clearNotificationNavigation } from "./reload-guard"
 
-/** Owns OTA observability and silent foreground-boundary application. */
+let attributesInstalled = false
+
+/**
+ * Owns OTA observability and silent foreground-boundary application through
+ * the shared foreground-update controller (foreground-updates.ts).
+ */
 export function OtaUpdateRuntime() {
   const { currentlyRunning, isUpdatePending } = useUpdates()
-  const pendingRef = useRef(isUpdatePending)
-  const backgroundedRef = useRef(false)
-
-  useEffect(() => {
-    pendingRef.current = isUpdatePending
-  }, [isUpdatePending])
 
   useEffect(() => {
     if (attributesInstalled) {
@@ -35,37 +34,30 @@ export function OtaUpdateRuntime() {
   }, [currentlyRunning])
 
   useEffect(() => {
-    function handleAppStateChange(nextState: AppStateStatus) {
-      if (nextState === "background") {
-        backgroundedRef.current = true
-        return
-      }
-      if (nextState !== "active") {
-        return
-      }
-
-      const crossedForegroundBoundary = backgroundedRef.current
-      backgroundedRef.current = false
-      if (
-        !crossedForegroundBoundary ||
-        !pendingRef.current ||
-        reloadAttempted
-      ) {
-        return
-      }
-
-      reloadAttempted = true
-      void reloadAsync().catch((error: unknown) => {
-        recordUnknownError(error, "ota/reload")
-      })
+    const updates = getForegroundUpdateController()
+    updates.start()
+    // Leaving the screen a notification opened releases the reload guard.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") clearNotificationNavigation()
+    })
+    return () => {
+      subscription.remove()
+      updates.stop()
     }
-
-    const subscription = AppState.addEventListener(
-      "change",
-      handleAppStateChange,
-    )
-    return () => subscription.remove()
   }, [])
+
+  // The native launch check (checkAutomatically ON_LOAD) can download an update
+  // on its own; hand it to the controller so it is applied at the next boundary.
+  useEffect(() => {
+    if (!isUpdatePending) return
+    const updates = getForegroundUpdateController()
+    if (updates.getState().pendingReload) return
+    // checkNow joins a check already in flight (the start check races this
+    // effect), so a check that settles without queuing a reload is re-run once.
+    void updates
+      .checkNow({ force: true })
+      .then((ready) => ready || updates.checkNow({ force: true }))
+  }, [isUpdatePending])
 
   return null
 }

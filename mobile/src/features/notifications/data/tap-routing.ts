@@ -9,6 +9,7 @@ import {
   onNotificationTap,
   recordUnknownError,
 } from "@/firebase"
+import { markNotificationNavigation } from "@/updates/reload-guard"
 
 // The server's v2 wire contract (frozen). A detail push — one FCM message per
 // changed event — carries `data.action = "calendar_changed"` with `data.payload`
@@ -129,6 +130,9 @@ export function useNotificationTapRouting(): void {
       }
       const route = parseNotificationRoute(message)
       if (route == null) return
+      // Claim this foreground so a queued OTA update does not reload the app
+      // out from under the screen the tap opens (@/updates reload guard).
+      markNotificationNavigation()
       if (route.kind === "event") {
         router.push(`/event-details/${route.uid}`)
       } else {

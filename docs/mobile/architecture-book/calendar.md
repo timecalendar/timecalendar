@@ -285,10 +285,10 @@ Sync runs at startup, manual refresh, source changes, and notification receipt.
 migration/import target.
 
 > **Correction (TIM-399).** This sentence also listed _foreground/resume_. It is not true and
-> was not made true here: `AppState` is wired in exactly two places in `mobile/src` —
-> `src/updates/ota-update-runtime.tsx` and `src/features/activity/data/lifecycle.ts` — and
-> neither triggers a calendar sync. TIM-399 added the second of those for **Activity only**;
-> read nothing into it about the calendar. A calendar foreground sync remains unimplemented.
+> was not made true here: none of the `AppState` listeners in `mobile/src` (OTA updates, the
+> TanStack Query focus manager, Activity's `lifecycle.ts`, the clock and others) triggers a
+> calendar sync. TIM-399 added the Activity one for **Activity only**; read nothing into it about
+> the calendar. A calendar foreground sync remains unimplemented.
 
 **A successful sync fires a forced Activity refresh (TIM-399, ADR
 [049](./decisions/049-activity-trigger-edges-and-failure-isolation.md)).** It is placed

@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform } from "react-native"
 
+import { haptics } from "@/design"
 import { useDeleteEvent } from "@/features/personal-events/form"
 
 export function usePersonalEventDeleteConfirmation(uid?: string) {
@@ -54,6 +55,7 @@ export function usePersonalEventDeleteConfirmation(uid?: string) {
 
             const removed = await deletion.remove(uid)
             if (removed) {
+              haptics.success()
               router.back()
               return
             }

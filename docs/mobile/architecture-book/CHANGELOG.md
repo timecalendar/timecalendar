@@ -1,3 +1,23 @@
+## 2026-12-10 — Native runtime polish: shared OTA controller, root error boundary, query managers, haptics, Android/iOS template plugins
+
+- `OtaUpdateRuntime` now drives `createForegroundUpdateController` from
+  `@lyrolab/mobile-shared/runtime`: it checks on every foreground return, not only at launch, and
+  a notification tap defers a queued reload to the next boundary (`src/updates/reload-guard.ts`).
+  A failed reload is re-queued for the next boundary instead of dropped ([eas.md](./eas.md)).
+  Jest maps the ESM-only `runtime` entry and adds the package to the jest-expo transform
+  allowlist (`mobile/jest.config.js`).
+- The root layout exports Expo Router's `ErrorBoundary` (`src/components/root-error-boundary.tsx`):
+  the error is recorded as `root/error-boundary` and a bilingual `StatusView` screen offers Retry.
+- `<StatusBar>` is mounted in the root layout with the style derived from the resolved scheme, not
+  `"auto"` (which reads the device scheme and ignores the Settings theme override).
+- TanStack Query's `onlineManager` / `focusManager` are bound to `expo-network` and `AppState`
+  ([data.md](./data.md) → Query runtime).
+- `expo-haptics` behind `haptics` in `@/design`: success on a valid QR scan and on saving or
+  deleting a personal event, selection on a checklist toggle, warning on confirming a calendar
+  delete. Failures are dropped ([runtime.md](./runtime.md)).
+- Four config plugins in `mobile/plugins/` and `predictiveBackGestureEnabled: true`
+  ([runtime.md](./runtime.md) → Native deps & permission config).
+
 ## 2026-12-10 — Native Apple and Google store compliance
 
 - iOS privacy manifest, FR/EN `InfoPlist.strings`, `CFBundleLocalizations`, the strict Android

@@ -927,6 +927,9 @@
   "errors.loadTitle": "Impossible de charger ce contenu",
   "errors.openLinkTitle": "Impossible d’ouvrir le lien",
   "errors.syncTitle": "Synchronisation impossible",
+  "errors.root.title": "Un problème est survenu",
+  "errors.root.message": "TimeCalendar a rencontré une erreur inattendue. Réessayez ; si le problème persiste, redémarrez l’app.",
+  "errors.root.retry": "Réessayer",
   "calendarSources.qrScan.failureTitle": "Impossible d’importer ce calendrier",
   "calendarSources.qrScan.changeMethod": "Changer de méthode"
 }

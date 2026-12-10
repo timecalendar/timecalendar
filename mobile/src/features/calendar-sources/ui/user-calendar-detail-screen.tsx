@@ -10,6 +10,7 @@ import {
   NativeListSection,
   NativeListSwitchRow,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import {
   effectiveCalendarName,
   useUserCalendarActions,
@@ -60,6 +61,7 @@ export function UserCalendarDetailScreen() {
           text: t("userCalendars.delete.confirm"),
           style: "destructive",
           onPress: async () => {
+            haptics.warning()
             if (await remove(calendar.id)) {
               AccessibilityInfo.announceForAccessibility(
                 t("userCalendars.deleted", { name }),

@@ -4,6 +4,10 @@ import React from "react"
 import type { AppStateStatus, NativeEventSubscription } from "react-native"
 
 const mockReloadAsync = jest.fn(() => Promise.resolve())
+const mockCheckForUpdateAsync = jest.fn(() =>
+  Promise.resolve({ isAvailable: false }),
+)
+const mockFetchUpdateAsync = jest.fn(() => Promise.resolve({ isNew: true }))
 const mockRecordUnknownError = jest.fn()
 const mockSetCrashlyticsAttributes = jest.fn(() => Promise.resolve())
 type MockUpdateState = Pick<
@@ -27,8 +31,14 @@ function createMockUpdateState(): MockUpdateState {
 }
 
 let mockUpdateState = createMockUpdateState()
+let mockUpdatesEnabled = true
 
 jest.mock("expo-updates", () => ({
+  get isEnabled() {
+    return mockUpdatesEnabled
+  },
+  checkForUpdateAsync: mockCheckForUpdateAsync,
+  fetchUpdateAsync: mockFetchUpdateAsync,
   reloadAsync: mockReloadAsync,
   useUpdates: jest.fn(() => mockUpdateState),
 }))
@@ -42,8 +52,9 @@ type AppStateListener = (state: AppStateStatus) => void
 
 const listeners = new Set<AppStateListener>()
 const removeListener = jest.fn()
-const mockAddAppStateListener = jest.fn(
-  (_: string, listener: AppStateListener) => {
+const mockAppState = {
+  currentState: "active" as AppStateStatus,
+  addEventListener: jest.fn((_: string, listener: AppStateListener) => {
     listeners.add(listener)
     return {
       remove: () => {
@@ -51,43 +62,64 @@ const mockAddAppStateListener = jest.fn(
         removeListener()
       },
     } as NativeEventSubscription
-  },
-)
+  }),
+}
 
-function loadRuntime() {
+type RuntimeModule = typeof import("./ota-update-runtime")
+type GuardModule = typeof import("./reload-guard")
+
+function loadRuntime(): RuntimeModule & GuardModule {
   jest.resetModules()
   jest.doMock("react", () => React)
-  jest.doMock("react-native", () => ({
-    AppState: {
-      addEventListener: mockAddAppStateListener,
-    },
-  }))
-  return jest.requireActual<typeof import("./ota-update-runtime")>(
-    "./ota-update-runtime",
-  ).OtaUpdateRuntime
+  jest.doMock("react-native", () => ({ AppState: mockAppState }))
+  return {
+    ...jest.requireActual<GuardModule>("./reload-guard"),
+    ...jest.requireActual<RuntimeModule>("./ota-update-runtime"),
+  }
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
 }
 
 async function emitAppState(state: AppStateStatus) {
   await act(async () => {
-    for (const listener of listeners) {
+    for (const listener of [...listeners]) {
       listener(state)
     }
   })
 }
 
+async function crossBoundary() {
+  await emitAppState("background")
+  await emitAppState("active")
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1000)
+  })
+}
+
 describe("OtaUpdateRuntime", () => {
   beforeEach(() => {
+    jest.useFakeTimers()
     jest.clearAllMocks()
     listeners.clear()
     mockUpdateState = createMockUpdateState()
+    mockUpdatesEnabled = true
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: false })
+    mockFetchUpdateAsync.mockResolvedValue({ isNew: true })
   })
 
   afterEach(async () => {
     await cleanup()
+    jest.useRealTimers()
   })
 
   it("installs downloaded OTA identity and renders no UI", async () => {
-    const OtaUpdateRuntime = await loadRuntime()
+    const { OtaUpdateRuntime } = loadRuntime()
 
     const view = await render(<OtaUpdateRuntime />)
 
@@ -110,7 +142,7 @@ describe("OtaUpdateRuntime", () => {
       },
       isUpdatePending: false,
     }
-    const OtaUpdateRuntime = await loadRuntime()
+    const { OtaUpdateRuntime } = loadRuntime()
 
     await render(<OtaUpdateRuntime />)
 
@@ -123,105 +155,152 @@ describe("OtaUpdateRuntime", () => {
     })
   })
 
-  it("does not reload while a pending update stays foregrounded", async () => {
-    mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    const OtaUpdateRuntime = await loadRuntime()
+  it("checks on start and again on every return to the foreground", async () => {
+    const { OtaUpdateRuntime } = loadRuntime()
 
     await render(<OtaUpdateRuntime />)
-    await emitAppState("active")
+    await flush()
+    expect(mockCheckForUpdateAsync).toHaveBeenCalledTimes(1)
 
+    // The shared controller throttles background checks to one a minute.
+    jest.setSystemTime(Date.now() + 61_000)
+    await crossBoundary()
+
+    expect(mockCheckForUpdateAsync).toHaveBeenCalledTimes(2)
     expect(mockReloadAsync).not.toHaveBeenCalled()
   })
 
-  it("reloads once after background through inactive to active", async () => {
-    mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    const OtaUpdateRuntime = await loadRuntime()
+  it("downloads in the background and reloads once at the next boundary", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
 
     await render(<OtaUpdateRuntime />)
-    await emitAppState("background")
-    await emitAppState("inactive")
-    await emitAppState("active")
-    await emitAppState("active")
+    await flush()
+    expect(mockFetchUpdateAsync).toHaveBeenCalledTimes(1)
 
-    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
-  })
-
-  it("consumes a no-pending boundary and observes pending changes without listener churn", async () => {
-    const OtaUpdateRuntime = await loadRuntime()
-    const view = await render(<OtaUpdateRuntime />)
-
-    await emitAppState("background")
+    // Staying foregrounded never reloads under the user.
     await emitAppState("active")
-    mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    await view.rerender(<OtaUpdateRuntime />)
-    await emitAppState("active")
-
     expect(mockReloadAsync).not.toHaveBeenCalled()
-    expect(mockAddAppStateListener).toHaveBeenCalledTimes(1)
 
-    await emitAppState("background")
-    await emitAppState("active")
+    await crossBoundary()
+    await crossBoundary()
     expect(mockReloadAsync).toHaveBeenCalledTimes(1)
   })
 
   it("does not treat inactive alone as a foreground boundary", async () => {
-    mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    const OtaUpdateRuntime = await loadRuntime()
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
 
     await render(<OtaUpdateRuntime />)
+    await flush()
     await emitAppState("inactive")
     await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
 
     expect(mockReloadAsync).not.toHaveBeenCalled()
   })
 
-  it("guards side effects across remounts and cleans up each listener", async () => {
+  it("hands an update downloaded by the native launch check to the controller", async () => {
     mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    const OtaUpdateRuntime = await loadRuntime()
-    const first = await render(<OtaUpdateRuntime />)
+    mockCheckForUpdateAsync
+      .mockResolvedValueOnce({ isAvailable: false })
+      .mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
 
+    await render(<OtaUpdateRuntime />)
+    await flush()
+    await flush()
+    await crossBoundary()
+
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("defers the reload while a notification tap owns the foreground", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime, markNotificationNavigation } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    // The tap arrives just after the foreground event, inside the grace window.
     await emitAppState("background")
     await emitAppState("active")
+    markNotificationNavigation()
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    // Leaving the notification's screen releases the guard.
+    await crossBoundary()
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("records a rejected reload and retries it at the next boundary", async () => {
+    const error = new Error("reload failed")
+    mockReloadAsync.mockRejectedValueOnce(error)
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+    await crossBoundary()
+    await crossBoundary()
+
+    expect(mockRecordUnknownError).toHaveBeenCalledWith(error, "ota/reload")
+    expect(mockReloadAsync).toHaveBeenCalledTimes(2)
+  })
+
+  it("records check failures with their phase", async () => {
+    const error = new Error("offline")
+    mockCheckForUpdateAsync.mockRejectedValueOnce(error)
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    expect(mockRecordUnknownError).toHaveBeenCalledWith(error, "ota/check")
+  })
+
+  it("stays inert when expo-updates is disabled", async () => {
+    mockUpdatesEnabled = false
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+    await crossBoundary()
+
+    expect(mockCheckForUpdateAsync).not.toHaveBeenCalled()
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+  })
+
+  it("guards side effects across remounts and cleans up each listener", async () => {
+    const { OtaUpdateRuntime } = loadRuntime()
+    const first = await render(<OtaUpdateRuntime />)
+    await flush()
     await first.unmount()
     const second = await render(<OtaUpdateRuntime />)
-    await emitAppState("background")
-    await emitAppState("active")
+    await flush()
     await second.unmount()
 
     expect(mockSetCrashlyticsAttributes).toHaveBeenCalledTimes(1)
-    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
-    expect(removeListener).toHaveBeenCalledTimes(2)
     expect(listeners.size).toBe(0)
   })
 
   it("records rejected attribute installation once without retrying", async () => {
     const error = new Error("attributes failed")
     mockSetCrashlyticsAttributes.mockRejectedValueOnce(error)
-    const OtaUpdateRuntime = await loadRuntime()
+    const { OtaUpdateRuntime } = loadRuntime()
 
     const first = await render(<OtaUpdateRuntime />)
-    await act(async () => Promise.resolve())
+    await flush()
     await first.unmount()
     await render(<OtaUpdateRuntime />)
 
     expect(mockRecordUnknownError).toHaveBeenCalledWith(error, "ota/attributes")
     expect(mockSetCrashlyticsAttributes).toHaveBeenCalledTimes(1)
-  })
-
-  it("records a rejected reload once and never retries it", async () => {
-    const error = new Error("reload failed")
-    mockReloadAsync.mockRejectedValueOnce(error)
-    mockUpdateState = { ...mockUpdateState, isUpdatePending: true }
-    const OtaUpdateRuntime = await loadRuntime()
-
-    await render(<OtaUpdateRuntime />)
-    await emitAppState("background")
-    await emitAppState("active")
-    await act(async () => Promise.resolve())
-    await emitAppState("background")
-    await emitAppState("active")
-
-    expect(mockRecordUnknownError).toHaveBeenCalledWith(error, "ota/reload")
-    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
   })
 })

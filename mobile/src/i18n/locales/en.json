@@ -927,6 +927,9 @@
   "errors.loadTitle": "Unable to load this content",
   "errors.openLinkTitle": "Could not open link",
   "errors.syncTitle": "Could not sync",
+  "errors.root.title": "Something went wrong",
+  "errors.root.message": "TimeCalendar hit an unexpected error. Try again; if it keeps happening, restart the app.",
+  "errors.root.retry": "Try again",
   "calendarSources.qrScan.failureTitle": "Unable to import this calendar",
   "calendarSources.qrScan.changeMethod": "Change import method"
 }

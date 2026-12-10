@@ -1,6 +1,7 @@
 import type { BarcodeScanningResult } from "expo-camera"
 import { useEffect, useRef, useState } from "react"
 
+import { haptics } from "@/design"
 import {
   type CalendarImportFields,
   parseScannedSource,
@@ -130,6 +131,9 @@ export function useQrImportController({
       return
     }
 
+    // The camera locked onto a calendar: confirm it physically, since the
+    // viewfinder is where the user is looking, not the status text.
+    haptics.success()
     const attempt: QrImportAttempt = {
       url: source.url,
       fields: { ...fields },
