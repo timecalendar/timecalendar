@@ -253,7 +253,10 @@ export function useOwnedCalendarCoordinator({
 
   const onScrollBeginDrag = () => {
     observePinchInterruption()
-    if (verticalCallbacksBlocked.get()) return
+    if (pinchActive.get()) return
+    // A user drag supersedes any prior programmatic seek, even if RNGH's
+    // native gesture was delayed by the horizontal pan's waitFor on Android.
+    verticalCallbacksBlocked.set(false)
     movementOwnedRef.current = true
     cancelVerticalCandidate()
   }

@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native"
+import { Platform } from "react-native"
 import { PointerType, State } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
@@ -545,6 +546,44 @@ describe("calendar zoom settlement", () => {
       // The stable pinch reaches the latest callback.
       expect(onZoomSettled).toHaveBeenCalledTimes(1)
       expect(props.onZoomSettled).not.toHaveBeenCalled()
+    })
+
+    it("ignores stale Android ScrollView layoutMeasurement width after onShellWidthChange", async () => {
+      const originalOs = Platform.OS
+      Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+      })
+      try {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        await act(async () => {
+          result.current.onShellWidthChange(363)
+          result.current.onViewportLayout({
+            nativeEvent: { layout: { x: 0, y: 0, width: 363, height: 648 } },
+          } as Parameters<typeof result.current.onViewportLayout>[0])
+          result.current.onShellWidthChange(411)
+        })
+        props.onViewportGeometryChange.mockClear()
+
+        // Stale onScroll carrying the pre-inset-clear width (363) must not
+        // rewind viewportWidth back from 411.
+        await act(async () => {
+          ;(result.current.onScroll as unknown as (event: object) => void)({
+            contentOffset: { x: 0, y: 900 },
+            contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+            layoutMeasurement: { width: 363, height: 648 },
+          })
+        })
+        expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
+        expect(result.current.rawOffset.get()).toBe(900)
+      } finally {
+        Object.defineProperty(Platform, "OS", {
+          value: originalOs,
+          configurable: true,
+        })
+      }
     })
   })
 })

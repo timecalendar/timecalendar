@@ -1,13 +1,17 @@
 import {
+  type ComponentRef,
   type Ref,
+  useContext,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useRef,
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
 import { GestureDetector } from "react-native-gesture-handler"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import {
   type AppLocale,
@@ -122,6 +126,11 @@ export function OwnedCalendarShell({
   const { t } = useTranslation()
   const theme = useTheme()
   const reduceMotion = useReducedMotion()
+  const shellRef = useRef<ComponentRef<typeof View>>(null)
+  const { width: windowWidth } = useWindowDimensions()
+  const safeInsets = useContext(SafeAreaInsetsContext)
+  const leftInset = safeInsets?.left ?? 0
+  const rightInset = safeInsets?.right ?? 0
   const space = { mode, firstWeekday }
   const anchorIndex = pageIndexOfInstant(space, anchor, displayZone)
   const coordinator = useOwnedCalendarCoordinator({
@@ -245,8 +254,25 @@ export function OwnedCalendarShell({
   })
   pagingLog.present(pagingLog.now() - presentStartedAt)
 
+  const syncMeasuredShellWidth = useEffectEvent((width: number) => {
+    coordinator.onShellWidthChange(width)
+  })
+  // Android Fabric can drop a secondary onLayout when SafeAreaView removes
+  // landscape cutout insets after rotating back to portrait. Re-measure once
+  // the window width or horizontal safe-area insets settle so 7 columns stay exact.
+  useEffect(() => {
+    if (Platform.OS !== "android") return
+    const frame = requestAnimationFrame(() => {
+      shellRef.current?.measure((_x, _y, width) => {
+        if (width > 0) syncMeasuredShellWidth(width)
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [windowWidth, leftInset, rightInset])
+
   return (
     <View
+      ref={shellRef}
       testID="owned-calendar-shell"
       collapsable={false}
       onLayout={({ nativeEvent }) =>

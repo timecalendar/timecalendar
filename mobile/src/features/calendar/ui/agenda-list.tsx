@@ -123,6 +123,23 @@ export function agendaRowKey(event: CalendarEvent): string {
   return `${event.identity.source}:${event.identity.uid}`
 }
 
+/**
+ * `VirtualizedSectionList._convertViewable` invokes `keyExtractor` for every
+ * viewable token — including section headers, whose item is an `AgendaSection`
+ * without `identity`. Handle both shapes so `onViewableItemsChanged` never throws.
+ */
+export function agendaKeyExtractor(
+  item: CalendarEvent | AgendaSection,
+  index: number,
+): string {
+  if ("identity" in item && item.identity !== undefined) {
+    return agendaRowKey(item)
+  }
+  return "key" in item && typeof item.key === "string"
+    ? item.key
+    : `section:${index}`
+}
+
 export function AgendaList({
   ref,
   events,
@@ -264,7 +281,7 @@ export function AgendaList({
       ref={listRef}
       testID="agenda-section-list"
       sections={sections}
-      keyExtractor={agendaRowKey}
+      keyExtractor={agendaKeyExtractor}
       // iOS: clears the translucent tab bar at the bottom. The list starts
       // below any status banner, so no top inset is added.
       contentInsetAdjustmentBehavior="automatic"

@@ -92,6 +92,10 @@ export function useOwnedCalendarZoom({
   const rawOffset = useSharedValue(initialRawOffset)
   const viewportHeight = useSharedValue(0)
   const viewportWidth = useSharedValue(0)
+  // Authoritative width from the outer shell View: Android Fabric's ScrollView
+  // can emit stale `layoutMeasurement.width` / `onLayout` values while
+  // SafeAreaView removes landscape cutout insets after rotating to portrait.
+  const shellWidth = useSharedValue(0)
   const topInset = useSharedValue(0)
   const bottomInset = useSharedValue(0)
   const focalY = useSharedValue(0)
@@ -337,35 +341,45 @@ export function useOwnedCalendarZoom({
     },
   )
 
+  // Only iOS has automatic ScrollView contentInsets that change without an
+  // onLayout event. On Android, layout dimensions come from onViewportLayout
+  // and onShellWidthChange; reading stale event.layoutMeasurement during a
+  // rotation scrollTo would rewind viewportWidth to the pre-inset-clear width.
+  const trackScrollGeometry = Platform.OS === "ios"
   const onScroll = useAnimatedScrollHandler({
+    onBeginDrag: () => {
+      if (!pinchActive.get()) verticalCallbacksBlocked.set(false)
+    },
     onScroll: (event) => {
       const callbacksBlocked = verticalCallbacksBlocked.get()
-      const nextWidth = event.layoutMeasurement.width
-      const nextHeight = event.layoutMeasurement.height
-      const nextTopInset = event.contentInset.top
-      const nextBottomInset = event.contentInset.bottom
-      // A collapsed frame (a hidden tab, mid-transition) measures nothing.
-      const measured = nextWidth > 0 && nextHeight > 0
-      // Sub-point noise (Android layout rounding against the measured frame)
-      // is not a resize: re-anchoring on it would scrollTo mid-drag.
-      const geometryChanged =
-        measured &&
-        (Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
-          Math.abs(nextHeight - viewportHeight.get()) > GEOMETRY_EPSILON ||
-          Math.abs(nextTopInset - topInset.get()) > GEOMETRY_EPSILON ||
-          Math.abs(nextBottomInset - bottomInset.get()) > GEOMETRY_EPSILON)
-      if (geometryChanged) {
-        viewportWidth.set(nextWidth)
-        viewportHeight.set(nextHeight)
-        topInset.set(nextTopInset)
-        bottomInset.set(nextBottomInset)
-        scheduleOnRN(onViewportGeometryChange, {
-          width: nextWidth,
-          height: nextHeight,
-          topInset: nextTopInset,
-          bottomInset: nextBottomInset,
-          ...(callbacksBlocked ? {} : { rawOffset: event.contentOffset.y }),
-        })
+      if (trackScrollGeometry) {
+        const nextWidth = event.layoutMeasurement.width
+        const nextHeight = event.layoutMeasurement.height
+        const nextTopInset = event.contentInset.top
+        const nextBottomInset = event.contentInset.bottom
+        // A collapsed frame (a hidden tab, mid-transition) measures nothing.
+        const measured = nextWidth > 0 && nextHeight > 0
+        // Sub-point noise (layout rounding against the measured frame)
+        // is not a resize: re-anchoring on it would scrollTo mid-drag.
+        const geometryChanged =
+          measured &&
+          (Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
+            Math.abs(nextHeight - viewportHeight.get()) > GEOMETRY_EPSILON ||
+            Math.abs(nextTopInset - topInset.get()) > GEOMETRY_EPSILON ||
+            Math.abs(nextBottomInset - bottomInset.get()) > GEOMETRY_EPSILON)
+        if (geometryChanged) {
+          viewportWidth.set(nextWidth)
+          viewportHeight.set(nextHeight)
+          topInset.set(nextTopInset)
+          bottomInset.set(nextBottomInset)
+          scheduleOnRN(onViewportGeometryChange, {
+            width: nextWidth,
+            height: nextHeight,
+            topInset: nextTopInset,
+            bottomInset: nextBottomInset,
+            ...(callbacksBlocked ? {} : { rawOffset: event.contentOffset.y }),
+          })
+        }
       }
       if (callbacksBlocked) return
       rawOffset.set(event.contentOffset.y)
@@ -376,10 +390,14 @@ export function useOwnedCalendarZoom({
     const { width, height } = event.nativeEvent.layout
     // A collapsed frame is not a viewport: anchoring to it would seek nothing.
     if (!(width > 0) || !(height > 0)) return
-    viewportWidth.set(width)
+    const nextWidth =
+      Platform.OS === "android" && shellWidth.get() > 0
+        ? shellWidth.get()
+        : width
+    viewportWidth.set(nextWidth)
     viewportHeight.set(height)
     onViewportGeometryChange({
-      width,
+      width: nextWidth,
       height,
       topInset: topInset.get(),
       bottomInset: bottomInset.get(),
@@ -391,6 +409,7 @@ export function useOwnedCalendarZoom({
   // to portrait. Syncing from the plain outer shell View keeps pageWidth exact.
   const onShellWidthChange = (nextWidth: number) => {
     if (nextWidth <= 0) return
+    shellWidth.set(nextWidth)
     const currentHeight = viewportHeight.get()
     if (Math.abs(nextWidth - viewportWidth.get()) <= GEOMETRY_EPSILON) return
     viewportWidth.set(nextWidth)
