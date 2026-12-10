@@ -65,6 +65,8 @@ describe("initialEventFormValues", () => {
       startsAt: at("2030-01-01T10:10:00"),
       endsAt: at("2030-01-01T11:20:00"),
       exportedAt: at("2030-01-01T09:00:00"),
+      location: undefined,
+      description: undefined,
     }
     expect(initialEventFormValues(existing, options)).toEqual({
       title: "Old",
