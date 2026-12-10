@@ -27,7 +27,10 @@ jest.mock("@/design/haptics", () => ({
   haptics: { selection: jest.fn() },
 }))
 
-function tile(uid: string, overrides: Partial<PageTileV1> = {}): PageTileV1 {
+function tile(
+  uid: string,
+  overrides: { [K in keyof PageTileV1]?: PageTileV1[K] | undefined } = {},
+): PageTileV1 {
   return {
     key: `ical:${uid}`,
     identity: { source: "ical", uid },

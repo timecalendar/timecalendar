@@ -162,7 +162,6 @@ jest.mock("@expo/ui/community/menu", () => {
       actions: MockMenuAction[]
       shouldOpenOnLongPress?: boolean
       children?: unknown
-      shouldOpenOnLongPress?: boolean
       onPressAction?: (event: { nativeEvent: { event: string } }) => void
     },
     ref: unknown,
