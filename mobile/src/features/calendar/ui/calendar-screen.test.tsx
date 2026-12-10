@@ -9,8 +9,14 @@ import {
 } from "@testing-library/react-native"
 import * as Localization from "expo-localization"
 import { router, useIsFocused, useLocalSearchParams } from "expo-router"
-import type { ReactElement } from "react"
-import { AccessibilityInfo, AppState, Platform, StyleSheet } from "react-native"
+import type { ComponentRef, ReactElement } from "react"
+import {
+  AccessibilityInfo,
+  AppState,
+  Platform,
+  type ScrollView,
+  StyleSheet,
+} from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
@@ -22,6 +28,8 @@ import {
   dayKey,
   formatFullDay,
   formatMonthYear,
+  minuteOfDayInZone,
+  nowAnchoredRawOffset,
   pageIndexOfInstant,
   pageKey,
   startOfDayInZone,
@@ -846,7 +854,7 @@ describe("CalendarScreen owned shell", () => {
     expect(mockSetParams).toHaveBeenCalledWith({ focusDate: undefined })
   })
 
-  it("returns to Today by paging without moving the vertical timeline", async () => {
+  it("returns to Today by paging the timeline horizontally", async () => {
     mockUseCalendarClock.mockReturnValue(new Date("2026-06-17T12:00:00"))
     await render(<CalendarScreen />)
     const pager = await settleCalendarPager()
@@ -874,6 +882,41 @@ describe("CalendarScreen owned shell", () => {
     expect(screen.getByTestId("owned-calendar-canvas")).toBe(canvas)
     expect(canvas).toHaveProp("scrollsToTop", false)
     expect(canvas).toHaveProp("contentOffset", { x: 0, y: 0 })
+  })
+
+  it("returns to Today and seeks the vertical timeline to the current minute", async () => {
+    const now = new Date("2026-06-17T15:30:00")
+    mockUseCalendarClock.mockReturnValue(now)
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-06" })
+    const scrollRef = { current: null } as ReturnType<
+      typeof Reanimated.useAnimatedRef
+    >
+    const refSpy = jest
+      .spyOn(Reanimated, "useAnimatedRef")
+      .mockReturnValue(scrollRef)
+    try {
+      await render(<CalendarScreen />)
+      await fireEvent(screen.getByTestId("owned-calendar-canvas"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 500 } },
+      })
+      const scrollTo = jest.spyOn(
+        scrollRef.current as ComponentRef<typeof ScrollView>,
+        "scrollTo",
+      )
+      await fireEvent.press(screen.getByTestId("calendar-today"))
+
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        y: nowAnchoredRawOffset({
+          minuteOfDay: minuteOfDayInZone(now, ZONE),
+          pixelsPerHour: 60,
+          geometry: { viewportHeight: 500, topInset: 0, bottomInset: 0 },
+        }),
+        animated: false,
+      })
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+    } finally {
+      refSpy.mockRestore()
+    }
   })
 
   it("retains Today as an observable selected-date action", async () => {
@@ -1362,9 +1405,10 @@ describe("CalendarScreen retained Agenda", () => {
       nativeEvent: { layout: { width: 834, height: 0 } },
     })
     const metrics = resolveResponsiveLayout(834, "standard")
+    // The lane sits inside the scroll content, so wide gutters still scroll.
     expect(
       StyleSheet.flatten(
-        screen.getByTestId("calendar-agenda-responsive-lane").props.style,
+        screen.getByTestId("agenda-section-list").props.contentContainerStyle,
       ),
     ).toMatchObject({
       maxWidth: (metrics.maxContentWidth ?? 0) + 2 * metrics.gutter,

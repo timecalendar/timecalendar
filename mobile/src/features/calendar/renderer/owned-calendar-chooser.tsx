@@ -25,13 +25,19 @@ export function chooserOptionStyle(pressed: boolean, ios: boolean) {
   ]
 }
 
+/** What the chooser lists: a timed conflict's tiles, or an all-day overflow. */
+export type ChooserTile = Pick<
+  PageTileV1,
+  "key" | "identity" | "accessibilityLabel"
+>
+
 /** One chooser for every page: the events behind a crowded conflict target. */
 export function EventChooser({
   tiles,
   onChoose,
   onClose,
 }: {
-  tiles: readonly PageTileV1[] | null
+  tiles: readonly ChooserTile[] | null
   onChoose: (uid: string) => void
   onClose: () => void
 }) {

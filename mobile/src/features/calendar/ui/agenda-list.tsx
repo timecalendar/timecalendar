@@ -1,11 +1,13 @@
-import { type ReactElement, useEffect, useRef, useState } from "react"
+import { type ReactElement, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
   type RefreshControlProps,
   SectionList,
+  type StyleProp,
   StyleSheet,
   View,
+  type ViewStyle,
 } from "react-native"
 
 import { Button, EventSurface, EventSurfaceText, ThemedText } from "@/design"
@@ -63,6 +65,8 @@ export function AgendaList({
   window,
   focusKey,
   todayKey,
+  now,
+  laneStyle,
   checklistProgress,
   locale,
   displayZone,
@@ -76,6 +80,10 @@ export function AgendaList({
   /** The civil day the list scrolls to when it first has sections. */
   focusKey: string
   todayKey: string
+  /** The screen's clock: the "up next" marker moves as events end. */
+  now: Date
+  /** The adaptive lane, applied inside the scroll content so wide gutters still scroll. */
+  laneStyle?: StyleProp<ViewStyle>
   checklistProgress: ChecklistProgressMap
   locale: AppLocale
   displayZone: string
@@ -85,9 +93,6 @@ export function AgendaList({
   onShowLater: () => void
 }) {
   const { t } = useTranslation()
-  // The clock is read once at mount (like the screen's selected date) so the render
-  // stays pure — the "up next" marker is relative to when the agenda opened.
-  const [now] = useState(() => Date.now())
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
@@ -129,7 +134,7 @@ export function AgendaList({
   // is stable with the rendered order.
   const upcoming = sections
     .flatMap((section) => section.data)
-    .find((event) => event.endsAt.getTime() > now)
+    .find((event) => event.endsAt.getTime() > now.getTime())
   const upcomingKey =
     upcoming === undefined ? undefined : agendaRowKey(upcoming)
 
@@ -139,7 +144,11 @@ export function AgendaList({
       testID="agenda-section-list"
       sections={sections}
       keyExtractor={agendaRowKey}
+      // iOS: clears the translucent tab bar at the bottom. The list starts
+      // below any status banner, so no top inset is added.
+      contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[
+        laneStyle,
         styles.content,
         Platform.OS === "android" && styles.fabClearance,
       ]}
@@ -350,7 +359,6 @@ function EventTile({
 
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.four,
     gap: Spacing.two,
   },

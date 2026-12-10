@@ -227,6 +227,28 @@ export function useOwnedCalendarCoordinator({
     cancelVerticalCandidate()
   }
 
+  // Today: seek the current minute in the measured viewport, the same anchor
+  // a fresh timeline opens on. Before the first measurement there is nothing
+  // to anchor; the first measurement itself seeks now.
+  const scrollToNow = () => {
+    const snapshot = resizeSnapshotRef.current
+    if (snapshot === null || pinchActive.get()) return
+    cancelVerticalCandidate()
+    const nextOffset = scrollToOffset(
+      nowAnchoredRawOffset({
+        minuteOfDay: nowMinuteOfDay,
+        pixelsPerHour: zoom.pixelsPerHour.get(),
+        geometry: {
+          viewportHeight: snapshot.geometry.height,
+          topInset: snapshot.geometry.topInset,
+          bottomInset: snapshot.geometry.bottomInset,
+        },
+      }),
+    )
+    committedVerticalOffsetRef.current = nextOffset
+    onVerticalOffsetSettled(nextOffset)
+  }
+
   const isVerticalMovementOwned = () =>
     movementOwnedRef.current || pinchActive.get()
 
@@ -279,6 +301,7 @@ export function useOwnedCalendarCoordinator({
     trackNativeTouch,
     scrollRef,
     scrollToOffset,
+    scrollToNow,
     settleVertical,
   }
 }

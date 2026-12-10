@@ -1,15 +1,19 @@
-import { render, screen } from "@testing-library/react-native"
+import { fireEvent, render, screen } from "@testing-library/react-native"
 import { StyleSheet } from "react-native"
 import type { SharedValue } from "react-native-reanimated"
 
 import {
   buildPagePresentation,
+  type CalendarEvent,
   pageIndexOfInstant,
   type PagePresentationV1,
 } from "@/features/calendar/data"
 import i18n from "@/i18n"
 
-import { OwnedCalendarDateHeader } from "./owned-calendar-header"
+import {
+  ALL_DAY_MAX_ROWS,
+  OwnedCalendarDateHeader,
+} from "./owned-calendar-header"
 
 const ZONE = "UTC"
 
@@ -19,12 +23,37 @@ function shared<T>(value: T): SharedValue<T> {
 const WEEK = { mode: "week", firstWeekday: 1 } as const
 const INDEX = pageIndexOfInstant(WEEK, new Date("2026-06-15T00:00:00Z"), ZONE)
 
-function presentation(index: number): PagePresentationV1 {
+function dateOnly(uid: string, startDay: string, endDay: string) {
+  return {
+    version: 1,
+    kind: "date-only",
+    allDay: true,
+    identity: { source: "synced", uid },
+    id: uid,
+    title: `Event ${uid}`,
+    color: "#336699",
+    location: undefined,
+    description: undefined,
+    teachers: [],
+    tags: [],
+    canceled: false,
+    userCalendarId: "cal-1",
+    startDay,
+    endDay,
+    startsAt: new Date(`${startDay}T00:00:00.000Z`),
+    endsAt: new Date(`${endDay}T00:00:00.000Z`),
+  } as unknown as CalendarEvent
+}
+
+function presentation(
+  index: number,
+  events: readonly CalendarEvent[] = [],
+): PagePresentationV1 {
   return buildPagePresentation({
     space: WEEK,
     index,
     status: "ready",
-    events: [],
+    events,
     checklist: new Map(),
     environment: {
       locale: "en",
@@ -42,15 +71,23 @@ function header({
   committed,
   registerHeading,
   pageWidth = 350,
+  events = [],
+  onAllDayPress = jest.fn(),
+  onAllDayOverflow = jest.fn(),
 }: {
   committed: boolean
   registerHeading: jest.Mock
   pageWidth?: number
+  events?: readonly CalendarEvent[]
+  onAllDayPress?: jest.Mock
+  onAllDayOverflow?: jest.Mock
 }) {
   return (
     <OwnedCalendarDateHeader
       registerHeading={registerHeading}
-      pages={[{ presentation: presentation(INDEX), index: INDEX, committed }]}
+      pages={[
+        { presentation: presentation(INDEX, events), index: INDEX, committed },
+      ]}
       slotSource={{
         livePage: shared(INDEX),
         activeGeneration: shared(0),
@@ -65,6 +102,8 @@ function header({
       onAccessiblePageRequest={jest.fn()}
       todayKey="2026-06-17"
       todayLabel="Today"
+      onAllDayPress={onAllDayPress}
+      onAllDayOverflow={onAllDayOverflow}
     />
   )
 }
@@ -114,5 +153,107 @@ describe("OwnedCalendarDateHeader", () => {
     expect(
       StyleSheet.flatten(screen.getByText("15").props.style).fontSize,
     ).toBe(15)
+  })
+
+  describe("all-day lane", () => {
+    const pageKey = presentation(INDEX).pageKey
+    const laneId = `owned-calendar-all-day-lane-${pageKey}`
+
+    it("adds no lane and no height to a timed-only week", async () => {
+      await render(header({ committed: true, registerHeading: jest.fn() }))
+      expect(screen.queryByTestId(laneId)).toBeNull()
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).minHeight,
+      ).toBe(56)
+    })
+
+    it("shows each all-day event in its columns and opens it on press", async () => {
+      const onAllDayPress = jest.fn()
+      await render(
+        header({
+          committed: true,
+          registerHeading: jest.fn(),
+          events: [dateOnly("exams", "2026-06-16", "2026-06-18")],
+          onAllDayPress,
+        }),
+      )
+      expect(screen.getByTestId(laneId)).toBeOnTheScreen()
+      const style = StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-date-header").props.style,
+      )
+      expect(style.minHeight).toBeGreaterThan(56)
+
+      const first = screen.getByTestId(
+        "owned-calendar-all-day-2026-06-16-exams",
+      )
+      const second = screen.getByTestId(
+        "owned-calendar-all-day-2026-06-17-exams",
+      )
+      // The span reads as one bar: squared where it crosses the column edge.
+      expect(StyleSheet.flatten(first.props.style)).toMatchObject({
+        borderTopRightRadius: 0,
+        borderBottomRightRadius: 0,
+      })
+      expect(StyleSheet.flatten(second.props.style)).toMatchObject({
+        borderTopLeftRadius: 0,
+        borderBottomLeftRadius: 0,
+      })
+      expect(
+        screen.queryByTestId("owned-calendar-all-day-2026-06-18-exams"),
+      ).toBeNull()
+
+      const pills = screen.getAllByRole("button", { name: /Event exams/ })
+      expect(pills).toHaveLength(2)
+      await fireEvent.press(pills[0]!)
+      expect(onAllDayPress).toHaveBeenCalledWith("exams")
+      expect(screen.getAllByText("Event exams")[0]).toHaveProp(
+        "maxFontSizeMultiplier",
+        1.25,
+      )
+    })
+
+    it("folds a crowded day into a +N pill that opens the chooser", async () => {
+      const onAllDayOverflow = jest.fn()
+      const events = ["a", "b", "c", "d"].map((uid) =>
+        dateOnly(uid, "2026-06-15", "2026-06-16"),
+      )
+      await render(
+        header({
+          committed: true,
+          registerHeading: jest.fn(),
+          events,
+          onAllDayOverflow,
+        }),
+      )
+      const column = presentation(INDEX, events).columns[0]!
+      const visible = ALL_DAY_MAX_ROWS - 1
+      const more = screen.getByRole("button", {
+        name: `${events.length - visible} more all-day events`,
+      })
+      expect(screen.getByText(`+${events.length - visible}`)).toBeOnTheScreen()
+      await fireEvent.press(more)
+      expect(onAllDayOverflow).toHaveBeenCalledWith(column.allDayTiles)
+    })
+
+    it("keeps an unsettled page's pills silent and inert", async () => {
+      const onAllDayPress = jest.fn()
+      await render(
+        header({
+          committed: false,
+          registerHeading: jest.fn(),
+          events: [dateOnly("exams", "2026-06-16", "2026-06-17")],
+          onAllDayPress,
+        }),
+      )
+      const pill = screen.getByTestId(
+        "owned-calendar-all-day-2026-06-16-exams",
+        { includeHiddenElements: true },
+      )
+      expect(pill).toHaveProp("accessible", false)
+      await fireEvent.press(pill)
+      expect(onAllDayPress).not.toHaveBeenCalled()
+    })
   })
 })
