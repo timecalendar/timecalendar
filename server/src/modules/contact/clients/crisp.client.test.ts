@@ -28,7 +28,7 @@ const buildClient = () => {
     }),
   }
   const client = Object.create(CrispClient.prototype) as CrispClient
-  client.client = { website }
+  client.client = { website } as unknown as CrispClient["client"]
   return { client, website, operations }
 }
 

@@ -5,7 +5,7 @@ import {
 import { fr } from "date-fns/locale"
 
 export const formatRelative = (date: Date, baseDate: Date) => {
-  const formatRelativeLocale = {
+  const formatRelativeLocale: Record<string, string> = {
     lastWeek: "eeee 'dernier'",
     yesterday: "'hier'",
     today: "'aujourd’hui'",

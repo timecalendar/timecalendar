@@ -23,7 +23,7 @@ export class ExportGuideQueryDto {
     enum: [EXPORT_GUIDE_SCHEMA_VERSION],
     example: EXPORT_GUIDE_SCHEMA_VERSION,
   })
-  @Transform(({ value }) =>
+  @Transform(({ value }: { value: unknown }) =>
     typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value,
   )
   @IsInt()

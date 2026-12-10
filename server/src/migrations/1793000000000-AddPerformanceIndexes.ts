@@ -5,14 +5,14 @@ const ensureValidConcurrentIndex = async (
   indexName: string,
   createSql: string,
 ): Promise<void> => {
-  const existing: { indisvalid: boolean }[] = await queryRunner.query(
+  const existing = (await queryRunner.query(
     `SELECT i.indisvalid
      FROM pg_index i
      JOIN pg_class c ON c.oid = i.indexrelid
      JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = current_schema() AND c.relname = $1`,
     [indexName],
-  )
+  )) as { indisvalid: boolean }[]
   if (existing.length > 0 && existing[0].indisvalid) {
     return
   }

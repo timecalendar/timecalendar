@@ -3,7 +3,7 @@ import { INestApplicationContext } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { useContainer } from "class-validator"
 import compression from "compression"
-import { json } from "express"
+import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
 
@@ -15,8 +15,10 @@ const configureMainApp = (
   app.set("trust proxy", ["loopback", "linklocal", "uniquelocal"])
   const parseMigrationReport = json({ limit: "16kb" })
   // Wrapped: Nest skips its global JSON parser when a layer named jsonParser exists.
-  app.use("/v1/migration-reports", (req, res, next) =>
-    parseMigrationReport(req, res, next),
+  app.use(
+    "/v1/migration-reports",
+    (req: Request, res: Response, next: NextFunction) =>
+      parseMigrationReport(req, res, next),
   )
   app.useGlobalPipes(
     new CustomValidationPipe({

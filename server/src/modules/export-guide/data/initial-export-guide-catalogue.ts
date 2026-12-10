@@ -371,7 +371,7 @@ export const createInitialExportGuideCatalogue = (
   locale,
   providers: INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS.map((slug) => ({
     slug,
-    label: labels[locale][slug as keyof (typeof labels)[typeof locale]],
+    label: labels[locale][slug],
     kind: EXPORT_GUIDE_PROVIDER_KIND,
     selectable: true,
     compatibility: {

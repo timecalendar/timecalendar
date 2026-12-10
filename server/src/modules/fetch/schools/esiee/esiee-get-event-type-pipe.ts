@@ -22,7 +22,10 @@ const esieeGetEventTypePipe: EventTransformPipe = (
   event: FetcherCalendarEvent,
 ) => {
   // Event type and tags
-  const eventType = mapUnitType[event.fields.unitType?.toLocaleLowerCase()] ?? {
+  const unitType = event.fields.unitType as string | undefined
+  const eventType = (unitType
+    ? mapUnitType[unitType.toLocaleLowerCase()]
+    : undefined) ?? {
     type: event.type,
     tags: [],
   }

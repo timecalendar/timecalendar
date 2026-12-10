@@ -1,7 +1,7 @@
 {
   "name": "root",
   "private": true,
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.28.0",
   "devDependencies": {
     "husky": "^9.1.7"
   },
@@ -16,7 +16,7 @@
     "playtest:device": "node ./mobile/scripts/playtest.mjs --device"
   },
   "dependencies": {
-    "lint-staged": "^17.0.7"
+    "lint-staged": "^17.7.0"
   },
   "lint-staged": {
     "*.dart": [

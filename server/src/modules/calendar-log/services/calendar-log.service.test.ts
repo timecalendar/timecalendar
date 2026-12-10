@@ -60,14 +60,14 @@ describe("CalendarLogService", () => {
           calendarChange: { oldItems: [], newItems: [], changedItems: [] },
           createdAt: new Date(),
           updatedAt: new Date(),
-        } as CalendarLog,
+        },
         {
           id: "log-2",
           calendar: mockCalendar2,
           calendarChange: { oldItems: [], newItems: [], changedItems: [] },
           createdAt: new Date(),
           updatedAt: new Date(),
-        } as CalendarLog,
+        },
       ]
 
       const mockMappedLogs = [

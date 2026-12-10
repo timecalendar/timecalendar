@@ -63,3 +63,11 @@ Rejected:
   host: replace the four a11y rules with local rules, or the i18n rule with selectors.
 - Oxlint adds look-ahead support or a native `no-restricted-syntax`.
 - The team adopts type-aware rules across `server/`, `web/` and `mobile/`.
+
+## Update — 2026-12-11
+
+`server/` and `web/` now run the type-aware rule set (`oxlint-tsgolint`, the `typeCheckedRules`
+of the `@lyrolab` presets). The server lifts the `any`-leak rules (`no-unsafe-*`), `require-await`
+and `unbound-method` for tests only. tsgolint always loads each project's `tsconfig.json` with
+TypeScript 7, so `server/tsconfig.json` maps its `src/`-rooted imports through `paths` instead of
+the removed `baseUrl`. `mobile/` is not type-aware yet.

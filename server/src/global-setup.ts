@@ -1,3 +1,3 @@
-export default async () => {
+export default () => {
   process.env.TZ = "UTC"
 }

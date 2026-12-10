@@ -1,4 +1,4 @@
-require("dotenv").config({ path: `${__dirname}/../.env` })
+require("dotenv").config({ path: `${__dirname}/../.env`, quiet: true })
 
 import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { WTF_DEBUG } from "config/constants"

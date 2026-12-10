@@ -27,10 +27,11 @@ import {
 
 const waitForRetry = (delayMs: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason)
+    // `reason` is typed `any`; abort() without a reason sets an AbortError.
+    if (signal.aborted) return reject(signal.reason as Error)
     const onAbort = () => {
       clearTimeout(timer)
-      reject(signal.reason)
+      reject(signal.reason as Error)
     }
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort)
@@ -116,7 +117,7 @@ const redactRelayFailure = (error: unknown): unknown => {
     status: error.response.status,
     statusText: error.response.statusText,
     headers: pickHeaders(error.response.headers, ["location", "retry-after"]),
-    data: error.response.data,
+    data: error.response.data as unknown,
     config: { headers: new AxiosHeaders() },
   }
   const redacted = new AxiosError(
@@ -200,7 +201,7 @@ export class IcalFetcher implements Fetcher {
         context.onAttempt?.()
 
         try {
-          const rep = await axios.request({
+          const rep = await axios.request<string>({
             ...axiosConfig,
             timeout: Math.min(ICAL_ATTEMPT_TIMEOUT_MS, remainingBudget),
           })

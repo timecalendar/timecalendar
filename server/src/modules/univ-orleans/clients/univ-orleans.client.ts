@@ -18,7 +18,7 @@ export class UnivOrleansClient {
       person: studentNumber,
     })
 
-    let rep: AxiosResponse<any>
+    let rep: AxiosResponse<string>
 
     try {
       rep = await axios({

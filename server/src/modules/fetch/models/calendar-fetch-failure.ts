@@ -66,7 +66,9 @@ export class CalendarFetchFailure extends BadRequestException {
   ) {
     super(
       `Failed to request the API: ${
-        originalCause instanceof Error ? originalCause.message : originalCause
+        originalCause instanceof Error
+          ? originalCause.message
+          : String(originalCause)
       }`,
     )
     this.disposition = dispositionOf(classification)

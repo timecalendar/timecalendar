@@ -28,8 +28,8 @@ export class SearchCalendarLogsV1Dto {
   // contract rejects. Guarded on `Array.isArray` so a bare string is left
   // untouched and reaches `@IsArray()`, which 400s it instead of silently
   // spreading it to characters.
-  @Transform(({ value }) =>
-    Array.isArray(value) ? [...new Set(value)] : value,
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? [...new Set<unknown>(value)] : value,
   )
   @IsArray()
   @ArrayMaxSize(MAX_SEARCH_TOKENS)

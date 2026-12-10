@@ -4,11 +4,43 @@
 // targets Vite + TanStack apps (data-layer import bans, i18n literal strings),
 // which this Next.js site does not follow, so the rules are listed here.
 // Oxlint's default `correctness` category stays on.
+
+// The type-aware rule set of the @lyrolab presets (`typeCheckedRules`), run by
+// oxlint-tsgolint against tsconfig.json.
+const typeCheckedRules = {
+  "typescript/await-thenable": "error",
+  "typescript/no-array-delete": "error",
+  "typescript/no-base-to-string": "error",
+  "typescript/no-duplicate-type-constituents": "error",
+  "typescript/no-floating-promises": "error",
+  "typescript/no-for-in-array": "error",
+  "typescript/no-implied-eval": "error",
+  "typescript/no-misused-promises": "error",
+  "typescript/no-redundant-type-constituents": "error",
+  "typescript/no-unnecessary-type-assertion": "error",
+  "typescript/no-unsafe-argument": "error",
+  "typescript/no-unsafe-assignment": "error",
+  "typescript/no-unsafe-call": "error",
+  "typescript/no-unsafe-enum-comparison": "error",
+  "typescript/no-unsafe-member-access": "error",
+  "typescript/no-unsafe-return": "error",
+  "typescript/no-unsafe-unary-minus": "error",
+  "typescript/only-throw-error": "error",
+  "typescript/prefer-promise-reject-errors": "error",
+  "typescript/require-await": "error",
+  "typescript/restrict-plus-operands": "error",
+  "typescript/restrict-template-expressions": "error",
+  "typescript/unbound-method": "error",
+} as const
+
 const config = {
   plugins: ["typescript", "react", "nextjs", "jsx-a11y", "import"],
+  options: { typeAware: true },
   env: { browser: true, node: true, es2024: true },
   ignorePatterns: ["next-env.d.ts", ".next/**"],
   rules: {
+    ...typeCheckedRules,
+
     // eslint-plugin-react `recommended` (jsx-runtime flavour).
     "react/display-name": "error",
     "react/jsx-key": "error",

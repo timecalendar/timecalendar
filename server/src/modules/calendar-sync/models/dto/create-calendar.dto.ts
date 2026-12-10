@@ -18,11 +18,11 @@ export class CreateCalendarDto {
   url: string
 
   @IsUUID()
-  @ValidateIf((o) => o.schoolName === undefined)
+  @ValidateIf((o: CreateCalendarDto) => o.schoolName === undefined)
   schoolId?: string
 
   @IsString()
-  @ValidateIf((o) => o.schoolId === undefined)
+  @ValidateIf((o: CreateCalendarDto) => o.schoolId === undefined)
   schoolName?: string
 
   @TrimCalendarName()

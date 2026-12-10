@@ -11,9 +11,9 @@ export class EsieeUnitsManager {
   }
 
   private load() {
-    appFirestore.get(
+    appFirestore.get<UnitsMap>(
       [ESIEE_SCHOOL, "units"].join("_"),
-      {} as UnitsMap,
+      {},
       (units) => {
         this.units = units
       },

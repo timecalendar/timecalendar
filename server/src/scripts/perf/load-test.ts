@@ -284,8 +284,8 @@ const runPipelineBenchmarks = async (): Promise<
     new Set(eventsV1.map((e) => slugify(e.title))),
   ).map((name) => ({ name, color: "#336699" }))
   const stubSubjectRepo = {
-    findSubjects: async () => initialSubjects.map((s) => ({ ...s })),
-    updateSubjects: async () => undefined,
+    findSubjects: () => Promise.resolve(initialSubjects.map((s) => ({ ...s }))),
+    updateSubjects: () => Promise.resolve(undefined),
   } as unknown as CalendarSubjectRepository
   const subjectService = new SubjectService(stubSubjectRepo)
 

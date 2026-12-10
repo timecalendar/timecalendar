@@ -38,7 +38,7 @@ export const parseFromDescriptionPipe =
       }
       if (removed) {
         removedAny = true
-        lines = lines.filter((l) => !removed!.has(l))
+        lines = lines.filter((l) => !removed.has(l))
       }
     }
 
@@ -51,5 +51,5 @@ export const parseFromDescriptionPipe =
       ...(title !== undefined ? { title } : {}),
       ...(teachers !== undefined ? { teachers } : {}),
       description: removedAny ? lines.join("\n") : event.description,
-    } as FetcherCalendarEvent
+    }
   }

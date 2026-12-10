@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common"
-import sharp from "sharp"
+import sharp, { type Metadata } from "sharp"
 import {
   EXPORT_GUIDE_IMAGE_MAX_BYTES,
   EXPORT_GUIDE_IMAGE_MAX_DIMENSION,
@@ -36,7 +36,7 @@ export class ExportGuideAssetValidator {
       throw new ExportGuideValidationError("asset_mime")
     if (asset.bytes.length !== image.byteSize)
       throw new ExportGuideValidationError("asset_bytes")
-    let metadata: sharp.Metadata
+    let metadata: Metadata
     try {
       metadata = await sharp(asset.bytes, {
         animated: true,

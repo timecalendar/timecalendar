@@ -46,8 +46,8 @@ describe("FirebaseService", () => {
     const mockedService: FirebaseService = new module.FirebaseService(metrics)
     await mockedService.notify(token, options)
 
-    expect(send).toBeCalledTimes(1)
-    expect(send).toBeCalledWith({
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith({
       notification: {
         title: "Test notification",
         body: "Hello world",
@@ -69,7 +69,7 @@ describe("FirebaseService", () => {
       },
       token: "123",
     })
-    expect(add).toBeCalledWith(1, {
+    expect(add).toHaveBeenCalledWith(1, {
       result: "success",
       type: "calendar_changed",
     })
@@ -99,7 +99,7 @@ describe("FirebaseService", () => {
       threadId: "schedule",
     })
 
-    expect(send).toBeCalledWith({
+    expect(send).toHaveBeenCalledWith({
       notification: { title: "t", body: "b" },
       data: { action: "calendar_digest", count: "2" },
       android: {
@@ -147,7 +147,10 @@ describe("FirebaseService", () => {
     const result = await mockedService.notify(token, options)
 
     expect(result).toBeNull()
-    expect(add).toBeCalledWith(1, { result: "invalid_token", type: "unknown" })
+    expect(add).toHaveBeenCalledWith(1, {
+      result: "invalid_token",
+      type: "unknown",
+    })
   })
 
   it("returns null and counts invalid_token when the FCM error code is registration-token-not-registered", async () => {
@@ -176,7 +179,10 @@ describe("FirebaseService", () => {
     const result = await mockedService.notify(token, options)
 
     expect(result).toBeNull()
-    expect(add).toBeCalledWith(1, { result: "invalid_token", type: "unknown" })
+    expect(add).toHaveBeenCalledWith(1, {
+      result: "invalid_token",
+      type: "unknown",
+    })
   })
 
   it("throws and counts a failure when FCM returns an unknown error", async () => {
@@ -205,6 +211,6 @@ describe("FirebaseService", () => {
     await expect(async () => {
       await mockedService.notify(token, options)
     }).rejects.toThrow()
-    expect(add).toBeCalledWith(1, { result: "failure", type: "unknown" })
+    expect(add).toHaveBeenCalledWith(1, { result: "failure", type: "unknown" })
   })
 })

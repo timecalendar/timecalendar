@@ -71,7 +71,7 @@ describe("CalendarLogMapper", () => {
         calendarChange,
         createdAt: new Date("2025-01-01T12:00:00Z"),
         updatedAt: new Date("2025-01-01T13:00:00Z"),
-      } as CalendarLog
+      }
 
       // Act
       const result = mapper.toCalendarLogGet(calendarLog)

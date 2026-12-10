@@ -15,7 +15,6 @@ jest.mock("modules/fetch/fetchers/ical-fetcher", () => ({
     .mockImplementation(() => ({ fetch: icalFetcher.fetch })),
 }))
 
-import { NotFoundException } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { differenceInMinutes } from "date-fns"
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
@@ -25,7 +24,10 @@ import { CalendarSyncService } from "modules/calendar-sync/services/calendar-syn
 import { CalendarSyncMetricsService } from "modules/calendar-sync/services/calendar-sync-metrics.service"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
 import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
-import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
+import {
+  CalendarFetchFailure,
+  NoCalendarEventsError,
+} from "modules/fetch/models/calendar-fetch-failure"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
@@ -272,9 +274,7 @@ describe("CalendarSyncService", () => {
             customData: null,
           })
 
-          await expect(promise).rejects.toThrow(
-            new NotFoundException("No events found"),
-          )
+          await expect(promise).rejects.toThrow(new NoCalendarEventsError())
         },
       )
     })

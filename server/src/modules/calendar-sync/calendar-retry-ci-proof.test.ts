@@ -148,7 +148,7 @@ describe("calendar retry CI proof", () => {
             "abort",
             () => {
               clearTimeout(timeout)
-              reject(signal.reason)
+              reject(signal.reason as Error)
             },
             { once: true },
           )

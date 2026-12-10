@@ -45,13 +45,13 @@ async function main() {
         } catch (error) {
           console.error(
             `✗ Failed to generate profile for ${school.name}:`,
-            error.message,
+            error instanceof Error ? error.message : error,
           )
         }
       }
     }
   } catch (error) {
-    console.error("Error:", error.message)
+    console.error("Error:", error instanceof Error ? error.message : error)
     process.exit(1)
   } finally {
     await app.close()

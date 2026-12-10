@@ -2,9 +2,9 @@ import { lyrolabNest } from "@lyrolab/nest-shared/oxlint"
 import { join } from "node:path"
 
 const base = lyrolabNest({
-  // The ESLint config this replaces ran typescript-eslint's non-type-checked
-  // `recommended` preset; type-aware rules are a separate follow-up.
-  typeChecked: false,
+  // Outside the TypeScript project (tsconfig.json includes src/ and test/), so
+  // type-aware rules would see every value as an error type.
+  ignores: ["oxlint.config.mts"],
   rules: {
     "typescript/no-require-imports": "off",
     "no-unused-expressions": "off",
@@ -35,6 +35,32 @@ const base = lyrolabNest({
     "nestjs-architecture/no-repository-in-controller": "error",
     "nestjs-architecture/no-export-repository-in-module": "error",
   },
+  overrides: [
+    {
+      // Test code reads `any` by design (supertest bodies, Jest mocks and
+      // `expect.any` matchers) and passes `async` mock implementations and
+      // unbound mocked methods around. The promise-safety rules
+      // (no-floating-promises, no-misused-promises, await-thenable) still apply.
+      files: [
+        "**/*.test.ts",
+        "**/*.e2e-spec.ts",
+        "**/*.fixture.ts",
+        "src/setup-tests.ts",
+        "src/test-utils/**",
+      ],
+      rules: {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/require-await": "off",
+        "typescript/unbound-method": "off",
+        // Specs sort small result sets (ids, flags) only to compare them.
+        "typescript/require-array-sort-compare": "off",
+      },
+    },
+  ],
 })
 
 export default {

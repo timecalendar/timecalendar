@@ -40,7 +40,7 @@ const LOCAL_STORAGE_KEY = "AssistantContextData"
 const getInitialState = (): ProviderState => {
   const state = localStorage.getItem(LOCAL_STORAGE_KEY)
   return state
-    ? JSON.parse(state)
+    ? (JSON.parse(state) as ProviderState)
     : {
         school: undefined,
         schoolName: undefined,
