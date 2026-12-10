@@ -29,7 +29,6 @@
     { "path": "mobile/src/features/about/ui/about-screen.tsx", "id": "derived-identity", "count": 7 },
     { "path": "mobile/src/i18n/locales/en.json", "id": "derived-identity", "count": 3 },
     { "path": "mobile/src/i18n/locales/fr.json", "id": "derived-identity", "count": 3 },
-    { "path": "package-lock.json", "id": "email-address", "count": 1 },
     { "path": "web/app/ecoles/page.tsx", "id": "derived-identity", "count": 1 },
     { "path": "web/app/layout.tsx", "id": "derived-identity", "count": 3 },
     { "path": "web/app/mockups/calendar-confetti/page.tsx", "id": "derived-identity", "count": 1 },

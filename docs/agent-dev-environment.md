@@ -386,7 +386,7 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
   before `lint-staged`; `lint-staged`
   runs `dart format` + `bin/flutter-analyze.sh` on staged `*.dart` (the `app/`
   surface), `eslint --cache --fix` on staged `mobile/` sources, and
-  `oxlint --fix` + `oxfmt` on staged `server/` sources. In a worktree
+  `oxlint --fix` + `oxfmt` on staged `server/` and `web/` sources. In a worktree
   without `.husky/_/` **no hook runs at all and the commit succeeds silently** —
   there is no warning, so run `npm run setup:worktree` before you rely on the
   hook. Do **not** bypass hooks/signing/CI unless a task explicitly requires it
@@ -449,6 +449,13 @@ ci/e2e-server.sh logs [--native]
   `typescript7` alias and `tsconfig.typecheck.json`; `nest build`, ts-jest and
   ts-node keep TypeScript 5 and `tsconfig.json`). `npm run lint` / `npm run format`
   apply the fixes.
+- **`web/` static checks** (under a second each): `npm run format:check` (Oxfmt),
+  `npm run lint:check` (Oxlint, config in `web/oxlint.config.mts`: the
+  `eslint-config-next/core-web-vitals` rules ported), `npm run typecheck`
+  (`next typegen` for `next-env.d.ts` and the route types, then TypeScript 7
+  through the `typescript7` alias; `next build` keeps TypeScript 5). The
+  `@timecalendar/api-client` types come from `openapi/javascript/dist`: build it
+  once with `npm run tsc -w openapi/javascript` from the repo root.
 - **`server/` E2E smoke:** `cd server && npm run test:e2e -- --runInBand`
   (= `jest --config ./test/jest-e2e.json`). A committed, server-owned config with its
   own discovery root: `server/test/**/*.e2e-spec.ts` only, so it and `npm test` can
