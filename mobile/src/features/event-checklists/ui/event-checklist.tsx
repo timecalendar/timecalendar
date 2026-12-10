@@ -186,6 +186,13 @@ function ChecklistRow({
         accessibilityLabel={t("eventChecklist.item.contentLabel")}
         value={text}
         onChangeText={onType}
+        // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
+        // Return inserts a line break, the row grows instead of scrolling the
+        // text inside a one-line box, and Android pins wrapped lines to the top.
+        multiline
+        submitBehavior="newline"
+        scrollEnabled={false}
+        textAlignVertical="top"
         style={[inputStyle, styles.rowInput]}
         testID={`checklist-input-${item.uuid}`}
       />

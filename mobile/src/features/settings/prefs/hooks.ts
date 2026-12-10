@@ -17,6 +17,7 @@ import {
   setCalendarZoomPixelsPerHour,
   setLanguagePreference,
   setShowWeekends,
+  setStartupTab,
   setThemePreference,
   setTimezonePreference,
 } from "./store"
@@ -26,8 +27,10 @@ import {
   parseCalendarView,
   parseCalendarZoomPixelsPerHour,
   parseLanguagePreference,
+  parseStartupTab,
   parseThemePreference,
   SETTINGS_KEYS,
+  type StartupTab,
   type ThemePreference,
   type TimezonePreference,
   type TimezonePreferenceRead,
@@ -119,6 +122,19 @@ export function useShowWeekendsPreference(): {
   return {
     showWeekends: useStoredBoolean(SETTINGS_KEYS.showWeekends) ?? true,
     setShowWeekends,
+  }
+}
+
+export function useStartupTabPreference(): {
+  startupTab: StartupTab
+  setStartupTab: (tab: StartupTab) => void
+} {
+  return {
+    startupTab: useParsedStoredString(
+      SETTINGS_KEYS.startupTab,
+      parseStartupTab,
+    ),
+    setStartupTab,
   }
 }
 

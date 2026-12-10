@@ -5,6 +5,7 @@ import {
   getChangelogSeenVersion,
   setChangelogSeenVersion,
 } from "@/features/changelog/store"
+import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import { hasPendingNotificationNavigation } from "@/updates/reload-guard"
 
 import { CHANGELOG_PRESENT_DELAY_MS, ChangelogGate } from "./changelog-gate"
@@ -17,6 +18,9 @@ jest.mock("expo-router", () => ({
 }))
 jest.mock("@/updates/reload-guard", () => ({
   hasPendingNotificationNavigation: jest.fn(() => false),
+}))
+jest.mock("@/features/legacy-migration", () => ({
+  isLegacyMigrationPending: jest.fn(() => false),
 }))
 jest.mock("@/features/changelog/store", () => {
   const actual = jest.requireActual("@/features/changelog/store")
@@ -31,6 +35,7 @@ const mockGetSeen = getChangelogSeenVersion as jest.Mock
 const mockSetSeen = setChangelogSeenVersion as jest.Mock
 const mockPush = router.push as jest.Mock
 const mockPendingNavigation = jest.mocked(hasPendingNotificationNavigation)
+const mockMigrationPending = jest.mocked(isLegacyMigrationPending)
 
 const elapse = () =>
   act(async () => {
@@ -42,6 +47,7 @@ beforeEach(() => {
   jest.useFakeTimers()
   mockIsFocused.mockReturnValue(true)
   mockPendingNavigation.mockReturnValue(false)
+  mockMigrationPending.mockReturnValue(false)
 })
 
 afterEach(() => jest.useRealTimers())
@@ -108,4 +114,21 @@ describe("ChangelogGate", () => {
     expect(mockPush).not.toHaveBeenCalled()
     expect(mockSetSeen).not.toHaveBeenCalled()
   })
+
+  // Regression (G7-#1): a v3 migration retrying a transient failure had not
+  // written current_version yet; seeding 4 made the retry hit a native
+  // conflict and suppressed the v4 what's new.
+  it.each([undefined, 3])(
+    "neither seeds nor presents (seen %p) while a v3 migration is pending",
+    async (seen) => {
+      mockGetSeen.mockReturnValue(seen)
+      mockMigrationPending.mockReturnValue(true)
+      const view = await render(<ChangelogGate />)
+      await elapse()
+      await view.rerender(<ChangelogGate />)
+      await elapse()
+      expect(mockSetSeen).not.toHaveBeenCalled()
+      expect(mockPush).not.toHaveBeenCalled()
+    },
+  )
 })

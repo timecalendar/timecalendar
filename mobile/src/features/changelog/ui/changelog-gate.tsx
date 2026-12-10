@@ -7,6 +7,7 @@ import {
   getChangelogSeenVersion,
   setChangelogSeenVersion,
 } from "@/features/changelog/store"
+import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import { hasPendingNotificationNavigation } from "@/updates/reload-guard"
 
 // The cold-start notification tap resolves asynchronously after the tabs mount
@@ -21,6 +22,12 @@ export const CHANGELOG_PRESENT_DELAY_MS = 750
  * opens its own screen above the tabs, so the tabs are not focused and the
  * gate waits; it presents when the student comes back to the tabs. A
  * notification-driven foreground defers it to a later launch.
+ *
+ * A v3 migration still retrying a transient failure (G7-#1) has not written
+ * the student's Flutter `current_version` yet. Seeding the current version now
+ * would make the retried import hit a native conflict and drop the migrated
+ * value, so the v4 what's new would never show: the gate stands down for this
+ * launch, exactly like first-launch onboarding.
  */
 export function ChangelogGate() {
   const isFocused = useIsFocused()
@@ -28,6 +35,10 @@ export function ChangelogGate() {
 
   useEffect(() => {
     if (settled.current || !isFocused) return
+    if (isLegacyMigrationPending()) {
+      settled.current = true
+      return
+    }
 
     const decision = decideChangelogGate(getChangelogSeenVersion())
     if (decision.kind === "seedCurrent") {

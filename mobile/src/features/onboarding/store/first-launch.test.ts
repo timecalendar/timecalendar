@@ -1,4 +1,7 @@
-import { decideFirstLaunchOnboarding } from "./first-launch"
+import {
+  decideFirstLaunchOnboarding,
+  mayOfferFirstLaunchOnboarding,
+} from "./first-launch"
 
 const base = {
   calendarsReady: true,
@@ -33,5 +36,25 @@ describe("decideFirstLaunchOnboarding (G3-C1)", () => {
     ["a deep link", { pathname: "/calendar" }],
   ])("skips for %s", (_, overrides) => {
     expect(decideFirstLaunchOnboarding({ ...base, ...overrides })).toBe("skip")
+  })
+})
+
+describe("mayOfferFirstLaunchOnboarding (G7-#2)", () => {
+  it("is true only while no persisted flag rules the journey out", () => {
+    const flags = {
+      handled: false,
+      migrationSuppressed: false,
+      migrationPending: false,
+    }
+    expect(mayOfferFirstLaunchOnboarding(flags)).toBe(true)
+    expect(mayOfferFirstLaunchOnboarding({ ...flags, handled: true })).toBe(
+      false,
+    )
+    expect(
+      mayOfferFirstLaunchOnboarding({ ...flags, migrationSuppressed: true }),
+    ).toBe(false)
+    expect(
+      mayOfferFirstLaunchOnboarding({ ...flags, migrationPending: true }),
+    ).toBe(false)
   })
 })

@@ -15,6 +15,9 @@ import {
 export type ThemePreference = "system" | "light" | "dark"
 export type LanguagePreference = "system" | "fr" | "en"
 export type CalendarView = "day" | "week" | "agenda"
+// The tab a cold start lands on (Flutter's `startup_screen`, migrated by
+// Phase 09). Read by the tabs' StartupTabsGate through the same key.
+export type StartupTab = "home" | "calendar"
 
 // Legacy identifiers retained as a regression inventory. The active preference
 // accepts exact identifiers from the generated worldwide catalog; this list is
@@ -51,6 +54,7 @@ export const SETTINGS_KEYS = {
   showWeekends: "settings.showWeekends",
   calendarView: "settings.calendarView",
   calendarZoomPixelsPerHour: "settings.calendarZoomPixelsPerHour",
+  startupTab: "navigation.startupTab",
 } as const
 
 export function parseCalendarZoomPixelsPerHour(raw: unknown): number {
@@ -75,6 +79,11 @@ export const parseThemePreference = makePreferenceParser<ThemePreference>(
 export const parseLanguagePreference = makePreferenceParser<LanguagePreference>(
   ["system", "fr", "en"],
   "system",
+)
+
+export const parseStartupTab = makePreferenceParser<StartupTab>(
+  ["home", "calendar"],
+  "home",
 )
 
 export const parseCalendarView = makePreferenceParser<CalendarView>(

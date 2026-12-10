@@ -122,6 +122,26 @@ describe("EventChecklist", () => {
     expect(actions.setContent).toHaveBeenCalledWith("u-1", "X")
   })
 
+  // Regression (G7-#4): the note input was single-line, so a multi-line
+  // homework note (Flutter `maxLines: null`) was cut off and Return could not
+  // break a line.
+  it("edits a multi-line note in a growing input where Return breaks the line", async () => {
+    const note = "Exercises 1-4\nRead chapter 2"
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1", content: note })])
+    await render(<EventChecklist eventUid="ev-1" />)
+    const input = screen.getByTestId("checklist-input-u-1")
+    expect(input.props.multiline).toBe(true)
+    expect(input.props.submitBehavior).toBe("newline")
+    expect(input.props.scrollEnabled).toBe(false)
+    expect(screen.getByDisplayValue(note)).toBeTruthy()
+
+    await fireEvent.changeText(input, `${note}\nBring calculator`)
+    expect(actions.setContent).toHaveBeenLastCalledWith(
+      "u-1",
+      `${note}\nBring calculator`,
+    )
+  })
+
   it("keeps every typed character while the live value lags behind the writes", async () => {
     // TIM-268: `item.content` comes from an async live query over SQLite, so it
     // trails the keystrokes. A stale re-emission must never clobber what the user

@@ -13,8 +13,9 @@ import {
   StatusView,
 } from "@/design"
 import {
+  type CalendarEvent,
   displayEventTitle,
-  formatTimeRange,
+  formatEventDateRange,
   resolveLocale,
   useSyncedEvents,
 } from "@/features/calendar/data"
@@ -29,7 +30,7 @@ import { Spacing } from "@/theme"
 interface UidEntry {
   uid: string
   title: string
-  time: string
+  when: string
 }
 
 export function HiddenEventsScreen() {
@@ -40,9 +41,23 @@ export function HiddenEventsScreen() {
   const { unhideUid, unhideName, failed } = useHideActions()
   const syncedEvents = useSyncedEvents()
 
-  // Resolve each hidden uid to its current synced event (title + time). Only
-  // still-resolving uids are listed (Flutter parity — a uid with no current event
-  // is not shown, though the blob retains it for the importer round-trip).
+  // Resolve each hidden uid to its current synced event (title + date/time).
+  // Only still-resolving uids are listed (Flutter parity — a uid with no current
+  // event is not shown, though the blob retains it for the importer round-trip).
+  // The date is what tells hidden occurrences of one recurring class apart
+  // (Flutter `eventDateTimeText`, G7-#3); an all-day event reads "All day"
+  // instead of a meaningless midnight range.
+  const describeWhen = (event: CalendarEvent): string => {
+    const date = formatEventDateRange(
+      event.startsAt,
+      event.endsAt,
+      locale,
+      event.allDay,
+      displayZone,
+    )
+    return event.allDay ? `${date} · ${t("calendar.allDay")}` : date
+  }
+
   const uidEntries: UidEntry[] = uidHiddenEvents.flatMap((uid) => {
     const event = syncedEvents.find((candidate) => candidate.id === uid)
     if (event === undefined) return []
@@ -50,12 +65,7 @@ export function HiddenEventsScreen() {
       {
         uid,
         title: displayEventTitle(event.title, t("calendar.event.noTitle")),
-        time: formatTimeRange(
-          event.startsAt,
-          event.endsAt,
-          locale,
-          displayZone,
-        ),
+        when: describeWhen(event),
       },
     ]
   })
@@ -125,7 +135,7 @@ export function HiddenEventsScreen() {
                       <ListRow
                         key={`uid-${entry.uid}`}
                         label={entry.title}
-                        subtitle={entry.time}
+                        subtitle={entry.when}
                         testID={`hidden-events-uid-${entry.uid}`}
                         trailing={
                           <UnhideButton
