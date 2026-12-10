@@ -35,19 +35,22 @@ const { styleLiteralAllowlist, styleLiteralCategoryOption } = styleLiteral
 // and a `!negated` group entry would also exempt the import from every later
 // pattern (e.g. the gallery-entry ban).
 function aliasGroups(dir: string, except: string[]): string[] {
-  const modules = readdirSync(new URL(`./src/${dir}/`, import.meta.url), {
+  const excluded = new Set(except)
+  const modules = new Set<string>()
+  const entries = readdirSync(new URL(`./src/${dir}/`, import.meta.url), {
     withFileTypes: true,
   })
-    .filter(
-      (entry) =>
-        entry.isDirectory() || !/\.(test|gallery)\.[jt]sx?$/.test(entry.name),
-    )
-    .map((entry) => entry.name.replace(/\.[jt]sx?$/, ""))
-    .filter((name) => !except.includes(name))
-  return [...new Set(modules)].flatMap((name) => [
-    `@/${dir}/${name}`,
-    `@/${dir}/${name}/**`,
-  ])
+  for (const entry of entries) {
+    if (!entry.isDirectory() && /\.(test|gallery)\.[jt]sx?$/.test(entry.name)) {
+      continue
+    }
+    const name = entry.name.replace(/\.[jt]sx?$/, "")
+    if (!excluded.has(name)) modules.add(name)
+  }
+  const groups: string[] = []
+  for (const name of modules)
+    groups.push(`@/${dir}/${name}`, `@/${dir}/${name}/**`)
+  return groups
 }
 
 // Codegen-owned (Orval): exempt from hand-written-code rules, formatting still applies.
