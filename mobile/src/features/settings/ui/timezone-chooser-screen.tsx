@@ -1,5 +1,5 @@
-import { router, Stack, useFocusEffect } from "expo-router"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { router, Stack, useNavigation } from "expo-router"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState, FlatList, Keyboard, Platform } from "react-native"
 
@@ -45,6 +45,7 @@ export default function TimezoneChooserScreen() {
   const [query, setQuery] = useState("")
   const [now, setNow] = useState(() => new Date())
   const navigating = useRef(false)
+  const navigation = useNavigation()
   const bottomSearch = supportsBottomSearch()
   const results = searchTimezones(query, locale, pinned)
   const headerActions = useHeaderActions({
@@ -61,13 +62,16 @@ export default function TimezoneChooserScreen() {
         ],
   })
 
-  // Stable callback: useFocusEffect re-runs whenever its callback identity
-  // changes, and setNow re-renders — an inline arrow loops forever.
-  useFocusEffect(
-    useCallback(() => {
-      navigating.current = false
-      setNow(new Date())
-    }, []),
+  // Subscribe once per navigation object. An inline useFocusEffect callback
+  // changes identity every render, so it re-ran setNow forever (P0); this
+  // listener does not depend on memoization of the callback.
+  useEffect(
+    () =>
+      navigation.addListener("focus", () => {
+        navigating.current = false
+        setNow(new Date())
+      }),
+    [navigation],
   )
 
   useEffect(() => {
