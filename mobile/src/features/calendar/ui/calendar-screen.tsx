@@ -42,6 +42,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
   ACCESSIBILITY_PROBE_INITIAL_VERTICAL_OFFSET,
   accessibilityProbeReader,
+  denseTimetableProbeReader,
   recordAccessibilityProbeDiagnostic,
 } from "@/test-support/owned-calendar/accessibility-probe"
 import { Spacing, useTheme } from "@/theme"
@@ -61,6 +62,8 @@ export function CalendarScreen() {
   }>()
   const isAccessibilityProbe =
     isDevVariant() && accessibilityProbe === "timed-events"
+  const isDenseProbe =
+    isDevVariant() && accessibilityProbe === "dense-timetable"
   const { t, i18n } = useTranslation()
   const theme = useTheme()
   const locale = resolveLocale(i18n.language)
@@ -90,7 +93,11 @@ export function CalendarScreen() {
   const { store, snapshot } = useCalendarWindow({
     displayZone,
     firstWeekday,
-    reader: isAccessibilityProbe ? accessibilityProbeReader : undefined,
+    reader: isAccessibilityProbe
+      ? accessibilityProbeReader
+      : isDenseProbe
+        ? denseTimetableProbeReader
+        : undefined,
   })
   const presentPage = usePagePresenter({
     snapshot,

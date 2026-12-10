@@ -114,11 +114,14 @@ const report = (pointers) => [
   pointers.length,
 ]
 
-const easeOut = (t) => 1 - (1 - t) ** 2
-const easeInOut = (t) => t * t * (3 - 2 * t)
+// A natural thumb flick ramps up smoothly (so the first move after touch-down
+// stays gentle for diagonal gestures) and releases in full motion. The old
+// ease-out / ease-in-out curves had derivative 0 at t = 1, bringing the pointer
+// to a dead stop right before lift so Android's VelocityTracker measured 0 px/s.
+const flickEase = (t) => 0.35 * t + 0.65 * t * t
 
 // All pointers go down together, follow their paths for durationMs, and lift
-// together one frame later.
+// 1 ms after the final moving sample so there is no stationary pre-lift stall.
 const stroke = (startMs, durationMs, paths, ease = (t) => t) => {
   const frames = []
   const steps = Math.max(2, Math.round(durationMs / FRAME_MS))
@@ -130,7 +133,7 @@ const stroke = (startMs, durationMs, paths, ease = (t) => t) => {
     })
   }
   frames.push({
-    atMs: startMs + durationMs + FRAME_MS,
+    atMs: startMs + durationMs + 1,
     pointers: at(1).map((pointer) => ({ ...pointer, lifted: true })),
   })
   return frames
@@ -151,9 +154,7 @@ const horizontalStroke = (screen, direction, angleDegrees = 0) => {
 }
 
 // `directions` lists each swipe's direction; an angle tilts every swipe upward
-// along its travel, as a thumb does. A tilted swipe starts from rest: with the
-// fast ease-out start, the first move already passes the touch slop on both
-// axes, and the parent vertical ScrollView, which checks first, always wins.
+// along its travel, as a thumb does.
 export const swipeChain = (
   screen,
   { directions, strokeMs, gapMs, angleDegrees = 0 },
@@ -164,7 +165,7 @@ export const swipeChain = (
         index * (strokeMs + gapMs),
         strokeMs,
         [horizontalStroke(screen, direction, angleDegrees)],
-        angleDegrees === 0 ? easeOut : easeInOut,
+        flickEase,
       ),
     )
     .flat()
@@ -179,7 +180,7 @@ export const verticalScroll = (screen, { count, strokeMs, gapMs }) => {
       index * (strokeMs + gapMs),
       strokeMs,
       [line(from, to)],
-      easeOut,
+      flickEase,
     )
   }).flat()
 }
