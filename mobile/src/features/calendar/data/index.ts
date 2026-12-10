@@ -107,6 +107,7 @@ export {
   createPagePresentationCache,
   type DayHeaderLabelsV1,
   PAGE_PRESENTATION_CACHE_SIZE,
+  type PageAllDayTileV1,
   type PageColumnV1,
   type PagePresentationCache,
   pagePresentationCacheKey,
@@ -191,6 +192,7 @@ export {
 } from "./time-grid"
 export {
   classifyTimedEventSupport,
+  type TimedEventPlacement,
   type TimedEventSupport,
 } from "./timed-support"
 export {

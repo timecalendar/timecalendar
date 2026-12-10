@@ -10,6 +10,7 @@ import type {
   CalendarWindowReader,
   ChunkRead,
 } from "./calendar-window-store"
+import { epochDayKey } from "./epoch-day"
 import {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventRejectionCounts,
@@ -17,8 +18,11 @@ import {
   decodeSyncedEventRows,
 } from "./event-decoder"
 import { intersectsRange } from "./events"
-import { selectSyncedTimedRowsInRange } from "./sync/hooks"
-import type { ChunkStart } from "./window-chunks"
+import {
+  selectSyncedDateOnlyRowsInRange,
+  selectSyncedTimedRowsInRange,
+} from "./sync/hooks"
+import { CHUNK_DAYS, type ChunkStart } from "./window-chunks"
 
 function addCounts(
   left: CalendarEventRejectionCounts,
@@ -35,19 +39,29 @@ function addCounts(
 /**
  * One batched read for every requested chunk: a single range scan per table
  * over the union of the chunks, then one checklist read for the events found.
- * Date-only rows are not read; the timeline does not render them.
+ * Timed rows are read by instant (an overnight event starting before a chunk
+ * still reaches it); date-only rows by floating civil day, for the all-day lane.
  */
 export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
   const from = new Date(
     Math.min(...chunks.map((chunk) => chunk.from.getTime())),
   )
   const to = new Date(Math.max(...chunks.map((chunk) => chunk.to.getTime())))
-  const [syncedRows, personalRows, calendars] = await Promise.all([
-    selectSyncedTimedRowsInRange({ from, to }),
-    selectPersonalEventRowsInRange({ from, to }),
-    findAllUserCalendars(),
+  const fromDay = epochDayKey(Math.min(...chunks.map((chunk) => chunk.start)))
+  const toDay = epochDayKey(
+    Math.max(...chunks.map((chunk) => chunk.start)) + CHUNK_DAYS,
+  )
+  const [syncedTimedRows, syncedDateOnlyRows, personalRows, calendars] =
+    await Promise.all([
+      selectSyncedTimedRowsInRange({ from, to }),
+      selectSyncedDateOnlyRowsInRange({ fromDay, toDay }),
+      selectPersonalEventRowsInRange({ from, to }),
+      findAllUserCalendars(),
+    ])
+  const synced = decodeSyncedEventRows([
+    ...syncedTimedRows,
+    ...syncedDateOnlyRows,
   ])
-  const synced = decodeSyncedEventRows(syncedRows)
   const personal = decodePersonalEventRows(personalRows)
   const events = [...synced.accepted, ...personal.accepted]
   const progress = await readChecklistProgress(
@@ -56,7 +70,13 @@ export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
 
   const reads = new Map<ChunkStart, ChunkRead>()
   for (const chunk of chunks) {
-    const chunkEvents = events.filter((event) => intersectsRange(event, chunk))
+    const chunkEvents = events.filter((event) =>
+      intersectsRange(event, {
+        ...chunk,
+        civilFromDay: epochDayKey(chunk.start),
+        civilToDay: epochDayKey(chunk.start + CHUNK_DAYS),
+      }),
+    )
     const checklist = new Map<string, ChecklistProgress>()
     for (const event of chunkEvents) {
       const entry = progress.get(event.identity.uid)

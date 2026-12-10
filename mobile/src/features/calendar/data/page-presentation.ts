@@ -4,11 +4,13 @@ import { checklistProgressLabel } from "@/features/event-checklists"
 import type { EventAppearanceScheme } from "@/theme"
 
 import { projectCalendarAccessibilityEntries } from "./accessibility-projection"
+import { type AllDayTileV1, bucketAllDayTiles } from "./all-day-presentation"
 import type { PageStatus } from "./calendar-window-store"
 import { dayKeyToDate, shiftDayKey } from "./day-key"
 import {
   type AppLocale,
   formatDayHeaderParts,
+  formatEventDateRange,
   formatNarrowWeekday,
   formatTimeRange,
 } from "./format"
@@ -38,6 +40,10 @@ export interface PageTileV1 extends TimedTileV1 {
   accessibilityOrder: number
 }
 
+export interface PageAllDayTileV1 extends AllDayTileV1 {
+  accessibilityLabel: string
+}
+
 export interface DayHeaderLabelsV1 {
   weekday: string
   dayOfMonth: string
@@ -54,6 +60,8 @@ export interface PageColumnV1 {
   isWeekend: boolean
   header: DayHeaderLabelsV1
   tiles: readonly PageTileV1[]
+  /** The day's all-day lane, sorted; empty when the day has none. */
+  allDayTiles: readonly PageAllDayTileV1[]
 }
 
 /** Everything a page renders that does not depend on zoom, built once and frozen. */
@@ -80,6 +88,7 @@ export interface PagePresentationEnvironment {
 interface PageFormatters {
   header(date: Date, key: string): DayHeaderLabelsV1
   timeRange(startsAt: Date, endsAt: Date): string
+  dateRange(startsAt: Date, endsAt: Date, allDay: boolean): string
 }
 
 const FORMATTER_MEMO_SIZE = 512
@@ -97,6 +106,7 @@ function pageFormatters(
         FORMATTER_MEMO_SIZE,
       )
       const times = createLruCache<string, string>(FORMATTER_MEMO_SIZE)
+      const dates = createLruCache<string, string>(FORMATTER_MEMO_SIZE)
       return {
         header: (date, key) =>
           headers.getOrCreate(key, () => {
@@ -111,13 +121,18 @@ function pageFormatters(
           times.getOrCreate(`${startsAt.getTime()}:${endsAt.getTime()}`, () =>
             formatTimeRange(startsAt, endsAt, locale, zone, uses24HourClock),
           ),
+        dateRange: (startsAt, endsAt, allDay) =>
+          dates.getOrCreate(
+            `${allDay}:${startsAt.getTime()}:${endsAt.getTime()}`,
+            () => formatEventDateRange(startsAt, endsAt, locale, allDay, zone),
+          ),
       }
     },
   )
 }
 
 function tileAccessibilityLabel(
-  tile: TimedTileV1,
+  tile: Pick<TimedTileV1, "title" | "location" | "checklist">,
   time: string,
   t: TFunction,
 ): string {
@@ -135,10 +150,28 @@ function tileAccessibilityLabel(
   )
 }
 
+// The time part of an all-day tile's label: "All day" for a one-day date-only
+// event, plus the date range for a multi-day one; the full date-time range for
+// a timed event of the all-day lane.
+function allDayTime(
+  tile: AllDayTileV1,
+  formatters: PageFormatters,
+  t: TFunction,
+): string {
+  if (tile.kind === "timed") {
+    return formatters.dateRange(tile.startsAt, tile.endsAt, false)
+  }
+  const allDay = t("calendar.allDay")
+  return tile.spanDays > 1
+    ? `${allDay}, ${formatters.dateRange(tile.startsAt, tile.endsAt, true)}`
+    : allDay
+}
+
 // A page reads its whole chunk (four weeks); bucketing every row of it for one
-// page's few columns would classify and format ~4× the events it can show. A
-// timed tile lives on its START day (and only if it ends that same day), so only
-// rows starting within the page's own days are bucketed.
+// page's few columns would classify and format ~4× the events it can show. Only
+// rows touching the page's own days are bucketed: timed events by instant
+// (an overnight event starting the day before still has a tile here), date-only
+// events by floating civil day.
 function eventsOnColumns(
   events: readonly CalendarEvent[],
   columns: readonly { key: string }[],
@@ -147,14 +180,19 @@ function eventsOnColumns(
   const first = columns[0]
   const last = columns[columns.length - 1]
   if (first === undefined || last === undefined) return []
-  const from = dayKeyToDate(first.key, environment.displayZone).getTime()
-  const to = dayKeyToDate(
-    shiftDayKey(last.key, 1),
-    environment.displayZone,
-  ).getTime()
+  const fromDay = first.key
+  const toDay = shiftDayKey(last.key, 1)
+  const from = dayKeyToDate(fromDay, environment.displayZone).getTime()
+  const to = dayKeyToDate(toDay, environment.displayZone).getTime()
   return events.filter((event) => {
+    if (event.kind === "date-only") {
+      return event.startDay < toDay && event.endDay > fromDay
+    }
     const start = event.startsAt.getTime()
-    return start >= from && start < to
+    const end = event.endsAt.getTime()
+    return start === end
+      ? start >= from && start < to
+      : start < to && end > from
   })
 }
 
@@ -178,16 +216,23 @@ export function buildPagePresentation(input: {
     environment.displayZone,
     environment.showWeekends,
   )
-  const tilesByDay =
+  const tileOptions = {
+    displayZone: environment.displayZone,
+    checklistProgress: input.checklist,
+    localizedNoTitle: environment.localizedNoTitle,
+    scheme: environment.scheme,
+    increasedContrast: environment.increasedContrast,
+  }
+  const pageEvents =
     input.status === "ready"
-      ? bucketTimedTiles(eventsOnColumns(input.events, columns, environment), {
-          displayZone: environment.displayZone,
-          checklistProgress: input.checklist,
-          localizedNoTitle: environment.localizedNoTitle,
-          scheme: environment.scheme,
-          increasedContrast: environment.increasedContrast,
-        })
-      : new Map<string, TimedTileV1[]>()
+      ? eventsOnColumns(input.events, columns, environment)
+      : []
+  const tilesByDay = bucketTimedTiles(pageEvents, tileOptions)
+  const allDayByDay = bucketAllDayTiles(
+    pageEvents,
+    columns.map((column) => column.key),
+    tileOptions,
+  )
   const key = pageKey(input.space, input.index)
   const placed: CalendarTimelinePageV1 = {
     version: 1,
@@ -239,6 +284,25 @@ export function buildPagePresentation(input: {
       isWeekend: column.isWeekend,
       header: formatters.header(column.date, column.key),
       tiles: Object.freeze(tiles),
+      allDayTiles: Object.freeze(
+        (allDayByDay.get(column.key) ?? []).map(
+          (tile): PageAllDayTileV1 =>
+            Object.freeze({
+              ...tile,
+              identity: Object.freeze(tile.identity),
+              appearance: Object.freeze(tile.appearance),
+              checklist:
+                tile.checklist === undefined
+                  ? undefined
+                  : Object.freeze(tile.checklist),
+              accessibilityLabel: tileAccessibilityLabel(
+                tile,
+                allDayTime(tile, formatters, environment.t),
+                environment.t,
+              ),
+            }),
+        ),
+      ),
     })
   })
   return Object.freeze({

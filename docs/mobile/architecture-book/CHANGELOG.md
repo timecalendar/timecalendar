@@ -1,3 +1,12 @@
+## 2026-12-10 — Overnight timed events split per day; all-day lane projected on Day/Week pages
+
+- Timed events crossing display-zone midnight are no longer dropped: under 24 hours they split into
+  one timeline tile per day (`source:uid:day` keys, `continuesBefore`/`continuesAfter`); 24 hours or
+  more go to the all-day lane. Offset-transition intervals are drawn on the wall clock, never as an
+  empty or backwards tile ([calendar.md](./calendar.md)).
+- The calendar window reader reads date-only rows by civil day and every `PageColumnV1` carries an
+  `allDayTiles` lane (data only; the renderer strip lands separately).
+
 ## 2026-12-10 — Agenda window and civil days, shared calendar status, Week accessibility fixes
 
 - Agenda groups date-only events by civil `[startDay, endDay)` and projects multi-day events onto

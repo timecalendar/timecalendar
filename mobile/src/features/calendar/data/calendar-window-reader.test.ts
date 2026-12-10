@@ -3,7 +3,10 @@ import { readChecklistProgress } from "@/features/event-checklists"
 import { selectPersonalEventRowsInRange } from "@/features/personal-events"
 
 import { readCalendarWindow } from "./calendar-window-reader"
-import { selectSyncedTimedRowsInRange } from "./sync/hooks"
+import {
+  selectSyncedDateOnlyRowsInRange,
+  selectSyncedTimedRowsInRange,
+} from "./sync/hooks"
 import { chunkRange } from "./window-chunks"
 
 jest.mock("@/features/calendar-sources/data", () => ({ findAll: jest.fn() }))
@@ -13,12 +16,30 @@ jest.mock("@/features/event-checklists", () => ({
 jest.mock("@/features/personal-events", () => ({
   selectPersonalEventRowsInRange: jest.fn(),
 }))
-jest.mock("./sync/hooks", () => ({ selectSyncedTimedRowsInRange: jest.fn() }))
+jest.mock("./sync/hooks", () => ({
+  selectSyncedTimedRowsInRange: jest.fn(),
+  selectSyncedDateOnlyRowsInRange: jest.fn(),
+}))
 
 const mockFindAll = findAll as jest.Mock
 const mockChecklist = readChecklistProgress as jest.Mock
 const mockPersonal = selectPersonalEventRowsInRange as jest.Mock
 const mockSynced = selectSyncedTimedRowsInRange as jest.Mock
+const mockDateOnly = selectSyncedDateOnlyRowsInRange as jest.Mock
+
+function dateOnlyRow(uid: string, startDay: string, endDay: string) {
+  return {
+    ...syncedRow(uid, `${startDay}T00:00:00.000Z`, `${endDay}T00:00:00.000Z`),
+    allDay: true,
+  }
+}
+
+function chunkUids(
+  read: Awaited<ReturnType<typeof readCalendarWindow>>,
+  start: number,
+) {
+  return read.chunks.get(start)?.events.map((event) => event.identity.uid)
+}
 
 function syncedRow(uid: string, startsAt: string, endsAt: string) {
   return {
@@ -44,6 +65,7 @@ const first = chunkRange(20_724, "UTC")
 const second = chunkRange(20_752, "UTC")
 
 beforeEach(() => {
+  mockDateOnly.mockResolvedValue([])
   mockSynced.mockResolvedValue([
     syncedRow(
       "in-first",
@@ -87,6 +109,11 @@ describe("readCalendarWindow", () => {
 
     expect(mockSynced).toHaveBeenCalledTimes(1)
     expect(mockSynced).toHaveBeenCalledWith({ from: first.from, to: second.to })
+    expect(mockDateOnly).toHaveBeenCalledTimes(1)
+    expect(mockDateOnly).toHaveBeenCalledWith({
+      fromDay: "2026-09-28",
+      toDay: "2026-11-23",
+    })
     expect(mockPersonal).toHaveBeenCalledWith({
       from: first.from,
       to: second.to,
@@ -112,6 +139,47 @@ describe("readCalendarWindow", () => {
     expect([...read.visibleCalendarIds]).toEqual(["cal-1"])
     expect(read.rejectedCounts["invalid-start"]).toBe(1)
   })
+
+  it("gives an overnight event crossing a chunk boundary to both chunks", async () => {
+    mockSynced.mockResolvedValue([
+      syncedRow(
+        "overnight",
+        "2026-10-25T23:00:00.000Z",
+        "2026-10-26T01:00:00.000Z",
+      ),
+    ])
+    const read = await readCalendarWindow({
+      chunks: [first, second],
+      displayZone: "UTC",
+    })
+    expect(chunkUids(read, first.start)).toEqual(["overnight"])
+    expect(chunkUids(read, second.start)).toEqual(["overnight", "personal"])
+  })
+
+  it.each(["America/New_York", "UTC", "Asia/Tokyo"])(
+    "splits date-only rows per chunk on floating civil days in %s",
+    async (zone) => {
+      mockSynced.mockResolvedValue([])
+      mockPersonal.mockResolvedValue([])
+      mockDateOnly.mockResolvedValue([
+        dateOnlyRow("first-day", "2026-09-28", "2026-09-29"),
+        dateOnlyRow("last-day", "2026-10-25", "2026-10-26"),
+        dateOnlyRow("across", "2026-10-24", "2026-10-28"),
+        dateOnlyRow("next-chunk", "2026-10-26", "2026-10-27"),
+        dateOnlyRow("before", "2026-09-27", "2026-09-28"),
+      ])
+      const read = await readCalendarWindow({
+        chunks: [chunkRange(20_724, zone), chunkRange(20_752, zone)],
+        displayZone: zone,
+      })
+      expect(chunkUids(read, 20_724)).toEqual([
+        "first-day",
+        "last-day",
+        "across",
+      ])
+      expect(chunkUids(read, 20_752)).toEqual(["across", "next-chunk"])
+    },
+  )
 
   it("rejects when a table read fails", async () => {
     mockPersonal.mockRejectedValue(new Error("locked"))

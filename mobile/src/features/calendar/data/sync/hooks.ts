@@ -50,6 +50,39 @@ export function selectSyncedTimedRowsInRange(range: { from: Date; to: Date }) {
     )
 }
 
+// Date-only rows are floating civil days stored as UTC midnights: the range is
+// civil days [fromDay, toDay), compared as UTC-midnight ISO strings and never
+// shifted by a display zone.
+export function selectSyncedDateOnlyRowsInRange(range: {
+  fromDay: string
+  toDay: string
+}) {
+  const fromDayIso = `${range.fromDay}T00:00:00.000Z`
+  const toDayIso = `${range.toDay}T00:00:00.000Z`
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(
+      and(
+        eq(calendarEvents.allDay, true),
+        or(
+          and(
+            lt(calendarEvents.startsAt, toDayIso),
+            gt(calendarEvents.endsAt, fromDayIso),
+          ),
+          and(
+            gte(calendarEvents.startsAt, fromDayIso),
+            lt(calendarEvents.startsAt, toDayIso),
+          ),
+          and(
+            gt(calendarEvents.endsAt, fromDayIso),
+            lt(calendarEvents.endsAt, toDayIso),
+          ),
+        ),
+      ),
+    )
+}
+
 export interface SyncedEventRowRange {
   instant: { from: Date; to: Date }
   civil: { fromDay: string; toDay: string }
@@ -63,31 +96,9 @@ export function useSyncedEventRowsInRange(range: SyncedEventRowRange) {
   const timed = useLiveQuery(selectSyncedTimedRowsInRange(range.instant), [
     `timed:${fromIso}:${toIso}`,
   ])
-  const dateOnly = useLiveQuery(
-    db
-      .select()
-      .from(calendarEvents)
-      .where(
-        and(
-          eq(calendarEvents.allDay, true),
-          or(
-            and(
-              lt(calendarEvents.startsAt, toDayIso),
-              gt(calendarEvents.endsAt, fromDayIso),
-            ),
-            and(
-              gte(calendarEvents.startsAt, fromDayIso),
-              lt(calendarEvents.startsAt, toDayIso),
-            ),
-            and(
-              gt(calendarEvents.endsAt, fromDayIso),
-              lt(calendarEvents.endsAt, toDayIso),
-            ),
-          ),
-        ),
-      ),
-    [`date-only:${fromDayIso}:${toDayIso}`],
-  )
+  const dateOnly = useLiveQuery(selectSyncedDateOnlyRowsInRange(range.civil), [
+    `date-only:${fromDayIso}:${toDayIso}`,
+  ])
 
   return {
     timedRows: timed.data,
