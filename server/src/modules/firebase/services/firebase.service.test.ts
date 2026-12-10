@@ -2,7 +2,6 @@ import { FirebaseMetricsService } from "modules/firebase/services/firebase-metri
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 jest.mock("config/firebase.ts", () => ({}))
 
 function buildMetrics() {

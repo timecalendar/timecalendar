@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm"
 
-export class CreateCalendarFailureEntity1693778453903
-  implements MigrationInterface
-{
+export class CreateCalendarFailureEntity1693778453903 implements MigrationInterface {
   name = "CreateCalendarFailureEntity1693778453903"
 
   public async up(queryRunner: QueryRunner): Promise<void> {

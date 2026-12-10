@@ -11,7 +11,7 @@ import { SubjectService } from "modules/subject/services/subject.service"
     // Exported for cross-module data access (calendar.service). Routing
     // through a service method is a broader repository-pattern refactor,
     // deferred from this infra-adoption PR.
-    // eslint-disable-next-line @lyrolab/nestjs-architecture/no-export-repository-in-module
+    // oxlint-disable-next-line nestjs-architecture/no-export-repository-in-module
     CalendarSubjectRepository,
     SubjectService,
   ],

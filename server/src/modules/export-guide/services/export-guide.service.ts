@@ -39,7 +39,7 @@ export class ExportGuideService {
     clientSchema: 1,
     catalogueVersion?: string,
   ): Promise<ExportGuideRepresentation> {
-    let enabled = false
+    let enabled: boolean
     try {
       enabled =
         (await this.featureFlags.evaluateFlag(

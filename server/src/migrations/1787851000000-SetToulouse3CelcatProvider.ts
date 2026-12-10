@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm"
 
-export class SetToulouse3CelcatProvider1787851000000
-  implements MigrationInterface
-{
+export class SetToulouse3CelcatProvider1787851000000 implements MigrationInterface {
   name = "SetToulouse3CelcatProvider1787851000000"
 
   public async up(queryRunner: QueryRunner): Promise<void> {

@@ -52,15 +52,10 @@ describe("calendar sync tracing", () => {
             "calendar_sync.upstream_attempt",
             async () => {
               if (outcome === "success" || syncContext.signal?.aborted) return
-              await new Promise<void>(
-                (resolve) =>
-                  syncContext.signal?.addEventListener(
-                    "abort",
-                    () => resolve(),
-                    {
-                      once: true,
-                    },
-                  ),
+              await new Promise<void>((resolve) =>
+                syncContext.signal?.addEventListener("abort", () => resolve(), {
+                  once: true,
+                }),
               )
             },
           )

@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm"
 
-export class CreateSchoolGroupEntity1661597401599
-  implements MigrationInterface
-{
+export class CreateSchoolGroupEntity1661597401599 implements MigrationInterface {
   name = "CreateSchoolGroupEntity1661597401599"
 
   public async up(queryRunner: QueryRunner): Promise<void> {

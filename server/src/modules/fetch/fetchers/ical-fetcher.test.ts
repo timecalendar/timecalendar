@@ -22,7 +22,7 @@ describe("IcalFetcher", () => {
       {
         status,
         statusText: "provider detail",
-        headers: { ...(retryAfter ? { "retry-after": retryAfter } : {}) },
+        headers: retryAfter ? { "retry-after": retryAfter } : {},
         config: { headers: {} as never },
         data: "provider content",
       },

@@ -35,9 +35,8 @@ async function run() {
   const http = await import("node:http")
   const net = await import("node:net")
   const { Client } = await import("pg")
-  const { CalendarSyncService } = await import(
-    "modules/calendar-sync/services/calendar-sync.service"
-  )
+  const { CalendarSyncService } =
+    await import("modules/calendar-sync/services/calendar-sync.service")
   const upstreamServer = net.createServer((socket) => {
     socket.once("data", () => {
       socket.end(
@@ -197,7 +196,7 @@ async function run() {
 run().catch((error) => {
   process.send?.({
     error:
-      error instanceof Error ? error.stack ?? error.message : String(error),
+      error instanceof Error ? (error.stack ?? error.message) : String(error),
   })
   process.exitCode = 1
 })

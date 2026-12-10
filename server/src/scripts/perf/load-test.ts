@@ -155,7 +155,7 @@ const measureHttpEndpoint = async (
       ...(spec.body !== undefined
         ? { "content-type": "application/json" }
         : {}),
-      ...(spec.headers ?? {}),
+      ...spec.headers,
     }
     const t0 = performance.now()
     const res = await fetch(`${baseUrl}${spec.path}`, {

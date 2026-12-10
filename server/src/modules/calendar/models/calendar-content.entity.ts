@@ -13,8 +13,8 @@ const toDate = (val: Date | string | null | undefined): Date =>
   val == null
     ? (val as unknown as Date)
     : val instanceof Date
-    ? val
-    : new Date(val)
+      ? val
+      : new Date(val)
 
 /**
  * Fast reviver for stored `CalendarEvent[]` JSON rows.

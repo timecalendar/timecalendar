@@ -32,9 +32,9 @@ export class FetchService {
     const strategiesUsedToTransformUrl = !schoolStrategy
       ? this.strategies
       : schoolStrategy === genericStrategy ||
-        schoolStrategy.options.inheritGenericUrlRenamers === false
-      ? [schoolStrategy]
-      : [genericStrategy, schoolStrategy]
+          schoolStrategy.options.inheritGenericUrlRenamers === false
+        ? [schoolStrategy]
+        : [genericStrategy, schoolStrategy]
 
     return strategiesUsedToTransformUrl.reduce(
       (acc, strategy) => strategy.transformUrl(acc, school),

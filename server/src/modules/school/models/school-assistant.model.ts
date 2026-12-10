@@ -79,5 +79,5 @@ const assistants = [
 const schoolAssistants = _.keyBy(assistants, "slug")
 
 export const getSchoolAssistant = (assistant: string | null) => {
-  return assistant === null ? null : schoolAssistants[assistant] ?? null
+  return assistant === null ? null : (schoolAssistants[assistant] ?? null)
 }
