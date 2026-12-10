@@ -16,8 +16,7 @@ appId: fr.samuelprak.timecalendar.dev
 - tapOn:
     id: "personal-event-title-input"
 - inputText: "Maestro personal event"
-- tapOn:
-    id: "personal-event-save"
+- runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
     visible: "Maestro personal event(,.*)?"
     timeout: 60000
@@ -36,8 +35,7 @@ appId: fr.samuelprak.timecalendar.dev
 - tapOn:
     id: "personal-event-description-input"
 - inputText: "Edited and persisted"
-- tapOn:
-    id: "personal-event-save"
+- runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
     visible: "Edited and persisted"
     timeout: 60000
@@ -52,30 +50,32 @@ appId: fr.samuelprak.timecalendar.dev
     visible: "Edited and persisted"
     timeout: 60000
 - tapOn: "Edit this event"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "personal-event-delete"
-    timeout: 60000
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
 - tapOn:
     id: "personal-event-delete"
-# Both native alerts expose the same label as the editor action. Follow the
-# platform hierarchy so Maestro targets the confirmation inside the alert.
+# The alert's confirm shares the "Delete Event" label with the form's last
+# row. Follow the platform hierarchy so Maestro targets the alert's button.
 - extendedWaitUntil:
-    visible: "Delete event.*"
+    visible: "Delete event\\?"
     timeout: 30000
 - runFlow:
     when:
       platform: Android
     commands:
       - tapOn:
-          text: "Delete"
+          text: "Delete Event"
           rightOf: "Cancel"
 - runFlow:
     when:
       platform: iOS
     commands:
       - tapOn:
-          text: "Delete"
+          text: "Delete Event"
           above:
             id: "personal-event-delete"
 

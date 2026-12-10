@@ -18,7 +18,7 @@ import {
 import { ThemedText } from "@/design/text/themed-text"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { MinTouchTarget, Spacing } from "@/theme"
+import { MinTouchTarget, Radii, Spacing, useTheme } from "@/theme"
 
 export type DateTimeFieldProps = {
   label: string
@@ -31,6 +31,11 @@ export type DateTimeFieldProps = {
   // `grouped` is the form-row layout for a ListCell: the label leads and the
   // value trails on one line (the iOS picker hugs the trailing edge).
   variant?: FieldVariant
+  // Android grouped rows given both formatters split the value into two M3
+  // tonal pills, a date and a time, each opening its own dialog, so changing
+  // only the time never walks through the date dialog first.
+  formatDate?: ((value: Date) => string) | undefined
+  formatTime?: ((value: Date) => string) | undefined
   testID?: string
   style?: StyleProp<TextFieldLayoutStyle>
 }
@@ -39,6 +44,12 @@ type AndroidStep =
   | { kind: "closed" }
   | { kind: "date" }
   | { kind: "time"; pending: Date }
+  | { kind: "date-only" }
+  | { kind: "time-only" }
+
+// The M3 tonal chip height; the hit area is padded to the 48dp target.
+const PillHeight = 36
+const PillHitSlop = { top: 6, bottom: 6 } as const
 
 const onPicked =
   (commit: (date: Date) => void) => (_event: unknown, date: Date) =>
@@ -107,7 +118,132 @@ function IosDateTimeField({
   )
 }
 
-function AndroidDateTimeField({
+function AndroidDateTimeField(props: DateTimeFieldProps) {
+  const { formatDate, formatTime, variant } = props
+  if (
+    variant === "grouped" &&
+    formatDate !== undefined &&
+    formatTime !== undefined
+  ) {
+    return (
+      <AndroidPillsField
+        {...props}
+        formatDate={formatDate}
+        formatTime={formatTime}
+      />
+    )
+  }
+  return <AndroidChainedField {...props} />
+}
+
+function useClosedWhenDisabled(disabled: boolean) {
+  const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
+  if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
+  return [step, setStep] as const
+}
+
+function AndroidPillsField({
+  label,
+  value,
+  zone,
+  formatDate,
+  formatTime,
+  onChange,
+  error,
+  disabled = false,
+  testID,
+  style,
+}: DateTimeFieldProps & {
+  formatDate: (value: Date) => string
+  formatTime: (value: Date) => string
+}) {
+  const [step, setStep] = useClosedWhenDisabled(disabled)
+  const pills = [
+    { part: "date", text: formatDate(value), opens: "date-only" },
+    { part: "time", text: formatTime(value), opens: "time-only" },
+  ] as const
+  return (
+    <GroupedRow
+      label={label}
+      error={error}
+      disabled={disabled}
+      testID={testID}
+      style={style}
+    >
+      <View style={[styles.trailing, styles.pills]}>
+        {pills.map((pill) => (
+          <TonalPill
+            key={pill.part}
+            testID={derived(testID, pill.part)}
+            text={pill.text}
+            accessibilityLabel={`${label}, ${pill.text}`}
+            error={error}
+            disabled={disabled}
+            onPress={() => setStep({ kind: pill.opens })}
+          />
+        ))}
+      </View>
+      <AndroidDialogs
+        step={step}
+        setStep={setStep}
+        value={value}
+        zone={zone}
+        onChange={onChange}
+      />
+    </GroupedRow>
+  )
+}
+
+function TonalPill({
+  text,
+  accessibilityLabel,
+  error,
+  disabled,
+  onPress,
+  testID,
+}: {
+  text: string
+  accessibilityLabel: string
+  error?: string | null | undefined
+  disabled: boolean
+  onPress: () => void
+  testID?: string | undefined
+}) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={fieldErrorHint(error)}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={PillHitSlop}
+      android_ripple={
+        disabled ? undefined : { color: theme.ripple, foreground: true }
+      }
+      style={[
+        styles.pill,
+        {
+          backgroundColor: error ? theme.errorSurface : theme.backgroundElement,
+        },
+      ]}
+    >
+      <ThemedText
+        type="label"
+        style={{ color: error ? theme.onErrorSurface : theme.text }}
+      >
+        {text}
+      </ThemedText>
+    </Pressable>
+  )
+}
+
+const derived = (testID: string | undefined, suffix: string) =>
+  testID === undefined ? undefined : `${testID}-${suffix}`
+
+function AndroidChainedField({
   label,
   value,
   zone,
@@ -120,8 +256,7 @@ function AndroidDateTimeField({
   style,
 }: DateTimeFieldProps) {
   const grouped = variant === "grouped"
-  const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
-  if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
+  const [step, setStep] = useClosedWhenDisabled(disabled)
   const box = useFieldBoxStyle(
     { focused: false, error: Boolean(error) },
     variant,
@@ -190,6 +325,38 @@ function AndroidDialogs({
   const uses24HourClock = useUses24HourClock()
   const themeVariant = useThemeVariant()
   const close = () => setStep({ kind: "closed" })
+  const commit = onPicked((date) => {
+    close()
+    if (isPickedDate(date)) onChange(fromZonedTime(date, zone))
+  })
+  const is24Hour = uses24HourClock !== null ? { is24Hour: uses24HourClock } : {}
+  if (step.kind === "date-only") {
+    return (
+      <DateTimePicker
+        key="date-only"
+        mode="date"
+        presentation="dialog"
+        themeVariant={themeVariant}
+        value={toZonedTime(value, zone)}
+        onValueChange={commit}
+        onDismiss={close}
+      />
+    )
+  }
+  if (step.kind === "time-only") {
+    return (
+      <DateTimePicker
+        key="time-only"
+        mode="time"
+        presentation="dialog"
+        themeVariant={themeVariant}
+        value={toZonedTime(value, zone)}
+        {...is24Hour}
+        onValueChange={commit}
+        onDismiss={close}
+      />
+    )
+  }
   if (step.kind === "date") {
     return (
       <DateTimePicker
@@ -217,11 +384,8 @@ function AndroidDialogs({
         presentation="dialog"
         themeVariant={themeVariant}
         value={step.pending}
-        {...(uses24HourClock !== null ? { is24Hour: uses24HourClock } : {})}
-        onValueChange={onPicked((date) => {
-          close()
-          if (isPickedDate(date)) onChange(fromZonedTime(date, zone))
-        })}
+        {...is24Hour}
+        onValueChange={commit}
         onDismiss={close}
       />
     )
@@ -286,4 +450,17 @@ const styles = StyleSheet.create({
   groupedLabel: { flexShrink: 1 },
   trailing: { flexGrow: 1, alignItems: "flex-end" },
   trailingText: { textAlign: "right" },
+  pills: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: Spacing.two,
+  },
+  pill: {
+    minHeight: PillHeight,
+    paddingHorizontal: Spacing.twoHalf,
+    borderRadius: Radii.medium,
+    justifyContent: "center",
+    overflow: "hidden",
+  },
 })

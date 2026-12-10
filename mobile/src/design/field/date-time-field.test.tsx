@@ -312,6 +312,95 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expect(onChange).toHaveBeenCalledTimes(1)
     })
 
+    describe("as two pills when given date and time formatters", () => {
+      const pills = {
+        variant: "grouped" as const,
+        formatDate: (date: Date) => formatInTimeZone(date, zone, "d MMM"),
+        formatTime: (date: Date) => formatInTimeZone(date, zone, "HH:mm"),
+      }
+      const wallClock = toZonedTime(INITIAL, zone)
+
+      it("shows the date and the time as separately named buttons", async () => {
+        const { getByTestId, queryByTestId } = await renderField(pills)
+        expect(queryByTestId("field")).toBeNull()
+        const date = getByTestId("field-date")
+        const time = getByTestId("field-time")
+        expect(date).toHaveTextContent(pills.formatDate(INITIAL))
+        expect(time).toHaveTextContent(pills.formatTime(INITIAL))
+        expect(date.props.accessibilityLabel).toBe(
+          `Starts, ${pills.formatDate(INITIAL)}`,
+        )
+        expect(time.props.accessibilityRole).toBe("button")
+        expect(date.props.hitSlop).toEqual({ top: 6, bottom: 6 })
+      })
+
+      it("changes only the time through the time dialog", async () => {
+        const { getByTestId, queryByTestId, onChange, press } =
+          await renderField(pills)
+        await press("field-time")
+        expect(queryByTestId("date-confirm")).toBeNull()
+        expect(getByTestId("time-confirm")).toHaveTextContent(
+          wallClock.toISOString(),
+        )
+        await press("time-confirm")
+        const expected = new Date(wallClock)
+        expected.setHours(9, 41, 0, 0)
+        expect(onChange).toHaveBeenCalledTimes(1)
+        expect(onChange).toHaveBeenCalledWith(fromZonedTime(expected, zone))
+        expectClosed(queryByTestId)
+      })
+
+      it("changes only the day through the date dialog, keeping the time", async () => {
+        const { queryByTestId, onChange, press } = await renderField(pills)
+        await press("field-date")
+        await press("date-confirm")
+        expect(queryByTestId("time-confirm")).toBeNull()
+        expect(onChange).toHaveBeenCalledTimes(1)
+        expect(onChange).toHaveBeenCalledWith(
+          fromZonedTime(
+            new Date(2030, 0, 2, wallClock.getHours(), wallClock.getMinutes()),
+            zone,
+          ),
+        )
+      })
+
+      it.each(["date", "time"])(
+        "ignores a dismissed or empty %s dialog",
+        async (part) => {
+          const { onChange, press, queryByTestId } = await renderField(pills)
+          await press(`field-${part}`)
+          await press(`${part}-dismiss`)
+          await press(`field-${part}`)
+          await press(`${part}-confirm-invalid`)
+          expect(onChange).not.toHaveBeenCalled()
+          expectClosed(queryByTestId)
+        },
+      )
+
+      it("tints both pills and hints the error", async () => {
+        const { getByTestId } = await renderField({
+          ...pills,
+          error: "Ends too early",
+        })
+        for (const id of ["field-date", "field-time"]) {
+          expect(getByTestId(id).props.accessibilityHint).toBe("Ends too early")
+          expect(
+            StyleSheet.flatten(getByTestId(id).props.style).backgroundColor,
+          ).toBe(Colors.light.errorSurface)
+        }
+      })
+
+      it("ignores presses while disabled", async () => {
+        const { press, queryByTestId, getByTestId } = await renderField({
+          ...pills,
+          disabled: true,
+        })
+        expect(getByTestId("field-time")).toBeDisabled()
+        await press("field-time")
+        expectClosed(queryByTestId)
+      })
+    })
+
     it("commits the picked day and time together after the time dialog", async () => {
       const { getByText, getByTestId, queryByTestId, onChange, press } =
         await renderField()

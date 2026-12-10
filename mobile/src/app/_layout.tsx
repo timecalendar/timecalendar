@@ -19,7 +19,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller"
 
 import { queryClient } from "@/api/query-client"
 import { startQueryManagers } from "@/api/query-managers"
-import { buildCompactRootScreenOptions } from "@/components/chrome"
+import { buildCompactRootScreenOptions, sheetRoute } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
 import {
@@ -218,7 +218,10 @@ export default function RootLayout() {
                       sheetGrabberVisible: true,
                     }}
                   />
-                  <Stack.Screen name="personal-event-form" />
+                  <Stack.Screen
+                    name="personal-event-form"
+                    options={sheetRoute({ detent: "large", android: "modal" })}
+                  />
                   {/* The standalone personal-events list, relocated off the Home tab
                 (ADR 022 — the Home tab is now the today view). A Stack sibling of
                 (tabs), reached from Settings, mirroring calendar management.
