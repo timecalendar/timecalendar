@@ -27,7 +27,13 @@ export function useEventDetailsAction(event: EventDetails): {
       action: {
         accessibilityLabel: t("eventDetails.edit.actionLabel"),
         text: t("eventDetails.edit.action"),
-        onPress: () => router.push(`/personal-event-form?uid=${event.id}`),
+        // origin=event-details: a delete from the form must also pop this
+        // details screen, whose event no longer exists.
+        onPress: () =>
+          router.push({
+            pathname: "/personal-event-form",
+            params: { uid: event.id, origin: "event-details" },
+          }),
       },
       failed,
     }

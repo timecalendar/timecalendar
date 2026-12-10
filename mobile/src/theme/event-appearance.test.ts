@@ -1,17 +1,17 @@
 import { SWATCH_PRESETS } from "@/features/personal-events/ui/color-swatch-presets"
 import { contrastRatio } from "@/theme/contrast"
+import { Colors } from "@/theme/tokens"
 
 import {
+  DARK_SURFACE_SEPARATION,
   type EventAppearanceScheme,
+  EventCanvas,
   EventFallbackColor,
   resolveEventAppearance,
 } from "./event-appearance"
 
 const OPAQUE_HEX = /^#[0-9A-F]{6}$/
-const CANVAS: Record<EventAppearanceScheme, string> = {
-  light: "#FFFFFF",
-  dark: "#000000",
-}
+const CANVAS = EventCanvas
 const SCHEMES = ["light", "dark"] as const
 const POLICIES = [
   { increasedContrast: false, policy: "normal" },
@@ -58,10 +58,20 @@ function expectFloors(
   }
   expect(
     contrastRatio(appearance.foreground, appearance.surface),
-  ).toBeGreaterThanOrEqual(4.5)
+  ).toBeGreaterThanOrEqual(increasedContrast ? 7 : 4.5)
   expect(
     contrastRatio(appearance.accent, CANVAS[scheme]),
   ).toBeGreaterThanOrEqual(3)
+  if (scheme === "dark") {
+    // The tile reads as a plate on the dark grid, and its stripe still
+    // separates on the pure-black list background (agenda, home).
+    expect(
+      contrastRatio(appearance.surface, CANVAS.dark),
+    ).toBeGreaterThanOrEqual(DARK_SURFACE_SEPARATION)
+    expect(
+      contrastRatio(appearance.accent, Colors.dark.background),
+    ).toBeGreaterThanOrEqual(3)
+  }
 }
 
 describe("event appearance", () => {
@@ -80,6 +90,21 @@ describe("event appearance", () => {
       outline: "#1E88E5",
       increasedContrast: false,
     })
+  })
+
+  it("composites dark tiles over the dark grid surface, not pure black", () => {
+    expect(EventCanvas.dark).toBe(Colors.dark.backgroundElement.toUpperCase())
+    for (const color of [EventFallbackColor, "#1E3A8A", "#000000"]) {
+      const appearance = resolveEventAppearance({
+        color,
+        scheme: "dark",
+        increasedContrast: false,
+      })
+      // Lighter than the grid, never sunk below it.
+      expect(contrastRatio(appearance.surface, "#000000")).toBeGreaterThan(
+        contrastRatio(EventCanvas.dark, "#000000"),
+      )
+    }
   })
 
   it.each([

@@ -134,7 +134,7 @@ export {
   pageWindowSlotCount,
   planPageRebase,
 } from "./page-window"
-export { eventRoute } from "./routes"
+export { eventRoute, eventUidFromParam } from "./routes"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,

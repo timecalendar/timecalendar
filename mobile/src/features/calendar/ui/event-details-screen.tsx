@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet } from "react-native"
 import { ErrorNotice, RootPage } from "@/design"
 import {
   type EventDetails,
+  eventUidFromParam,
   resolveLocale,
   useEventDetails,
 } from "@/features/calendar/data"
@@ -25,8 +26,8 @@ import {
 // the three read outcomes; resolved-event actions and presentation remain
 // feature-internal UI concerns.
 export function EventDetailsScreen() {
-  const { uid } = useLocalSearchParams<{ uid?: string }>()
-  const { event, loading } = useEventDetails(uid)
+  const { uid: param } = useLocalSearchParams<{ uid?: string | string[] }>()
+  const { event, loading } = useEventDetails(eventUidFromParam(param))
 
   if (loading) return <EventDetailsLoading />
   if (event === null) return <EventDetailsNotFound />
