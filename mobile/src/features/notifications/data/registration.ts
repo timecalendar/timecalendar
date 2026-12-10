@@ -3,15 +3,29 @@ import { AppState } from "react-native"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useDisplayZone } from "@/features/settings/prefs"
-import { onFcmTokenRefresh, requestNotificationPermission } from "@/firebase"
+import { onFcmTokenRefresh } from "@/firebase"
 import i18n from "@/i18n"
 
 import { getEffectiveLocale } from "./localization"
+import {
+  ensureNotificationPermission,
+  useNotificationPermissionStatus,
+} from "./permission"
+import { useIsActive } from "./prefs"
 import { notificationSyncRuntime } from "./runtime-instance"
 
+// The app-lifetime owner of the notification sync runtime (mounted once by the
+// root layout). The OS permission is never cold-prompted at launch: the prompt
+// waits until the user has a calendar to be notified about AND keeps
+// notifications on, and the automatic prompt happens at most once (afterwards
+// only an explicit settings action prompts). The runtime starts once the
+// permission is settled — granted, or refused (preferences still sync).
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
+  const isActive = useIsActive()
+  const permission = useNotificationPermissionStatus()
+  const mayPrompt = calendars.calendars.length > 0 && isActive
 
   useEffect(() => {
     notificationSyncRuntime.updateCalendars(calendars)
@@ -22,7 +36,6 @@ export function useNotificationSyncRuntime(): void {
   }, [timezone])
 
   useEffect(() => {
-    let mounted = true
     notificationSyncRuntime.updateLocale(getEffectiveLocale())
     notificationSyncRuntime.setActive(AppState.currentState === "active")
 
@@ -41,18 +54,21 @@ export function useNotificationSyncRuntime(): void {
       },
     )
 
-    void requestNotificationPermission()
-      .then(() => {
-        if (mounted) notificationSyncRuntime.start()
-      })
-      .catch(() => {})
-
     return () => {
-      mounted = false
       unsubscribeToken()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()
       notificationSyncRuntime.dispose()
     }
   }, [])
+
+  useEffect(() => {
+    void ensureNotificationPermission(mayPrompt).catch(() => {})
+  }, [mayPrompt])
+
+  useEffect(() => {
+    if (permission === "authorized" || permission === "denied") {
+      notificationSyncRuntime.start()
+    }
+  }, [permission])
 }

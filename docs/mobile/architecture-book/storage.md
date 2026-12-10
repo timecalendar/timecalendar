@@ -109,6 +109,12 @@ backend reset removes both. Tokens, calendar identifiers, locale/zone signatures
 retry timestamps, and request queues are never stored; every retry rebuilds from canonical current
 sources.
 
+The environment-independent boolean `notifications.permissionRequested` records that the OS
+notification prompt was shown once on this device. It is not a preference: writing it marks no
+intent dirty and nothing synchronizes it. It stops the automatic prompt from repeating and, on
+Android 13+ (where the OS reports "never asked" and "refused" alike), turns an ungranted permission
+into `denied`.
+
 The canonical `frequency`, `nbDaysAhead`, and `isActive` preference values remain independent:
 turning subscription intent off does not clear frequency or horizon. Native choice surfaces and
 custom drafts add no storage path. A confirmed preset or valid custom value uses the existing

@@ -13,18 +13,20 @@ import {
   getAPNSToken,
   getInitialNotification,
   getToken,
+  hasPermission,
   onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
   requestPermission,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
-import { Platform } from "react-native"
+import { PermissionsAndroid, Platform } from "react-native"
 
 import {
   crashTest,
   getFcmToken,
   getInitialTap,
+  getNotificationPermissionStatus,
   logEvent,
   logMessage,
   onFcmTokenRefresh,
@@ -147,8 +149,10 @@ describe("firebase messaging wrapper", () => {
     Platform.OS = originalOS
   })
 
-  it("requests notification permission through messaging", async () => {
-    await requestNotificationPermission()
+  it("requests notification permission through messaging on iOS", async () => {
+    Platform.OS = "ios"
+
+    await expect(requestNotificationPermission()).resolves.toBe("authorized")
 
     expect(requestPermission).toHaveBeenCalledWith(expect.anything())
   })
@@ -260,5 +264,130 @@ describe("firebase messaging wrapper", () => {
       expect(mock).toHaveBeenCalledTimes(1)
       expect(mock).toHaveBeenCalledWith(expect.anything(), expect.any(Function))
     })
+  })
+})
+
+describe("notification permission status", () => {
+  const mockHasPermission = hasPermission as jest.Mock
+  const mockRequestPermission = requestPermission as jest.Mock
+  const originalOS = Platform.OS
+  const originalVersion = Platform.Version
+  let check: jest.SpyInstance
+  let request: jest.SpyInstance
+
+  function setPlatform(os: typeof Platform.OS, version: number | string) {
+    Platform.OS = os
+    Object.defineProperty(Platform, "Version", {
+      configurable: true,
+      get: () => version,
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    check = jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(false)
+    request = jest
+      .spyOn(PermissionsAndroid, "request")
+      .mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED)
+  })
+
+  afterEach(() => {
+    check.mockRestore()
+    request.mockRestore()
+    setPlatform(originalOS, originalVersion)
+  })
+
+  it.each([
+    [-1, "not_determined"],
+    [0, "denied"],
+    [1, "authorized"],
+    [2, "authorized"],
+    [3, "authorized"],
+  ])("maps iOS authorization %i to %s without prompting", async (raw, out) => {
+    setPlatform("ios", "18.0")
+    mockHasPermission.mockResolvedValueOnce(raw)
+
+    await expect(getNotificationPermissionStatus()).resolves.toBe(out)
+
+    expect(mockRequestPermission).not.toHaveBeenCalled()
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [-1, "not_determined"],
+    [0, "denied"],
+    [2, "authorized"],
+  ])("maps an iOS prompt answer %i to %s", async (raw, out) => {
+    setPlatform("ios", "18.0")
+    mockRequestPermission.mockResolvedValueOnce(raw)
+
+    await expect(requestNotificationPermission()).resolves.toBe(out)
+  })
+
+  it("reads enabled Android notifications as authorized", async () => {
+    setPlatform("android", 34)
+    mockHasPermission.mockResolvedValueOnce(1)
+
+    await expect(getNotificationPermissionStatus()).resolves.toBe("authorized")
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  it("reads an ungranted Android 13+ runtime permission as undecided", async () => {
+    setPlatform("android", 33)
+    mockHasPermission.mockResolvedValueOnce(0)
+
+    await expect(getNotificationPermissionStatus()).resolves.toBe(
+      "not_determined",
+    )
+    expect(check).toHaveBeenCalledWith(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    )
+  })
+
+  it("reads a granted permission with notifications off as denied", async () => {
+    setPlatform("android", 34)
+    mockHasPermission.mockResolvedValueOnce(0)
+    check.mockResolvedValueOnce(true)
+
+    await expect(getNotificationPermissionStatus()).resolves.toBe("denied")
+  })
+
+  it("reads notifications off before Android 13 as denied", async () => {
+    setPlatform("android", 32)
+    mockHasPermission.mockResolvedValueOnce(0)
+
+    await expect(getNotificationPermissionStatus()).resolves.toBe("denied")
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  it("requests POST_NOTIFICATIONS on Android 13+ and re-reads the result", async () => {
+    setPlatform("android", 33)
+    mockHasPermission.mockResolvedValueOnce(1)
+
+    await expect(requestNotificationPermission()).resolves.toBe("authorized")
+
+    expect(request).toHaveBeenCalledWith(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    )
+    expect(mockRequestPermission).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    PermissionsAndroid.RESULTS.DENIED,
+    PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
+  ])("resolves an Android %s answer as denied", async (answer) => {
+    setPlatform("android", 34)
+    request.mockResolvedValueOnce(answer)
+
+    await expect(requestNotificationPermission()).resolves.toBe("denied")
+    expect(mockHasPermission).not.toHaveBeenCalled()
+  })
+
+  it("never prompts before Android 13 (no runtime permission)", async () => {
+    setPlatform("android", 31)
+    mockHasPermission.mockResolvedValueOnce(0)
+
+    await expect(requestNotificationPermission()).resolves.toBe("denied")
+    expect(request).not.toHaveBeenCalled()
   })
 })

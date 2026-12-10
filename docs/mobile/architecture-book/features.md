@@ -346,6 +346,13 @@ The registry lists, in this order (paths under `mobile/src/`):
   a push token or loaded calendars is transient runtime plumbing, not something the user can act
   on (notification permission is requested separately and does not gate the token), so it stays
   hidden like pending and acknowledged.
+- Notification permission is never cold-prompted. The root owner prompts automatically at most once,
+  and only when the user has at least one calendar and subscription intent is on; onboarding (no
+  calendar) never shows the system dialog. Turning the subscription switch on, or the explicit
+  "Allow notifications" row, prompts while the OS status is still undecided. The sync runtime starts
+  once the status is settled (authorized or denied). The settings page reads the status on mount and
+  on every return to the foreground; a system-level refusal shows a "Device permission" section
+  explaining it, with an "Open Settings" row (`Linking.openSettings()`).
 - Local preference parsers are total: absent, corrupt, or legacy values return safe
   defaults instead of throwing.
 - UI failures are accessible. Unexpected native, persistence, and background failures are

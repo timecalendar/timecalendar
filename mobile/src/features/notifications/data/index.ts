@@ -6,6 +6,11 @@ export {
   type NotificationSyncStatus,
   type NotificationSyncWaitingReason,
 } from "./notification-sync-runtime"
+export {
+  type NotificationPermissionState,
+  promptNotificationPermission,
+  useNotificationPermissionStatus,
+} from "./permission"
 export { useNotificationSyncRuntime } from "./registration"
 export { resetNotificationRuntimeState } from "./runtime-instance"
 export {

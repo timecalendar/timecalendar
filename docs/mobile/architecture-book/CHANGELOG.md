@@ -1,3 +1,16 @@
+## 2026-12-10 — Notification permission: no cold prompt, recovery when refused
+
+- `@/firebase` adds `getNotificationPermissionStatus()` (never prompts) and
+  `requestNotificationPermission()` now resolves the resulting status; Android 13+ requests
+  `POST_NOTIFICATIONS` through `PermissionsAndroid` because RNFB's `requestPermission` is a no-op
+  on Android ([firebase.md](./firebase.md)).
+- The notification root owner no longer prompts at launch: the automatic prompt happens at most
+  once, only with at least one calendar and subscription intent on; the sync runtime starts once
+  the permission is settled ([features.md](./features.md)).
+- New environment-independent `notifications.permissionRequested` record ([storage.md](./storage.md)).
+- Notification settings show a "Device permission" section with "Open Settings" when the system
+  refused, and an "Allow notifications" row while undecided ([features.md](./features.md)).
+
 ## 2026-11-29 — Self-hosted mobile OTA and native store releases via `@lyrolab/mobile-shared`
 
 - Dropped `expo.dev` / EAS (`mobile/eas.json`, `mobile/EAS.md`, `extra.eas.projectId`) in favor of `@lyrolab/mobile-shared` + Fastlane (`mobile/mobile-release.config.json`, `mobile/fastlane/`, `mobile/plugins/with-android-release-signing.js`) and GitHub Actions workflows (`.github/workflows/mobile-ota.yaml`, `.github/workflows/mobile-release.yaml`).

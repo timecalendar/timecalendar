@@ -22,8 +22,16 @@ jest.mock("@react-native-firebase/crashlytics", () => ({
 // onMessage/onTokenRefresh return an unsubscribe spy so the seam can hand it
 // back. Tests override per-case (Platform.OS, null APNS, getToken rejection).
 jest.mock("@react-native-firebase/messaging", () => ({
+  AuthorizationStatus: {
+    NOT_DETERMINED: -1,
+    DENIED: 0,
+    AUTHORIZED: 1,
+    PROVISIONAL: 2,
+    EPHEMERAL: 3,
+  },
   getMessaging: jest.fn(() => ({})),
   requestPermission: jest.fn(() => Promise.resolve(1)),
+  hasPermission: jest.fn(() => Promise.resolve(1)),
   getAPNSToken: jest.fn(() => Promise.resolve("apns-token")),
   getToken: jest.fn(() => Promise.resolve("fcm-token")),
   onMessage: jest.fn(() => jest.fn()),

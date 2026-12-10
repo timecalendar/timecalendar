@@ -16,9 +16,11 @@ import {
   getFrequency,
   getIsActive,
   getNbDaysAhead,
+  getPermissionRequested,
   setFrequency,
   setIsActive,
   setNbDaysAhead,
+  setPermissionRequested,
   useFrequency,
   useIsActive,
   useNbDaysAhead,
@@ -35,6 +37,7 @@ beforeEach(() => {
   remove(NOTIFICATION_KEYS.frequency)
   remove(NOTIFICATION_KEYS.nbDaysAhead)
   remove(NOTIFICATION_KEYS.isActive)
+  remove(NOTIFICATION_KEYS.permissionRequested)
 })
 
 describe("notification pref parsers", () => {
@@ -141,5 +144,14 @@ describe("reactive notification preference reads", () => {
       nbDaysAhead: 9,
       isActive: false,
     })
+  })
+})
+
+describe("permission-requested record", () => {
+  it("defaults to false and records the prompt without dirtying intent", () => {
+    expect(getPermissionRequested()).toBe(false)
+    setPermissionRequested()
+    expect(getPermissionRequested()).toBe(true)
+    expect(isNotificationIntentDirty()).toBe(false)
   })
 })

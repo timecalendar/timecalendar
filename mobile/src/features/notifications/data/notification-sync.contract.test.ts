@@ -50,7 +50,7 @@ it("keeps one root request owner and no screen-owned generated mutation", () => 
   )
 })
 
-it("persists only preferences plus dirty and generation notification keys", () => {
+it("persists only preferences, dirty/generation sync keys and the permission-asked record", () => {
   const storage = fs.readFileSync(
     path.join(mobileRoot, "src/storage/index.ts"),
     "utf8",
@@ -64,5 +64,6 @@ it("persists only preferences plus dirty and generation notification keys", () =
     "notifications.isActive",
     "notifications.sync.dirty",
     "notifications.sync.generation",
+    "notifications.permissionRequested",
   ])
 })

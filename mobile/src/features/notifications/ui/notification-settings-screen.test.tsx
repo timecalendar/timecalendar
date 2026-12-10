@@ -1,7 +1,12 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { Linking } from "react-native"
 
-import { useNotificationPreferences } from "@/features/notifications/data"
+import {
+  promptNotificationPermission,
+  useNotificationPermissionStatus,
+  useNotificationPreferences,
+} from "@/features/notifications/data"
 import { usePlatform } from "@/test-support/platform"
 
 import NotificationSettingsScreen from "./notification-settings-screen"
@@ -15,6 +20,8 @@ jest.mock("@/features/notifications/data")
 const mockPush = router.push as jest.Mock
 
 const mockUseNotificationPreferences = useNotificationPreferences as jest.Mock
+const mockPermission = jest.mocked(useNotificationPermissionStatus)
+const mockPrompt = jest.mocked(promptNotificationPermission)
 const setFrequency = jest.fn()
 const setNbDaysAhead = jest.fn()
 const setIsActive = jest.fn()
@@ -37,7 +44,91 @@ function mockPrefs(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   jest.clearAllMocks()
   mockPrefs()
+  mockPermission.mockReturnValue("authorized")
+  mockPrompt.mockResolvedValue("authorized")
 })
+
+describe.each(["ios", "android"] as const)(
+  "NotificationSettingsScreen permission on %s",
+  (os) => {
+    usePlatform(os)
+
+    it("shows no permission section once authorized or still unknown", async () => {
+      const view = await render(<NotificationSettingsScreen />)
+      expect(view.queryByTestId("notifications-open-settings")).toBeNull()
+      expect(view.queryByTestId("notifications-request-permission")).toBeNull()
+
+      mockPermission.mockReturnValue("unknown")
+      await view.rerender(<NotificationSettingsScreen />)
+      expect(view.queryByTestId("notifications-open-settings")).toBeNull()
+      expect(view.queryByTestId("notifications-request-permission")).toBeNull()
+    })
+
+    it("explains a system-level refusal and opens the system settings", async () => {
+      const openSettings = jest
+        .spyOn(Linking, "openSettings")
+        .mockResolvedValue(undefined)
+      mockPermission.mockReturnValue("denied")
+      const view = await render(<NotificationSettingsScreen />)
+
+      expect(
+        view.getByText(/^Notifications for TimeCalendar are turned off/),
+      ).toBeOnTheScreen()
+      await fireEvent.press(view.getByTestId("notifications-open-settings"))
+      expect(openSettings).toHaveBeenCalledTimes(1)
+      expect(mockPrompt).not.toHaveBeenCalled()
+      openSettings.mockRestore()
+    })
+
+    it("offers the OS prompt while undecided and subscribed", async () => {
+      mockPermission.mockReturnValue("not_determined")
+      const view = await render(<NotificationSettingsScreen />)
+
+      await fireEvent.press(
+        view.getByTestId("notifications-request-permission"),
+      )
+      expect(mockPrompt).toHaveBeenCalledTimes(1)
+
+      mockPrefs({ isActive: false })
+      await view.rerender(<NotificationSettingsScreen />)
+      expect(view.queryByTestId("notifications-request-permission")).toBeNull()
+    })
+
+    it("prompts when the subscription is turned on while undecided", async () => {
+      mockPermission.mockReturnValue("not_determined")
+      mockPrefs({ isActive: false })
+      const view = await render(<NotificationSettingsScreen />)
+
+      await fireEvent(
+        view.getByTestId("notifications-is-active-switch"),
+        "valueChange",
+        true,
+      )
+      expect(setIsActive).toHaveBeenCalledWith(true)
+      expect(mockPrompt).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ["denied", true],
+      ["authorized", true],
+      ["not_determined", false],
+    ] as const)(
+      "does not prompt (permission %s, turning on %s)",
+      async (state, next) => {
+        mockPermission.mockReturnValue(state)
+        mockPrefs({ isActive: !next })
+        const view = await render(<NotificationSettingsScreen />)
+        await fireEvent(
+          view.getByTestId("notifications-is-active-switch"),
+          "valueChange",
+          next,
+        )
+        expect(setIsActive).toHaveBeenCalledWith(next)
+        expect(mockPrompt).not.toHaveBeenCalled()
+      },
+    )
+  },
+)
 
 describe("NotificationSettingsScreen on iOS", () => {
   usePlatform("ios")
