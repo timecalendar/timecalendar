@@ -72,6 +72,7 @@ decision changes; use Git for its history.
 | [077](./077-visual-style-lint-ratchet.md)                            | Style literals, raw `Text`/`Modal` and DS import bans are lint gates with shrink-only allowlists; migrated screens are a grow-only contract |
 | [078](./078-color-swatch-field.md)                                   | `ColorSwatchField` is the single-color choice; hand-built radio groups are a lint error           |
 | [079](./079-thumbnail.md)                                            | `Thumbnail` leads image-led list rows: logo chip, monogram fallback, scheme-aware source          |
+| [080](./080-native-design-foundation.md)                           | Inset-grouped surfaces via `RootPage surface`, route presets, platform-split `SheetHeader` / `HeaderToolbar` |
 
 > `045` is intentionally left free: the open source-recovery PR carries an ADR
 > numbered `044` that collides with the merged one above and renumbers to `045`

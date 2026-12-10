@@ -1,3 +1,19 @@
+## 2026-12-10 — Native design foundation: grouped surfaces, sheet headers, route presets (W1B)
+
+- `RootPage surface="grouped"` paints the iOS grouped canvas (`backgroundGrouped`) and turns
+  `ListRow` / `ListCell` cards white (`surfaceGrouped`, #1C1C1E in dark); `plain` stays the
+  default. New AA pairs in `contrast.ts` ([theming.md](./theming.md) → Lists, ADR
+  [080](./decisions/080-native-design-foundation.md)).
+- Grouped cards are continuous: 24pt iOS 26 squircle (10pt before), 28dp on Android, inset
+  dividers on both platforms (`outlineVariant` on Android). `ListRowSeparator` draws on Android.
+- `ErrorNotice` is a red `errorSurface` wash with a warning glyph and `onErrorSurface` text.
+  `GlassSurface` falls back to an opaque raised surface off iOS 26 and under Reduce Transparency.
+- Native tabs: Home uses `sf="house" md="home"`; iOS gets only the selected `tintColor` so the
+  Liquid Glass bar keeps its vibrancy.
+- New: `pageRoute` / `sheetRoute` / `modalRoute`, `SheetHeader`, `HeaderToolbar`,
+  `useHeaderActions` `prominent`, `ListCell`, `variant="grouped"` on `TextField` /
+  `DateTimeField`, `SwipeableRow`, `UndoBanner`, `haptics.impactLight` / `impactMedium` /
+  `error`. `KeyboardSafeActionLayout` takes no `actions` for a header-saved editor.
 ## 2026-12-10 — Calendar pager tests and docs follow the UI-thread pan
 
 - [calendar.md](./calendar.md) describes the horizontal pager as the UI-thread `Gesture.Pan` over

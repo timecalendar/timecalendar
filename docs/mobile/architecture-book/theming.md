@@ -217,7 +217,10 @@ primitive owns layout, scrolling, media, roles and the announcement.
 - A virtualized list's first load is a `screen` loading state in the lane, never inside the list,
   and its pagination footer an `inline` one (the small platform footer spinner beside its label):
   Activity's `activity-loading` and `activity-older-loading`.
-- `ErrorNotice` (inline error surface with an optional `StatusAction` drawn as a `text` `Button`)
+- `ErrorNotice` (inline error surface with an optional `StatusAction` drawn as a `text` `Button`:
+  a red `errorSurface` wash — iOS systemRed at 12% / 20% dark — with a leading
+  `exclamationmark.triangle.fill` / `error_outline` glyph in `error` and its title and message in
+  `onErrorSurface`, all AA-verified over every page surface in `contrast.ts`)
   and `FieldError` (alert text under a field) share the folder. A field's error belongs to the
   field primitive (→ Fields); `FieldError` alone serves a selection error with no field.
 - Gates: `status-view.test.tsx` (kinds, presentations, both platforms, announcement, the type
@@ -327,22 +330,30 @@ colors, so an RN list and a `NativeList` on the same page read as one surface.
   | `rowMinHeight`                            | 44                        | 56                 |
   | `rowPaddingVertical`                      | `Spacing.twoHalf`         | `Spacing.two`      |
   | leading icon                              | 29pt `primaryStrong` tile, `leadingIconTileRadius` 7 | 24dp flat glyph    |
-  | grouped corners                           | 26 (iOS 26+), 10 below    | 20 outer / 4 inner |
-  | `segmentGap` / `listInset`                | —                         | 2 / 16             |
+  | grouped card corners (`ListRow`, `ListCell`) | 24 continuous (iOS 26+), 10 below | 28            |
+  | native list corners (`NativeList`)        | SwiftUI `Form`            | 20 outer / 4 inner |
+  | `segmentGap` / `listInset` (native list)  | —                         | 2 / 16             |
   | `trailingGap` (value to check or chevron) | `Spacing.two`             | `Spacing.three`    |
   | `headerIcon` (native list header app icon) | 88, `headerIconRadius` 20 | 88, round         |
 
-- **Colors:** `useListPalette()` (`@/components/chrome`) returns the grouped `surface`, `text` and
-  `textSecondary`. iOS reads `backgroundElement`, `text` and `textSecondary`. Android reads
-  `surfaceContainer`, `onSurface` and `onSurfaceVariant` from Expo UI's `getMaterialColors` with
-  `seedColor = primary`, the same derivation every Compose host uses, cached per scheme and seed.
-  Plain rows draw no surface. Overlines use `positive`, `informational` and `destructive`.
+- **Colors:** `useListPalette()` (`@/components/chrome`) returns the page `canvas`, the card
+  `surface`, the `divider`, `text` and `textSecondary`, and reads the page surface from
+  `PageSurfaceContext`, which `RootPage surface` provides (ADR
+  [080](./decisions/080-native-design-foundation.md)). iOS on a `grouped` page:
+  `backgroundGrouped` canvas (#F2F2F7 / #000) and `surfaceGrouped` cards (#FFF / #1C1C1E), the
+  SwiftUI `Form` hierarchy of Settings. iOS on a `plain` page (the default, for forms and details):
+  `background` canvas and `backgroundElement` cards. iOS dividers are `separator`. Android reads
+  `surfaceContainer`, `outlineVariant`, `onSurface` and `onSurfaceVariant` from Expo UI's
+  `getMaterialColors` with `seedColor = primary`, cached per scheme and seed, on the `background`
+  canvas (the root Stack paints the Android header with it). A grouped list screen passes
+  `surface="grouped"`. An iOS `TextField` box takes the palette `surface`. Plain rows draw no
+  surface. Overlines use `positive`, `informational` and `destructive`.
 - **Grouped vs plain:** a row inside `ListSection`, or with an explicit `position`
   (`listRowPosition(index, count)` in virtualized lists), is grouped: `surface` fill, corners by
-  position, an iOS bottom `Separator` inset to the text start on every row but the last, an
-  Android 2dp gap and no dividers. A row with neither is plain, and the list passes
-  `ItemSeparatorComponent={ListRowSeparator}` (`leadingWidth` for a leading element), which renders
-  the inset `Separator` on iOS and nothing on Android. `ListSection` adds no side margin (the page
+  position (square inside the card), and a bottom `Separator` in the palette `divider` inset to
+  the text start on every row but the last, on both platforms. A row with neither is plain, and
+  the list passes `ItemSeparatorComponent={ListRowSeparator}` (`leadingWidth` for a leading
+  element), which renders the inset divider on both platforms. `ListSection` adds no side margin (the page
   lane owns it); its title is iOS `footnote`/`textSecondary` or Android `label`/`action`, its
   footer `footnote`/`textSecondary`, and sections stack `Spacing.four` apart.
 - **`ListSectionHeader`** is `ListSection`'s title as its own export, for a virtualized list's
@@ -353,7 +364,21 @@ colors, so an RN list and a `NativeList` on the same page read as one surface.
   `style` is `ButtonLayoutStyle` and merges last; the list leaves `marginTop: Spacing.four` on
   every header but the first so groups are spaced like sections. Activity's group headers
   (calendar name, change time) are the first caller.
-- **`Separator`** (`inset`: `"none"`, `"leading"` or `{ leadingWidth }`) is a `separator`-colored
+- **`ListCell`** (`list-cell.tsx`) is the grouped card for a control the caller owns (a
+  `TextField` or `DateTimeField` with `variant="grouped"`, a checklist row): the `ListRow` fill,
+  corners, padding and inset divider, positioned by `ListSection` like a row. It adds no
+  semantics. A grouped `TextField` drops its box and puts a `small`/`textSecondary` label over a
+  borderless input; a grouped `DateTimeField` leads with the label (hidden from assistive tech,
+  the control carries it) and trails the value (the iOS picker with `alignment="trailing"`).
+- **`SwipeableRow`** (`src/design/swipe/`) wraps a `ListRow` in `ReanimatedSwipeable` with
+  leading and trailing actions (a glyph in a tone circle: `errorSurface`/`error`,
+  `primarySoft`/`onPrimarySoft`, `backgroundSelected`/`text`, and a label). One row is open at a
+  time, a light haptic marks the open, and every action is also a custom accessibility action of
+  the wrapped row through `SwipeActionsContext`, since VoiceOver and TalkBack users cannot swipe.
+- **`UndoBanner`** (`src/design/feedback/`) is a transient message with an optional undo on a
+  `GlassSurface`, floating above the bottom safe area or inline, spoken on arrival (VoiceOver
+  announcement, TalkBack polite live region), `FadeInDown` honouring reduced motion.
+- **`Separator`** (`inset`: `"none"`, `"leading"` or `{ leadingWidth }`, optional `color`) is a `separator`-colored
   hairline on iOS and 1dp on Android, hidden from assistive technology. The text-start formula
   `rowPaddingHorizontal + leadingWidth + leadingGap` lives only in `separatorInset`
   (`separator-inset.ts`). `listRowPosition` (`list-row-position.ts`) is the one first/middle/last/single rule, shared by
@@ -596,8 +621,8 @@ form). Programme Skip is a header text action on both platforms.
 
 The alpha native-chrome surfaces all **churn** (`expo-router/unstable-native-tabs` is "API subject to change"; `@expo/ui` ships unstable entry points; `expo-glass-effect` is iOS-26-only). The wrapper seam localizes that churn to one directory. Each module is the **single import site** for its alpha API:
 
-- **`chrome/native-tabs.tsx`** — the only import site for `expo-router/unstable-native-tabs`. Wraps `NativeTabs` so tab-bar colors come from `@/theme`; the `.Trigger` compound parts are re-attached (`Object.assign`) so callers use `NativeTabs.Trigger` / `.Trigger.Label` / `.Trigger.Icon` unchanged.
-- **`chrome/glass-surface.tsx`** — the only import site for `expo-glass-effect`. Centralizes the **Liquid-Glass degradation decision** in one place: `isLiquidGlassAvailable()` → `GlassView` (iOS 26+); else (iOS 16.4–25, Android, Jest) a plain `View` rendering the same children, dropping the glass-only props. `isLiquidGlassAvailable()` is itself alpha, so it lives here too.
+- **`chrome/native-tabs.tsx`** — the only import site for `expo-router/unstable-native-tabs`. Wraps `NativeTabs` so tab-bar colors come from `@/theme` (`nativeTabsTheme`): Android gets the full themed bar, iOS only the selected `tintColor`, so the iOS 26 Liquid Glass bar keeps its vibrant unselected icons and labels. Tab icons are SF Symbols / Material Symbols (`sf` / `md`), never rasters; the `.Trigger` compound parts are re-attached (`Object.assign`) so callers use `NativeTabs.Trigger` / `.Trigger.Label` / `.Trigger.Icon` unchanged.
+- **`chrome/glass-surface.tsx`** — the only import site for `expo-glass-effect`. Centralizes the **Liquid-Glass degradation decision** in one place: `isLiquidGlassAvailable()` and Reduce Transparency off (`useReduceTransparency`, which follows `AccessibilityInfo` and its change event) → `GlassView` (iOS 26+); else (iOS 16.4–25, Android, Jest, or Reduce Transparency on) an opaque raised surface — `surfaceGrouped` fill, `separator` hairline, `Elevation.raised` shadow — rendering the same children, dropping the glass-only props. It never degrades to an unstyled `View`. `isLiquidGlassAvailable()` is itself alpha, so it lives here too.
 - **`chrome/expo-ui.tsx`** — the only import site for `@expo/ui` (SDK-56 native controls — SwiftUI / Jetpack Compose). Re-exports the **universal** entry's `Host` + `Picker` (the universal `Picker` carries `Picker.Item` as a static compound member), `DateTimePicker` from `@expo/ui/community/datetime-picker`, and the anchored `MenuView` plus its ref type from `@expo/ui/community/menu`. The wrapper is **thin**: it does **not** theme native controls. Operational facts: `@expo/ui` **autolinks** (ships `expo-module.config.json`, no `app.plugin.js`) → **no `app.config.ts` plugin entry**; its babel-plugin is **`Icon`-only** (not added until an `Icon` consumer); its native module has no off-device JS, so Jest needs suite-wide mocks for each imported subpath. See ADR [010](./decisions/010-expo-ui-chrome-wrapper.md) and ADR [012](./decisions/012-personal-event-datetime-picker.md).
 - **`chrome/date-time-picker-ios.tsx`** — private to `date-time-picker.tsx`, not on the barrel.
   When an iOS caller passes `alignment` or `accessibilityLabel`, the chrome `DateTimePicker`
@@ -718,7 +743,7 @@ The alpha native-chrome surfaces all **churn** (`expo-router/unstable-native-tab
   in a box sized by the required `scaling` (see [Accessibility → Icon
   scaling](./accessibility.md#icon-scaling--encoded-in-icon)). Callers pass the color token; the
   icon carries no tone of its own.
-- **`chrome/index.ts`** — the barrel. Exports `NativeTabs`, `GlassSurface`, `Host`, `Picker`, `DateTimePicker`, `MenuView`, `MenuComponentRef`, and the native list seam: `NativeList`, `NativeListSection`, `NativeListRow` (+ `NativeListRowProps`), `NativeListSwitchRow`, `NativeListChoiceRow`, `NativeListRadioDialog`, `NativeListAlert`, `NativeListHeader`, `NativeListNumericEditor` (+ its props and ids types), the header and floating actions: `useHeaderActions` (+ `HeaderAction`, `HeaderActionOptions`) and `FloatingAction` (+ `FloatingActionProps`), the `NativeIcon` type, and `useListPalette` (+ `ListPalette`). It carries no aliases.
+- **`chrome/index.ts`** — the barrel. Exports `NativeTabs`, `GlassSurface`, `Host`, `Picker`, `DateTimePicker`, `MenuView`, `MenuComponentRef`, and the native list seam: `NativeList`, `NativeListSection`, `NativeListRow` (+ `NativeListRowProps`), `NativeListSwitchRow`, `NativeListChoiceRow`, `NativeListRadioDialog`, `NativeListAlert`, `NativeListHeader`, `NativeListNumericEditor` (+ its props and ids types), the header and floating actions: `useHeaderActions` (+ `HeaderAction`, `HeaderActionOptions`) and `FloatingAction` (+ `FloatingActionProps`), the `NativeIcon` type, `useListPalette` (+ `ListPalette`, `PageSurface`, `PageSurfaceContext`, `usePageSurface`), `useGlassAvailable` / `useReduceTransparency`, the route presets (`pageRoute`, `sheetRoute`, `modalRoute`, `SheetCornerRadius`), `SheetHeader` and `HeaderToolbar` (+ their menu and action types). It carries no aliases.
 
 ## Header and floating actions — useHeaderActions, FloatingAction (src/components/chrome/)
 
@@ -746,7 +771,25 @@ platform's own control. See ADR [075](./decisions/075-header-and-floating-action
   `labelLarge` line with ellipsis. The full name (label, then hint) sits on the label in
   semantics (accessibility.md → Header and floating actions).
 - **Tint:** the chrome tints every action `text` (`tintColor` on iOS, `contentColor` on Android).
-  `HeaderAction` has no color field.
+  `HeaderAction` has no color field. `prominent: true` marks the screen's confirm action: the iOS
+  26 `variant: "prominent"` bar item tinted `primaryStrong`, and on Android an M3 filled `Button`
+  (`primaryStrong` / `onPrimary`) for a text action.
+- **`SheetHeader`** (`chrome/sheet-header.tsx`) is the header of a modal editor: Cancel, Save
+  and an optional `•••` menu. iOS: `<Stack.Toolbar>` items, an `xmark` Cancel left and a
+  `checkmark` Save right with `variant="prominent"` tinted `primaryStrong` (a spinner while
+  `loading`), and `gestureEnabled: !dismissDisabled`. Android: `headerLeft` / `headerRight` in a
+  `SeededComposeHost`, an M3 close `IconButton`, a filled Save `Button` (a
+  `CircularProgressIndicator` while `loading`), `headerBackVisible: false`.
+- **`HeaderToolbar`** (`chrome/header-toolbar.tsx`) declares a screen's icon actions and `•••`
+  menu (`HeaderMenu`: sections of actions, each optionally `destructive` or `disabled`). iOS:
+  `<Stack.Toolbar.Menu>` with one inline submenu per section when there are several. Android: an
+  M3 `DropdownMenu` with a `HorizontalDivider` between sections and destructive items in
+  `destructive`. Neither uses `<Stack.Toolbar.Button>` on Android (ADR
+  [080](./decisions/080-native-design-foundation.md)).
+- **Route presets** (`chrome/route-presets.ts`): `pageRoute({ largeTitle })` (large title on iOS
+  only), `sheetRoute({ detent: "large" | "medium" | "fit", android: "sheet" | "modal" })` (iOS
+  `formSheet`, grabber, `SheetCornerRadius` 24; `fullScreenModal` on Android when
+  `android: "modal"`) and `modalRoute()`. Every preset keeps the header shown for the toolbar.
 - **Create action:** a trailing iOS header item and an Android `FloatingAction`, never both,
   with one label (calendar, user calendars, personal events). Home's iOS add stays an in-content glass button,
   since `(tabs)` has no header (5.9).
@@ -764,8 +807,8 @@ platform's own control. See ADR [075](./decisions/075-header-and-floating-action
 - **Gates:** `header-action.test.tsx` and `floating-action.test.tsx` at the 90% per-file tier,
   the gallery a11y matrix (the registry test renders the Android header slots), and
   `local/no-ad-hoc-header-action` ([lint-format.md](./lint-format.md) → Header actions).
-- **Deferred:** the calendar view menu is a hand-built `headerLeft` until a header menu item
-  exists (5.10, the one allowlist entry).
+- **Deferred:** the calendar view menu is a hand-built `headerLeft` until it moves to
+  `HeaderToolbar` (5.10, the one allowlist entry).
 
 ## Lint boundary — the R-1 enforcement
 
@@ -786,7 +829,7 @@ platform's own control. See ADR [075](./decisions/075-header-and-floating-action
 
 ## What CI proves vs. what's manual
 
-- `src/theme/theme.test.tsx` (gated by `test-mobile`: tsc + lint + Jest, R-1) asserts: (a) `useTheme` resolves a token to its expected **light** and **dark** values (mocking `@/hooks/use-color-scheme`), plus the brand **`primary`**, status, `outline` and `scrim` roles per scheme; (b) `GlassSurface` renders its children in Jest, where `isLiquidGlassAvailable()` is `false`, exercising the **fallback** path (a real `View`, not a throw); (c) **`buildNavTheme`** maps `colors.background` / `colors.primary` to the scheme-appropriate `@/theme` tokens for both schemes — the nav↔token contract; (d) every documented contrast pair clears its floor (`documentedContrastPairs`, translucent backgrounds composited over their `over` surface), and `composite` blends as specified; (e) the `Spacing`, `IconSize`, `StateOpacity`, `Elevation`, `Motion` and `Layout` values, and `MinTouchTarget` per platform (the module re-evaluated under the iOS and Android `Platform` implementations).
+- `src/theme/theme.test.tsx` (gated by `test-mobile`: tsc + lint + Jest, R-1) asserts: (a) `useTheme` resolves a token to its expected **light** and **dark** values (mocking `@/hooks/use-color-scheme`), plus the brand **`primary`**, status, `outline` and `scrim` roles per scheme; (b) `GlassSurface` renders its children in Jest (`glass-surface.test.tsx` pins the glass, the opaque fallback and the Reduce Transparency fallback); (c) **`buildNavTheme`** maps `colors.background` / `colors.primary` to the scheme-appropriate `@/theme` tokens for both schemes — the nav↔token contract; (d) every documented contrast pair clears its floor (`documentedContrastPairs`, translucent backgrounds composited over their `over` surface), and `composite` blends as specified; (e) the `Spacing`, `IconSize`, `StateOpacity`, `Elevation`, `Motion` and `Layout` values, and `MinTouchTarget` per platform (the module re-evaluated under the iOS and Android `Platform` implementations).
 - `src/components/chrome/native-list.test.tsx` asserts that the same resolved scheme reaches the
   SwiftUI and Material hosts, that each platform composition contains one native scroll owner, that
   the brand reaches the iOS Form tint and every Compose `seedColor`, and that icons, footers, segment
