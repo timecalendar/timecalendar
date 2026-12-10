@@ -347,18 +347,27 @@ function TileContent({
 }) {
   if (tile.shape !== "interval") return null
   // A sliver narrower than a glyph shows its colour only.
-  if (tileWidth(tile, columnWidth) < MIN_TILE_WIDTH) return null
+  const width = tileWidth(tile, columnWidth)
+  if (width < MIN_TILE_WIDTH) return null
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
   const lines = tileLineCount(settledHeight, textLineHeight)
-  const showsLocation = tile.location !== undefined && lines >= 2
+  // Narrow overlapping tiles (~25pt in portrait Week) wrap into single-letter
+  // columns if given the full vertical line budget; cap to 2 crisp title lines.
+  const narrow = width < 36
+  const showsLocation = !narrow && tile.location !== undefined && lines >= 2
+  const titleLines = narrow
+    ? Math.min(lines, 2)
+    : showsLocation
+      ? lines - 1
+      : lines
   const textStyle = { color: tile.appearance.foreground }
   return (
     <>
       <ThemedText
         accessible={false}
         type="captionSmall"
-        numberOfLines={showsLocation ? lines - 1 : lines}
+        numberOfLines={titleLines}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
         style={[styles.tileText, styles.tileTitle, textStyle]}

@@ -89,12 +89,7 @@ export function OwnedCalendarCanvas({
         testID="owned-calendar-canvas"
         collapsable={false}
         style={styles.viewport}
-        // Android's FAB floats over the canvas: clearance keeps the late
-        // evening of the last columns scrollable out from under it.
-        contentContainerStyle={[
-          styles.scrollContent,
-          Platform.OS === "android" && styles.fabClearance,
-        ]}
+        contentContainerStyle={styles.scrollContent}
         contentInsetAdjustmentBehavior="automatic"
         // Programmatic offsets are bounded against live geometry; iOS can still
         // have the previous frame's content height when a pinch scroll arrives.
@@ -140,6 +135,30 @@ export function OwnedCalendarCanvas({
             </PagerViewport>
           )}
         </Animated.View>
+        {Platform.OS === "android" && (
+          // Android's FAB floats over the canvas: a seamless clearance footer
+          // keeps late evening scrollable out from under it without exposing
+          // an unstyled strip below midnight.
+          <View
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.fabClearanceRow,
+              { backgroundColor: theme.backgroundElement },
+            ]}
+          >
+            <View
+              style={[
+                styles.fabClearanceGutter,
+                {
+                  backgroundColor: theme.background,
+                  borderColor: theme.separator,
+                },
+              ]}
+            />
+          </View>
+        )}
       </Animated.ScrollView>
     </GestureDetector>
   )
@@ -300,7 +319,14 @@ function GridLine({
 const styles = StyleSheet.create({
   viewport: { flex: 1 },
   scrollContent: { flexGrow: 1 },
-  fabClearance: { paddingBottom: Layout.fabClearance },
+  fabClearanceRow: {
+    height: Layout.fabClearance,
+    flexDirection: "row",
+  },
+  fabClearanceGutter: {
+    width: HOURS_COLUMN_WIDTH,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
   fullDayRow: { overflow: "hidden", borderTopWidth: StyleSheet.hairlineWidth },
   gutter: {
     position: "absolute",

@@ -31,25 +31,160 @@ const ALL_DAY_ROW_GAP = 2
 const ALL_DAY_LANE_PADDING = 2
 const ALL_DAY_STRIPE_WIDTH = 2
 
-/** The all-day rows a column shows: every tile, or the first ones and a "+N" overflow. */
-export function allDayColumnLayout(tiles: readonly PageAllDayTileV1[]): {
-  visible: readonly PageAllDayTileV1[]
+export type AllDaySpan = {
+  key: string
+  tile: PageAllDayTileV1
+  startColumn: number
+  endColumn: number
+  startDayKey: string
+  row: number
+  continuesBefore: boolean
+  continuesAfter: boolean
+}
+
+export type AllDayOverflowBadge = {
+  columnIndex: number
+  column: PageColumnV1
   overflow: number
-} {
-  if (tiles.length <= ALL_DAY_MAX_ROWS) return { visible: tiles, overflow: 0 }
-  const visible = tiles.slice(0, ALL_DAY_MAX_ROWS - 1)
-  return { visible, overflow: tiles.length - visible.length }
+  row: number
 }
 
 /**
- * The lane's row count for the mounted pages: the busiest column across every
- * mounted page, capped. Sized across the window, not the settled page, so a
- * swipe never clips the incoming page's pills or resizes the header mid-pan;
- * a stretch of timed-only pages collapses the lane to zero.
+ * Packs a page's all-day events into continuous multi-day horizontal bars
+ * (up to `ALL_DAY_MAX_ROWS` rows) and per-column `+N` overflow pills.
  */
-export function allDayLaneRows(pages: readonly HeaderPage[]): number {
+export function layoutAllDayLane(columns: readonly PageColumnV1[]): {
+  spans: readonly AllDaySpan[]
+  overflows: readonly AllDayOverflowBadge[]
+} {
+  const columnCount = columns.length
+  if (columnCount === 0) return { spans: [], overflows: [] }
+
+  // Group contiguous appearances of the same event identity across columns.
+  type RawSpan = {
+    tile: PageAllDayTileV1
+    startColumn: number
+    endColumn: number
+    startDayKey: string
+    continuesBefore: boolean
+    continuesAfter: boolean
+  }
+  const rawSpans: RawSpan[] = []
+  const activeById = new Map<string, RawSpan>()
+  for (let col = 0; col < columnCount; col += 1) {
+    const column = columns[col]!
+    const seenInCol = new Set<string>()
+    for (const tile of column.allDayTiles) {
+      const id = `${tile.identity.source}:${tile.identity.uid}`
+      seenInCol.add(id)
+      const existing = activeById.get(id)
+      if (existing !== undefined && existing.endColumn === col - 1) {
+        existing.endColumn = col
+        existing.continuesAfter = tile.continuesAfter
+      } else {
+        const span: RawSpan = {
+          tile,
+          startColumn: col,
+          endColumn: col,
+          startDayKey: column.key,
+          continuesBefore: tile.continuesBefore,
+          continuesAfter: tile.continuesAfter,
+        }
+        rawSpans.push(span)
+        activeById.set(id, span)
+      }
+    }
+    for (const id of activeById.keys()) {
+      if (!seenInCol.has(id)) activeById.delete(id)
+    }
+  }
+
+  // Columns with more events than rows reserve the bottom row for their `+N` pill.
+  const maxBarRow = columns.map((column) =>
+    column.allDayTiles.length > ALL_DAY_MAX_ROWS
+      ? ALL_DAY_MAX_ROWS - 2
+      : ALL_DAY_MAX_ROWS - 1,
+  )
+
+  // Pack longer multi-day spans first so continuous bars sit cleanly along the top.
+  rawSpans.sort(
+    (left, right) =>
+      right.endColumn -
+        right.startColumn -
+        (left.endColumn - left.startColumn) ||
+      left.startColumn - right.startColumn ||
+      left.tile.key.localeCompare(right.tile.key),
+  )
+
+  const occupied = Array.from({ length: ALL_DAY_MAX_ROWS }, () =>
+    Array<boolean>(columnCount).fill(false),
+  )
+  const placedInColumn = Array<number>(columnCount).fill(0)
+  const spans: AllDaySpan[] = []
+
+  for (const span of rawSpans) {
+    let placedRow = -1
+    for (let row = 0; row < ALL_DAY_MAX_ROWS; row += 1) {
+      let fits = true
+      for (let col = span.startColumn; col <= span.endColumn; col += 1) {
+        if (row > maxBarRow[col]! || occupied[row]![col]) {
+          fits = false
+          break
+        }
+      }
+      if (fits) {
+        placedRow = row
+        break
+      }
+    }
+    if (placedRow >= 0) {
+      for (let col = span.startColumn; col <= span.endColumn; col += 1) {
+        occupied[placedRow]![col] = true
+        placedInColumn[col]! += 1
+      }
+      spans.push({
+        key: `${span.startDayKey}:${span.tile.identity.source}:${span.tile.identity.uid}`,
+        tile: span.tile,
+        startColumn: span.startColumn,
+        endColumn: span.endColumn,
+        startDayKey: span.startDayKey,
+        row: placedRow,
+        continuesBefore: span.continuesBefore,
+        continuesAfter: span.continuesAfter,
+      })
+    }
+  }
+
+  const overflows: AllDayOverflowBadge[] = []
+  for (let col = 0; col < columnCount; col += 1) {
+    const column = columns[col]!
+    const overflow = column.allDayTiles.length - placedInColumn[col]!
+    if (overflow > 0) {
+      overflows.push({
+        columnIndex: col,
+        column,
+        overflow,
+        row: ALL_DAY_MAX_ROWS - 1,
+      })
+    }
+  }
+
+  return { spans, overflows }
+}
+
+/**
+ * The lane's row count for the active pages. At rest we size to the committed
+ * page so timed-only weeks collapse to zero height; while panning/springing we
+ * size across all mounted pages so incoming/outgoing pills never clip mid-swipe.
+ */
+export function allDayLaneRows(
+  pages: readonly HeaderPage[],
+  moving = false,
+): number {
+  const active = moving ? pages : pages.filter((page) => page.committed)
+  const source = active.length > 0 ? active : pages
   let rows = 0
-  for (const page of pages)
+  for (const page of source)
     for (const column of page.presentation.columns)
       rows = Math.max(
         rows,
@@ -75,6 +210,7 @@ export type HeaderPage = {
 export function OwnedCalendarDateHeader({
   registerHeading,
   pages,
+  moving = false,
   slotSource,
   heading,
   controlSymbol,
@@ -91,6 +227,7 @@ export function OwnedCalendarDateHeader({
     node: ComponentRef<typeof View>,
   ) => () => void
   pages: readonly HeaderPage[]
+  moving?: boolean
   slotSource: PagerSlotSource
   heading: string
   controlSymbol: string
@@ -104,7 +241,7 @@ export function OwnedCalendarDateHeader({
 }) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
-  const laneRows = allDayLaneRows(pages)
+  const laneRows = allDayLaneRows(pages, moving)
   const rowHeight = allDayRowHeight(fontScale)
   const laneHeight =
     laneRows === 0
@@ -304,128 +441,167 @@ function HeaderSlot({
         })}
       </View>
       {laneHeight > 0 && (
-        <View
-          testID={`owned-calendar-all-day-lane-${presentation.pageKey}`}
-          style={[styles.allDayLane, { height: laneHeight }]}
-        >
-          {presentation.columns.map((column) => (
-            <AllDayColumn
-              key={column.key}
-              column={column}
-              committed={committed}
-              rowHeight={rowHeight}
-              onAllDayPress={onAllDayPress}
-              onAllDayOverflow={onAllDayOverflow}
-            />
-          ))}
-        </View>
+        <AllDayLane
+          pageKey={presentation.pageKey}
+          columns={presentation.columns}
+          committed={committed}
+          laneHeight={laneHeight}
+          rowHeight={rowHeight}
+          onAllDayPress={onAllDayPress}
+          onAllDayOverflow={onAllDayOverflow}
+        />
       )}
     </View>
   )
 }
 
-function AllDayColumn({
-  column,
+function AllDayLane({
+  pageKey,
+  columns,
   committed,
+  laneHeight,
   rowHeight,
   onAllDayPress,
   onAllDayOverflow,
 }: {
-  column: PageColumnV1
+  pageKey: string
+  columns: readonly PageColumnV1[]
   committed: boolean
+  laneHeight: number
   rowHeight: number
   onAllDayPress: (uid: string) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { visible, overflow } = allDayColumnLayout(column.allDayTiles)
+  const { spans, overflows } = layoutAllDayLane(columns)
+  const columnCount = Math.max(columns.length, 1)
   const ios = Platform.OS === "ios"
   return (
-    <View style={styles.allDayColumn}>
-      {visible.map((tile) => (
-        <Pressable
-          key={tile.key}
-          testID={`owned-calendar-all-day-${column.key}-${tile.identity.uid}`}
-          // Only the settled page is interactive and announced; the others
-          // only paint, as the timed tiles do.
-          disabled={!committed}
-          accessible={committed}
-          accessibilityRole={committed ? "button" : undefined}
-          accessibilityLabel={committed ? tile.accessibilityLabel : undefined}
-          accessibilityHint={committed ? t("calendar.event.hint") : undefined}
-          onPress={() => onAllDayPress(tile.identity.uid)}
-          android_ripple={
-            ios ? undefined : { color: theme.ripple, foreground: true }
-          }
-          style={({ pressed }) => [
-            styles.allDayPill,
-            {
-              height: rowHeight,
-              backgroundColor: tile.appearance.surface,
-              borderColor: tile.appearance.outline,
-              borderWidth: tile.appearance.increasedContrast ? 1 : 0,
-            },
-            // A span crossing the column edge reads as one bar.
-            tile.continuesBefore && styles.allDayContinuesBefore,
-            tile.continuesAfter && styles.allDayContinuesAfter,
-            ios && pressed && { opacity: StateOpacity.pressed },
-          ]}
-        >
-          {!tile.continuesBefore && (
-            <View
-              style={[
-                styles.allDayStripe,
-                { backgroundColor: tile.appearance.accent },
+    <View
+      testID={`owned-calendar-all-day-lane-${pageKey}`}
+      style={[styles.allDayLane, { height: laneHeight }]}
+    >
+      {spans.map((span) => {
+        const leftPct = `${(span.startColumn / columnCount) * 100}%` as const
+        const widthPct =
+          `${((span.endColumn - span.startColumn + 1) / columnCount) * 100}%` as const
+        const top =
+          ALL_DAY_LANE_PADDING + span.row * (rowHeight + ALL_DAY_ROW_GAP)
+        return (
+          <View
+            key={span.key}
+            style={[
+              styles.allDaySpanSlot,
+              { left: leftPct, width: widthPct, top, height: rowHeight },
+            ]}
+          >
+            <Pressable
+              testID={`owned-calendar-all-day-${span.startDayKey}-${span.tile.identity.uid}`}
+              // Only the settled page is interactive and announced; the others
+              // only paint, as the timed tiles do.
+              disabled={!committed}
+              accessible={committed}
+              accessibilityRole={committed ? "button" : undefined}
+              accessibilityLabel={
+                committed ? span.tile.accessibilityLabel : undefined
+              }
+              accessibilityHint={
+                committed ? t("calendar.event.hint") : undefined
+              }
+              onPress={() => onAllDayPress(span.tile.identity.uid)}
+              android_ripple={
+                ios ? undefined : { color: theme.ripple, foreground: true }
+              }
+              style={({ pressed }) => [
+                styles.allDayPill,
+                {
+                  height: rowHeight,
+                  backgroundColor: span.tile.appearance.surface,
+                  borderColor: span.tile.appearance.outline,
+                  borderWidth: span.tile.appearance.increasedContrast ? 1 : 0,
+                },
+                // Square edges only where the event crosses a week boundary.
+                span.continuesBefore && styles.allDayContinuesBefore,
+                span.continuesAfter && styles.allDayContinuesAfter,
+                ios && pressed && { opacity: StateOpacity.pressed },
               ]}
-            />
-          )}
-          <ThemedText
-            accessible={false}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
-            style={[styles.allDayText, { color: tile.appearance.foreground }]}
+            >
+              {!span.continuesBefore && (
+                <View
+                  style={[
+                    styles.allDayStripe,
+                    { backgroundColor: span.tile.appearance.accent },
+                  ]}
+                />
+              )}
+              <ThemedText
+                accessible={false}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
+                style={[
+                  styles.allDayText,
+                  { color: span.tile.appearance.foreground },
+                ]}
+              >
+                {span.tile.title}
+              </ThemedText>
+            </Pressable>
+          </View>
+        )
+      })}
+      {overflows.map(({ columnIndex, column, overflow, row }) => {
+        const leftPct = `${(columnIndex / columnCount) * 100}%` as const
+        const widthPct = `${(1 / columnCount) * 100}%` as const
+        const top = ALL_DAY_LANE_PADDING + row * (rowHeight + ALL_DAY_ROW_GAP)
+        return (
+          <View
+            key={`more:${column.key}`}
+            style={[
+              styles.allDaySpanSlot,
+              { left: leftPct, width: widthPct, top, height: rowHeight },
+            ]}
           >
-            {tile.title}
-          </ThemedText>
-        </Pressable>
-      ))}
-      {overflow > 0 && (
-        <Pressable
-          testID={`owned-calendar-all-day-more-${column.key}`}
-          disabled={!committed}
-          accessible={committed}
-          accessibilityRole={committed ? "button" : undefined}
-          accessibilityLabel={
-            committed
-              ? t("calendar.allDay.moreLabel", { count: overflow })
-              : undefined
-          }
-          accessibilityHint={
-            committed ? t("calendar.event.chooser.hint") : undefined
-          }
-          onPress={() => onAllDayOverflow(column.allDayTiles)}
-          android_ripple={
-            ios ? undefined : { color: theme.ripple, foreground: true }
-          }
-          style={({ pressed }) => [
-            styles.allDayPill,
-            styles.allDayMore,
-            { height: rowHeight, backgroundColor: theme.backgroundSelected },
-            ios && pressed && { opacity: StateOpacity.pressed },
-          ]}
-        >
-          <ThemedText
-            accessible={false}
-            numberOfLines={1}
-            maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
-            style={[styles.allDayText, { color: theme.text }]}
-          >
-            {t("calendar.allDay.more", { count: overflow })}
-          </ThemedText>
-        </Pressable>
-      )}
+            <Pressable
+              testID={`owned-calendar-all-day-more-${column.key}`}
+              disabled={!committed}
+              accessible={committed}
+              accessibilityRole={committed ? "button" : undefined}
+              accessibilityLabel={
+                committed
+                  ? t("calendar.allDay.moreLabel", { count: overflow })
+                  : undefined
+              }
+              accessibilityHint={
+                committed ? t("calendar.event.chooser.hint") : undefined
+              }
+              onPress={() => onAllDayOverflow(column.allDayTiles)}
+              android_ripple={
+                ios ? undefined : { color: theme.ripple, foreground: true }
+              }
+              style={({ pressed }) => [
+                styles.allDayPill,
+                styles.allDayMore,
+                {
+                  height: rowHeight,
+                  backgroundColor: theme.backgroundSelected,
+                },
+                ios && pressed && { opacity: StateOpacity.pressed },
+              ]}
+            >
+              <ThemedText
+                accessible={false}
+                numberOfLines={1}
+                maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
+                style={[styles.allDayText, { color: theme.text }]}
+              >
+                {t("calendar.allDay.more", { count: overflow })}
+              </ThemedText>
+            </Pressable>
+          </View>
+        )
+      })}
     </View>
   )
 }
@@ -455,22 +631,21 @@ const styles = StyleSheet.create({
   dateHeaderSlotStack: { flex: 1 },
   dateHeaderSlot: { flex: 1, flexDirection: "row" },
   allDayLane: {
-    flexDirection: "row",
-    paddingVertical: ALL_DAY_LANE_PADDING,
+    position: "relative",
+    overflow: "hidden",
   },
-  allDayColumn: {
-    flex: 1,
-    minWidth: 0,
-    gap: ALL_DAY_ROW_GAP,
+  allDaySpanSlot: {
+    position: "absolute",
     paddingHorizontal: 1,
   },
   allDayPill: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     overflow: "hidden",
     borderRadius: 3,
-    paddingHorizontal: 3,
-    paddingStart: 3 + ALL_DAY_STRIPE_WIDTH,
+    paddingHorizontal: 4,
+    paddingStart: 4 + ALL_DAY_STRIPE_WIDTH,
   },
   allDayContinuesBefore: {
     borderTopLeftRadius: 0,

@@ -2128,4 +2128,28 @@ describe("OwnedCalendarShell", () => {
       springs.restore()
     }
   })
+
+  it("syncs page width from the outer shell layout when the scroll canvas misses a post-rotation resize", async () => {
+    await renderPlaced(shell())
+    await fireEvent(screen.getByTestId("owned-calendar-canvas"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 740 } },
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-pager", HIDDEN).props.style,
+      ).width,
+    ).toBe(316)
+
+    // Simulates Android Fabric dropping Animated.ScrollView's secondary
+    // onLayout when SafeAreaView clears landscape cutout insets back to portrait.
+    await fireEvent(screen.getByTestId("owned-calendar-shell"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 411, height: 740 } },
+    })
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-pager", HIDDEN).props.style,
+      ).width,
+    ).toBe(361)
+  })
 })
