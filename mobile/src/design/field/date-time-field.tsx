@@ -10,6 +10,7 @@ import {
   type TextFieldLayoutStyle,
 } from "@/design/field/text-field"
 import { ThemedText } from "@/design/text/themed-text"
+import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { MinTouchTarget } from "@/theme"
 
@@ -59,6 +60,8 @@ export function DateTimeField({
   const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
   if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
   const uses24HourClock = useUses24HourClock()
+  // The native picker follows the OS scheme, not the Settings override.
+  const themeVariant = useColorScheme() === "dark" ? "dark" : "light"
   const box = useFieldBoxStyle({ focused: false, error: Boolean(error) })
   const wallClock = toZonedTime(value, zone)
   const commit = (date: Date) => onChange(fromZonedTime(date, zone))
@@ -75,6 +78,7 @@ export function DateTimeField({
         <DateTimePicker
           {...(testID !== undefined ? { testID } : {})}
           mode="datetime"
+          themeVariant={themeVariant}
           value={wallClock}
           disabled={disabled}
           alignment="leading"
@@ -120,6 +124,7 @@ export function DateTimeField({
           key="date"
           mode="date"
           presentation="dialog"
+          themeVariant={themeVariant}
           value={wallClock}
           onValueChange={onPicked((day) =>
             setStep(
@@ -136,6 +141,7 @@ export function DateTimeField({
           key="time"
           mode="time"
           presentation="dialog"
+          themeVariant={themeVariant}
           value={step.pending}
           {...(uses24HourClock !== null ? { is24Hour: uses24HourClock } : {})}
           onValueChange={onPicked((date) => {

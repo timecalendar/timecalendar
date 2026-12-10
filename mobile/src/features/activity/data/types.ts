@@ -72,6 +72,11 @@ export interface ActivityPageWrite {
   unreadCount?: number
   /** Device time of this successful refresh (Ticket 4's freshness policy). */
   lastSuccessfulRefreshAt?: Date
+  /**
+   * The read watermark to adopt when none exists yet (the first newest page).
+   * Never moves an existing watermark.
+   */
+  initialLastReadAt?: string
 }
 
 /**
@@ -103,7 +108,11 @@ export type ActivityFailureReason =
  */
 export type ActivityRefreshOutcome =
   /** A page was fetched and stored; `lastSuccessfulRefreshAt` moved. */
-  | { status: "updated" }
+  | {
+      status: "updated"
+      /** The stored page's server snapshot time, for `markActivityRead`. */
+      asOf?: string
+    }
   /** Passive trigger inside the five-minute window — no request was issued. */
   | { status: "fresh" }
   /** D6: the device holds no calendars. No request, no state moved. */

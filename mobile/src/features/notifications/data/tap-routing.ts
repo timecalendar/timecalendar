@@ -122,6 +122,14 @@ export function useNotificationTapRouting(): void {
   const { sync } = useSyncCalendars()
   const router = useRouter()
   const coldStartHandled = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     // A tap (background or cold-start): refetch, then navigate per the route.
@@ -156,9 +164,13 @@ export function useNotificationTapRouting(): void {
 
     if (!coldStartHandled.current) {
       coldStartHandled.current = true
-      void getInitialTap().then((message) => {
-        if (message != null) routeTap(message)
-      })
+      // A rejected read is a no-op launch, never an unhandled rejection; a
+      // read settling after unmount must not navigate.
+      void getInitialTap()
+        .then((message) => {
+          if (message != null && mountedRef.current) routeTap(message)
+        })
+        .catch(() => {})
     }
 
     return () => {

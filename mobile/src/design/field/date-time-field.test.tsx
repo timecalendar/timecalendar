@@ -4,6 +4,7 @@ import * as Localization from "expo-localization"
 import { useState } from "react"
 import { StyleSheet } from "react-native"
 
+import { setThemePreference } from "@/features/settings/prefs"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, StateOpacity } from "@/theme"
 
@@ -202,6 +203,24 @@ describe("DateTimeField on iOS", () => {
       ),
     ).toEqual([])
   })
+
+  // Regression (G3-M13): the SwiftUI picker followed the OS scheme, so a
+  // forced light/dark app showed it in the opposite appearance.
+  it.each(["dark", "light"] as const)(
+    "themes the picker with the %s Settings override",
+    async (preference) => {
+      setThemePreference(preference)
+      try {
+        const view = await render(<Field />)
+        expect(modifiersOf(view.getByTestId("field"))).toContainEqual({
+          $type: "environment",
+          value: { key: "colorScheme", value: preference },
+        })
+      } finally {
+        setThemePreference("system")
+      }
+    },
+  )
 
   it("shows the error as text after the picker, which takes no hint", async () => {
     const view = await render(<Field error="Ends before it starts" />)

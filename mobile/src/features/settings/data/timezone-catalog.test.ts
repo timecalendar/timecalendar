@@ -33,6 +33,7 @@ describe("generated timezone catalog", () => {
       "@vvo/tzdb": "6.198.0",
       "cldr-dates-full": "48.2.0",
       "cldr-localenames-full": "48.2.0",
+      "tzdata zone.tab": "2026f",
     })
     expect(formerCurated.every((id) => getTimezoneRecord(id)?.id === id)).toBe(
       true,
@@ -44,7 +45,92 @@ describe("generated timezone catalog", () => {
     )
   })
 
-  it("falls back from missing CLDR exemplars to supplied cities", () => {
+  // Regression (G3-M1): @vvo/tzdb groups zones by offset across countries, and
+  // the generator used to copy the group leader's country and cities onto
+  // every member (Indian/Reunion showed as "La Réunion · Émirats arabes unis").
+  it.each([
+    ["Indian/Reunion", "RE", "La Réunion", "La Réunion", "Réunion", "Réunion"],
+    [
+      "Pacific/Wallis",
+      "WF",
+      "Wallis & Futuna",
+      "Wallis-et-Futuna",
+      "Wallis & Futuna",
+      "Wallis & Futuna",
+    ],
+    [
+      "Europe/Amsterdam",
+      "NL",
+      "Amsterdam",
+      "Pays-Bas",
+      "Amsterdam",
+      "Netherlands",
+    ],
+    [
+      "Europe/Luxembourg",
+      "LU",
+      "Luxembourg",
+      "Luxembourg",
+      "Luxembourg",
+      "Luxembourg",
+    ],
+    ["Europe/Stockholm", "SE", "Stockholm", "Suède", "Stockholm", "Sweden"],
+    ["Europe/Oslo", "NO", "Oslo", "Norvège", "Oslo", "Norway"],
+    [
+      "Europe/Copenhagen",
+      "DK",
+      "Copenhague",
+      "Danemark",
+      "Copenhagen",
+      "Denmark",
+    ],
+    ["Africa/Dakar", "SN", "Dakar", "Sénégal", "Dakar", "Senegal"],
+    ["Africa/Accra", "GH", "Accra", "Ghana", "Accra", "Ghana"],
+    [
+      "Atlantic/Reykjavik",
+      "IS",
+      "Reykjavik",
+      "Islande",
+      "Reykjavik",
+      "Iceland",
+    ],
+    ["America/Creston", "CA", "Creston", "Canada", "Creston", "Canada"],
+  ])(
+    "labels %s with its own country and city",
+    (id, countryCode, frCity, frTerritory, enCity, enTerritory) => {
+      const record = getTimezoneRecord(id)!
+      expect(record.countryCode).toBe(countryCode)
+      expect(getTimezoneCityLabel(record, "fr")).toBe(frCity)
+      expect(getTimezoneTerritoryLabel(record, "fr")).toBe(frTerritory)
+      expect(getTimezoneCityLabel(record, "en")).toBe(enCity)
+      expect(getTimezoneTerritoryLabel(record, "en")).toBe(enTerritory)
+    },
+  )
+
+  it.each([
+    ["Pays-Bas", "Europe/Amsterdam"],
+    ["Suède", "Europe/Stockholm"],
+    ["Norvège", "Europe/Oslo"],
+    ["Danemark", "Europe/Copenhagen"],
+    ["Sénégal", "Africa/Dakar"],
+    ["Islande", "Atlantic/Reykjavik"],
+    ["Réunion", "Indian/Reunion"],
+  ])("finds the French country name %s as %s", (query, expected) => {
+    expect(searchTimezones(query, "fr").map(({ id }) => id)).toContain(expected)
+  })
+
+  it("never attaches another zone's country to a group member", () => {
+    expect(
+      searchTimezones("Émirats arabes unis", "fr").map(({ id }) => id),
+    ).not.toContain("Indian/Reunion")
+    expect(searchTimezones("Belgique", "fr").map(({ id }) => id)).toEqual([
+      "Europe/Brussels",
+    ])
+    // Deprecated aliases with no zone.tab row carry no borrowed country.
+    expect(getTimezoneRecord("Iceland")?.countryCode).toBeUndefined()
+  })
+
+  it("falls back from missing CLDR exemplars to the identifier", () => {
     expect(getTimezoneCityLabel(getTimezoneRecord("Europe/Paris")!, "fr")).toBe(
       "Paris",
     )

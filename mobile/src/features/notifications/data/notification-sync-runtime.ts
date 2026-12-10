@@ -176,7 +176,11 @@ export function createNotificationSyncRuntime(
       return
     }
     if (currentToken === null) {
+      // Registration (APNs) is not ready yet. Nothing announces readiness, so
+      // poll on the bounded backoff; after that, foreground, a token refresh or
+      // the network returning resumes it.
       publish({ state: "waiting", reason: "registration" })
+      scheduleRetry()
       return
     }
 

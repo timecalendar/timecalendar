@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react-native"
 import { AppState, type AppStateStatus } from "react-native"
 
@@ -38,6 +39,7 @@ jest.mock("./runtime-instance", () => ({
     updateToken: jest.fn(),
     setActive: jest.fn(),
     foreground: jest.fn(),
+    retry: jest.fn(),
     start: jest.fn(),
     dispose: jest.fn(),
   },
@@ -204,4 +206,22 @@ it("starts once the permission settles, keeping a background snapshot", async ()
   await view.rerender(undefined)
   expect(runtime.start).toHaveBeenCalledTimes(2)
   await view.unmount()
+})
+
+// Regression (G3-M15): a sync that failed or waited offline only resumed at the
+// next foreground; it now resumes when the network returns.
+it("retries the sync when the network comes back, and stops listening on unmount", async () => {
+  onlineManager.setOnline(true)
+  const { unmount } = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => onlineManager.setOnline(false))
+  expect(runtime.retry).not.toHaveBeenCalled()
+  await act(async () => onlineManager.setOnline(true))
+  expect(runtime.retry).toHaveBeenCalledTimes(1)
+  await act(async () => onlineManager.setOnline(true))
+  expect(runtime.retry).toHaveBeenCalledTimes(1)
+
+  await unmount()
+  await act(async () => onlineManager.setOnline(false))
+  await act(async () => onlineManager.setOnline(true))
+  expect(runtime.retry).toHaveBeenCalledTimes(1)
 })

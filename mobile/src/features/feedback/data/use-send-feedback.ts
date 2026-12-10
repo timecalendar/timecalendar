@@ -47,7 +47,13 @@ export function buildFeedbackDto(
 
 export function useSendFeedback() {
   const calendars = useUserCalendars()
-  const mutation = useContactControllerSendMessage()
+  // "always": under the default "online" mode an offline submit pauses with
+  // isPending true until the network returns, freezing the form; and its late
+  // success would land wherever the user has gone since. Offline, the fetch
+  // fails at once and the form shows its error instead.
+  const mutation = useContactControllerSendMessage({
+    mutation: { networkMode: "always" },
+  })
   const { run, failed } = useRecordedAction()
 
   return {

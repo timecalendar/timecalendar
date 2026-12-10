@@ -44,9 +44,15 @@ export function SplashScreen() {
 
   useEffect(() => {
     let active = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (active) setReduceMotion(enabled)
-    })
+    // A rejected read must still settle: `null` would hold the overlay over the
+    // app forever. Unknown means no animation, the safe default.
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active) setReduceMotion(enabled)
+      })
+      .catch(() => {
+        if (active) setReduceMotion(true)
+      })
     const sub = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       setReduceMotion,

@@ -161,12 +161,15 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 /**
- * Resolve the FCM token, or null if it is not yet obtainable. On iOS the APNS
- * token MUST be vended before the FCM token — calling `getToken` first races
- * and can error — so we fetch `getAPNSToken` first and return null (the caller
- * retries on the next refresh/foreground cycle) when APNS is not ready. Exact
- * parity with Flutter `getFcmToken`. `getToken` errors are surfaced via the
- * existing `recordError` seam and yield null.
+ * Resolve the FCM token, or null if registration is not ready yet. On iOS the
+ * APNS token MUST be vended before the FCM token — calling `getToken` first
+ * races and can error — so we fetch `getAPNSToken` first and return null when
+ * APNS is not ready (the caller retries, bounded, and again on foreground or
+ * when the network returns). Parity with Flutter `getFcmToken`.
+ *
+ * A `getToken` failure is NOT "not ready": it is recorded and REJECTS, so the
+ * caller treats it as a failure with its retry backoff instead of waiting for a
+ * token refresh that may never come (G3-M15).
  */
 export async function getFcmToken(): Promise<string | null> {
   const messaging = getMessaging()
@@ -180,7 +183,7 @@ export async function getFcmToken(): Promise<string | null> {
     return await getToken(messaging)
   } catch (error) {
     recordError(error as Error, "getFcmToken")
-    return null
+    throw error
   }
 }
 

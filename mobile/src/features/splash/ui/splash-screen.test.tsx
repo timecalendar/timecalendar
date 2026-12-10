@@ -116,6 +116,20 @@ describe("SplashScreen", () => {
       expect(timing).not.toHaveBeenCalled()
     })
 
+    // Regression (G3-C2): an unhandled rejection left reduceMotion `null`, so
+    // the overlay never dismissed.
+    it("dismisses without animation when the reduced-motion read rejects", async () => {
+      isReduceMotionEnabled.mockRejectedValueOnce(new Error("unavailable"))
+
+      const { queryByRole } = await render(<SplashScreen />)
+      await act(async () => {
+        await flushMicrotasks()
+      })
+
+      expect(queryByRole("progressbar")).toBeNull()
+      expect(timing).not.toHaveBeenCalled()
+    })
+
     it("schedules the fade and dismisses once ready when motion is allowed", async () => {
       isReduceMotionEnabled.mockResolvedValueOnce(false)
 

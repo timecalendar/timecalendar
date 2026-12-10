@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 
 import { ApiError, customFetch } from "@/api/mutator"
@@ -126,4 +127,27 @@ it("records a static 503 through the body-free shared write controller", async (
   )
   expect(result.current.failed).toBe(true)
   await waitFor(() => expect(result.current.isPending).toBe(false))
+})
+
+// Regression (G3-M7): under the default "online" network mode an offline submit
+// paused with isPending true until the network returned, freezing the form.
+it("fails an offline submit at once instead of pausing it", async () => {
+  mockFetch.mockRejectedValue(new TypeError("Network request failed"))
+  onlineManager.setOnline(false)
+  try {
+    const { result } = await renderHook(() => useSendFeedback(), { wrapper })
+    let sent: boolean | undefined
+    await act(async () => {
+      sent = await result.current.sendFeedback({
+        email: "a@b.fr",
+        message: "hello",
+      })
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(sent).toBe(false)
+    expect(result.current.failed).toBe(true)
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+  } finally {
+    onlineManager.setOnline(true)
+  }
 })

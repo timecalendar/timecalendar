@@ -40,7 +40,10 @@ import {
 } from "@/features/notifications"
 import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
-import { useColorScheme } from "@/hooks/use-color-scheme"
+import {
+  useColorScheme,
+  useNativeColorSchemeSync,
+} from "@/hooks/use-color-scheme"
 import { LocaleSynchronizer } from "@/i18n/locale-synchronizer"
 import { buildNavTheme, Colors } from "@/theme"
 import { OtaUpdateRuntime } from "@/updates"
@@ -132,10 +135,12 @@ function NativeRoot({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   const { t } = useTranslation()
   const colorScheme = useColorScheme()
-  const navTheme = buildNavTheme(colorScheme === "dark" ? "dark" : "light")
+  const resolvedScheme = colorScheme === "dark" ? "dark" : "light"
+  const navTheme = buildNavTheme(resolvedScheme)
   const rootScreenOptions = buildCompactRootScreenOptions(
-    Colors[colorScheme === "dark" ? "dark" : "light"],
+    Colors[resolvedScheme],
   )
+  useNativeColorSchemeSync(Colors[resolvedScheme].background)
   return (
     <NativeRoot>
       <BootstrapGate initialize={initializeSchema}>

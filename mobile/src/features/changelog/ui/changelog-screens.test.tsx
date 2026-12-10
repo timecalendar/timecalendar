@@ -16,7 +16,11 @@ import { ChangelogHistoryScreen } from "./changelog-history-screen"
 import { ChangelogSheetScreen } from "./changelog-sheet-screen"
 
 jest.mock("expo-router", () => ({
-  router: { dismiss: jest.fn() },
+  router: {
+    dismiss: jest.fn(),
+    canDismiss: jest.fn(() => true),
+    replace: jest.fn(),
+  },
   Stack: { Screen: jest.fn(() => null) },
 }))
 jest.mock("@/features/changelog/store", () => ({
@@ -27,6 +31,8 @@ jest.mock("@/features/changelog/store", () => ({
 const mockGetSeen = getChangelogSeenVersion as jest.Mock
 const mockSetSeen = setChangelogSeenVersion as jest.Mock
 const mockDismiss = router.dismiss as jest.Mock
+const mockCanDismiss = router.canDismiss as jest.Mock
+const mockReplace = router.replace as jest.Mock
 const mockStackScreen = Stack.Screen as unknown as jest.Mock
 const screenOptions = () =>
   mockStackScreen.mock.lastCall?.[0].options as NativeStackNavigationOptions
@@ -35,6 +41,7 @@ beforeEach(async () => {
   jest.clearAllMocks()
   mockStackScreen.mockClear()
   mockGetSeen.mockReturnValue(3)
+  mockCanDismiss.mockReturnValue(true)
   await i18n.changeLanguage("en")
 })
 
@@ -100,13 +107,38 @@ describe("Changelog screens", () => {
     expect(mockSetSeen).toHaveBeenCalledTimes(1)
   })
 
-  it("persists on native unmount and handles an empty unseen selection", async () => {
-    mockGetSeen.mockReturnValue(4)
+  it("persists on native unmount", async () => {
     const view = await render(<ChangelogSheetScreen />)
-    expect(view.queryByText("Version 4.0")).toBeNull()
     await view.unmount()
     expect(mockSetSeen).toHaveBeenCalledWith(4)
     expect(mockDismiss).not.toHaveBeenCalled()
+  })
+
+  // Regression (G3-Mo3): a direct link with nothing unseen showed an empty
+  // sheet, and Close + Continue dismissed twice.
+  it("acknowledges and closes at once when nothing is unseen", async () => {
+    mockGetSeen.mockReturnValue(4)
+    const view = await render(<ChangelogSheetScreen />)
+    expect(view.queryByText("Version 4.0")).toBeNull()
+    expect(mockSetSeen).toHaveBeenCalledWith(4)
+    expect(mockDismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("replaces with the tabs when the sheet is the only route", async () => {
+    mockGetSeen.mockReturnValue(4)
+    mockCanDismiss.mockReturnValue(false)
+    await render(<ChangelogSheetScreen />)
+    expect(mockDismiss).not.toHaveBeenCalled()
+    expect(mockReplace).toHaveBeenCalledWith("/")
+  })
+
+  it("dismisses once when Close and Continue both fire", async () => {
+    const view = await render(<ChangelogSheetScreen />)
+    await fireEvent.press(view.getByTestId("changelog-continue"))
+    await act(async () =>
+      headerBarItem(screenOptions(), "right", "changelog-close")?.onPress(),
+    )
+    expect(mockDismiss).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -217,7 +217,13 @@ function writePageIn(
     mode === "newest" &&
     (current.olderPageCursor !== null || current.olderPageComplete)
 
+  const initialLastReadAt =
+    current.lastReadAt === null && write.initialLastReadAt !== undefined
+      ? canonicalIso(write.initialLastReadAt)
+      : null
+
   writeStateIn(tx, {
+    ...(initialLastReadAt === null ? {} : { lastReadAt: initialLastReadAt }),
     olderPageCursor: keepPosition ? current.olderPageCursor : write.nextCursor,
     olderPageComplete: keepPosition
       ? current.olderPageComplete
