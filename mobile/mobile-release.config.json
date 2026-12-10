@@ -23,9 +23,7 @@
         "xcodeproj": "ios/TimeCalendar.xcodeproj",
         "matchType": "appstore",
         "exportMethod": "app-store",
-        "uploader": "pilot",
-        "waitForProcessing": true,
-        "testflightGroups": ["The Team"]
+        "uploader": "pilot"
       },
       "android": {
         "applicationId": "fr.samuelprak.timecalendar",
@@ -45,7 +43,7 @@
         "xcodeproj": "ios/TimeCalendar.xcodeproj",
         "matchType": "appstore",
         "exportMethod": "app-store",
-        "uploader": "altool"
+        "uploader": "pilot"
       },
       "android": {
         "applicationId": "fr.samuelprak.timecalendar",

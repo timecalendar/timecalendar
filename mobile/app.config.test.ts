@@ -221,16 +221,20 @@ describe("Expo distribution configuration", () => {
       })
     }
 
-    expect(releaseConfig.channels.preview.ios).toMatchObject({
-      uploader: "pilot",
-      testflightGroups: ["The Team"],
-    })
-    expect(releaseConfig.channels.production.ios).toMatchObject({
-      uploader: "altool",
-    })
-    expect(releaseConfig.channels.production.ios).not.toHaveProperty(
-      "testflightGroups",
-    )
+    // Both preview and production upload via pilot without assigning explicit
+    // TestFlight groups: internal group "The Team" uses automatic distribution
+    // in App Store Connect, which rejects explicit group assignment.
+    for (const channel of ["preview", "production"] as const) {
+      expect(releaseConfig.channels[channel].ios).toMatchObject({
+        uploader: "pilot",
+      })
+      expect(releaseConfig.channels[channel].ios).not.toHaveProperty(
+        "testflightGroups",
+      )
+      expect(releaseConfig.channels[channel].ios).not.toHaveProperty(
+        "waitForProcessing",
+      )
+    }
   })
 
   it.each([undefined, "", "beta", "PREVIEW"])(
