@@ -76,6 +76,8 @@ type OwnedCalendarShellProps = {
   currentDate: Date
   uses24HourClock: boolean | null
   initialVerticalOffset: number
+  /** Keep `initialVerticalOffset` on the first measurement instead of seeking now. */
+  preserveInitialVerticalOffset?: boolean
   initialPixelsPerHour: number
   presentPage: PagePresenter
   routeFocused?: boolean
@@ -106,6 +108,7 @@ export function OwnedCalendarShell({
   currentDate,
   uses24HourClock,
   initialVerticalOffset,
+  preserveInitialVerticalOffset,
   initialPixelsPerHour,
   presentPage,
   routeFocused,
@@ -127,6 +130,7 @@ export function OwnedCalendarShell({
     displayZone,
     currentDate,
     initialVerticalOffset,
+    preserveInitialVerticalOffset,
     initialPixelsPerHour,
     onVerticalOffsetSettled,
     onZoomSettled,
@@ -281,8 +285,18 @@ export function OwnedCalendarShell({
         }}
         todayKey={todayKey}
         todayLabel={t("calendar.today")}
-        onAllDayPress={onEventPress}
-        onAllDayOverflow={setChooser}
+        // The header sits outside the canvas: the same movement guard as the
+        // tiles, and a fresh activation owns focus restoration from here.
+        onAllDayPress={(uid) => {
+          if (isEventActivationBlocked()) return
+          forgetFocus()
+          onEventPress(uid)
+        }}
+        onAllDayOverflow={(tiles) => {
+          if (isEventActivationBlocked()) return
+          forgetFocus()
+          setChooser(tiles)
+        }}
       />
       <GestureDetector gesture={coordinator.pinchGesture}>
         <OwnedCalendarCanvas

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import {
   AppState,
   type NativeScrollEvent,
@@ -22,6 +22,7 @@ import {
 } from "./owned-calendar-resize"
 import {
   type CalendarZoomSettlement,
+  SCROLL_CONTENT_BOTTOM_CLEARANCE,
   useOwnedCalendarZoom,
 } from "./owned-calendar-zoom"
 
@@ -31,6 +32,12 @@ export type OwnedCalendarCoordinatorProps = {
   displayZone: string
   currentDate: Date
   initialVerticalOffset: number
+  /**
+   * `initialVerticalOffset` is a settled offset this timeline already had
+   * (Week/Day → Agenda → Week/Day): the first measurement keeps it instead of
+   * seeking the current minute.
+   */
+  preserveInitialVerticalOffset?: boolean
   initialPixelsPerHour: number
   onVerticalOffsetSettled: (offset: number) => void
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
@@ -43,6 +50,7 @@ export function useOwnedCalendarCoordinator({
   displayZone,
   currentDate,
   initialVerticalOffset,
+  preserveInitialVerticalOffset = false,
   initialPixelsPerHour,
   onVerticalOffsetSettled,
   onZoomSettled,
@@ -82,28 +90,35 @@ export function useOwnedCalendarCoordinator({
     // `previous === null` is the first complete timed-viewport measurement of
     // this mount — the one moment the usable height and the automatic insets
     // exist and no student scroll can be discarded. That is where a fresh
-    // timeline seeks the current minute; every later revision keeps T07's
-    // clock-anchor behaviour.
-    const rawOffset =
-      previous === null
-        ? nowAnchoredRawOffset({
-            minuteOfDay: nowMinuteOfDay,
-            pixelsPerHour,
-            geometry: {
-              viewportHeight: geometry.height,
-              topInset: geometry.topInset,
-              bottomInset: geometry.bottomInset,
-            },
-          })
-        : (geometry.rawOffset ?? zoom.rawOffset.get())
+    // timeline seeks the current minute (a returning one keeps its settled
+    // offset); every later revision keeps T07's clock-anchor behaviour.
+    let rawOffset: number
+    if (previous !== null)
+      rawOffset = geometry.rawOffset ?? zoom.rawOffset.get()
+    else if (preserveInitialVerticalOffset) rawOffset = initialVerticalOffset
+    else
+      rawOffset = nowAnchoredRawOffset({
+        minuteOfDay: nowMinuteOfDay,
+        pixelsPerHour,
+        geometry: {
+          viewportHeight: geometry.height,
+          topInset: geometry.topInset,
+          bottomInset: geometry.bottomInset,
+        },
+        contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
+      })
     const next = replaceCalendarViewportGeometry(previous, geometry, {
       dateIdentity: dayKey(anchor, displayZone),
       mode,
       pixelsPerHour,
       rawOffset,
+      contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
     })
     if (next === previous) return
 
+    // The resize seeks its own offset: a drag it interrupted no longer owns
+    // vertical movement (its end events are filtered by revision).
+    releaseMovementUnlessPinching()
     cancelVerticalCandidate()
     geometryRevisionRef.current = next.geometryRevision
     resizeSnapshotRef.current = next
@@ -143,26 +158,38 @@ export function useOwnedCalendarCoordinator({
   })
   const {
     pinchActive,
+    pinchGesture,
     pinchInterruptionSequence,
+    resetInteractionState,
     scrollRef,
     scrollToOffset,
     trackNativeTouch,
     verticalCallbacksBlocked,
   } = zoom
   // Interruptible: the horizontal pan blocks it until the pan fails (a
-  // vertical drag), and cancels it once a swipe activates.
-  const nativeScrollGesture = Gesture.Native()
-    .withTestId("owned-calendar-native-scroll")
-    .simultaneousWithExternalGesture(zoom.pinchGesture)
-    .onBegin(() => {
-      "worklet"
-      trackNativeTouch("vertical", true)
-      if (!pinchActive.get()) verticalCallbacksBlocked.set(false)
-    })
-    .onFinalize(() => {
-      "worklet"
-      trackNativeTouch("vertical", false)
-    })
+  // vertical drag), and cancels it once a swipe activates. Built once, so a
+  // commit never reconfigures the native recognizer mid-touch.
+  const nativeScrollGesture = useMemo(
+    () =>
+      Gesture.Native()
+        .withTestId("owned-calendar-native-scroll")
+        .simultaneousWithExternalGesture(pinchGesture)
+        .onBegin(() => {
+          "worklet"
+          trackNativeTouch("vertical", true)
+          if (!pinchActive.get()) verticalCallbacksBlocked.set(false)
+        })
+        .onFinalize(() => {
+          "worklet"
+          trackNativeTouch("vertical", false)
+        }),
+    [pinchActive, pinchGesture, trackNativeTouch, verticalCallbacksBlocked],
+  )
+
+  /** Ends a movement claim that no settle will end; a pinch keeps its own. */
+  const releaseMovementUnlessPinching = () => {
+    if (!pinchActive.get()) movementOwnedRef.current = false
+  }
 
   const cancelVerticalCandidate = () => {
     if (verticalFrameRef.current !== null) {
@@ -195,8 +222,15 @@ export function useOwnedCalendarCoordinator({
   }
 
   const onScrollEndDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (geometryRevision !== geometryRevisionRef.current) return
-    if (verticalCallbacksAreBlocked()) return
+    // Every branch that drops the drag's end also drops its movement claim:
+    // nothing else would clear it, and taps would stay blocked.
+    if (
+      geometryRevision !== geometryRevisionRef.current ||
+      verticalCallbacksAreBlocked()
+    ) {
+      releaseMovementUnlessPinching()
+      return
+    }
     cancelVerticalCandidate()
     verticalCandidateRef.current = event.nativeEvent.contentOffset.y
     const candidateGeometryRevision = geometryRevision
@@ -207,8 +241,10 @@ export function useOwnedCalendarCoordinator({
       if (
         nextOffset === null ||
         candidateGeometryRevision !== geometryRevisionRef.current
-      )
+      ) {
+        releaseMovementUnlessPinching()
         return
+      }
       committedVerticalOffsetRef.current = nextOffset
       movementOwnedRef.current = false
       onVerticalOffsetSettled(nextOffset)
@@ -234,6 +270,8 @@ export function useOwnedCalendarCoordinator({
     const snapshot = resizeSnapshotRef.current
     if (snapshot === null || pinchActive.get()) return
     cancelVerticalCandidate()
+    // The seek replaces any drag or momentum in flight.
+    movementOwnedRef.current = false
     const nextOffset = scrollToOffset(
       nowAnchoredRawOffset({
         minuteOfDay: nowMinuteOfDay,
@@ -243,6 +281,7 @@ export function useOwnedCalendarCoordinator({
           topInset: snapshot.geometry.topInset,
           bottomInset: snapshot.geometry.bottomInset,
         },
+        contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
       }),
     )
     committedVerticalOffsetRef.current = nextOffset
@@ -263,10 +302,13 @@ export function useOwnedCalendarCoordinator({
   const restoreVerticalOffset = useEffectEvent(() => {
     scrollToOffset(committedVerticalOffsetRef.current)
   })
+  const forgetInteractions = useEffectEvent(() => resetInteractionState())
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") return
-      pinchActive.set(false)
+      // The fingers' end events may never arrive once the app leaves the
+      // foreground: a stuck lock would freeze both scroll views on return.
+      forgetInteractions()
       if (verticalFrameRef.current !== null) {
         cancelAnimationFrame(verticalFrameRef.current)
         verticalFrameRef.current = null

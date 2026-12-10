@@ -20,6 +20,29 @@ const geometry = (
 ): TimedViewportGeometry => ({ width, height, topInset, bottomInset })
 
 describe("owned Calendar resize model", () => {
+  it("keeps an offset inside the scrollable space below 24:00", () => {
+    // 1440 pt of day in a 500 pt viewport ends at 940; Android's 96 pt FAB
+    // clearance lets the native content (and the re-anchor) reach 1036.
+    const late = { ...presentation, pixelsPerHour: 60, rawOffset: 1036 }
+    expect(
+      replaceCalendarViewportGeometry(null, geometry(390, 500), late).rawOffset,
+    ).toBe(940)
+    const kept = replaceCalendarViewportGeometry(null, geometry(390, 500), {
+      ...late,
+      contentBottomClearance: 96,
+    })
+    expect(kept.rawOffset).toBe(1036)
+    expect(kept).not.toHaveProperty("contentBottomClearance")
+    // A shorter viewport keeps the same clock time at its centre (1286 - 200),
+    // past the 1040 the day alone would allow.
+    expect(
+      replaceCalendarViewportGeometry(kept, geometry(390, 400), {
+        ...late,
+        contentBottomClearance: 96,
+      }).rawOffset,
+    ).toBe(1086)
+  })
+
   it("treats sub-point measurement noise as the same geometry", () => {
     const first = replaceCalendarViewportGeometry(
       null,

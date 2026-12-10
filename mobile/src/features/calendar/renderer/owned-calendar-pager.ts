@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { GestureType } from "react-native-gesture-handler"
 import {
   cancelAnimation,
@@ -31,6 +31,8 @@ const openSpace = (spaceKey: string, index: PageIndex, generation: number) => ({
   center: index,
   settled: index,
   jump: null as Jump | null,
+  // A finger is dragging the pager (between the pan's start and finalize).
+  panning: false,
 })
 
 /**
@@ -74,15 +76,28 @@ export function useOwnedCalendarPager({
   const activeGeneration = useSharedValue(0)
   const moving = useSharedValue(false)
   const frozen = useSharedValue(false)
+  // The UI thread reads the page width from a shared value, so a resize moves
+  // the slots and the pan without re-creating their mappers or the gesture.
+  const pageWidthShared = useSharedValue(pageWidth)
+  useLayoutEffect(() => {
+    pageWidthShared.set(pageWidth)
+  }, [pageWidth, pageWidthShared])
   const listeners = useRef({ onSettled, onCenterChange })
+  // The generation (and its space) React last committed: a target or settle
+  // reported for any other generation belongs to a retired space.
+  const generationRef = useRef({ generation, spaceKey })
   useLayoutEffect(() => {
     listeners.current = { onSettled, onCenterChange }
+    generationRef.current = { generation, spaceKey }
   })
   const reported = useRef({ spaceKey, index: anchorIndex })
   const appliedJump = useRef<Jump | null>(null)
   const mounted = useRef(true)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // A StrictMode or Fast Refresh replay runs the cleanup then this setup
+    // again on the same refs: the pager is mounted once more.
+    mounted.current = true
+    return () => {
       mounted.current = false
       const retire = () => {
         "worklet"
@@ -90,63 +105,89 @@ export function useOwnedCalendarPager({
         activeGeneration.set(-1)
       }
       scheduleOnUI(retire)
-    },
-    [activeGeneration, livePage],
-  )
-
-  const onTarget = (index: PageIndex) => {
-    if (!mounted.current) return
-    setState((c) =>
-      c.generation !== generation || c.center === index
-        ? c
-        : { ...c, center: index },
-    )
-    listeners.current.onCenterChange(index)
-  }
-  const onSettle = (index: PageIndex) => {
-    if (!mounted.current) return
-    reported.current = { spaceKey, index }
-    pagingLog.settle(index)
-    setState((c) =>
-      c.generation !== generation || (c.center === index && c.settled === index)
-        ? c
-        : { ...c, center: index, settled: index },
-    )
-    listeners.current.onCenterChange(index)
-    listeners.current.onSettled(index)
-  }
-
-  const settleTo = (index: number, velocity: number) => {
-    "worklet"
-    if (activeGeneration.get() !== generation) return
-    if (index !== targetPage.get()) scheduleOnRN(onTarget, index)
-    targetPage.set(index)
-    moving.set(true)
-    livePage.set(
-      withSpring(index, { ...SPRING, velocity }, (finished) => {
-        if (!finished || activeGeneration.get() !== generation) return
-        moving.set(false)
-        scheduleOnRN(onSettle, index)
-      }),
-    )
-  }
-
-  const jumpTo = (index: number, animated: boolean) => {
-    "worklet"
-    if (activeGeneration.get() !== generation) return
-    cancelAnimation(livePage)
-    const distance = index - livePage.get()
-    if (!animated) {
-      livePage.set(index)
-      targetPage.set(index)
-      moving.set(false)
-      scheduleOnRN(onSettle, index)
-      return
     }
-    // A distant jump approaches from the neighbouring page, which is mounted.
-    if (Math.abs(distance) > 1) livePage.set(index - Math.sign(distance))
-    settleTo(index, 0)
-  }
+  }, [activeGeneration, livePage])
+
+  // Stable across renders: the UI-thread worklets and the gesture capture
+  // these once, so a commit never re-creates them mid-touch.
+  const bridge = useMemo(() => {
+    const isCurrent = (sourceGeneration: number) =>
+      mounted.current && sourceGeneration === generationRef.current.generation
+    const onTarget = (index: PageIndex, sourceGeneration: number) => {
+      if (!isCurrent(sourceGeneration)) return
+      setState((c) =>
+        c.generation !== sourceGeneration || c.center === index
+          ? c
+          : { ...c, center: index },
+      )
+      listeners.current.onCenterChange(index)
+    }
+    const onSettle = (index: PageIndex, sourceGeneration: number) => {
+      if (!isCurrent(sourceGeneration)) return
+      reported.current = { spaceKey: generationRef.current.spaceKey, index }
+      pagingLog.settle(index)
+      setState((c) =>
+        c.generation !== sourceGeneration ||
+        (c.center === index && c.settled === index)
+          ? c
+          : { ...c, center: index, settled: index },
+      )
+      listeners.current.onCenterChange(index)
+      listeners.current.onSettled(index)
+    }
+    const onPanActive = (active: boolean, sourceGeneration: number) => {
+      if (!mounted.current) return
+      setState((c) =>
+        c.generation !== sourceGeneration || c.panning === active
+          ? c
+          : { ...c, panning: active },
+      )
+    }
+    return { onTarget, onSettle, onPanActive }
+  }, [])
+
+  const { settleTo, jumpTo } = useMemo(() => {
+    const { onTarget, onSettle } = bridge
+    // Settles in the generation the UI thread runs: a spring of a retired
+    // generation reports nothing.
+    const settleToWorklet = (index: number, velocity: number) => {
+      "worklet"
+      const sourceGeneration = activeGeneration.get()
+      if (sourceGeneration < 0) return
+      if (index !== targetPage.get())
+        scheduleOnRN(onTarget, index, sourceGeneration)
+      targetPage.set(index)
+      moving.set(true)
+      livePage.set(
+        withSpring(index, { ...SPRING, velocity }, (finished) => {
+          if (!finished || activeGeneration.get() !== sourceGeneration) return
+          moving.set(false)
+          scheduleOnRN(onSettle, index, sourceGeneration)
+        }),
+      )
+    }
+    const jumpToWorklet = (
+      index: number,
+      animated: boolean,
+      sourceGeneration: number,
+    ) => {
+      "worklet"
+      if (activeGeneration.get() !== sourceGeneration) return
+      cancelAnimation(livePage)
+      const distance = index - livePage.get()
+      if (!animated) {
+        livePage.set(index)
+        targetPage.set(index)
+        moving.set(false)
+        scheduleOnRN(onSettle, index, sourceGeneration)
+        return
+      }
+      // A distant jump approaches from the neighbouring page, which is mounted.
+      if (Math.abs(distance) > 1) livePage.set(index - Math.sign(distance))
+      settleToWorklet(index, 0)
+    }
+    return { settleTo: settleToWorklet, jumpTo: jumpToWorklet }
+  }, [activeGeneration, bridge, livePage, moving, targetPage])
 
   // A new space (Day ↔ Week) starts at rest on its origin, in one UI-thread step.
   useLayoutEffect(() => {
@@ -186,7 +227,7 @@ export function useOwnedCalendarPager({
     const { jump } = state
     if (jump === null || appliedJump.current === jump) return
     appliedJump.current = jump
-    scheduleOnUI(jumpTo, jump.index, jump.animated)
+    scheduleOnUI(jumpTo, jump.index, jump.animated, generation)
   })
 
   const panGesture = usePagerPanGesture({
@@ -194,11 +235,13 @@ export function useOwnedCalendarPager({
     targetPage,
     moving,
     frozen,
-    pageWidth,
+    activeGeneration,
+    pageWidth: pageWidthShared,
     scrollLocked,
     nativeScrollGesture,
     trackNativeTouch,
     settleTo,
+    onPanActive: bridge.onPanActive,
   })
 
   const mountedIndexes = Array.from(
@@ -214,11 +257,16 @@ export function useOwnedCalendarPager({
       generation,
       origin,
       pageWidth,
+      pageWidthShared,
     } satisfies PagerSlotSource,
     panGesture,
     mountedIndexes,
     settled: state.settled,
-    moving: state.center !== state.settled || state.settled !== anchorIndex,
+    // A finger dragging the pager is motion too, before any target moves.
+    moving:
+      state.center !== state.settled ||
+      state.settled !== anchorIndex ||
+      state.panning,
     isMoving: () => moving.get(),
     step: (direction: -1 | 1, animated: boolean) => {
       setState((c) => {
