@@ -7,6 +7,7 @@ import {
   isoToDate,
   lt,
   notInArray,
+  sql,
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
@@ -157,7 +158,11 @@ function ageCutoffIn(tx: Reader, asOf: string): string | null {
 // `pruneToHeldCalendars` for when an empty list may be believed at all.
 function pruneToHeldIn(tx: Transaction, heldCalendarIds: string[]): void {
   if (heldCalendarIds.length === 0) {
-    tx.delete(activityLogs).run()
+    // `1 = 1` keeps SQLite off its truncate optimization, which would skip the
+    // update hook and leave the Activity live query showing the cleared rows.
+    tx.delete(activityLogs)
+      .where(sql`1 = 1`)
+      .run()
   } else {
     tx.delete(activityLogs)
       .where(notInArray(activityLogs.calendarId, heldCalendarIds))

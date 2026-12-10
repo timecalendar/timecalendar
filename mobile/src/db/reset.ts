@@ -3,7 +3,7 @@ export interface BackendResetDatabase {
 }
 
 export interface BackendResetTransaction {
-  delete(table: unknown): { run(): unknown }
+  delete(table: unknown): { where(condition: unknown): { run(): unknown } }
 }
 
 export interface BackendResetTables {
@@ -24,16 +24,24 @@ export interface BackendResetTables {
 // Order: cache-shaped tables first, then identity and local user data. The
 // Activity tables sit with calendar_events because they are the same kind of data
 // — backend-bound and rebuildable by a refetch, not user-authored.
+//
+// `everyRow` is `sql\`1 = 1\``: a WHERE-less DELETE takes SQLite's truncate
+// optimization, which skips sqlite3_update_hook, so live queries and the table
+// change listeners would keep showing the wiped rows.
 export function resetBackendDatabaseWith(
   database: BackendResetDatabase,
   tables: BackendResetTables,
+  everyRow: unknown,
 ): void {
   database.transaction((tx) => {
-    tx.delete(tables.checklistItems).run()
-    tx.delete(tables.activityLogs).run()
-    tx.delete(tables.activityState).run()
-    tx.delete(tables.calendarEvents).run()
-    tx.delete(tables.userCalendars).run()
-    tx.delete(tables.personalEvents).run()
+    for (const table of [
+      tables.checklistItems,
+      tables.activityLogs,
+      tables.activityState,
+      tables.calendarEvents,
+      tables.userCalendars,
+      tables.personalEvents,
+    ])
+      tx.delete(table).where(everyRow).run()
   })
 }

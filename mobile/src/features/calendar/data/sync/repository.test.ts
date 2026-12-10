@@ -92,6 +92,8 @@ describe("calendar-sync repository", () => {
     await replaceAll([])
     expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
     expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
+    // A WHERE-less DELETE would truncate past SQLite's update hook.
+    expect(mockFake.spies.where).toHaveBeenCalledWith({ op: "alwaysTrue" })
     expect(mockFake.spies.insert).not.toHaveBeenCalled()
   })
 

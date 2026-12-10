@@ -58,11 +58,22 @@ const utf8ByteLength = (value: string): number => {
   return bytes
 }
 
+const isSuccess = (status: number): boolean => status >= 200 && status < 300
+
+// Every 2xx the API documents is JSON. HTML or other text on a 2xx is a Wi-Fi
+// captive portal or a proxy page answering in the API's place: returning it as
+// `data` would hand a string to code that writes arrays (the calendar sync).
+const isHtml = (response: Response): boolean =>
+  /\btext\/html\b/i.test(response.headers?.get?.("content-type") ?? "")
+
 const parseBody = async (
   response: Response,
   sensitiveExportGuide: boolean,
 ): Promise<unknown> => {
   const text = await response.text()
+  if (isSuccess(response.status) && isHtml(response)) {
+    throw new ApiTransportError("malformed_body")
+  }
   if (!text) return undefined
   if (
     sensitiveExportGuide &&
@@ -73,9 +84,10 @@ const parseBody = async (
   try {
     return JSON.parse(text)
   } catch {
-    if (sensitiveExportGuide) {
+    if (sensitiveExportGuide || isSuccess(response.status)) {
       throw new ApiTransportError("malformed_body")
     }
+    // An error status may carry a plain-text body (a gateway's 502 page).
     return text
   }
 }
@@ -195,7 +207,7 @@ export const customFetch = async <T>(
   options: RequestInit,
 ): Promise<T> => {
   const response = await request(url, options)
-  if (response.status < 200 || response.status >= 300) {
+  if (!isSuccess(response.status)) {
     throw new ApiError(response.status, response.data)
   }
   return response.data as T

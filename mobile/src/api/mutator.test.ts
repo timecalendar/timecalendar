@@ -352,10 +352,37 @@ describe("customFetch", () => {
     log.mockRestore()
   })
 
-  it("falls back to the raw text body when the response is not JSON", async () => {
+  it("rejects a non-JSON success body instead of returning the raw text", async () => {
     fetchMock.mockResolvedValue(textResponse(200, "plain text"))
 
-    await expect(customFetch("/ping", {})).resolves.toBe("plain text")
+    await expect(customFetch("/ping", {})).rejects.toMatchObject({
+      name: "ApiTransportError",
+      failure: "malformed_body",
+    })
+  })
+
+  it.each([
+    ["an HTML page", "<html><body>Sign in to Wi-Fi</body></html>"],
+    ["an empty HTML page", ""],
+    ["JSON-looking HTML", "[]"],
+  ])("rejects a captive portal answering 200 with %s", async (_, body) => {
+    fetchMock.mockResolvedValue(
+      textResponse(200, body, { "Content-Type": "text/html; charset=utf-8" }),
+    )
+
+    await expect(customFetch("/v1/calendars", {})).rejects.toMatchObject({
+      failure: "malformed_body",
+    })
+  })
+
+  it("keeps a plain-text error body on a failed status", async () => {
+    fetchMock.mockResolvedValue(textResponse(502, "<html>Bad gateway</html>"))
+
+    await expect(customFetch("/ping", {})).rejects.toMatchObject({
+      name: "ApiError",
+      status: 502,
+      body: "<html>Bad gateway</html>",
+    })
   })
 
   it("resolves undefined for an empty response body", async () => {

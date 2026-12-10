@@ -91,6 +91,7 @@ type Condition =
   | { op: "and"; conditions: readonly Condition[] }
   | { op: "or"; conditions: readonly Condition[] }
   | { op: "alwaysFalse" }
+  | { op: "alwaysTrue" }
   | null
 // A resolved `asc()` / `desc()` order. `orderBy` takes one or more.
 type Order = { field: string; dir: "asc" | "desc" }
@@ -165,6 +166,8 @@ export function createFakeDb(config: {
         return !cond.val.includes(row[cond.field])
       case "alwaysFalse":
         return false
+      case "alwaysTrue":
+        return true
       case "and":
         return cond.conditions.every((child) => matches(row, child))
       case "or":
@@ -441,9 +444,13 @@ export function createFakeDb(config: {
     },
   }
 
+  // The two literal predicates the app writes: the empty-set read's always-false
+  // and the full-table DELETE's `1 = 1` (which keeps SQLite's update hook firing).
   const sql = (parts: TemplateStringsArray): Condition => {
     spies.sql(parts)
-    return { op: "alwaysFalse" }
+    return parts.join("").trim() === "1 = 1"
+      ? { op: "alwaysTrue" }
+      : { op: "alwaysFalse" }
   }
   const useLiveQuery = (query: { all: () => Row[] }, deps: unknown[]) => {
     spies.useLiveQuery(query, deps)

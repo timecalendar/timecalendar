@@ -937,6 +937,10 @@
   "errors.root.title": "Something went wrong",
   "errors.root.message": "TimeCalendar hit an unexpected error. Try again; if it keeps happening, restart the app.",
   "errors.root.retry": "Try again",
+  "startup.failure.title": "TimeCalendar couldn’t start",
+  "startup.failure.message": "Your data is safe. Try again; if it keeps happening, restart the app.",
+  "startup.failure.retrying": "Starting TimeCalendar…",
+  "startup.failure.retry": "Try again",
   "calendarSources.qrScan.failureTitle": "Unable to import this calendar",
   "calendarSources.qrScan.changeMethod": "Change import method"
 }

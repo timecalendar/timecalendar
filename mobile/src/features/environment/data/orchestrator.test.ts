@@ -148,12 +148,31 @@ it("recovers a retained journal idempotently without rewriting it", async () => 
 
 it("fails closed when a stale recovery target is no longer allowed", async () => {
   const { dependencies } = createDependencies()
-  dependencies.getCapability = () => "production"
+  dependencies.getCapability = () => "preview"
   const switcher = createBackendEnvironmentSwitcher(dependencies)
 
   await expect(
-    switcher.recover({ version: 1, current: "production", target: "preprod" }),
+    switcher.recover({ version: 1, current: "preprod", target: "local" }),
   ).rejects.toThrow("not allowed")
   expect(dependencies.setRuntimeReady).toHaveBeenCalledWith(false)
   expect(dependencies.resetDatabase).not.toHaveBeenCalled()
 })
+
+it.each([
+  { version: 1, current: "production", target: "production" },
+  { version: 1, current: "preprod", target: "production" },
+  { version: 1, current: "production", target: "preprod" },
+] as const)(
+  "discards a residual journal in production without touching user data (%o)",
+  async (journal) => {
+    const { dependencies, events } = createDependencies()
+    dependencies.getCapability = () => "production"
+    const switcher = createBackendEnvironmentSwitcher(dependencies)
+
+    await expect(switcher.recover(journal)).resolves.toBe("discarded")
+    expect(events).toEqual(["clear-journal", "ready:true"])
+    expect(dependencies.resetDatabase).not.toHaveBeenCalled()
+    expect(dependencies.clearBackendStorage).not.toHaveBeenCalled()
+    expect(dependencies.reload).not.toHaveBeenCalled()
+  },
+)

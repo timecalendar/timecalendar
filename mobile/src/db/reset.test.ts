@@ -38,6 +38,7 @@ const runReset = () =>
       typeof resetBackendDatabaseWith
     >[0],
     tables,
+    (mockFake.module.sql as (parts: TemplateStringsArray) => unknown)`1 = 1`,
   )
 
 const readAll = async (table: unknown): Promise<unknown[]> => {
@@ -73,6 +74,14 @@ it("leaves every seeded backend-owned table empty, Activity included", async () 
   for (const table of Object.values(tables)) {
     await expect(readAll(table)).resolves.toEqual([])
   }
+})
+
+it("filters every DELETE so SQLite cannot truncate past the update hook", () => {
+  runReset()
+
+  expect(mockFake.spies.where).toHaveBeenCalledTimes(6)
+  for (const [condition] of mockFake.spies.where.mock.calls)
+    expect(condition).toEqual({ op: "alwaysTrue" })
 })
 
 it("deletes child/cache tables before identity and local event tables", () => {
