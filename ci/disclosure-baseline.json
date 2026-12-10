@@ -33,7 +33,6 @@
     { "path": "web/app/ecoles/page.tsx", "id": "derived-identity", "count": 1 },
     { "path": "web/app/layout.tsx", "id": "derived-identity", "count": 3 },
     { "path": "web/app/mockups/calendar-confetti/page.tsx", "id": "derived-identity", "count": 1 },
-    { "path": "web/app/privacy-policy/page.tsx", "id": "derived-identity", "count": 6 },
     { "path": "web/modules/shared/components/layouts/Footer.tsx", "id": "derived-identity", "count": 6 }
   ]
 }
