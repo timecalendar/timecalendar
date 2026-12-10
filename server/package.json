@@ -162,7 +162,7 @@
       ]
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@workflow)/)"
+      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@workflow)/)(?!.*/node_modules/)"
     ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
