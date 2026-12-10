@@ -28,6 +28,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
+env:
+  # pnpm/action-setup puts PNPM_HOME, and with it pnpm's default store, under
+  # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
+  # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
+  # reads as "inside node_modules" and leaves untransformed. Keep the store (and
+  # the global virtual store's links/) outside any node_modules directory.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/../.pnpm-store
+
 # The jobs start in parallel, so the wall clock is the slowest path, not their
 # sum. Jest is sharded so no single runner carries the whole suite:
 #   mobile-static          contracts, generated client, typecheck, lint, format, compiler

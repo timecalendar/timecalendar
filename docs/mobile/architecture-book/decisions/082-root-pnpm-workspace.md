@@ -38,6 +38,12 @@ runs pnpm 12 with `virtualStoreType: global`.
   `@types/pg`. A new undeclared import fails Metro, TypeScript or Node and needs a real
   dependency or a `packageExtensions` entry.
 - Running `node` directly in `server/` outside pnpm needs `NODE_PATH` (see `ci/e2e-server.sh`).
+- Packages whose type declarations import `react` without peering on `@types/react` get an
+  optional `@types/react` peer in `packageExtensions`; otherwise TypeScript cannot reach it from
+  the global store and their types degrade to `any` or break JSX.
+- The pnpm store must sit outside any `node_modules/` directory, or Jest's
+  `transformIgnorePatterns` skip every package. CI sets `PNPM_CONFIG_STORE_DIR`, because
+  `pnpm/action-setup` puts `PNPM_HOME` (pnpm's default store parent) under `node_modules/.bin`.
 - Any change to `pnpm-lock.yaml` or `pnpm-workspace.yaml` triggers the mobile CI gate and a
   playtest install.
 

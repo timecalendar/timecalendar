@@ -28,6 +28,12 @@ env:
   # docker/build-push-action uploads a build record artifact per build by
   # default; it counts against the Actions storage quota and nobody reads it.
   DOCKER_BUILD_RECORD_UPLOAD: "false"
+  # pnpm/action-setup puts PNPM_HOME, and with it pnpm's default store, under
+  # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
+  # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
+  # reads as "inside node_modules" and leaves untransformed. Keep the store (and
+  # the global virtual store's links/) outside any node_modules directory.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/../.pnpm-store
 
 jobs:
   scope:
