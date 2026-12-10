@@ -113,7 +113,7 @@ function IosDateTimeField({
       testID={testID}
       style={style}
     >
-      {grouped ? <View style={styles.trailing}>{picker}</View> : picker}
+      {grouped ? <View style={styles.trailingPicker}>{picker}</View> : picker}
     </Container>
   )
 }
@@ -445,10 +445,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
+    justifyContent: "space-between",
     columnGap: Spacing.three,
+    rowGap: Spacing.two,
   },
   groupedLabel: { flexShrink: 1 },
   trailing: { flexGrow: 1, alignItems: "flex-end" },
+  // The picker's Host hugs its pills, so it keeps its width and the row wraps
+  // it under the label rather than squeezing it.
+  trailingPicker: { flexGrow: 1, flexShrink: 0, alignItems: "flex-end" },
   trailingText: { textAlign: "right" },
   pills: {
     flexDirection: "row",

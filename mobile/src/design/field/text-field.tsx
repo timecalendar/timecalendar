@@ -109,15 +109,17 @@ export function FieldChrome({
         style,
       ])}
     >
-      <ThemedText
-        type={grouped ? "small" : "smallBold"}
-        tone={grouped ? "secondary" : "primary"}
-        nativeID={labelNativeID}
-        testID={derived(testID, "label")}
-        style={dimmed}
-      >
-        {label}
-      </ThemedText>
+      {label.trim().length > 0 ? (
+        <ThemedText
+          type={grouped ? "small" : "smallBold"}
+          tone={grouped ? "secondary" : "primary"}
+          nativeID={labelNativeID}
+          testID={derived(testID, "label")}
+          style={dimmed}
+        >
+          {label}
+        </ThemedText>
+      ) : null}
       <View style={dimmed}>{children}</View>
       {helper ? (
         <ThemedText
@@ -164,6 +166,7 @@ export function TextField({
   const [focused, setFocused] = useState(false)
   const ios = Platform.OS === "ios"
   const box = useFieldBoxStyle({ focused, error: Boolean(error) }, variant)
+  const grouped = variant === "grouped"
   const body = TypeRamp.body.style
   const lineHeight = body.lineHeight ?? 0
 
@@ -209,10 +212,15 @@ export function TextField({
             fontSize: body.fontSize,
             paddingHorizontal: box.inset.horizontal - box.borderWidth,
             paddingVertical: box.inset.vertical - box.borderWidth,
+            // A grouped single-line input leaves the row height to its
+            // ListCell (44pt iOS / 48dp Android); a second min height on top
+            // of the cell's padding would double the row.
             minHeight: multiline
               ? MULTILINE_MIN_LINES * lineHeight * fontScale +
                 2 * box.inset.vertical
-              : MinTouchTarget,
+              : grouped
+                ? undefined
+                : MinTouchTarget,
             ...(multiline ? { lineHeight } : null),
           }}
         />

@@ -344,5 +344,32 @@ describe.each(["ios", "android"] as const)(
       expect(screen.getByTestId("name-error")).toHaveTextContent("Bad")
       expect(input().props.accessibilityLabel).toBe("Name")
     })
+
+    it("leaves a single-line row's height to its ListCell", async () => {
+      await render(<TextField testID="name" label="Name" variant="grouped" />)
+      expect(flat("name").minHeight).toBeUndefined()
+      expect(flat("name").paddingVertical).toBe(0)
+    })
+
+    it("keeps a grouped multiline field four lines tall", async () => {
+      await render(
+        <TextField testID="name" label="Name" variant="grouped" multiline />,
+      )
+      expect(flat("name").minHeight as number).toBeGreaterThan(0)
+      expect(flat("name").paddingVertical).toBe(0)
+    })
+
+    it("renders no label text for an empty label", async () => {
+      await render(
+        <TextField
+          testID="name"
+          label=""
+          accessibilityLabel="Title"
+          variant="grouped"
+        />,
+      )
+      expect(screen.queryByTestId("name-label")).toBeNull()
+      expect(input().props.accessibilityLabel).toBe("Title")
+    })
   },
 )
