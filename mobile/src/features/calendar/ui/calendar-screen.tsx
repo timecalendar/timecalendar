@@ -9,6 +9,7 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
+import { useIsOnline } from "@/api/query-managers"
 import { FloatingAction } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
@@ -117,6 +118,7 @@ export function CalendarScreen() {
   const { sync, isSyncing, isError } = useSyncCalendars()
   const calendars = useUserCalendars()
   const status = resolveCalendarStatus({
+    isOnline: useIsOnline(),
     isError,
     calendarsLoaded: useUserCalendarsLoaded(),
     calendarCount: calendars.length,

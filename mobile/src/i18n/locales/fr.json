@@ -829,6 +829,7 @@
   "calendar.sync.refresh": "Actualiser",
   "calendar.sync.refreshLabel": "Actualiser votre calendrier",
   "calendar.sync.error": "Impossible d'actualiser votre calendrier. Affichage de votre dernière mise à jour.",
+  "calendar.sync.offline": "Vous êtes hors ligne. Affichage de votre dernière mise à jour.",
   "calendar.sync.retry": "Réessayer",
   "calendar.sync.retryLabel": "Réessayer d'actualiser votre calendrier",
   "eventDetails.title": "Événement",

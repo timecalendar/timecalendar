@@ -6,6 +6,7 @@ import { Radii, Spacing, useTheme } from "@/theme"
 
 /**
  * What the calendar should tell the user above its content, most urgent first:
+ * - `offline`: the device has no network; the shown events are the last update.
  * - `sync-error`: the last refresh failed (offline or server); the shown events
  *   are the last good update.
  * - `no-calendars`: nothing is subscribed, so a refresh cannot bring events.
@@ -14,6 +15,7 @@ import { Radii, Spacing, useTheme } from "@/theme"
  *   already says so in Day and Week).
  */
 export type CalendarStatus =
+  | "offline"
   | "sync-error"
   | "no-calendars"
   | "all-hidden"
@@ -21,16 +23,19 @@ export type CalendarStatus =
 
 /** The screen-wide status, before the Agenda's own empty-period check. */
 export function resolveCalendarStatus({
+  isOnline,
   isError,
   calendarsLoaded,
   calendarCount,
   visibleCalendarCount,
 }: {
+  isOnline: boolean
   isError: boolean
   calendarsLoaded: boolean
   calendarCount: number
   visibleCalendarCount: number
 }): Exclude<CalendarStatus, "empty"> | null {
+  if (!isOnline) return "offline"
   if (isError) return "sync-error"
   if (!calendarsLoaded) return null
   if (calendarCount === 0) return "no-calendars"
@@ -52,13 +57,19 @@ export function CalendarScreenStatus({
   const { t } = useTranslation()
   const theme = useTheme()
   if (status === null) return null
-  if (status === "sync-error") {
+  if (status === "sync-error" || status === "offline") {
     return (
       <View style={styles.banners}>
         <ErrorNotice
           compact
-          testID="calendar-sync-error"
-          message={t("calendar.sync.error")}
+          testID={
+            status === "offline" ? "calendar-offline" : "calendar-sync-error"
+          }
+          message={t(
+            status === "offline"
+              ? "calendar.sync.offline"
+              : "calendar.sync.error",
+          )}
           action={{
             label: t("calendar.sync.retry"),
             accessibilityLabel: t("calendar.sync.retryLabel"),

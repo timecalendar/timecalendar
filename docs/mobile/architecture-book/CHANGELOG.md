@@ -4,7 +4,7 @@
   each covered day; it reads `[focus − 7, focus + 45)` days with "Show earlier days" / "Show more
   days", opens on the focus day, marks today and month changes, and keys rows `source:uid`
   ([calendar.md](./calendar.md)).
-- One status banner above Day, Week and Agenda (sync error, no calendar, all hidden) plus a
+- One status banner above Day, Week and Agenda (offline, sync error, no calendar, all hidden) plus a
   Refresh command in the view menu ([calendar.md](./calendar.md)).
 - Week: the adjustable control is no longer trapped by a failed page and no longer pulls focus
   back to a remembered event; the header strip is `box-none`; committed headings unregister via a

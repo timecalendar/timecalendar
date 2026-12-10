@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query"
 import {
   act,
   fireEvent,
@@ -1478,6 +1479,21 @@ describe("CalendarScreen retained Agenda", () => {
     expect(screen.queryByTestId("calendar-empty")).toBeNull()
     await fireEvent.press(screen.getByTestId("calendar-sync-retry"))
     expect(mockSync).toHaveBeenCalledTimes(2)
+  })
+
+  it("says offline instead of a generic sync error, with Retry", async () => {
+    mockUseSyncCalendars.mockReturnValue(syncState({ isError: true }))
+    onlineManager.setOnline(false)
+    try {
+      await render(<CalendarScreen />)
+
+      expect(screen.getByText(/You're offline/)).toBeOnTheScreen()
+      expect(screen.queryByTestId("calendar-sync-error")).toBeNull()
+      await fireEvent.press(screen.getByTestId("calendar-sync-retry"))
+      expect(mockSync).toHaveBeenCalledTimes(1)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it("offers an empty-period refresh only in Agenda", async () => {

@@ -242,7 +242,9 @@ window, all-day rows first. Agenda keeps checklist progress, refresh/retry, sync
 personal event activation, and unified event-details navigation.
 
 The screen mounts one compact status banner above every view (`calendar-screen-status.tsx`):
-a sync error (offline or server; the last good rows stay shown) with Retry, no calendar, or
+offline (TanStack `onlineManager`, bound to `expo-network`; `useIsOnline` in
+`src/api/query-managers.ts`) or a sync error, both with Retry and the last good rows still
+shown, then no calendar, or
 every calendar hidden, the last two linking to `/user-calendars`. Agenda adds the
 empty-period notice only when no screen status shows. The view menu carries a Refresh
 command, the sync entry point in Day and Week, which have no pull-to-refresh. Agenda retains the settled timeline anchor without claiming active-section
