@@ -2,62 +2,59 @@
 
 > Living flight-log maintained across iterations. Updated after every loop.
 > Rules of engagement: iterate fast on real devices/emulators, delete dead complexity freely, breaking `main` / legacy tests temporarily while replacing foundations is explicitly allowed, don't wait on slow CI, raise any tooling/env friction immediately.
-> **WSL Golden Rules:** Never run local full `pnpm test` (always `--runInBand` or `--maxWorkers=2`), never run QEMU Android Emulator simultaneously with Gradle CMake C++ builds, cap Gradle (`CMAKE_BUILD_PARALLEL_LEVEL=4 --max-workers=4 -Xmx4g -PreactNativeArchitectures=x86_64 --build-cache`), ALWAYS export `ANDROID_HOME=/home/samuel/Android/Sdk` (+ `mobile/android/local.properties`), and ALWAYS pass `-Pkotlin.compiler.execution.strategy=in-process` (Kotlin daemon deadlocks on stale flag-file locks in WSL2!).
+> **WSL Golden Rules:** Never run local full `pnpm test` (always `--runInBand` or `--maxWorkers=2`), never run QEMU Android Emulator simultaneously with Gradle CMake C++ builds, cap Gradle (`CMAKE_BUILD_PARALLEL_LEVEL=4 --max-workers=4 -Xmx4g -PreactNativeArchitectures=x86_64 --build-cache`), ALWAYS export `ANDROID_HOME=/home/samuel/Android/Sdk` (+ `mobile/android/local.properties`), ALWAYS pass `-Pkotlin.compiler.execution.strategy=in-process` (Kotlin daemon deadlocks on WSL2!), and use a local ADB server port (e.g. `ANDROID_ADB_SERVER_PORT=5038` / unset `ADB_SERVER_SOCKET`) when Windows ADB hangs.
 
 ---
 
 ## 1. Current Goal & Active Loop
 
-- **Worktree state (`t3/audit-calendar-agenda`):** Synced to `origin/main` (`3c2910af`: C8 `#560` + C9 `#559` + `#561` keyboard-controller) + **B2 `Gesture.Pan` pager spike** (`d6d55def`) applied cleanly + review fixes (`step()` atomic `c.center + direction`, `EventSurfaceContext` around `ChecklistProgressIndicator`). `tsc --noEmit` + `react-compiler:check` (26/26, 0 bail-outs) GREEN.
-- **Active right now:**
-  1. **Android `x86_64` Debug APK Build (capped 4 workers, 4 GB JVM, emulator OFF)** → caching `/tmp/timecalendar-debug-x86_64.apk`. As soon as it finishes, we boot `timecalendar_notifications_api35` (and save snapshot) and test **C8 + C9 + C10 + B5B + B2 (`Gesture.Pan`) LIVE**!
-  2. **[T3C] Cold iOS Simulator Dev Client Build & Smoke** (`Claude Sonnet 5.5` on `MacBook Air de Samuel`): Running on `origin/main` (`4eb52896`, including C10 `#562` Swift focus-observer + `#561` keyboard-controller) targeting iPhone 17 Pro (`82D1D96E-B026-4DBF-89BA-38B351A295FC`). Once built once, all JS iterations reload via Metro. *(Running)*
+- **MILESTONE HIT — `Gesture.Pan` Horizontal Pager PROVEN LIVE on BOTH iOS 26.5 Simulator AND Android API 35 Emulator!**
+- **Landing `t3/calendar-pan-pager` onto `main` now** (with 3 live-testing fixes baked in: Worklets `Date` closure fix, `FAIL_Y = 18` for 30° diagonal swipes, `NowIndicator` rendered above tiles, plus `EventSurfaceContext` on `ChecklistProgressIndicator` and `theme.actionText` for Today light weekday).
+- **Launching immediately after merge to `main`:**
+  1. **`[B4B]` All-Day Strip UI + Overnight Continuation Ends + Today `scrollToNow()` + Android FAB Clearance + Agenda No-Calendar Overlap Fix** (`Claude Opus 5.5 medium`).
+  2. **`[B2-Tests]` Rewrite `owned-calendar-shell.test.tsx` & `calendar-owned-shell.contract.test.ts` for `Gesture.Pan` + delete dead `page-window.ts` rebase code** (`Claude Opus 5.5 medium`) to restore 100% green CI.
+  3. **Live Android re-test with `animator_duration_scale=1`** (`Claude Sonnet 5.5`) verifying real 200ms springs under rapid chaining, 0 Worklets `Date` warnings, deterministic 30° diagonals, and the new All-Day strip!
 
 ---
 
-## 2. Landed & Reviewed
-
-- **B4A (`#567`) — REVIEWED & MERGED:**
-  - Overnight timed events (< 24h) split across display-zone midnight (`source:uid:YYYY-MM-DD`, `continuesBefore`/`continuesAfter`); ≥ 24h cross-midnight timed events and `date-only` all-day events (by floating civil day `[startDay, endDay)`) projected onto `PageColumnV1.allDayTiles`. DST-crossing segments guaranteed `endMinute > startMinute`. Verified `tsc --noEmit`, ESLint, `react-compiler:check`, and 120 Jest tests (`--runInBand`).
-- **B5B (`#563`) — REVIEWED, FIXED & MERGED:**
-  - Dark-mode tile contrast composited over `#212225` (`1.35:1` separation + `4.5:1` / `7:1` text + `3:1` stripe), `TagBubble` contrast via `resolveEventAppearance`, `EventChooser` modal hardening (`maxWidth: 440`, `maxHeight: 80%`, `ScrollView`, tappable `theme.scrim` backdrop, press feedback, reduced motion), personal-event delete `router.dismiss(2)` from Event Details, `encodeURIComponent(uid)` in `eventRoute` with real Expo Router round-trip test. Fixed 1-line TS cast in `owned-calendar-chooser.test.tsx`; 1,329 tests + `tsc` + `eslint` + `react-compiler:check` green.
-- **C10 (`#562`, `4eb52896`) — MERGED:** Agenda civil days & navigable window, shared calendar status banner, Week a11y, `CalendarFocusObserver` Swift/Kotlin hardening.
+## 2. Landed & Verified
 
 - **Audit completed** (5 parallel Gemini read-only subagents, 36 findings).
-- **C8 (`#560`, `9f7cd055`) — MERGED & REVIEWED:**
-  - Killed `LiveTileVisual` 3-slice + permanent `scaleY(S) × scaleY(1/S)` (primary root cause of vertical-scroll text shift) and `StaticCalendarTile ↔ TimedCalendarTile` teardown/remount storm.
-  - Unified `CalendarTileVisual` with real `top`/`height`, `includeFontPadding: false`, `maxFontSizeMultiplier: 1.25`, `numberOfLines`, `ellipsizeMode: "tail"`, `MIN_TILE_WIDTH`, pressed opacity.
-  - Moved `verticalOffset` to ref; fixed `GEOMETRY_EPSILON`, iOS mid-drag `contentInset` jump, double-pinch tap lockup, `verticalCallbacksBlocked` latch, and `opacity: 0` `force-reveal` fallback.
-  - *Review catch fixed locally:* Added `EventSurfaceContext` provider around `ChecklistProgressIndicator` in `TileContent`.
-  - *To verify live:* Pinch smoothness on Android now that `CalendarTileVisual` animates Yoga `top`/`height` during pinch.
-- **C9 (`#559`, `38d4840c`) — MERGED & REVIEWED:**
-  - Added 3 missing SQLite indexes (`0006_groovy_terror.sql`), fixed duplicate-UID PK crash (`dedupeByUid`), fixed mid-sync deleted-calendar resurrection (`commitSync`), fixed `>999` SQL variables crash (`PROGRESS_UID_CHUNK_SIZE = 500`).
-  - Fixed fall-back DST negative/0px/occluded tiles (`endMinute` from duration + `projectedInterval`), `toZonedTime` device-TZ leak, midnight-gap DST, `calendarsRevision` cache key, `queuedFreshPass`, foreground re-sync.
-- **B2 Spike (`t3/reanimated-calendar-pager` at `d6d55def`) — BUILT & REVIEWED (net −1,508 lines!):**
-  - Replaced 879-line `HorizontalScrollView` pager with 3 clean files: `owned-calendar-pager.ts` (217 l.), `owned-calendar-pager-gesture.ts` (102 l.), `owned-calendar-pager-slot.tsx` (68 l.).
-  - Every page & header slot reads the same `livePage` `SharedValue` (`translateX = (index - livePage) * pageWidth`) — zero 521-slot canvas, zero rebase, zero `probeRef`, zero `opacity: 0` hide gate.
-  - *Review catch fixed locally:* Fixed `step()` stale `state.settled` closure → atomic `c.center + direction`.
-  - *To verify live on Android & iOS:* Vertical vs horizontal `blocksExternalGesture(nativeScrollGesture)` feel, 30° diagonal swipes, event tile taps through `GestureDetector`, 2-finger pinch handoff, rapid 20x chaining & reversals.
+- **C8 (`#560`, `9f7cd055`) — MERGED & LIVE-VERIFIED (iOS & Android):** Zero vertical-scroll text shift on both iOS 26.5 and Android API 35!
+- **C9 (`#559`, `38d4840c`) — MERGED:** 3 SQLite indexes, duplicate-UID dedup, `commitSync`, chunked `readChecklistProgress` (500), fall-back DST geometry, `toZonedTime` fix, `calendarsRevision`, foreground re-sync.
+- **C10 (`#562`, `4eb52896`) — MERGED & LIVE-VERIFIED:** Agenda civil days & navigable window, shared status banner, Week a11y, `CalendarFocusObserver` Swift/Kotlin hardening.
+- **B5B (`#563`, `fd4666ae`) — MERGED & LIVE-VERIFIED (iOS & Android):** Dark-mode tile contrast on `#212225` (verified visually on screenshots!), `TagBubble`, `EventChooser` hardening, personal-event delete `dismiss(2)` (verified live on both OSes!), `encodeURIComponent(uid)` routing.
+- **B4A (`#567`, `ba836e22`) — MERGED:** Overnight timed splitting (<24h, `continuesBefore`/`continuesAfter`), ≥24h & `date-only` all-day lane projection (`PageColumnV1.allDayTiles`), DST sweep across 5 zones.
+- **C17 (`#569`, `848e91e3`) — MERGED:** Fixed iOS `useFrameworks: "dynamic"` for RNFB 27 SPM (caught by our `T3C` iOS Simulator build!).
+- **B2 (`t3/calendar-pan-pager`) — LIVE-VERIFIED ON BOTH OSes (net −1,508 lines!):**
+  - **iPhone 17 Pro (iOS 26.5, `T4B`):** Smooth vertical scroll (0 text shift), 5/5 rapid left swipes (~160ms apart), exact reversals, Day-mode 3/3 swipes, clean Day↔Week↔Agenda switches, tile tap + edit/delete, dark mode contrast pass. Old `WorkletEventHandler / NativeGesture` warning GONE.
+  - **Android API 35 (`T5`, `/tmp/timecalendar-debug-x86_64.apk` built in 1m47s):** **10/10** rapid left swipes, **10/10** zero-sleep burst, **22/22** right swipes back, **net 0** reversals, smooth vertical scroll (crisp text, 0 shift), clean mode switches, tile tap + delete pass, dark mode contrast pass, **185–192 UI nodes** on Week (down from 855 peak!).
+  - **3 live-testing catches fixed before merge:**
+    1. `[Worklets] Cannot copy value of type Date` (`owned-calendar-page.tsx:502`): destructured `shape, startMinute, endMinute` before `useAnimatedStyle` so `tile.startsAt`/`endsAt` never enter worklet closure.
+    2. 30° diagonal swipe flakiness (`3/8` on Android): widened `FAIL_Y` from `10` → `18` (`ACTIVE_X = 10`, ~1.8:1 ratio).
+    3. `NowIndicator` peeking as a 2px pink nub behind tiles: moved `NowIndicator` layer above `tileColumns`.
 
 ---
 
 ## 3. Tried & Dead Ends
 
-- **`ReactHorizontalScrollView` (`snapToInterval` + `disableIntervalMomentum`) for Android P01 rapid chaining** (prior E02–E07): Failed across 6 trials including 2 direct `ReactHorizontalScrollView.java` patches. **Deleted in B2 spike.**
+- **`ReactHorizontalScrollView` (`snapToInterval` + `disableIntervalMomentum`) for Android P01 rapid chaining** (prior E02–E07): Failed across 6 trials including 2 direct `ReactHorizontalScrollView.java` patches. **Deleted & replaced by `Gesture.Pan`.**
 - **Permanent 3-slice + counter-scaled `scaleY(S) × scaleY(1/S)` tiles at rest (`LiveTileVisual`)**: Caused vertical-scroll text shift, 855 views, ±406 settle churn, +88 MiB heap. **Deleted in `#560`.**
-- **Running QEMU Android Emulator + unconstrained Gradle CMake + full parallel Jest concurrently in 31 GiB WSL2 (`T1`)**: Hit 16 GB RAM / load 50.3 and hung QEMU + killed CMake. **Always build APK with emulator OFF and capped workers, then boot emulator separately; always run Jest `--runInBand` or `--maxWorkers=2`.**
+- **Running QEMU Android Emulator + unconstrained Gradle CMake + full parallel Jest concurrently in 31 GiB WSL2 (`T1`)**: Hit 16 GB RAM / load 50.3. **Solved by separating build & emulator + `--max-workers=4` + `--runInBand`.**
+- **Kotlin Gradle daemon on WSL2**: Deadlocks inside `GradleCompilerRunner$Companion.getOrCreateClientFlagFile`. **Solved with `-Pkotlin.compiler.execution.strategy=in-process` (build dropped to 1m47s!).**
+- **Windows ADB server socket in WSL2 (`ADB_SERVER_SOCKET`)**: Hangs `adb devices`. **Use local ADB server on port 5038.**
 
 ---
 
 ## 4. Deliberately Broken / Stripped (Temporary)
 
-- **On combined B2 branch:** Legacy `owned-calendar-pager*.test.tsx` tests deleted; `owned-calendar-shell.test.tsx` & `calendar-owned-shell.contract.test.ts` still target old ScrollView events and will be rewritten once `Gesture.Pan` is proven live on Android + iOS.
+- Legacy `owned-calendar-pager*.test.tsx` tests deleted; `owned-calendar-shell.test.tsx` & `calendar-owned-shell.contract.test.ts` still drive the old ScrollView API → being rewritten right now in `[B2-Tests]`.
 
 ---
 
 ## 5. Next Candidates (Dynamic Backlog)
 
-1. **Live Android API 35 Emulator test of C8 + C9 + B2 (`Gesture.Pan`)** (as soon as APK finishes) → inspect screenshots, vertical scroll text shift, horizontal rapid swipes, vertical vs pan feel, pinch FPS!
-2. **Cold iOS Simulator build + live test on `MacBook Air de Samuel`** (as soon as C10 `#562` merges).
-3. **Brick 4 — All-Day strip + overnight/multi-day timed event splitting** on Day/Week timeline (after C10 + B2 land so zero header/shell conflicts).
-4. **Remaining polish:** Today button calling `scrollToNow()`, Android FAB bottom clearance on `OwnedCalendarCanvas`, fix `mobile/perf/lib/gestures.mjs` (`0.0 px/s` release bug), hardware VoiceOver/TalkBack pass, and lean test rewrite for final pager.
+1. **`[B4B]`**: Render `column.allDayTiles` strip in `OwnedCalendarDateHeader`, square off `continuesBefore`/`continuesAfter` tile corners, wire Today button `scrollToNow()`, add Android FAB bottom clearance on `OwnedCalendarCanvas`, fix Agenda no-calendar banner spacing (`T4B` catch), fix tile miter corner (`borderLeftWidth: 3` + `borderRadius: 2` → inner stripe view).
+2. **`[B2-Tests]`**: Rewrite `owned-calendar-shell.test.tsx` + `calendar-owned-shell.contract.test.ts` for `Gesture.Pan` + clean up dead `page-window.ts` rebase code.
+3. **Live Android (`animator_duration_scale=1`) + iOS re-verification** of `B4B` + real 200ms spring chaining + pinch FPS + 0 Worklets warnings + 30° diagonals (`8/8`).
+4. **Fix `mobile/perf/lib/gestures.mjs`** (`0.0 px/s` release velocity bug) + hardware VoiceOver / TalkBack pass.

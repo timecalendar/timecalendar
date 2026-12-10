@@ -9,8 +9,10 @@ import {
 const FLING_VELOCITY = 350
 /** A slow release pages once the finger has dragged this fraction of a page. */
 const COMMIT_FRACTION = 0.33
-/** Horizontal travel (px) before the pan claims the touch; vertical travel fails it. */
-const SLOP = 10
+/** Horizontal travel (px) before the pan claims the touch. */
+const ACTIVE_X = 10
+/** Vertical travel (px) that fails the pan to the vertical scroll (~1.8:1 ratio so 30° diagonals reliably page). */
+const FAIL_Y = 18
 
 /**
  * The pager's UI-thread pan. It blocks the native vertical scroll until it
@@ -44,8 +46,8 @@ export function usePagerPanGesture({
 
   return Gesture.Pan()
     .withTestId("owned-calendar-pager-pan")
-    .activeOffsetX([-SLOP, SLOP])
-    .failOffsetY([-SLOP, SLOP])
+    .activeOffsetX([-ACTIVE_X, ACTIVE_X])
+    .failOffsetY([-FAIL_Y, FAIL_Y])
     .maxPointers(1)
     .blocksExternalGesture(nativeScrollGesture)
     .onBegin(() => {
