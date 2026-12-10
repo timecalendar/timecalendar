@@ -8,6 +8,7 @@ import {
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils"
 import * as Reanimated from "react-native-reanimated"
 import { type SharedValue, useSharedValue } from "react-native-reanimated"
+import * as Worklets from "react-native-worklets"
 
 import type { PageSpace } from "@/features/calendar/data"
 import {
@@ -519,14 +520,21 @@ describe("useOwnedCalendarPager", () => {
       expect(springs.inFlight()).toBe(1)
       const weekSpaceKey = pager.spaceKey
 
-      await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
-      // Until the UI thread adopts it, the new space's slots rest on its origin.
-      expect(pager.spaceKey).not.toBe(weekSpaceKey)
-      expect(pager.slotSource).toMatchObject({ generation: 1, origin: 7_000 })
-      expect(activeGeneration()).toBe(0)
-      expect(pager.mountedIndexes).toEqual([6_998, 6_999, 7_000, 7_001, 7_002])
+      const ui = holdUiThread()
+      try {
+        await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+        // Until the UI thread adopts it, the new space's slots rest on its origin.
+        expect(pager.spaceKey).not.toBe(weekSpaceKey)
+        expect(pager.slotSource).toMatchObject({ generation: 1, origin: 7_000 })
+        expect(activeGeneration()).toBe(0)
+        expect(pager.mountedIndexes).toEqual([
+          6_998, 6_999, 7_000, 7_001, 7_002,
+        ])
 
-      await flushUiThread()
+        await ui.flush()
+      } finally {
+        ui.restore()
+      }
       expect(activeGeneration()).toBe(1)
       expect(livePage()).toBe(7_000)
 
@@ -546,10 +554,14 @@ describe("useOwnedCalendarPager", () => {
 
   it("adopts only the latest space after Week → Day → Week within one frame", async () => {
     const view = await mount()
-
-    await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
-    await view.rerender(element({ space: WEEK, anchorIndex: ANCHOR }))
-    await flushUiThread()
+    const ui = holdUiThread()
+    try {
+      await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+      await view.rerender(element({ space: WEEK, anchorIndex: ANCHOR }))
+      await ui.flush()
+    } finally {
+      ui.restore()
+    }
 
     expect(pager.slotSource).toMatchObject({ generation: 2, origin: ANCHOR })
     expect(activeGeneration()).toBe(2)
@@ -559,6 +571,26 @@ describe("useOwnedCalendarPager", () => {
     await swipe(-0.6, -3)
     expect(onSettled.mock.calls).toEqual([[ANCHOR - 1]])
   })
+
+  /** Queues `scheduleOnUI` callbacks so pre-adoption state is asserted deterministically. */
+  function holdUiThread() {
+    const queued: (() => void)[] = []
+    const spy = jest
+      .spyOn(Worklets, "scheduleOnUI")
+      .mockImplementation((worklet, ...args) => {
+        queued.push(() => {
+          ;(worklet as (...params: unknown[]) => void)(...args)
+        })
+      })
+    return {
+      flush: async () => {
+        const pending = queued.splice(0)
+        for (const run of pending) run()
+        await flushUiThread()
+      },
+      restore: () => spy.mockRestore(),
+    }
+  }
 
   /** Records where each spring starts and lands it at once, like the mock. */
   function recordSprings() {
