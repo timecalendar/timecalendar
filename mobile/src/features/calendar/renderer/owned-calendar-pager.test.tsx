@@ -1,0 +1,459 @@
+import { act, render } from "@testing-library/react-native"
+import { View } from "react-native"
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler"
+import { getByGestureTestId } from "react-native-gesture-handler/jest-utils"
+import * as Reanimated from "react-native-reanimated"
+import { type SharedValue, useSharedValue } from "react-native-reanimated"
+
+import type { PageSpace } from "@/features/calendar/data"
+import {
+  firePagerPan,
+  flushUiThread,
+  holdPagerSprings,
+  PAGER_PAN_TEST_ID,
+  pagerPanHandlers,
+} from "@/test-support/owned-calendar/pager-driver"
+
+import { useOwnedCalendarPager } from "./owned-calendar-pager"
+
+const WEEK: PageSpace = { mode: "week", firstWeekday: 1 }
+const DAY: PageSpace = { mode: "day", firstWeekday: 1 }
+const ANCHOR = 1_000
+const PAGE_WIDTH = 300
+
+type Pager = ReturnType<typeof useOwnedCalendarPager>
+type HarnessProps = {
+  space?: PageSpace
+  anchorIndex?: number
+  reduceMotion?: boolean
+}
+
+describe("useOwnedCalendarPager", () => {
+  const onSettled = jest.fn()
+  const onCenterChange = jest.fn()
+  const trackNativeTouch = jest.fn()
+  let pager: Pager
+  let scrollLocked: SharedValue<boolean>
+
+  function Harness({
+    space = WEEK,
+    anchorIndex = ANCHOR,
+    reduceMotion = false,
+  }: HarnessProps) {
+    const locked = useSharedValue(false)
+    scrollLocked = locked
+    const nativeScrollGesture = Gesture.Native()
+    pager = useOwnedCalendarPager({
+      space,
+      anchorIndex,
+      pageWidth: PAGE_WIDTH,
+      reduceMotion,
+      scrollLocked: locked,
+      nativeScrollGesture,
+      trackNativeTouch,
+      onSettled,
+      onCenterChange,
+    })
+    return (
+      <GestureDetector gesture={nativeScrollGesture}>
+        <View>
+          <GestureDetector gesture={pager.panGesture}>
+            <View testID="pager" />
+          </GestureDetector>
+        </View>
+      </GestureDetector>
+    )
+  }
+
+  const element = (props: HarnessProps = {}) => (
+    <GestureHandlerRootView>
+      <Harness {...props} />
+    </GestureHandlerRootView>
+  )
+
+  const mount = async (props: HarnessProps = {}) => {
+    const view = await render(element(props))
+    await flushUiThread()
+    return view
+  }
+
+  const livePage = () => pager.slotSource.livePage.get()
+  const activeGeneration = () => pager.slotSource.activeGeneration.get()
+
+  /** A drag of `pages` (positive = forward) released at `velocity` pages/s. */
+  const swipe = async (pages: number, velocity = 0) => {
+    const travel = -pages * PAGE_WIDTH
+    await act(async () => {
+      firePagerPan([
+        { translationX: Math.sign(travel) * 12 },
+        { translationX: travel / 2 },
+        { translationX: travel, velocityX: -velocity * PAGE_WIDTH },
+      ])
+    })
+    await flushUiThread()
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it("opens at rest on its anchor with five slots around it", async () => {
+    await mount()
+
+    expect(activeGeneration()).toBe(0)
+    expect(livePage()).toBe(ANCHOR)
+    expect(pager.settled).toBe(ANCHOR)
+    expect(pager.moving).toBe(false)
+    expect(pager.isMoving()).toBe(false)
+    expect(pager.mountedIndexes).toEqual([998, 999, 1_000, 1_001, 1_002])
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a forward fling", 0.1, 3, ANCHOR + 1],
+    ["a backward fling", -0.1, -3, ANCHOR - 1],
+    ["a slow drag past a third of a page", 0.4, 0, ANCHOR + 1],
+    ["a slow drag short of a third of a page", 0.3, 0, ANCHOR],
+    ["a fling against its drag", 0.6, -3, ANCHOR - 1],
+  ] as const)(
+    "settles %s on the page it aims at",
+    async (_name, pages, velocity, landing) => {
+      await mount()
+
+      await swipe(pages, velocity)
+
+      expect(livePage()).toBe(landing)
+      expect(pager.settled).toBe(landing)
+      expect(onSettled.mock.calls).toEqual([[landing]])
+      expect(pager.mountedIndexes[2]).toBe(landing)
+      expect(trackNativeTouch.mock.calls).toEqual([
+        ["horizontal", true],
+        ["horizontal", false],
+      ])
+    },
+  )
+
+  it("follows the finger, clamped to one page either side of its target", async () => {
+    await mount()
+    const pan = pagerPanHandlers()
+
+    await act(async () => {
+      pan.onBegin({})
+      pan.onStart({ translationX: -12 })
+      pan.onUpdate({ translationX: -12 - 0.25 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBeCloseTo(ANCHOR + 0.25)
+
+    await act(async () => {
+      pan.onUpdate({ translationX: -12 - 3 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBe(ANCHOR + 1)
+    await act(async () => {
+      pan.onUpdate({ translationX: -12 + 3 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBe(ANCHOR - 1)
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  it("chains rapid swipes from the target in flight, one page each", async () => {
+    const springs = holdPagerSprings()
+    try {
+      const view = await mount()
+
+      await swipe(0.6, 3)
+      expect(onCenterChange).toHaveBeenLastCalledWith(ANCHOR + 1)
+      expect(pager.isMoving()).toBe(true)
+      await swipe(0.6, 3)
+      await swipe(0.6, 3)
+
+      expect(springs.targets).toEqual([ANCHOR + 1, ANCHOR + 2, ANCHOR + 3])
+      expect(springs.inFlight()).toBe(1)
+      expect(onCenterChange.mock.calls).toEqual([
+        [ANCHOR + 1],
+        [ANCHOR + 2],
+        [ANCHOR + 3],
+      ])
+      expect(onSettled).not.toHaveBeenCalled()
+      expect(pager.moving).toBe(true)
+
+      await springs.land()
+
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 3]])
+      expect(pager.settled).toBe(ANCHOR + 3)
+      expect(pager.isMoving()).toBe(false)
+      // React is still moving until its owner adopts the settled page.
+      expect(pager.moving).toBe(true)
+      await view.rerender(element({ anchorIndex: ANCHOR + 3 }))
+      await flushUiThread()
+      expect(pager.moving).toBe(false)
+      expect(springs.targets).toHaveLength(3)
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("returns exactly one page when a swipe reverses one in flight", async () => {
+    const springs = holdPagerSprings()
+    try {
+      await mount()
+
+      await swipe(0.6, 3)
+      await swipe(0.6, 3)
+      await swipe(-0.6, -3)
+
+      expect(springs.targets).toEqual([ANCHOR + 1, ANCHOR + 2, ANCHOR + 1])
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+      expect(pager.settled).toBe(ANCHOR + 1)
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("holds a moving pager under a finger and releases it to its target on a tap", async () => {
+    const springs = holdPagerSprings()
+    try {
+      await mount()
+      await swipe(0.6, 3)
+      const pan = pagerPanHandlers()
+
+      await act(async () => pan.onBegin({}))
+      expect(springs.inFlight()).toBe(0)
+      expect(onSettled).not.toHaveBeenCalled()
+
+      await act(async () => pan.onFinalize({}, false))
+      expect(springs.targets).toEqual([ANCHOR + 1, ANCHOR + 1])
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("lets a 30° diagonal page and fails a steep drag to the vertical scroll", async () => {
+    await mount()
+    const { config } = getByGestureTestId(PAGER_PAN_TEST_ID) as unknown as {
+      config: {
+        activeOffsetXStart: number
+        activeOffsetXEnd: number
+        failOffsetYStart: number
+        failOffsetYEnd: number
+        maxPointers: number
+      }
+    }
+    expect(config.activeOffsetXStart).toBe(-config.activeOffsetXEnd)
+    expect(config.failOffsetYStart).toBe(-config.failOffsetYEnd)
+    expect(config.maxPointers).toBe(1)
+
+    // Along a straight drag at `degrees` from horizontal, the pan activates
+    // when it crosses the horizontal offset before the vertical failure one.
+    const activates = (degrees: number) => {
+      const slope = Math.tan((degrees * Math.PI) / 180)
+      return config.activeOffsetXEnd * slope < config.failOffsetYEnd
+    }
+    expect(activates(0)).toBe(true)
+    expect(activates(30)).toBe(true)
+    expect(activates(45)).toBe(true)
+    expect(activates(70)).toBe(false)
+    expect(activates(90)).toBe(false)
+
+    const travel = -0.6 * PAGE_WIDTH
+    const diagonal = Math.tan(Math.PI / 6)
+    await act(async () => {
+      firePagerPan([
+        { translationX: -12, translationY: 12 * diagonal },
+        {
+          translationX: travel,
+          translationY: -travel * diagonal,
+          velocityX: -3 * PAGE_WIDTH,
+        },
+      ])
+    })
+    await flushUiThread()
+    expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+  })
+
+  it("reports nothing when the vertical scroll wins the touch", async () => {
+    await mount()
+    const pan = pagerPanHandlers()
+
+    // A pan that fails before activating never reaches onStart or onEnd.
+    await act(async () => {
+      pan.onBegin({})
+      pan.onFinalize({}, false)
+    })
+    await flushUiThread()
+
+    expect(livePage()).toBe(ANCHOR)
+    expect(onCenterChange).not.toHaveBeenCalled()
+    expect(onSettled).not.toHaveBeenCalled()
+    expect(trackNativeTouch.mock.calls).toEqual([
+      ["horizontal", true],
+      ["horizontal", false],
+    ])
+  })
+
+  it("ignores the drag while a pinch locks scrolling and returns to its page", async () => {
+    await mount()
+    const pan = pagerPanHandlers()
+
+    await act(async () => {
+      pan.onBegin({})
+      pan.onStart({ translationX: -12 })
+      scrollLocked.set(true)
+      pan.onUpdate({ translationX: -12 - 0.8 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBe(ANCHOR)
+    await act(async () => {
+      pan.onEnd({ translationX: -0.8 * PAGE_WIDTH, velocityX: -900 }, true)
+      pan.onFinalize({}, true)
+    })
+    await flushUiThread()
+
+    expect(onSettled.mock.calls).toEqual([[ANCHOR]])
+    expect(onCenterChange).toHaveBeenCalledWith(ANCHOR)
+    expect(onCenterChange).not.toHaveBeenCalledWith(ANCHOR + 1)
+  })
+
+  it("stacks steps atomically into one animated jump", async () => {
+    const springs = holdPagerSprings()
+    try {
+      await mount()
+
+      await act(async () => {
+        pager.step(1, true)
+        pager.step(1, true)
+      })
+      await flushUiThread()
+
+      expect(pager.mountedIndexes[2]).toBe(ANCHOR + 2)
+      expect(springs.targets).toEqual([ANCHOR + 2])
+      expect(onSettled).not.toHaveBeenCalled()
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 2]])
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("jumps to the page without a spring when motion is reduced", async () => {
+    const spring = jest.spyOn(Reanimated, "withSpring")
+    try {
+      await mount({ reduceMotion: true })
+
+      await act(async () => pager.step(-1, false))
+      await flushUiThread()
+
+      expect(spring).not.toHaveBeenCalled()
+      expect(livePage()).toBe(ANCHOR - 1)
+      expect(onSettled.mock.calls).toEqual([[ANCHOR - 1]])
+    } finally {
+      spring.mockRestore()
+    }
+  })
+
+  it("springs to an anchor it did not report (Today) from its neighbour", async () => {
+    const view = await mount()
+    const springs = recordSprings()
+    try {
+      await view.rerender(element({ anchorIndex: ANCHOR + 40 }))
+      await flushUiThread()
+
+      expect(pager.mountedIndexes[2]).toBe(ANCHOR + 40)
+      // Only the target's window is mounted: the spring starts on its neighbour.
+      expect(springs.runs).toEqual([{ from: ANCHOR + 39, to: ANCHOR + 40 }])
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 40]])
+      expect(pager.settled).toBe(ANCHOR + 40)
+
+      // The anchor the pager just reported is not jumped to again.
+      await view.rerender(element({ anchorIndex: ANCHOR + 40 }))
+      await flushUiThread()
+      expect(springs.runs).toHaveLength(1)
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("jumps straight to Today when motion is reduced", async () => {
+    const view = await mount({ reduceMotion: true })
+    const spring = jest.spyOn(Reanimated, "withSpring")
+    try {
+      await view.rerender(
+        element({ anchorIndex: ANCHOR - 12, reduceMotion: true }),
+      )
+      await flushUiThread()
+
+      expect(spring).not.toHaveBeenCalled()
+      expect(livePage()).toBe(ANCHOR - 12)
+      expect(onSettled.mock.calls).toEqual([[ANCHOR - 12]])
+    } finally {
+      spring.mockRestore()
+    }
+  })
+
+  it("adopts a new space at rest on its origin and drops the old space's settle", async () => {
+    const springs = holdPagerSprings()
+    try {
+      const view = await mount()
+      await swipe(0.6, 3)
+      expect(springs.inFlight()).toBe(1)
+      const weekSpaceKey = pager.spaceKey
+
+      await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+      // Until the UI thread adopts it, the new space's slots rest on its origin.
+      expect(pager.spaceKey).not.toBe(weekSpaceKey)
+      expect(pager.slotSource).toMatchObject({ generation: 1, origin: 7_000 })
+      expect(activeGeneration()).toBe(0)
+      expect(pager.mountedIndexes).toEqual([6_998, 6_999, 7_000, 7_001, 7_002])
+
+      await flushUiThread()
+      expect(activeGeneration()).toBe(1)
+      expect(livePage()).toBe(7_000)
+
+      // The Week spring was cancelled by the adoption; a late completion of
+      // it reports nothing for the Day space.
+      await springs.land()
+      expect(onSettled).not.toHaveBeenCalled()
+      expect(pager.settled).toBe(7_000)
+
+      await swipe(0.6, 3)
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[7_001]])
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("adopts only the latest space after Week → Day → Week within one frame", async () => {
+    const view = await mount()
+
+    await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+    await view.rerender(element({ space: WEEK, anchorIndex: ANCHOR }))
+    await flushUiThread()
+
+    expect(pager.slotSource).toMatchObject({ generation: 2, origin: ANCHOR })
+    expect(activeGeneration()).toBe(2)
+    expect(livePage()).toBe(ANCHOR)
+    expect(onSettled).not.toHaveBeenCalled()
+
+    await swipe(-0.6, -3)
+    expect(onSettled.mock.calls).toEqual([[ANCHOR - 1]])
+  })
+
+  /** Records where each spring starts and lands it at once, like the mock. */
+  function recordSprings() {
+    const runs: { from: number; to: number }[] = []
+    const spy = jest
+      .spyOn(Reanimated, "withSpring")
+      .mockImplementation((toValue, _config, callback) => {
+        runs.push({ from: livePage(), to: toValue as number })
+        callback?.(true)
+        return toValue
+      })
+    return { runs, restore: () => spy.mockRestore() }
+  }
+})

@@ -125,7 +125,9 @@ export function CalendarScreenStatus({
 }
 
 const styles = StyleSheet.create({
+  // Never shrinks under the list below it: the list takes what is left.
   banners: {
+    flexShrink: 0,
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     gap: Spacing.two,

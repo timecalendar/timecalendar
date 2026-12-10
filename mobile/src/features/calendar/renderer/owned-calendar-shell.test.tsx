@@ -42,6 +42,8 @@ import i18n from "@/i18n"
 import { accessibilityProbeFixture } from "@/test-support/owned-calendar/accessibility-probe"
 import {
   flushUiThread,
+  holdPagerSprings,
+  pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
 import { Colors } from "@/theme"
@@ -213,12 +215,54 @@ describe("OwnedCalendarShell", () => {
     },
   })
 
-  const headerTranslateX = () => {
-    const style = StyleSheet.flatten(
-      screen.getByTestId("owned-calendar-date-header-strip", HIDDEN).props
-        .style,
+  /** The horizontal place of a page's recycled slot (`testID` inside it). */
+  const slotTranslateX = (testID: string) => {
+    let node = screen.getByTestId(testID, HIDDEN).parent
+    while (node !== null) {
+      const flat = StyleSheet.flatten(node.props.style) as
+        | { transform?: { translateX?: number }[] }
+        | undefined
+      const translateX = flat?.transform?.[0]?.translateX
+      if (translateX !== undefined) return translateX
+      node = node.parent
+    }
+    throw new Error(`No pager slot around ${testID}`)
+  }
+  /** Where the header slot and the page slot of `key` sit; they move in lockstep. */
+  const slotPlaces = (key: string = ANCHOR_PAGE) => ({
+    header: slotTranslateX(`owned-calendar-date-header-slot-${key}`),
+    page: slotTranslateX(`owned-calendar-page-${key}`),
+  })
+  const committedDates = () =>
+    onDateCommitted.mock.calls.map(([date]: [Date]) =>
+      date.toISOString().slice(0, 10),
     )
-    return style.transform[0].translateX as number
+
+  /** A finger held on the pager after dragging `pages` (positive = forward). */
+  const holdPan = async (pages: number, pageWidth: number) => {
+    const pan = pagerPanHandlers()
+    await act(async () => {
+      pan.onBegin({})
+      pan.onStart({ translationX: 0 })
+      pan.onUpdate({ translationX: -pages * pageWidth })
+    })
+    return {
+      drag: (to: number) =>
+        act(async () => pan.onUpdate({ translationX: -to * pageWidth })),
+      release: async (to: number, velocity = 0, success = true) => {
+        await act(async () => {
+          pan.onEnd(
+            {
+              translationX: -to * pageWidth,
+              velocityX: -velocity * pageWidth,
+            },
+            success,
+          )
+          pan.onFinalize({}, success)
+        })
+        await flushUiThread()
+      },
+    }
   }
 
   const firePinch = (finalState: State = State.END) => {
@@ -525,13 +569,19 @@ describe("OwnedCalendarShell", () => {
       height: 60,
       overflow: "hidden",
       borderRadius: 2,
-      borderLeftWidth: 3,
       paddingHorizontal: 4,
+      paddingStart: 7,
       paddingVertical: 2,
       left: "0%",
       right: 2,
     })
     expect(visualStyle.transform).toBeUndefined()
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-long-content-stripe", HIDDEN)
+          .props.style,
+      ),
+    ).toMatchObject({ width: 3 })
 
     const titleText = screen.getByText(title, HIDDEN)
     const locationText = screen.getByText(location, HIDDEN)
@@ -581,7 +631,7 @@ describe("OwnedCalendarShell", () => {
     const style = StyleSheet.flatten(visual.props.style)
     expect(style).toMatchObject({ top: 1200, height: 2 })
     expect(style.transform).toBeUndefined()
-    expect(visual.children).toHaveLength(1)
+    expect(visual.children).toHaveLength(2)
   })
 
   it("outlines the whole tile once in increased contrast", async () => {
@@ -605,7 +655,7 @@ describe("OwnedCalendarShell", () => {
         screen.getByTestId("owned-calendar-visual-contrast", HIDDEN).props
           .style,
       ),
-    ).toMatchObject({ borderWidth: 2, borderLeftWidth: 3 })
+    ).toMatchObject({ borderWidth: 2 })
   })
 
   it("dims the settled tile while it is pressed", async () => {
@@ -761,12 +811,7 @@ describe("OwnedCalendarShell", () => {
         titled({ anchor: ANCHOR, heading: props.heading }),
       )
       await focusEvent("removed-date")
-      await pager.send(0, "onScrollBeginDrag")
-      await pager.send(0.6)
-      await pager.send(0.6, "onScrollEndDrag")
-      await pager.send(0.6, "onMomentumScrollBegin")
-      await pager.send(1)
-      await pager.send(1, "onMomentumScrollEnd")
+      await pager.swipe(0, 1)
       await view.rerender(titled({}))
       expect(focus).not.toHaveBeenCalled()
       const title = {
@@ -912,9 +957,7 @@ describe("OwnedCalendarShell", () => {
         if (change === "route blur") {
           await view.rerender(shell({ routeFocused: false, presentPage }))
         } else {
-          await pager.send(0, "onScrollBeginDrag")
-          await pager.send(0.6)
-          await flushUiThread()
+          await pager.swipe(0, 1)
         }
         expect(cancelFrame).toHaveBeenCalledWith(73)
         await act(async () => pendingFrame?.(0))
@@ -1088,11 +1131,11 @@ describe("OwnedCalendarShell", () => {
     expect(onEventPress).not.toHaveBeenCalled()
 
     await fireEvent(canvas, "momentumScrollEnd", scrollEvent(20))
-    await pager.send(0, "onScrollBeginDrag")
+    const swipe = await holdPan(0.1, pager.pageWidth)
     await fireEvent.press(tile)
     expect(onEventPress).not.toHaveBeenCalled()
 
-    await pager.send(0, "onScrollEndDrag")
+    await swipe.release(0)
     const pinch = getByGestureTestId("owned-calendar-pinch") as unknown as {
       handlers: {
         onBegin?: (event: Record<string, unknown>) => void
@@ -1289,7 +1332,9 @@ describe("OwnedCalendarShell", () => {
       true,
     )
     const today = within(screen.getByTestId("owned-calendar-date-2026-06-17"))
-    expect(today.getByText("W")).toHaveStyle({ color: Colors.light.primary })
+    expect(today.getByText("W")).toHaveStyle({
+      color: Colors.light.actionText,
+    })
     expect(today.getByText("17").parent).toHaveStyle({
       width: 32,
       height: 32,
@@ -1420,194 +1465,54 @@ describe("OwnedCalendarShell", () => {
     )
   })
 
-  it("places both mode switches only after pager and content layout, then reveals the observed page", async () => {
-    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
-    try {
-      const weekPages = presenter({ mode: "week" })
-      const dayPages = presenter({ mode: "day" })
-      const sundayPages = presenter({ mode: "week", firstWeekday: 0 })
-      const { view, pager } = await renderPlaced(
-        shell({ presentPage: weekPages }),
-      )
-      const control = screen.getByTestId("owned-calendar-page-control")
-      const labels = (previous: string, next: string) => [
-        { name: "decrement", label: previous },
-        { name: "increment", label: next },
-      ]
-      const reveal = async () => {
-        await act(async () => {
-          fireEvent.scroll(screen.getByTestId("owned-calendar-pager"), {
-            nativeEvent: {
-              contentOffset: { x: pager.origin, y: 0 },
-              layoutMeasurement: { width: pager.pageWidth, height: 800 },
-              contentSize: { width: pager.contentWidth, height: 1000 },
-            },
-          })
-        })
-      }
-      await reveal()
+  it("opens each mode switch at rest on its anchor in a fresh pager, without committing", async () => {
+    const weekPages = presenter({ mode: "week" })
+    const dayPages = presenter({ mode: "day" })
+    const sundayPages = presenter({ mode: "week", firstWeekday: 0 })
+    const { view } = await renderPlaced(shell({ presentPage: weekPages }))
+    const control = screen.getByTestId("owned-calendar-page-control")
+    const labels = (previous: string, next: string) => [
+      { name: "decrement", label: previous },
+      { name: "increment", label: next },
+    ]
 
-      for (const [mode, firstWeekday, pages, previous, next] of [
-        ["day", 1, dayPages, "Previous day", "Next day"],
-        ["week", 1, weekPages, "Previous week", "Next week"],
-        ["week", 0, sundayPages, "Previous week", "Next week"],
-      ] as const) {
-        scrollTo.mockClear()
-        const oldPager = screen.getByTestId("owned-calendar-pager")
-        await view.rerender(shell({ mode, firstWeekday, presentPage: pages }))
-        expect(screen.getByTestId("owned-calendar-pager")).not.toBe(oldPager)
-        expect(screen.getByTestId("owned-calendar-page-control")).toBe(control)
-        expect(control.props.accessibilityActions).toEqual(
-          labels(previous, next),
-        )
-        await act(async () => {
-          fireEvent(
-            screen.getByTestId("owned-calendar-pager"),
-            "contentSizeChange",
-            pager.contentWidth,
-            1000,
-          )
-        })
-        await flushUiThread()
-        expect(scrollTo).not.toHaveBeenCalled()
+    for (const [mode, firstWeekday, pages, previous, next] of [
+      ["day", 1, dayPages, "Previous day", "Next day"],
+      ["week", 1, weekPages, "Previous week", "Next week"],
+      ["week", 0, sundayPages, "Previous week", "Next week"],
+    ] as const) {
+      const oldPager = screen.getByTestId("owned-calendar-pager")
+      await view.rerender(shell({ mode, firstWeekday, presentPage: pages }))
+      expect(screen.getByTestId("owned-calendar-pager")).not.toBe(oldPager)
+      expect(screen.getByTestId("owned-calendar-page-control")).toBe(control)
+      expect(control.props.accessibilityActions).toEqual(labels(previous, next))
+      await flushUiThread()
 
-        await act(async () => {
-          fireEvent(screen.getByTestId("owned-calendar-pager"), "layout", {
-            nativeEvent: {
-              layout: { x: 0, y: 0, width: pager.pageWidth, height: 800 },
-            },
-          })
-        })
-        await flushUiThread()
-        expect(scrollTo).toHaveBeenCalledTimes(1)
-        expect(scrollTo.mock.calls[0]?.slice(1)).toEqual([
-          pager.origin,
-          0,
-          false,
-        ])
-        await reveal()
-        expect(onDateCommitted).not.toHaveBeenCalled()
-        expect(screen.getAllByRole("header")).toHaveLength(
-          mode === "day" ? 1 : 7,
-        )
-      }
-    } finally {
-      scrollTo.mockRestore()
+      const space = { mode, firstWeekday } as const
+      const anchorPage = pageKey(space, pageIndexOfInstant(space, ANCHOR, ZONE))
+      expect(slotPlaces(anchorPage)).toEqual({ header: 0, page: 0 })
+      expect(onDateCommitted).not.toHaveBeenCalled()
+      expect(screen.getAllByRole("header")).toHaveLength(mode === "day" ? 1 : 7)
     }
   })
 
-  it("re-places Week after a Day switch that never laid out", async () => {
-    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
-    try {
-      const weekPages = presenter({ mode: "week" })
-      const { view, pager } = await renderPlaced(
-        shell({ presentPage: weekPages }),
-      )
-      await view.rerender(
-        shell({ mode: "day", presentPage: presenter({ mode: "day" }) }),
-      )
-      const abandonedDayPager = screen.getByTestId("owned-calendar-pager")
-      scrollTo.mockClear()
-      await view.rerender(shell({ presentPage: weekPages }))
+  it("pages from the latest space after Week to Day to Week within one frame", async () => {
+    const weekPages = presenter({ mode: "week" })
+    const { view, pager } = await renderPlaced(
+      shell({ presentPage: weekPages }),
+    )
+    await view.rerender(
+      shell({ mode: "day", presentPage: presenter({ mode: "day" }) }),
+    )
+    await view.rerender(shell({ presentPage: weekPages }))
+    await flushUiThread()
 
-      await act(async () => {
-        abandonedDayPager.props.onLayout({
-          nativeEvent: {
-            layout: { x: 0, y: 0, width: pager.pageWidth, height: 800 },
-          },
-        })
-        abandonedDayPager.props.onContentSizeChange(pager.contentWidth, 1000)
-      })
-      await flushUiThread()
-      expect(scrollTo).not.toHaveBeenCalled()
+    expect(slotPlaces()).toEqual({ header: 0, page: 0 })
+    expect(onDateCommitted).not.toHaveBeenCalled()
 
-      await act(async () => {
-        fireEvent(screen.getByTestId("owned-calendar-pager"), "layout", {
-          nativeEvent: {
-            layout: { x: 0, y: 0, width: pager.pageWidth, height: 800 },
-          },
-        })
-        fireEvent(
-          screen.getByTestId("owned-calendar-pager"),
-          "contentSizeChange",
-          pager.contentWidth,
-          1000,
-        )
-      })
-      await flushUiThread()
-
-      expect(scrollTo.mock.calls.map((call) => call.slice(1))).toEqual([
-        [pager.origin, 0, false],
-      ])
-      expect(onDateCommitted).not.toHaveBeenCalled()
-    } finally {
-      scrollTo.mockRestore()
-    }
-  })
-
-  it("ignores an abandoned Week layout after Week to Day to Week", async () => {
-    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
-    try {
-      const weekPages = presenter({ mode: "week" })
-      const { view, pager } = await renderPlaced(
-        shell({ presentPage: weekPages }),
-      )
-      const abandonedWeekPager = screen.getByTestId("owned-calendar-pager")
-      await view.rerender(
-        shell({ mode: "day", presentPage: presenter({ mode: "day" }) }),
-      )
-      await view.rerender(shell({ presentPage: weekPages }))
-      scrollTo.mockClear()
-
-      await act(async () => {
-        abandonedWeekPager.props.onLayout({
-          nativeEvent: {
-            layout: { x: 0, y: 0, width: pager.pageWidth, height: 800 },
-          },
-        })
-        abandonedWeekPager.props.onContentSizeChange(pager.contentWidth, 1000)
-      })
-      await flushUiThread()
-      expect(scrollTo).not.toHaveBeenCalled()
-
-      await act(async () => {
-        fireEvent(screen.getByTestId("owned-calendar-pager"), "layout", {
-          nativeEvent: {
-            layout: { x: 0, y: 0, width: pager.pageWidth, height: 800 },
-          },
-        })
-        fireEvent(
-          screen.getByTestId("owned-calendar-pager"),
-          "contentSizeChange",
-          pager.contentWidth,
-          1000,
-        )
-      })
-      await flushUiThread()
-      expect(scrollTo.mock.calls.map((call) => call.slice(1))).toEqual([
-        [pager.origin, 0, false],
-      ])
-      await act(async () => {
-        const nativeEvent = (x: number) => ({
-          nativeEvent: {
-            contentOffset: { x, y: 0 },
-            layoutMeasurement: { width: pager.pageWidth, height: 800 },
-            contentSize: { width: pager.contentWidth, height: 1000 },
-          },
-        })
-        fireEvent.scroll(
-          screen.getByTestId("owned-calendar-pager"),
-          nativeEvent(pager.origin),
-        )
-        abandonedWeekPager.props.onScroll(
-          nativeEvent(pager.origin + 2 * pager.pageWidth),
-        )
-      })
-      expect(onDateCommitted).not.toHaveBeenCalled()
-      expect(screen.getAllByRole("header")).toHaveLength(7)
-    } finally {
-      scrollTo.mockRestore()
-    }
+    await pager.swipe(0, 1)
+    expect(committedDates()).toEqual(["2026-06-22"])
+    expect(screen.getAllByRole("header")).toHaveLength(7)
   })
 
   it("redistributes five weekday cells and restores seven without paging", async () => {
@@ -1641,26 +1546,31 @@ describe("OwnedCalendarShell", () => {
     expect(onDateCommitted).not.toHaveBeenCalled()
   })
 
-  it("moves the header strip with the pager's native offset", async () => {
+  it("moves the header and page slots in lockstep with the finger", async () => {
     const presentPage = presenter()
     const { view, pager } = await renderPlaced(shell({ presentPage }))
 
-    await pager.send(0.25)
+    await holdPan(0.25, pager.pageWidth)
     await view.rerender(shell({ presentPage }))
 
-    expect(headerTranslateX()).toBe(-(pager.origin + 0.25 * pager.pageWidth))
+    const offset = -0.25 * pager.pageWidth
+    expect(slotPlaces().header).toBeCloseTo(offset)
+    expect(slotPlaces().page).toBeCloseTo(offset)
+    const next = slotPlaces(pageKey(WEEK, ANCHOR_INDEX + 1))
+    expect(next.header).toBeCloseTo(pager.pageWidth + offset)
+    expect(next.page).toBeCloseTo(pager.pageWidth + offset)
   })
 
   it("keeps the measured header pinned during vertical movement", async () => {
     await renderPlaced(shell())
     const header = screen.getByTestId("owned-calendar-date-header")
     const canvas = screen.getByTestId("owned-calendar-canvas")
-    const before = headerTranslateX()
+    const before = slotPlaces()
 
     await fireEvent(canvas, "scrollEndDrag", scrollEvent(480))
 
     expect(header.parent).toBe(canvas.parent)
-    expect(headerTranslateX()).toBe(before)
+    expect(slotPlaces()).toEqual(before)
   })
 
   it("draws the closing boundary as a filled physical hairline", async () => {
@@ -1718,46 +1628,41 @@ describe("OwnedCalendarShell", () => {
   it.each([
     ["decrement", "with animation", -1, true, "2026-06-08"],
     ["increment", "with animation", 1, true, "2026-06-22"],
-    [
-      "increment",
-      "without animation for reduced motion",
-      1,
-      false,
-      "2026-06-22",
-    ],
   ] as const)(
     "pages on %s %s, then commits the neighbour once it lands",
-    async (action, _motion, direction, animated, committedDate) => {
-      jest.mocked(useReducedMotion).mockReturnValue(!animated)
-      const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+    async (action, _motion, direction, _animated, committedDate) => {
+      const springs = holdPagerSprings()
       try {
-        const { pager } = await renderPlaced(shell())
-        scrollTo.mockClear()
+        await renderPlaced(shell())
 
-        await fireEvent(
-          screen.getByTestId("owned-calendar-page-control"),
-          "accessibilityAction",
-          { nativeEvent: { actionName: action } },
-        )
+        await accessiblePage(action)
         await flushUiThread()
 
-        expect(scrollTo).toHaveBeenCalledTimes(1)
-        expect(scrollTo.mock.calls[0]?.slice(1)).toEqual([
-          pager.origin + direction * pager.pageWidth,
-          0,
-          animated,
-        ])
+        expect(springs.targets).toEqual([ANCHOR_INDEX + direction])
         expect(onDateCommitted).not.toHaveBeenCalled()
-        await pager.send(direction)
-        expect(onDateCommitted).toHaveBeenCalledTimes(1)
-        expect(
-          onDateCommitted.mock.calls[0]?.[0].toISOString().slice(0, 10),
-        ).toBe(committedDate)
+        await springs.land()
+        expect(committedDates()).toEqual([committedDate])
       } finally {
-        scrollTo.mockRestore()
+        springs.restore()
       }
     },
   )
+
+  it("pages on increment without animation for reduced motion, committing at once", async () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true)
+    const spring = jest.spyOn(Reanimated, "withSpring")
+    try {
+      await renderPlaced(shell())
+
+      await accessiblePage("increment")
+      await flushUiThread()
+
+      expect(spring).not.toHaveBeenCalled()
+      expect(committedDates()).toEqual(["2026-06-22"])
+    } finally {
+      spring.mockRestore()
+    }
+  })
 
   it("waits for momentum and stores the native final offset", async () => {
     let frame: FrameRequestCallback | undefined
@@ -1941,19 +1846,16 @@ describe("OwnedCalendarShell", () => {
         }),
       )
 
-      await pager.send(0, "onScrollBeginDrag")
-      await pager.send(0.6)
+      const swipe = await holdPan(0.6, pager.pageWidth)
       await flushUiThread()
       await focusEvent("moving")
-      await pager.send(0.2)
-      await pager.send(0, "onScrollEndDrag")
-      await pager.send(0)
-      await flushUiThread()
+      await swipe.drag(0.2)
+      await swipe.release(0.2)
       await view.rerender(shell({ routeFocused: false, presentPage }))
       await view.rerender(shell({ routeFocused: true, presentPage }))
 
       expect(focus).not.toHaveBeenCalled()
-      expect(onDateCommitted).not.toHaveBeenCalled()
+      expect(committedDates()).not.toContain("2026-06-22")
     } finally {
       focus.mockRestore()
     }
@@ -1994,21 +1896,20 @@ describe("OwnedCalendarShell", () => {
     }
   })
 
-  it("recentres a drag that snaps back to its page without committing", async () => {
+  it("recentres a drag that snaps back to its page without paging", async () => {
     const presentPage = presenter()
     const { view, pager } = await renderPlaced(shell({ presentPage }))
 
-    await pager.send(0, "onScrollBeginDrag")
-    await pager.send(0.25)
+    const swipe = await holdPan(0.25, pager.pageWidth)
     await view.rerender(shell({ presentPage }))
-    expect(headerTranslateX()).toBe(-(pager.origin + 0.25 * pager.pageWidth))
+    expect(slotPlaces().header).toBeCloseTo(-0.25 * pager.pageWidth)
 
-    await pager.send(0.25, "onScrollEndDrag")
-    await pager.send(0)
+    await swipe.release(0.25)
     await view.rerender(shell({ presentPage }))
 
-    expect(headerTranslateX()).toBe(-pager.origin)
-    expect(onDateCommitted).not.toHaveBeenCalled()
+    expect(slotPlaces()).toEqual({ header: 0, page: 0 })
+    // A snap-back settles on the page it left: no other date is committed.
+    expect(committedDates().every((date) => date === "2026-06-15")).toBe(true)
     expect(
       screen.getByTestId(`owned-calendar-date-header-slot-${ANCHOR_PAGE}`),
     ).toHaveProp("accessibilityElementsHidden", false)
@@ -2018,115 +1919,103 @@ describe("OwnedCalendarShell", () => {
     [-1, "2026-06-08"],
     [1, "2026-06-22"],
   ] as const)(
-    "commits native page %i only once no finger or momentum moves it",
+    "commits swiped page %i only once its spring lands",
     async (direction, committedDate) => {
-      const { pager } = await renderPlaced(shell())
+      const springs = holdPagerSprings()
+      try {
+        const { pager } = await renderPlaced(shell())
 
-      await pager.send(0, "onScrollBeginDrag")
-      await pager.send(direction)
-      expect(onDateCommitted).not.toHaveBeenCalled()
-      await pager.send(direction * 0.6)
-      await pager.send(direction * 0.6, "onScrollEndDrag")
-      await pager.send(direction * 0.6, "onMomentumScrollBegin")
-      await pager.send(direction)
-      expect(onDateCommitted).not.toHaveBeenCalled()
+        const swipe = await holdPan(direction * 0.6, pager.pageWidth)
+        expect(onDateCommitted).not.toHaveBeenCalled()
+        await swipe.release(direction * 0.6, direction * 3)
+        expect(springs.targets).toEqual([ANCHOR_INDEX + direction])
+        expect(onDateCommitted).not.toHaveBeenCalled()
 
-      await pager.send(direction, "onMomentumScrollEnd")
+        await springs.land()
 
-      expect(onDateCommitted).toHaveBeenCalledTimes(1)
-      expect(
-        onDateCommitted.mock.calls[0]?.[0].toISOString().slice(0, 10),
-      ).toBe(committedDate)
+        expect(committedDates()).toEqual([committedDate])
+      } finally {
+        springs.restore()
+      }
     },
   )
 
   it("ignores a second accessibility action until the first page settles", async () => {
-    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+    const springs = holdPagerSprings()
     try {
-      const { pager } = await renderPlaced(shell())
-      scrollTo.mockClear()
+      await renderPlaced(shell())
 
       await accessiblePage("increment")
       await flushUiThread()
       await accessiblePage("increment")
       await flushUiThread()
 
-      expect(scrollTo.mock.calls.map((call) => call.slice(1))).toEqual([
-        [pager.origin + pager.pageWidth, 0, true],
-      ])
-      await pager.send(1)
-      expect(onDateCommitted).toHaveBeenCalledTimes(1)
-      expect(
-        onDateCommitted.mock.calls[0]?.[0].toISOString().slice(0, 10),
-      ).toBe("2026-06-22")
+      expect(springs.targets).toEqual([ANCHOR_INDEX + 1])
+      await springs.land()
+      expect(committedDates()).toEqual(["2026-06-22"])
     } finally {
-      scrollTo.mockRestore()
+      springs.restore()
     }
   })
 
   it("lets the adjustable control page away from a page whose read failed", async () => {
-    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+    const springs = holdPagerSprings()
     const ready = presenter()
     const failed: PagePresenter = (index) => ({
       ...ready(index),
       status: "error",
     })
     try {
-      const { pager } = await renderPlaced(shell({ presentPage: failed }))
-      scrollTo.mockClear()
+      await renderPlaced(shell({ presentPage: failed }))
 
       await accessiblePage("increment")
       await flushUiThread()
 
-      expect(scrollTo.mock.calls.map((call) => call.slice(1))).toEqual([
-        [pager.origin + pager.pageWidth, 0, true],
-      ])
+      expect(springs.targets).toEqual([ANCHOR_INDEX + 1])
     } finally {
-      scrollTo.mockRestore()
+      springs.restore()
     }
   })
 
   it.each([-1, 1])(
-    "keeps the landed header through duplicate idle events on page %i",
+    "keeps the landed page through a tap on the resting pager on page %i",
     async (direction) => {
       const presentPage = presenter()
       const { view, pager } = await renderPlaced(shell({ presentPage }))
+      const landed = pageKey(WEEK, ANCHOR_INDEX + direction)
 
       await pager.swipe(0, direction)
-      await pager.send(direction, "onMomentumScrollEnd")
-      await pager.send(direction, "onScrollEndDrag")
-      await pager.send(direction)
+      const pan = pagerPanHandlers()
+      await act(async () => {
+        pan.onBegin({})
+        pan.onFinalize({}, false)
+      })
+      await flushUiThread()
       await view.rerender(shell({ presentPage }))
 
-      expect(headerTranslateX()).toBe(
-        -(pager.origin + direction * pager.pageWidth),
-      )
+      expect(slotPlaces(landed)).toEqual({ header: 0, page: 0 })
       expect(onDateCommitted).toHaveBeenCalledTimes(1)
       expect(
-        screen.getByTestId(
-          `owned-calendar-date-header-slot-${pageKey(WEEK, ANCHOR_INDEX + direction)}`,
-        ),
+        screen.getByTestId(`owned-calendar-date-header-slot-${landed}`),
       ).toHaveProp("accessibilityElementsHidden", false)
     },
   )
 
-  it("keeps a late event from another geometry from moving the landed header", async () => {
+  it("keeps the landed page in place when the viewport is resized", async () => {
     const presentPage = presenter()
     const { view, pager } = await renderPlaced(shell({ presentPage }))
     await pager.swipe(0, 1)
+    const landed = pageKey(WEEK, ANCHOR_INDEX + 1)
 
     await act(async () => {
-      screen.getByTestId("owned-calendar-pager").props.onScroll({
-        nativeEvent: {
-          contentOffset: { x: pager.origin, y: 0 },
-          layoutMeasurement: { width: pager.pageWidth + 40, height: 1000 },
-          contentSize: { width: pager.contentWidth, height: 1000 },
-        },
+      fireEvent(screen.getByTestId("owned-calendar-canvas"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 440, height: 800 } },
       })
     })
+    await flushUiThread()
     await view.rerender(shell({ presentPage }))
 
-    expect(headerTranslateX()).toBe(-(pager.origin + pager.pageWidth))
+    expect(slotPlaces(landed)).toEqual({ header: 0, page: 0 })
     expect(onDateCommitted).toHaveBeenCalledTimes(1)
   })
 
@@ -2138,17 +2027,12 @@ describe("OwnedCalendarShell", () => {
     const { view, pager } = await renderPlaced(shell())
     const scrollOwner = screen.getByTestId("owned-calendar-pager")
 
-    await pager.send(0, "onScrollBeginDrag")
-    await pager.send(0.6)
+    const swipe = await holdPan(0.6, pager.pageWidth)
     await view.rerender(shell(weekdays))
-    await pager.send(0.6, "onScrollEndDrag")
-    await pager.send(1)
+    await swipe.release(0.6)
 
     expect(screen.getByTestId("owned-calendar-pager")).toBe(scrollOwner)
-    expect(onDateCommitted).toHaveBeenCalledTimes(1)
-    expect(onDateCommitted.mock.calls[0]?.[0].toISOString().slice(0, 10)).toBe(
-      "2026-06-22",
-    )
+    expect(committedDates()).toEqual(["2026-06-22"])
     expect(screen.getAllByTestId(/^owned-calendar-date-\d{4}-/)).toHaveLength(5)
   })
 
@@ -2171,25 +2055,21 @@ describe("OwnedCalendarShell", () => {
   })
 
   it.each([true, false])(
-    "lets a pinch take the pager and re-aligns its cut drag without committing (pinch succeeded: %s)",
+    "lets a pinch take the pager and returns its cut drag without paging (pinch succeeded: %s)",
     async (success) => {
       const reactions = recordAnimatedReactions()
-      const scrollTo = jest.spyOn(Reanimated, "scrollTo")
-      const horizontalScrolls = () =>
-        scrollTo.mock.calls
-          .filter(([, x]) => x !== 0)
-          .map((call) => call.slice(1))
+      const spring = jest.spyOn(Reanimated, "withSpring")
       try {
-        const { pager } = await renderPlaced(shell())
-        await pager.send(0, "onScrollBeginDrag")
-        await pager.send(0.3)
-        scrollTo.mockClear()
+        const { view, pager } = await renderPlaced(shell())
+        const swipe = await holdPan(0.3, pager.pageWidth)
 
         await holdPinch()
         await act(async () => reactions.flush())
+        await swipe.drag(0.9)
         await accessiblePage("increment")
         await flushUiThread()
-        expect(horizontalScrolls()).toEqual([])
+        // The second finger cancels the pan; the pager returns to its page.
+        await swipe.release(0.9, 3, false)
 
         await act(async () => {
           const pinch = pinchHandlers()
@@ -2197,12 +2077,15 @@ describe("OwnedCalendarShell", () => {
           pinch.onFinalize({}, success)
         })
         await act(async () => reactions.flush())
+        await view.rerender(shell())
 
-        expect(horizontalScrolls()).toEqual([[pager.origin, 0, true]])
-        await pager.send(0)
-        expect(onDateCommitted).not.toHaveBeenCalled()
+        expect(spring.mock.calls.map(([to]) => to)).toEqual([ANCHOR_INDEX])
+        expect(slotPlaces()).toEqual({ header: 0, page: 0 })
+        expect(committedDates().every((date) => date === "2026-06-15")).toBe(
+          true,
+        )
       } finally {
-        scrollTo.mockRestore()
+        spring.mockRestore()
         reactions.restore()
       }
     },
@@ -2229,14 +2112,20 @@ describe("OwnedCalendarShell", () => {
   })
 
   it("commits nothing when unmounted during a pinch and a pending accessibility step", async () => {
-    const { view } = await renderPlaced(shell())
-    await accessiblePage("increment")
-    await holdPinch()
+    const springs = holdPagerSprings()
+    try {
+      const { view } = await renderPlaced(shell())
+      await accessiblePage("increment")
+      await holdPinch()
 
-    await act(async () => view.unmount())
-    await flushUiThread()
+      await act(async () => view.unmount())
+      await springs.land()
+      await flushUiThread()
 
-    expect(onDateCommitted).not.toHaveBeenCalled()
-    expect(onZoomSettled).not.toHaveBeenCalled()
+      expect(onDateCommitted).not.toHaveBeenCalled()
+      expect(onZoomSettled).not.toHaveBeenCalled()
+    } finally {
+      springs.restore()
+    }
   })
 })

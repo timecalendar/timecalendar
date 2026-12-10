@@ -173,7 +173,14 @@ export function CalendarScreen() {
         onTitleTargetChange={setPageTitleTarget}
         view={view}
         onViewChange={setView}
-        onToday={canGoToToday ? goToToday : undefined}
+        onToday={
+          canGoToToday
+            ? () => {
+                goToToday()
+                calendarShellRef.current?.scrollToNow()
+              }
+            : undefined
+        }
         onAdd={onAdd}
         zoom={zoom}
         refresh={{ isSyncing, onRefresh: onSync }}

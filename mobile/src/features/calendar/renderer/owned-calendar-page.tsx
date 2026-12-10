@@ -303,14 +303,19 @@ function probeTargetFrame(
     })
 }
 
+// The accent is a child stripe, not `borderLeftWidth`: a leading border on
+// rounded corners mitres into a bump where it meets the top edge. A segment
+// that continues past midnight squares off the edge it continues through.
 function tileSurfaceStyle(tile: PageTileV1) {
-  return {
-    backgroundColor: tile.appearance.surface,
-    borderLeftColor: tile.appearance.accent,
-    borderColor: tile.appearance.outline,
-    borderWidth: tile.appearance.increasedContrast ? 2 : 0,
-    borderLeftWidth: TILE_STRIPE_WIDTH,
-  }
+  return [
+    {
+      backgroundColor: tile.appearance.surface,
+      borderColor: tile.appearance.outline,
+      borderWidth: tile.appearance.increasedContrast ? 2 : 0,
+    },
+    tile.continuesBefore && styles.tileContinuesBefore,
+    tile.continuesAfter && styles.tileContinuesAfter,
+  ]
 }
 
 /** The tile's width in points, as `horizontalRectangleStyle` lays it out. */
@@ -542,6 +547,10 @@ function CalendarTileVisual({
         geometryStyle,
       ]}
     >
+      <View
+        testID={`owned-calendar-visual-${tile.identity.uid}-stripe`}
+        style={[styles.tileStripe, { backgroundColor: tile.appearance.accent }]}
+      />
       <TileContent
         tile={tile}
         settledPixelsPerHour={settledPixelsPerHour}
@@ -660,7 +669,20 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 2,
     paddingHorizontal: TILE_PADDING_HORIZONTAL,
+    paddingStart: TILE_PADDING_HORIZONTAL + TILE_STRIPE_WIDTH,
     paddingVertical: TILE_PADDING_VERTICAL,
+  },
+  tileStripe: {
+    position: "absolute",
+    start: 0,
+    top: 0,
+    bottom: 0,
+    width: TILE_STRIPE_WIDTH,
+  },
+  tileContinuesBefore: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  tileContinuesAfter: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   tilePressed: { opacity: StateOpacity.pressed },
   tileText: { includeFontPadding: false },

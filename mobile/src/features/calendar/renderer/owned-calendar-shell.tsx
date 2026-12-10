@@ -24,13 +24,12 @@ import {
   pageIndexOfInstant,
   pageKey,
   type PagePresenter,
-  type PageTileV1,
 } from "@/features/calendar/data"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useTheme } from "@/theme"
 
 import { OwnedCalendarCanvas } from "./owned-calendar-canvas"
-import { EventChooser } from "./owned-calendar-chooser"
+import { type ChooserTile, EventChooser } from "./owned-calendar-chooser"
 import { useOwnedCalendarCoordinator } from "./owned-calendar-coordinator"
 import {
   type CalendarPageTitleTarget,
@@ -59,6 +58,8 @@ export type OwnedCalendarProbeDiagnostic = {
 
 export type OwnedCalendarShellHandle = {
   requestZoom: (command: CalendarZoomCommand) => void
+  /** Scrolls the timeline vertically so the current minute is in view. */
+  scrollToNow: () => void
 }
 
 type OwnedCalendarShellProps = {
@@ -177,7 +178,7 @@ export function OwnedCalendarShell({
     if (pageSettled) accessibleActionInFlight.current = false
   }, [pageSettled, committedKey])
 
-  const [chooser, setChooser] = useState<readonly PageTileV1[] | null>(null)
+  const [chooser, setChooser] = useState<readonly ChooserTile[] | null>(null)
   const { registerTarget, rememberTarget, registerHeading, forgetFocus } =
     useCalendarFocusRestoration({
       committedKey,
@@ -200,7 +201,9 @@ export function OwnedCalendarShell({
   }
   const handlers: PageEventHandlers = {
     onEventPress,
-    onEventFocused: rememberTarget,
+    onEventFocused: (key, dateKey, targetPageKey) => {
+      if (!isMoving()) rememberTarget(key, dateKey, targetPageKey)
+    },
     onChooseConflict: setChooser,
     registerTarget,
     isEventActivationBlocked,
@@ -208,6 +211,7 @@ export function OwnedCalendarShell({
   }
   useImperativeHandle(ref, () => ({
     requestZoom: coordinator.requestZoom,
+    scrollToNow: coordinator.scrollToNow,
   }))
 
   const todayKey = dayKey(currentDate, displayZone)
@@ -273,6 +277,8 @@ export function OwnedCalendarShell({
         }}
         todayKey={todayKey}
         todayLabel={t("calendar.today")}
+        onAllDayPress={onEventPress}
+        onAllDayOverflow={setChooser}
       />
       <GestureDetector gesture={coordinator.pinchGesture}>
         <OwnedCalendarCanvas

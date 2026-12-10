@@ -75,22 +75,23 @@ export function CalendarAgendaPane({
       style={styles.owner}
       onLayout={layout.onLayout}
     >
-      <View
-        testID="calendar-agenda-responsive-lane"
-        style={[layout.laneStyle, styles.lane]}
-      >
+      <View testID="calendar-agenda-responsive-lane" style={styles.lane}>
         {showEmpty && events.length === 0 && (
-          <CalendarScreenStatus
-            status="empty"
-            isSyncing={isSyncing}
-            onRetry={onSync}
-          />
+          <View style={layout.laneStyle}>
+            <CalendarScreenStatus
+              status="empty"
+              isSyncing={isSyncing}
+              onRetry={onSync}
+            />
+          </View>
         )}
         <AgendaList
           events={events}
           window={window}
           focusKey={epochDayKey(focus)}
           todayKey={dayKey(now, displayZone)}
+          now={now}
+          laneStyle={layout.laneStyle}
           checklistProgress={checklistProgress}
           locale={locale}
           displayZone={displayZone}
@@ -115,6 +116,6 @@ export function CalendarAgendaPane({
 }
 
 const styles = StyleSheet.create({
-  owner: { flex: 1 },
-  lane: { flex: 1, gap: Spacing.two },
+  owner: { flex: 1, minHeight: 0 },
+  lane: { flex: 1, minHeight: 0, gap: Spacing.two },
 })

@@ -23,7 +23,7 @@ import {
   fullDayMinorMinutes,
   HOURS_COLUMN_WIDTH,
 } from "@/features/calendar/data"
-import { useTheme } from "@/theme"
+import { Layout, useTheme } from "@/theme"
 
 import {
   dayRowHeight,
@@ -89,7 +89,12 @@ export function OwnedCalendarCanvas({
         testID="owned-calendar-canvas"
         collapsable={false}
         style={styles.viewport}
-        contentContainerStyle={styles.scrollContent}
+        // Android's FAB floats over the canvas: clearance keeps the late
+        // evening of the last columns scrollable out from under it.
+        contentContainerStyle={[
+          styles.scrollContent,
+          Platform.OS === "android" && styles.fabClearance,
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         // Programmatic offsets are bounded against live geometry; iOS can still
         // have the previous frame's content height when a pinch scroll arrives.
@@ -295,6 +300,7 @@ function GridLine({
 const styles = StyleSheet.create({
   viewport: { flex: 1 },
   scrollContent: { flexGrow: 1 },
+  fabClearance: { paddingBottom: Layout.fabClearance },
   fullDayRow: { overflow: "hidden", borderTopWidth: StyleSheet.hairlineWidth },
   gutter: {
     position: "absolute",

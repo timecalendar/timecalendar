@@ -121,20 +121,7 @@ export {
   presentPage,
   usePagePresenter,
 } from "./page-presenter"
-export {
-  createPageWindow,
-  isInPageWindow,
-  MOUNTED_PAGE_RADIUS,
-  mountedPageIndexes,
-  PAGE_REBASE_MARGIN,
-  PAGE_WINDOW_RADIUS,
-  pageContentOffset,
-  pageIndexAtOffset,
-  pageSlot,
-  type PageWindow,
-  pageWindowSlotCount,
-  planPageRebase,
-} from "./page-window"
+export { MOUNTED_PAGE_RADIUS } from "./page-window"
 export {
   decodeRouteUid,
   encodeRouteUid,
