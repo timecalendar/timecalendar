@@ -84,27 +84,28 @@ export default function FeedbackScreen() {
     setRememberedEmail(validation.values.email)
     submitInFlightRef.current = true
 
+    // try/catch, not try/finally: React Compiler cannot lower a try without a
+    // catch. `run` already records and reports failures, so a throw here is
+    // only ever "not sent".
+    let sent = false
     try {
-      const sent = await sendFeedback({ ...validation.values, ...context })
-      // A send that settles after the user left must not alert, or pop a
-      // route, on whatever screen is showing now.
-      if (sent && mountedRef.current) {
-        Alert.alert(
-          t("feedback.success.title"),
-          t("feedback.success.message"),
-          [
-            {
-              text: t("feedback.close"),
-              onPress: () => {
-                if (mountedRef.current) router.back()
-              },
-            },
-          ],
-        )
-      }
-    } finally {
-      submitInFlightRef.current = false
+      sent = await sendFeedback({ ...validation.values, ...context })
+    } catch {
+      sent = false
     }
+    submitInFlightRef.current = false
+
+    // A send that settles after the user left must not alert, or pop a
+    // route, on whatever screen is showing now.
+    if (!sent || !mountedRef.current) return
+    Alert.alert(t("feedback.success.title"), t("feedback.success.message"), [
+      {
+        text: t("feedback.close"),
+        onPress: () => {
+          if (mountedRef.current) router.back()
+        },
+      },
+    ])
   }
 
   return (

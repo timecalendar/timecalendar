@@ -1,5 +1,5 @@
 import { router, Stack } from "expo-router"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useHeaderActions } from "@/components/chrome"
@@ -14,6 +14,15 @@ import {
 } from "@/features/changelog/store"
 
 import { ChangelogContent } from "./changelog-content"
+
+// Close and Continue can both fire, and the sheet can be the only route when
+// opened by a direct link: dismiss once, and only what can be dismissed.
+function dismissOnce(dismissing: RefObject<boolean>): void {
+  if (dismissing.current) return
+  dismissing.current = true
+  if (router.canDismiss()) router.dismiss()
+  else router.replace("/")
+}
 
 export function ChangelogSheetScreen() {
   const { t } = useTranslation()
@@ -32,23 +41,20 @@ export function ChangelogSheetScreen() {
     acknowledged.current = true
   }, [])
 
-  // Close and Continue can both fire, and the sheet can be the only route when
-  // opened by a direct link: dismiss once, and only what can be dismissed.
-  const acknowledgeAndDismiss = useCallback(() => {
+  const acknowledgeAndDismiss = () => {
     acknowledge()
-    if (dismissing.current) return
-    dismissing.current = true
-    if (router.canDismiss()) router.dismiss()
-    else router.replace("/")
-  }, [acknowledge])
+    dismissOnce(dismissing)
+  }
 
   useEffect(() => acknowledge, [acknowledge])
 
   // Nothing unseen (a direct link, or a second presentation): close at once
   // rather than show an empty sheet.
   useEffect(() => {
-    if (releases.length === 0) acknowledgeAndDismiss()
-  }, [releases.length, acknowledgeAndDismiss])
+    if (releases.length > 0) return
+    acknowledge()
+    dismissOnce(dismissing)
+  }, [releases.length, acknowledge])
 
   const headerActions = useHeaderActions({
     right: [
