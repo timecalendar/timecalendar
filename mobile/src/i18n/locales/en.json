@@ -1,6 +1,10 @@
 {
   "app.name": "TimeCalendar",
   "home.tab.label": "Home",
+  "home.import.title": "No timetable yet",
+  "home.import.caption": "Import your school timetable to see your classes here.",
+  "home.import.action": "Import my timetable",
+  "home.import.hint": "Choose your school and import your timetable",
   "home.header.count_one": "{{count}} event today",
   "home.header.count_other": "{{count}} events today",
   "home.header.empty": "No events today",
@@ -898,7 +902,6 @@
   "activity.change.spoken": "{{field}} changed from {{from}} to {{to}}",
   "devImport.importing": "Importing calendar…",
   "devImport.error": "Could not import the calendar. Please try again.",
-  "devImport.unavailable": "This screen is not available.",
   "common.cancel": "Cancel",
   "common.back": "Back",
   "userCalendars.title": "Calendars",

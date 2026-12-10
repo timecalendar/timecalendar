@@ -121,6 +121,66 @@ describe("import journey reducer", () => {
     ).toBe(state)
   })
 
+  it("returns an abandoned or blocked resolution to draft so the guide reloads (G3-C6)", () => {
+    const connected = importJourneyReducer(listed(), {
+      type: "complete-connect",
+    })
+    const resolving = importJourneyReducer(connected, {
+      type: "start-resolution",
+      locale: "en",
+      selector: { kind: "exact", catalogueVersion: "v1" },
+      attempt: 1,
+    })
+    expect(resolving.phase).toBe("resolving")
+
+    // A stale cancel (another attempt or draft) leaves the live request alone.
+    expect(
+      importJourneyReducer(resolving, {
+        type: "cancel-resolution",
+        attempt: 2,
+        draftRevision: 1,
+      }),
+    ).toBe(resolving)
+    expect(
+      importJourneyReducer(resolving, {
+        type: "cancel-resolution",
+        attempt: 1,
+        draftRevision: 0,
+      }),
+    ).toBe(resolving)
+    expect(
+      importJourneyReducer(resolving, {
+        type: "cancel-resolution",
+        attempt: 1,
+        draftRevision: 1,
+      }),
+    ).toEqual({
+      phase: "draft",
+      draft: connected.phase === "empty" ? undefined : connected.draft,
+      draftRevision: 1,
+      gateProgress: "connect",
+    })
+
+    // Back then Next again without the unmount cancel: Connect still resets.
+    expect(
+      importJourneyReducer(resolving, { type: "complete-connect" }),
+    ).toMatchObject({ phase: "draft", gateProgress: "connect" })
+    const blocked = importJourneyReducer(resolving, {
+      type: "block",
+      locale: "en",
+      selector: { kind: "exact", catalogueVersion: "v1" },
+      failure: "network",
+      attempt: 1,
+      draftRevision: 1,
+    })
+    expect(blocked.phase).toBe("blocked")
+    const reconnected = importJourneyReducer(blocked, {
+      type: "complete-connect",
+    })
+    expect(reconnected).toMatchObject({ phase: "draft", draftRevision: 1 })
+    expect("failure" in reconnected).toBe(false)
+  })
+
   it("retains live state across rerenders but a new provider starts empty", () => {
     const active = importJourneyReducer(listed(), {
       type: "start-guide",

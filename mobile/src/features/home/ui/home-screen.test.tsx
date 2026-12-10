@@ -10,6 +10,7 @@ import { router } from "expo-router"
 import { Platform, StyleSheet } from "react-native"
 
 import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   Colors,
@@ -38,6 +39,11 @@ jest.mock("@/features/calendar/data", () => {
   }
 })
 
+jest.mock("@/features/calendar-sources/data", () => ({
+  ...jest.requireActual("@/features/calendar-sources/data"),
+  useUserCalendarsSnapshot: jest.fn(),
+}))
+
 jest.mock("@/features/event-checklists", () => {
   const actual = jest.requireActual("@/features/event-checklists")
   return { ...actual, useChecklistProgress: jest.fn() }
@@ -55,6 +61,12 @@ jest.mock("expo-router", () => ({
 const mockUseCalendarEvents = useCalendarEvents as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
+const mockUseUserCalendarsSnapshot = useUserCalendarsSnapshot as jest.Mock
+const heldCalendars = {
+  calendars: [{ id: "cal-1" }],
+  ready: true,
+  revision: "1",
+}
 const mockSync = jest.fn()
 const mockPush = router.push as jest.Mock
 
@@ -131,6 +143,7 @@ beforeEach(() => {
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseCalendarEvents.mockReturnValue([])
   mockUseChecklistProgress.mockReturnValue(new Map())
+  mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
 })
 
 describe("HomeScreen", () => {
@@ -208,6 +221,30 @@ describe("HomeScreen", () => {
       ).toBe(200)
     },
   )
+
+  it("offers the import journey when no calendar is held (G3-C1)", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      calendars: [],
+      ready: true,
+      revision: "1",
+    })
+    await render(<HomeScreen />)
+    expect(screen.getByText("No timetable yet")).toBeTruthy()
+    await fireEvent.press(screen.getByTestId("home-import-calendar"))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/onboarding/school",
+      params: { source: "home" },
+    })
+  })
+
+  it.each([
+    ["before the first calendar read lands", { calendars: [], ready: false }],
+    ["once a calendar is held", heldCalendars],
+  ])("hides the import callout %s", async (_, snapshot) => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({ revision: "1", ...snapshot })
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-import-callout")).toBeNull()
+  })
 
   it("renders the app-name heading and the empty-day state when there are no events", async () => {
     await render(<HomeScreen />)

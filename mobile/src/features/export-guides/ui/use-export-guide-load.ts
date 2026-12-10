@@ -53,19 +53,33 @@ export function useExportGuideLoad({
   const activeRequest = useRef<{
     key: string
     promise: Promise<void>
+    attempt: number
+    draftRevision: number
   } | null>(null)
-  const latest = useRef({ state, locale, selector, onCatalogue })
+  const latest = useRef({ state, locale, selector, onCatalogue, dispatch })
   useEffect(() => {
-    latest.current = { state, locale, selector, onCatalogue }
-  }, [locale, onCatalogue, selector, state])
+    latest.current = { state, locale, selector, onCatalogue, dispatch }
+  }, [dispatch, locale, onCatalogue, selector, state])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    return () => {
       mounted.current = false
       coordinator.current?.cancel()
-    },
-    [],
-  )
+      // Leaving mid-request (Back) drops the response, so hand the journey back
+      // to "draft": left "resolving", the next guide entry would never load and
+      // would spin forever (G3-C6).
+      const pending = activeRequest.current
+      if (pending !== null) {
+        activeRequest.current = null
+        latest.current.dispatch({
+          type: "cancel-resolution",
+          attempt: pending.attempt,
+          draftRevision: pending.draftRevision,
+        })
+      }
+    }
+  }, [])
 
   const load = () => {
     const current = latest.current
@@ -141,7 +155,12 @@ export function useExportGuideLoad({
         activeRequest.current = null
         if (mounted.current) setBusy(false)
       })
-    activeRequest.current = { key: requestKey, promise }
+    activeRequest.current = {
+      key: requestKey,
+      promise,
+      attempt: nextAttempt,
+      draftRevision,
+    }
     return promise
   }
 

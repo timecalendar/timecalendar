@@ -12,6 +12,7 @@ import { FloatingAction } from "@/components/chrome"
 import { ThemedView, useAdaptiveLayout } from "@/design"
 import { Layout, Spacing, useTheme } from "@/theme"
 
+import { HomeImportCallout } from "./home-screen/home-import-callout"
 import { HomeScreenHeader } from "./home-screen/home-screen-header"
 import { HomeScreenStatus } from "./home-screen/home-screen-status"
 import { TodaySection } from "./home-screen/today-section"
@@ -64,6 +65,10 @@ export function HomeScreen() {
                 caption={home.caption}
                 greeting={home.greeting}
                 events={home.todayEvents}
+              />
+              <HomeImportCallout
+                visible={home.needsCalendar}
+                onImport={home.importCalendar}
               />
               <HomeScreenStatus
                 isError={home.isError}

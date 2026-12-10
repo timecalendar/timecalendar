@@ -117,6 +117,14 @@ backend reset removes both. Tokens, calendar identifiers, locale/zone signatures
 retry timestamps, and request queues are never stored; every retry rebuilds from canonical current
 sources.
 
+The backend-bound boolean `onboarding.firstLaunchHandled` records that first-launch onboarding no
+longer applies on this installation: it is set when the student leaves the onboarding Stack by any
+path, or when the tabs gate sees a held calendar. Until then, a fresh install with zero
+`user_calendars`, no Phase-09 `onboarding.migrationSuppressed` and a cold start on `/` gets the
+welcome journey pushed over the tabs once per process. Missing or malformed values read as
+`false`; backend reset removes it. Onboarding completion is never derived from the dormant
+`schoolSelection.*` keys.
+
 The environment-independent boolean `notifications.permissionRequested` records that the OS
 notification prompt was shown once on this device. It is not a preference: writing it marks no
 intent dirty and nothing synchronizes it. It stops the automatic prompt from repeating and, on

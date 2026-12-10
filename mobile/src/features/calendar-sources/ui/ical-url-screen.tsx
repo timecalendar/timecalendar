@@ -11,8 +11,9 @@ import {
   TextField,
 } from "@/design"
 import {
+  icalUrlErrorKey,
+  normalizeCalendarUrl,
   useAddCalendar,
-  validateIcalUrl,
 } from "@/features/calendar-sources/data"
 import {
   useImportCreateFields,
@@ -21,6 +22,7 @@ import {
 import { recordUnknownError } from "@/firebase"
 
 import { ImportProgressView } from "./import-progress-view"
+import { showImportResult } from "./show-import-result"
 
 // The support-report context for a failed attempt. Every field is optional and
 // omitted when empty — the /feedback DTO carries only what is actually known.
@@ -76,16 +78,19 @@ export default function IcalUrlScreen() {
 
   const submit = () => {
     if (inFlightRef.current) return
-    const validationKey = validateIcalUrl(url)
-    if (validationKey !== null) {
+    // The same normalizer the QR route uses (G3-M5): webcal(s) is posted as
+    // https, exactly as a scanned webcal QR code would be.
+    const normalized = normalizeCalendarUrl(url)
+    if (normalized.kind !== "valid") {
       // Recoverable client pre-filter miss — inline, no submit, no recordError.
-      setErrorKey(validationKey)
+      setErrorKey(icalUrlErrorKey(normalized))
       return
     }
+    const calendarUrl = normalized.url
     setErrorKey(null)
     setFailedAttempt(null)
     const attempt: FailedIcalAttempt = {
-      calendarUrl: url.trim(),
+      calendarUrl,
       ...(importFields.schoolId ? { schoolId: importFields.schoolId } : {}),
       ...(importFields.schoolName
         ? { schoolName: importFields.schoolName }
@@ -94,10 +99,10 @@ export default function IcalUrlScreen() {
     }
     inFlightRef.current = true
     setSubmitting(true)
-    void addCalendarFromUrl(url, importFields)
+    void addCalendarFromUrl(calendarUrl, importFields)
       .then(() => {
         if (!activeRef.current) return
-        router.dismissTo("/calendar-import-result")
+        showImportResult()
       })
       .catch((error: unknown) => {
         if (!activeRef.current) return

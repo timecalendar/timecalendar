@@ -12,6 +12,7 @@ import {
   useCalendarEvents,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   dayCaption,
@@ -81,10 +82,18 @@ export function useHomeScreenController() {
   )
   const greeting = useMemo(() => greetingSelection(now), [now])
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
+  const userCalendars = useUserCalendarsSnapshot()
+  // Gated on the first live read so the callout never flashes before it lands.
+  const needsCalendar =
+    userCalendars.ready && userCalendars.calendars.length === 0
 
   const sync = () => void syncCalendars()
   const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
   const addEvent = () => router.push("/personal-event-form")
+  // Straight to the institution step, like calendar management's Add: the
+  // welcome carousel is first-launch framing, not an import entry (G3-C1).
+  const importCalendar = () =>
+    router.push({ pathname: "/onboarding/school", params: { source: "home" } })
   const openCalendar = (day: Date) =>
     router.push({
       pathname: "/calendar",
@@ -110,5 +119,7 @@ export function useHomeScreenController() {
     openEvent,
     addEvent,
     openCalendar,
+    needsCalendar,
+    importCalendar,
   }
 }

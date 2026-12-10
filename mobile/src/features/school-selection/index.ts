@@ -17,7 +17,6 @@ export {
   clearSelection,
   getSelection,
   hasSelection,
-  isOnboardingComplete,
   type SchoolSelection,
   selectGroup,
   selectSchool,

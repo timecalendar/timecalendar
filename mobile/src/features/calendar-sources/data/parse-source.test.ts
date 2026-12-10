@@ -46,4 +46,19 @@ describe("parseScannedSource", () => {
   it("returns null for a non-http(s)/webcal scheme", () => {
     expect(parseScannedSource("ftp://example.com/cal.ics")).toBeNull()
   })
+
+  it.each([
+    ["WEBCAL://example.com/cal.ics", "https://example.com/cal.ics"],
+    ["webcals://example.com/cal.ics", "https://example.com/cal.ics"],
+    ["HTTPS://example.com/cal.ics", "https://example.com/cal.ics"],
+  ])("accepts %s with the manual-entry rules (G3-M5)", (raw, url) => {
+    expect(parseScannedSource(raw)).toEqual({ url })
+  })
+
+  it.each(["https://", "https://exa mple.com/cal.ics", "webcal:///cal.ics"])(
+    "returns null for the hostless or broken URL %j",
+    (raw) => {
+      expect(parseScannedSource(raw)).toBeNull()
+    },
+  )
 })

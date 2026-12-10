@@ -1,6 +1,8 @@
 import { useCameraPermissions } from "expo-camera"
-import { router, Stack } from "expo-router"
+import { router, Stack, useIsFocused } from "expo-router"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { AppState, type AppStateStatus } from "react-native"
 
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import {
@@ -19,18 +21,52 @@ import {
   QrPermissionRequestView,
   QrPermissionSettingsView,
 } from "./qr-permission-views"
+import { showImportResult } from "./show-import-result"
 import { useQrImportController } from "./use-qr-import-controller"
+
+// Paused while iOS shows the app switcher / Control Center ("inactive") and in
+// the background; "unknown" (pre-first-event on some platforms) counts as live.
+const isLive = (state: AppStateStatus | null | undefined) =>
+  state !== "background" && state !== "inactive"
+
+// The camera permission can change behind the screen's back: the student
+// opens Settings from the denied view, allows the camera and comes back.
+// expo-camera's hook only reads the status on mount, so without a re-read the
+// screen stays on the Settings view forever (G3-M3). Re-read on every focus and
+// on every return to the foreground; the same AppState feed pauses the camera
+// while the app is not active (G3-M4).
+function useLiveCameraPermission() {
+  const [permission, requestPermission, getPermission] = useCameraPermissions()
+  const isFocused = useIsFocused()
+  const [appActive, setAppActive] = useState(() =>
+    isLive(AppState.currentState),
+  )
+
+  useEffect(() => {
+    if (isFocused) void getPermission().catch(() => undefined)
+  }, [getPermission, isFocused])
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      setAppActive(isLive(state))
+      if (state === "active") void getPermission().catch(() => undefined)
+    })
+    return () => subscription.remove()
+  }, [getPermission])
+
+  return { permission, requestPermission, active: isFocused && appActive }
+}
 
 export default function QrScanScreen() {
   const { t } = useTranslation()
-  const [permission, requestPermission] = useCameraPermissions()
+  const camera = useLiveCameraPermission()
+  const { permission, requestPermission } = camera
   const { addCalendarFromUrl } = useAddCalendar()
   const fields = useImportCreateFields()
   const legal = useProtectedImportRoute("qr", "/onboarding/qr-scan")
   const controller = useQrImportController({
     fields,
     addCalendarFromUrl,
-    complete: () => router.dismissTo("/calendar-import-result"),
+    complete: showImportResult,
     openMethodChooser: () => router.dismissTo("/onboarding/import"),
     recordError: recordUnknownError,
   })
@@ -48,6 +84,7 @@ export default function QrScanScreen() {
       case "scanning":
         content = (
           <QrScannerView
+            active={camera.active}
             onBarcodeScanned={controller.handleBarcode}
             invalidPayload={controller.invalidPayload}
           />

@@ -3,7 +3,6 @@ export {
   clearSelection,
   getSelection,
   hasSelection,
-  isOnboardingComplete,
   selectGroup,
   selectSchool,
 } from "./store"

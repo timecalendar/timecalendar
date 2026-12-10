@@ -160,6 +160,60 @@ describe("useExportGuideLoad", () => {
     expect(onCatalogue).not.toHaveBeenCalled()
   })
 
+  it("hands an in-flight resolution back to draft when the screen unmounts (G3-C6)", async () => {
+    const pending = deferred<ExportGuideLoadOutcome>()
+    const repository: ExportGuideRepository = {
+      load: jest.fn(() => pending.promise),
+    }
+    mockCreateRepository.mockReturnValue(repository)
+    const dispatch = jest.fn()
+    const hook = await renderHook(() =>
+      useExportGuideLoad({
+        state: state(3),
+        dispatch,
+        selector: { kind: "active" },
+        onCatalogue: jest.fn(),
+      }),
+    )
+    await act(async () => {
+      void hook.result.current.load()
+      await Promise.resolve()
+    })
+    expect(dispatch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "start-resolution", attempt: 1 }),
+    )
+
+    await hook.unmount()
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "cancel-resolution",
+      attempt: 1,
+      draftRevision: 3,
+    })
+  })
+
+  it("does not cancel anything when unmounting after the request settled", async () => {
+    const repository: ExportGuideRepository = {
+      load: jest.fn(() => Promise.resolve({ source: "network", catalogue })),
+    }
+    mockCreateRepository.mockReturnValue(repository)
+    const dispatch = jest.fn()
+    const hook = await renderHook(() =>
+      useExportGuideLoad({
+        state: state(),
+        dispatch,
+        selector: { kind: "active" },
+        onCatalogue: jest.fn(),
+      }),
+    )
+    await act(async () => {
+      await hook.result.current.load()
+    })
+    await hook.unmount()
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "cancel-resolution" }),
+    )
+  })
+
   it.each<ExportGuideLoadFailure>([
     "network",
     "timeout",
