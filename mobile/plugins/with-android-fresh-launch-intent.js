@@ -1,0 +1,108 @@
+// Adapted from T3 Code (pingdotgg/t3code, apps/mobile/plugins, MIT License).
+const { withMainActivity } = require("expo/config-plugins")
+
+// Android replays the task's original launch intent — a deep link or a
+// notification tap — when the app is reopened from Recents
+// (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) or when the activity is recreated after
+// JS already consumed it. Expo Router would then reopen a stale event-details
+// screen. The intent is swapped for a plain launcher intent before
+// super.onCreate, except for the expo-development-client URL (the dev launcher
+// needs it on every recreation) and share intents.
+const PLUGIN = "withAndroidFreshLaunchIntent"
+const EXTRA_CONSUMED = "fr.samuelprak.timecalendar.LAUNCH_INTENT_CONSUMED"
+const STATE_CONSUMED = "fr.samuelprak.timecalendar.STATE_LAUNCH_INTENT_CONSUMED"
+
+const LAUNCH_INTENT_METHODS = `
+  // Drops a replayed deep-link or notification intent when launched from Recents
+  // or recreated after JS already consumed it; added by ${PLUGIN}.
+  private var launchIntentConsumed = false
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    val consumed =
+      launchIntentConsumed ||
+        intent?.getBooleanExtra("${EXTRA_CONSUMED}", false) == true
+    outState.putBoolean("${STATE_CONSUMED}", consumed)
+  }
+
+  private fun dropReplayedLaunchIntent(savedInstanceState: Bundle?) {
+    val currentIntent = intent ?: return
+    val launchedFromHistory =
+      (currentIntent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    val previouslyConsumed =
+      savedInstanceState?.getBoolean("${STATE_CONSUMED}", false) == true
+    if (!launchedFromHistory && !previouslyConsumed) return
+    if (currentIntent.data?.host == "expo-development-client") return
+    if (
+      currentIntent.action == Intent.ACTION_SEND ||
+      currentIntent.action == Intent.ACTION_SEND_MULTIPLE
+    ) {
+      return
+    }
+    launchIntentConsumed = true
+    setIntent(
+      Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .putExtra("${EXTRA_CONSUMED}", true),
+    )
+  }
+`
+
+const ON_CREATE_ANCHOR = "override fun onCreate(savedInstanceState: Bundle?) {"
+const ON_CREATE_CALL = "\n    dropReplayedLaunchIntent(savedInstanceState)"
+
+function insertAfter(contents, anchor, insertion, description) {
+  const index = contents.indexOf(anchor)
+  if (index === -1) {
+    throw new Error(
+      `${PLUGIN}: could not find ${description} in MainActivity — the Expo template changed; update the plugin anchors.`,
+    )
+  }
+  const end = index + anchor.length
+  return contents.slice(0, end) + insertion + contents.slice(end)
+}
+
+function addImport(contents, importLine) {
+  if (contents.split("\n").includes(importLine)) return contents
+  return insertAfter(
+    contents,
+    "import android.os.Bundle",
+    `\n${importLine}`,
+    "the android.os.Bundle import",
+  )
+}
+
+function transformMainActivity(contents) {
+  if (contents.includes("private fun dropReplayedLaunchIntent(")) {
+    if (!contents.includes(LAUNCH_INTENT_METHODS)) {
+      throw new Error(
+        `${PLUGIN}: MainActivity has an older version of this plugin's code; run expo prebuild with --clean.`,
+      )
+    }
+    return contents
+  }
+  let next = addImport(contents, "import android.content.Intent")
+  next = insertAfter(
+    next,
+    "class MainActivity : ReactActivity() {",
+    LAUNCH_INTENT_METHODS,
+    "the MainActivity class declaration",
+  )
+  return insertAfter(next, ON_CREATE_ANCHOR, ON_CREATE_CALL, "onCreate")
+}
+
+function withAndroidFreshLaunchIntent(config) {
+  return withMainActivity(config, (modConfig) => {
+    if (modConfig.modResults.language !== "kt") {
+      throw new Error(`${PLUGIN}: MainActivity must be Kotlin.`)
+    }
+    modConfig.modResults.contents = transformMainActivity(
+      modConfig.modResults.contents,
+    )
+    return modConfig
+  })
+}
+
+withAndroidFreshLaunchIntent.transformMainActivity = transformMainActivity
+
+module.exports = withAndroidFreshLaunchIntent

@@ -10,12 +10,15 @@ import "@/firebase"
 
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, ThemeProvider } from "expo-router"
+import { StatusBar } from "expo-status-bar"
 import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { queryClient } from "@/api/query-client"
+import { startQueryManagers } from "@/api/query-managers"
 import { buildCompactRootScreenOptions } from "@/components/chrome"
+import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
 import {
   useActivityForegroundRefresh,
@@ -48,6 +51,15 @@ import { OtaUpdateRuntime } from "@/updates"
 export const unstable_settings = {
   initialRouteName: "(tabs)",
 }
+
+// Expo Router mounts this in place of the whole tree when a render throws
+// anywhere below the root layout: Crashlytics gets the error and the user gets
+// a localized recovery screen whose button re-renders the route.
+export const ErrorBoundary = RootErrorBoundary
+
+// TanStack Query listens for browser online/focus events React Native never
+// fires; bind its managers to expo-network and AppState before any query runs.
+startQueryManagers()
 
 const initializeSchema = createBootstrapStage(runMigrations)
 
@@ -132,6 +144,11 @@ export default function RootLayout() {
               <NotificationTapRouting />
               <LocaleSynchronizer />
               <ThemeProvider value={navTheme}>
+                {/* Not style="auto": "auto" reads the DEVICE scheme, while the
+                app may run a Settings theme override (C1) — light glyphs on
+                the forced light theme would vanish. Derive from the resolved
+                scheme instead. */}
+                <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
                 <Stack screenOptions={rootScreenOptions}>
                   <Stack.Screen
                     name="(tabs)"

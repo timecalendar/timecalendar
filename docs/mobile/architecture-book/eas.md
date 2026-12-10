@@ -132,10 +132,20 @@ channel administration, rollout and rollback remain deliberately separate operat
 
 `updates.fallbackToCacheTimeout: 0` keeps cold launch non-blocking: the cached or embedded bundle
 starts immediately while the update is checked and downloaded in the background. `OtaUpdateRuntime`,
-the single owned `src/updates/` boundary, never displays progress or prompts. A downloaded
-compatible bundle remains pending until the app has genuinely entered `background` and later
-becomes `active`; it then makes one silent `reloadAsync()` attempt per JavaScript runtime. A
-rejected attempt is recorded and left for a later cold launch rather than retried into a loop.
+the single owned `src/updates/` boundary, never displays progress or prompts. It drives
+`createForegroundUpdateController` from `@lyrolab/mobile-shared/runtime`: a non-blocking check on
+start, a check (throttled to one a minute) on every `background → active` return, background
+download, and one silent `reloadAsync()` at the next `background → active` boundary. `inactive →
+active` (Control Center, a system dialog) is never a boundary. An update the native launch check
+downloaded on its own (`useUpdates().isUpdatePending`) is handed to the controller.
+
+**Notification-tap guard.** A notification tap foregrounds the app at the very boundary that would
+reload it, which would throw away the screen the tap opens. The tap router calls
+`markNotificationNavigation()` (`src/updates/reload-guard.ts`) before navigating; the reload waits
+`RELOAD_GRACE_MS` (800 ms, the tap and the `active` event arrive in either order), and if the guard
+is set it is deferred to the next boundary. The guard clears when the app goes to `background`.
+Check, fetch and reload failures are recorded as `ota/check`, `ota/fetch`, `ota/reload`; a failed
+or deferred reload is re-queued for the next boundary, never retried in the foreground.
 
 Channel promotion and progressive rollout remain operator actions in xprem; declarative
 reconciliation must not overwrite incident-time rollback decisions. See ADR 037 for the rule.

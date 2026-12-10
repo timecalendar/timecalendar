@@ -249,7 +249,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: "./assets/images/android-icon-foreground.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
-      predictiveBackGestureEnabled: false,
+      // Android 13+ predictive back (the back-to-home / cross-activity
+      // preview). React Native 0.88 only routes it to JS on Android 16+;
+      // ./plugins/with-android-predictive-back-compat.js covers Android 13-15.
+      predictiveBackGestureEnabled: true,
     },
     // Localized iOS permission strings (InfoPlist.strings). Keys sit under `ios`
     // so Expo doesn't also copy them into Android strings.xml.
@@ -266,6 +269,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Notification small icon + tint + the `schedule_changes` default channel
       // (created natively in MainApplication.kt). Flutter parity.
       "./plugins/with-android-notifications.js",
+      // Native runtime polish, each an idempotent template patch that fails
+      // the prebuild loudly if its Expo-template anchor disappears. Android:
+      // drop replayed Recents launch intents, keep DisplayMetricsHolder on the
+      // activity density (split screen / external display), and route
+      // predictive back to JS on Android 13-15. iOS: re-seed the CocoaPods UUID
+      // allocator when CI restores a cached Pods.xcodeproj.
+      "./plugins/with-android-fresh-launch-intent.js",
+      "./plugins/with-android-window-display-metrics.js",
+      "./plugins/with-android-predictive-back-compat.js",
+      "./plugins/with-ios-cocoapods-uuid-cache.js",
       // Local SQLite (Drizzle migration runner lives in src/db). expo-sqlite and
       // react-native-mmkv v4/Nitro both link under the existing iOS
       // useFrameworks "static" set below — no new expo-build-properties (D8).

@@ -99,6 +99,7 @@ contract (ADR [059](./decisions/059-calendar-import-finalization.md)).
 
 - One module-scoped `QueryClient` in `mobile/src/api/query-client.ts`, mounted in `mobile/src/app/_layout.tsx`. It sets an explicit `defaultOptions.queries` policy: a non-zero `staleTime`, a `gcTime >= maxAge`, and a bounded `retry`.
 - The cache is persisted offline via `PersistQueryClientProvider` over a **sync** persister backed by the `@/storage` MMKV seam — the seam exposes a `Storage`-shaped `mmkvQueryStorage` adapter so `react-native-mmkv` stays banned outside the seam. Only the schools/groups queries are persisted, with a `maxAge` + `buster`.
+- **Online and focus managers.** TanStack Query listens for browser `online` / `visibilitychange` events React Native never fires. `startQueryManagers()` (`mobile/src/api/query-managers.ts`, called once at module scope by `_layout.tsx`) binds `onlineManager` to `expo-network` (offline only when the OS reports `isConnected === false` or `isInternetReachable === false`; an unknown `null` stays online) and `focusManager` to `AppState` (`active` = focused). Queries pause while offline and stale ones refetch on a foreground return; `staleTime` still bounds that refetch.
 - Load-bearing → **ADR [013](./decisions/013-query-persister-and-policy.md)**; full wiring in the "School selection" section of the Architecture Book.
 
 ## Pure data-layer logic — the search helper example

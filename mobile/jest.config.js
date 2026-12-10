@@ -2,9 +2,32 @@
 // The jest-expo preset owns the transform + transformIgnorePatterns that RN/Expo
 // modules need; hand-rolling them is the failure mode the preset exists to prevent.
 
+const expoPreset = require("jest-expo/jest-preset")
+
+// @lyrolab/mobile-shared ships ESM only, behind an `import`-only exports map
+// (its `runtime` entry is the OTA foreground-update controller). Jest resolves
+// with `require` conditions and skips node_modules transforms, so the entry is
+// mapped to its file and the package joins the preset's transform allowlist —
+// the preset's own patterns are reused, not hand-rolled.
+const ESM_ONLY_PACKAGES = ["@lyrolab/mobile-shared"]
+const [presetNodeModulesPattern, ...presetIgnorePatterns] =
+  expoPreset.transformIgnorePatterns
+if (!presetNodeModulesPattern.includes("(?!(.pnpm|")) {
+  throw new Error(
+    "jest-expo changed its transformIgnorePatterns; update ESM_ONLY_PACKAGES wiring in jest.config.js",
+  )
+}
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  transformIgnorePatterns: [
+    presetNodeModulesPattern.replace(
+      "(?!(.pnpm|",
+      `(?!(.pnpm|${ESM_ONLY_PACKAGES.join("|")}|`,
+    ),
+    ...presetIgnorePatterns,
+  ],
   // Reanimated 4.7+ and Worklets 0.13+ require their Jest resolver so Jest
   // loads the JS/web-safe initializers instead of native-only entrypoints.
   resolver: "<rootDir>/jest/reanimated-resolver.js",
@@ -12,6 +35,8 @@ module.exports = {
   // scripts/ run directly under `node --test`, not Jest.
   testPathIgnorePatterns: ["/node_modules/", "\\.(c|m)js$"],
   moduleNameMapper: {
+    "^@lyrolab/mobile-shared/runtime$":
+      "<rootDir>/node_modules/@lyrolab/mobile-shared/dist/runtime/index.js",
     // The `@/assets/*` path alias maps to ./assets (tsconfig), but the jest-expo
     // preset only derives `@/*` → ./src from baseUrl — so an asset require like
     // `@/assets/images/tabIcons/home.png` would resolve to the nonexistent

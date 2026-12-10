@@ -10,6 +10,10 @@ import {
   recordUnknownError,
   type RemoteMessage,
 } from "@/firebase"
+import {
+  clearNotificationNavigation,
+  hasPendingNotificationNavigation,
+} from "@/updates/reload-guard"
 
 import {
   parseNotificationRoute,
@@ -143,6 +147,7 @@ describe("useNotificationTapRouting", () => {
     mockOnNotificationTap.mockReturnValue(jest.fn())
     mockGetInitialTap.mockResolvedValue(null)
     mockRefreshActivity.mockResolvedValue({ status: "updated" })
+    clearNotificationNavigation()
   })
 
   // The cold-start getInitialTap().then resolves in a trailing microtask after
@@ -207,6 +212,19 @@ describe("useNotificationTapRouting", () => {
     })
     expect(sync).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith("/event-details/u-9")
+  })
+
+  it("claims the foreground from a queued OTA reload when a tap navigates", async () => {
+    await mount()
+    await act(async () => {
+      tapHandler()(message("other"))
+    })
+    expect(hasPendingNotificationNavigation()).toBe(false)
+
+    await act(async () => {
+      tapHandler()(message("calendar_digest"))
+    })
+    expect(hasPendingNotificationNavigation()).toBe(true)
   })
 
   it("refetches then opens the calendar on a background cancel tap", async () => {

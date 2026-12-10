@@ -44,6 +44,7 @@ export {
   type TextFieldProps,
   type TextFieldRef,
 } from "./field/text-field"
+export { haptics } from "./haptics"
 export {
   Icon,
   type IconProps,
