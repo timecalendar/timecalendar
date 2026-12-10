@@ -1,6 +1,3 @@
 {
-  "typescript.preferences.importModuleSpecifier": "non-relative",
-  "eslint.workingDirectories": [
-    "./web"
-  ]
+  "typescript.preferences.importModuleSpecifier": "non-relative"
 }

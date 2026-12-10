@@ -8,7 +8,9 @@ name: CI build & deploy
 # and its tests, the web image and the Helm chart each run only when one of
 # their inputs changed. The cheap repository checks (disclosure scan, hooks,
 # GHCR retention, e2e lifecycle) run on every push. A manual dispatch runs
-# everything.
+# everything. The server and web static checks (format, lint, typecheck: native
+# Oxfmt, Oxlint and TypeScript 7, a few seconds after install) follow the same
+# server/web scope and need no image or services.
 on:
   push:
   workflow_dispatch:
@@ -83,6 +85,79 @@ jobs:
           echo "web=$web"
           echo "chart=$chart"
         } >> "$GITHUB_OUTPUT"
+
+  # Oxfmt, Oxlint and TypeScript 7 against a plain install, no image or
+  # services. --ignore-scripts skips postinstall downloads the checks never use
+  # (the native linter, formatter and tsc ship as optional dependencies).
+  server-static:
+    name: Server static checks
+    needs: scope
+    if: needs.scope.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./server
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v6
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: server/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Check formatting
+      run: npm run format:check
+
+    - name: Lint
+      run: npm run lint:check
+
+    - name: Typecheck
+      run: npm run typecheck
+
+  web-static:
+    name: Web static checks
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v6
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: package-lock.json
+
+    # web/ and openapi/javascript are workspaces of the root lockfile.
+    - name: Install dependencies
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    # web imports the generated @timecalendar/api-client, whose types live in
+    # its gitignored dist/. Compile it from the committed sources.
+    - name: Build the API client types
+      run: npm run tsc -w openapi/javascript
+
+    - name: Check formatting
+      working-directory: ./web
+      run: npm run format:check
+
+    - name: Lint
+      working-directory: ./web
+      run: npm run lint:check
+
+    - name: Typecheck
+      working-directory: ./web
+      run: npm run typecheck
 
   test-ghcr-retention:
     name: Test GHCR retention contract
