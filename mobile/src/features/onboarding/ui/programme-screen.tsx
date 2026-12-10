@@ -1,12 +1,13 @@
 import { router, Stack } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StyleSheet } from "react-native"
 
-import { useHeaderActions } from "@/components/chrome"
 import {
   Button,
   KeyboardSafeActionLayout,
-  PageIntro,
+  ListCell,
+  ListSection,
   RootPage,
   TextField,
 } from "@/design"
@@ -22,11 +23,16 @@ import {
 // "Nom de formation" is the programme of study, not a grade: it is what
 // students actually type and what support recognises a cohort by.
 //
-// Skip is a quiet trailing header action, not a second in-body button: with one
-// primary Continue in the body, skipping is a deliberate secondary act, so an
-// empty name is never the path of least resistance. Continue is disabled while
-// the field is empty, which makes Skip the only route to an empty name; the app
-// never invents one.
+// Both ways forward live in one place, the footer pinned above the keyboard:
+// the filled Continue, and under it a quiet text Skip (the "Set Up Later"
+// posture of a native setup flow). Skipping stays a deliberate secondary act,
+// so an empty name is never the path of least resistance. Continue is disabled
+// while the field is empty, which makes Skip the only route to an empty name;
+// the app never invents one.
+//
+// Return is never dead: iOS greys it while the field is empty
+// (enablesReturnKeyAutomatically); where the OS cannot, an empty Return means
+// "Next without a name" and takes the Skip path.
 export default function ProgrammeScreen() {
   const { t } = useTranslation()
   const { state, draft, setCalendarName } = useImportDraft()
@@ -77,63 +83,80 @@ export default function ProgrammeScreen() {
 
   const skip = () => advance("")
 
-  const headerActions = useHeaderActions({
-    right: [
-      {
-        label: t("onboarding.programme.skip"),
-        accessibilityLabel: t("onboarding.programme.skipLabel"),
-        testID: "onboarding-programme-skip",
-        onPress: skip,
-      },
-    ],
-  })
-
   if (!legal) return null
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: t("onboarding.programme.title"),
-          ...headerActions,
-        }}
-      />
-      <RootPage testID="onboarding-programme-content" lane="readable">
+      <Stack.Screen options={{ title: t("onboarding.programme.title") }} />
+      <RootPage
+        scrollsUnderHeader
+        surface="grouped"
+        testID="onboarding-programme-content"
+        lane="readable"
+      >
         {() => (
           <KeyboardSafeActionLayout
-            contentPlacement="center"
             testID="onboarding-programme-keyboard-layout"
+            contentContainerStyle={styles.form}
             actions={
-              <Button
-                variant="filled"
-                testID="onboarding-programme-continue"
-                label={t("onboarding.programme.continue")}
-                accessibilityLabel={t("onboarding.programme.continueLabel")}
-                disabled={!canContinue}
-                onPress={submit}
-              />
+              <>
+                <Button
+                  variant="filled"
+                  size="large"
+                  testID="onboarding-programme-continue"
+                  label={t("onboarding.programme.continue")}
+                  accessibilityLabel={t("onboarding.programme.continueLabel")}
+                  disabled={!canContinue}
+                  onPress={submit}
+                />
+                <Button
+                  variant="text"
+                  testID="onboarding-programme-skip"
+                  label={t("onboarding.programme.skip")}
+                  accessibilityLabel={t("onboarding.programme.skipLabel")}
+                  onPress={skip}
+                />
+              </>
             }
           >
-            <PageIntro caption={t("onboarding.programme.helper")} />
-
-            <TextField
-              testID="onboarding-programme-input"
-              label={t("onboarding.programme.fieldLabel")}
-              error={errorKey && t(errorKey)}
-              placeholder={t("onboarding.programme.placeholder")}
-              value={name}
-              onChangeText={(next) => {
-                setName(next)
-                if (errorKey !== null) setErrorKey(null)
-              }}
-              autoCapitalize="sentences"
-              autoCorrect={false}
-              returnKeyType="next"
-              onSubmitEditing={submit}
-            />
+            <ListSection
+              testID="onboarding-programme-section"
+              title={t("onboarding.programme.fieldLabel")}
+              footer={t("onboarding.programme.helper")}
+            >
+              <ListCell testID="onboarding-programme-cell">
+                <TextField
+                  testID="onboarding-programme-input"
+                  variant="grouped"
+                  label=""
+                  accessibilityLabel={t("onboarding.programme.fieldLabel")}
+                  error={errorKey && t(errorKey)}
+                  placeholder={t("onboarding.programme.placeholder")}
+                  value={name}
+                  onChangeText={(next) => {
+                    setName(next)
+                    if (errorKey !== null) setErrorKey(null)
+                  }}
+                  autoFocus
+                  autoCapitalize="sentences"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  returnKeyType="next"
+                  enablesReturnKeyAutomatically
+                  submitBehavior="submit"
+                  onSubmitEditing={canContinue ? submit : skip}
+                />
+              </ListCell>
+            </ListSection>
           </KeyboardSafeActionLayout>
         )}
       </RootPage>
     </>
   )
 }
+
+// The section spaces itself (ListSection's bottom margin), as in a SwiftUI
+// Form; the layout's field gap would double it.
+const styles = StyleSheet.create({
+  form: { gap: 0 },
+})

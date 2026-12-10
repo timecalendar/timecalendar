@@ -23,7 +23,10 @@ jest.mock("expo-router", () => ({
   router: { back: jest.fn(), push: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
 }))
-jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }))
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
+  WebBrowserPresentationStyle: { PAGE_SHEET: "pageSheet" },
+}))
 jest.mock("@/features/onboarding/draft", () => ({
   ...jest.requireActual("@/features/onboarding/draft"),
   useImportDraft: jest.fn(),
@@ -42,7 +45,6 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 
 const mockPush = router.push as jest.Mock
 const mockReplace = router.replace as jest.Mock
-const mockBack = router.back as jest.Mock
 const mockOpenBrowser = WebBrowser.openBrowserAsync as jest.Mock
 const mockUseImportDraft = useImportDraft as jest.Mock
 
@@ -88,30 +90,29 @@ beforeEach(() => {
   )
 })
 
-const footer = ["onboarding-connect-back", "onboarding-connect-continue"]
-
-const footerOrder = () =>
-  screen
-    .getAllByRole("button")
-    .map((button) => button.props.testID as string)
-    .filter((id) => footer.includes(id))
-
 describe("ConnectScreen", () => {
-  it("lays Back before Continue at the default text size", async () => {
+  it("leaves Back to the native bar: the body has one primary action", async () => {
     await render(<ConnectScreen />)
-    expect(footerOrder()).toEqual([
-      "onboarding-connect-back",
-      "onboarding-connect-continue",
-    ])
+    expect(screen.queryByTestId("onboarding-connect-back")).toBeNull()
+    expect(screen.queryByText("Back")).toBeNull()
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("onboarding-connect-continue").props.style,
+      ),
+    ).toMatchObject({
+      alignSelf: "stretch",
+      backgroundColor: Colors.light.primaryStrong,
+    })
   })
 
-  it("stacks Continue above Back at an accessibility text size", async () => {
+  it("scrolls under the header so accessibility text sizes never clip", async () => {
     mockFontScale = 3.571
     await render(<ConnectScreen />)
-    expect(footerOrder()).toEqual([
-      "onboarding-connect-continue",
-      "onboarding-connect-back",
-    ])
+    expect(
+      screen.getByTestId("onboarding-connect-scroll").props
+        .contentInsetAdjustmentBehavior,
+    ).toBe("automatic")
+    expect(screen.getByTestId("onboarding-connect-continue")).toBeTruthy()
   })
 
   it("recovers a restored Connect route that skipped required Programme", async () => {
@@ -186,7 +187,10 @@ describe("ConnectScreen", () => {
       )
 
       await act(async () => fireEvent.press(link))
-      expect(mockOpenBrowser).toHaveBeenCalledWith(url)
+      expect(mockOpenBrowser).toHaveBeenCalledWith(url, {
+        controlsColor: Colors.light.primaryStrong,
+        presentationStyle: "pageSheet",
+      })
     },
   )
 
@@ -231,19 +235,14 @@ describe("ConnectScreen", () => {
   it.each([
     ["a listed draft with a link", () => listed("https://ent.example.org")],
   ])(
-    "always offers Back and Continue with %s, and Continue opens manual import",
+    "always offers Continue with %s, and Continue opens the export guide",
     async (_label, makeDraft) => {
       const value = draftValue(makeDraft())
       mockUseImportDraft.mockReturnValue(value)
       const { getByTestId } = await render(<ConnectScreen />)
       expect(
-        within(getByTestId("onboarding-connect-back")).getByText("Back"),
-      ).toHaveStyle({ color: Colors.light.actionText })
-
-      await act(async () =>
-        fireEvent.press(getByTestId("onboarding-connect-back")),
-      )
-      expect(mockBack).toHaveBeenCalledTimes(1)
+        within(getByTestId("onboarding-connect-continue")).getByText("Next"),
+      ).toBeTruthy()
 
       await act(async () =>
         fireEvent.press(getByTestId("onboarding-connect-continue")),

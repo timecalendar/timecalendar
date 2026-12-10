@@ -1,13 +1,18 @@
 import "@/i18n"
 
 import { act, fireEvent, render } from "@testing-library/react-native"
-import { router } from "expo-router"
+import { router, Stack } from "expo-router"
 import { BackHandler } from "react-native"
+
+import { haptics } from "@/design"
 
 import CalendarImportResultScreen from "./calendar-import-result-screen"
 import { useCalendarImportResult } from "./use-calendar-import-result"
 
-jest.mock("expo-router", () => ({ router: { dismissTo: jest.fn() } }))
+jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
+  Stack: { Screen: jest.fn(() => null) },
+}))
 jest.mock("./use-calendar-import-result", () => ({
   useCalendarImportResult: jest.fn(),
 }))
@@ -15,7 +20,13 @@ jest.mock("./use-calendar-import-result", () => ({
 const mockController = useCalendarImportResult as jest.Mock
 const mockDismissTo = router.dismissTo as jest.Mock
 
-beforeEach(() => jest.clearAllMocks())
+const mockStackScreen = Stack.Screen as unknown as jest.Mock
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  jest.spyOn(haptics, "success").mockImplementation(() => undefined)
+  jest.spyOn(haptics, "warning").mockImplementation(() => undefined)
+})
 
 describe("CalendarImportResultScreen", () => {
   it("announces loading without exposing an action", async () => {
@@ -25,12 +36,30 @@ describe("CalendarImportResultScreen", () => {
     )
     expect(getByTestId("calendar-import-result-loading")).toBeTruthy()
     expect(queryByRole("button")).toBeNull()
+    expect(haptics.success).not.toHaveBeenCalled()
+    expect(haptics.warning).not.toHaveBeenCalled()
+  })
+
+  it("is a terminal, headerless screen with the swipe back disabled", async () => {
+    mockController.mockReturnValue({ phase: "success", retry: jest.fn() })
+    await render(<CalendarImportResultScreen />)
+    expect(mockStackScreen.mock.lastCall?.[0].options).toEqual({
+      headerShown: false,
+      gestureEnabled: false,
+    })
   })
 
   it("offers sync-only retry and Continue on failure", async () => {
     const retry = jest.fn()
     mockController.mockReturnValue({ phase: "failed", retry })
     const { getByTestId } = await render(<CalendarImportResultScreen />)
+    expect(
+      getByTestId("calendar-import-result-warning-symbol", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+    expect(haptics.warning).toHaveBeenCalledTimes(1)
+    expect(haptics.success).not.toHaveBeenCalled()
     await act(() =>
       fireEvent.press(getByTestId("calendar-import-result-retry")),
     )
@@ -44,6 +73,13 @@ describe("CalendarImportResultScreen", () => {
   it("dismisses success to the existing Calendar tab", async () => {
     mockController.mockReturnValue({ phase: "success", retry: jest.fn() })
     const { getByTestId } = await render(<CalendarImportResultScreen />)
+    expect(
+      getByTestId("calendar-import-result-success-symbol", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+    expect(haptics.success).toHaveBeenCalledTimes(1)
+    expect(haptics.warning).not.toHaveBeenCalled()
     await act(() =>
       fireEvent.press(getByTestId("calendar-import-result-calendar")),
     )

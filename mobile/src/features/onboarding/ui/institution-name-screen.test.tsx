@@ -181,9 +181,20 @@ describe("InstitutionNameScreen", () => {
         expect(avoiding.props.behavior).toBe("padding")
         expect(avoiding.props.automaticOffset).toBe(true)
         expect(scroll.props.keyboardShouldPersistTaps).toBe("handled")
+        // Top-aligned like a native form, inset under the transparent bar.
         expect(
           StyleSheet.flatten(scroll.props.contentContainerStyle),
-        ).toMatchObject({ flexGrow: 1, justifyContent: "center" })
+        ).not.toHaveProperty("justifyContent")
+        expect(scroll.props.contentInsetAdjustmentBehavior).toBe("automatic")
+        const input = view.getByTestId("onboarding-institution-input")
+        expect(input.props).toMatchObject({
+          autoFocus: true,
+          returnKeyType: "next",
+          enablesReturnKeyAutomatically: true,
+        })
+        expect(
+          view.getByTestId("onboarding-institution-cell"),
+        ).toContainElement(input)
         expect(
           scroll.queryAll(
             (node) => node.props.testID === "onboarding-institution-continue",
@@ -196,7 +207,7 @@ describe("InstitutionNameScreen", () => {
         ).toHaveLength(1)
         expect(actions).toContainElement(cta)
         expect(StyleSheet.flatten(cta.props.style)).toMatchObject({
-          minHeight: 44,
+          minHeight: 52,
           backgroundColor: Colors.light.primaryStrong,
         })
       })
@@ -226,10 +237,9 @@ describe("InstitutionNameScreen", () => {
           ),
         ).toHaveLength(0)
         expect(actions).toContainElement(cta)
-        expect(StyleSheet.flatten(cta.props.style)).toMatchObject({
-          minHeight: MinTouchTarget,
-          backgroundColor: Colors.light.primaryStrong,
-        })
+        const ctaStyle = StyleSheet.flatten(cta.props.style)
+        expect(ctaStyle.backgroundColor).toBe(Colors.light.primaryStrong)
+        expect(ctaStyle.minHeight).toBeGreaterThanOrEqual(MinTouchTarget)
       })
     })
   })

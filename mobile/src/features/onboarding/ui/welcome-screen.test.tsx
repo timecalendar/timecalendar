@@ -1,5 +1,5 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native"
-import { router } from "expo-router"
+import { type NativeStackNavigationOptions, router, Stack } from "expo-router"
 import {
   AccessibilityInfo,
   type EmitterSubscription,
@@ -9,18 +9,22 @@ import {
 } from "react-native"
 import { cancelAnimation, withTiming } from "react-native-reanimated"
 
+import { haptics } from "@/design"
+import { headerBarItem } from "@/test-support/header-actions"
 import {
   Colors,
   MinTouchTarget,
   Motion,
   resolveResponsiveLayout,
-  Spacing,
   WordmarkMaxFontScale,
 } from "@/theme"
 
 import WelcomeScreen from "./welcome-screen"
 
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: { Screen: jest.fn(() => null) },
+}))
 
 let mockFontScale = 1
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
@@ -39,6 +43,15 @@ type PagerMock = {
 }
 
 const mockPush = router.push as jest.Mock
+const mockStackScreen = Stack.Screen as unknown as jest.Mock
+// Skip is native header chrome: asserted through the options handed to the
+// mocked Stack.Screen, the seam the navigator reads at runtime.
+const skipItem = () =>
+  headerBarItem(
+    mockStackScreen.mock.lastCall?.[0].options as NativeStackNavigationOptions,
+    "right",
+    "onboarding-skip",
+  )
 const pagerMock = (
   jest.requireMock("react-native-pager-view") as {
     __pagerMock: PagerMock
@@ -53,6 +66,11 @@ async function flushMicrotasks(turns = 3): Promise<void> {
 
 beforeEach(() => {
   mockPush.mockClear()
+  mockStackScreen.mockClear()
+  jest
+    .spyOn(haptics, "selection")
+    .mockClear()
+    .mockImplementation(() => undefined)
   pagerMock.setPage.mockClear()
   pagerMock.setPageWithoutAnimation.mockClear()
   jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false)
@@ -113,7 +131,6 @@ describe("WelcomeScreen", () => {
     for (const text of [
       "Welcome to TimeCalendar!",
       "See your university timetable",
-      "Skip",
       "Next",
     ]) {
       const { adjustsFontSizeToFit, numberOfLines } = getByText(text).props
@@ -146,15 +163,14 @@ describe("WelcomeScreen", () => {
       <WelcomeScreen />,
     )
 
-    for (const [testID, label] of [
-      ["onboarding-skip", "Skip"],
-      ["onboarding-next", "Next"],
-    ] as const) {
-      expect(within(getByTestId(testID)).getByText(label)).toHaveStyle({
-        color: Colors.light.actionText,
-      })
-      expect(getByTestId(testID)).toHaveProp("accessibilityRole", "button")
-    }
+    expect(skipItem()?.label).toBe("Skip")
+    expect(
+      within(getByTestId("onboarding-next")).getByText("Next"),
+    ).toBeTruthy()
+    expect(getByTestId("onboarding-next")).toHaveProp(
+      "accessibilityRole",
+      "button",
+    )
 
     expect(getByText("Welcome to TimeCalendar!")).toBeTruthy()
     expect(getByText("See your university timetable")).toBeTruthy()
@@ -190,7 +206,7 @@ describe("WelcomeScreen", () => {
     expect(
       getByTestId("onboarding-page-indicator").props.accessibilityLabel,
     ).toBe("Page 3 of 3")
-    expect(queryByTestId("onboarding-skip")).toBeNull()
+    expect(skipItem()).toBeUndefined()
     expect(queryByTestId("onboarding-next")).toBeNull()
     const cta = getByTestId("onboarding-welcome-cta")
     expect(cta).toHaveProp("accessibilityRole", "button")
@@ -219,18 +235,27 @@ describe("WelcomeScreen", () => {
     await fireEvent.press(getByTestId("onboarding-next"))
     expect(pagerMock.setPage).toHaveBeenLastCalledWith(2)
     expect(queryByTestId("onboarding-next")).toBeNull()
-    expect(queryByTestId("onboarding-skip")).toBeNull()
+    expect(skipItem()).toBeUndefined()
   })
 
-  it("lets the Skip bar grow with its label above a touch-target floor", async () => {
+  it("keeps one footer height on every page so the pager never jumps", async () => {
     const { getByTestId } = await render(<WelcomeScreen />)
-
-    const lane = getByTestId("onboarding-top-bar").children[0] as unknown as {
-      props: { style: { minHeight?: number }[] }
+    const footerStyle = (testID: string) => {
+      const style = StyleSheet.flatten(getByTestId(testID).props.style)
+      return {
+        minHeight: style.minHeight,
+        paddingVertical: style.paddingVertical,
+        alignSelf: style.alignSelf,
+      }
     }
-    const bar = StyleSheet.flatten(lane.props.style)
-    expect(bar?.minHeight).toBe(MinTouchTarget + Spacing.three)
-    expect(bar).not.toHaveProperty("height")
+    const next = footerStyle("onboarding-next")
+    expect(next.alignSelf).toBe("stretch")
+    expect(next.minHeight).toBeGreaterThanOrEqual(MinTouchTarget)
+
+    await fireEvent(getByTestId("onboarding-pager"), "pageSelected", {
+      nativeEvent: { position: 2 },
+    })
+    expect(footerStyle("onboarding-welcome-cta")).toEqual(next)
     expect(
       StyleSheet.flatten(getByTestId("onboarding-page-indicator").props.style)
         .minHeight,
@@ -239,10 +264,40 @@ describe("WelcomeScreen", () => {
     await act(flushMicrotasks)
   })
 
+  it("plays a selection haptic once per page snap", async () => {
+    const { getByTestId } = await render(<WelcomeScreen />)
+    const pager = getByTestId("onboarding-pager")
+
+    await fireEvent(pager, "pageSelected", { nativeEvent: { position: 1 } })
+    await fireEvent(pager, "pageSelected", { nativeEvent: { position: 1 } })
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
+
+    await fireEvent(pager, "pageSelected", { nativeEvent: { position: 2 } })
+    expect(haptics.selection).toHaveBeenCalledTimes(2)
+
+    await act(flushMicrotasks)
+  })
+
+  it("paints the first frame: no entrance fade and no tinted illustration card", async () => {
+    const { getByTestId, queryByTestId } = await render(<WelcomeScreen />)
+
+    expect(queryByTestId("onboarding-welcome-entrance")).toBeNull()
+    expect(withTiming).not.toHaveBeenCalledWith(1, expect.anything())
+    const frame = StyleSheet.flatten(
+      getByTestId("onboarding-illustration-welcome", {
+        includeHiddenElements: true,
+      }).parent!.props.style,
+    )
+    expect(frame).not.toHaveProperty("backgroundColor")
+    expect(frame).not.toHaveProperty("borderRadius")
+
+    await act(flushMicrotasks)
+  })
+
   it("pushes the school step from Skip and the final CTA", async () => {
     const { getByTestId } = await render(<WelcomeScreen />)
 
-    await fireEvent.press(getByTestId("onboarding-skip"))
+    await act(async () => skipItem()?.onPress())
     expect(mockPush).toHaveBeenLastCalledWith("/onboarding/school")
 
     await fireEvent(getByTestId("onboarding-pager"), "pageSelected", {
@@ -259,11 +314,9 @@ describe("WelcomeScreen", () => {
     const { getByRole, getByTestId } = await render(<WelcomeScreen />)
 
     expect(getByRole("button", { name: "Next page" })).toBeTruthy()
-    expect(
-      getByRole("button", {
-        name: "Skip the introduction and choose your school",
-      }),
-    ).toBeTruthy()
+    expect(skipItem()?.accessibilityLabel).toBe(
+      "Skip the introduction and choose your school",
+    )
     expect(getByTestId("onboarding-page-indicator").props.accessible).toBe(true)
     expect(getByTestId("onboarding-page-indicator-0").props.accessible).toBe(
       false,
@@ -277,18 +330,10 @@ describe("WelcomeScreen", () => {
     await act(flushMicrotasks)
   })
 
-  it("settles Reanimated entrance and indicator styles when motion is allowed", async () => {
+  it("animates the indicator styles when motion is allowed", async () => {
     jest.useFakeTimers()
     const { getByTestId, rerender } = await render(<WelcomeScreen />)
     await act(flushMicrotasks)
-    await act(async () => jest.advanceTimersByTime(Motion.base))
-    await rerender(<WelcomeScreen />)
-
-    expect(withTiming).toHaveBeenCalledWith(1, { duration: Motion.base })
-    expect(
-      StyleSheet.flatten(getByTestId("onboarding-welcome-entrance").props.style)
-        .opacity,
-    ).toBe(1)
     jest.mocked(withTiming).mockClear()
     await fireEvent.press(getByTestId("onboarding-next"))
     await act(async () => jest.advanceTimersByTime(Motion.fast))
@@ -324,10 +369,6 @@ describe("WelcomeScreen", () => {
     expect(pagerMock.setPageWithoutAnimation).toHaveBeenCalledWith(1)
     expect(pagerMock.setPage).not.toHaveBeenCalled()
     expect(
-      StyleSheet.flatten(getByTestId("onboarding-welcome-entrance").props.style)
-        .opacity,
-    ).toBe(1)
-    expect(
       StyleSheet.flatten(getByTestId("onboarding-page-indicator-1").props.style)
         .width,
     ).toBe(24)
@@ -353,10 +394,6 @@ describe("WelcomeScreen", () => {
     jest.clearAllTimers()
     await fireEvent.press(getByTestId("onboarding-next"))
     expect(pagerMock.setPageWithoutAnimation).toHaveBeenCalledWith(1)
-    expect(
-      StyleSheet.flatten(getByTestId("onboarding-welcome-entrance").props.style)
-        .opacity,
-    ).toBe(1)
     expect(jest.mocked(cancelAnimation).mock.calls.length).toBeGreaterThan(
       cancellationsBeforePreferenceChange,
     )

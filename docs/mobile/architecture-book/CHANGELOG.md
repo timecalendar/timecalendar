@@ -1,3 +1,17 @@
+## 2026-12-11 — Native UX wave 5A: onboarding funnel
+
+- The onboarding Stack applies `pageRoute()`; School and export-guide Providers take the iOS large
+  title. Welcome moves Skip into a title-less native bar, keeps one footer height on every page,
+  drops the entrance fade and the tinted illustration card, and ticks a selection haptic per snap
+  ([features.md](./features.md)).
+- Connect drops its in-body Back and opens the intranet in a `primaryStrong` page sheet; Manual
+  import is a grouped list of two navigation rows.
+- Institution name, Programme and iCal URL are top-placed grouped forms with autofocus and a live
+  Return key ([theming.md](./theming.md)); Programme's Skip moves under Continue. iCal URL imports
+  in place (no full-screen progress), with an inline server error and haptics.
+- The import result is a terminal confirmation with a large outcome symbol and a success / warning
+  haptic.
+
 ## 2026-12-11 — Native UX wave 4B: notifications, settings sub-screens, utility routes
 
 - `NativeListNumericEditor` on iOS puts Cancel (`xmark`) and a prominent Done in the sheet bar

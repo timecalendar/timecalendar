@@ -4,7 +4,6 @@ import type { ReactNode } from "react"
 import { StyleSheet } from "react-native"
 
 import { useImportDraft } from "@/features/onboarding/draft"
-import { headerBarItem, renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, MinTouchTarget } from "@/theme"
 
@@ -249,10 +248,55 @@ describe("ProgrammeScreen", () => {
     ).toBe(false)
   })
 
+  it("puts Skip in the footer under Continue, never in the header", async () => {
+    const view = await render(<ProgrammeScreen />)
+    const options = screenOptions()
+    expect(options.headerRight).toBeUndefined()
+    expect(options.unstable_headerRightItems).toBeUndefined()
+
+    const actions = view.getByTestId(
+      "onboarding-programme-keyboard-layout-actions",
+    )
+    const skip = view.getByRole("button", {
+      name: "Skip naming your programme",
+    })
+    expect(actions).toContainElement(skip)
+    expect(skip.props.testID).toBe("onboarding-programme-skip")
+    expect(
+      actions
+        .queryAll((node) =>
+          [
+            "onboarding-programme-continue",
+            "onboarding-programme-skip",
+          ].includes(node.props.testID as string),
+        )
+        .filter((node) => typeof node.type === "string")
+        .map((node) => node.props.testID),
+    ).toEqual(["onboarding-programme-continue", "onboarding-programme-skip"])
+
+    await fireEvent.press(skip)
+    expect(mockSetCalendarName).toHaveBeenCalledWith("")
+    expect(mockPush).toHaveBeenCalledWith("/onboarding/connect")
+  })
+
+  it("focuses the field and never leaves Return dead on an empty name", async () => {
+    const view = await render(<ProgrammeScreen />)
+    const input = view.getByTestId("onboarding-programme-input")
+    expect(input.props).toMatchObject({
+      autoFocus: true,
+      returnKeyType: "next",
+      enablesReturnKeyAutomatically: true,
+    })
+
+    await fireEvent(input, "submitEditing")
+    expect(mockSetCalendarName).toHaveBeenCalledWith("")
+    expect(mockPush).toHaveBeenCalledWith("/onboarding/connect")
+  })
+
   describe("on iOS", () => {
     usePlatform("ios")
 
-    it("keeps Continue as the sole sticky sibling after the scroll", async () => {
+    it("keeps the footer as the sticky sibling after a top-aligned scroll", async () => {
       const { avoiding, scroll, cta } = await expectStickyProgrammeCta(
         "onboarding-programme-keyboard-layout",
       )
@@ -261,30 +305,16 @@ describe("ProgrammeScreen", () => {
       expect(avoiding.props.automaticOffset).toBe(true)
       expect(
         StyleSheet.flatten(scroll.props.contentContainerStyle),
-      ).toMatchObject({ flexGrow: 1, justifyContent: "center" })
+      ).not.toHaveProperty("justifyContent")
+      expect(scroll.props.contentInsetAdjustmentBehavior).toBe("automatic")
       expect(StyleSheet.flatten(cta.props.style)).toMatchObject({
-        minHeight: 44,
+        minHeight: 52,
         backgroundColor: Colors.light.primaryStrong,
       })
       expect(cta.props.accessibilityLabel).toBe(
         "Continue to the connection step",
       )
       expect(cta).toHaveTextContent("Continue")
-    })
-
-    it("offers Skip as a trailing native header item that stores an empty name", async () => {
-      await render(<ProgrammeScreen />)
-      const options = screenOptions()
-
-      expect(options.headerStyle).toBeUndefined()
-      expect(options.headerRight).toBeUndefined()
-      const item = headerBarItem(options, "right", "onboarding-programme-skip")
-      expect(item?.label).toBe("Skip")
-      expect(item?.accessibilityLabel).toBe("Skip naming your programme")
-
-      await act(async () => item?.onPress())
-      expect(mockSetCalendarName).toHaveBeenCalledWith("")
-      expect(mockPush).toHaveBeenCalledWith("/onboarding/connect")
     })
   })
 
@@ -298,32 +328,13 @@ describe("ProgrammeScreen", () => {
 
       expect(avoiding.props.behavior).toBe("padding")
       expect(avoiding.props.automaticOffset).toBe(true)
-      expect(StyleSheet.flatten(cta.props.style)).toMatchObject({
-        minHeight: MinTouchTarget,
-        backgroundColor: Colors.light.primaryStrong,
-      })
+      const ctaStyle = StyleSheet.flatten(cta.props.style)
+      expect(ctaStyle.backgroundColor).toBe(Colors.light.primaryStrong)
+      expect(ctaStyle.minHeight).toBeGreaterThanOrEqual(MinTouchTarget)
       expect(cta.props.accessibilityLabel).toBe(
         "Continue to the connection step",
       )
       expect(cta).toHaveTextContent("Continue")
-    })
-
-    it("offers Skip as a Material text button named by its label", async () => {
-      await render(<ProgrammeScreen />)
-      const options = screenOptions()
-
-      expect(options.unstable_headerRightItems).toBeUndefined()
-      const header = await renderHeaderSide(options, "right")
-      const skip = header.getByRole("button", {
-        name: "Skip naming your programme",
-      })
-
-      expect(skip.props.testID).toBe("onboarding-programme-skip")
-      expect(header.getByText("Skip").props.maxLines).toBe(1)
-
-      await fireEvent.press(skip)
-      expect(mockSetCalendarName).toHaveBeenCalledWith("")
-      expect(mockPush).toHaveBeenCalledWith("/onboarding/connect")
     })
   })
 })

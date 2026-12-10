@@ -5,9 +5,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native"
-import { router } from "expo-router"
+import { router, Stack } from "expo-router"
 import { StyleSheet } from "react-native"
 
+import { haptics } from "@/design"
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
@@ -21,7 +22,10 @@ import IcalUrlScreen from "./ical-url-screen"
 // mutator) and the @/firebase recordError. Asserts: the happy path (valid URL →
 // addCalendarFromUrl resolves → dismiss), the inline-validation path (no persist,
 // no recordError), and the persist-failure path (recordError with the ical-import
-// context + an accessible error + Retry).
+// context + an accessible inline error + Retry).
+
+const mockStackScreen = Stack.Screen as unknown as jest.Mock
+afterEach(() => jest.restoreAllMocks())
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -35,7 +39,7 @@ jest.mock("expo-router", () => ({
     dismissTo: jest.fn(),
     replace: jest.fn(),
   },
-  Stack: { Screen: () => null },
+  Stack: { Screen: jest.fn(() => null) },
 }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
@@ -178,10 +182,20 @@ describe("IcalUrlScreen", () => {
     ).toMatchObject({
       maxWidth: layout.contentWidth + 2 * layout.gutter,
       paddingHorizontal: layout.gutter,
-      flexGrow: 1,
-      justifyContent: "center",
     })
-    expect(content.props.contentInsetAdjustmentBehavior).toBe("never")
+    // Top-aligned grouped form, inset under the transparent bar.
+    expect(
+      StyleSheet.flatten(content.props.contentContainerStyle),
+    ).not.toHaveProperty("justifyContent")
+    expect(content.props.contentInsetAdjustmentBehavior).toBe("automatic")
+    expect(getByTestId("ical-url-cell")).toContainElement(
+      getByTestId("ical-url-input"),
+    )
+    expect(getByTestId("ical-url-input").props).toMatchObject({
+      autoFocus: true,
+      returnKeyType: "go",
+      enablesReturnKeyAutomatically: true,
+    })
     expect(content.props.keyboardShouldPersistTaps).toBe("handled")
     expect(actions).toContainElement(submit)
     expect(content).not.toContainElement(submit)
@@ -224,12 +238,13 @@ describe("IcalUrlScreen", () => {
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
   })
 
-  it("replaces the form with accessible progress and excludes rapid submit", async () => {
+  it("turns busy in place, holds the swipe back and excludes rapid submit", async () => {
+    const successHaptic = jest
+      .spyOn(haptics, "success")
+      .mockImplementation(() => undefined)
     const pending = deferred<void>()
     mockAddCalendarFromUrl.mockReturnValueOnce(pending.promise)
-    const { getByTestId, getByText, queryByTestId } = await render(
-      <IcalUrlScreen />,
-    )
+    const { getByTestId } = await render(<IcalUrlScreen />)
     await act(async () => {
       fireEvent.changeText(
         getByTestId("ical-url-input"),
@@ -240,15 +255,25 @@ describe("IcalUrlScreen", () => {
       fireEvent.press(getByTestId("ical-url-submit"))
     })
 
-    expect(queryByTestId("ical-url-input")).toBeNull()
-    expect(queryByTestId("ical-url-submit")).toBeNull()
-    expect(getByText("Adding your calendar…")).toBeTruthy()
+    // The form stays mounted: no full-screen progress flash.
+    expect(getByTestId("ical-url-input").props.editable).toBe(false)
+    expect(
+      getByTestId("ical-url-submit").props.accessibilityState,
+    ).toMatchObject({ busy: true })
+    expect(mockStackScreen.mock.lastCall?.[0].options.gestureEnabled).toBe(
+      false,
+    )
+    await act(async () => {
+      fireEvent.press(getByTestId("ical-url-submit"))
+      fireEvent(getByTestId("ical-url-input"), "submitEditing")
+    })
     expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
 
     await act(async () => pending.resolve())
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
     )
+    expect(successHaptic).toHaveBeenCalledTimes(1)
   })
 
   it.each(["resolve", "reject"] as const)(
@@ -314,6 +339,9 @@ describe("IcalUrlScreen", () => {
   })
 
   it("keeps one Import action for checkpoint retry alongside the error and Report", async () => {
+    const errorHaptic = jest
+      .spyOn(haptics, "error")
+      .mockImplementation(() => undefined)
     mockAddCalendarFromUrl.mockRejectedValue(new Error("boom"))
     addState = { isPending: false, isError: true }
     const { getByTestId, getByText } = await render(<IcalUrlScreen />)
@@ -339,6 +367,14 @@ describe("IcalUrlScreen", () => {
         "The import could not be completed. Try importing again. If the problem persists, you can report it.",
       ),
     ).toBeTruthy()
+    expect(errorHaptic).toHaveBeenCalledTimes(1)
+    // The notice is inline above the field, not in the sticky action tray.
+    expect(getByTestId("ical-url-keyboard-layout-content")).toContainElement(
+      getByTestId("ical-url-error"),
+    )
+    expect(
+      getByTestId("ical-url-keyboard-layout-actions"),
+    ).not.toContainElement(getByTestId("ical-url-error"))
     expect(screen.queryByTestId("ical-url-retry")).toBeNull()
     expect(getByTestId("ical-url-submit")).toBeEnabled()
     expect(getByTestId("ical-url-report")).toBeTruthy()

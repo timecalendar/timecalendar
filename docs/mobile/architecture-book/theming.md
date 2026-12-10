@@ -611,13 +611,13 @@ region is a measured sibling above the keyboard. The layout owns the form rhythm
 content has `paddingTop: Spacing.four` and `gap: Spacing.three`, its action region
 `gap: Spacing.two`, `paddingTop: Spacing.three` and `paddingBottom: Spacing.four`, and caller
 styles apply last. A form that fills the viewport passes `contentPlacement="center"`, which centres
-the content and never scrolls it under the header. Institution name, Programme and iCal URL do, and
-pass no layout style at all. The personal-event editor is top-placed and also passes no layout
+the content and never scrolls it under the header. Institution name, Programme and iCal URL are
+top-placed grouped forms instead (inset-grouped section, `gap: 0` content). The personal-event editor is top-placed and also passes no layout
 style: its error notice, Save and Delete are direct children of the action region, stacked full
 width with Save first. Enforced by
 [`keyboard-safe-action-layout.test.tsx`](../../../mobile/src/design/layout/keyboard-safe-action-layout.test.tsx)
 (defaults, override, placement, and a `@ts-expect-error` against `scrollsUnderHeader` on a centred
-form). Programme Skip is a header text action on both platforms.
+form). Programme Skip is a text button under Continue in the action region.
 
 The alpha native-chrome surfaces all **churn** (`expo-router/unstable-native-tabs` is "API subject to change"; `@expo/ui` ships unstable entry points; `expo-glass-effect` is iOS-26-only). The wrapper seam localizes that churn to one directory. Each module is the **single import site** for its alpha API:
 

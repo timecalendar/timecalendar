@@ -1,24 +1,42 @@
-import { router } from "expo-router"
+import { router, Stack } from "expo-router"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { BackHandler, StyleSheet, View } from "react-native"
+import { BackHandler, ScrollView, StyleSheet, View } from "react-native"
+import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated"
 
-import { Button, RootPage, StatusView, ThemedText } from "@/design"
-import { Spacing } from "@/theme"
+import {
+  AdaptiveContent,
+  Button,
+  haptics,
+  Icon,
+  RootPage,
+  ThemedText,
+} from "@/design"
+import { Motion, Spacing, useTheme } from "@/theme"
 
 import { ImportProgressView } from "./import-progress-view"
-import { useCalendarImportResult } from "./use-calendar-import-result"
+import {
+  type CalendarImportResultPhase,
+  useCalendarImportResult,
+} from "./use-calendar-import-result"
 
+const SYMBOL_SIZE = 72
+
+// The terminal step of an import: a headerless confirmation that replaced the
+// spent onboarding journey (showImportResult). It has no way back — the swipe
+// is off (gestureEnabled: false, here and on the root route) and Android's Back
+// finishes like the primary action instead of leaving the student on whatever
+// sat under the journey (G3-C7).
+//
+// The outcome is a large symbol — a green check when the events loaded, a
+// warning when the calendar was added but its events could not load yet — with
+// the matching notification haptic. The symbol and copy fade in under the
+// system Reduce Motion setting (ReduceMotion.System snaps them).
 export default function CalendarImportResultScreen() {
   const { t } = useTranslation()
   const { phase, retry } = useCalendarImportResult()
   const openCalendar = () => router.dismissTo("/calendar")
 
-  // The import is done and its journey was replaced away (showImportResult);
-  // Android's Back finishes like the primary action instead of leaving the
-  // student on whatever sat under the journey. iOS gets the same guarantee from
-  // the route's gestureEnabled: false (root layout) and a headerless screen
-  // (G3-C7).
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
@@ -30,71 +48,164 @@ export default function CalendarImportResultScreen() {
     return () => subscription.remove()
   }, [])
 
-  if (phase === "loading") {
-    return (
-      <ImportProgressView
-        testID="calendar-import-result-loading"
-        message={t("calendarImport.result.loading")}
-      />
-    )
-  }
-
-  if (phase === "failed")
-    return (
-      <RootPage testID="calendar-import-result" lane="readable">
-        <StatusView
-          kind="error"
-          presentation="screen"
-          title={t("calendarImport.result.failureTitle")}
-          caption={t("calendarImport.result.failureBody")}
-          action={{
-            testID: "calendar-import-result-retry",
-            label: t("calendarImport.action.retry"),
-            onPress: retry,
-          }}
-          secondaryAction={{
-            testID: "calendar-import-result-continue",
-            label: t("calendarImport.action.continue"),
-            onPress: openCalendar,
-          }}
-        />
-      </RootPage>
-    )
+  useOutcomeHaptic(phase)
 
   return (
-    <RootPage
-      testID="calendar-import-result"
-      lane="readable"
-      contentContainerStyle={styles.content}
-    >
-      <View
-        accessibilityRole="text"
-        accessibilityLiveRegion="polite"
-        style={styles.message}
-      >
-        <ThemedText type="subtitle">
-          {t("calendarImport.result.successTitle")}
-        </ThemedText>
-        <ThemedText themeColor="textSecondary">
-          {t("calendarImport.result.successBody")}
-        </ThemedText>
-      </View>
+    <>
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
+      {phase === "loading" ? (
+        <ImportProgressView
+          testID="calendar-import-result-loading"
+          message={t("calendarImport.result.loading")}
+        />
+      ) : (
+        <ImportOutcome
+          succeeded={phase === "success"}
+          onOpenCalendar={openCalendar}
+          onRetry={retry}
+        />
+      )}
+    </>
+  )
+}
 
-      <Button
-        variant="filled"
-        testID="calendar-import-result-calendar"
-        label={t("calendarImport.action.viewCalendar")}
-        onPress={openCalendar}
-      />
+// One haptic per settled outcome: a retry that settles again plays again.
+function useOutcomeHaptic(phase: CalendarImportResultPhase) {
+  useEffect(() => {
+    if (phase === "success") haptics.success()
+    else if (phase === "failed") haptics.warning()
+  }, [phase])
+}
+
+type ImportOutcomeProps = {
+  succeeded: boolean
+  onOpenCalendar: () => void
+  onRetry: () => void
+}
+
+function ImportOutcome({
+  succeeded,
+  onOpenCalendar,
+  onRetry,
+}: ImportOutcomeProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const title = succeeded
+    ? t("calendarImport.result.successTitle")
+    : t("calendarImport.result.failureTitle")
+  const body = succeeded
+    ? t("calendarImport.result.successBody")
+    : t("calendarImport.result.failureBody")
+
+  return (
+    <RootPage testID="calendar-import-result" lane="fullBleed">
+      {() => (
+        <View style={styles.fill}>
+          <ScrollView
+            testID="calendar-import-result-scroll"
+            style={styles.fill}
+            contentContainerStyle={styles.scroll}
+          >
+            <AdaptiveContent
+              testID="calendar-import-result-message"
+              lane="readable"
+              contentContainerStyle={styles.message}
+            >
+              <Animated.View
+                entering={ZoomIn.duration(Motion.base).reduceMotion(
+                  ReduceMotion.System,
+                )}
+              >
+                <Icon
+                  testID={
+                    succeeded
+                      ? "calendar-import-result-success-symbol"
+                      : "calendar-import-result-warning-symbol"
+                  }
+                  ios={
+                    succeeded
+                      ? "checkmark.circle.fill"
+                      : "exclamationmark.triangle.fill"
+                  }
+                  android={succeeded ? "check_circle" : "error_outline"}
+                  size={SYMBOL_SIZE}
+                  color={succeeded ? theme.positive : theme.error}
+                  scaling="fixed"
+                />
+              </Animated.View>
+              <Animated.View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={`${title}. ${body}`}
+                accessibilityLiveRegion="polite"
+                entering={FadeIn.duration(Motion.base).reduceMotion(
+                  ReduceMotion.System,
+                )}
+                style={styles.copy}
+              >
+                <ThemedText type="title" style={styles.centered}>
+                  {title}
+                </ThemedText>
+                <ThemedText tone="secondary" style={styles.centered}>
+                  {body}
+                </ThemedText>
+              </Animated.View>
+            </AdaptiveContent>
+          </ScrollView>
+
+          <AdaptiveContent
+            testID="calendar-import-result-actions"
+            lane="readable"
+            contentContainerStyle={styles.actions}
+          >
+            {succeeded ? (
+              <Button
+                variant="filled"
+                size="large"
+                testID="calendar-import-result-calendar"
+                label={t("calendarImport.action.viewCalendar")}
+                onPress={onOpenCalendar}
+              />
+            ) : (
+              <>
+                <Button
+                  variant="filled"
+                  size="large"
+                  testID="calendar-import-result-retry"
+                  label={t("calendarImport.action.retry")}
+                  onPress={onRetry}
+                />
+                <Button
+                  variant="text"
+                  testID="calendar-import-result-continue"
+                  label={t("calendarImport.action.continue")}
+                  onPress={onOpenCalendar}
+                />
+              </>
+            )}
+          </AdaptiveContent>
+        </View>
+      )}
     </RootPage>
   )
 }
 
 const styles = StyleSheet.create({
-  content: {
+  fill: { flex: 1 },
+  scroll: {
+    flexGrow: 1,
     justifyContent: "center",
-    gap: Spacing.three,
     paddingVertical: Spacing.five,
   },
-  message: { gap: Spacing.two },
+  message: {
+    alignItems: "center",
+    gap: Spacing.four,
+  },
+  copy: { gap: Spacing.two },
+  centered: { textAlign: "center" },
+  actions: {
+    gap: Spacing.two,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.four,
+  },
 })
