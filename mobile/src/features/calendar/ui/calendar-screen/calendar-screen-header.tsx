@@ -91,7 +91,11 @@ export function CalendarScreenHeader({
                 />
               ),
         headerTitleAlign: "center",
-        headerStyle: { backgroundColor: theme.background },
+        // iOS 26 draws the bar's own Liquid Glass scroll-edge material; an
+        // opaque fill would flatten it. Android keeps the themed M3 top bar.
+        ...(Platform.OS === "ios"
+          ? {}
+          : { headerStyle: { backgroundColor: theme.background } }),
         headerShadowVisible: false,
         headerLeft: () =>
           Platform.OS === "android" ? (

@@ -1428,7 +1428,7 @@ describe("CalendarScreen retained Agenda", () => {
     const style = StyleSheet.flatten(tile.props.style)
     expect(style.backgroundColor).toBe(appearance.surface)
     expect(style.backgroundColor).not.toBe(Colors.light.backgroundElement)
-    expect(style.flex).toBe(1)
+    expect(style.flexGrow).toBe(1)
     for (const key of [
       "shadowColor",
       "shadowOpacity",

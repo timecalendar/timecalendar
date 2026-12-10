@@ -1,21 +1,35 @@
+import { Fragment } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Modal,
   Platform,
   Pressable,
-  type PressableStateCallbackType,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native"
+import Animated, { SlideInDown } from "react-native-reanimated"
+import { SafeAreaView } from "react-native-safe-area-context"
 
-import { ThemedText } from "@/design"
-import type { PageTileV1 } from "@/features/calendar/data"
+import {
+  PageSurfaceContext,
+  SheetCornerRadius,
+  useListPalette,
+} from "@/components/chrome"
+import { haptics, Icon, ThemedText } from "@/design"
+import type { PageAllDayTileV1, PageTileV1 } from "@/features/calendar/data"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
-/** The dialog never stretches across an iPad landscape page. */
+/** The sheet never stretches across an iPad landscape page. */
 export const EVENT_CHOOSER_MAX_WIDTH = 440
+
+/** M3 bottom sheets round their top corners at 28dp; iOS sheets at 24pt. */
+const SHEET_RADIUS = Platform.select({ ios: SheetCornerRadius, default: 28 })
+/** The inset-grouped card: iOS 26 continuous corners, an M3 large shape. */
+const CARD_RADIUS = Platform.select({ ios: 24, default: 16 })
+const ACCENT_WIDTH = 4
+const CLOSE_SIZE = 30
 
 /** iOS dims a pressed option; Android shows the ripple instead. */
 export function chooserOptionStyle(pressed: boolean, ios: boolean) {
@@ -25,13 +39,26 @@ export function chooserOptionStyle(pressed: boolean, ios: boolean) {
   ]
 }
 
-/** What the chooser lists: a timed conflict's tiles, or an all-day overflow. */
+/**
+ * What the chooser lists: a timed conflict's tiles (with their time label), or
+ * an all-day overflow (no time label: the row reads "All day").
+ */
 export type ChooserTile = Pick<
-  PageTileV1,
-  "key" | "identity" | "accessibilityLabel"
->
+  PageTileV1 | PageAllDayTileV1,
+  | "key"
+  | "identity"
+  | "accessibilityLabel"
+  | "title"
+  | "location"
+  | "appearance"
+> & { timeLabel?: string | undefined }
 
-/** One chooser for every page: the events behind a crowded conflict target. */
+/**
+ * One chooser for every page: the events behind a crowded conflict target,
+ * presented as a bottom sheet — an iOS grouped sheet (grabber, 24pt corners,
+ * inset-grouped card) or an M3 modal bottom sheet (drag handle, 28dp corners,
+ * surfaceContainer rows, edge-to-edge bottom inset).
+ */
 export function EventChooser({
   tiles,
   onChoose,
@@ -41,95 +68,303 @@ export function EventChooser({
   onChoose: (uid: string) => void
   onClose: () => void
 }) {
-  const { t } = useTranslation()
-  const theme = useTheme()
   const reduceMotion = useReducedMotion()
-  const ios = Platform.OS === "ios"
-  const ripple = ios ? undefined : { color: theme.ripple, foreground: true }
-  const pressedStyle = ({ pressed }: PressableStateCallbackType) =>
-    chooserOptionStyle(pressed, ios)
-
   return (
     <Modal
       testID="owned-calendar-event-chooser-modal"
       visible={tiles !== null}
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
-        {/* Tapping outside dismisses, as every platform dialog does. Hidden
-            from assistive tech: the Cancel button is the accessible exit. */}
-        <Pressable
-          testID="owned-calendar-event-chooser-backdrop"
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onPress={onClose}
-          style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]}
+      <PageSurfaceContext.Provider value="grouped">
+        <ChooserSheet
+          tiles={tiles ?? []}
+          reduceMotion={reduceMotion}
+          onChoose={onChoose}
+          onClose={onClose}
         />
+      </PageSurfaceContext.Provider>
+    </Modal>
+  )
+}
+
+function ChooserSheet({
+  tiles,
+  reduceMotion,
+  onChoose,
+  onClose,
+}: {
+  tiles: readonly ChooserTile[]
+  reduceMotion: boolean
+  onChoose: (uid: string) => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const palette = useListPalette()
+  const ios = Platform.OS === "ios"
+  // iOS grouped canvas (#F2F2F7 / #000); M3 sheets sit on surfaceContainerLow.
+  const canvas = ios ? theme.backgroundGrouped : palette.canvas
+  const choose = (uid: string) => {
+    haptics.selection()
+    onChoose(uid)
+  }
+
+  return (
+    <View style={styles.root}>
+      {/* Tapping outside dismisses, as every platform sheet does. Hidden from
+          assistive tech: the Close button is the accessible exit. */}
+      <Pressable
+        testID="owned-calendar-event-chooser-backdrop"
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        onPress={onClose}
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]}
+      />
+      <Animated.View
+        entering={reduceMotion ? undefined : SlideInDown.duration(280)}
+        style={styles.sheetSlot}
+      >
         <View
           testID="owned-calendar-event-chooser"
           accessibilityViewIsModal
           accessibilityLabel={t("calendar.event.chooser.title")}
-          style={[styles.dialog, { backgroundColor: theme.backgroundElement }]}
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: canvas,
+              borderTopLeftRadius: SHEET_RADIUS,
+              borderTopRightRadius: SHEET_RADIUS,
+            },
+          ]}
         >
-          <ThemedText type="subtitle" accessibilityRole="header">
-            {t("calendar.event.chooser.title")}
-          </ThemedText>
+          <Pressable
+            testID="owned-calendar-event-chooser-grabber"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            onPress={onClose}
+            style={styles.grabberSlot}
+          >
+            <View
+              style={[styles.grabber, { backgroundColor: theme.textTertiary }]}
+            />
+          </Pressable>
+          <View style={styles.header}>
+            <ThemedText
+              type="sectionTitle"
+              accessibilityRole="header"
+              numberOfLines={2}
+              style={styles.headerTitle}
+            >
+              {t("calendar.event.chooser.title")}
+            </ThemedText>
+            <Pressable
+              testID="owned-calendar-event-chooser-close"
+              accessibilityRole="button"
+              accessibilityLabel={t("calendar.event.chooser.close")}
+              hitSlop={(MinTouchTarget - CLOSE_SIZE) / 2}
+              onPress={onClose}
+              android_ripple={
+                ios
+                  ? undefined
+                  : { color: theme.ripple, borderless: true, radius: 20 }
+              }
+              style={({ pressed }) => [
+                styles.close,
+                ios
+                  ? { backgroundColor: theme.backgroundSelected }
+                  : styles.closeAndroid,
+                ios && pressed ? { opacity: StateOpacity.pressed } : null,
+              ]}
+            >
+              <Icon
+                ios="xmark"
+                android="close"
+                size={ios ? 13 : 24}
+                iosWeight="bold"
+                color={ios ? theme.textSecondary : theme.text}
+                scaling="fixed"
+              />
+            </Pressable>
+          </View>
           {/* flexGrow 0: the list hugs its content and scrolls only once the
-              dialog hits its max height (many events, large text). */}
+              sheet hits its max height (many events, large text). */}
           <ScrollView
             testID="owned-calendar-event-chooser-options"
             style={styles.options}
+            contentContainerStyle={styles.optionsContent}
           >
-            {tiles?.map((tile) => (
-              <Pressable
-                key={tile.key}
-                accessibilityRole="button"
-                accessibilityLabel={tile.accessibilityLabel}
-                onPress={() => onChoose(tile.identity.uid)}
-                android_ripple={ripple}
-                style={pressedStyle}
-              >
-                <ThemedText>{tile.accessibilityLabel}</ThemedText>
-              </Pressable>
-            ))}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: palette.surface, borderRadius: CARD_RADIUS },
+                ios ? styles.continuous : null,
+              ]}
+            >
+              {tiles.map((tile, index) => (
+                <Fragment key={tile.key}>
+                  {index > 0 ? (
+                    <View
+                      style={[
+                        styles.separator,
+                        { backgroundColor: palette.divider },
+                      ]}
+                    />
+                  ) : null}
+                  <ChooserRow
+                    tile={tile}
+                    ios={ios}
+                    ripple={theme.ripple}
+                    allDayLabel={t("calendar.allDay")}
+                    chevronColor={theme.textTertiary}
+                    secondaryColor={palette.textSecondary}
+                    onPress={() => choose(tile.identity.uid)}
+                  />
+                </Fragment>
+              ))}
+            </View>
           </ScrollView>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("calendar.event.chooser.cancel")}
-            onPress={onClose}
-            android_ripple={ripple}
-            style={pressedStyle}
-          >
-            <ThemedText>{t("calendar.event.chooser.cancel")}</ThemedText>
-          </Pressable>
+          {/* Edge to edge: the sheet runs under the home indicator / gesture
+              bar and pads its content above it. */}
+          <SafeAreaView edges={["bottom"]} style={styles.bottomInset} />
         </View>
+      </Animated.View>
+    </View>
+  )
+}
+
+function ChooserRow({
+  tile,
+  ios,
+  ripple,
+  allDayLabel,
+  chevronColor,
+  secondaryColor,
+  onPress,
+}: {
+  tile: ChooserTile
+  ios: boolean
+  ripple: string
+  allDayLabel: string
+  chevronColor: string
+  secondaryColor: string
+  onPress: () => void
+}) {
+  const time = tile.timeLabel ?? allDayLabel
+  const subtitle =
+    tile.location === undefined || tile.location.length === 0
+      ? time
+      : `${time} · ${tile.location}`
+  return (
+    <Pressable
+      testID={`owned-calendar-event-chooser-option-${tile.key}`}
+      accessibilityRole="button"
+      accessibilityLabel={tile.accessibilityLabel}
+      onPress={onPress}
+      android_ripple={ios ? undefined : { color: ripple, foreground: true }}
+      style={({ pressed }) => chooserOptionStyle(pressed, ios)}
+    >
+      <View
+        style={[
+          styles.accent,
+          ios ? styles.continuous : null,
+          { backgroundColor: tile.appearance.accent },
+        ]}
+      />
+      <View style={styles.optionText}>
+        <ThemedText type="label" numberOfLines={2}>
+          {tile.title}
+        </ThemedText>
+        <ThemedText
+          type="callout"
+          numberOfLines={2}
+          style={{ color: secondaryColor }}
+        >
+          {subtitle}
+        </ThemedText>
       </View>
-    </Modal>
+      {ios ? (
+        <Icon
+          ios="chevron.right"
+          size={13}
+          iosWeight="semibold"
+          color={chevronColor}
+          scaling="fixed"
+        />
+      ) : null}
+    </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    justifyContent: "center",
+    justifyContent: "flex-end",
     alignItems: "center",
-    padding: Spacing.four,
   },
-  dialog: {
+  sheetSlot: {
     width: "100%",
     maxWidth: EVENT_CHOOSER_MAX_WIDTH,
     maxHeight: "80%",
-    borderRadius: 12,
-    padding: Spacing.three,
+  },
+  sheet: {
+    width: "100%",
+    maxWidth: EVENT_CHOOSER_MAX_WIDTH,
+    flexShrink: 1,
+  },
+  grabberSlot: {
+    alignItems: "center",
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.one,
+  },
+  grabber: {
+    width: Platform.select({ ios: 36, default: 32 }),
+    height: Platform.select({ ios: 5, default: 4 }),
+    borderRadius: 3,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.one,
+    paddingBottom: Spacing.twoHalf,
   },
-  options: { flexGrow: 0 },
-  option: {
-    minHeight: MinTouchTarget,
+  headerTitle: { flex: 1 },
+  close: {
+    width: CLOSE_SIZE,
+    height: CLOSE_SIZE,
+    borderRadius: CLOSE_SIZE / 2,
+    alignItems: "center",
     justifyContent: "center",
-    padding: Spacing.two,
   },
+  closeAndroid: { width: 40, height: 40, borderRadius: 20 },
+  options: { flexGrow: 0 },
+  bottomInset: { paddingTop: Spacing.three },
+  optionsContent: { paddingHorizontal: Spacing.three },
+  card: { overflow: "hidden" },
+  continuous: { borderCurve: "continuous" },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginStart: Spacing.three + ACCENT_WIDTH + Spacing.twoHalf,
+  },
+  option: {
+    minHeight: Platform.select({ ios: 60, default: 72 }),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.twoHalf,
+    paddingVertical: Spacing.twoHalf,
+    paddingHorizontal: Spacing.three,
+  },
+  accent: {
+    width: ACCENT_WIDTH,
+    alignSelf: "stretch",
+    borderRadius: ACCENT_WIDTH / 2,
+  },
+  optionText: { flex: 1, gap: Spacing.half },
 })

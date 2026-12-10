@@ -1032,7 +1032,7 @@ describe("OwnedCalendarShell", () => {
     expect(onEventPress).toHaveBeenCalledWith("tiny-b")
 
     await fireEvent.press(pointerOverlay)
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }))
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
     expect(onEventPress).toHaveBeenCalledTimes(1)
 
     await fireEvent.press(pointerOverlay)

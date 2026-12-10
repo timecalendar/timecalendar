@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next"
-import { Pressable, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
-import { ErrorNotice, ThemedText } from "@/design"
-import { Radii, Spacing, useTheme } from "@/theme"
+import { ErrorNotice, type StatusSymbol, StatusView } from "@/design"
+import { Spacing } from "@/theme"
 
 /**
  * What the calendar should tell the user above its content, most urgent first:
@@ -55,7 +55,6 @@ export function CalendarScreenStatus({
   onManageCalendars?: () => void
 }) {
   const { t } = useTranslation()
-  const theme = useTheme()
   if (status === null) return null
   if (status === "sync-error" || status === "offline") {
     return (
@@ -81,45 +80,53 @@ export function CalendarScreenStatus({
       </View>
     )
   }
-  const manages = status !== "empty" && onManageCalendars !== undefined
+  const manage = status === "empty" ? undefined : onManageCalendars
   const message = {
     empty: t("calendar.empty"),
     "no-calendars": t("calendar.status.noCalendars"),
     "all-hidden": t("calendar.status.allHidden"),
   }[status]
+  const testID = status === "empty" ? "calendar-empty" : `calendar-${status}`
+  const symbols: Record<typeof status, StatusSymbol> = {
+    empty: { ios: "calendar", android: "event_busy" },
+    "no-calendars": { ios: "calendar.badge.plus", android: "calendar_month" },
+    "all-hidden": { ios: "eye.slash", android: "visibility_off" },
+  }
   return (
     <View style={styles.banners}>
-      <View style={styles.emptyState}>
-        <ThemedText
-          themeColor="textSecondary"
-          accessibilityLiveRegion="polite"
-          accessibilityRole="text"
-          testID={status === "empty" ? "calendar-empty" : `calendar-${status}`}
-        >
-          {message}
-        </ThemedText>
-        <Pressable
-          testID={manages ? "calendar-manage" : "calendar-empty-refresh"}
-          accessibilityRole="button"
-          accessibilityLabel={
-            manages
-              ? t("calendar.status.manageLabel")
-              : t("calendar.sync.refreshLabel")
-          }
-          accessibilityState={{ disabled: !manages && isSyncing }}
-          disabled={!manages && isSyncing}
-          hitSlop={Spacing.two}
-          onPress={manages ? onManageCalendars : onRetry}
-          style={[
-            styles.retryButton,
-            { backgroundColor: theme.backgroundElement },
-          ]}
-        >
-          <ThemedText type="smallBold">
-            {manages ? t("calendar.status.manage") : t("calendar.sync.refresh")}
-          </ThemedText>
-        </Pressable>
-      </View>
+      {manage === undefined ? (
+        <StatusView
+          kind="empty"
+          presentation="inline"
+          testID={testID}
+          announcementKey={status}
+          title={message}
+          symbol={symbols[status]}
+          secondaryAction={{
+            label: t("calendar.sync.refresh"),
+            accessibilityLabel: t("calendar.sync.refreshLabel"),
+            testID: "calendar-empty-refresh",
+            onPress: onRetry,
+            disabled: isSyncing,
+            busy: isSyncing,
+          }}
+        />
+      ) : (
+        <StatusView
+          kind="empty"
+          presentation="inline"
+          testID={testID}
+          announcementKey={status}
+          title={message}
+          symbol={symbols[status]}
+          action={{
+            label: t("calendar.status.manage"),
+            accessibilityLabel: t("calendar.status.manageLabel"),
+            testID: "calendar-manage",
+            onPress: manage,
+          }}
+        />
+      )}
     </View>
   )
 }
@@ -131,12 +138,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     gap: Spacing.two,
-  },
-  emptyState: { gap: Spacing.two, alignItems: "flex-start" },
-  retryButton: {
-    minHeight: 44,
-    paddingHorizontal: Spacing.three,
-    justifyContent: "center",
-    borderRadius: Radii.medium,
   },
 })
