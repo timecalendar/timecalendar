@@ -13,13 +13,17 @@ import { Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "expo-status-bar"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet } from "react-native"
+import { StyleSheet } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 
 import { queryClient } from "@/api/query-client"
 import { startQueryManagers } from "@/api/query-managers"
-import { buildCompactRootScreenOptions, sheetRoute } from "@/components/chrome"
+import {
+  buildCompactRootScreenOptions,
+  pageRoute,
+  sheetRoute,
+} from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
 import {
@@ -137,9 +141,12 @@ export default function RootLayout() {
   const colorScheme = useColorScheme()
   const resolvedScheme = colorScheme === "dark" ? "dark" : "light"
   const navTheme = buildNavTheme(resolvedScheme)
-  const rootScreenOptions = buildCompactRootScreenOptions(
-    Colors[resolvedScheme],
-  )
+  // Every route opens as a pushed page unless it names a sheet or modal
+  // preset below (route-presets.ts): no hand-tuned presentation keys here.
+  const rootScreenOptions = {
+    ...pageRoute(),
+    ...buildCompactRootScreenOptions(Colors[resolvedScheme]),
+  }
   useNativeColorSchemeSync(Colors[resolvedScheme].background)
   return (
     <NativeRoot>
@@ -196,12 +203,7 @@ export default function RootLayout() {
                   <Stack.Screen name="changelog" />
                   <Stack.Screen
                     name="changelog-sheet"
-                    options={{
-                      presentation:
-                        Platform.OS === "ios" ? "formSheet" : "fullScreenModal",
-                      sheetAllowedDetents: [1],
-                      sheetGrabberVisible: true,
-                    }}
+                    options={sheetRoute({ detent: "large", android: "modal" })}
                   />
                   {/* The display-timezone picker screen — a Stack sibling of (tabs),
                 reached from Settings, mirroring appearance settings. Header
@@ -210,13 +212,7 @@ export default function RootLayout() {
                   <Stack.Screen name="timezone-settings" />
                   <Stack.Screen
                     name="timezone-chooser"
-                    options={{
-                      presentation:
-                        Platform.OS === "ios" ? "formSheet" : "fullScreenModal",
-                      sheetAllowedDetents: [0.85, 1],
-                      sheetInitialDetentIndex: 0,
-                      sheetGrabberVisible: true,
-                    }}
+                    options={sheetRoute({ detent: "large", android: "modal" })}
                   />
                   <Stack.Screen
                     name="personal-event-form"
@@ -251,14 +247,12 @@ export default function RootLayout() {
                   <Stack.Screen name="notification-days-ahead" />
                   <Stack.Screen
                     name="notification-days-custom"
-                    options={{
-                      presentation:
-                        Platform.OS === "ios" ? "formSheet" : "fullScreenModal",
-                      sheetAllowedDetents: [0.5],
-                      sheetGrabberVisible: true,
-                    }}
+                    options={sheetRoute({ detent: "medium", android: "modal" })}
                   />
-                  <Stack.Screen name="feedback" />
+                  <Stack.Screen
+                    name="feedback"
+                    options={sheetRoute({ detent: "large", android: "modal" })}
+                  />
                   {/* The user-calendars management list ("Calendriers") and its
                 per-calendar page (name, visibility, delete) — Stack siblings of
                 (tabs), reached from the Settings summary. Deep-linkable:

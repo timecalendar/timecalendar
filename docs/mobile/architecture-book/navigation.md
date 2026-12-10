@@ -15,7 +15,10 @@ stacks on it as an opaque slab. On iOS 16.4–25 it is the `systemChromeMaterial
 scroll top (never the appear-on-scroll edge). On Android it is a flat Material 3 top app
 bar: page `background`, no shadow, `text` title and back arrow, no lift-on-scroll. On both
 platforms `headerTintColor` is `text`, so back buttons and bar button items use the primary label
-color, never brand pink. Screens never set `headerStyle`, `headerShadowVisible`,
+color, never brand pink. This holds on iOS 26 too: an unset tint falls back to the nav theme's
+`primary`, not the system glass glyph color. Every root route's `options` come from
+`route-presets.ts`: the Stack's `screenOptions` start from `pageRoute()`, and each sheet or modal
+names `sheetRoute(...)` / `modalRoute()` instead of hand-tuned `presentation` / sheet keys. Screens never set `headerStyle`, `headerShadowVisible`,
 `headerTransparent`, or a tint on header items themselves; the onboarding Stack uses the same
 builder.
 
@@ -115,9 +118,11 @@ inset owner (ADRs [056](./decisions/056-compose-native-dialog-behind-chrome.md) 
 [060](./decisions/060-platform-native-settings-composition.md)).
 
 `/timezone-settings` remains the deep-linkable native automatic/manual mode owner.
-`/timezone-chooser` is its thin root sibling: iOS uses a tall Router form sheet with native
-toolbar/header search adaptation, while Android uses a full-screen modal with native back. The
-chooser has no nested navigator; one inset-aware `FlatList` owns all result scrolling.
+`/timezone-chooser` is its thin root sibling (`sheetRoute({ detent: "large", android: "modal" })`):
+iOS uses a large form sheet with native toolbar/header search adaptation, while Android uses a
+full-screen modal with a `×` Close and native back. The chooser has no nested navigator; one
+inset-aware `SectionList` owns all result scrolling (Current/Recent above All Time Zones until a
+search, a flat list while searching; Android pads by the bottom safe-area inset).
 
 The nested onboarding Stack follows the same compact defaults while its root container stays
 headerless. Its explicit inventory is `index`, `school`, `institution-name`, `programme`,
@@ -158,8 +163,8 @@ React Native version, and is not an internal navigation target.
 from `@/features/about/ui`. The Settings hub's explicit App section owns the `/about` entry;
 the feature owns the content and consumes Settings' exported grouped-list primitives.
 
-Root `/feedback` is a header-capable Stack sibling reached from Settings or a recorded
-iCal import failure. Its optional route parameters are limited to `calendarUrl`,
+Root `/feedback` is a compose sheet (`sheetRoute({ detent: "large", android: "modal" })`)
+reached from Settings or a recorded iCal import failure. Its optional route parameters are limited to `calendarUrl`,
 `schoolId`, `schoolName`, and `calendarName` (the normalized programme name from the
 import draft, omitted when empty); the route is a thin re-export from the feedback feature.
 
@@ -168,8 +173,9 @@ deep-linkable as `timecalendar-dev://activity`. `src/app/activity.tsx` is a one-
 from `@/features/activity/ui`; grouping, pagination, errors, and accessibility remain feature-owned.
 
 `/changelog` is a visible-header regular root Stack destination reached from About and
-renders every bundled release. `/changelog-sheet` is a visible-header root modal: an iOS
-form sheet with a large detent/grabber and an Android full-screen modal. Both are thin route
+renders every bundled release. `/changelog-sheet` is a headerless root modal
+(`sheetRoute({ detent: "large", android: "modal" })`, the screen hides the bar): an iOS form sheet
+with a grabber and an Android full-screen modal, whose only action is a pinned Continue. Both are thin route
 exports over `features/changelog/ui`. The automatic `ChangelogGate` mounts only inside the
 `(tabs)` layout, never the root or onboarding Stack, so tabs arrival is the first eligible
 presentation point and cold onboarding cannot be covered.

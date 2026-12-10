@@ -1,10 +1,23 @@
 import { router, Stack, useNavigation } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppState, FlatList, Keyboard, Platform } from "react-native"
+import {
+  AppState,
+  Keyboard,
+  Platform,
+  SectionList,
+  StyleSheet,
+} from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useHeaderActions } from "@/components/chrome"
-import { ListRow, ListRowSeparator, StatusView } from "@/design"
+import {
+  haptics,
+  ListRow,
+  ListRowSeparator,
+  ListSectionHeader,
+  StatusView,
+} from "@/design"
 import {
   formatTimezoneOffset,
   getTimezoneCityLabel,
@@ -18,6 +31,37 @@ import {
   useLastManualTimezoneRead,
   useTimezonePreferenceRead,
 } from "@/features/settings/prefs"
+import { Spacing } from "@/theme"
+
+type TimezoneSection = {
+  key: "current" | "all" | "results"
+  title?: string
+  data: readonly TimezoneCatalogRecord[]
+}
+
+// Not searching, the pinned zone (the active manual one — "Current" — or the
+// remembered one under automatic mode — "Recent") leads in its own section above "All Time
+// Zones", as in iOS Settings → Date & Time; a search is one flat result list.
+function timezoneSections(
+  results: readonly TimezoneCatalogRecord[],
+  pinned: string | undefined,
+  searching: boolean,
+  titles: { current: string; all: string },
+): TimezoneSection[] {
+  const current = pinned
+    ? results.find((record) => record.id === pinned)
+    : undefined
+  if (searching || current === undefined)
+    return results.length > 0 ? [{ key: "results", data: results }] : []
+  return [
+    { key: "current", title: titles.current, data: [current] },
+    {
+      key: "all",
+      title: titles.all,
+      data: results.filter((record) => record.id !== pinned),
+    },
+  ]
+}
 
 function supportsBottomSearch(): boolean {
   return (
@@ -47,7 +91,16 @@ export default function TimezoneChooserScreen() {
   const navigating = useRef(false)
   const navigation = useNavigation()
   const bottomSearch = supportsBottomSearch()
+  const insets = useSafeAreaInsets()
   const results = searchTimezones(query, locale, pinned)
+  const sections = timezoneSections(results, pinned, query.trim() !== "", {
+    current: activeSelection
+      ? t("timezone.section.current")
+      : t("timezone.section.recent"),
+    all: t("timezone.section.all"),
+  })
+  // iOS 26 closes from the bottom toolbar beside the search field; earlier iOS
+  // takes a text Close, Android the M3 full-screen dialog's `×`.
   const headerActions = useHeaderActions({
     left: bottomSearch
       ? []
@@ -57,6 +110,13 @@ export default function TimezoneChooserScreen() {
             accessibilityLabel: t("settings.close"),
             testID: "timezone-close",
             platform: "ios",
+            onPress: () => router.back(),
+          },
+          {
+            icon: { ios: "xmark", android: "close" },
+            accessibilityLabel: t("settings.close"),
+            testID: "timezone-close",
+            platform: "android",
             onPress: () => router.back(),
           },
         ],
@@ -84,6 +144,7 @@ export default function TimezoneChooserScreen() {
   const select = (identifier: string) => {
     if (navigating.current || !selectManualTimezone(identifier)) return
     navigating.current = true
+    haptics.selection()
     router.back()
   }
 
@@ -132,9 +193,23 @@ export default function TimezoneChooserScreen() {
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
-      <FlatList
+      <SectionList<TimezoneCatalogRecord, TimezoneSection>
         contentInsetAdjustmentBehavior="automatic"
-        data={results}
+        // iOS insets the list natively (above); Android edge-to-edge does not.
+        contentContainerStyle={
+          Platform.OS === "android" ? { paddingBottom: insets.bottom } : null
+        }
+        sections={sections}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) =>
+          section.title ? (
+            <ListSectionHeader
+              title={section.title}
+              testID={`timezone-section-${section.key}`}
+              style={styles.sectionHeader}
+            />
+          ) : null
+        }
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
@@ -156,3 +231,7 @@ export default function TimezoneChooserScreen() {
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  sectionHeader: { marginTop: Spacing.four },
+})
