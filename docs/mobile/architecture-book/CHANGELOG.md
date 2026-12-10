@@ -1,3 +1,13 @@
+## 2026-12-10 — iOS pods link as dynamic frameworks (RNFB 27 SPM)
+
+- `expo-build-properties` `ios.useFrameworks` moves from `"static"` to `"dynamic"`.
+  `@react-native-firebase` 27.2 resolves Firebase through SPM only and fails `pod install` with
+  "SPM + static linkage is not supported" under static pod linkage, so `main` no longer installed
+  pods on iOS ([firebase.md](./firebase.md), [runtime.md](./runtime.md)).
+- The escape for a pod that breaks is now `ios.forceStaticLinking` for that non-Firebase pod; the
+  RNFB pods never go there. `app.config.test.ts` pins `useFrameworks: "dynamic"` for the
+  development, preview and production configs.
+
 ## 2026-12-10 — Overnight timed events split per day; all-day lane projected on Day/Week pages
 
 - Timed events crossing display-zone midnight are no longer dropped: under 24 hours they split into
