@@ -335,10 +335,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           // K-2 floors were iOS 15.1 / minSdk 24; SDK 56's own iOS minimum is
           // 16.4, so that is the effective floor (K-2 revisit recorded in
           // migration-approach.md §8 and the Architecture Book).
-          // useFrameworks "static" is mandatory for @react-native-firebase — the
-          // Firebase iOS SDK ships static frameworks. If a pod breaks under it,
-          // the documented escape is ios.forceStaticLinking for the RNFB pods.
-          ios: { deploymentTarget: "16.4", useFrameworks: "static" },
+          // useFrameworks "dynamic" is mandatory for @react-native-firebase 27:
+          // Firebase Apple SDK 13 ships only through SPM, and RNFB's
+          // firebase_spm.rb fails `pod install` on static pod linkage ("SPM +
+          // static linkage is not supported" — each RNFB pod embeds its own
+          // Firebase copy, which collides under static linking). If a
+          // non-Firebase pod breaks as a dynamic framework, list it in
+          // ios.forceStaticLinking; never list the RNFB pods there.
+          ios: { deploymentTarget: "16.4", useFrameworks: "dynamic" },
           // Dev variant only: release builds block cleartext HTTP by default,
           // which would silently break the http://10.0.2.2:3005 e2e call (D6).
           android: {
