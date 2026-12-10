@@ -1,6 +1,11 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import type { ComponentRef } from "react"
-import type { Pressable, PressableProps, View } from "react-native"
+import type {
+  Pressable,
+  PressableProps,
+  PressableStateCallbackType,
+  View,
+} from "react-native"
 
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { usePlatform } from "@/test-support/platform"
@@ -62,7 +67,10 @@ beforeEach(() => {
 const pressableStyle = (pressed = false) => {
   const { style } = lastPressable()
   if (typeof style !== "function") throw new Error("expected a style callback")
-  return style({ pressed, hovered: false }) as Record<string, unknown>
+  return style({ pressed } as PressableStateCallbackType) as Record<
+    string,
+    unknown
+  >
 }
 
 const ripple = () => lastPressable().android_ripple

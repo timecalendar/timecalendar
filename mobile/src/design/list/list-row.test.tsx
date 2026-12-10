@@ -4,6 +4,7 @@ import {
   Platform,
   type Pressable,
   type PressableProps,
+  type PressableStateCallbackType,
   type StyleProp,
   StyleSheet,
   Text,
@@ -65,7 +66,9 @@ function pressableProps(testID: string): PressableProps {
 function pressableStyle(testID: string, pressed: boolean) {
   const { style } = pressableProps(testID)
   if (typeof style !== "function") throw new Error("expected a style callback")
-  return StyleSheet.flatten(style({ pressed, hovered: false })) ?? {}
+  return (
+    StyleSheet.flatten(style({ pressed } as PressableStateCallbackType)) ?? {}
+  )
 }
 
 const theme = Colors.light

@@ -18,14 +18,26 @@ on:
       # file still receives fast structural proof here.
       - ".github/workflows/ci-mobile-e2e.yml"
 
+# A newer push to a branch supersedes its running check. Pushes to main never
+# cancel each other: each commit gets its own group and a complete run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+
+# Three independent jobs start in parallel, so the wall clock is the slowest
+# one (the UTC coverage run), not their sum:
+#   mobile-static          contracts, generated client, typecheck, lint, compiler
+#   test-mobile            Jest under UTC with the coverage gate
+#   test-mobile-timezones  Jest under three extreme zones
 jobs:
-  test-mobile:
-    name: Run mobile checks
+  mobile-static:
+    name: Run mobile static checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
         uses: actions/checkout@v6
         with:
+          # React Doctor's changed-code gate diffs against origin/main.
           fetch-depth: 0
 
       - name: Set up pnpm
@@ -53,7 +65,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./mobile
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Test performance accounting without a device
         working-directory: ./mobile
@@ -97,6 +109,42 @@ jobs:
         working-directory: ./mobile
         run: pnpm run react-compiler:check
 
+  test-mobile:
+    name: Run mobile tests in UTC with coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: ./mobile
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
+      # wall clock when warm. Entries are content-hashed, so a stale cache is
+      # only slower, never wrong; the key starts a fresh cache whenever the
+      # lockfile or the Jest/Babel config changes. Only main saves
+      # (the repository cache pool is shared with the Docker layer cache);
+      # branches read main's.
+      - name: Restore Jest cache
+        uses: actions/cache/restore@v5
+        with:
+          path: /tmp/jest_*
+          key: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          restore-keys: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
+
       # Coverage gated (K-3, ADR 003 — revisit fired): the coverageThreshold lives
       # in mobile/jest.config.js (90% logic / 70% global floor); CI just runs the
       # same `pnpm test --coverage` entrypoint as local — the gate is in config.
@@ -106,9 +154,17 @@ jobs:
           TZ: UTC
         run: pnpm test --coverage
 
+      - name: Save Jest cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: /tmp/jest_*
+          key: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+
   # The unit suite passes in any process zone (testing.md → Time zones). These
   # legs run it under the largest positive offset, the largest negative offset
-  # and a half-hour offset with DST, beside the UTC coverage run above.
+  # and a half-hour offset with DST, beside the UTC coverage run above. They
+  # run in parallel with it, so they add no wall-clock time.
   test-mobile-timezones:
     name: Run mobile tests in ${{ matrix.tz }}
     runs-on: ubuntu-latest
@@ -134,10 +190,30 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./mobile
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
+      # wall clock when warm. Entries are content-hashed, so a stale cache is
+      # only slower, never wrong; the key starts a fresh cache whenever the
+      # lockfile or the Jest/Babel config changes. Only main saves
+      # (the repository cache pool is shared with the Docker layer cache);
+      # branches read main's.
+      - name: Restore Jest cache
+        uses: actions/cache/restore@v5
+        with:
+          path: /tmp/jest_*
+          key: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          restore-keys: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
 
       - name: Test
         working-directory: ./mobile
         env:
           TZ: ${{ matrix.tz }}
         run: pnpm test
+
+      - name: Save Jest cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.tz == 'Pacific/Kiritimati'
+        uses: actions/cache/save@v5
+        with:
+          path: /tmp/jest_*
+          key: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}

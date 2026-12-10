@@ -15,8 +15,11 @@ function jobBlock(workflow: string, job: string): string {
   return next === -1 ? rest : rest.slice(0, next + 1)
 }
 
+// The Test step alone: from its name to the next step (or the job's end).
 function testStep(job: string): string {
-  return job.slice(job.indexOf("- name: Test\n"))
+  const step = job.slice(job.indexOf("- name: Test\n"))
+  const next = step.indexOf("\n      - name: ")
+  return (next === -1 ? step : step.slice(0, next)).trimEnd()
 }
 
 describe("the CI time-zone matrix", () => {

@@ -97,8 +97,8 @@ module.exports = {
   // evaluation and host-component registration LAZILY on first render, so that
   // whole one-time cost is billed to whichever test happens to mount them
   // first. ADR 044 is the canonical record of the load-regime measurements and
-  // sizing rationale. CI is cold on every run (ci-mobile.yml caches npm only),
-  // so that headroom is what the gate sits on.
+  // sizing rationale. CI runs cold whenever the Jest cache misses (a new
+  // lockfile or Jest/Babel config), so that headroom is what the gate sits on.
   //
   // This is a CAPACITY setting: it bounds how long a test may take to execute.
   // It is NEVER a tool for giving a failing query more chances to find an
