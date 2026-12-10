@@ -498,6 +498,40 @@ function EventTile({
     ? `${t("calendar.agenda.nowLabel")}, ${eventLabel}`
     : eventLabel
 
+  const surface = (
+    <EventSurface
+      eventColor={event.color}
+      testID={
+        progress === undefined
+          ? `agenda-event-${event.id}`
+          : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+      }
+      accessibilityLabel={label}
+      onPress={onPress}
+      // iOS opens a native context menu on long press; Android's anchored
+      // menu opens from here, since the surface owns the touch.
+      onLongPress={ios ? undefined : () => menuRef.current?.show()}
+      accessibilityActions={agendaRowAccessibilityActions(actions)}
+      onAccessibilityAction={({ nativeEvent }) =>
+        onAction(nativeEvent.actionName as AgendaRowAction)
+      }
+      style={styles.fill}
+    >
+      <EventSurfaceText type="label" numberOfLines={2}>
+        {title}
+      </EventSurfaceText>
+      <EventSurfaceText type="callout" numberOfLines={2}>
+        {time}
+      </EventSurfaceText>
+      {location.length > 0 && (
+        <EventSurfaceText type="callout" numberOfLines={1}>
+          {location}
+        </EventSurfaceText>
+      )}
+      <ChecklistProgressIndicator progress={progress} />
+    </EventSurface>
+  )
+
   return (
     <View style={styles.row}>
       <View
@@ -509,47 +543,38 @@ function EventTile({
           upcoming && { backgroundColor: theme.primary },
         ]}
       />
-      <MenuView
-        ref={menuRef}
-        actions={actions}
-        shouldOpenOnLongPress
-        onPressAction={({ nativeEvent }) =>
-          onAction(nativeEvent.event as AgendaRowAction)
-        }
-        style={styles.tile}
-      >
-        <EventSurface
-          eventColor={event.color}
-          testID={
-            progress === undefined
-              ? `agenda-event-${event.id}`
-              : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+      {ios ? (
+        <MenuView
+          ref={menuRef}
+          actions={actions}
+          shouldOpenOnLongPress
+          onPressAction={({ nativeEvent }) =>
+            onAction(nativeEvent.event as AgendaRowAction)
           }
-          accessibilityLabel={label}
-          onPress={onPress}
-          // iOS opens a native context menu on long press; Android's anchored
-          // menu opens from here, since the surface owns the touch.
-          onLongPress={ios ? undefined : () => menuRef.current?.show()}
-          accessibilityActions={agendaRowAccessibilityActions(actions)}
-          onAccessibilityAction={({ nativeEvent }) =>
-            onAction(nativeEvent.actionName as AgendaRowAction)
-          }
-          style={styles.fill}
+          style={styles.tile}
         >
-          <EventSurfaceText type="label" numberOfLines={2}>
-            {title}
-          </EventSurfaceText>
-          <EventSurfaceText type="callout" numberOfLines={2}>
-            {time}
-          </EventSurfaceText>
-          {location.length > 0 && (
-            <EventSurfaceText type="callout" numberOfLines={1}>
-              {location}
-            </EventSurfaceText>
-          )}
-          <ChecklistProgressIndicator progress={progress} />
-        </EventSurface>
-      </MenuView>
+          {surface}
+        </MenuView>
+      ) : (
+        // Android's @expo/ui MenuView wraps children in Host(matchContents),
+        // which shrink-wraps cards to their text width. Render the card
+        // full-width and anchor the popup menu beside it for onLongPress.
+        <View style={styles.tile}>
+          {surface}
+          <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
+            <MenuView
+              ref={menuRef}
+              actions={actions}
+              shouldOpenOnLongPress
+              onPressAction={({ nativeEvent }) =>
+                onAction(nativeEvent.event as AgendaRowAction)
+              }
+            >
+              <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
+            </MenuView>
+          </View>
+        </View>
+      )}
     </View>
   )
 }
@@ -640,7 +665,14 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   tile: { flex: 1 },
-  // Android's native MenuView (FrameLayout) wraps EventSurface without
-  // stretching its width unless explicit 100% width is set.
-  fill: { flexGrow: 1, width: "100%" },
+  fill: { flexGrow: 1 },
+  androidMenuAnchor: {
+    position: "absolute",
+    top: 0,
+    start: 0,
+  },
+  androidMenuAnchorBox: {
+    width: 1,
+    height: 1,
+  },
 })

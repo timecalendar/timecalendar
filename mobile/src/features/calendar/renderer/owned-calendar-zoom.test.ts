@@ -578,6 +578,17 @@ describe("calendar zoom settlement", () => {
         })
         expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
         expect(result.current.rawOffset.get()).toBe(900)
+
+        // Android resize-clamp onScroll emitted before onViewportLayout (height
+        // already changed from 648 to 160) must not overwrite rawOffset.
+        await act(async () => {
+          ;(result.current.onScroll as unknown as (event: object) => void)({
+            contentOffset: { x: 0, y: 810 },
+            contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+            layoutMeasurement: { width: 866, height: 160 },
+          })
+        })
+        expect(result.current.rawOffset.get()).toBe(900)
       } finally {
         Object.defineProperty(Platform, "OS", {
           value: originalOs,

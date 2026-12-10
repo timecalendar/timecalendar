@@ -382,6 +382,19 @@ export function useOwnedCalendarZoom({
         }
       }
       if (callbacksBlocked) return
+      // On Android, ReactScrollView.onLayout clamps scrollY during an
+      // orientation change and emits onScroll before JS onViewportLayout runs.
+      // Drop any scroll event whose height belongs to the incoming frame so
+      // rawOffset is not pre-clamped and then double-shifted on resize.
+      if (
+        !trackScrollGeometry &&
+        viewportHeight.get() > 0 &&
+        event.layoutMeasurement.height > 0 &&
+        Math.abs(event.layoutMeasurement.height - viewportHeight.get()) >
+          GEOMETRY_EPSILON
+      ) {
+        return
+      }
       rawOffset.set(event.contentOffset.y)
     },
   })
