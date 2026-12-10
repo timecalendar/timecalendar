@@ -31,7 +31,7 @@ Respectueux de votre vie privée
 • Aucun compte, aucune publicité, aucun suivi publicitaire
 • Vos événements personnels, checklists et préférences restent sur votre appareil
 
-Une question, un établissement à ajouter ? Écrivez à hello@timecalendar.app.
+Une question, un établissement à ajouter ? Retrouvez l’aide sur https://timecalendar.app/support ou écrivez à hello@timecalendar.app.
 
 ## Release notes
 

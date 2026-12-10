@@ -16,4 +16,4 @@ For App Store Connect → App Review Information (Notes; Sign-in required: off) 
 10. Data from version 3: on the first launch after the update, the app carries over the calendars, personal events and settings of version 3 found on the device and sends a one-time anonymous technical report about that migration. A fresh install has nothing to carry over.
 11. Updates: JavaScript fixes arrive over the air from TimeCalendar's own update server, code-signed, within the reviewed feature set. Native changes go through store review.
 12. Permissions requested: notifications and camera (QR code only). No location, contacts, photos, microphone or tracking permission.
-13. Privacy policy: https://timecalendar.app/privacy-policy/en. Contact: hello@timecalendar.app.
+13. Help: https://timecalendar.app/support/en. Privacy policy: https://timecalendar.app/privacy-policy/en. Contact: hello@timecalendar.app.

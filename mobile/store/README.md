@@ -1,20 +1,25 @@
-# Store listings, review notes and compliance answers
+# Store listings, graphics, review notes and compliance answers
 
-What the App Store and Google Play ask for as text, ready to paste at submission of TimeCalendar 4.0.0. Nothing here is submitted by itself: you enter it in each console. `store.test.ts` checks the field lengths, the words each store forbids, the public URLs against the routes of `web/`, the review notes, the privacy label against the app's privacy manifest and that this list is complete. Run it from `mobile/`: `pnpm exec jest --runInBand store/store.test.ts`.
+What the App Store and Google Play ask for as text or an image, ready to paste or upload at submission of TimeCalendar 4.0.0. Nothing here is submitted by itself: you enter it in each console. `store.test.ts` checks the field lengths, the words each store forbids, the public URLs against the routes of `web/`, the support pages, the review notes, the privacy label against the app's privacy manifest, the size and format of every image and that this list is complete. Run it from `mobile/`: `pnpm exec jest --runInBand store/store.test.ts`.
 
 ## Files
 
-| File                        | Console and field                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app-store/en-US.md`        | App Store Connect, English (U.S.) localization and App Information: one `##` heading per field          |
-| `app-store/fr-FR.md`        | App Store Connect, French (France) localization                                                         |
-| `google-play/en-US.md`      | Play Console → Grow → Main store listing, English (United States), and the 4.0.0 release notes          |
-| `google-play/fr-FR.md`      | Play Console → Main store listing, French (France), and the 4.0.0 release notes                         |
-| `review-notes.md`           | App Store Connect → App Review Information → Notes, and Play Console → App content → App access         |
-| `app-privacy.md`            | App Store Connect → App Privacy                                                                         |
-| `data-safety.md`            | Play Console → App content → Data safety (and Advertising ID)                                           |
-| `ratings-and-compliance.md` | Age rating, IARC content rating, target audience, export compliance, ads, content rights, trader status |
-| `store.test.ts`             | The Jest checks above                                                                                   |
+| File                                | Console and field                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `app-store/en-US.md`                | App Store Connect, English (U.S.) localization and App Information: one `##` heading per field          |
+| `app-store/fr-FR.md`                | App Store Connect, French (France) localization                                                         |
+| `google-play/en-US.md`              | Play Console → Grow → Main store listing, English (United States), and the 4.0.0 release notes          |
+| `google-play/fr-FR.md`              | Play Console → Main store listing, French (France), and the 4.0.0 release notes                         |
+| `review-notes.md`                   | App Store Connect → App Review Information → Notes, and Play Console → App content → App access         |
+| `app-privacy.md`                    | App Store Connect → App Privacy                                                                         |
+| `data-safety.md`                    | Play Console → App content → Data safety (and Advertising ID)                                           |
+| `ratings-and-compliance.md`         | Age rating, IARC content rating, target audience, export compliance, ads, content rights, trader status |
+| `graphics/play-icon-512.png`        | Play Console → Main store listing → App icon: 512 × 512, opaque, from `assets/images/icon.png`          |
+| `graphics/feature-graphic.png`      | Play Console → Main store listing → Feature graphic: 1024 × 500, opaque, one image for both languages   |
+| `scripts/render-store-graphics.mjs` | Draws the two graphics and frames every raw screenshot capture                                          |
+| `scripts/png.mjs`                   | The PNG reader and writer the render script uses (no image package needed)                              |
+| `scripts/capture-screenshot.sh`     | Saves a simulator or Android screen as a raw capture, with a clean status bar                           |
+| `store.test.ts`                     | The Jest checks above                                                                                   |
 
 ## Public pages
 
@@ -22,7 +27,9 @@ The listings link these `web/` routes, served at https://timecalendar.app. `stor
 
 - Privacy policy, French: https://timecalendar.app/privacy-policy (`web/app/privacy-policy/page.tsx`)
 - Privacy policy, English: https://timecalendar.app/privacy-policy/en (`web/app/privacy-policy/en/page.tsx`)
-- Support URL: the Contact section of the privacy policy (`#contact`), which gives hello@timecalendar.app
+- Support, French: https://timecalendar.app/support (`web/app/support/page.tsx`), the App Store Support URL of the French localization
+- Support, English: https://timecalendar.app/support/en (`web/app/support/en/page.tsx`), the App Store Support URL of the English localization
+- The Play listing has no support URL field: each full description ends on the support page of its language, and the review notes link the English one. Both pages give hello@timecalendar.app, the GitHub issue tracker and the privacy policy of their language.
 - Marketing URL and website: https://timecalendar.app
 
 The app's About screen opens the French privacy policy. Keep the privacy policy, `app-privacy.md` and `data-safety.md` describing the same data: a change to what the app collects changes all three in the same pull request.
@@ -42,10 +49,30 @@ The app's About screen opens the French privacy policy. Keep the privacy policy,
 3. App content: App access (review notes), Ads, Content rating, Target audience, Data safety, Advertising ID, Government apps, Financial features and Health from `data-safety.md` and `ratings-and-compliance.md`.
 4. When the 4.0.0 release is created, paste `Release notes` per language.
 
+## Graphics and screenshots
+
+The Play icon and the feature graphic are committed. Redraw them after a change to the app icon or the brand logo: `node store/scripts/render-store-graphics.mjs graphics` from `mobile/`. The feature graphic is drawn by headless Chromium; the script finds Chrome, Chromium or Playwright's `chrome-headless-shell`, or takes the binary in `CHROME`. The App Store takes no icon or graphic here: it reads the icon from the build.
+
+Screenshots are not captured yet: they wait for the UI work on the calendar and the tabs to land. Capture them from a production-like build (release build of the `production` variant, signed in to nothing, a real school's timetable on a week with classes). Three device sets, each in English and French:
+
+| Set     | Raw capture (`screenshots/raw/`) | Framed for upload (`screenshots/`) | Size                                                  | Count |
+| ------- | -------------------------------- | ---------------------------------- | ----------------------------------------------------- | ----- |
+| iPhone  | `iphone/<en\|fr>/NN-name.png`    | `app-store/<locale>/iphone-6.9/`   | 1320 × 2868 (6.9", iPhone 16/17 Pro Max simulator)    | 1–10  |
+| iPad    | `ipad/<en\|fr>/NN-name.png`      | `app-store/<locale>/ipad-13/`      | 2064 × 2752 (13", iPad Pro 13-inch simulator)         | 1–10  |
+| Android | `android/<en\|fr>/NN-name.png`   | `google-play/<locale>/phone/`      | the capture, width padded to Google's 2:1 ratio limit | 2–8   |
+
+Suggested shots, the same names in every set: `01-week` (the week view), `02-day` (a day with several classes), `03-event` (a class's details with a checklist), `04-activity` (recent changes), `05-import` (school list or Import timetable with Scan QR code).
+
+1. Boot the simulator or connect the phone, set the app's language in **Settings → Appearance & language**, and open the screen.
+2. `sh store/scripts/capture-screenshot.sh <iphone|ipad|android> <en|fr> <NN-name>` from `mobile/`. It sets the status bar to 9:41 with full battery and signal (`xcrun simctl status_bar`, Android demo mode) and saves the raw capture.
+3. When every capture is taken: `node store/scripts/render-store-graphics.mjs screenshots`. It fits each capture into its set's size on the capture's own top-left colour, writes opaque RGB PNGs and removes framed images whose capture is gone. Safe to run again.
+4. `pnpm exec jest --runInBand store/store.test.ts`. The screenshot checks activate per set as soon as one capture exists: both languages must have the same names, the count must fit the console, and every framed image must have its set's size with no alpha channel.
+
+Commit the raw captures with the framed images, so a later change to the framing redraws them without recapturing.
+
 ## Open points
 
-- **Screenshots and graphics.** This folder has no screenshots, Play icon or feature graphic yet. Capture them from a production-like build (iPhone 6.9", iPad 13" since `supportsTablet` is on, and Android phone), add them here, list them in this README and extend `store.test.ts` with their sizes as Cotto's kit does.
+- **Screenshots.** Capture and frame them once the UI work lands (see above). Until then the screenshot checks pass with nothing to check.
 - **Privacy manifest.** `app-privacy.md` must list the same data types and purposes as `IOS_PRIVACY_MANIFESTS` in `app.config.ts`; `store.test.ts` fails otherwise. Change both, and `data-safety.md` and the privacy policy, in the same pull request.
-- **Support page.** The Support URL points at the privacy policy's Contact section. A dedicated `/support` page on `web/` would read better for reviewers and users.
 - **Trader status.** The owner decides whether to declare trader status in each console (see `ratings-and-compliance.md`).
 - **Firebase Analytics retention.** The privacy policy gives no retention for Analytics events. Check the retention set in the Firebase project (Analytics → Data settings) and add it to the policy if you want a number there.

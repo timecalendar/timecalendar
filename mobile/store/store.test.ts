@@ -33,6 +33,11 @@ const PRIVACY_URL = {
   en: `${SITE}/privacy-policy/en`,
   fr: `${SITE}/privacy-policy`,
 } as const
+const SUPPORT_URL = {
+  en: `${SITE}/support/en`,
+  fr: `${SITE}/support`,
+} as const
+const GITHUB_ISSUES = "https://github.com/timecalendar/timecalendar/issues"
 
 const languages = [
   { locale: "en", folder: "en-US" },
@@ -94,16 +99,27 @@ const listings = (["app-store", "google-play"] as const).flatMap((store) =>
   })),
 )
 
+function filesUnder(directory: string): string[] {
+  return readdirSync(directory).flatMap((entry) => {
+    const path = join(directory, entry)
+    return statSync(path).isDirectory() ? filesUnder(path) : [path]
+  })
+}
+
 /** A timecalendar.app URL resolves to a web/ App Router page (and its anchor). */
 function expectServedByWeb(url: string) {
   const { origin, pathname, hash } = new URL(url)
   expect(origin).toBe(SITE)
-  const page = join(webDirectory, "app", pathname, "page.tsx")
-  expect(existsSync(page)).toBe(true)
+  const route = join(webDirectory, "app", pathname)
+  expect(existsSync(join(route, "page.tsx"))).toBe(true)
   if (hash) {
-    const modules = join(webDirectory, "modules", "privacy-policy")
-    const sources = readdirSync(modules)
-      .map((file) => readFileSync(join(modules, file), "utf8"))
+    // The page's own folder (its `_components/` included) or the privacy
+    // policy's module renders the anchor.
+    const sources = [
+      ...filesUnder(route),
+      ...filesUnder(join(webDirectory, "modules", "privacy-policy")),
+    ]
+      .map((file) => readFileSync(file, "utf8"))
       .join("\n")
     expect(sources).toContain(`id="${hash.slice(1)}"`)
   }
@@ -139,12 +155,15 @@ describe("listings", () => {
         expect(fields["Privacy policy URL"]).toBe(PRIVACY_URL[locale])
         expectServedByWeb(fields["Privacy policy URL"] ?? "")
         if (store === "app-store") {
-          expect(fields["Support URL"]).toBe(`${PRIVACY_URL[locale]}#contact`)
+          expect(fields["Support URL"]).toBe(SUPPORT_URL[locale])
           expectServedByWeb(fields["Support URL"] ?? "")
           expect(fields["Marketing URL"]).toBe(SITE)
           expect(fields["Primary category"]).toBe("Education")
           expect(fields["Secondary category"]).toBe("Productivity")
         } else {
+          // The Play listing has no support URL field: the description ends on it.
+          expect(fields["Full description"]).toContain(SUPPORT_URL[locale])
+          expectServedByWeb(SUPPORT_URL[locale])
           expect(fields.Website).toBe(SITE)
           expect(fields.Email).toBe(SUPPORT_EMAIL)
           expect(fields.Category).toBe("Education")
@@ -299,26 +318,164 @@ describe("the app's own privacy link", () => {
   })
 })
 
-function filesUnder(directory: string): string[] {
-  return readdirSync(directory).flatMap((entry) => {
-    const path = join(directory, entry)
-    return statSync(path).isDirectory() ? filesUnder(path) : [path]
+describe("the support pages", () => {
+  const supportDirectory = join(webDirectory, "app", "support", "_components")
+  const pages = [
+    { locale: "fr", file: "SupportFr.tsx" },
+    { locale: "en", file: "SupportEn.tsx" },
+  ] as const
+
+  for (const { locale, file } of pages)
+    it(`gives the contact, the issue tracker and the ${locale} privacy policy`, () => {
+      const source = readFileSync(join(supportDirectory, file), "utf8")
+      expect(source).toContain("<ContactEmail />")
+      expect(source).toContain("GITHUB_ISSUES_URL")
+      expect(source).toContain(`PRIVACY_POLICY_PATHS.${locale}`)
+      expect(source).toContain('id="contact"')
+    })
+
+  it("links the public issue tracker", () => {
+    const layout = readFileSync(
+      join(supportDirectory, "SupportLayout.tsx"),
+      "utf8",
+    )
+    expect(layout).toContain(`"${GITHUB_ISSUES}"`)
   })
+})
+
+// PNG header: width, height, bit depth and colour type (2 = RGB, no alpha).
+function pngHeader(path: string) {
+  const bytes = readFileSync(join(storeDirectory, path))
+  return {
+    width: bytes.readUInt32BE(16),
+    height: bytes.readUInt32BE(20),
+    bitDepth: bytes[24],
+    colorType: bytes[25],
+  }
 }
+const OPAQUE_RGB = { bitDepth: 8, colorType: 2 }
+
+describe("graphics", () => {
+  it("draws the Play icon at 512 × 512, opaque", () => {
+    expect(pngHeader("graphics/play-icon-512.png")).toEqual({
+      width: 512,
+      height: 512,
+      ...OPAQUE_RGB,
+    })
+  })
+
+  it("draws the Play feature graphic at 1024 × 500, opaque", () => {
+    expect(pngHeader("graphics/feature-graphic.png")).toEqual({
+      width: 1024,
+      height: 500,
+      ...OPAQUE_RGB,
+    })
+  })
+})
+
+// Screenshots activate once captured: with no raw capture for a device these
+// checks have nothing to check. As soon as `screenshots/raw/<device>/<en|fr>/`
+// holds a capture, both languages must hold the same shots, within the
+// console's count, framed by scripts/render-store-graphics.mjs at its sizes.
+const screenshotSets = [
+  {
+    device: "iphone",
+    framed: (folder: string) => `app-store/${folder}/iphone-6.9`,
+    count: { min: 1, max: 10 },
+    size: { width: 1320, height: 2868 },
+  },
+  {
+    device: "ipad",
+    framed: (folder: string) => `app-store/${folder}/ipad-13`,
+    count: { min: 1, max: 10 },
+    size: { width: 2064, height: 2752 },
+  },
+  {
+    device: "android",
+    framed: (folder: string) => `google-play/${folder}/phone`,
+    count: { min: 2, max: 8 },
+    size: null,
+  },
+] as const
+
+const pngsIn = (path: string) => {
+  const directory = join(storeDirectory, "screenshots", path)
+  return existsSync(directory)
+    ? readdirSync(directory)
+        .filter((file) => file.endsWith(".png"))
+        .sort()
+    : []
+}
+
+describe("screenshots", () => {
+  for (const { device, framed, count, size } of screenshotSets)
+    describe(device, () => {
+      const captures = Object.fromEntries(
+        languages.map(({ locale }) => [
+          locale,
+          pngsIn(`raw/${device}/${locale}`),
+        ]),
+      )
+      const captured = Object.values(captures).some((names) => names.length > 0)
+
+      it("captures the same shots, named NN-name, in both languages and within the console's count", () => {
+        if (!captured) return
+        expect(captures.fr).toEqual(captures.en)
+        for (const name of captures.en ?? [])
+          expect(name).toMatch(/^\d{2}-[a-z0-9-]+\.png$/)
+        expect(captures.en?.length).toBeGreaterThanOrEqual(count.min)
+        expect(captures.en?.length).toBeLessThanOrEqual(count.max)
+      })
+
+      it("frames every capture, and only those, at the console's size", () => {
+        for (const { locale, folder } of languages) {
+          const names = pngsIn(framed(folder))
+          expect({ folder, names }).toEqual({
+            folder,
+            names: captures[locale],
+          })
+          for (const name of names) {
+            const { width, height, ...format } = pngHeader(
+              `screenshots/${framed(folder)}/${name}`,
+            )
+            expect({ name, ...format }).toEqual({ name, ...OPAQUE_RGB })
+            if (size) {
+              expect({ name, width, height }).toEqual({ name, ...size })
+            } else {
+              // Google Play: each side 320–3840 px, long side at most twice the short.
+              const short = Math.min(width, height)
+              const long = Math.max(width, height)
+              expect({ name, short: short >= 320, long: long <= 3840 }).toEqual(
+                { name, short: true, long: true },
+              )
+              expect({ name, ratio: long <= 2 * short }).toEqual({
+                name,
+                ratio: true,
+              })
+            }
+          }
+        }
+      })
+    })
+})
 
 describe("README.md", () => {
   const readme = read("README.md")
   const listed = [...readme.matchAll(/^\| `([^`]+)`/gm)].map(([, path]) => path)
+  // Screenshots are checked by the "screenshots" suite and described by
+  // folder in the README, not one row per image.
   const files = filesUnder(storeDirectory)
     .map((path) => relative(storeDirectory, path))
-    .filter((file) => file !== "README.md")
+    .filter((file) => file !== "README.md" && !file.startsWith("screenshots/"))
 
   it("lists exactly the files of the folder", () => {
     expect([...listed].sort()).toEqual([...files].sort())
   })
 
-  it("links both privacy policy pages", () => {
+  it("links both privacy policy pages and both support pages", () => {
     expect(readme).toContain(PRIVACY_URL.en)
     expect(readme).toContain(PRIVACY_URL.fr)
+    expect(readme).toContain(SUPPORT_URL.en)
+    expect(readme).toContain(SUPPORT_URL.fr)
   })
 })

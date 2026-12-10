@@ -54,7 +54,7 @@ Vos calendriers, événements personnels et réglages sont repris automatiquemen
 
 ## Support URL
 
-https://timecalendar.app/privacy-policy#contact
+https://timecalendar.app/support
 
 ## Marketing URL
 
