@@ -154,9 +154,19 @@ nor resets it. Their native platform menu offers 10-pixel Zoom in/out and Reset 
 them at the live usable viewport center, disables them at 40/120/60, and announces one settled
 percentage.
 
-This remains an intentionally incomplete pre-launch timeline. Ordinary positive-duration and point
-events on one display date are supported; all-day lanes, spanning/DST shapes, and final populated-event
-density tuning remain pending until their numbered owned-renderer slices land. Positive intervals are
+This remains an intentionally incomplete pre-launch timeline. Positive-duration and point events are
+supported on every display-zone day they touch (`classifyTimedEventSupport` → `placement`): an
+interval within one day is one tile keyed `source:uid`; an interval shorter than 24 hours that crosses
+midnight (23:00–01:00, a Paris class seen from Tokyo) is split into one tile per day, keyed
+`source:uid:YYYY-MM-DD`, `[start, 24:00)` then `[00:00, end)`, flagged `continuesBefore`/`continuesAfter`;
+a timed interval of 24 hours or more crossing midnight goes to the all-day lane instead of filling whole
+columns. A segment spanning an offset transition is drawn on its wall clock (01:30 CET → 04:30 CEST is
+01:30–04:30) unless the autumn fold puts the wall end before the start, where the real duration is
+drawn; every interval tile has `endMinute > startMinute`. The window reader also reads date-only rows by
+floating civil day (`[startDay, endDay)`, never shifted by the display zone) and each `PageColumnV1`
+carries a sorted, frozen `allDayTiles` lane (date-only and ≥ 24 h timed events, with span metadata and
+per-day keys for multi-day spans). Drawing that lane and final populated-event density tuning remain
+pending until their numbered owned-renderer slices land. Positive intervals are
 packed before viewport clipping from each complete retained civil day, ordered by start, end, and ordinal
 source/UID identity. Half-open adjacency frees a column, while each maximal transitive cluster keeps the
 minimum equal-width, non-covering column count. Prepared fractional columns do not change through scroll,

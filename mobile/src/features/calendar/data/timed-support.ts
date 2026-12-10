@@ -1,15 +1,30 @@
-import { dayKey, zoneOffsetMinutes } from "./day-key"
+import { dayKey } from "./day-key"
 import type { CalendarEvent, TimedCalendarEventV1 } from "./types"
+
+const MS_PER_DAY = 86_400_000
+
+/**
+ * Where a timed event is drawn on Day/Week pages:
+ * - `timeline`: inside the time grid. An event touching one display-zone day
+ *   is one tile; an event shorter than 24 hours that crosses midnight
+ *   (23:00–01:00, or a Paris afternoon seen from Tokyo) is split into one tile
+ *   per display-zone day it touches.
+ * - `all-day`: in the all-day lane of every display-zone day it touches. A
+ *   timed event lasting 24 hours or more that crosses midnight would otherwise
+ *   fill whole columns and hide everything else that day.
+ */
+export type TimedEventPlacement = "timeline" | "all-day"
 
 export type TimedEventSupport =
   | {
       supported: true
       event: TimedCalendarEventV1
       shape: "point" | "interval"
+      placement: TimedEventPlacement
     }
   | {
       supported: false
-      reason: "date-only" | "spanning" | "offset-transition"
+      reason: "date-only" | "invalid-zone"
     }
 
 export function classifyTimedEventSupport(
@@ -18,27 +33,24 @@ export function classifyTimedEventSupport(
 ): TimedEventSupport {
   if (event.kind === "date-only")
     return { supported: false, reason: "date-only" }
-  const shape =
-    event.endsAt.getTime() === event.startsAt.getTime() ? "point" : "interval"
+  const duration = event.endsAt.getTime() - event.startsAt.getTime()
+  const shape = duration === 0 ? "point" : "interval"
 
   let startKey: string
   let exclusiveEndKey: string
-  let startOffset: number
-  let endOffset: number
   try {
-    const exclusiveEnd =
-      shape === "point" ? event.endsAt : new Date(event.endsAt.getTime() - 1)
     startKey = dayKey(event.startsAt, displayZone)
-    exclusiveEndKey = dayKey(exclusiveEnd, displayZone)
-    startOffset = zoneOffsetMinutes(event.startsAt, displayZone)
-    endOffset = zoneOffsetMinutes(exclusiveEnd, displayZone)
+    exclusiveEndKey =
+      shape === "point"
+        ? startKey
+        : dayKey(new Date(event.endsAt.getTime() - 1), displayZone)
   } catch {
-    return { supported: false, reason: "spanning" }
+    return { supported: false, reason: "invalid-zone" }
   }
 
-  if (startKey !== exclusiveEndKey)
-    return { supported: false, reason: "spanning" }
-  if (startOffset !== endOffset)
-    return { supported: false, reason: "offset-transition" }
-  return { supported: true, event, shape }
+  const placement =
+    startKey !== exclusiveEndKey && duration >= MS_PER_DAY
+      ? "all-day"
+      : "timeline"
+  return { supported: true, event, shape, placement }
 }

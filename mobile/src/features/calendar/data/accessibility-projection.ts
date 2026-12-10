@@ -1,4 +1,3 @@
-import { overlapIdentityKey } from "./overlap-layout"
 import type {
   CalendarTimelinePageV1,
   TimedTileV1,
@@ -51,16 +50,17 @@ export function projectCalendarAccessibilityEntries(
     throw new RangeError("Accessibility entries require the committed page")
   }
 
-  const identities = new Set<string>()
+  // An overnight event has one tile per day it touches, each with its own
+  // `source:uid:day` key, so tiles are unique by key, not by identity.
+  const keys = new Set<string>()
   const entries = committedPage.columns.flatMap((column) =>
     column.tiles.map((tile): CalendarAccessibilityEntryV1 => {
-      const identityKey = overlapIdentityKey(tile.identity)
-      if (identities.has(identityKey)) {
+      if (keys.has(tile.key)) {
         throw new RangeError(
           "Accessibility identities must be unique within the committed page",
         )
       }
-      identities.add(identityKey)
+      keys.add(tile.key)
       return {
         version: 1,
         identity: tile.identity,

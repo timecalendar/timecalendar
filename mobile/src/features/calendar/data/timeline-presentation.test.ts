@@ -172,7 +172,7 @@ describe("timed tiles", () => {
     ).toThrow("identities must be unique")
   })
 
-  it("excludes deferred shapes and supports an exclusive midnight end", () => {
+  it("excludes date-only and all-day-lane events and supports an exclusive midnight end", () => {
     const dateOnly: CalendarEvent = {
       ...event("day", "2026-09-14T00:00:00Z", "2026-09-15T00:00:00Z"),
       kind: "date-only",
@@ -182,11 +182,17 @@ describe("timed tiles", () => {
     }
     const tiles = allTiles([
       dateOnly,
-      event("spanning", "2026-09-13T21:00:00Z", "2026-09-14T01:00:00Z"),
+      event("long", "2026-09-13T10:00:00Z", "2026-09-14T12:00:00Z"),
       event("midnight", "2026-09-13T22:00:00Z", "2026-09-14T22:00:00Z"),
     ])
     expect(tiles.map(({ identity }) => identity.uid)).toEqual(["midnight"])
-    expect(tiles[0]?.endMinute).toBe(1440)
+    expect(tiles[0]).toMatchObject({
+      key: "synced:midnight",
+      startMinute: 0,
+      endMinute: 1440,
+      continuesBefore: false,
+      continuesAfter: false,
+    })
   })
 
   it("keeps one identity on several days and omits absent progress", () => {
@@ -299,4 +305,200 @@ describe("autumn DST day (Europe/Paris, 2026-10-25)", () => {
     ])
     expect(tile).toMatchObject({ startMinute: 600, endMinute: 660 })
   })
+})
+
+describe("overnight timed events", () => {
+  function segments(
+    events: readonly CalendarEvent[],
+    displayZone: string = ZONE,
+  ) {
+    const tilesByDay = bucketTimedTiles(events, { displayZone })
+    return [...tilesByDay.keys()].sort().flatMap((day) =>
+      timelineColumnTiles(tilesByDay, day).map((tile) => ({
+        day,
+        key: tile.key,
+        startMinute: tile.startMinute,
+        endMinute: tile.endMinute,
+        continuesBefore: tile.continuesBefore,
+        continuesAfter: tile.continuesAfter,
+      })),
+    )
+  }
+
+  it("splits 23:00–01:00 into two segments keyed per day", () => {
+    const late = event("late", "2026-09-14T21:00:00Z", "2026-09-14T23:00:00Z")
+    expect(segments([late])).toEqual([
+      {
+        day: "2026-09-14",
+        key: "synced:late:2026-09-14",
+        startMinute: 1380,
+        endMinute: 1440,
+        continuesBefore: false,
+        continuesAfter: true,
+      },
+      {
+        day: "2026-09-15",
+        key: "synced:late:2026-09-15",
+        startMinute: 0,
+        endMinute: 60,
+        continuesBefore: true,
+        continuesAfter: false,
+      },
+    ])
+    const [first] = dayTiles([late])
+    // Both segments keep the event's own instants for labels and details.
+    expect(first!.startsAt.toISOString()).toBe("2026-09-14T21:00:00.000Z")
+    expect(first!.endsAt.toISOString()).toBe("2026-09-14T23:00:00.000Z")
+  })
+
+  it("splits a Paris afternoon seen from Tokyo across Tokyo's midnight", () => {
+    // 16:00–18:00 CEST is 23:00–01:00 JST.
+    expect(
+      segments(
+        [event("class", "2026-09-14T14:00:00Z", "2026-09-14T16:00:00Z")],
+        "Asia/Tokyo",
+      ).map(({ day, startMinute, endMinute }) => [day, startMinute, endMinute]),
+    ).toEqual([
+      ["2026-09-14", 1380, 1440],
+      ["2026-09-15", 0, 60],
+    ])
+  })
+
+  it("lays a continuation out against the next day's events", () => {
+    const tiles = dayTiles(
+      [
+        event("late", "2026-09-14T21:00:00Z", "2026-09-14T23:00:00Z"),
+        event("early", "2026-09-14T22:30:00Z", "2026-09-14T23:30:00Z"),
+      ],
+      {},
+      "2026-09-15",
+    )
+    expect(tiles.map((tile) => [tile.key, tile.column, tile.columns])).toEqual([
+      ["synced:late:2026-09-15", 0, 2],
+      ["synced:early", 1, 2],
+    ])
+  })
+
+  it("keeps an event ending exactly at midnight on one day", () => {
+    expect(
+      segments([event("eve", "2026-09-14T20:00:00Z", "2026-09-14T22:00:00Z")]),
+    ).toEqual([
+      expect.objectContaining({
+        key: "synced:eve",
+        startMinute: 1320,
+        endMinute: 1440,
+        continuesAfter: false,
+      }),
+    ])
+  })
+
+  it("draws a spring-forward overnight continuation on the wall clock", () => {
+    // Paris 2026-03-28 23:30 CET → 2026-03-29 03:30 CEST (3 real hours).
+    expect(
+      segments([
+        event("spring", "2026-03-28T22:30:00Z", "2026-03-29T01:30:00Z"),
+      ]).map(({ day, startMinute, endMinute }) => [
+        day,
+        startMinute,
+        endMinute,
+      ]),
+    ).toEqual([
+      ["2026-03-28", 1410, 1440],
+      ["2026-03-29", 0, 210],
+    ])
+  })
+
+  it("draws a fall-back overnight continuation on the wall clock", () => {
+    // Paris 2026-10-24 23:30 CEST → 2026-10-25 02:15 CET.
+    expect(
+      segments([
+        event("autumn", "2026-10-24T21:30:00Z", "2026-10-25T01:15:00Z"),
+      ]).map(({ day, startMinute, endMinute }) => [
+        day,
+        startMinute,
+        endMinute,
+      ]),
+    ).toEqual([
+      ["2026-10-24", 1410, 1440],
+      ["2026-10-25", 0, 135],
+    ])
+  })
+
+  it("splits at the day start of a zone whose spring gap is at midnight", () => {
+    // America/Santiago 2026-09-06 begins at 01:00 (-03): 23:00 → 02:00.
+    expect(
+      segments(
+        [event("gap", "2026-09-06T03:00:00Z", "2026-09-06T05:00:00Z")],
+        "America/Santiago",
+      ).map(({ day, startMinute, endMinute }) => [day, startMinute, endMinute]),
+    ).toEqual([
+      ["2026-09-05", 1380, 1440],
+      ["2026-09-06", 60, 120],
+    ])
+  })
+
+  it("never draws a backwards tile inside the autumn fold", () => {
+    // 02:45 CEST → 02:15 CET: the wall end precedes the start, so the real
+    // 30 minutes are drawn from the start.
+    expect(
+      segments([
+        event("fold", "2026-10-25T00:45:00Z", "2026-10-25T01:15:00Z"),
+      ]).map(({ startMinute, endMinute }) => [startMinute, endMinute]),
+    ).toEqual([[165, 195]])
+  })
+
+  it("draws an interval across the spring gap on the wall clock", () => {
+    // 01:30 CET → 04:30 CEST (2 real hours).
+    expect(
+      segments([
+        event("gap", "2026-03-29T00:30:00Z", "2026-03-29T02:30:00Z"),
+      ]).map(({ startMinute, endMinute }) => [startMinute, endMinute]),
+    ).toEqual([[90, 270]])
+  })
+
+  it.each([
+    "Europe/Paris",
+    "America/New_York",
+    "America/Santiago",
+    "Australia/Lord_Howe",
+    "Asia/Tokyo",
+  ])(
+    "never yields an empty or negative interval tile around DST days in %s",
+    (zone) => {
+      const events: CalendarEvent[] = []
+      // Every 15 minutes over the year's DST weekends, events of 1 min to 23 h.
+      const days = [
+        "2026-03-07",
+        "2026-03-28",
+        "2026-04-04",
+        "2026-09-05",
+        "2026-10-03",
+        "2026-10-24",
+        "2026-10-31",
+      ]
+      for (const day of days) {
+        const base = new Date(`${day}T00:00:00Z`).getTime()
+        for (let offset = 0; offset < 72 * 60; offset += 15) {
+          for (const minutes of [1, 30, 61, 180, 23 * 60]) {
+            const start = base + offset * 60_000
+            events.push(
+              event(
+                `${day}:${offset}:${minutes}`,
+                new Date(start).toISOString(),
+                new Date(start + minutes * 60_000).toISOString(),
+              ),
+            )
+          }
+        }
+      }
+      const tilesByDay = bucketTimedTiles(events, { displayZone: zone })
+      for (const tiles of tilesByDay.values()) {
+        for (const tile of tiles) {
+          expect(tile.startMinute).toBeGreaterThanOrEqual(0)
+          expect(tile.endMinute).toBeLessThanOrEqual(1440)
+          expect(tile.endMinute).toBeGreaterThan(tile.startMinute)
+        }
+      }
+    },
+  )
 })
