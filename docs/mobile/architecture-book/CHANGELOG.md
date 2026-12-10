@@ -1,3 +1,9 @@
+## 2026-12-10 — `compose-semantics` builds against `@expo/ui` 58
+
+- `@expo/ui` 58 passes modifier configs as `Map<String, Dynamic>`. `compose-semantics` now depends
+  on `react-android` (for `Dynamic`) and `ui-android` 1.12.1 (Expo UI's Compose version), and reads
+  `contentDescription` / `role` only when they are strings ([runtime.md](./runtime.md)).
+
 ## 2026-12-10 — Native runtime polish: shared OTA controller, root error boundary, query managers, haptics, Android/iOS template plugins
 
 - `OtaUpdateRuntime` now drives `createForegroundUpdateController` from

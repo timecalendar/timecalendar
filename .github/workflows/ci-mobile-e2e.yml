@@ -286,9 +286,12 @@ jobs:
       # the server from source against them.
       - name: Provision Postgres and Redis (native)
         run: |
-          brew install postgresql@14 redis
-          PGBIN="$(brew --prefix postgresql@14)/bin"
-          PGDATA="$(brew --prefix)/var/postgresql@14"
+          # Homebrew disabled postgresql@14 (upstream EOL) on 2026-11-30. Prod and the
+          # Android lane stay on PG 14; the server SQL is also exercised on PG 18 locally.
+          PG_FORMULA=postgresql@16
+          brew install "$PG_FORMULA" redis
+          PGBIN="$(brew --prefix "$PG_FORMULA")/bin"
+          PGDATA="$(brew --prefix)/var/$PG_FORMULA"
           "$PGBIN/pg_ctl" -D "$PGDATA" -o "-p 37291" -l /tmp/pg.log start
           for _ in $(seq 1 30); do "$PGBIN/pg_isready" -p 37291 && break; sleep 1; done
           # Test config connects as a `postgres` superuser with an empty password.
