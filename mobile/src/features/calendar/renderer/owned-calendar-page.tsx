@@ -1,11 +1,12 @@
 import type { TFunction } from "i18next"
-import { type ComponentRef, useEffect } from "react"
+import { type ComponentRef, useEffect, useState } from "react"
 import {
   type LayoutChangeEvent,
   PixelRatio,
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native"
 import Animated, {
@@ -15,7 +16,7 @@ import Animated, {
 
 import { ThemedText } from "@/design"
 import {
-  MIN_PIXELS_PER_HOUR,
+  MIN_TILE_WIDTH,
   minutePositionTop,
   type PagePresentationV1,
   type PageTileV1,
@@ -23,11 +24,12 @@ import {
   roundToDevicePixel,
 } from "@/features/calendar/data"
 import { ChecklistProgressIndicator } from "@/features/event-checklists"
-import { useTheme } from "@/theme"
+import { Spacing, StateOpacity, TypeRamp, useTheme } from "@/theme"
 
 import CalendarFocusObserverView from "./calendar-focus-observer"
 import {
   horizontalRectangleStyle,
+  TILE_TRAILING_GAP,
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
@@ -36,7 +38,12 @@ import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
 const POINT_MARKER_SIZE = 4
-const TILE_CAP_HEIGHT = 4
+const TILE_STRIPE_WIDTH = 3
+const TILE_PADDING_HORIZONTAL = Spacing.one
+const TILE_PADDING_VERTICAL = Spacing.half
+/** Tile text grows with Dynamic Type, capped so a 30-minute class keeps a line. */
+const TILE_MAX_FONT_SCALE = 1.25
+const TILE_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -123,7 +130,11 @@ export function CalendarPage({
   t: TFunction
 }) {
   const theme = useTheme()
+  const { fontScale } = useWindowDimensions()
   const { pageKey } = presentation
+  const columnWidth = width / Math.max(presentation.columns.length, 1)
+  const textLineHeight =
+    TILE_LINE_HEIGHT * Math.min(fontScale, TILE_MAX_FONT_SCALE)
   useEffect(() => {
     pagingLog.mount(pageKey)
   }, [pageKey])
@@ -173,6 +184,8 @@ export function CalendarPage({
             dateKey={column.key}
             tiles={column.tiles}
             committed={committed}
+            columnWidth={columnWidth}
+            textLineHeight={textLineHeight}
             pixelsPerHour={pixelsPerHour}
             settledPixelsPerHour={settledPixelsPerHour}
             handlers={handlers}
@@ -189,6 +202,8 @@ function TileColumn({
   dateKey,
   tiles,
   committed,
+  columnWidth,
+  textLineHeight,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -198,37 +213,37 @@ function TileColumn({
   dateKey: string
   tiles: readonly PageTileV1[]
   committed: boolean
+  columnWidth: number
+  textLineHeight: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
   t: TFunction
 }) {
   pagingLog.render("column")
-  if (!committed)
-    return (
-      <View pointerEvents="none" style={styles.tileColumn}>
-        {tiles.map((tile) => (
-          <StaticCalendarTile
-            key={tile.key}
-            tile={tile}
-            settledPixelsPerHour={settledPixelsPerHour}
-          />
-        ))}
-      </View>
-    )
-  const conflicts = planTargetConflicts({
-    items: tiles,
-    pixelsPerHour: settledPixelsPerHour,
-    platform: PAGE_PLATFORM,
-  })
+  // Settling on a page only adds its invisible targets: the painted tiles and
+  // their text stay mounted, so a page crossing never re-lays out visible text.
+  const conflicts = committed
+    ? planTargetConflicts({
+        items: tiles,
+        pixelsPerHour: settledPixelsPerHour,
+        platform: PAGE_PLATFORM,
+      })
+    : []
   return (
-    <View pointerEvents="box-none" style={styles.tileColumn}>
+    <View
+      pointerEvents={committed ? "box-none" : "none"}
+      style={styles.tileColumn}
+    >
       {tiles.map((tile) => (
-        <TimedCalendarTile
+        <CalendarTile
           key={tile.key}
           pageKey={pageKey}
           tile={tile}
           dateKey={dateKey}
+          committed={committed}
+          columnWidth={columnWidth}
+          textLineHeight={textLineHeight}
           pixelsPerHour={pixelsPerHour}
           settledPixelsPerHour={settledPixelsPerHour}
           handlers={handlers}
@@ -283,34 +298,65 @@ function tileSurfaceStyle(tile: PageTileV1) {
     borderLeftColor: tile.appearance.accent,
     borderColor: tile.appearance.outline,
     borderWidth: tile.appearance.increasedContrast ? 2 : 0,
-    borderLeftWidth: 3,
+    borderLeftWidth: TILE_STRIPE_WIDTH,
   }
+}
+
+/** The tile's width in points, as `horizontalRectangleStyle` lays it out. */
+function tileWidth(tile: PageTileV1, columnWidth: number) {
+  return (
+    (tile.endX - tile.startX) * columnWidth -
+    (tile.endX === 1 ? TILE_TRAILING_GAP : 0)
+  )
+}
+
+/** How many text lines fit in the settled tile at the capped Dynamic Type size. */
+function tileLineCount(settledHeight: number, textLineHeight: number) {
+  return Math.max(
+    1,
+    Math.floor((settledHeight - 2 * TILE_PADDING_VERTICAL) / textLineHeight),
+  )
 }
 
 function TileContent({
   tile,
   settledPixelsPerHour,
+  columnWidth,
+  textLineHeight,
 }: {
   tile: PageTileV1
   settledPixelsPerHour: number
+  columnWidth: number
+  textLineHeight: number
 }) {
   if (tile.shape !== "interval") return null
+  // A sliver narrower than a glyph shows its colour only.
+  if (tileWidth(tile, columnWidth) < MIN_TILE_WIDTH) return null
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
+  const lines = tileLineCount(settledHeight, textLineHeight)
+  const showsLocation = tile.location !== undefined && lines >= 2
+  const textStyle = { color: tile.appearance.foreground }
   return (
     <>
       <ThemedText
         accessible={false}
         type="captionSmall"
-        style={[styles.tileTitle, { color: tile.appearance.foreground }]}
+        numberOfLines={showsLocation ? lines - 1 : lines}
+        ellipsizeMode="tail"
+        maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
+        style={[styles.tileText, styles.tileTitle, textStyle]}
       >
         {tile.title}
       </ThemedText>
-      {tile.location !== undefined && settledHeight >= 40 && (
+      {showsLocation && (
         <ThemedText
           accessible={false}
           type="captionSmall"
-          style={{ color: tile.appearance.foreground }}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
+          style={[styles.tileText, textStyle]}
         >
           {tile.location}
         </ThemedText>
@@ -325,55 +371,19 @@ function TileContent({
   )
 }
 
-// A page other than the committed one never pinches and is never touched at
-// rest, so a window shift mounts plain views: no animated styles, no targets.
-function StaticCalendarTile({
-  tile,
-  settledPixelsPerHour,
-}: {
-  tile: PageTileV1
-  settledPixelsPerHour: number
-}) {
-  const settledVisual = liveEventVisualGeometry(
-    tile.shape,
-    tile.startMinute,
-    tile.endMinute,
-    settledPixelsPerHour,
-  )
-  const interaction = liveEventInteractionGeometry(
-    settledVisual,
-    24 * settledPixelsPerHour,
-    MINIMUM_TARGET,
-  )
-  return (
-    <View
-      testID={`owned-calendar-event-${tile.identity.uid}`}
-      style={[
-        styles.tileAnchor,
-        horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
-        interaction,
-      ]}
-    >
-      <View
-        style={[
-          styles.tile,
-          tileSurfaceStyle(tile),
-          {
-            top: settledVisual.top - interaction.top,
-            height: settledVisual.height,
-          },
-        ]}
-      >
-        <TileContent tile={tile} settledPixelsPerHour={settledPixelsPerHour} />
-      </View>
-    </View>
-  )
-}
-
-function TimedCalendarTile({
+/**
+ * One event on every mounted page. The painted surface is laid out at its true
+ * height — never a scaled layer — so text stays on the pixel grid while the
+ * canvas scrolls. Only the settled page adds the native target and focus
+ * observer; toggling `committed` leaves the painted tile and its text mounted.
+ */
+function CalendarTile({
   pageKey,
   tile,
   dateKey,
+  committed,
+  columnWidth,
+  textLineHeight,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -382,11 +392,15 @@ function TimedCalendarTile({
   pageKey: string
   tile: PageTileV1
   dateKey: string
+  committed: boolean
+  columnWidth: number
+  textLineHeight: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
   t: TFunction
 }) {
+  const [pressed, setPressed] = useState(false)
   const settledVisual = liveEventVisualGeometry(
     tile.shape,
     tile.startMinute,
@@ -398,136 +412,105 @@ function TimedCalendarTile({
     24 * settledPixelsPerHour,
     MINIMUM_TARGET,
   )
-  const button = (
-    <Pressable
-      ref={(node) =>
-        handlers.registerTarget(tile.key, dateKey, tile.startMinute, node)
-      }
-      accessible
-      importantForAccessibility="yes"
-      accessibilityRole="button"
-      accessibilityLabel={tile.accessibilityLabel}
-      accessibilityHint={t("calendar.event.hint")}
-      onPress={() => handlers.onEventPress(tile.identity.uid)}
-      style={styles.tileTarget}
-    />
-  )
   return (
     <>
-      <LiveTileVisual
+      <CalendarTileVisual
         tile={tile}
+        live={committed}
+        pressed={committed && pressed}
+        columnWidth={columnWidth}
+        textLineHeight={textLineHeight}
         pixelsPerHour={pixelsPerHour}
         settledPixelsPerHour={settledPixelsPerHour}
       />
-      <View
-        testID={`owned-calendar-event-${tile.identity.uid}`}
-        pointerEvents="box-none"
-        onLayout={probeTargetFrame(
-          handlers.onProbeDiagnostic,
-          tile.key,
-          tile.accessibilityOrder,
-        )}
-        style={[
-          styles.tileAnchor,
-          horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
-          interaction,
-        ]}
-      >
-        <CalendarFocusObserverView
-          testID={`owned-calendar-focus-observer-${tile.identity.uid}`}
-          identity={tile.key}
-          dateKey={dateKey}
-          pageKey={pageKey}
-          onAccessibilityFocused={({ nativeEvent }) =>
-            handlers.onEventFocused(
-              nativeEvent.identity,
-              nativeEvent.dateKey,
-              nativeEvent.pageKey,
-            )
-          }
-          style={styles.tileTarget}
+      {committed && (
+        <View
+          testID={`owned-calendar-event-${tile.identity.uid}`}
+          pointerEvents="box-none"
+          onLayout={probeTargetFrame(
+            handlers.onProbeDiagnostic,
+            tile.key,
+            tile.accessibilityOrder,
+          )}
+          style={[
+            styles.tileAnchor,
+            horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
+            interaction,
+          ]}
         >
-          {button}
-        </CalendarFocusObserverView>
-      </View>
+          <CalendarFocusObserverView
+            testID={`owned-calendar-focus-observer-${tile.identity.uid}`}
+            identity={tile.key}
+            dateKey={dateKey}
+            pageKey={pageKey}
+            onAccessibilityFocused={({ nativeEvent }) =>
+              handlers.onEventFocused(
+                nativeEvent.identity,
+                nativeEvent.dateKey,
+                nativeEvent.pageKey,
+              )
+            }
+            style={styles.tileTarget}
+          >
+            <Pressable
+              ref={(node) =>
+                handlers.registerTarget(
+                  tile.key,
+                  dateKey,
+                  tile.startMinute,
+                  node,
+                )
+              }
+              accessible
+              importantForAccessibility="yes"
+              accessibilityRole="button"
+              accessibilityLabel={tile.accessibilityLabel}
+              accessibilityHint={t("calendar.event.hint")}
+              onPress={() => handlers.onEventPress(tile.identity.uid)}
+              onPressIn={() => setPressed(true)}
+              onPressOut={() => setPressed(false)}
+              style={styles.tileTarget}
+            />
+          </CalendarFocusObserverView>
+        </View>
+      )}
     </>
   )
 }
 
-function LiveTileVisual({
+// Visible geometry comes from the UI thread alone — never from a React prop —
+// so a settled zoom reaching native before or after the shared scale paints
+// the same frame. The settled page follows the pinch with real `top`/`height`
+// layout; the others hold the settled scale and do not re-lay out mid-pinch.
+function CalendarTileVisual({
   tile,
+  live,
+  pressed,
+  columnWidth,
+  textLineHeight,
   pixelsPerHour,
   settledPixelsPerHour,
 }: {
   tile: PageTileV1
+  live: boolean
+  pressed: boolean
+  columnWidth: number
+  textLineHeight: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
 }) {
-  const surface = tileSurfaceStyle(tile)
-  // Slice dimensions are permanent: settlement only relays native target bounds.
-  const height =
-    tile.shape === "point"
-      ? POINT_MARKER_SIZE
-      : ((tile.endMinute - tile.startMinute) / 60) * MIN_PIXELS_PER_HOUR
-  const cap = Math.min(TILE_CAP_HEIGHT, height / 2)
-  const visibleHeight = Math.max(height, StyleSheet.hairlineWidth)
-  const middleHeight =
-    Math.max(visibleHeight - 2 * cap, 0) + StyleSheet.hairlineWidth * 2
-  const anchorStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY: liveEventVisualGeometry(
-          tile.shape,
-          tile.startMinute,
-          tile.endMinute,
-          pixelsPerHour.get(),
-        ).top,
-      },
-    ],
-  }))
-  const liveHeight = (scale: number) => {
-    "worklet"
-    return tile.shape === "point"
-      ? POINT_MARKER_SIZE
-      : ((tile.endMinute - tile.startMinute) / 60) * scale
-  }
-  const middleStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scaleY:
-          (Math.max(liveHeight(pixelsPerHour.get()) - 2 * cap, 0) +
-            StyleSheet.hairlineWidth * 2) /
-          middleHeight,
-      },
-    ],
-  }))
-  const bottomStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY:
-          Math.max(liveHeight(pixelsPerHour.get()), StyleSheet.hairlineWidth) -
-          visibleHeight,
-      },
-    ],
-  }))
-  const clipStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scaleY:
-          Math.max(liveHeight(pixelsPerHour.get()), StyleSheet.hairlineWidth) /
-          visibleHeight,
-      },
-    ],
-  }))
-  const textStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scaleY:
-          visibleHeight /
-          Math.max(liveHeight(pixelsPerHour.get()), StyleSheet.hairlineWidth),
-      },
-    ],
-  }))
+  const geometryStyle = useAnimatedStyle(() => {
+    const visual = liveEventVisualGeometry(
+      tile.shape,
+      tile.startMinute,
+      tile.endMinute,
+      live ? pixelsPerHour.get() : settledPixelsPerHour,
+    )
+    return {
+      top: visual.top,
+      height: Math.max(visual.height, StyleSheet.hairlineWidth),
+    }
+  })
   return (
     <Animated.View
       testID={`owned-calendar-visual-${tile.identity.uid}`}
@@ -536,43 +519,19 @@ function LiveTileVisual({
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
       style={[
-        styles.liveTile,
+        styles.tile,
+        tileSurfaceStyle(tile),
         horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
-        { top: 0, height: visibleHeight },
-        anchorStyle,
+        pressed && styles.tilePressed,
+        geometryStyle,
       ]}
     >
-      <View
-        style={[styles.tileSlice, surface, styles.tileTopCap, { height: cap }]}
+      <TileContent
+        tile={tile}
+        settledPixelsPerHour={settledPixelsPerHour}
+        columnWidth={columnWidth}
+        textLineHeight={textLineHeight}
       />
-      <Animated.View
-        style={[
-          styles.tileSlice,
-          surface,
-          styles.tileMiddle,
-          { top: cap - StyleSheet.hairlineWidth, height: middleHeight },
-          middleStyle,
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.tileSlice,
-          surface,
-          styles.tileBottomCap,
-          { top: visibleHeight - cap, height: cap },
-          bottomStyle,
-        ]}
-      />
-      <Animated.View
-        style={[styles.tileClip, { height: visibleHeight }, clipStyle]}
-      >
-        <Animated.View style={[styles.tileTextContent, textStyle]}>
-          <TileContent
-            tile={tile}
-            settledPixelsPerHour={settledPixelsPerHour}
-          />
-        </Animated.View>
-      </Animated.View>
     </Animated.View>
   )
 }
@@ -681,40 +640,12 @@ const styles = StyleSheet.create({
   conflictTarget: { position: "absolute" },
   tile: {
     position: "absolute",
-    left: 0,
-    right: 0,
     overflow: "hidden",
     borderRadius: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
+    paddingHorizontal: TILE_PADDING_HORIZONTAL,
+    paddingVertical: TILE_PADDING_VERTICAL,
   },
-  liveTile: { position: "absolute", left: 0, right: 0 },
-  tileSlice: { position: "absolute", left: 0, right: 0 },
-  tileTopCap: {
-    top: 0,
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-    borderBottomWidth: 0,
-  },
-  tileMiddle: {
-    borderTopWidth: 0,
-    borderBottomWidth: 0,
-    transformOrigin: "top",
-  },
-  tileBottomCap: {
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    borderTopWidth: 0,
-  },
-  tileClip: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    overflow: "hidden",
-    paddingHorizontal: 4,
-    transformOrigin: "top",
-  },
-  tileTextContent: { paddingVertical: 2, transformOrigin: "top" },
+  tilePressed: { opacity: StateOpacity.pressed },
+  tileText: { includeFontPadding: false },
   tileTitle: { fontWeight: 600 },
 })

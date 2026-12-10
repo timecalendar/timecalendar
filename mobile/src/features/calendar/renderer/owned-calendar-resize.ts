@@ -29,6 +29,16 @@ export type CalendarResizePresentation = Pick<
   "dateIdentity" | "mode" | "pixelsPerHour" | "rawOffset"
 >
 
+/**
+ * Viewport measurements closer than this are the same geometry: Android
+ * rounds layout to physical pixels, so the scroll event and the layout pass
+ * can disagree by a fraction of a point without anything having resized.
+ */
+export const GEOMETRY_EPSILON = 0.5
+
+const near = (left: number, right: number): boolean =>
+  Math.abs(left - right) <= GEOMETRY_EPSILON
+
 const finiteNonNegative = (value: number): number =>
   Number.isFinite(value) ? Math.max(value, 0) : 0
 
@@ -45,14 +55,19 @@ export function normalizeTimedViewportGeometry(
   return { width, height, topInset, bottomInset }
 }
 
+/** The same viewport frame; the automatic insets may still differ. */
+export const sameViewportSize = (
+  left: TimedViewportGeometry,
+  right: TimedViewportGeometry,
+): boolean => near(left.width, right.width) && near(left.height, right.height)
+
 const sameGeometry = (
   left: TimedViewportGeometry,
   right: TimedViewportGeometry,
 ): boolean =>
-  left.width === right.width &&
-  left.height === right.height &&
-  left.topInset === right.topInset &&
-  left.bottomInset === right.bottomInset
+  sameViewportSize(left, right) &&
+  near(left.topInset, right.topInset) &&
+  near(left.bottomInset, right.bottomInset)
 
 export function replaceCalendarViewportGeometry(
   previous: CalendarResizeSnapshot | null,

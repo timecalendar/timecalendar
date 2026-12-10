@@ -79,15 +79,6 @@ const ANCHOR_INDEX = pageIndexOfInstant(WEEK, ANCHOR, ZONE)
 const ANCHOR_PAGE = pageKey(WEEK, ANCHOR_INDEX)
 const HIDDEN = { includeHiddenElements: true }
 
-interface StyledTestNode {
-  props: { style: Parameters<typeof StyleSheet.flatten>[0] }
-  children: readonly unknown[]
-}
-
-function styledTestNode(node: unknown): StyledTestNode {
-  return node as StyledTestNode
-}
-
 function renderedTop(style: Parameters<typeof StyleSheet.flatten>[0]) {
   const flat = StyleSheet.flatten(style) as {
     top?: number
@@ -522,53 +513,55 @@ describe("OwnedCalendarShell", () => {
         name: `${title}, 10:00 – 11:00 ${location}`,
       }),
     ).toBeOnTheScreen()
-    const visual = styledTestNode(
-      screen.getByTestId("owned-calendar-visual-long-content", HIDDEN),
+    const visual = screen.getByTestId(
+      "owned-calendar-visual-long-content",
+      HIDDEN,
     )
-    expect(visual.children).toHaveLength(4)
-    expect(
-      StyleSheet.flatten(styledTestNode(visual.children[0]).props.style),
-    ).toMatchObject({
-      borderTopLeftRadius: 2,
-      borderTopRightRadius: 2,
-    })
-    expect(
-      StyleSheet.flatten(styledTestNode(visual.children[2]).props.style),
-    ).toMatchObject({
-      borderBottomLeftRadius: 2,
-      borderBottomRightRadius: 2,
-    })
-    expect(
-      StyleSheet.flatten(styledTestNode(visual.children[3]).props.style),
-    ).toMatchObject({
+    // One surface at its true settled height: no slices, no scaled layers,
+    // and the same text inset as on every other page.
+    const visualStyle = StyleSheet.flatten(visual.props.style)
+    expect(visualStyle).toMatchObject({
+      top: 600,
+      height: 60,
       overflow: "hidden",
+      borderRadius: 2,
+      borderLeftWidth: 3,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+      left: "0%",
+      right: 2,
     })
-    const textWindow = styledTestNode(visual.children[3])
-    expect(
-      StyleSheet.flatten(styledTestNode(textWindow.children[0]).props.style),
-    ).toMatchObject({ paddingVertical: 2, transformOrigin: "top" })
+    expect(visualStyle.transform).toBeUndefined()
 
     const titleText = screen.getByText(title, HIDDEN)
     const locationText = screen.getByText(location, HIDDEN)
-    expect(titleText.props).toMatchObject({ accessible: false })
-    expect(titleText.props.numberOfLines).toBeUndefined()
-    expect(titleText.props.ellipsizeMode).toBeUndefined()
+    expect(titleText.props).toMatchObject({
+      accessible: false,
+      numberOfLines: 3,
+      ellipsizeMode: "tail",
+      maxFontSizeMultiplier: 1.25,
+    })
     expect(StyleSheet.flatten(titleText.props.style)).toMatchObject({
       fontSize: 11,
       lineHeight: 13,
       fontWeight: 600,
+      includeFontPadding: false,
     })
-    expect(locationText.props).toMatchObject({ accessible: false })
-    expect(locationText.props.numberOfLines).toBeUndefined()
-    expect(locationText.props.ellipsizeMode).toBeUndefined()
+    expect(locationText.props).toMatchObject({
+      accessible: false,
+      numberOfLines: 1,
+      ellipsizeMode: "tail",
+      maxFontSizeMultiplier: 1.25,
+    })
     expect(StyleSheet.flatten(locationText.props.style)).toMatchObject({
       fontSize: 11,
       lineHeight: 13,
       fontWeight: 400,
+      includeFontPadding: false,
     })
   })
 
-  it("keeps tiny interval caps inside the minimum zoom height", async () => {
+  it("lays a tiny interval out at its true height with a one-line title", async () => {
     await renderPlaced(
       shell({
         presentPage: presenter({
@@ -584,26 +577,14 @@ describe("OwnedCalendarShell", () => {
       }),
     )
 
-    const visual = styledTestNode(
-      screen.getByTestId("owned-calendar-visual-tiny", HIDDEN),
-    )
-    const cap = StyleSheet.flatten(
-      styledTestNode(visual.children[0]).props.style,
-    ) as { height: number }
-    const bottom = StyleSheet.flatten(
-      styledTestNode(visual.children[2]).props.style,
-    ) as { top: number; height: number; transform: { translateY: number }[] }
-    const clip = StyleSheet.flatten(
-      styledTestNode(visual.children[3]).props.style,
-    ) as { transform: unknown }
-    expect(cap.height).toBeLessThanOrEqual(40 / 60 / 2)
-    expect(
-      bottom.top + bottom.height + bottom.transform[0]!.translateY,
-    ).toBeCloseTo(2)
-    expect(clip.transform).toEqual([{ scaleY: 3 }])
+    const visual = screen.getByTestId("owned-calendar-visual-tiny", HIDDEN)
+    const style = StyleSheet.flatten(visual.props.style)
+    expect(style).toMatchObject({ top: 1200, height: 2 })
+    expect(style.transform).toBeUndefined()
+    expect(visual.children).toHaveLength(1)
   })
 
-  it("keeps inner slice borders absent in increased contrast", async () => {
+  it("outlines the whole tile once in increased contrast", async () => {
     await renderPlaced(
       shell({
         presentPage: presenter({
@@ -619,21 +600,41 @@ describe("OwnedCalendarShell", () => {
       }),
     )
 
-    const visual = styledTestNode(
-      screen.getByTestId("owned-calendar-visual-contrast", HIDDEN),
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-contrast", HIDDEN).props
+          .style,
+      ),
+    ).toMatchObject({ borderWidth: 2, borderLeftWidth: 3 })
+  })
+
+  it("dims the settled tile while it is pressed", async () => {
+    await renderPlaced(
+      shell({
+        presentPage: presenter({
+          events: [
+            timedEvent(
+              "pressed",
+              "2026-06-15T10:00:00.000Z",
+              "2026-06-15T11:00:00.000Z",
+            ),
+          ],
+        }),
+      }),
     )
-    const top = StyleSheet.flatten(
-      styledTestNode(visual.children[0]).props.style,
-    )
-    const middle = StyleSheet.flatten(
-      styledTestNode(visual.children[1]).props.style,
-    )
-    const bottom = StyleSheet.flatten(
-      styledTestNode(visual.children[2]).props.style,
-    )
-    expect(top).toMatchObject({ borderWidth: 2, borderBottomWidth: 0 })
-    expect(middle).toMatchObject({ borderTopWidth: 0, borderBottomWidth: 0 })
-    expect(bottom).toMatchObject({ borderTopWidth: 0, borderWidth: 2 })
+    const opacity = () =>
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-pressed", HIDDEN).props.style,
+      ).opacity
+    const button = within(
+      screen.getByTestId("owned-calendar-event-pressed"),
+    ).getByRole("button")
+
+    expect(opacity()).toBeUndefined()
+    await fireEvent(button, "pressIn")
+    expect(opacity()).toBe(0.65)
+    await fireEvent(button, "pressOut")
+    expect(opacity()).toBeUndefined()
   })
 
   it.each([1, 2, 3, 5])(
@@ -1054,12 +1055,7 @@ describe("OwnedCalendarShell", () => {
       HIDDEN,
     )
     expect(renderedTop(tinyVisual.props.style)).toBe(780)
-    const tinyClip = styledTestNode(tinyVisual.children[3])
-    const tinyClipStyle = StyleSheet.flatten(tinyClip.props.style) as {
-      height: number
-      transform: { scaleY: number }[]
-    }
-    expect(tinyClipStyle.height * tinyClipStyle.transform[0]!.scaleY).toBe(2)
+    expect(StyleSheet.flatten(tinyVisual.props.style).height).toBe(2)
     expect(screen.getByText("Maths", HIDDEN)).toBeOnTheScreen()
     expect(screen.queryByText("Long room name")).toBeNull()
     expect(screen.getAllByRole("button", HIDDEN)).toHaveLength(2)
@@ -1783,6 +1779,40 @@ describe("OwnedCalendarShell", () => {
     }
   })
 
+  it("keeps the student's offset when iOS insets arrive with their first drag", async () => {
+    const reactions = recordAnimatedReactions()
+    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+    const verticalScrolls = () =>
+      scrollTo.mock.calls.filter(([, x]) => x === 0).map((call) => call[2])
+    try {
+      await renderPlaced(shell())
+      const canvas = screen.getByTestId("owned-calendar-canvas")
+      await fireEvent.scroll(canvas, scrollEvent(300))
+      await act(async () => reactions.flush())
+      scrollTo.mockClear()
+
+      await act(async () =>
+        fireNativeOwnerStart("owned-calendar-native-scroll"),
+      )
+      await fireEvent(canvas, "scrollBeginDrag", scrollEvent(300))
+      // Same frame, now with the automatic insets, and sub-point noise.
+      await fireEvent.scroll(canvas, {
+        nativeEvent: {
+          ...scrollEvent(320, 0, 83).nativeEvent,
+          layoutMeasurement: { width: 320.33, height: 499.67 },
+        },
+      })
+      await act(async () => reactions.flush())
+
+      expect(verticalScrolls()).toEqual([])
+      await fireEvent(canvas, "momentumScrollEnd", scrollEvent(340, 0, 83))
+      expect(onVerticalOffsetSettled).toHaveBeenLastCalledWith(340)
+    } finally {
+      scrollTo.mockRestore()
+      reactions.restore()
+    }
+  })
+
   it("stores end-drag when native momentum does not start", async () => {
     let frame: FrameRequestCallback | undefined
     const requestFrame = jest
@@ -2154,16 +2184,21 @@ describe("OwnedCalendarShell", () => {
     },
   )
 
-  it("ignores a vertical settle while a pinch blocks it, until the vertical owner starts again", async () => {
+  it("ignores a vertical settle while a pinch holds it and releases it when the pinch ends", async () => {
     await renderPlaced(shell())
     const canvas = screen.getByTestId("owned-calendar-canvas")
 
-    await act(async () => firePinch(State.END))
+    await holdPinch()
     await fireEvent(canvas, "momentumScrollEnd", scrollEvent(901, 24, 96))
     expect(onVerticalOffsetSettled).not.toHaveBeenCalled()
 
-    await act(async () => fireNativeOwnerStart("owned-calendar-native-scroll"))
-    await fireEvent(canvas, "scrollBeginDrag", scrollEvent(902, 24, 96))
+    // No new touch on the canvas: a VoiceOver scroll or a late momentum end
+    // still belongs to the vertical owner once the pinch has finalized.
+    await act(async () => {
+      const pinch = pinchHandlers()
+      pinch.onEnd({}, true)
+      pinch.onFinalize({}, true)
+    })
     await fireEvent(canvas, "momentumScrollEnd", scrollEvent(902, 24, 96))
 
     expect(onVerticalOffsetSettled).toHaveBeenCalledWith(902)

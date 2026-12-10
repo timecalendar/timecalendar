@@ -20,7 +20,10 @@ import {
   usableViewportCenterY,
 } from "@/features/calendar/data"
 
-import type { TimedViewportGeometry } from "./owned-calendar-resize"
+import {
+  GEOMETRY_EPSILON,
+  type TimedViewportGeometry,
+} from "./owned-calendar-resize"
 
 export type CalendarZoomCommand = "in" | "out" | "reset"
 
@@ -202,6 +205,9 @@ export function useOwnedCalendarZoom({
         scrollRevision.set(scrollRevision.get() + 1)
       }
       pinchActive.set(false)
+      // The pinch's last scroll is already issued: native scroll events are
+      // the vertical owner's again, even if no new touch starts on it.
+      verticalCallbacksBlocked.set(false)
       unlockScrollIfReleased()
       scheduleOnRN(onInteractionFinished)
     })
@@ -228,11 +234,13 @@ export function useOwnedCalendarZoom({
       const nextHeight = event.layoutMeasurement.height
       const nextTopInset = event.contentInset.top
       const nextBottomInset = event.contentInset.bottom
+      // Sub-point noise (Android layout rounding against the measured frame)
+      // is not a resize: re-anchoring on it would scrollTo mid-drag.
       const geometryChanged =
-        nextWidth !== viewportWidth.get() ||
-        nextHeight !== viewportHeight.get() ||
-        nextTopInset !== topInset.get() ||
-        nextBottomInset !== bottomInset.get()
+        Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
+        Math.abs(nextHeight - viewportHeight.get()) > GEOMETRY_EPSILON ||
+        Math.abs(nextTopInset - topInset.get()) > GEOMETRY_EPSILON ||
+        Math.abs(nextBottomInset - bottomInset.get()) > GEOMETRY_EPSILON
       if (geometryChanged) {
         viewportWidth.set(nextWidth)
         viewportHeight.set(nextHeight)
@@ -325,10 +333,15 @@ export function useOwnedCalendarZoom({
     const previous = appliedPixelsPerHour.current
     appliedPixelsPerHour.current = nextScale
     // Settled props acknowledge native motion; replaying an acknowledgement
-    // can rewind a newer gesture before its own settlement reaches React.
+    // can rewind a newer gesture before its own settlement reaches React. A
+    // pinch that started before React committed the previous one owns the
+    // scale until it settles itself: resetting it here would drop its end.
     if (
       previous !== null &&
-      (previous === nextScale || pixelsPerHour.get() === nextScale)
+      (previous === nextScale ||
+        pixelsPerHour.get() === nextScale ||
+        pinchActive.get() ||
+        pinchStarted.get())
     )
       return
     pixelsPerHour.set(nextScale)

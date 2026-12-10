@@ -57,6 +57,9 @@ export function useScrollLockProps(scrollLocked: SharedValue<boolean>) {
 
 export type ScrollLockProps = ReturnType<typeof useScrollLockProps>
 
+/** The gap a trailing tile leaves before the next day's column rule. */
+export const TILE_TRAILING_GAP = 2
+
 export function horizontalRectangleStyle(rectangle: {
   left: number
   right: number
@@ -64,6 +67,8 @@ export function horizontalRectangleStyle(rectangle: {
   return {
     left: `${rectangle.left * 100}%` as const,
     right:
-      rectangle.right === 1 ? 2 : (`${(1 - rectangle.right) * 100}%` as const),
+      rectangle.right === 1
+        ? TILE_TRAILING_GAP
+        : (`${(1 - rectangle.right) * 100}%` as const),
   }
 }

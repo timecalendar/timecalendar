@@ -1,3 +1,15 @@
+## 2026-12-10 — Calendar tiles at true height; pinch, resize and placement safety nets
+
+- One `CalendarTile` replaces the static and live tiles: a single surface laid out at its true
+  height from its UI-thread style, never a scaled layer, with the same text inset on every page.
+  Settling on a page adds only its target ([calendar.md](./calendar.md)).
+- Tile text: 1.25× Dynamic Type cap, height-derived `numberOfLines`, tail ellipsis, no Android font
+  padding, `MIN_TILE_WIDTH` colour-only slivers, pressed-state dimming.
+- Resize measurements within 0.5pt are equal; insets arriving mid-drag no longer re-anchor.
+  The pinch's `onFinalize` and committed resizes always ungate vertical callbacks; a late
+  settlement no longer resets a held second pinch.
+- A scroll stop no longer re-renders `CalendarScreen` or re-sends iOS `contentOffset`.
+- The pager reveals itself after its last initial-placement retry instead of staying at `opacity: 0`.
 ## 2026-12-10 — Parallel mobile CI and path-scoped build CI
 
 - `ci-mobile.yml` splits the sequential `test-mobile` job into `mobile-static` (contracts,

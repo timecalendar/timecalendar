@@ -24,7 +24,7 @@ const styleLiteralAllowlist = [
   }, // 5.11
   {
     path: "src/features/calendar/renderer/owned-calendar-page.tsx",
-    categories: ["radiusLiteral", "spacingLiteral", "typographyLiteral"],
+    categories: ["radiusLiteral", "typographyLiteral"],
   }, // 5.11
   {
     path: "src/features/calendar/ui/calendar-screen/calendar-screen-header.tsx",

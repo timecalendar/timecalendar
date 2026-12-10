@@ -20,12 +20,16 @@ function tileProps(tile, settledPixelsPerHour) {
     t: () => "View details",
     pageKey: "day:1",
     dateKey: "2026-06-15",
+    committed: true,
+    columnWidth: 320,
+    textLineHeight: 13,
   }
 }
 function assertLiveTile(runtime, tree, tile, scale) {
   const painted = paintedGeometry(runtime.snapshot(tree))
-  const slices = painted.filter((node) => node.color === "red")
-  assert.equal(slices.length, 3)
+  const surfaces = painted.filter((node) => node.color === "red")
+  // One surface laid out at its live height: no slices, no scaled layers.
+  assert.equal(surfaces.length, 1)
   const expectedTop =
     Math.round((tile.startMinute / 60) * scale * 3) / 3 -
     (tile.shape === "point" ? 2 : 0)
@@ -33,15 +37,12 @@ function assertLiveTile(runtime, tree, tile, scale) {
     tile.shape === "point"
       ? 4
       : Math.max(((tile.endMinute - tile.startMinute) / 60) * scale, 1 / 3)
-  close(slices[0].top, expectedTop)
-  close(slices[2].top + slices[2].height, expectedTop + height)
-  const clip = painted.find(
-    (node) => node.color === undefined && node.height !== undefined,
-  )
-  close(clip.height, height)
-  for (const text of painted.filter((node) => node.type === "Text"))
-    close(text.textScale, 1)
-  return slices
+  close(surfaces[0].top, expectedTop)
+  close(surfaces[0].height, height)
+  const texts = painted.filter((node) => node.type === "Text")
+  if (tile.shape === "interval") assert.ok(texts.length > 0)
+  for (const text of texts) close(text.textScale, 1)
+  return surfaces
 }
 
 for (const tile of [
@@ -52,22 +53,19 @@ for (const tile of [
 ]) {
   test(`compiled worklets subscribe and track every live surface: ${tile.shape} ${tile.endMinute - tile.startMinute}m`, () => {
     const runtime = createRuntime()
-    const tree = runtime.render(
-      runtime.page.TimedCalendarTile,
-      tileProps(tile, 60),
-    )
-    assert.equal(runtime.styles.length, 5)
+    const tree = runtime.render(runtime.page.CalendarTile, tileProps(tile, 60))
+    assert.equal(runtime.styles.length, 1)
     assert.equal(
       runtime.listeners.size,
-      5,
-      "anchor, middle, bottom, clip and inverse text each need a mapper input",
+      1,
+      "the surface geometry needs a mapper input",
     )
-    const capHeight = assertLiveTile(runtime, tree, tile, 60)[0].height
+    assertLiveTile(runtime, tree, tile, 60)
     // No component render between writes: two pinches in opposite directions,
     // then cancellation back to its baseline and another pinch.
     for (const scale of [65, 80, 90, 75, 50, 40, 50, 60, 120, 60]) {
       runtime.pixelsPerHour.set(scale)
-      close(assertLiveTile(runtime, tree, tile, scale)[0].height, capHeight)
+      assertLiveTile(runtime, tree, tile, scale)
     }
     for (const style of runtime.styles) assert.equal(style.runs, 11)
   })
@@ -83,13 +81,13 @@ for (const [before, after] of [
   test(`both native settlement orders preserve all visible geometry: ${before} -> ${after}`, () => {
     const runtime = createRuntime(before)
     const cases = [
-      [runtime.page.TimedCalendarTile, tileProps(fixture(), before)],
+      [runtime.page.CalendarTile, tileProps(fixture(), before)],
       [
-        runtime.page.TimedCalendarTile,
+        runtime.page.CalendarTile,
         tileProps(fixture("interval", 600, 601), before),
       ],
       [
-        runtime.page.TimedCalendarTile,
+        runtime.page.CalendarTile,
         tileProps(fixture("point", 600, 600), before),
       ],
       [
@@ -149,10 +147,7 @@ for (const platform of ["ios", "android"]) {
       for (const scale of [60, 80, 120, 40, 60]) {
         runtime.pixelsPerHour.set(scale)
         const tree = runtime.snapshot(
-          runtime.render(
-            runtime.page.TimedCalendarTile,
-            tileProps(tile, scale),
-          ),
+          runtime.render(runtime.page.CalendarTile, tileProps(tile, scale)),
         )
         const target = find(
           tree,
@@ -188,3 +183,39 @@ for (const platform of ["ios", "android"]) {
     }
   })
 }
+
+test("a settled page paints tiles without a transform at rest", () => {
+  for (const scale of [40, 60, 90, 120]) {
+    const runtime = createRuntime(scale)
+    const tree = runtime.snapshot(
+      runtime.render(runtime.page.CalendarTile, tileProps(fixture(), scale)),
+    )
+    for (const node of [tree].flat(Infinity))
+      assert.equal(
+        JSON.stringify(node).includes("scaleY"),
+        false,
+        "no tile layer may be scaled at rest",
+      )
+  }
+})
+
+test("an unsettled page keeps its painted tile and drops only the target", () => {
+  const runtime = createRuntime(60)
+  const props = { ...tileProps(fixture(), 60), committed: false }
+  const tree = runtime.snapshot(
+    runtime.render(runtime.page.CalendarTile, props),
+  )
+  assert.equal(
+    [tree].flat(Infinity).filter((node) => node && node.type === "View").length,
+    0,
+  )
+  const painted = paintedGeometry(tree)
+  assert.equal(painted.filter((node) => node.color === "red").length, 1)
+  // It does not follow a pinch it cannot see.
+  runtime.pixelsPerHour.set(120)
+  const held = paintedGeometry(runtime.snapshot(tree))
+  close(
+    held.find((node) => node.color === "red").height,
+    painted.find((node) => node.color === "red").height,
+  )
+})

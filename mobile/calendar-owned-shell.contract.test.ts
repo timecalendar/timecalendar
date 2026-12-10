@@ -383,8 +383,12 @@ describe("owned Calendar paging repository contract", () => {
       "utf8",
     )
 
-    expect(page).toContain("if (!committed)")
-    expect(page).toContain("<StaticCalendarTile")
+    // One tile component on every page: settling adds only its target, and
+    // the painted surface is never a scaled layer (no text re-rasterization).
+    expect(page).toContain("<CalendarTile")
+    expect(page).toContain("{committed && (")
+    expect(page).not.toMatch(/StaticCalendarTile|TimedCalendarTile|scaleY/)
+    expect(page).not.toContain("MIN_PIXELS_PER_HOUR")
     expect(page).toContain("accessibilityElementsHidden={!committed}")
     expect(page).toContain('importantForAccessibility="no-hide-descendants"')
     expect(page).toContain("export function CalendarPage(")

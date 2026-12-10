@@ -9,7 +9,7 @@ const STYLE_LITERAL_ALLOWLIST_CEILING = {
   colorLiteral: 1,
   typographyLiteral: 5,
   legacyShadow: 0,
-  spacingLiteral: 5,
+  spacingLiteral: 4,
   radiusLiteral: 3,
 }
 
