@@ -189,8 +189,9 @@ native vertical and horizontal ScrollViews and the pinch cancel a pending press 
 ownership.
 If actual platform-minimum target rectangles intersect with positive area, every tile remains visible.
 One localized, non-semantic chooser overlay covers the union for pointer taps; its accessible modal
-lists each complete event label exactly once in stable start/end/identity order and routes only the
-chosen original UID. Each visible tile remains the sole semantic button for its own identity, ordered
+— a bottom sheet titled "Overlapping events" with a grabber, a Close button and inset-grouped rows
+(accent bar, title, time · location, iOS chevron; a selection haptic on pick) — lists each complete
+event label exactly once in stable start/end/identity order and routes only the chosen original UID. Each visible tile remains the sole semantic button for its own identity, ordered
 with the committed page and activated directly by assistive tools. Its semantic target stays tied to
 meaningful visible geometry ([ADR 061](./decisions/061-calendar-conflict-pointer-and-assistive-targets.md)).
 Boundary-touching targets stay direct; no z-order guess, hidden event, duplicate semantic target, or
@@ -241,22 +242,28 @@ settle reports a page only once, and a stale or replaced scroll event cannot rel
 settled screen. Agenda reads its own bounded window, `[focus − 7 days, focus + 45 days)`,
 mounted only while Agenda is shown, where the focus day is today when the selected period
 holds it and the selected period's start otherwise. "Show earlier days" adds 14 days and
-"Show more days" adds 30; the pane is keyed by its focus day, so Today or a deep link starts
+"Show more days" adds 30 — scrolling near the end triggers it once per window end
+(`onEndReached`), the footer stays as the explicit accessible trigger; the pane is keyed by its focus day, so Today or a deep link starts
 from the default window again. The list opens scrolled to the focus day, marks today in its
 day header, prints the month above the first day of each month, and keys rows by
 `source:uid`. `groupEventsByDay` buckets date-only events by their floating civil
 `[startDay, endDay)` (never the UTC-midnight `startsAt`, which a negative-offset zone reads as
 the day before) and projects every multi-day event onto each day it covers, clipped to the
 window, all-day rows first. Agenda keeps checklist progress, refresh/retry, synced and
-personal event activation, and unified event-details navigation.
+personal event activation, and unified event-details navigation. Each row carries a native
+long-press menu (iOS SwiftUI context menu, Android anchored M3 menu from the surface's long press):
+Open details, then Edit and a confirmed Delete for a personal event or Hide this occurrence for a
+synced one; the same commands are accessibility actions on the row.
 
 The screen mounts one compact status banner above every view (`calendar-screen-status.tsx`):
 offline (TanStack `onlineManager`, bound to `expo-network`; `useIsOnline` in
 `src/api/query-managers.ts`) or a sync error, both with Retry and the last good rows still
 shown, then no calendar, or
-every calendar hidden, the last two linking to `/user-calendars`. Agenda adds the
-empty-period notice only when no screen status shows. The view menu carries a Refresh
-command, the sync entry point in Day and Week, which have no pull-to-refresh. Agenda retains the settled timeline anchor without claiming active-section
+every calendar hidden, the last two linking to `/user-calendars` — those and Agenda's empty period
+are inline `StatusView`s. Agenda adds the
+empty-period notice only when no screen status shows. The view menu (a native `MenuView` behind a
+label + native chevron glyph; inline sections View / Zoom / Refresh with SF Symbols; a selection
+haptic on a view switch) carries a Refresh command, the sync entry point in Day and Week, which have no pull-to-refresh. Agenda retains the settled timeline anchor without claiming active-section
 transfer before T18. Complete Today/direct-date intent remains T17.
 
 Every geometry helper the renderer reaches for on the UI thread lives in

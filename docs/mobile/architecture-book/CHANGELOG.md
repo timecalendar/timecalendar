@@ -1,3 +1,18 @@
+## 2026-12-10 — Native UX wave 3C: calendar chrome, agenda pane, event chooser
+
+- The conflict chooser is a bottom sheet ("Overlapping events", grabber, Close, inset-grouped rows
+  with an accent bar, title and time · location, selection haptic) instead of a gray dialog of raw
+  accessibility labels ([calendar.md](./calendar.md)).
+- The calendar header leaves its iOS bar background to the system (Liquid Glass); Android keeps
+  the themed opaque bar. The view menu trigger drops the gray pill and rotated-border chevron for
+  a label + native chevron glyph; the menu groups View / Zoom / Refresh as inline sections with SF
+  Symbols. The `calendar-view` testID and the "Agenda" item stay (Maestro unchanged).
+- Calendar statuses (no calendars, all hidden, empty period) render through `StatusView`.
+- Agenda loads more days on `onEndReached` (once per window end) and gives each row a native
+  long-press menu: Open details, Edit / Delete (personal) or Hide (synced), mirrored as
+  accessibility actions. `EventSurface` gains optional `onLongPress` / accessibility actions.
+- The Jest `MenuView` mock flattens `subactions` so tests press grouped leaves directly.
+
 ## 2026-12-10 — Native UX wave 3B: personal events, hidden events and Activity lists
 
 - Personal events split into Upcoming and Past sections with search, one-date subtitles and

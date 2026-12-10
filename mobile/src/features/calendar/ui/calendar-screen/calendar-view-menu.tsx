@@ -1,26 +1,22 @@
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
 import { type MenuComponentRef, MenuView } from "@/components/chrome"
-import { ThemedText } from "@/design"
+import { haptics, Icon, ThemedText } from "@/design"
 import { type CalendarView } from "@/features/settings/prefs"
 import { Radii, Spacing, useTheme } from "@/theme"
 
-export type CalendarZoomMenuState = {
-  canZoomIn: boolean
-  canZoomOut: boolean
-  canResetZoom: boolean
-  onZoomIn: () => void
-  onZoomOut: () => void
-  onResetZoom: () => void
-}
+import {
+  calendarMenuActions,
+  type CalendarRefreshMenuState,
+  type CalendarZoomMenuState,
+} from "./calendar-view-menu-actions"
 
-/** The menu's Refresh command: the one sync entry point in Day and Week. */
-export type CalendarRefreshMenuState = {
-  isSyncing: boolean
-  onRefresh: () => void
-}
+export type {
+  CalendarRefreshMenuState,
+  CalendarZoomMenuState,
+} from "./calendar-view-menu-actions"
 
 type CalendarPlatformMenuProps = {
   view: CalendarView
@@ -39,56 +35,14 @@ function CalendarPlatformMenu({
 }: CalendarPlatformMenuProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { fontScale } = useWindowDimensions()
   const menuRef = useRef<MenuComponentRef>(null)
+  const ios = Platform.OS === "ios"
   const labels: Record<CalendarView, string> = {
     day: t("calendar.view.day"),
     week: t("calendar.view.week"),
     agenda: t("calendar.view.agenda"),
   }
-  const actions = [
-    ...(Object.keys(labels) as CalendarView[]).map((value) => ({
-      id: value,
-      title: labels[value],
-      state: value === view ? ("on" as const) : ("off" as const),
-    })),
-    ...(zoom
-      ? [
-          {
-            id: "zoom-in",
-            title: t(
-              zoom.canZoomIn ? "calendar.zoom.in" : "calendar.zoom.inLimit",
-            ),
-            attributes: { disabled: !zoom.canZoomIn },
-          },
-          {
-            id: "zoom-out",
-            title: t(
-              zoom.canZoomOut ? "calendar.zoom.out" : "calendar.zoom.outLimit",
-            ),
-            attributes: { disabled: !zoom.canZoomOut },
-          },
-          {
-            id: "zoom-reset",
-            title: t(
-              zoom.canResetZoom
-                ? "calendar.zoom.reset"
-                : "calendar.zoom.resetDefault",
-            ),
-            attributes: { disabled: !zoom.canResetZoom },
-          },
-        ]
-      : []),
-    {
-      id: "refresh",
-      title: t(
-        refresh.isSyncing
-          ? "calendar.sync.refreshingLabel"
-          : "calendar.sync.refreshLabel",
-      ),
-      attributes: { disabled: refresh.isSyncing },
-    },
-  ]
+  const actions = calendarMenuActions({ view, labels, zoom, refresh, t })
 
   const onPressAction = (action: string) => {
     if (action === "zoom-in") zoom?.onZoomIn()
@@ -96,9 +50,15 @@ function CalendarPlatformMenu({
     else if (action === "zoom-reset") zoom?.onResetZoom()
     else if (action === "refresh") {
       if (!refresh.isSyncing) refresh.onRefresh()
-    } else onChange(action as CalendarView)
+    } else if (action === "day" || action === "week" || action === "agenda") {
+      if (action !== view) haptics.selection()
+      onChange(action)
+    }
   }
 
+  // A bar-button label, not a filled pill: on iOS 26 the system wraps the
+  // header item in its own Liquid Glass capsule; on Android it reads as an M3
+  // top-app-bar text button with a dropdown arrow.
   return (
     <MenuView
       ref={menuRef}
@@ -109,30 +69,39 @@ function CalendarPlatformMenu({
         testID="calendar-view"
         accessibilityRole="button"
         accessibilityLabel={labels[view]}
+        accessibilityHint={t("calendar.view.menuLabel", {
+          view: labels[view],
+        })}
         accessibilityActions={[{ name: "activate" }]}
         onPress={() => menuRef.current?.show()}
         onAccessibilityAction={({ nativeEvent }) => {
           if (nativeEvent.actionName === "activate") menuRef.current?.show()
         }}
-        style={[styles.target, { minHeight: minimumTarget }]}
+        android_ripple={
+          ios ? undefined : { color: theme.ripple, borderless: false }
+        }
+        style={[
+          styles.target,
+          ios ? styles.iosTarget : styles.androidTarget,
+          { minHeight: minimumTarget },
+        ]}
       >
-        <View
-          style={[
-            styles.pill,
-            fontScale >= 2.5 && styles.largeTextPill,
-            { backgroundColor: theme.backgroundElement },
-          ]}
-        >
+        <View style={styles.label}>
           <ThemedText
-            type="smallBold"
+            type={ios ? "headline" : "label"}
             numberOfLines={1}
             maxFontSizeMultiplier={1.3}
           >
             {labels[view]}
           </ThemedText>
-          <View
+          <Icon
             testID="calendar-view-chevron"
-            style={[styles.chevron, { borderColor: theme.text }]}
+            ios="chevron.down"
+            android="arrow_drop_down"
+            size={ios ? 12 : 24}
+            iosWeight="semibold"
+            color={theme.text}
+            scaling="fixed"
           />
         </View>
       </Pressable>
@@ -154,22 +123,16 @@ export function CalendarAndroidViewMenu(
 
 const styles = StyleSheet.create({
   target: { justifyContent: "center" },
-  pill: {
-    minHeight: 36,
-    minWidth: 88,
-    paddingHorizontal: 12,
-    borderRadius: Radii.pill,
+  label: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: Spacing.one,
   },
-  largeTextPill: { paddingHorizontal: 6 },
-  chevron: {
-    width: 8,
-    height: 8,
-    borderRightWidth: 2,
-    borderBottomWidth: 2,
-    transform: [{ rotate: "45deg" }, { translateY: -2 }],
+  iosTarget: { paddingHorizontal: Spacing.twoHalf },
+  androidTarget: {
+    paddingStart: Spacing.twoHalf,
+    paddingEnd: Spacing.one,
+    borderRadius: Radii.pill,
+    overflow: "hidden",
   },
 })

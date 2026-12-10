@@ -70,6 +70,7 @@ export {
 } from "@/components/chrome/date-time-picker"
 export {
   Host,
+  type MenuAction,
   type MenuComponentRef,
   MenuView,
   Picker,

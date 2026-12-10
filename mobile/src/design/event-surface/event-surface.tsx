@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 import {
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
   Platform,
   Pressable,
   type StyleProp,
@@ -60,6 +62,10 @@ export type EventSurfaceProps = {
   // Opens the tile's actions menu where the menu has no native long-press
   // trigger of its own (Android; the iOS context menu owns its gesture).
   onLongPress?: (() => void) | undefined
+  accessibilityActions?: AccessibilityActionInfo[] | undefined
+  onAccessibilityAction?:
+    | ((event: AccessibilityActionEvent) => void)
+    | undefined
   placement?: EventSurfacePlacement
   density?: EventSurfaceDensity
   testID?: string | undefined
@@ -81,6 +87,8 @@ export function EventSurface({
   accessibilityHint,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   placement = "flow",
   density = "regular",
   testID,
@@ -108,6 +116,8 @@ export function EventSurface({
         accessibilityHint={accessibilityHint}
         onPress={onPress}
         onLongPress={onLongPress}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         android_ripple={
           ios ? undefined : { color: theme.ripple, foreground: true }
         }

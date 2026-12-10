@@ -1,6 +1,10 @@
 import { Host, Picker } from "@expo/ui"
 import { DateTimePicker } from "@expo/ui/community/datetime-picker"
-import { type MenuComponentRef, MenuView } from "@expo/ui/community/menu"
+import {
+  type MenuAction,
+  type MenuComponentRef,
+  MenuView,
+} from "@expo/ui/community/menu"
 
 // The single import site for `@expo/ui` (SDK-56 native controls — SwiftUI on
 // iOS / Jetpack Compose on Android). The chrome-boundary lint rule
@@ -42,6 +46,7 @@ import { type MenuComponentRef, MenuView } from "@expo/ui/community/menu"
 export {
   DateTimePicker as ExpoDateTimePicker,
   Host,
+  type MenuAction,
   type MenuComponentRef,
   MenuView,
   Picker,

@@ -6,6 +6,7 @@ import {
 } from "@testing-library/react-native"
 import { type StyleProp, StyleSheet, type ViewStyle } from "react-native"
 
+import { haptics } from "@/design"
 import type { PageTileV1 } from "@/features/calendar/data"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Colors, StateOpacity } from "@/theme"
@@ -22,11 +23,20 @@ jest.mock("@/hooks/use-reduced-motion", () => ({
 
 const mockUseReducedMotion = useReducedMotion as jest.Mock
 
-function tile(uid: string): PageTileV1 {
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn() },
+}))
+
+function tile(uid: string, overrides: Partial<PageTileV1> = {}): PageTileV1 {
   return {
     key: `ical:${uid}`,
     identity: { source: "ical", uid },
+    title: `Course ${uid}`,
+    location: "B12",
+    timeLabel: "09:00 – 10:00",
+    appearance: { accent: "#336699" },
     accessibilityLabel: `Event ${uid}`,
+    ...overrides,
   } as unknown as PageTileV1
 }
 
@@ -60,28 +70,54 @@ describe("EventChooser", () => {
     expect(onChoose).not.toHaveBeenCalled()
   })
 
-  it("bounds the dialog and scrolls a long list of events", async () => {
+  it("bounds the sheet and scrolls a long list of events", async () => {
     const tiles = Array.from({ length: 12 }, (_, index) => tile(`e${index}`))
     await renderChooser(tiles)
-    const dialog = screen.getByTestId("owned-calendar-event-chooser")
-    expect(StyleSheet.flatten(dialog.props.style)).toMatchObject({
+    const sheet = screen.getByTestId("owned-calendar-event-chooser")
+    expect(StyleSheet.flatten(sheet.props.style)).toMatchObject({
       maxWidth: EVENT_CHOOSER_MAX_WIDTH,
-      maxHeight: "80%",
     })
     const options = screen.getByTestId("owned-calendar-event-chooser-options")
     expect(within(options).getAllByRole("button")).toHaveLength(12)
-    // Cancel stays outside the scroller so it is always reachable.
-    expect(within(options).queryByRole("button", { name: "Cancel" })).toBeNull()
+    // Close stays in the header, outside the scroller, so it is always reachable.
+    expect(within(options).queryByRole("button", { name: "Close" })).toBeNull()
     expect(
-      within(dialog).getByRole("button", { name: "Cancel" }),
+      within(sheet).getByRole("button", { name: "Close" }),
     ).toBeOnTheScreen()
   })
 
-  it("chooses an event by uid and exposes the title as a header", async () => {
+  it("titles the sheet and closes from its Close button", async () => {
+    const { onClose } = await renderChooser([tile("a")])
+    expect(
+      screen.getByRole("header", { name: "Overlapping events" }),
+    ).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("lists structured rows: accent, title, time and location", async () => {
+    await renderChooser([tile("a"), tile("b", { location: undefined })])
+    const row = screen.getByTestId("owned-calendar-event-chooser-option-ical:a")
+    expect(within(row).getByText("Course a")).toBeOnTheScreen()
+    expect(within(row).getByText("09:00 – 10:00 · B12")).toBeOnTheScreen()
+    const other = screen.getByTestId(
+      "owned-calendar-event-chooser-option-ical:b",
+    )
+    expect(within(other).getByText("09:00 – 10:00")).toBeOnTheScreen()
+  })
+
+  it("reads an all-day overflow row as All day", async () => {
+    await renderChooser([
+      tile("a", { timeLabel: undefined, location: undefined }),
+    ])
+    expect(screen.getByText("All day")).toBeOnTheScreen()
+  })
+
+  it("chooses an event by uid with a selection haptic", async () => {
     const { onChoose } = await renderChooser([tile("a"), tile("b")])
-    expect(screen.getByRole("header")).toBeOnTheScreen()
     await fireEvent.press(screen.getByRole("button", { name: "Event b" }))
     expect(onChoose).toHaveBeenCalledWith("b")
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
   })
 
   it("dims a pressed option on iOS only", () => {

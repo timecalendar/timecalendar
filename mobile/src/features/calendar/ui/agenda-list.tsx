@@ -1,6 +1,8 @@
+import { router } from "expo-router"
 import { type ReactElement, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  Alert,
   Platform,
   type RefreshControlProps,
   SectionList,
@@ -10,7 +12,14 @@ import {
   type ViewStyle,
 } from "react-native"
 
-import { Button, EventSurface, EventSurfaceText, ThemedText } from "@/design"
+import { type MenuComponentRef, MenuView } from "@/components/chrome"
+import {
+  Button,
+  EventSurface,
+  EventSurfaceText,
+  haptics,
+  ThemedText,
+} from "@/design"
 import {
   type AppLocale,
   type CalendarEvent,
@@ -19,6 +28,7 @@ import {
   formatMonthYear,
   formatTimeRange,
   groupEventsByDay,
+  personalEventFormRoute,
 } from "@/features/calendar/data"
 import {
   type ChecklistProgress,
@@ -26,7 +36,15 @@ import {
   checklistProgressLabel,
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
+import { useHideActions } from "@/features/hidden-events/data"
+import { useDeleteEvent } from "@/features/personal-events"
 import { Layout, Radii, Spacing, useTheme } from "@/theme"
+
+import {
+  agendaRowAccessibilityActions,
+  type AgendaRowAction,
+  agendaRowMenuActions,
+} from "./agenda-row-menu"
 
 // The agenda / planning view (presentational, 70% floor): a React Native core
 // SectionList (zero new dep — D4) of day-grouped events as a designed brand surface
@@ -96,6 +114,10 @@ export function AgendaList({
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
+  // One automatic "load more" per window end: onEndReached can fire again for
+  // the same content (a re-layout), and the window only grows when it moves.
+  const loadedThrough = useRef<string | undefined>(undefined)
+  const onRowAction = useAgendaRowActions(onPressEvent)
 
   // Plain derivations: the React Compiler memoizes them (no manual useMemo).
   const buckets = groupEventsByDay(events, displayZone, window)
@@ -162,6 +184,14 @@ export function AgendaList({
         sections.length > 0 ? { minIndexForVisible: 0 } : undefined
       }
       refreshControl={refreshControl}
+      // Scrolling near the end reads the next stretch of days, as Calendar's
+      // list does; the "Show more days" footer stays as the accessible trigger.
+      onEndReachedThreshold={0.5}
+      onEndReached={() => {
+        if (loadedThrough.current === window.toDay) return
+        loadedThrough.current = window.toDay
+        onShowLater()
+      }}
       onScrollToIndexFailed={(info) => {
         if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
         scrollRetries.current += 1
@@ -209,7 +239,11 @@ export function AgendaList({
           locale={locale}
           zone={displayZone}
           upcoming={agendaRowKey(item) === upcomingKey}
-          onPress={() => onPressEvent(item)}
+          onPress={() => {
+            haptics.selection()
+            onPressEvent(item)
+          }}
+          onAction={(action) => onRowAction(item, action)}
         />
       )}
     />
@@ -291,6 +325,7 @@ function EventTile({
   zone,
   upcoming,
   onPress,
+  onAction,
 }: {
   event: CalendarEvent
   progress: ChecklistProgress | undefined
@@ -298,9 +333,13 @@ function EventTile({
   zone: string
   upcoming: boolean
   onPress: () => void
+  onAction: (action: AgendaRowAction) => void
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const menuRef = useRef<MenuComponentRef>(null)
+  const ios = Platform.OS === "ios"
+  const actions = agendaRowMenuActions(event, t)
   // An all-day event shows an "all day" label, not a "02:00 – 02:00" time range
   // (an all-day event is stored as UTC midnight — its local time is meaningless).
   const time = event.allDay
@@ -336,32 +375,111 @@ function EventTile({
           upcoming && { backgroundColor: theme.primary },
         ]}
       />
-      <EventSurface
-        eventColor={event.color}
-        testID={
-          progress === undefined
-            ? `agenda-event-${event.id}`
-            : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+      <MenuView
+        ref={menuRef}
+        actions={actions}
+        shouldOpenOnLongPress
+        onPressAction={({ nativeEvent }) =>
+          onAction(nativeEvent.event as AgendaRowAction)
         }
-        accessibilityLabel={label}
-        onPress={onPress}
         style={styles.tile}
       >
-        <EventSurfaceText type="label" numberOfLines={2}>
-          {title}
-        </EventSurfaceText>
-        <EventSurfaceText type="callout" numberOfLines={2}>
-          {time}
-        </EventSurfaceText>
-        {location.length > 0 && (
-          <EventSurfaceText type="callout" numberOfLines={1}>
-            {location}
+        <EventSurface
+          eventColor={event.color}
+          testID={
+            progress === undefined
+              ? `agenda-event-${event.id}`
+              : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+          }
+          accessibilityLabel={label}
+          onPress={onPress}
+          // iOS opens a native context menu on long press; Android's anchored
+          // menu opens from here, since the surface owns the touch.
+          onLongPress={ios ? undefined : () => menuRef.current?.show()}
+          accessibilityActions={agendaRowAccessibilityActions(actions)}
+          onAccessibilityAction={({ nativeEvent }) =>
+            onAction(nativeEvent.actionName as AgendaRowAction)
+          }
+          style={styles.fill}
+        >
+          <EventSurfaceText type="label" numberOfLines={2}>
+            {title}
           </EventSurfaceText>
-        )}
-        <ChecklistProgressIndicator progress={progress} />
-      </EventSurface>
+          <EventSurfaceText type="callout" numberOfLines={2}>
+            {time}
+          </EventSurfaceText>
+          {location.length > 0 && (
+            <EventSurfaceText type="callout" numberOfLines={1}>
+              {location}
+            </EventSurfaceText>
+          )}
+          <ChecklistProgressIndicator progress={progress} />
+        </EventSurface>
+      </MenuView>
     </View>
   )
+}
+
+function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
+  const { t } = useTranslation()
+  const { hideByUid } = useHideActions()
+  const deletion = useDeleteEvent()
+  // One delete prompt at a time.
+  const deleting = useRef(false)
+
+  const confirmDelete = (event: CalendarEvent) => {
+    if (deleting.current) return
+    deleting.current = true
+    haptics.warning()
+    const release = () => {
+      deleting.current = false
+    }
+    Alert.alert(
+      t("personalEvents.form.deleteConfirmation.title"),
+      t("personalEvents.form.deleteConfirmation.message"),
+      [
+        {
+          text: t("personalEvents.form.deleteConfirmation.cancel"),
+          style: "cancel",
+          onPress: release,
+        },
+        {
+          text: t("personalEvents.form.deleteConfirmation.confirm"),
+          style: "destructive",
+          onPress: async () => {
+            const removed = await deletion.remove(event.id)
+            release()
+            if (removed) haptics.success()
+            else {
+              haptics.error()
+              Alert.alert(t("calendar.agenda.menu.deleteError"))
+            }
+          },
+        },
+      ],
+      Platform.OS === "android"
+        ? { cancelable: true, onDismiss: release }
+        : undefined,
+    )
+  }
+
+  return (event: CalendarEvent, action: AgendaRowAction) => {
+    if (action === "open") {
+      haptics.selection()
+      onOpen(event)
+    } else if (action === "edit") {
+      haptics.selection()
+      router.push(personalEventFormRoute(event.id))
+    } else if (action === "delete") {
+      confirmDelete(event)
+    } else if (action === "hide") {
+      if (hideByUid(event.id)) haptics.success()
+      else {
+        haptics.error()
+        Alert.alert(t("calendar.agenda.menu.hideError"))
+      }
+    }
+  }
 }
 
 const styles = StyleSheet.create({
@@ -387,4 +505,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   tile: { flex: 1 },
+  fill: { flexGrow: 1 },
 })

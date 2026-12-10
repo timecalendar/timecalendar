@@ -141,14 +141,26 @@ jest.mock("@expo/ui/community/menu", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Platform, Pressable, Text, View } = require("react-native")
 
+  type MockMenuAction = {
+    id?: string
+    title: string
+    state?: string
+    attributes?: { disabled?: boolean; destructive?: boolean }
+    subactions?: MockMenuAction[]
+  }
+  // Inline sections and submenus render their leaves flat: a test presses the
+  // actions, not the native grouping.
+  const leaves = (actions: MockMenuAction[]): MockMenuAction[] =>
+    actions.flatMap((action) =>
+      action.subactions && action.subactions.length > 0
+        ? leaves(action.subactions)
+        : [action],
+    )
+
   const MenuView = React.forwardRef(function MenuView(
     props: {
-      actions: {
-        id?: string
-        title: string
-        state?: string
-        attributes?: { disabled?: boolean }
-      }[]
+      actions: MockMenuAction[]
+      shouldOpenOnLongPress?: boolean
       children?: unknown
       shouldOpenOnLongPress?: boolean
       onPressAction?: (event: { nativeEvent: { event: string } }) => void
@@ -184,7 +196,7 @@ jest.mock("@expo/ui/community/menu", () => {
       null,
       trigger,
       expanded &&
-        props.actions.map((action) =>
+        leaves(props.actions).map((action) =>
           React.createElement(
             Pressable,
             {

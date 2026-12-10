@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react-native"
+import { fireEvent, render, screen } from "@testing-library/react-native"
 import type { NativeStackNavigationOptions } from "expo-router"
 import { StyleSheet } from "react-native"
 
+import { haptics } from "@/design"
 import {
   headerBarItems,
   mergedScreenOptions,
@@ -12,6 +13,7 @@ import { Colors } from "@/theme"
 
 import { CalendarScreenHeader } from "./calendar-screen-header"
 import { CalendarViewMenu } from "./calendar-view-menu"
+import { calendarMenuActions } from "./calendar-view-menu-actions"
 
 const mockOptions = mergedScreenOptions()
 jest.mock("expo-router", () => ({
@@ -23,6 +25,11 @@ jest.mock("expo-router", () => ({
   },
 }))
 
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn() },
+}))
+
+beforeEach(() => jest.mocked(haptics.selection).mockClear())
 afterEach(() => mockOptions.reset())
 
 const header = (onToday: (() => void) | undefined) => (
@@ -73,6 +80,11 @@ describe("Calendar header on ios", () => {
     ])
   })
 
+  it("leaves the bar background to iOS 26 Liquid Glass", async () => {
+    await renderHeader(jest.fn())
+    expect(mockOptions.get().headerStyle).toBeUndefined()
+  })
+
   it("drops Today when the selected date is today", async () => {
     await renderHeader(undefined)
     expect(
@@ -83,6 +95,13 @@ describe("Calendar header on ios", () => {
 
 describe("Calendar header on android", () => {
   usePlatform("android")
+
+  it("keeps the themed opaque M3 top bar", async () => {
+    await renderHeader(jest.fn())
+    expect(mockOptions.get().headerStyle).toEqual({
+      backgroundColor: Colors.light.background,
+    })
+  })
 
   it("renders Today as a Material icon button and leaves Add to the FAB", async () => {
     await renderHeader(jest.fn())
@@ -106,7 +125,7 @@ describe("Calendar header on android", () => {
 describe.each(["ios", "android"] as const)("Calendar view menu on %s", (os) => {
   usePlatform(os)
 
-  it("tints the view menu chevron with the label color", async () => {
+  it("draws the view menu chevron as a native glyph, not a rotated border", async () => {
     await render(
       <CalendarViewMenu
         view="week"
@@ -115,11 +134,41 @@ describe.each(["ios", "android"] as const)("Calendar view menu on %s", (os) => {
         refresh={{ isSyncing: false, onRefresh: jest.fn() }}
       />,
     )
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("calendar-view-chevron").props.style,
-      ).borderColor,
-    ).toBe(Colors.light.text)
+    const chevron = screen.getByTestId("calendar-view-chevron", {
+      includeHiddenElements: true,
+    })
+    expect(StyleSheet.flatten(chevron.props.style)?.transform).toBeUndefined()
+    expect(StyleSheet.flatten(chevron.props.style)?.borderColor).toBeUndefined()
+  })
+
+  it("switches views with a selection haptic and groups the menu natively", async () => {
+    const onChange = jest.fn()
+    await render(
+      <CalendarViewMenu
+        view="week"
+        onChange={onChange}
+        zoom={null}
+        refresh={{ isSyncing: false, onRefresh: jest.fn() }}
+      />,
+    )
+    const actions = calendarMenuActions({
+      view: "week",
+      labels: { day: "Day", week: "Week", agenda: "Agenda" },
+      zoom: null,
+      refresh: { isSyncing: false, onRefresh: jest.fn() },
+      t: ((key: string) => key) as never,
+    })
+    expect(actions.map((action) => action.id)).toEqual([
+      "section-view",
+      "section-refresh",
+    ])
+    expect(actions[0]?.subactions?.find((a) => a.id === "week")?.state).toBe(
+      "on",
+    )
+    await fireEvent.press(screen.getByTestId("calendar-view"))
+    await fireEvent.press(screen.getByTestId("menu-action-agenda"))
+    expect(onChange).toHaveBeenCalledWith("agenda")
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
   })
 
   // iOS shrinks an adjustsFontSizeToFit label to nothing inside the header's
