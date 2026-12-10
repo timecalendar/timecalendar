@@ -1,3 +1,19 @@
+## 2026-12-10 — Calendar sync robustness, DST geometry, read-path indexes
+
+- Sync commits through `commitSync`: rows are deduplicated by `uid` (two calendars sharing an iCal
+  UID no longer abort the sync with `SQLITE_CONSTRAINT_PRIMARYKEY`), restricted to calendars that
+  still exist inside the transaction, and malformed DTO dates are skipped per row and recorded
+  once. Renames are one batched transaction; a fresh pass requested during the queued fresh pass
+  queues another one; an offline launch retries on foreground with a 5-minute cooldown
+  ([calendar.md](./calendar.md)).
+- Timeline tiles and overlap packing use the wall clock (fall-back DST day fixed); wall-clock
+  minutes come from `Intl` in the display zone, and day/week starts handle midnight DST gaps
+  ([calendar.md](./calendar.md)).
+- Migration `0006` adds `calendar_events_range_idx`, `personal_events_range_idx` and
+  `checklist_items_event_uid_idx`; checklist progress reads chunk at 500 UIDs; the window store
+  bumps revisions only on real content changes and exposes `calendarsRevision`
+  ([storage.md](./storage.md)).
+
 ## 2026-12-10 — Calendar tiles at true height; pinch, resize and placement safety nets
 
 - One `CalendarTile` replaces the static and live tiles: a single surface laid out at its true
@@ -10,6 +26,7 @@
   settlement no longer resets a held second pinch.
 - A scroll stop no longer re-renders `CalendarScreen` or re-sends iOS `contentOffset`.
 - The pager reveals itself after its last initial-placement retry instead of staying at `opacity: 0`.
+
 ## 2026-12-10 — Parallel mobile CI and path-scoped build CI
 
 - `ci-mobile.yml` splits the sequential `test-mobile` job into `mobile-static` (contracts,

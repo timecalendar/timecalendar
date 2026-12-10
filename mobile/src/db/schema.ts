@@ -61,16 +61,21 @@ export const legacyMigrationReportOutbox = sqliteTable(
 //
 // This file imports drizzle-orm/sqlite-core (lint-banned outside src/db/**),
 // which is why the schema lives in the @/db seam dir.
-export const personalEvents = sqliteTable("personal_events", {
-  uid: text("uid").primaryKey(),
-  title: text("title").notNull(),
-  color: text("color").notNull(),
-  startsAt: text("starts_at").notNull(),
-  endsAt: text("ends_at").notNull(),
-  exportedAt: text("exported_at").notNull(),
-  location: text("location"),
-  description: text("description"),
-})
+//  - Index `(starts_at, ends_at)` serves the calendar window's range scan.
+export const personalEvents = sqliteTable(
+  "personal_events",
+  {
+    uid: text("uid").primaryKey(),
+    title: text("title").notNull(),
+    color: text("color").notNull(),
+    startsAt: text("starts_at").notNull(),
+    endsAt: text("ends_at").notNull(),
+    exportedAt: text("exported_at").notNull(),
+    location: text("location"),
+    description: text("description"),
+  },
+  (t) => [index("personal_events_range_idx").on(t.startsAt, t.endsAt)],
+)
 
 // The second real feature schema — Calendar identity persistence (ADR 018, the
 // load-bearing ship: the token IS the user's identity, no server backup).
@@ -143,23 +148,31 @@ export const userCalendars = sqliteTable("user_calendars", {
 //    reference, NO FK constraint — drop+replace clears events independently of
 //    the calendar table; a dangling id after a calendar removal is harmless and
 //    the next sync reconciles fully.
-export const calendarEvents = sqliteTable("calendar_events", {
-  uid: text("uid").primaryKey(),
-  title: text("title").notNull(),
-  color: text("color").notNull(),
-  groupColor: text("group_color").notNull(),
-  startsAt: text("starts_at").notNull(),
-  endsAt: text("ends_at").notNull(),
-  exportedAt: text("exported_at").notNull(),
-  location: text("location"),
-  description: text("description"),
-  allDay: integer("all_day", { mode: "boolean" }).notNull(),
-  teachers: text("teachers").notNull(),
-  tags: text("tags").notNull(),
-  fields: text("fields"),
-  type: text("type").notNull(),
-  userCalendarId: text("user_calendar_id").notNull(),
-})
+//  - Index `(all_day, starts_at, ends_at)` serves the calendar window's range
+//    scan, which always filters `all_day = 0` first.
+export const calendarEvents = sqliteTable(
+  "calendar_events",
+  {
+    uid: text("uid").primaryKey(),
+    title: text("title").notNull(),
+    color: text("color").notNull(),
+    groupColor: text("group_color").notNull(),
+    startsAt: text("starts_at").notNull(),
+    endsAt: text("ends_at").notNull(),
+    exportedAt: text("exported_at").notNull(),
+    location: text("location"),
+    description: text("description"),
+    allDay: integer("all_day", { mode: "boolean" }).notNull(),
+    teachers: text("teachers").notNull(),
+    tags: text("tags").notNull(),
+    fields: text("fields"),
+    type: text("type").notNull(),
+    userCalendarId: text("user_calendar_id").notNull(),
+  },
+  (t) => [
+    index("calendar_events_range_idx").on(t.allDay, t.startsAt, t.endsAt),
+  ],
+)
 
 // The fourth real feature schema — Event checklists (ADR 024, Phase 05 Ship B).
 // A small per-event to-do list a student attaches to a class or a personal event
@@ -196,16 +209,21 @@ export const calendarEvents = sqliteTable("calendar_events", {
 //    it, and the read filters by `eventUid` ordered by `order` with NO
 //    `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
 //    would diverge from Flutter and silently change which items render.
-export const checklistItems = sqliteTable("checklist_items", {
-  uuid: text("uuid").primaryKey(),
-  eventUid: text("event_uid").notNull(),
-  content: text("content").notNull(),
-  isChecked: integer("is_checked", { mode: "boolean" }).notNull(),
-  order: integer("order").notNull(),
-  createdAt: text("created_at"),
-  updatedAt: text("updated_at"),
-  deletedAt: text("deleted_at"),
-})
+//  - Index `event_uid` serves every per-event read and the window's progress read.
+export const checklistItems = sqliteTable(
+  "checklist_items",
+  {
+    uuid: text("uuid").primaryKey(),
+    eventUid: text("event_uid").notNull(),
+    content: text("content").notNull(),
+    isChecked: integer("is_checked", { mode: "boolean" }).notNull(),
+    order: integer("order").notNull(),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    deletedAt: text("deleted_at"),
+  },
+  (t) => [index("checklist_items_event_uid_idx").on(t.eventUid)],
+)
 
 // The fifth real feature schema — Activity history (TIM-396, Ticket 3 of the
 // Activity revival). A device-local cache of the server's `calendar_log` rows so

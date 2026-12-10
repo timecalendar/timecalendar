@@ -1,4 +1,4 @@
-import { addDaysInZone, dayKey, startOfDayInZone } from "./day-key"
+import { dayKey, dayKeyToDate, shiftDayKey } from "./day-key"
 
 export type FirstWeekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type WeekDirection = -1 | 1
@@ -19,15 +19,25 @@ function weekdayForDayKey(key: string): FirstWeekday {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay() as FirstWeekday
 }
 
+function startOfWeekKey(
+  date: Date,
+  zone: string,
+  firstWeekday: FirstWeekday,
+): string {
+  const key = dayKey(date, zone)
+  const daysSinceFirstWeekday = (weekdayForDayKey(key) - firstWeekday + 7) % 7
+  return shiftDayKey(key, -daysSinceFirstWeekday)
+}
+
+// Week starts are computed on civil day KEYS and only then mapped to an instant
+// with dayKeyToDate, so a week starting on a midnight-DST-gap day (Santiago)
+// begins at that day's real first instant, and no device-zone rule leaks in.
 export function startOfWeekInZone(
   date: Date,
   zone: string,
   firstWeekday: FirstWeekday,
 ): Date {
-  const day = startOfDayInZone(date, zone)
-  const weekday = weekdayForDayKey(dayKey(day, zone))
-  const daysSinceFirstWeekday = (weekday - firstWeekday + 7) % 7
-  return addDaysInZone(day, -daysSinceFirstWeekday, zone)
+  return dayKeyToDate(startOfWeekKey(date, zone, firstWeekday), zone)
 }
 
 export function shiftWeekInZone(
@@ -36,9 +46,8 @@ export function shiftWeekInZone(
   zone: string,
   firstWeekday: FirstWeekday,
 ): Date {
-  return addDaysInZone(
-    startOfWeekInZone(date, zone, firstWeekday),
-    direction * 7,
+  return dayKeyToDate(
+    shiftDayKey(startOfWeekKey(date, zone, firstWeekday), direction * 7),
     zone,
   )
 }
@@ -50,12 +59,12 @@ export function weekColumns(
   showWeekends: boolean,
 ): WeekColumn[] {
   const start = startOfWeekInZone(anchor, zone, firstWeekday)
+  const startKey = dayKey(start, zone)
   return Array.from({ length: 7 }, (_, index): WeekColumn => {
-    const date = addDaysInZone(start, index, zone)
-    const key = dayKey(date, zone)
+    const key = shiftDayKey(startKey, index)
     const weekday = weekdayForDayKey(key)
     return {
-      date,
+      date: index === 0 ? start : dayKeyToDate(key, zone),
       key,
       weekday,
       isWeekend: weekday === 0 || weekday === 6,

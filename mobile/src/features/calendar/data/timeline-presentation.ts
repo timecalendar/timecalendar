@@ -48,13 +48,41 @@ export interface CalendarTimelinePageV1 {
   columns: readonly CalendarTimelineColumnV1[]
 }
 
-function endMinute(
-  event: Extract<CalendarEvent, { kind: "timed" }>,
-  zone: string,
-) {
-  return dayKey(event.endsAt, zone) === dayKey(event.startsAt, zone)
-    ? minuteOfDayInZone(event.endsAt, zone)
-    : 24 * 60
+const MS_PER_MINUTE = 60_000
+const MINUTES_PER_DAY = 24 * 60
+
+function subMinuteMs(instant: Date): number {
+  return ((instant.getTime() % MS_PER_MINUTE) + MS_PER_MINUTE) % MS_PER_MINUTE
+}
+
+// A supported interval has ONE display-zone offset over [startsAt, endsAt)
+// (timed-support rejects any other), so its wall-clock end is its wall-clock
+// start plus its real duration — clamped to the end of the day. Reading the end
+// off `endsAt`'s own wall clock is wrong when `endsAt` sits exactly on an
+// offset transition: on the autumn DST day in Paris, 00:30Z–01:00Z reads
+// 02:30 → 02:00 (a negative tile) and 00:00Z–01:00Z reads 02:00 → 02:00 (an
+// invisible one).
+function endMinute(startsAt: Date, endsAt: Date, startMinute: number): number {
+  const wallEndMs =
+    startMinute * MS_PER_MINUTE +
+    subMinuteMs(startsAt) +
+    (endsAt.getTime() - startsAt.getTime())
+  return Math.min(MINUTES_PER_DAY, Math.floor(wallEndMs / MS_PER_MINUTE))
+}
+
+// The tile's interval on the column's WALL CLOCK (ms since the column's
+// midnight). Overlaps are laid out on what the column draws, not on instants:
+// on the autumn DST day 02:15 CEST and 02:15 CET are an hour apart as instants
+// but occupy the same pixels, so they must share the row in two columns.
+function projectedInterval(tile: TimedTileV1) {
+  const startsAt = tile.startMinute * MS_PER_MINUTE + subMinuteMs(tile.startsAt)
+  return {
+    identity: tile.identity,
+    startsAt: new Date(startsAt),
+    endsAt: new Date(
+      startsAt + (tile.endsAt.getTime() - tile.startsAt.getTime()),
+    ),
+  }
 }
 
 function compareOrdinal(left: string, right: string): number {
@@ -82,7 +110,9 @@ function placeDayTiles(tiles: readonly TimedTileV1[]): TimedTileV1[] {
     identities.add(key)
   }
   const placements = layoutOverlaps(
-    tiles.filter((tile) => tile.shape === "interval"),
+    tiles
+      .filter((tile) => tile.shape === "interval")
+      .map((tile) => projectedInterval(tile)),
   )
   return tiles.map((tile) => {
     const placement = placements.get(overlapIdentityKey(tile.identity))
@@ -116,6 +146,7 @@ export function bucketTimedTiles(
     if (!support.supported) continue
     const supported = support.event
     const key = dayKey(supported.startsAt, displayZone)
+    const startMinute = minuteOfDayInZone(supported.startsAt, displayZone)
     const tile: TimedTileV1 = {
       version: 1,
       identity: { ...supported.identity },
@@ -133,8 +164,11 @@ export function bucketTimedTiles(
       }),
       startsAt: new Date(supported.startsAt),
       endsAt: new Date(supported.endsAt),
-      startMinute: minuteOfDayInZone(supported.startsAt, displayZone),
-      endMinute: endMinute(supported, displayZone),
+      startMinute,
+      endMinute:
+        support.shape === "point"
+          ? startMinute
+          : endMinute(supported.startsAt, supported.endsAt, startMinute),
       checklist: options.checklistProgress?.get(supported.identity.uid),
       column: 0,
       columns: 1,

@@ -29,7 +29,16 @@ jest.mock("@/db", () => ({
 const { userCalendars } = mockFake.module as {
   userCalendars: { id: string; token: string }
 }
-const { findAll, getById, getByToken, remove, setVisible, updateName, upsert } =
+const {
+  findAll,
+  getById,
+  getByToken,
+  remove,
+  setVisible,
+  updateName,
+  updateNames,
+  upsert,
+} =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("./repository") as typeof import("./repository")
 // Required lazily (not a top-level value import) for the same reason as the SUT:
@@ -124,6 +133,31 @@ describe("user-calendars repository", () => {
   // `visible: true` and unhide a hidden calendar on every sync (design D1). So
   // assert the exact `set` payload — one column — and that it is an UPDATE, not
   // an insert/upsert.
+  it("updateNames writes every rename in ONE synchronous transaction, name-only", async () => {
+    mockFake.seed("userCalendars", [
+      calendarToRow(calendar),
+      calendarToRow({ ...calendar, id: "cal-2", token: "tok-2" }),
+    ])
+    await updateNames([
+      { id: "cal-1", name: "L3 Informatique" },
+      { id: "cal-2", name: "M1 Réseaux" },
+    ])
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    const txCallback = mockFake.spies.transaction.mock
+      .calls[0]?.[0] as () => void
+    expect(txCallback.constructor.name).toBe("Function")
+    expect(mockFake.spies.set.mock.calls).toEqual([
+      [{ name: "L3 Informatique" }],
+      [{ name: "M1 Réseaux" }],
+    ])
+    expect(mockFake.spies.insert).not.toHaveBeenCalled()
+  })
+
+  it("updateNames with nothing to rename opens no transaction", async () => {
+    await updateNames([])
+    expect(mockFake.spies.transaction).not.toHaveBeenCalled()
+  })
+
   it("updateName updates only the name column by id, never inserting", async () => {
     mockFake.seed("userCalendars", [calendarToRow(calendar)])
     await updateName("cal-1", "L3 Informatique")

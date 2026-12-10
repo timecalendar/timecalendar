@@ -43,6 +43,13 @@
       "when": 1791132935625,
       "tag": "0005_misty_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796928795034,
+      "tag": "0006_groovy_terror",
+      "breakpoints": true
     }
   ]
 }

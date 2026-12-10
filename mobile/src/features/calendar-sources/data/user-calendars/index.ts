@@ -15,6 +15,7 @@ export {
   remove,
   setVisible,
   updateName,
+  updateNames,
   upsert,
 } from "./repository"
 export {

@@ -101,3 +101,29 @@ export function dtoToRow(
     userCalendarId,
   }
 }
+
+function isValidDate(value: string): boolean {
+  return Number.isFinite(new Date(value).getTime())
+}
+
+/**
+ * dtoToRow for the live sync, tolerant PER ROW: a DTO whose dates do not parse
+ * is skipped (null) instead of throwing a RangeError out of `toISOString()` —
+ * one malformed event from one calendar must never discard the whole sync. The
+ * caller counts the skips and reports them once.
+ */
+export function tryDtoToRow(
+  dto: CalendarEventForPublic,
+  userCalendarId: string,
+): CalendarEventInsert | null {
+  if (
+    typeof dto.uid !== "string" ||
+    dto.uid.length === 0 ||
+    !isValidDate(dto.startsAt) ||
+    !isValidDate(dto.endsAt) ||
+    !isValidDate(dto.exportedAt)
+  ) {
+    return null
+  }
+  return dtoToRow(dto, userCalendarId)
+}

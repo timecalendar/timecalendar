@@ -74,3 +74,21 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
 export async function updateName(id: string, name: string): Promise<void> {
   await db.update(userCalendars).set({ name }).where(eq(userCalendars.id, id))
 }
+
+// Every rename of one sync in ONE synchronous transaction (non-async callback,
+// `.run()` executors — the same atomicity contract as the calendar_events
+// replace), instead of one implicit transaction per calendar. Name-only UPDATEs,
+// so a client-only column such as `visible` is never touched.
+export async function updateNames(
+  names: readonly { id: string; name: string }[],
+): Promise<void> {
+  if (names.length === 0) return
+  db.transaction((tx) => {
+    for (const { id, name } of names) {
+      tx.update(userCalendars)
+        .set({ name })
+        .where(eq(userCalendars.id, id))
+        .run()
+    }
+  })
+}

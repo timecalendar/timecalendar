@@ -1,6 +1,7 @@
-import { calendarEvents, db } from "@/db"
+import { calendarEvents, db, userCalendars } from "@/db"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring user-calendars/repository.ts). Imports {db}, the table, and the
@@ -36,11 +37,73 @@ const INSERT_CHUNK_SIZE = 50
 // 021 / D6).
 export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
   db.transaction((tx) => {
-    tx.delete(calendarEvents).run()
-    for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
-      tx.insert(calendarEvents)
-        .values(rows.slice(i, i + INSERT_CHUNK_SIZE))
-        .run()
+    writeRows(tx, rows)
+  })
+}
+
+export interface SyncCommit {
+  /** Rows actually written, after the calendar filter and the uid dedup. */
+  written: number
+}
+
+/**
+ * The sync's local commit: the drop+replace of `calendar_events`, restricted
+ * to the calendars that still exist WHEN the transaction runs.
+ *
+ * The active calendars are re-read inside the same synchronous transaction, so
+ * a calendar removed while the HTTP request was in flight never gets its events
+ * written back: its rows are dropped, and when no calendar remains the table is
+ * simply emptied.
+ */
+export async function commitSync(
+  rows: readonly CalendarEventInsert[],
+): Promise<SyncCommit> {
+  return db.transaction((tx) => {
+    const active = new Set(
+      tx
+        .select({ id: userCalendars.id })
+        .from(userCalendars)
+        .all()
+        .map((calendar) => calendar.id),
+    )
+    return {
+      written: writeRows(
+        tx,
+        rows.filter((row) => active.has(row.userCalendarId)),
+      ),
     }
   })
+}
+
+// Two calendars may carry the SAME iCal UID (two student groups sharing one
+// lecture or a public holiday). `uid` is the table's primary key — and the key
+// of event details, hidden events and checklists — so one row per uid is kept:
+// the first occurrence, in the server's calendar order, which makes the result
+// deterministic across syncs. Without it the batch insert fails with
+// SQLITE_CONSTRAINT_PRIMARYKEY and the whole sync is lost, permanently.
+export function dedupeByUid(
+  rows: readonly CalendarEventInsert[],
+): CalendarEventInsert[] {
+  const seen = new Set<string>()
+  const unique: CalendarEventInsert[] = []
+  for (const row of rows) {
+    if (seen.has(row.uid)) continue
+    seen.add(row.uid)
+    unique.push(row)
+  }
+  return unique
+}
+
+function writeRows(
+  tx: Transaction,
+  rows: readonly CalendarEventInsert[],
+): number {
+  const unique = dedupeByUid(rows)
+  tx.delete(calendarEvents).run()
+  for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
+    tx.insert(calendarEvents)
+      .values(unique.slice(i, i + INSERT_CHUNK_SIZE))
+      .run()
+  }
+  return unique.length
 }

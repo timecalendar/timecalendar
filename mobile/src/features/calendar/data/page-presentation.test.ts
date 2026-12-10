@@ -369,6 +369,28 @@ describe("page presentation cache", () => {
     })
   }
 
+  it("changes the key when the visible calendars or the clock preference change", () => {
+    const base = {
+      pageKey: pageKey(space, 2_900),
+      status: "ready" as const,
+      rowsRevision: 1,
+      filterRevision: 0,
+    }
+    const key = (
+      calendarsRevision: number,
+      uses24HourClock: boolean | null = null,
+    ) =>
+      pagePresentationCacheKey({
+        ...base,
+        calendarsRevision,
+        environment: { ...keyEnvironment, uses24HourClock },
+      })
+    expect(key(1)).toBe(key(1))
+    expect(key(2)).not.toBe(key(1))
+    expect(key(1, false)).not.toBe(key(1, null))
+    expect(key(1, true)).toBe(key(1, null))
+  })
+
   it("builds each page key once", () => {
     const cache = createPagePresentationCache()
     const build = jest.fn(() =>

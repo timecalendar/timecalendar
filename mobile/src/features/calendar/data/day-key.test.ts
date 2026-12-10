@@ -4,6 +4,7 @@ import {
   dayKey,
   dayKeyToDate,
   minuteOfDayInZone,
+  shiftDayKey,
   startOfDayInZone,
   utcDayKey,
   zoneOffsetMinutes,
@@ -120,5 +121,75 @@ describe("zoneOffsetMinutes", () => {
 
   it("throws for an unsupported zone", () => {
     expect(() => zoneOffsetMinutes(new Date(0), "Not/AZone")).toThrow()
+  })
+})
+
+// Zones whose DST gap starts at MIDNIGHT have no 00:00 on their spring day; the
+// day begins when the clock jumps to 01:00. Every "start of day" must land on
+// that first real instant, never on the previous day's 23:00.
+describe("midnight-DST-gap zones", () => {
+  it.each([
+    // America/Santiago springs forward at 24:00 on 2026-09-05 (−04 → −03).
+    ["America/Santiago", "2026-09-06", "2026-09-06T04:00:00.000Z"],
+  ])("starts %s's %s at 01:00 wall clock", (zone, key, expected) => {
+    const start = dayKeyToDate(key, zone)
+    expect(start.toISOString()).toBe(expected)
+    expect(dayKey(start, zone)).toBe(key)
+    expect(minuteOfDayInZone(start, zone)).toBe(60)
+    expect(
+      startOfDayInZone(new Date("2026-09-06T15:00:00.000Z"), zone),
+    ).toEqual(start)
+  })
+
+  it("shifts a day start onto the gap day's real start and back to midnight", () => {
+    const zone = "America/Santiago"
+    const before = dayKeyToDate("2026-09-05", zone)
+    expect(addDaysInZone(before, 1, zone).toISOString()).toBe(
+      "2026-09-06T04:00:00.000Z",
+    )
+    const after = addDaysInZone(before, 2, zone)
+    expect(dayKey(after, zone)).toBe("2026-09-07")
+    expect(minuteOfDayInZone(after, zone)).toBe(0)
+    expect(atHourInZone(after, 0, zone)).toEqual(after)
+  })
+
+  it("keeps a non-midnight wall-clock time across the shift", () => {
+    const zone = "Europe/Paris"
+    // 09:30 CET on 2026-03-28 → 09:30 CEST on 2026-03-29.
+    const morning = new Date("2026-03-28T08:30:00.000Z")
+    expect(addDaysInZone(morning, 1, zone).toISOString()).toBe(
+      "2026-03-29T07:30:00.000Z",
+    )
+  })
+})
+
+describe("minuteOfDayInZone across display-zone transitions", () => {
+  it.each([
+    // America/New_York and Europe/Paris switch on different dates: on March 8
+    // only New York has moved. The display zone's own rules must apply,
+    // whatever zone the device (TZ) sits in.
+    ["Europe/Paris", "2026-03-08T08:00:00.000Z", 9 * 60],
+    // 02:30 in Paris falls in New York's own spring gap (02:00–03:00 that
+    // night): a device-local proxy Date on a New York phone reads 03:30.
+    ["Europe/Paris", "2026-03-08T01:30:00.000Z", 2 * 60 + 30],
+    ["America/New_York", "2026-03-08T08:00:00.000Z", 4 * 60],
+    ["Europe/Paris", "2026-10-25T00:30:00.000Z", 2 * 60 + 30],
+    ["Europe/Paris", "2026-10-25T01:30:00.000Z", 2 * 60 + 30],
+    ["Pacific/Kiritimati", "2026-06-15T10:00:00.000Z", 0],
+    ["America/Santiago", "2026-09-06T04:00:00.000Z", 60],
+  ])("reads %s at %s", (zone, instant, expected) => {
+    expect(minuteOfDayInZone(new Date(instant), zone)).toBe(expected)
+  })
+})
+
+describe("shiftDayKey", () => {
+  it("moves across month, year and leap-day boundaries", () => {
+    expect(shiftDayKey("2028-02-28", 1)).toBe("2028-02-29")
+    expect(shiftDayKey("2026-12-31", 1)).toBe("2027-01-01")
+    expect(shiftDayKey("2026-03-01", -1)).toBe("2026-02-28")
+  })
+
+  it("rejects a malformed key", () => {
+    expect(() => shiftDayKey("2026-3-1", 1)).toThrow(RangeError)
   })
 })

@@ -31,10 +31,18 @@ six resident, least recently required evicted). One batched read per request sca
 the same half-open predicates as the range live queries, reads `user_calendars`, then reads
 checklist progress for the UIDs found. Each chunk write is guarded by the sequence of the read
 that requested it, so a late result never overwrites a newer one; a re-read keeps the previous
-rows until it lands. Table changes re-read every resident chunk in one batch and one publish.
-A chunk never read is `loading`, never an empty `ready`. Hidden events, cancellation and calendar
-visibility are filtered when a page selects its rows, not in SQL. The event tables have no index;
-an index migration waits for a dense-store measurement on a low-end device. The Calendar screen
+rows until it lands. Table changes re-read every resident chunk in one batch; the `stale` flip
+refreshes the snapshot without notifying subscribers, and the completion publishes only when a
+chunk's decoded rows, its checklist progress or the visible-calendar set structurally changed. A
+chunk's `revision` moves only with its content, and the snapshot's `calendarsRevision` moves only
+with the visible-calendar set, so cached page presentations survive unrelated writes and hiding a
+calendar invalidates them. A chunk never read is `loading`, never an empty `ready`. Hidden events,
+cancellation and calendar visibility are filtered when a page selects its rows, not in SQL.
+Checklist progress for the window is read in IN-lists of at most 500 UIDs
+(`PROGRESS_UID_CHUNK_SIZE`), under SQLite's bound-variable cap. The range scans are served by
+`calendar_events_range_idx (all_day, starts_at, ends_at)` and `personal_events_range_idx
+(starts_at, ends_at)`; `checklist_items_event_uid_idx` serves every per-event checklist read
+(migration `0006`, `CREATE INDEX` only). The Calendar screen
 mounts one store for its lifetime and connects it to `calendar_events`, `personal_events`,
 `checklist_items` and `user_calendars` changes.
 
@@ -55,7 +63,7 @@ all statements finish.
 | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `personal_events` | Durable local user-created events                 | Dates are ISO-8601 UTC text; colors are `#RRGGBB`; IDs come from `expo-crypto`                                                                    |
 | `user_calendars`  | Durable imported calendar identity and visibility | Server ID and irreplaceable source token are distinct; dates are ISO-8601 UTC text                                                                |
-| `calendar_events` | Replaceable offline cache of synced events        | Server fields remain verbatim; structured fields are validated JSON text                                                                          |
+| `calendar_events` | Replaceable offline cache of synced events        | Server fields remain verbatim; structured fields are validated JSON text; one row per `uid` (first occurrence wins); range index                  |
 | `checklist_items` | Event checklist items and order                   | Soft reference by event UID; deletion is hard; reordering is transactional                                                                        |
 | `activity_logs`   | Incremental offline cache of calendar-log history | Keyed by the server log ID and merged, never replaced; the change payload is validated JSON text; indexed on `created_at` and `calendar_id`       |
 | `activity_state`  | Activity read watermark and pagination position   | Singleton row `id = 1`, unseeded; a missing row reads as documented defaults; the read watermark is server time, the refresh stamp is device time |

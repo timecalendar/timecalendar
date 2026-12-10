@@ -138,4 +138,24 @@ describe("display-zone week arithmetic", () => {
     }
     expect(dayKey(date, zone)).toBe(original)
   })
+
+  it("starts a Sunday-first week on a midnight-DST-gap day at its real first instant", () => {
+    // America/Santiago's 2026-09-06 (a Sunday) has no 00:00: it begins at 01:00
+    // (04:00Z). The week and its first column must start there, not at the
+    // previous day's 23:00.
+    const zone = "America/Santiago"
+    const start = startOfWeekInZone(
+      new Date("2026-09-08T15:00:00.000Z"),
+      zone,
+      0,
+    )
+    expect(start.toISOString()).toBe("2026-09-06T04:00:00.000Z")
+    const columns = weekColumns(start, zone, 0, true)
+    expect(columns[0]).toMatchObject({ key: "2026-09-06", weekday: 0 })
+    expect(columns[0]!.date.toISOString()).toBe("2026-09-06T04:00:00.000Z")
+    expect(columns[1]!.date.toISOString()).toBe("2026-09-07T03:00:00.000Z")
+    expect(shiftWeekInZone(start, -1, zone, 0).toISOString()).toBe(
+      "2026-08-30T04:00:00.000Z",
+    )
+  })
 })

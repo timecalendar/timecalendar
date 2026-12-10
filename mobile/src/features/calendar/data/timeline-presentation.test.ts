@@ -235,3 +235,68 @@ describe("timed tiles", () => {
     expect(tile?.title).toBe("(No title)")
   })
 })
+
+// Paris falls back on 2026-10-25 at 01:00Z: 03:00 CEST → 02:00 CET, so the
+// 02:00–03:00 wall hour happens twice. A tile is drawn on the wall clock.
+describe("autumn DST day (Europe/Paris, 2026-10-25)", () => {
+  const AUTUMN = "2026-10-25"
+
+  it("never yields a negative tile when the end lands on the transition", () => {
+    // 02:30 CEST → 02:00 CET: a real 30 minutes.
+    const [tile] = dayTiles(
+      [event("late", "2026-10-25T00:30:00.000Z", "2026-10-25T01:00:00.000Z")],
+      {},
+      AUTUMN,
+    )
+    expect(tile).toMatchObject({ startMinute: 150, endMinute: 180 })
+  })
+
+  it("never yields an empty tile for a full hour ending on the transition", () => {
+    // 02:00 CEST → 02:00 CET: a real hour.
+    const [tile] = dayTiles(
+      [event("hour", "2026-10-25T00:00:00.000Z", "2026-10-25T01:00:00.000Z")],
+      {},
+      AUTUMN,
+    )
+    expect(tile).toMatchObject({ startMinute: 120, endMinute: 180 })
+  })
+
+  it("lays out 02:15 CEST and 02:15 CET side by side (same pixels)", () => {
+    const tiles = dayTiles(
+      [
+        event("cest", "2026-10-25T00:15:00.000Z", "2026-10-25T00:45:00.000Z"),
+        event("cet", "2026-10-25T01:15:00.000Z", "2026-10-25T01:45:00.000Z"),
+      ],
+      {},
+      AUTUMN,
+    )
+    expect(
+      tiles.map((t) => [t.identity.uid, t.startMinute, t.endMinute]),
+    ).toEqual([
+      ["cest", 135, 165],
+      ["cet", 135, 165],
+    ])
+    expect(tiles.map((t) => [t.column, t.columns])).toEqual([
+      [0, 2],
+      [1, 2],
+    ])
+    expect(tiles[0]!.endX).toBe(0.5)
+    expect(tiles[1]!.startX).toBe(0.5)
+  })
+
+  it("clamps an evening tile ending at the next midnight to the day end", () => {
+    const [tile] = dayTiles(
+      [event("eve", "2026-10-25T21:00:00.000Z", "2026-10-25T23:00:00.000Z")],
+      {},
+      AUTUMN,
+    )
+    expect(tile).toMatchObject({ startMinute: 22 * 60, endMinute: 24 * 60 })
+  })
+
+  it("keeps sub-minute ends exact", () => {
+    const [tile] = dayTiles([
+      event("odd", "2026-09-14T08:00:30.000Z", "2026-09-14T09:00:00.000Z"),
+    ])
+    expect(tile).toMatchObject({ startMinute: 600, endMinute: 660 })
+  })
+})

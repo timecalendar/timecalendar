@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 import {
   type CalendarWindowSnapshot,
@@ -51,6 +52,7 @@ export function presentPage(
     rowsRevision:
       entry === undefined || entry.status === "loading" ? 0 : entry.revision,
     filterRevision: source.filterRevision,
+    calendarsRevision: snapshot.calendarsRevision,
     environment,
   })
   return source.cache.getOrCreate(key, () => {
@@ -99,11 +101,15 @@ export function usePagePresenter(input: {
   const { t } = useTranslation()
   const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const increasedContrast = useIncreasedContrast()
+  const uses24HourClock = useUses24HourClock()
   const hidden = useHiddenEvents()
+  // React Compiler (app.config `reactCompiler`) memoizes this per `hidden`
+  // identity, so the lists are serialized only when they change.
+  const currentHiddenKey = hiddenKey(hidden)
   const [cache] = useState(() => createPagePresentationCache())
   const [filter, setFilter] = useState(() => filterState(hidden, 0))
   let current = filter
-  if (hiddenKey(hidden) !== filter.key) {
+  if (currentHiddenKey !== filter.key) {
     current = filterState(hidden, filter.revision + 1)
     setFilter(current)
   }
@@ -119,6 +125,7 @@ export function usePagePresenter(input: {
       scheme,
       increasedContrast,
       localizedNoTitle: t("calendar.event.noTitle"),
+      uses24HourClock,
       t,
     },
     cache,
