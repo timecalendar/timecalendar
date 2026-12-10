@@ -25,6 +25,101 @@ const XPREM_CHANNEL_APPS: Record<
   },
 }
 
+// Android permissions no TimeCalendar feature uses. Libraries (expo-camera,
+// expo-file-system, Firebase, Play install referrer…) can merge these into the
+// release manifest; blocking them keeps the Play Data safety form and the
+// permission prompt surface minimal. CAMERA (QR scanner) and POST_NOTIFICATIONS
+// (schedule-change push) are required and deliberately absent from this list.
+export const BLOCKED_ANDROID_PERMISSIONS = [
+  "android.permission.RECORD_AUDIO",
+  "android.permission.READ_PHONE_STATE",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+  "android.permission.MANAGE_EXTERNAL_STORAGE",
+  "android.permission.READ_MEDIA_IMAGES",
+  "android.permission.READ_MEDIA_VIDEO",
+  "android.permission.READ_MEDIA_AUDIO",
+  "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+  "android.permission.ACCESS_MEDIA_LOCATION",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.ACCESS_COARSE_LOCATION",
+  "android.permission.ACCESS_FINE_LOCATION",
+  "android.permission.ACCESS_BACKGROUND_LOCATION",
+  "android.permission.READ_CONTACTS",
+  "android.permission.WRITE_CONTACTS",
+  "android.permission.SCHEDULE_EXACT_ALARM",
+  "android.permission.USE_EXACT_ALARM",
+  "android.permission.USE_FULL_SCREEN_INTENT",
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.USE_BIOMETRIC",
+  "android.permission.USE_FINGERPRINT",
+  "android.permission.ACCESS_WIFI_STATE",
+  "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+  // Firebase Analytics merges the advertising-ID permission; ad-ID collection
+  // is off in firebase.json, so the permission is dropped too (no tracking).
+  "com.google.android.gms.permission.AD_ID",
+]
+
+type CollectedDataPurpose = "AppFunctionality" | "Analytics"
+
+// What TimeCalendar v4 actually collects. There is no user account, so nothing
+// is linked to an identity, and nothing is used for tracking (Firebase ad-ID
+// collection and ad personalization are off in firebase.json).
+const COLLECTED_DATA_TYPES: [string, CollectedDataPurpose[]][] = [
+  // FCM registration token (schedule-change push) + Firebase app instance ID.
+  ["DeviceID", ["AppFunctionality", "Analytics"]],
+  // Firebase Crashlytics.
+  ["CrashData", ["AppFunctionality", "Analytics"]],
+  // Firebase Analytics.
+  ["PerformanceData", ["Analytics"]],
+  ["ProductInteraction", ["Analytics"]],
+  // Optional feedback form: a reply-to email and the message itself.
+  ["EmailAddress", ["AppFunctionality"]],
+  ["CustomerSupport", ["AppFunctionality"]],
+  // Anonymous v3 → v4 migration report.
+  ["OtherDiagnosticData", ["AppFunctionality"]],
+]
+
+// iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024). The
+// Required Reason APIs cover React Native core, Expo modules, expo-sqlite,
+// MMKV and Firebase; the reason codes are the ones those SDKs document.
+export const IOS_PRIVACY_MANIFESTS = {
+  NSPrivacyTracking: false,
+  NSPrivacyTrackingDomains: [],
+  NSPrivacyCollectedDataTypes: COLLECTED_DATA_TYPES.map(([type, purposes]) => ({
+    NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+    NSPrivacyCollectedDataTypeLinked: false,
+    NSPrivacyCollectedDataTypeTracking: false,
+    NSPrivacyCollectedDataTypePurposes: purposes.map(
+      (purpose) => `NSPrivacyCollectedDataTypePurpose${purpose}`,
+    ),
+  })),
+  NSPrivacyAccessedAPITypes: [
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+      NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+    },
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+      NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"],
+    },
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime",
+      NSPrivacyAccessedAPITypeReasons: ["35F9.1"],
+    },
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",
+      NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"],
+    },
+  ],
+}
+
+// Native launch-screen colours. Light is the brand pink (Flutter
+// `Colors.pink`); dark is the @/theme `background` dark token (tokens.ts) so
+// the hand-off to the JS splash overlay doesn't flash.
+const SPLASH_BACKGROUND_LIGHT = "#E91E63"
+const SPLASH_BACKGROUND_DARK = "#000000"
+
 const parseBackendEnvironmentCapability = (
   value: unknown,
 ): BackendEnvironmentCapability =>
@@ -110,6 +205,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // proprietary algorithm). Sets ITSAppUsesNonExemptEncryption=false so store
       // submissions are pre-cleared without interactive prompts.
       config: { usesNonExemptEncryption: false },
+      privacyManifests: IOS_PRIVACY_MANIFESTS,
       // APNs push entitlement (ADR 026). The RNFB messaging plugin does NOT inject
       // aps-environment (it only wires the Android notification icon). Set it per
       // build identity so Fastlane app-store exports match the distribution
@@ -119,6 +215,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         // FCM background receive (ADR 026): remote-notification wakes the app for
         // background data messages so the top-level background handler can run.
         UIBackgroundModes: ["remote-notification"],
+        // French is the app's primary market; English is the fallback. Both
+        // localize the system permission strings via ./locales (InfoPlist.strings).
+        CFBundleDevelopmentRegion: "fr",
+        CFBundleLocalizations: ["fr", "en"],
+        // Per-screen status bar styles come from react-native-screens' native
+        // stack; the iOS 27 SDK requires view-controller-based appearance.
+        UIViewControllerBasedStatusBarAppearance: true,
         // React Native's development runtime requires HTTP and ws:// for remote
         // Metro servers, and iOS does not classify Tailscale addresses as local.
         // The production identity carries no ATS exception (D6).
@@ -133,9 +236,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Android 13+ runtime notification permission (ADR 026), paired with the
       // runtime request in @/firebase requestNotificationPermission.
       permissions: ["POST_NOTIFICATIONS"],
-      // Legacy migration reads only the app sandbox; FileSystem's external-storage
-      // permissions are unnecessary even on older supported Android versions.
-      blockedPermissions: ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"],
+      // Legacy migration reads only the app sandbox, the QR scanner never
+      // records audio, and no feature needs storage, media, location, contacts,
+      // exact alarms, biometrics or the Play install referrer.
+      blockedPermissions: BLOCKED_ANDROID_PERMISSIONS,
       adaptiveIcon: {
         // Brand-pale-pink field (the icon card's own background tone) behind the
         // transparent calendar foreground. A flat colour, not a background image:
@@ -147,12 +251,21 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
       predictiveBackGestureEnabled: false,
     },
+    // Localized iOS permission strings (InfoPlist.strings). Keys sit under `ios`
+    // so Expo doesn't also copy them into Android strings.xml.
+    locales: {
+      fr: "./locales/ios-fr.json",
+      en: "./locales/ios-en.json",
+    },
     plugins: [
       "expo-router",
       "expo-localization",
       "expo-updates",
       "./modules/legacy-migration-source/app.plugin.js",
       "./plugins/with-android-release-signing.js",
+      // Notification small icon + tint + the `schedule_changes` default channel
+      // (created natively in MainApplication.kt). Flutter parity.
+      "./plugins/with-android-notifications.js",
       // Local SQLite (Drizzle migration runner lives in src/db). expo-sqlite and
       // react-native-mmkv v4/Nitro both link under the existing iOS
       // useFrameworks "static" set below — no new expo-build-properties (D8).
@@ -191,7 +304,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // are config-shape, prebuild-verified (R-1) — tsc/lint/Jest don't read them; a
       // real `expo prebuild` / device build is the proof. The entitlement/background
       // mode are OS-localized build-time config, NOT i18n catalog strings.
-      "@react-native-firebase/messaging",
+      // The icon/color props only silence the plugin's missing-icon warning:
+      // the drawable, color and channel come from with-android-notifications.js.
+      [
+        "@react-native-firebase/messaging",
+        {
+          android: {
+            notificationIcon:
+              "./assets/images/android-notification-icon/xxxhdpi.png",
+            notificationColor: "#E91E63",
+          },
+        },
+      ],
       [
         "expo-build-properties",
         {
@@ -213,15 +337,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         "expo-splash-screen",
         {
-          // Native static launch screen, drawn before any JS runs. This single
-          // brand-pink literal (the Flutter `Colors.pink` identity tone #E91E63) is
-          // the one color the splash can't source from the @/theme tokens: a native
-          // launch screen runs pre-JS, so it can neither read JS theme tokens nor
-          // switch on the OS color scheme. It is the brand fill (not a body-text
-          // surface) and reads acceptably in both light and dark; the JS splash
-          // overlay (src/features/splash/ui/splash-screen.tsx) mounts immediately after JS
-          // loads and corrects to the scheme-appropriate @/theme token (design D5).
-          backgroundColor: "#E91E63",
+          // Native static launch screen, drawn before any JS runs. A native
+          // launch screen runs pre-JS, so it cannot read the @/theme tokens:
+          // SPLASH_BACKGROUND_* mirror them (brand pink light, `background` dark).
+          // The JS splash overlay (src/features/splash/ui/splash-screen.tsx)
+          // mounts right after JS loads with the scheme-appropriate token.
+          backgroundColor: SPLASH_BACKGROUND_LIGHT,
+          image: "./assets/images/splash-icon.png",
+          imageWidth: 96,
+          dark: {
+            backgroundColor: SPLASH_BACKGROUND_DARK,
+            image: "./assets/images/splash-icon.png",
+          },
           android: {
             image: "./assets/images/splash-icon.png",
             imageWidth: 76,

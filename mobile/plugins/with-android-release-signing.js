@@ -60,6 +60,25 @@ function transformAppBuildGradle(contents) {
     next = updatedReleaseBuildType
   }
 
+  if (!next.includes("debugSymbolLevel")) {
+    // Native debug symbols in the release AAB so Play Console symbolicates
+    // native (Hermes / RN / Firebase NDK) crashes and ANRs — parity with the
+    // Flutter app (app/android/app/build.gradle `debugSymbolLevel 'FULL'`).
+    const releaseBuildTypePattern =
+      /(buildTypes\s*\{[\s\S]*?\n([ \t]*)release\s*\{[^\n]*\n)/
+    const updatedDebugSymbols = next.replace(
+      releaseBuildTypePattern,
+      (_match, head, indent) =>
+        `${head}${indent}    ndk {\n${indent}        debugSymbolLevel = 'FULL'\n${indent}    }\n`,
+    )
+    if (updatedDebugSymbols === next) {
+      throw new Error(
+        "withAndroidReleaseSigning: could not locate buildTypes.release in android/app/build.gradle",
+      )
+    }
+    next = updatedDebugSymbols
+  }
+
   return next
 }
 

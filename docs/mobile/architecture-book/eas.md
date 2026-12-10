@@ -36,6 +36,42 @@ iPad windows. The source fields are `orientation: "default"`, `ios.supportsTable
 and assert families `1,2`, iOS 16.4, portrait plus both landscapes, no effective full-screen
 requirement, Android API 24, and no Android portrait/resize lock. Generated projects remain uncommitted.
 
+## Store compliance contract
+
+`mobile/app.config.ts` owns every store-review declaration, and the same
+`verify:ios-device-contract` prebuild asserts each one in the generated projects:
+
+- **iOS privacy manifest** (`ios.privacyManifests` → `PrivacyInfo.xcprivacy`):
+  `NSPrivacyTracking: false`, no tracking domains, the Required Reason APIs used by React Native,
+  Expo, SQLite, MMKV and Firebase (`UserDefaults` CA92.1, `FileTimestamp` C617.1/0A2A.1/3B52.1,
+  `SystemBootTime` 35F9.1, `DiskSpace` E174.1/85F4.1), and the collected data types TimeCalendar
+  really has — device ID (FCM token, Firebase app instance), crash, performance and
+  product-interaction data (Crashlytics, Analytics), email and customer-support content (the
+  optional feedback form) and other diagnostic data (the anonymous v3→v4 migration report). With
+  no account, every type is `Linked: false` and `Tracking: false`. A feature that collects a new
+  data type updates `IOS_PRIVACY_MANIFESTS` in the same change.
+- **No tracking, no ATT prompt.** `mobile/firebase.json` turns off advertising-ID collection,
+  SKAdNetwork registration, ad storage, ad user data and ad personalization, and Android blocks
+  `com.google.android.gms.permission.AD_ID`.
+- **iOS localization.** `CFBundleDevelopmentRegion: "fr"`, `CFBundleLocalizations: ["fr", "en"]`,
+  and per-language `InfoPlist.strings` from `mobile/locales/ios-{fr,en}.json` (keys nested under
+  `ios` so Expo does not copy them into Android `strings.xml`).
+  `UIViewControllerBasedStatusBarAppearance: true` (iOS 27 SDK).
+- **Android permissions.** `BLOCKED_ANDROID_PERMISSIONS` removes every merged permission no
+  feature uses (audio, phone state, storage and media, location, contacts, overlay, exact alarms,
+  full-screen intent, foreground service, biometrics, Wi-Fi state, install referrer, ad ID).
+  `CAMERA` (QR scanner) and `POST_NOTIFICATIONS` (schedule push) are never blocked.
+- **Android notifications** (`mobile/plugins/with-android-notifications.js`, Flutter parity):
+  the white `notification_icon` drawable, the `#E91E63` tint, and the `schedule_changes` default
+  FCM channel, created natively in `MainApplication.onCreate` with an EN name (`values`) and a FR
+  name (`values-fr`). The server sends no `channelId`, so every push lands there.
+- **Native debug symbols.** `with-android-release-signing.js` sets
+  `ndk { debugSymbolLevel = 'FULL' }` on the release build type.
+- **Launch screen** shows the logo on both platforms, brand pink in light mode and the `@/theme`
+  dark `background` (`#000000`) in dark mode.
+- **`.fingerprintignore`** keeps tests, docs, `.env*`, `store/`, `perf/` and the generated
+  native folders out of the runtime fingerprint.
+
 ## `runtimeVersion: { policy: "fingerprint" }`
 
 In `app.config.ts`. An OTA JS bundle is delivered **only** to a build whose native runtime fingerprint matches; any native-affecting change (new config plugin, a dep with native code, an SDK bump) changes the fingerprint and **forces a fresh native build** instead of a silently-incompatible OTA. This is the intended safety property — **an expected OTA that "doesn't apply" usually means the change touched native config**, not a bug. Chosen over `appVersion` (a plugin change without a version bump could ship an incompatible OTA) and manual `nativeVersion` (more bookkeeping, no better safety). Load-bearing for a skeleton that churns native config feature-by-feature → ADR [006](./decisions/006-eas-distribution.md), decision 1, still in force.

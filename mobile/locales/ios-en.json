@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "TimeCalendar needs camera access to scan a QR code that adds your calendar."
+  }
+}

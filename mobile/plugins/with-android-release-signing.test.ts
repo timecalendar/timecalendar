@@ -59,3 +59,32 @@ describe("withAndroidReleaseSigning", () => {
     expect(twice).toBe(once)
   })
 })
+
+describe("withAndroidReleaseSigning native debug symbols", () => {
+  it("ships FULL native debug symbols in release builds only", () => {
+    const transformed = transformAppBuildGradle(SAMPLE_BUILD_GRADLE)
+
+    expect(transformed).toMatch(
+      /release\s*\{\s*ndk\s*\{\s*debugSymbolLevel = 'FULL'\s*\}/,
+    )
+    expect(transformed.match(/debugSymbolLevel/g)).toHaveLength(1)
+    expect(transformed).not.toMatch(
+      /debug\s*\{\s*signingConfig signingConfigs\.debug\s*ndk/,
+    )
+  })
+
+  it("fails loudly when the release build type is missing", () => {
+    const alreadySigned = `// MOBILE_RELEASE_BUILD_NUMBER ANDROID_KEYSTORE_PATH
+android {
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+`
+    expect(() => transformAppBuildGradle(alreadySigned)).toThrow(
+      /could not locate buildTypes\.release/,
+    )
+  })
+})

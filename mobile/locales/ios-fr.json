@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "TimeCalendar a besoin d’accéder à l’appareil photo pour scanner un QR code et ajouter votre emploi du temps."
+  }
+}

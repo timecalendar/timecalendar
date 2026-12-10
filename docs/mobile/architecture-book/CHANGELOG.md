@@ -1,3 +1,11 @@
+## 2026-12-10 — Native Apple and Google store compliance
+
+- iOS privacy manifest, FR/EN `InfoPlist.strings`, `CFBundleLocalizations`, the strict Android
+  permission blocklist, Flutter-parity notification icon/tint plus a native `schedule_changes`
+  channel, `FULL` native debug symbols, a dark launch screen and `.fingerprintignore`
+  ([eas.md](./eas.md) → Store compliance contract). Firebase advertising collection is off in
+  `mobile/firebase.json`. The device contract asserts all of it on a real prebuild.
+
 ## 2026-12-10 — Notification permission: no cold prompt, recovery when refused
 
 - `@/firebase` adds `getNotificationPermissionStatus()` (never prompts) and

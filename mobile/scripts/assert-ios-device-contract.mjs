@@ -17,6 +17,14 @@ const REQUIRED_ORIENTATIONS = new Set([
   "UIInterfaceOrientationLandscapeRight",
 ])
 
+const REQUIRED_LOCALIZATIONS = ["fr", "en"]
+const REQUIRED_API_REASONS = {
+  NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1"],
+  NSPrivacyAccessedAPICategoryFileTimestamp: ["C617.1", "0A2A.1", "3B52.1"],
+  NSPrivacyAccessedAPICategorySystemBootTime: ["35F9.1"],
+  NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1", "85F4.1"],
+}
+
 const unquote = (value) => String(value).replace(/^"|"$/g, "")
 
 export const normalizeDeviceFamily = (value) =>
@@ -105,7 +113,59 @@ export const verifyInfoPlist = (infoPlist) => {
     orientationsByKey[orientationKey] = orientations
   }
 
-  return { orientationsByKey }
+  const localizations = infoPlist.CFBundleLocalizations
+  assert.ok(
+    Array.isArray(localizations) &&
+      REQUIRED_LOCALIZATIONS.every((locale) => localizations.includes(locale)),
+    `CFBundleLocalizations must contain ${REQUIRED_LOCALIZATIONS.join(",")}`,
+  )
+  assert.equal(
+    infoPlist.UIViewControllerBasedStatusBarAppearance,
+    true,
+    "UIViewControllerBasedStatusBarAppearance must be true (iOS 27 SDK)",
+  )
+
+  return { orientationsByKey, localizations }
+}
+
+export const verifyPrivacyManifest = (privacyManifest) => {
+  assert.equal(
+    privacyManifest.NSPrivacyTracking,
+    false,
+    "PrivacyInfo.xcprivacy must declare NSPrivacyTracking=false",
+  )
+  assert.deepEqual(
+    privacyManifest.NSPrivacyTrackingDomains ?? [],
+    [],
+    "PrivacyInfo.xcprivacy must declare no tracking domains",
+  )
+  const accessed = new Map(
+    (privacyManifest.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
+      entry.NSPrivacyAccessedAPIType,
+      entry.NSPrivacyAccessedAPITypeReasons ?? [],
+    ]),
+  )
+  for (const [category, reasons] of Object.entries(REQUIRED_API_REASONS)) {
+    for (const reason of reasons) {
+      assert.ok(
+        accessed.get(category)?.includes(reason),
+        `PrivacyInfo.xcprivacy must declare ${category} reason ${reason}`,
+      )
+    }
+  }
+  const collected = privacyManifest.NSPrivacyCollectedDataTypes ?? []
+  assert.ok(
+    collected.length > 0,
+    "PrivacyInfo.xcprivacy must declare collected data types",
+  )
+  for (const entry of collected) {
+    assert.equal(
+      entry.NSPrivacyCollectedDataTypeTracking,
+      false,
+      `${entry.NSPrivacyCollectedDataType} must not be used for tracking`,
+    )
+  }
+  return { accessedApiCategories: [...accessed.keys()] }
 }
 
 const findProjectFile = (iosRoot) => {
@@ -154,7 +214,32 @@ export const verifyGeneratedProject = (iosRoot) => {
   )
 
   const infoPlist = plist.parse(fs.readFileSync(resolvedPlistPath, "utf8"))
-  const { orientationsByKey } = verifyInfoPlist(infoPlist)
+  const { orientationsByKey, localizations } = verifyInfoPlist(infoPlist)
+
+  const appRoot = path.dirname(resolvedPlistPath)
+  const privacyManifestPath = path.join(appRoot, "PrivacyInfo.xcprivacy")
+  assert.ok(
+    fs.existsSync(privacyManifestPath),
+    `PrivacyInfo.xcprivacy does not exist at ${privacyManifestPath}`,
+  )
+  const { accessedApiCategories } = verifyPrivacyManifest(
+    plist.parse(fs.readFileSync(privacyManifestPath, "utf8")),
+  )
+  for (const locale of REQUIRED_LOCALIZATIONS) {
+    const stringsPath = path.join(
+      appRoot,
+      "Supporting",
+      `${locale}.lproj`,
+      "InfoPlist.strings",
+    )
+    assert.ok(
+      fs.existsSync(stringsPath) &&
+        fs
+          .readFileSync(stringsPath, "utf8")
+          .includes("NSCameraUsageDescription"),
+      `${stringsPath} must localize NSCameraUsageDescription`,
+    )
+  }
 
   const appDelegatePath = path.join(
     path.dirname(resolvedPlistPath),
@@ -170,6 +255,11 @@ export const verifyGeneratedProject = (iosRoot) => {
   console.log(`TARGETED_DEVICE_FAMILY=${family}`)
   console.log(`UIRequiresFullScreen=${infoPlist.UIRequiresFullScreen}`)
   console.log("FirebaseApp.configure()=present")
+  console.log(`CFBundleLocalizations=${localizations.join(",")}`)
+  console.log("UIViewControllerBasedStatusBarAppearance=true")
+  console.log(
+    `PrivacyInfo.xcprivacy NSPrivacyTracking=false APIs=${accessedApiCategories.join(",")}`,
+  )
   for (const [orientationKey, orientations] of Object.entries(
     orientationsByKey,
   )) {
@@ -204,8 +294,13 @@ const runSelfTest = () => {
     /must resolve exactly to 1,2/,
   )
 
+  const localizedPlist = {
+    CFBundleLocalizations: ["fr", "en"],
+    UIViewControllerBasedStatusBarAppearance: true,
+  }
   assert.deepEqual(
     verifyInfoPlist({
+      ...localizedPlist,
       UIRequiresFullScreen: false,
       [GENERIC_ORIENTATIONS_KEY]: [
         "UIInterfaceOrientationPortrait",
@@ -231,11 +326,13 @@ const runSelfTest = () => {
           "UIInterfaceOrientationLandscapeRight",
         ],
       },
+      localizations: ["fr", "en"],
     },
   )
   assert.throws(
     () =>
       verifyInfoPlist({
+        ...localizedPlist,
         UIRequiresFullScreen: false,
         [GENERIC_ORIENTATIONS_KEY]: [
           "UIInterfaceOrientationPortrait",
@@ -252,6 +349,7 @@ const runSelfTest = () => {
   assert.throws(
     () =>
       verifyInfoPlist({
+        ...localizedPlist,
         UIRequiresFullScreen: false,
         [GENERIC_ORIENTATIONS_KEY]: [
           "UIInterfaceOrientationPortrait",
@@ -268,6 +366,7 @@ const runSelfTest = () => {
   assert.throws(
     () =>
       verifyInfoPlist({
+        ...localizedPlist,
         UIRequiresFullScreen: true,
         [GENERIC_ORIENTATIONS_KEY]: [
           "UIInterfaceOrientationPortrait",
@@ -281,6 +380,77 @@ const runSelfTest = () => {
         ],
       }),
     /must not disable iPad resizing/,
+  )
+
+  const allOrientations = [
+    "UIInterfaceOrientationPortrait",
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
+  ]
+  const orientedPlist = {
+    ...localizedPlist,
+    [GENERIC_ORIENTATIONS_KEY]: allOrientations,
+    [IPAD_ORIENTATIONS_KEY]: allOrientations,
+  }
+  assert.throws(
+    () => verifyInfoPlist({ ...orientedPlist, CFBundleLocalizations: ["en"] }),
+    /CFBundleLocalizations must contain fr,en/,
+  )
+  assert.throws(
+    () =>
+      verifyInfoPlist({
+        ...orientedPlist,
+        UIViewControllerBasedStatusBarAppearance: false,
+      }),
+    /UIViewControllerBasedStatusBarAppearance must be true/,
+  )
+
+  const validPrivacyManifest = {
+    NSPrivacyTracking: false,
+    NSPrivacyTrackingDomains: [],
+    NSPrivacyAccessedAPITypes: Object.entries(REQUIRED_API_REASONS).map(
+      ([category, reasons]) => ({
+        NSPrivacyAccessedAPIType: category,
+        NSPrivacyAccessedAPITypeReasons: reasons,
+      }),
+    ),
+    NSPrivacyCollectedDataTypes: [
+      {
+        NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeCrashData",
+        NSPrivacyCollectedDataTypeTracking: false,
+      },
+    ],
+  }
+  verifyPrivacyManifest(validPrivacyManifest)
+  assert.throws(
+    () =>
+      verifyPrivacyManifest({
+        ...validPrivacyManifest,
+        NSPrivacyTracking: true,
+      }),
+    /NSPrivacyTracking=false/,
+  )
+  assert.throws(
+    () =>
+      verifyPrivacyManifest({
+        ...validPrivacyManifest,
+        NSPrivacyAccessedAPITypes:
+          validPrivacyManifest.NSPrivacyAccessedAPITypes.slice(1),
+      }),
+    /NSPrivacyAccessedAPICategoryUserDefaults reason CA92\.1/,
+  )
+  assert.throws(
+    () =>
+      verifyPrivacyManifest({
+        ...validPrivacyManifest,
+        NSPrivacyCollectedDataTypes: [
+          {
+            NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeDeviceID",
+            NSPrivacyCollectedDataTypeTracking: true,
+          },
+        ],
+      }),
+    /must not be used for tracking/,
   )
 
   verifyAppDelegateFirebase("FirebaseApp.configure()")
