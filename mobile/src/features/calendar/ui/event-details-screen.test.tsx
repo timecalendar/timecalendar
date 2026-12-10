@@ -675,7 +675,7 @@ describe.each(["ios", "android"] as const)(
     it("shares the title, the time and the location", async () => {
       const share = jest
         .spyOn(Share, "share")
-        .mockResolvedValue({ action: "sharedAction" })
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
       await render(<EventDetailsScreen />)
       await pressMenuItem("share", "Share")
       expect(share).toHaveBeenCalledWith({

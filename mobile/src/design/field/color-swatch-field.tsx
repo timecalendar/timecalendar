@@ -117,6 +117,7 @@ export function ColorSwatchField({
                     ios="checkmark"
                     android="check"
                     size={CHECK_SIZE}
+                    scaling="fixed"
                     iosWeight="bold"
                     color={theme.onPrimary}
                     testID={`${swatchTestID(testID, option.color)}-check`}

@@ -273,7 +273,8 @@ describe("PersonalEventFormScreen", () => {
     })
 
     it("asks before Android Back drops a dirty form", async () => {
-      const handlers: (() => boolean | null | undefined)[] = []
+      const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = []
+      const backPress = { type: "hardwareBackPress", timeStamp: 0 }
       const spy = jest
         .spyOn(BackHandler, "addEventListener")
         .mockImplementation((_event, handler) => {
@@ -283,7 +284,7 @@ describe("PersonalEventFormScreen", () => {
       try {
         const view = await render(<PersonalEventFormScreen />)
         await typeTitle(view, "Draft")
-        expect(handlers.at(-1)?.()).toBe(true)
+        expect(handlers.at(-1)?.(backPress)).toBe(true)
         expect(mockAlert).toHaveBeenCalledWith(
           "Discard changes?",
           "Your changes to this event will be lost.",
@@ -295,7 +296,7 @@ describe("PersonalEventFormScreen", () => {
         await act(async () => latestAlert().buttons[1]?.onPress?.())
         expect(mockBack).toHaveBeenCalledTimes(1)
         // Leaving: Back now falls through to the navigator.
-        expect(handlers.at(-1)?.()).toBe(false)
+        expect(handlers.at(-1)?.(backPress)).toBe(false)
       } finally {
         spy.mockRestore()
       }
