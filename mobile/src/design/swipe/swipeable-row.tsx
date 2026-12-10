@@ -1,5 +1,5 @@
 import type { SFSymbol } from "expo-symbols"
-import { type ReactNode, useEffect, useMemo, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -108,14 +108,12 @@ export function SwipeableRow({
     swipeable.current?.reset()
   }, [resetKey])
 
-  const accessibilityActions = useMemo(
-    () =>
-      [...leadingActions, ...trailingActions].map((action) => ({
-        id: action.id,
-        label: action.label,
-        onPress: action.onPress,
-      })),
-    [leadingActions, trailingActions],
+  const accessibilityActions = [...leadingActions, ...trailingActions].map(
+    (action) => ({
+      id: action.id,
+      label: action.label,
+      onPress: action.onPress,
+    }),
   )
 
   const renderActions = (actions: readonly SwipeAction[]) =>
