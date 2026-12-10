@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react"
+import type { ReactNode } from "react"
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -22,7 +22,6 @@ import {
   fullDayMajorMinutes,
   fullDayMinorMinutes,
   HOURS_COLUMN_WIDTH,
-  PAGE_WINDOW_RADIUS,
 } from "@/features/calendar/data"
 import { useTheme } from "@/theme"
 
@@ -37,18 +36,11 @@ const MAJOR_MINUTES = fullDayMajorMinutes()
 const MINOR_MINUTES = fullDayMinorMinutes()
 const HOURS = Array.from({ length: 23 }, (_, index) => index + 1)
 const IS_IOS = Platform.OS === "ios"
-const IS_ANDROID = Platform.OS === "android"
 
 export type HorizontalPager = {
   spaceKey: string
-  scrollHandler: ComponentProps<typeof Animated.ScrollView>["onScroll"]
-  scrollProps: ScrollLockProps
-  nativeGesture: GestureType
-  onContentSizeChange: (width: number) => void
-  onPagerLayout: (width: number) => void
-  positioned: SharedValue<boolean>
+  panGesture: GestureType
   pageWidth: number
-  contentWidth: number
 }
 
 export function OwnedCalendarCanvas({
@@ -65,8 +57,6 @@ export function OwnedCalendarCanvas({
   onMomentumScrollBegin,
   onMomentumScrollEnd,
   pixelsPerHour,
-  pagerRef,
-  pagerProbeRef,
   pager,
   children,
 }: {
@@ -83,8 +73,6 @@ export function OwnedCalendarCanvas({
   onMomentumScrollBegin: () => void
   onMomentumScrollEnd: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   pixelsPerHour: SharedValue<number>
-  pagerRef: AnimatedRef<Animated.ScrollView>
-  pagerProbeRef: AnimatedRef<Animated.View>
   pager: HorizontalPager
   children: ReactNode
 }) {
@@ -113,7 +101,6 @@ export function OwnedCalendarCanvas({
         scrollsToTop={false}
         removeClippedSubviews={false}
         directionalLockEnabled
-        nestedScrollEnabled
         scrollEventThrottle={16}
         onLayout={onViewportLayout}
         onScroll={onScroll}
@@ -143,14 +130,9 @@ export function OwnedCalendarCanvas({
             color={theme.separator}
           />
           {pager.pageWidth > 0 && (
-            <HorizontalPagerView
-              key={pager.spaceKey}
-              scrollRef={pagerRef}
-              probeRef={pagerProbeRef}
-              pager={pager}
-            >
+            <PagerViewport key={pager.spaceKey} pager={pager}>
               {children}
-            </HorizontalPagerView>
+            </PagerViewport>
           )}
         </Animated.View>
       </Animated.ScrollView>
@@ -158,71 +140,24 @@ export function OwnedCalendarCanvas({
   )
 }
 
-// Android re-applies a `contentOffset` prop whenever the view's props are
-// re-sent, which the animated `scrollEnabled` does, so the pager is placed with
-// `scrollTo` once its content has laid out and stays hidden until it has moved.
-function HorizontalPagerView({
-  scrollRef,
-  probeRef,
+/** The pager's viewport: clips the recycled slots and owns the horizontal pan. */
+function PagerViewport({
   pager,
   children,
 }: {
-  scrollRef: AnimatedRef<Animated.ScrollView>
-  probeRef: AnimatedRef<Animated.View>
   pager: HorizontalPager
   children: ReactNode
 }) {
-  const visibility = useAnimatedStyle(() => ({
-    opacity: pager.positioned.get() ? 1 : 0,
-  }))
   return (
-    <GestureDetector gesture={pager.nativeGesture}>
-      <Animated.ScrollView
-        ref={scrollRef}
-        animatedProps={pager.scrollProps}
+    <GestureDetector gesture={pager.panGesture}>
+      <Animated.View
         testID="owned-calendar-pager"
-        horizontal
-        pagingEnabled={IS_IOS}
-        snapToInterval={IS_ANDROID ? pager.pageWidth + 1e-3 : undefined}
-        disableIntervalMomentum
-        decelerationRate="fast"
-        directionalLockEnabled
-        bounces={false}
-        overScrollMode="never"
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
+        collapsable={false}
         accessible={false}
-        importantForAccessibility="no"
-        onScroll={pager.scrollHandler}
-        onContentSizeChange={pager.onContentSizeChange}
-        onLayout={({ nativeEvent }) =>
-          pager.onPagerLayout(nativeEvent.layout.width)
-        }
-        style={[styles.pager, { width: pager.pageWidth }, visibility]}
-        contentContainerStyle={{
-          width: pager.contentWidth,
-          height: PAGE_CONTENT_HEIGHT,
-        }}
+        style={[styles.pager, { width: pager.pageWidth }]}
       >
-        {IS_IOS && (
-          <Animated.View
-            ref={probeRef}
-            collapsable={false}
-            pointerEvents="none"
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              position: "absolute",
-              left: PAGE_WINDOW_RADIUS * pager.pageWidth,
-              top: 0,
-              width: 1,
-              height: 1,
-              opacity: 0,
-            }}
-          />
-        )}
         {children}
-      </Animated.ScrollView>
+      </Animated.View>
     </GestureDetector>
   )
 }
@@ -394,5 +329,6 @@ const styles = StyleSheet.create({
     top: 0,
     left: HOURS_COLUMN_WIDTH,
     height: PAGE_CONTENT_HEIGHT,
+    overflow: "hidden",
   },
 })

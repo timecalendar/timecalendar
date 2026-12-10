@@ -42,7 +42,8 @@ import {
 } from "./owned-calendar-geometry"
 import { OwnedCalendarDateHeader } from "./owned-calendar-header"
 import { CalendarPage, type PageEventHandlers } from "./owned-calendar-page"
-import { pagerPageWidth, useOwnedCalendarPager } from "./owned-calendar-pager"
+import { useOwnedCalendarPager } from "./owned-calendar-pager"
+import { pagerPageWidth, PagerSlot } from "./owned-calendar-pager-slot"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type {
   CalendarZoomCommand,
@@ -131,22 +132,12 @@ export function OwnedCalendarShell({
   })
   const {
     spaceKey,
-    scrollRef: pagerRef,
-    probeRef,
-    scrollHandler,
-    scrollProps,
-    nativeGesture,
-    onContentSizeChange,
-    onPagerLayout,
-    scrollX,
-    positioned,
-    pageWidth,
-    contentWidth,
+    slotSource,
+    panGesture,
     mountedIndexes,
     settled,
     moving,
     isMoving,
-    pageLeft,
     step,
   } = useOwnedCalendarPager({
     space,
@@ -154,31 +145,22 @@ export function OwnedCalendarShell({
     pageWidth: pagerPageWidth(coordinator.viewportWidth),
     reduceMotion: reduceMotion !== false,
     scrollLocked: coordinator.scrollLocked,
-    pinchGesture: coordinator.pinchGesture,
+    nativeScrollGesture: coordinator.nativeScrollGesture,
     trackNativeTouch: coordinator.trackNativeTouch,
     onSettled: (index) =>
       onDateCommitted(pageAnchor(space, index, displayZone)),
     onCenterChange: (center) => {
       onPageWindowChange?.(center)
-      // Builds the next pages to enter the window a frame after this crossing
-      // commits, so the next crossing mounts a page that is already presented.
+      // Builds the next pages to enter the window a frame after the target
+      // moves, so the next swipe mounts a page that is already presented.
       requestAnimationFrame(() => {
         presentPage(center - MOUNTED_PAGE_RADIUS - 1)
         presentPage(center + MOUNTED_PAGE_RADIUS + 1)
       })
     },
   })
-  const pager = {
-    spaceKey,
-    scrollHandler,
-    scrollProps,
-    nativeGesture,
-    onContentSizeChange,
-    onPagerLayout,
-    positioned,
-    pageWidth,
-    contentWidth,
-  }
+  const { pageWidth } = slotSource
+  const pager = { spaceKey, panGesture, pageWidth }
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
   const committedKey = committed.pageKey
@@ -248,7 +230,7 @@ export function OwnedCalendarShell({
       presentation.columns.some((column) => column.key === todayKey)
     return {
       presentation,
-      left: pageLeft(index),
+      index,
       committed: isCommitted,
       hasToday,
     }
@@ -264,10 +246,7 @@ export function OwnedCalendarShell({
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}
         pages={pages}
-        pageWidth={pageWidth}
-        contentWidth={contentWidth}
-        scrollX={scrollX}
-        positioned={positioned}
+        slotSource={slotSource}
         heading={heading}
         controlSymbol={t("calendar.pageControlSymbol")}
         previousPageLabel={t(
@@ -310,26 +289,31 @@ export function OwnedCalendarShell({
           onMomentumScrollBegin={coordinator.onMomentumScrollBegin}
           onMomentumScrollEnd={coordinator.settleVertical}
           pixelsPerHour={coordinator.pixelsPerHour}
-          pagerRef={pagerRef}
-          pagerProbeRef={probeRef}
           pager={pager}
         >
           {pages.map((page) => (
-            <CalendarPage
+            <PagerSlot
               key={page.presentation.pageKey}
-              presentation={page.presentation}
-              left={page.left}
-              width={pageWidth}
-              height={PAGE_CONTENT_HEIGHT}
-              committed={page.committed}
-              nowDateKey={page.hasToday ? todayKey : null}
-              nowMinuteOfDay={page.hasToday ? coordinator.nowMinuteOfDay : 0}
-              nowLabel={page.hasToday && page.committed ? nowLabel : undefined}
-              pixelsPerHour={coordinator.pixelsPerHour}
-              settledPixelsPerHour={initialPixelsPerHour}
-              handlers={handlers}
-              t={t}
-            />
+              source={slotSource}
+              index={page.index}
+            >
+              <CalendarPage
+                presentation={page.presentation}
+                left={0}
+                width={pageWidth}
+                height={PAGE_CONTENT_HEIGHT}
+                committed={page.committed}
+                nowDateKey={page.hasToday ? todayKey : null}
+                nowMinuteOfDay={page.hasToday ? coordinator.nowMinuteOfDay : 0}
+                nowLabel={
+                  page.hasToday && page.committed ? nowLabel : undefined
+                }
+                pixelsPerHour={coordinator.pixelsPerHour}
+                settledPixelsPerHour={initialPixelsPerHour}
+                handlers={handlers}
+                t={t}
+              />
+            </PagerSlot>
           ))}
         </OwnedCalendarCanvas>
       </GestureDetector>

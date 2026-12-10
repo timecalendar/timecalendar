@@ -14,7 +14,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
-import { ThemedText } from "@/design"
+import { EventSurfaceContext, ThemedText } from "@/design"
 import {
   MIN_TILE_WIDTH,
   minutePositionTop,
@@ -149,32 +149,15 @@ export function CalendarPage({
       style={[styles.page, { left, width, height }]}
     >
       <View style={styles.dayColumns} pointerEvents="none">
-        {presentation.columns.map((column) => {
-          const isToday = column.key === nowDateKey
-          const exposesNow = isToday && committed
-          return (
-            <View
-              key={column.key}
-              testID={`owned-calendar-column-${column.key}`}
-              accessible={false}
-              importantForAccessibility={
-                exposesNow ? "no" : "no-hide-descendants"
-              }
-              style={[styles.dayColumn, { borderColor: theme.separator }]}
-            >
-              {isToday && (
-                <NowIndicator
-                  testID={`owned-calendar-now-${column.key}`}
-                  minuteOfDay={nowMinuteOfDay}
-                  pixelsPerHour={pixelsPerHour}
-                  settledPixelsPerHour={settledPixelsPerHour}
-                  color={theme.primary}
-                  accessibilityLabel={exposesNow ? nowLabel : undefined}
-                />
-              )}
-            </View>
-          )
-        })}
+        {presentation.columns.map((column) => (
+          <View
+            key={column.key}
+            testID={`owned-calendar-column-${column.key}`}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.dayColumn, { borderColor: theme.separator }]}
+          />
+        ))}
       </View>
       <View pointerEvents="box-none" style={styles.tileColumns}>
         {presentation.columns.map((column) => (
@@ -192,6 +175,34 @@ export function CalendarPage({
             t={t}
           />
         ))}
+      </View>
+      <View style={styles.dayColumns} pointerEvents="box-none">
+        {presentation.columns.map((column) => {
+          const isToday = column.key === nowDateKey
+          const exposesNow = isToday && committed
+          return (
+            <View
+              key={column.key}
+              pointerEvents="box-none"
+              accessible={false}
+              importantForAccessibility={
+                exposesNow ? "no" : "no-hide-descendants"
+              }
+              style={styles.nowColumn}
+            >
+              {isToday && (
+                <NowIndicator
+                  testID={`owned-calendar-now-${column.key}`}
+                  minuteOfDay={nowMinuteOfDay}
+                  pixelsPerHour={pixelsPerHour}
+                  settledPixelsPerHour={settledPixelsPerHour}
+                  color={theme.primary}
+                  accessibilityLabel={exposesNow ? nowLabel : undefined}
+                />
+              )}
+            </View>
+          )
+        })}
       </View>
     </View>
   )
@@ -362,10 +373,12 @@ function TileContent({
         </ThemedText>
       )}
       {settledHeight >= 60 && (
-        <ChecklistProgressIndicator
-          progress={tile.checklist}
-          variant="compact"
-        />
+        <EventSurfaceContext value={tile.appearance}>
+          <ChecklistProgressIndicator
+            progress={tile.checklist}
+            variant="compact"
+          />
+        </EventSurfaceContext>
       )}
     </>
   )
@@ -499,11 +512,14 @@ function CalendarTileVisual({
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
 }) {
+  // Destructure scalars before the worklet so Reanimated never tries to copy
+  // the full PageTileV1 object (which holds JS Date fields startsAt/endsAt).
+  const { shape, startMinute, endMinute } = tile
   const geometryStyle = useAnimatedStyle(() => {
     const visual = liveEventVisualGeometry(
-      tile.shape,
-      tile.startMinute,
-      tile.endMinute,
+      shape,
+      startMinute,
+      endMinute,
       live ? pixelsPerHour.get() : settledPixelsPerHour,
     )
     return {
@@ -612,6 +628,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   dayColumn: { flex: 1, borderRightWidth: StyleSheet.hairlineWidth },
+  nowColumn: { flex: 1 },
   nowIndicator: {
     position: "absolute",
     top: 0,

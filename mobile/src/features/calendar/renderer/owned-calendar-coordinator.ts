@@ -149,11 +149,10 @@ export function useOwnedCalendarCoordinator({
     trackNativeTouch,
     verticalCallbacksBlocked,
   } = zoom
-  // Both native handlers are uninterruptible: the horizontal pager activating
-  // mid-scroll would otherwise cancel this one, and the reverse.
+  // Interruptible: the horizontal pan blocks it until the pan fails (a
+  // vertical drag), and cancels it once a swipe activates.
   const nativeScrollGesture = Gesture.Native()
     .withTestId("owned-calendar-native-scroll")
-    .disallowInterruption(true)
     .simultaneousWithExternalGesture(zoom.pinchGesture)
     .onBegin(() => {
       "worklet"
