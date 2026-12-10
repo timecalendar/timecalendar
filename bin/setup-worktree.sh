@@ -10,7 +10,8 @@
 # Does, in order:
 #   1. resolve the main checkout (works for sibling and nested worktrees)
 #   2. symlink branch-independent secrets from main (single source of truth)
-#   3. install deps in root + server (npm) + mobile (pnpm); root's `prepare` regenerates husky
+#   3. install every workspace's deps with one root `pnpm install` (the global
+#      virtual store makes it a few seconds); root's `prepare` regenerates husky
 #
 # Machine-global setup (/etc/hosts, dev cert trust) is shared across worktrees —
 # that's bin/setup-dev.sh, and it does not need re-running per worktree.
@@ -60,24 +61,15 @@ link_shared() {
   green "✓ linked $rel → main"
 }
 
-# Reproducible, lockfile-preserving install; falls back to an unlocked install
-# when the lockfile is out of sync (e.g. mid-development on a branch).
+# Reproducible, lockfile-preserving install of the whole pnpm workspace (web,
+# server, mobile, openapi); falls back to an unlocked install when the lockfile
+# is out of sync (e.g. mid-development on a branch).
 install_deps() {
-  local dir="$1" label="$2"
-  echo "  ${label}..."
-  if [ -f "$dir/pnpm-lock.yaml" ]; then
-    if (cd "$dir" && pnpm install --frozen-lockfile); then
-      return
-    fi
-    yellow "  pnpm install --frozen-lockfile failed in $label (lockfile out of sync?) — falling back to pnpm install"
-    (cd "$dir" && pnpm install)
+  if (cd "$HERE" && pnpm install --frozen-lockfile); then
     return
   fi
-  if (cd "$dir" && npm ci); then
-    return
-  fi
-  yellow "  npm ci failed in $label (lockfile out of sync?) — falling back to npm install"
-  (cd "$dir" && npm install)
+  yellow "  pnpm install --frozen-lockfile failed (lockfile out of sync?) — falling back to pnpm install"
+  (cd "$HERE" && pnpm install)
 }
 
 step "1/3  Shared secrets (symlinked from main)"
@@ -94,9 +86,7 @@ link_shared mobile/.env.local
 link_shared mobile/expo-env.d.ts
 
 step "2/3  Install dependencies"
-install_deps "$HERE" "root (web + openapi/javascript)"
-install_deps "$HERE/server" "server"
-install_deps "$HERE/mobile" "mobile"
+install_deps
 
 # The root install's `prepare` already regenerates the gitignored .husky/_/, but
 # fixing the broken hooks is the whole point of this script — so install them
@@ -106,7 +96,7 @@ install_deps "$HERE/mobile" "mobile"
 # is therefore one host-wide value for every worktree. See docs/agent-dev-environment.md
 # §5 if a sibling worktree suddenly stops linting.
 step "3/3  Git hooks (husky)"
-(cd "$HERE" && npx husky) && green "✓ pre-commit hook installed"
+(cd "$HERE" && pnpm exec husky) && green "✓ pre-commit hook installed"
 
 echo
 green "Worktree ready."

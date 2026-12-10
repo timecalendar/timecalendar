@@ -58,7 +58,7 @@ This is what must exist on the machine for the dev env and the pipelines to run.
 
 | Tool             | Version / location                                                                                                                                 | Notes                                                                                                                                                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js**      | `24.13.0` (pinned in `.nvmrc`)                                                                                                                     | npm workspaces at the root (`web`, `openapi/javascript`); `server/` and `mobile/` are **standalone** npm projects with their own lockfiles.                                                                            |
+| **Node.js**      | `24.13.0` (pinned in `.nvmrc`)                                                                                                                     | one root **pnpm 12** workspace (`web`, `server`, `mobile`, `openapi/javascript`, `openapi/scripts`), one `pnpm-lock.yaml`, `virtualStoreType: global`.                                                                            |
 | **Docker**       | required                                                                                                                                           | Runs the dev-env services and is the lifecycle manager for the E2E server stack.                                                                                                                                       |
 | **Flutter SDK**  | `3.41.9` stable, installed at **`$HOME/flutter`** (NOT on `PATH`)                                                                                  | Invoke as `$HOME/flutter/bin/flutter`. Only needed for `app/` (legacy) work and the Flutter E2E harness.                                                                                                               |
 | **JDK**          | **JDK 21** available (`/usr/lib/jvm/java-21-openjdk-amd64`); native Android mobile builds historically needed **JDK 17** + `ANDROID_HOME` exported | `ANDROID_HOME` is **unset by default** — export it (and the right `JAVA_HOME`) before `expo run:android`/Gradle. Pure `mobile/` CI checks (tsc/lint/jest) do **not** need the native toolchain.                        |
@@ -136,7 +136,7 @@ app/        Flutter legacy app (bounded maintenance)
 mobile/     React Native + Expo app (active feature work)
 server/     NestJS backend (Postgres + Redis)
 web/        Next.js web surface
-openapi/    openapi.json contract + generated JS client (npm workspace)
+openapi/    openapi.json contract + generated JS client (pnpm workspace member)
 ci/         e2e-server.sh (shared E2E server lifecycle) + certificates/ (dev TLS recipe; the pair itself is generated, not tracked)
 bin/        setup-dev.sh, setup-worktree.sh, flutter-analyze.sh
 docs/        this handbook, react-native-migration/, multi-calendars.md
@@ -186,7 +186,7 @@ The canonical quickstart is `README.md`; the agent-relevant essentials:
        bin/server-compose.sh up -d postgres redis
      cd server
      DATABASE_URL=postgres://postgres@localhost:47291/timecalendar_test \
-       REDIS_URL=redis://127.0.0.1:47292 npm run generate:openapi
+       REDIS_URL=redis://127.0.0.1:47292 pnpm run generate:openapi
      ```
 
      Keep `DATABASE_URL` and `REDIS_URL` on the server command in sync with any
@@ -213,22 +213,22 @@ The canonical quickstart is `README.md`; the agent-relevant essentials:
      Shared-host resources may belong to another checkout. Routine setup must
      never stop, remove, prune, or otherwise clean another Compose project.
 
-2. **Install dependencies** (root workspaces):
+2. **Install dependencies** (the whole pnpm workspace, from the repo root):
    ```bash
-   npm install        # root: web + openapi/javascript
+   pnpm install       # web, server, mobile, openapi
    ```
-   `server/` and `mobile/` install separately (`cd server && npm ci`, `cd mobile && npm ci`).
+   One root `pnpm-lock.yaml` covers every app; there is no per-app install.
 3. **Server env:** copy `server/.env.sample` → `server/.env`; in dev most values
    default sensibly, so `NODE_ENV=development` is usually enough.
 4. **Migrations do NOT auto-run in dev** (`RUN_MIGRATIONS=false`). After the stack
    is up, from `server/`:
    ```bash
-   npm run db:migrate     # apply migrations
-   npm run db:seed        # load fixtures (schools, school groups)
-   npm run db:init        # drop + migrate + reseed from scratch
+   pnpm run db:migrate     # apply migrations
+   pnpm run db:seed        # load fixtures (schools, school groups)
+   pnpm run db:init        # drop + migrate + reseed from scratch
    ```
    The dev DB starts empty — the schools list is empty until seeded.
-5. **Start the API server** (from `server/`): `npm run dev` → NestJS on **:3005**.
+5. **Start the API server** (from `server/`): `pnpm run dev` → NestJS on **:3005**.
 
 ### `bin/setup-dev.sh` — machine-global app wiring (idempotent)
 
@@ -342,12 +342,12 @@ nothing of ours runs; the countermeasure is running the setup first, below.
 **The first thing you do in a new worktree is run this** (idempotent; no-op in main):
 
 ```bash
-npm run setup:worktree     # → bin/setup-worktree.sh
+pnpm run setup:worktree     # → bin/setup-worktree.sh
 ```
 
 It (1) resolves the main checkout, (2) **symlinks** the branch-independent secrets
-from main (single source of truth), and (3) runs `npm ci` (falling back to
-`npm install`) in root + `server/` + `mobile/`, then `npx husky` to restore
+from main (single source of truth), and (3) runs one root `pnpm install --frozen-lockfile` (falling back to
+`pnpm install`) for the whole workspace, then `pnpm exec husky` to restore
 the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
 `setup-dev.sh`) is shared across worktrees and does **not** need re-running.
 
@@ -356,13 +356,13 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
 > Installing husky anywhere rewrites it everywhere: husky 9 sets `.husky/_`, husky 7
 > set `.husky`. A worktree on an older, husky-7-pinned branch therefore flips it back
 > whenever it provisions. The symptom is a **worktree that silently stops linting**;
-> the fix is to re-run `npm run setup:worktree` in the affected worktree. Note that
+> the fix is to re-run `pnpm run setup:worktree` in the affected worktree. Note that
 > `git config --get core.hooksPath` is **not** a readiness check — it reads that one
 > shared slot, so it returns the reassuring answer even in a worktree that is not
 > linting. Check `test -x .husky/_/pre-commit` instead.
 
 > When dispatching pipeline sub-agents in `isolation: "worktree"`, the fresh
-> worktree needs `npm run setup:worktree` before any build/test/commit. If a squad
+> worktree needs `pnpm run setup:worktree` before any build/test/commit. If a squad
 > agent stalls with an `ENOENT mkdir` it usually means its worktree vanished — the
 > recovery is to re-run the worktree sync/setup.
 
@@ -388,7 +388,7 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
   surface), `eslint --cache --fix` on staged `mobile/` sources, and
   `oxlint --fix` + `oxfmt` on staged `server/` and `web/` sources. In a worktree
   without `.husky/_/` **no hook runs at all and the commit succeeds silently** —
-  there is no warning, so run `npm run setup:worktree` before you rely on the
+  there is no warning, so run `pnpm run setup:worktree` before you rely on the
   hook. Do **not** bypass hooks/signing/CI unless a task explicitly requires it
   and the reason is in the commit message.
 - **Logical commits.** Decompose work into reviewable commits as you go, on a
@@ -403,7 +403,7 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
 
 > **On "Playwright".** The migration ticket referred to Playwright, but the
 > repository does **not** use Playwright for its automated E2E — it appears only as
-> a transitive entry in `package-lock.json`. The Playwright **MCP server** is wired
+> a transitive lockfile entry. The Playwright **MCP server** is wired
 > into the agent runtime for ad-hoc **browser-driven verification** (the `verify`
 > skill can drive a real browser via `mcp__playwright__browser_*` tools), useful for
 > checking the `web/` surface or rendered pages. The project's **automated E2E
@@ -435,30 +435,30 @@ ci/e2e-server.sh logs [--native]
 
 ### Unit / component tests
 
-- **`mobile/`:** `npm test` (= `jest --ci`), `npm test -- --coverage` for the gated
+- **`mobile/`:** `pnpm test` (= `jest --ci`), `pnpm test -- --coverage` for the gated
   run. Coverage is **enforced** (K-3 / ADR 003): `coverageThreshold` in
   `mobile/jest.config.js` — **90% lines+branches** on logic globs
   (`src/{features,hooks,storage,db,i18n,firebase,theme}/**`) and a **70% global**
   floor; presentational `src/components/**` is covered by behavior tests but exempt
   from the 90% gate. Tests mock at the `customFetch` mutator seam, never the network.
-- **`server/`:** `npm test` (Jest, rooted at `server/src`, needs Postgres/Redis — it
+- **`server/`:** `pnpm test` (Jest, rooted at `server/src`, needs Postgres/Redis — it
   provisions a worker-isolated database per Jest worker).
 - **`server/` static checks** (no services needed, a few seconds in total):
-  `npm run format:check` (Oxfmt), `npm run lint:check` (Oxlint, config in
-  `server/oxlint.config.mts`), `npm run typecheck` (TypeScript 7 through the
+  `pnpm run format:check` (Oxfmt), `pnpm run lint:check` (Oxlint, config in
+  `server/oxlint.config.mts`), `pnpm run typecheck` (TypeScript 7 through the
   `typescript7` alias and `tsconfig.typecheck.json`; `nest build`, ts-jest and
-  ts-node keep TypeScript 5 and `tsconfig.json`). `npm run lint` / `npm run format`
+  ts-node keep TypeScript 5 and `tsconfig.json`). `pnpm run lint` / `pnpm run format`
   apply the fixes.
-- **`web/` static checks** (under a second each): `npm run format:check` (Oxfmt),
-  `npm run lint:check` (Oxlint, config in `web/oxlint.config.mts`: the
-  `eslint-config-next/core-web-vitals` rules ported), `npm run typecheck`
+- **`web/` static checks** (under a second each): `pnpm run format:check` (Oxfmt),
+  `pnpm run lint:check` (Oxlint, config in `web/oxlint.config.mts`: the
+  `eslint-config-next/core-web-vitals` rules ported), `pnpm run typecheck`
   (`next typegen` for `next-env.d.ts` and the route types, then TypeScript 7
   through the `typescript7` alias; `next build` keeps TypeScript 5). The
   `@timecalendar/api-client` types come from `openapi/javascript/dist`: build it
-  once with `npm run tsc -w openapi/javascript` from the repo root.
-- **`server/` E2E smoke:** `cd server && npm run test:e2e -- --runInBand`
+  once with `pnpm --filter @timecalendar/api-client run tsc` from the repo root.
+- **`server/` E2E smoke:** `cd server && pnpm run test:e2e -- --runInBand`
   (= `jest --config ./test/jest-e2e.json`). A committed, server-owned config with its
-  own discovery root: `server/test/**/*.e2e-spec.ts` only, so it and `npm test` can
+  own discovery root: `server/test/**/*.e2e-spec.ts` only, so it and `pnpm test` can
   never rediscover each other's specs. It is an **in-process Nest HTTP smoke** — it
   boots a Nest testing module and asserts a real route over Supertest — and is
   deliberately **dependency-free**: no Firebase key, Postgres, Redis, or queue worker,
@@ -602,7 +602,7 @@ of concerns holds. The `ship` skill is the solo equivalent of the `/ship` comman
 
 | Workflow                | Trigger                                                  | What it gates                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`ci-mobile.yml`**     | push touching `mobile/**` or `openapi/**`                | The fast `test-mobile` job: **generated-client drift check** (`npm run generate` must produce no diff in `src/api/generated`), generate Expo type decls (`npx expo customize tsconfig.json`), **`tsc --noEmit`**, **`npm run lint`** (`--max-warnings 0`), **`npm test -- --coverage`** (coverage gate in config). This is the gate the conductor watches for `mobile/` changes. |
+| **`ci-mobile.yml`**     | push touching `mobile/**` or `openapi/**`                | The fast `test-mobile` job: **generated-client drift check** (`pnpm run generate` must produce no diff in `src/api/generated`), generate Expo type decls (`npx expo customize tsconfig.json`), **`tsc --noEmit`**, **`pnpm run lint`** (`--max-warnings 0`), **`pnpm test -- --coverage`** (coverage gate in config). This is the gate the conductor watches for `mobile/` changes. |
 | **`ci-mobile-e2e.yml`** | daily on `main`; manual dispatch with a required ref/SHA | Informational native Maestro health on Android and iOS. Preparation resolves one SHA; every scheduled and manual run builds the server image and runs both platforms against it, with no skip. Slow (~20–30 min/platform); builds its own server image.                                                                                                                          |
 
 The native workflow pins and prints Maestro 2.8.0 in both jobs. Android bounds
@@ -774,12 +774,12 @@ itself is not a finding.
 ### OpenAPI contract drift
 
 `openapi/openapi.json` is the single server↔mobile contract. Regenerate it with
-`npm run generate:openapi` in `server/`. It needs only Postgres and Redis, so the
+`pnpm run generate:openapi` in `server/`. It needs only Postgres and Redis, so the
 supported prerequisite is `bin/server-compose.sh up -d postgres redis` from the
 repository root; nginx and its TLS port are not required. With alternate ports,
 use the matching test-profile `DATABASE_URL` and `REDIS_URL` shown in §4. The
 mobile client (`mobile/src/api/generated/`, Orval-generated) is **committed and never
-hand-edited** — `npm run generate` in `mobile/` regenerates it; CI fails on drift.
+hand-edited** — `pnpm run generate` in `mobile/` regenerates it; CI fails on drift.
 
 ---
 
@@ -834,21 +834,21 @@ nvm use                                   # honors .nvmrc
 
 # 1. Dev env (once per machine)
 bin/server-compose.sh up -d               # isolated project; Postgres:37291 Redis:37292 nginx:1443
-npm install                               # root workspaces
-cd server && npm ci && cp .env.sample .env  # NODE_ENV=development
-npm run db:migrate && npm run db:seed     # from server/
-npm run dev                               # NestJS on :3005
+pnpm install                              # the whole workspace, from the root
+cd server && cp .env.sample .env          # NODE_ENV=development
+pnpm run db:migrate && pnpm run db:seed   # from server/
+pnpm run dev                              # NestJS on :3005
 bash bin/setup-dev.sh                     # /etc/hosts, web/.env.local, cert, reachability
 
 # 2. Per worktree (the FIRST thing you run in a fresh worktree)
-npm run setup:worktree                    # symlink secrets + npm ci + husky
+pnpm run setup:worktree                   # symlink secrets + pnpm install + husky
 
 # 3. Build a feature (the pipeline)
 /ship "<roadmap step or feature>"         # plan → apply → simplify → review → PR → merge
 #   or manually: plan on the ticket → implement → simplify → code-review
 
 # 4. Verify (mobile)
-cd mobile && npx tsc --noEmit && npm run lint && npm test -- --coverage
+cd mobile && pnpm run typecheck && pnpm run lint:check && pnpm test --coverage
 cd mobile && ./e2e/run_e2e.sh             # Maestro E2E (needs an installed dev-variant build + device)
 
 # 5. Ship

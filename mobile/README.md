@@ -2,11 +2,11 @@
 
 The React Native rewrite of the TimeCalendar app (the Flutter app lives at `../app/`). Expo SDK 58, New Architecture + Hermes, dev-client builds.
 
-This is a **standalone pnpm project** — it is deliberately _not_ part of the root npm workspace (own `package.json`, `pnpm-workspace.yaml`, and `pnpm-lock.yaml`, like `../server/`). Rationale: Expo pins `react` to an exact version per SDK while the web app floats it; a shared hoisted tree couples the two permanently. See the scaffold change's design D7 and the Architecture Book at `../docs/mobile/architecture-book/`.
+This app is a member of the repository's root **pnpm workspace** (`../pnpm-workspace.yaml`, one `../pnpm-lock.yaml` for web, server, mobile and the OpenAPI client). pnpm links each project's dependencies in isolation, so Expo's exact `react` pin and the web app's own `react` never share a hoisted tree (the reason the app was once a standalone project, design D7). The workspace uses the global virtual store (`virtualStoreType: global`); dependency settings (`allowBuilds`, `overrides`, `packageExtensions`) live in the root `pnpm-workspace.yaml`. See the Architecture Book at `../docs/mobile/architecture-book/`.
 
 ## Prerequisites
 
-- **Node 24** (the pin is the repo-root `.nvmrc`; `nvm use` from the root) and **pnpm** (pinned by `packageManager` in `mobile/package.json`)
+- **Node 24** (the pin is the repo-root `.nvmrc`; `nvm use` from the root) and **pnpm** (pinned by `packageManager` in the root `package.json`; `corepack enable`)
 - **iOS (macOS only):** **Xcode 27+** (required by Expo SDK 58 / iOS 27 UIScene life cycle) with an iOS simulator; CocoaPods — `expo prebuild` runs `pod install` for you
 - **Android:** **JDK 17** (newer JDKs as the Gradle JVM break the build — e.g. JDK 25 crashes Gradle 9.3's toolchain resolver). This directory has an `.sdkmanrc` pinning `java=17.0.19-tem` — with SDKMAN's `sdkman_auto_env=true` it switches automatically on `cd`; otherwise run `sdk env`. Plus an Android SDK with `ANDROID_HOME` set and `$ANDROID_HOME/platform-tools` on `PATH`:
   - **macOS:** Android Studio installs it at `$HOME/Library/Android/sdk`, with an emulator (AVD).
@@ -20,7 +20,7 @@ This is a **standalone pnpm project** — it is deliberately _not_ part of the r
 ## Run it
 
 ```bash
-pnpm install
+pnpm install       # at the repository root or here: either installs the whole workspace
 pnpm run ios       # build + launch dev client on the iOS simulator
 pnpm run android   # build + launch dev client on the Android emulator
 pnpm start         # Metro dev server only (when a dev client is already installed)
@@ -75,7 +75,7 @@ pnpm run android --device ONEPLUS_A6003   # several: --device takes the *name* t
   EXPO_PUBLIC_API_URL=http://localhost:3005
   ```
 
-  Reverse rules are per-connection: re-run the command after replugging or rebooting the phone. `expo run:android` sets the 8081 rule itself but still hands the dev client a `192.168.x.x:8081` URL, which times out on a USB-only setup ("There was a problem loading the project"). Start Metro with `npm start -- --localhost` so the client gets `localhost:8081`, or type that URL into the dev launcher once.
+  Reverse rules are per-connection: re-run the command after replugging or rebooting the phone. `expo run:android` sets the 8081 rule itself but still hands the dev client a `192.168.x.x:8081` URL, which times out on a USB-only setup ("There was a problem loading the project"). Start Metro with `pnpm start --localhost` so the client gets `localhost:8081`, or type that URL into the dev launcher once.
 
 - **LAN IP (macOS with an iPhone on the same Metro).** One Metro inlines the same `.env.local` into both bundles, so the URL has to work for both devices, and only a LAN IP does — a `localhost` URL would only satisfy Android:
 
@@ -84,7 +84,7 @@ pnpm run android --device ONEPLUS_A6003   # several: --device takes the *name* t
   EXPO_PUBLIC_API_URL=http://192.168.1.42:3005
   ```
 
-  `10.0.2.2` is the _emulator's_ alias for the host and does **not** work on a real device. Phone and machine on the same Wi-Fi, backend running, restart Metro after editing (`npm start -- -c`).
+  `10.0.2.2` is the _emulator's_ alias for the host and does **not** work on a real device. Phone and machine on the same Wi-Fi, backend running, restart Metro after editing (`pnpm start -c`).
 
 The dev variant permits cleartext HTTP to either (`usesCleartextTraffic`).
 

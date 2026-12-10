@@ -1,0 +1,311 @@
+# One pnpm workspace for the whole monorepo: the web app, the NestJS server, the
+# React Native app and the generated TypeScript API client. openapi/scripts is
+# the Flutter (v3) Dart client post-processor; it stays in the workspace so
+# every Node tool installs from the single root pnpm-lock.yaml.
+packages:
+  - web
+  - server
+  - mobile
+  - openapi/javascript
+  - openapi/scripts
+
+# Every project links its dependencies from one machine-wide store
+# (~/.local/share/pnpm), so a fresh worktree installs in seconds. Docker images
+# switch back to a project-local store (PNPM_CONFIG_VIRTUAL_STORE_TYPE=project):
+# a build has no warm store to reuse, and the runtime image must not depend on
+# the build user's home directory.
+virtualStoreType: global
+
+overrides:
+  # Carried over from the npm era (root and server/ lockfiles).
+  "next>postcss": ^8.5.10
+  "next-runtime-env>next": ^16.2.6
+  "next-runtime-env>react": ^19.1.1
+  "lint-staged>micromatch": ^4.0.8
+  "lint-staged>yaml": ^2.8.3
+  "engine.io-client>ws": ^8.20.1
+  # crisp-api 8 pins fbemitter to a GitHub commit, which blockExoticSubdeps refuses
+  # for a transitive dependency. That commit is fbemitter 3.0.0 as published to npm.
+  "crisp-api>fbemitter": 3.0.0
+  # The global virtual store hashes a package without the full graph of a package it
+  # forms a dependency cycle with, so a cycle member can reuse a store entry that links
+  # an older copy of the other member. These entries drop the optional peers that close
+  # Nest's cycles. @nestjs/core then loads them through NODE_PATH, which pnpm run and
+  # pnpm exec set, or through the project store's hoisted node_modules in the image.
+  "@nestjs/core>@nestjs/microservices": "-"
+  "@nestjs/core>@nestjs/platform-express": "-"
+  "@nestjs/core>@nestjs/websockets": "-"
+  "@nestjs/websockets>@nestjs/platform-socket.io": "-"
+
+# Every package below either ships prebuilt binaries via optional dependencies
+# (sharp, msgpackr-extract), or its script only prints a banner, sends telemetry,
+# installs its own git hooks or copies an msw worker none of the apps use.
+allowBuilds:
+  "@firebase/util": false
+  "@parcel/watcher": false
+  "@scarf/scarf": false
+  esbuild: false
+  msgpackr-extract: false
+  msw: false
+  protobufjs: false
+  sharp: false
+  typeorm-fixtures-cli: false
+
+# First-party package: its releases are consumed right after publishing.
+minimumReleaseAgeExclude:
+  - "@lyrolab/mobile-shared"
+
+# The global virtual store links each package in isolation, so a package can only
+# resolve what it declares. Each entry declares a dependency a package imports
+# without listing it.
+packageExtensions:
+  # handlers.js imports promise/setimmediate/rejection-tracking, which React Native
+  # provides (promise@^8) but crashlytics does not declare. Metro cannot bundle
+  # the app without it.
+  "@react-native-firebase/crashlytics":
+    dependencies:
+      promise: ^8.3.0
+  # jest-preset.js require.resolve()s react-native, which it does not declare. Jest
+  # itself runs under pnpm's NODE_PATH; plain `node` loading jest.config.js (the
+  # shard coverage merge) does not.
+  "@react-native/jest-preset":
+    peerDependencies:
+      react-native: "*"
+  # These packages ship type declarations that import `react` (or `react-native`)
+  # without peering on @types/react (or react-native). The project store hoisted
+  # @types/react where TypeScript found it; the global store does not, so their
+  # types degrade to `any` or break JSX. An optional peer links the project's copy.
+  "@emotion/react":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@emotion/use-insertion-effect-with-fallbacks":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@expo/dom-webview":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@expo/log-box":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@expo/router-server":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@expo/ui":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@fortawesome/react-fontawesome":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@tanstack/react-query":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@testing-library/react-native":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  bippy:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-camera:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-dev-client:
+    peerDependencies:
+      react-native: "*"
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+  expo-glass-effect:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-image:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-modules-core:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-router:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-server:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-sqlite:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-status-bar:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-symbols:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  expo-updates:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  lucide-react:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  next:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  next-runtime-env:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-freeze:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-i18next:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-drawer-layout:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-gesture-handler:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-keyboard-controller:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-pager-view:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-reanimated:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-safe-area-context:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-screens:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-native-webview:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  react-toastify:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  standard-navigation:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  styled-jsx:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  test-renderer:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true

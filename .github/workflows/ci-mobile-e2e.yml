@@ -27,6 +27,15 @@ concurrency:
   group: ci-mobile-e2e
   cancel-in-progress: false
 
+env:
+  # pnpm/action-setup puts PNPM_HOME, and with it pnpm's default store, under
+  # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
+  # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
+  # reads as "inside node_modules" and leaves untransformed. Keep the store (and
+  # the global virtual store's links/) outside any node_modules directory, as an
+  # absolute path with no `..`, which setup-node's cache step rejects.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+
 jobs:
   prepare:
     name: Resolve native E2E target
@@ -73,7 +82,9 @@ jobs:
       - name: Build server image
         uses: docker/build-push-action@v7
         with:
-          context: ./server
+          # The repository root is the pnpm workspace the server installs from.
+          context: .
+          file: ./server/Dockerfile
           tags: ghcr.io/timecalendar/timecalendar:${{ needs.prepare.outputs.target_sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -124,19 +135,16 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter mobile
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -255,19 +263,16 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter mobile
 
       # Survives `prebuild --clean` (lives outside the repo); speeds pod install.
       - name: Cache CocoaPods downloads
@@ -276,7 +281,7 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             ~/.cocoapods
-          key: cocoapods-${{ hashFiles('mobile/pnpm-lock.yaml') }}
+          key: cocoapods-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: cocoapods-
 
       # macOS runners have no Docker (no nested virt). Provision Postgres/Redis

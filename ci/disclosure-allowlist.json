@@ -10,6 +10,7 @@
   "excludedPaths": [
     ":(exclude)package-lock.json",
     ":(exclude)**/package-lock.json",
+    ":(exclude)pnpm-lock.yaml",
     ":(exclude)**/pnpm-lock.yaml",
     ":(exclude)**/node_modules/**",
     ":(exclude)**/*.lock",

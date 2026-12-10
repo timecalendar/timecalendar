@@ -140,25 +140,30 @@ up_native() {
   ensure_dummy_key
 
   if [ ! -d "$SERVER_DIR/node_modules" ]; then
-    log "installing server dependencies (npm ci)…"
-    ( cd "$SERVER_DIR" && npm ci )
+    log "installing server dependencies (pnpm install --frozen-lockfile)…"
+    ( cd "$REPO_ROOT" && pnpm install --frozen-lockfile --filter @timecalendar/timecalendar )
   fi
 
   # Build dist/ so the server runs as a single `node dist/main` process (same
   # entrypoint as the compose image). Native mode is macOS-only — macOS has no
   # setsid, and a single process avoids any process-group/tree juggling.
   log "building the server (nest build)…"
-  ( cd "$SERVER_DIR" && npm run build )
+  ( cd "$SERVER_DIR" && pnpm run build )
 
   # NODE_ENV=test → isolated timecalendar_test DB, reaching the Postgres/Redis
   # the caller provisioned on the standard host ports (test-env defaults).
   log "seeding the timecalendar_test database (db:init)…"
-  ( cd "$SERVER_DIR" && NODE_ENV=test PORT="$BACKEND_PORT" npm run db:init )
+  ( cd "$SERVER_DIR" && NODE_ENV=test PORT="$BACKEND_PORT" pnpm run db:init )
 
   log "starting the NestJS backend on port ${BACKEND_PORT}…"
   # The subshell execs into node, so the recorded pid IS the server process —
-  # `down` kills it directly (no setsid, no process tree).
-  ( cd "$SERVER_DIR" && exec env NODE_ENV=test PORT="$BACKEND_PORT" node dist/main ) \
+  # `down` kills it directly (no setsid, no process tree). Under the global
+  # virtual store @nestjs/core reaches @nestjs/platform-express only through the
+  # NODE_PATH pnpm exec sets (pnpm-workspace.yaml drops that cyclic peer), so
+  # read it from pnpm instead of running node under pnpm.
+  local node_path
+  node_path="$(cd "$SERVER_DIR" && pnpm exec node -p 'process.env.NODE_PATH ?? ""')"
+  ( cd "$SERVER_DIR" && exec env NODE_PATH="$node_path" NODE_ENV=test PORT="$BACKEND_PORT" node dist/main ) \
       > "$NATIVE_LOG_FILE" 2>&1 &
   echo "$!" > "$NATIVE_PID_FILE"
   log "backend pid $(cat "$NATIVE_PID_FILE") — log: $NATIVE_LOG_FILE"

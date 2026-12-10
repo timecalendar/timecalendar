@@ -2,7 +2,6 @@
   "name": "mobile",
   "main": "expo-router/entry",
   "version": "1.0.0",
-  "packageManager": "pnpm@12.8.1",
   "dependencies": {
     "@expo/ui": "~58.0.30",
     "@lyrolab/mobile-shared": "^1.3.2",
@@ -93,6 +92,7 @@
     "playtest:android": "node ./scripts/playtest.mjs --target android",
     "playtest:ios": "node ./scripts/playtest.mjs --target ios",
     "playtest:metro": "node ./scripts/playtest.mjs --target metro",
+    "playtest:device": "node ./scripts/playtest.mjs --device",
     "generate": "orval",
     "generate:timezone-catalog": "node ./scripts/generate-timezone-catalog.mjs",
     "generate:migrations": "drizzle-kit generate",

@@ -33,8 +33,8 @@ if [ "$COMPILE_DART" = true ]; then
   flutter pub run build_runner build
   cd ..
   cd scripts
-  npm install
-  npm run dart
+  pnpm install
+  pnpm run dart
   cd ..
   dart format dart
 fi
@@ -47,6 +47,6 @@ if [ "$COMPILE_JS" = true ]; then
     -g typescript-axios \
     -o ./javascript/src/
   cd javascript
-  npm run build
+  pnpm run build
   cd $OLDPWD
 fi

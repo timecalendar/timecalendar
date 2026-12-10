@@ -1,21 +1,23 @@
-node_modules
+# Context for Dockerfile.web (the repository root). server/Dockerfile uses its
+# own server/Dockerfile.dockerignore.
+**/node_modules
+.git
 
 web/Dockerfile
 web/.dockerignore
-web/node_modules
 web/npm-debug.log
 web/README.md
 web/.next
 web/.git
 web/.env.local
 
-server/node_modules
 server/dist
 server/npm-debug.log
 server/volumes
 
 openapi/dart
-openapi/javascript/node_modules
 openapi/javascript/dist
-openapi/scripts/node_modules
+
 app
+mobile
+docs

@@ -11,6 +11,10 @@ on:
     paths:
       - "mobile/**"
       - "openapi/**"
+      # The root pnpm workspace: one lockfile and one settings file for every app.
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/ci-mobile.yml"
       # ci-mobile-e2e.yml's own build contract is proved by a step in this job
       # (see "Check the native E2E harness and workflow contract"). The native
@@ -23,6 +27,15 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+
+env:
+  # pnpm/action-setup puts PNPM_HOME, and with it pnpm's default store, under
+  # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
+  # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
+  # reads as "inside node_modules" and leaves untransformed. Keep the store (and
+  # the global virtual store's links/) outside any node_modules directory, as an
+  # absolute path with no `..`, which setup-node's cache step rejects.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
 
 # The jobs start in parallel, so the wall clock is the slowest path, not their
 # sum. Jest is sharded so no single runner carries the whole suite:
@@ -44,15 +57,13 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       # These proofs are pure bash + node against files in the repo — no device, no
       # emulator, no Maestro (test_run_e2e.sh drives a fake one on PATH, and
@@ -64,9 +75,9 @@ jobs:
           ./mobile/e2e/test_run_e2e.sh
           ./mobile/e2e/test_quiesce_ios_simulator.sh
 
+      # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
 
       - name: Test performance accounting without a device
         working-directory: ./mobile
@@ -141,19 +152,17 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
+      # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
 
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is
@@ -166,8 +175,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /tmp/jest_*
-          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
-          restore-keys: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
+          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          restore-keys: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
 
       # Coverage gated (K-3, ADR 003): the coverageThreshold lives in
       # mobile/jest.config.js (90% logic / 70% global floor). One shard sees
@@ -194,7 +203,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: /tmp/jest_*
-          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
 
   # The coverage gate for the sharded UTC run: merges the shards' maps and
   # applies jest.config.js's coverageThreshold with Jest's own threshold logic
@@ -209,19 +218,17 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
+      # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
 
       - name: Download shard coverage
         uses: actions/download-artifact@v8
@@ -247,19 +254,17 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
+      # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        working-directory: ./mobile
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
 
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is
@@ -271,8 +276,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /tmp/jest_*
-          key: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
-          restore-keys: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
+          key: jest-plain-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          restore-keys: jest-plain-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
 
       - name: Test
         working-directory: ./mobile
@@ -283,4 +288,4 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: /tmp/jest_*
-          key: jest-plain-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          key: jest-plain-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}

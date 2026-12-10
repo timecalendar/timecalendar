@@ -107,7 +107,7 @@ if [ -f "$ROOT/web/.env.local" ]; then
 else
   cp "$ROOT/web/.env.local.sample" "$ROOT/web/.env.local"
   green "✓ created web/.env.local from sample"
-  yellow "  → restart the web dev server (npm run dev) so it picks up the vars"
+  yellow "  → restart the web dev server (pnpm run dev) so it picks up the vars"
 fi
 
 # 3. dev cert in the iOS Simulator (macOS only) -------------------------------
@@ -165,7 +165,7 @@ else
 fi
 backend="$(http_status http://localhost:3005/)"
 if [ "$backend" = "000" ]; then
-  yellow "✗ backend not answering on :3005 — start it:  cd server && npm run dev"
+  yellow "✗ backend not answering on :3005 — start it:  cd server && pnpm run dev"
   fail=1
 else
   green "✓ backend up on :3005 (HTTP $backend)"
