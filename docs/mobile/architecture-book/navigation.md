@@ -189,7 +189,7 @@ Selecting iCal opens its input directly; source switching does not grow native h
 
 ## Event uids travel through routes encoded
 
-An iCal `UID` is arbitrary RFC 5545 text (`event/12345@univ.fr`, `a?b#c`, `100%`). Never
+An iCal `UID` is arbitrary RFC 5545 text (`event/12345@example.fr`, `a?b#c`, `100%`). Never
 interpolate one into an href. Build every event href with `eventRoute(uid)` and every
 personal-event form href with `personalEventFormRoute(uid?, { origin })`, both from
 `@/features/calendar/data`, and read the param back with `eventUidFromParam(param)`. That call also

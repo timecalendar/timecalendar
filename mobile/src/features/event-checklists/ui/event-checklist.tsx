@@ -50,7 +50,8 @@ export function EventChecklist({ eventUid }: { eventUid: string }) {
 
   // Focus is a one-shot request: clear it once the new row consumed it, so no
   // later re-render (typing elsewhere, a toggle, a reorder) steals focus back.
-  const onAutoFocused = useCallback(() => setFocusUuid(undefined), [])
+  // The React Compiler keeps this stable (it only closes over a state setter).
+  const onAutoFocused = () => setFocusUuid(undefined)
 
   const inputStyle: StyleProp<TextStyle> = [
     styles.input,

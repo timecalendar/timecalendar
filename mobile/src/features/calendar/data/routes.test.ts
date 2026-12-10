@@ -9,7 +9,7 @@ import {
 // RFC 5545 UIDs as university ICS feeds actually emit them (G3-C4), plus the
 // adversarial path shapes a raw interpolation would turn into another route.
 const HOSTILE_UIDS = [
-  "event/12345@univ.fr",
+  "event/12345@example.fr",
   "a?b=c",
   "frag#1",
   "100%",
@@ -33,8 +33,8 @@ describe("eventRoute", () => {
   })
 
   it("keeps plain uids (and `@`) byte-identical — existing deep links still resolve", () => {
-    expect(eventRoute("abc-123_x.y@host.fr")).toBe(
-      "/event-details/abc-123_x.y@host.fr",
+    expect(eventRoute("abc-123_x.y@example.fr")).toBe(
+      "/event-details/abc-123_x.y@example.fr",
     )
   })
 

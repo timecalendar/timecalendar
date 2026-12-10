@@ -380,7 +380,7 @@ describe("EventDetailsScreen", () => {
   })
 
   it.each([
-    ["event~2F12345@univ.fr", "event/12345@univ.fr"],
+    ["event~2F12345@example.fr", "event/12345@example.fr"],
     [["a~3Fb~23c", "ignored"], "a?b#c"],
     ["~2E~2E", ".."],
   ])(

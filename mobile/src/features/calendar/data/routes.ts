@@ -15,7 +15,7 @@
 //
 // UID ENCODING (G3-C4). An iCal UID is an arbitrary RFC 5545 text value — ADE,
 // Celcat, Hyperplanning and Exchange emit `/`, `?`, `#`, `%`, `+` freely
-// (`event/12345@univ.fr`). Interpolated raw, `/` splits the path (Unmatched
+// (`event/12345@example.fr`). Interpolated raw, `/` splits the path (Unmatched
 // Route) and `?`/`#` truncate it. `encodeURIComponent` alone is NOT enough:
 // Expo Router decodes a param TWICE (once matching the path, again in
 // `useLocalSearchParams`), so a UID holding a literal escape (`a%2Fb`) comes back

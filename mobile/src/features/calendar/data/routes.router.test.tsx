@@ -10,7 +10,7 @@ import { eventRoute, eventUidFromParam, personalEventFormRoute } from "./routes"
 // TWICE), must hand the receiving screen back the exact UID — whatever `/`, `?`,
 // `#`, `%`, `+`, `@` or `..` it holds. The UID list mirrors routes.test.ts.
 const UIDS = [
-  "event/12345@univ.fr",
+  "event/12345@example.fr",
   "a?b=c",
   "frag#1",
   "100%",

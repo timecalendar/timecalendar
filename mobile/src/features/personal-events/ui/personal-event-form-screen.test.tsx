@@ -821,9 +821,9 @@ describe("PersonalEventFormScreen", () => {
   })
 
   it("decodes an encoded uid route param before loading it (G3-C4)", async () => {
-    mockUseLocalSearchParams.mockReturnValue({ uid: ["event~2F1@univ.fr"] })
+    mockUseLocalSearchParams.mockReturnValue({ uid: ["event~2F1@example.fr"] })
     await render(<PersonalEventFormScreen />)
-    expect(mockUseEventToEdit).toHaveBeenCalledWith("event/1@univ.fr")
+    expect(mockUseEventToEdit).toHaveBeenCalledWith("event/1@example.fr")
   })
 
   it("shows not-found instead of an editor for a deleted event — no duplicate on save (G3-M11)", async () => {

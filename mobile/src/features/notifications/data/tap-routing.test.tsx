@@ -244,7 +244,7 @@ describe("useNotificationTapRouting", () => {
   })
 
   it.each([
-    ["event/12345@univ.fr", "/event-details/event~2F12345@univ.fr"],
+    ["event/12345@example.fr", "/event-details/event~2F12345@example.fr"],
     ["..", "/event-details/~2E~2E"],
     ["a?b#c", "/event-details/a~3Fb~23c"],
   ])(
