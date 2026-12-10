@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native"
 
 import { PAGE_WINDOW_RADIUS } from "@/features/calendar/data"
-import { pagerPageWidth } from "@/features/calendar/renderer/owned-calendar-pager"
+import { pagerPageWidth } from "@/features/calendar/renderer/owned-calendar-pager-slot"
 
 const CONTENT_SLOTS = 2 * PAGE_WINDOW_RADIUS + 1
 

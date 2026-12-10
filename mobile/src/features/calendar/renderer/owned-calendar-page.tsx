@@ -14,7 +14,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
-import { ThemedText } from "@/design"
+import { EventSurfaceContext, ThemedText } from "@/design"
 import {
   MIN_TILE_WIDTH,
   minutePositionTop,
@@ -362,10 +362,12 @@ function TileContent({
         </ThemedText>
       )}
       {settledHeight >= 60 && (
-        <ChecklistProgressIndicator
-          progress={tile.checklist}
-          variant="compact"
-        />
+        <EventSurfaceContext value={tile.appearance}>
+          <ChecklistProgressIndicator
+            progress={tile.checklist}
+            variant="compact"
+          />
+        </EventSurfaceContext>
       )}
     </>
   )

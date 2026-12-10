@@ -1,33 +1,28 @@
 import type { ComponentRef } from "react"
 import { StyleSheet, useWindowDimensions, View } from "react-native"
-import Animated, {
-  type SharedValue,
-  useAnimatedStyle,
-} from "react-native-reanimated"
 
 import { ThemedText } from "@/design"
 import {
   HOURS_COLUMN_WIDTH,
+  type PageIndex,
   type PagePresentationV1,
 } from "@/features/calendar/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useTheme } from "@/theme"
 
+import { PagerSlot, type PagerSlotSource } from "./owned-calendar-pager-slot"
 import { pagingLog } from "./owned-calendar-paging-log"
 
 export type HeaderPage = {
   presentation: PagePresentationV1
-  left: number
+  index: PageIndex
   committed: boolean
 }
 
 export function OwnedCalendarDateHeader({
   registerHeading,
   pages,
-  pageWidth,
-  contentWidth,
-  scrollX,
-  positioned,
+  slotSource,
   heading,
   controlSymbol,
   previousPageLabel,
@@ -41,10 +36,7 @@ export function OwnedCalendarDateHeader({
     node: ComponentRef<typeof View> | null,
   ) => void
   pages: readonly HeaderPage[]
-  pageWidth: number
-  contentWidth: number
-  scrollX: SharedValue<number>
-  positioned: SharedValue<boolean>
+  slotSource: PagerSlotSource
   heading: string
   controlSymbol: string
   previousPageLabel: string
@@ -55,10 +47,6 @@ export function OwnedCalendarDateHeader({
 }) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
-  const stripStyle = useAnimatedStyle(() => ({
-    opacity: positioned.get() ? 1 : 0,
-    transform: [{ translateX: -scrollX.get() }],
-  }))
   return (
     <View
       testID="owned-calendar-date-header"
@@ -99,24 +87,28 @@ export function OwnedCalendarDateHeader({
         testID="owned-calendar-date-header-viewport"
         style={styles.dateHeaderViewport}
       >
-        <Animated.View
+        <View
           testID="owned-calendar-date-header-strip"
           pointerEvents="none"
-          style={[styles.dateHeaderStrip, { width: contentWidth }, stripStyle]}
+          style={styles.dateHeaderStrip}
         >
           {pages.map((page) => (
-            <HeaderSlot
+            <PagerSlot
               key={page.presentation.pageKey}
-              presentation={page.presentation}
-              left={page.left}
-              width={pageWidth}
-              committed={page.committed}
-              todayKey={todayKey}
-              todayLabel={todayLabel}
-              registerHeading={registerHeading}
-            />
+              source={slotSource}
+              index={page.index}
+            >
+              <HeaderSlot
+                presentation={page.presentation}
+                width={slotSource.pageWidth}
+                committed={page.committed}
+                todayKey={todayKey}
+                todayLabel={todayLabel}
+                registerHeading={registerHeading}
+              />
+            </PagerSlot>
           ))}
-        </Animated.View>
+        </View>
       </View>
     </View>
   )
@@ -124,7 +116,6 @@ export function OwnedCalendarDateHeader({
 
 function HeaderSlot({
   presentation,
-  left,
   width,
   committed,
   todayKey,
@@ -132,7 +123,6 @@ function HeaderSlot({
   registerHeading,
 }: {
   presentation: PagePresentationV1
-  left: number
   width: number
   committed: boolean
   todayKey: string
@@ -160,7 +150,7 @@ function HeaderSlot({
       accessible={false}
       accessibilityElementsHidden={!committed}
       importantForAccessibility={committed ? "auto" : "no-hide-descendants"}
-      style={[styles.dateHeaderSlot, { left, width }]}
+      style={styles.dateHeaderSlot}
     >
       {presentation.columns.map((column) => {
         const isToday = column.key === todayKey
@@ -241,13 +231,14 @@ const styles = StyleSheet.create({
   },
   pageControlIcon: { fontSize: 17, fontWeight: "600" },
   dateHeaderViewport: { flex: 1, overflow: "hidden" },
-  dateHeaderStrip: { position: "absolute", top: 0, bottom: 0, left: 0 },
-  dateHeaderSlot: {
+  dateHeaderStrip: {
     position: "absolute",
     top: 0,
+    right: 0,
     bottom: 0,
-    flexDirection: "row",
+    left: 0,
   },
+  dateHeaderSlot: { flex: 1, flexDirection: "row" },
   dateHeaderCell: {
     flex: 1,
     minWidth: 0,

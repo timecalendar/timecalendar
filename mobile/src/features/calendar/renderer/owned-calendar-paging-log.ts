@@ -26,16 +26,6 @@ function countPageMount(): number {
 }
 
 export const pagingLog = {
-  initialPlacementMiss(
-    generation: number,
-    target: number,
-    observed: number | null,
-  ): void {
-    if (enabled)
-      console.warn(
-        `CALENDAR_PAGING initial-placement-miss generation=${generation} target=${target} observed=${observed}`,
-      )
-  },
   now: (): number => (enabled ? performance.now() : 0),
   commit(center: number, elapsedMs: number): void {
     if (!enabled) return
@@ -52,9 +42,6 @@ export const pagingLog = {
   },
   settle(index: number): void {
     if (enabled) console.log(`CALENDAR_PAGING settle page=${index}`)
-  },
-  restSnap(index: number): void {
-    if (enabled) console.log(`CALENDAR_PAGING rest-snap page=${index}`)
   },
   mount(pageKey: string): void {
     if (enabled)

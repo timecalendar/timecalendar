@@ -31,7 +31,10 @@ export {
   EventSurfaceText,
   type EventSurfaceTextProps,
 } from "./event-surface/event-surface"
-export { useEventSurfaceAppearance } from "./event-surface/event-surface-context"
+export {
+  EventSurfaceContext,
+  useEventSurfaceAppearance,
+} from "./event-surface/event-surface-context"
 export {
   ColorSwatchField,
   type ColorSwatchFieldProps,
