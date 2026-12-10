@@ -15,6 +15,8 @@ import { useTheme } from "@/theme"
 
 import { pagingLog } from "./owned-calendar-paging-log"
 
+const DAY_NUMBER_RATIO = 20 / 32
+
 export type HeaderPage = {
   presentation: PagePresentationV1
   left: number
@@ -38,8 +40,8 @@ export function OwnedCalendarDateHeader({
 }: {
   registerHeading: (
     dateKey: string,
-    node: ComponentRef<typeof View> | null,
-  ) => void
+    node: ComponentRef<typeof View>,
+  ) => () => void
   pages: readonly HeaderPage[]
   pageWidth: number
   contentWidth: number
@@ -67,7 +69,9 @@ export function OwnedCalendarDateHeader({
         {
           backgroundColor: theme.backgroundElement,
           borderColor: theme.separator,
-          minHeight: Math.max(56, 40 + 13 * fontScale),
+          // The weekday label caps at 1.2× (maxFontSizeMultiplier), so the
+          // strip never grows past what its text can actually use.
+          minHeight: Math.max(56, 40 + 13 * Math.min(fontScale, 1.2)),
         },
       ]}
     >
@@ -101,7 +105,9 @@ export function OwnedCalendarDateHeader({
       >
         <Animated.View
           testID="owned-calendar-date-header-strip"
-          pointerEvents="none"
+          // box-none, not none: the strip takes no touches itself, but VoiceOver
+          // Explore-by-Touch must still hit-test the day headings inside it.
+          pointerEvents="box-none"
           style={[styles.dateHeaderStrip, { width: contentWidth }, stripStyle]}
         >
           {pages.map((page) => (
@@ -139,8 +145,8 @@ function HeaderSlot({
   todayLabel: string
   registerHeading: (
     dateKey: string,
-    node: ComponentRef<typeof View> | null,
-  ) => void
+    node: ComponentRef<typeof View>,
+  ) => () => void
 }) {
   const theme = useTheme()
   const colorScheme = useColorScheme()
@@ -166,9 +172,11 @@ function HeaderSlot({
         const isToday = column.key === todayKey
         return (
           <View
-            ref={(node) => {
-              if (committed) registerHeading(column.key, node)
-            }}
+            ref={(node) =>
+              committed && node !== null
+                ? registerHeading(column.key, node)
+                : undefined
+            }
             key={column.key}
             testID={`owned-calendar-date-${column.key}`}
             accessible={committed}
@@ -213,7 +221,12 @@ function HeaderSlot({
                 maxFontSizeMultiplier={1}
                 style={[
                   styles.dayNumber,
-                  { color: isToday ? theme.background : dateColor },
+                  {
+                    color: isToday ? theme.background : dateColor,
+                    // 20pt in the full 32pt badge; a split-screen week shrinks
+                    // the badge, and the numeral shrinks with it.
+                    fontSize: Math.round(badgeSize * DAY_NUMBER_RATIO),
+                  },
                 ]}
               >
                 {column.header.dayOfMonth}

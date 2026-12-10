@@ -9,10 +9,12 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
+import { useIsOnline } from "@/api/query-managers"
 import { FloatingAction } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
 import {
+  dayKey,
   DEFAULT_PIXELS_PER_HOUR,
   eventRoute,
   formatCompactMonthYear,
@@ -31,6 +33,10 @@ import {
   OwnedCalendarShell,
   type OwnedCalendarShellHandle,
 } from "@/features/calendar/renderer"
+import {
+  useUserCalendars,
+  useUserCalendarsLoaded,
+} from "@/features/calendar-sources"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
@@ -42,6 +48,10 @@ import { Spacing, useTheme } from "@/theme"
 
 import { CalendarAgendaPane } from "./calendar-agenda-pane"
 import { CalendarScreenHeader } from "./calendar-screen/calendar-screen-header"
+import {
+  CalendarScreenStatus,
+  resolveCalendarStatus,
+} from "./calendar-screen/calendar-screen-status"
 import { useCalendarScreenController } from "./calendar-screen/use-calendar-screen-controller"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
 
@@ -106,6 +116,18 @@ export function CalendarScreen() {
     heading: timelineHeading,
   })
   const { sync, isSyncing, isError } = useSyncCalendars()
+  const calendars = useUserCalendars()
+  const status = resolveCalendarStatus({
+    isOnline: useIsOnline(),
+    isError,
+    calendarsLoaded: useUserCalendarsLoaded(),
+    calendarCount: calendars.length,
+    visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
+      .length,
+  })
+  // The Agenda opens on today when the selected period holds it, otherwise on
+  // the period the user navigated to.
+  const agendaFocusDay = canGoToToday ? selectedDate : now
 
   const onPressEvent = (uid: string) => {
     if (isAccessibilityProbe) {
@@ -117,6 +139,7 @@ export function CalendarScreen() {
   const onSync = () => {
     void sync()
   }
+  const onManageCalendars = () => router.push("/user-calendars")
   const zoom =
     view === "agenda"
       ? null
@@ -153,6 +176,7 @@ export function CalendarScreen() {
         onToday={canGoToToday ? goToToday : undefined}
         onAdd={onAdd}
         zoom={zoom}
+        refresh={{ isSyncing, onRefresh: onSync }}
       />
       <SafeAreaView
         collapsable={false}
@@ -164,16 +188,24 @@ export function CalendarScreen() {
           style={styles.calendar}
           testID="calendar-full-bleed-owner"
         >
+          <CalendarScreenStatus
+            status={status}
+            isSyncing={isSyncing}
+            onRetry={onSync}
+            onManageCalendars={onManageCalendars}
+          />
           {view === "agenda" ? (
             <CalendarAgendaPane
-              selectedDate={selectedDate}
+              key={dayKey(agendaFocusDay, displayZone)}
+              focusDay={agendaFocusDay}
+              now={now}
               displayZone={displayZone}
               locale={locale}
+              showEmpty={status === null}
               isSyncing={isSyncing}
-              isError={isError}
               onSync={onSync}
               refreshControl={refreshControl}
-              onPressEvent={onPressEvent}
+              onPressEvent={(event) => onPressEvent(event.id)}
             />
           ) : (
             <OwnedCalendarShell

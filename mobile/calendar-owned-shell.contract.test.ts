@@ -163,6 +163,7 @@ describe("owned Calendar paging repository contract", () => {
       "owned-calendar-coordinator.ts",
       "owned-calendar-focus.ts",
       "owned-calendar-geometry.ts",
+      "owned-calendar-header.test.tsx",
       "owned-calendar-header.tsx",
       "owned-calendar-page.tsx",
       "owned-calendar-pager-generation.test.tsx",

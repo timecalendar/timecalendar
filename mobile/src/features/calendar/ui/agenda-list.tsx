@@ -1,4 +1,4 @@
-import { type ReactElement, useMemo, useState } from "react"
+import { type ReactElement, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -8,12 +8,13 @@ import {
   View,
 } from "react-native"
 
-import { EventSurface, EventSurfaceText, ThemedText } from "@/design"
+import { Button, EventSurface, EventSurfaceText, ThemedText } from "@/design"
 import {
   type AppLocale,
   type CalendarEvent,
   displayEventTitle,
   formatDayHeaderParts,
+  formatMonthYear,
   formatTimeRange,
   groupEventsByDay,
 } from "@/features/calendar/data"
@@ -27,69 +28,163 @@ import { Layout, Radii, Spacing, useTheme } from "@/theme"
 
 // The agenda / planning view (presentational, 70% floor): a React Native core
 // SectionList (zero new dep — D4) of day-grouped events as a designed brand surface
-// (R-3). The screen owns the read + the resolved locale; this maps events → day
-// sections via the pure groupEventsByDay seam, formats headers/times via the pure
-// date-fns formatter. The screen-provided onPressEvent routes synced events to the
-// read-only details screen and personal events to their edit form (D2/D4).
+// (R-3). The pane owns the read window + the resolved locale; this maps events →
+// day sections via the pure groupEventsByDay seam (multi-day events appear on
+// every covered day), formats headers/times via the pure date-fns formatter, and
+// opens scrolled to the focus day. The screen-provided onPressEvent routes synced
+// events to the read-only details screen and personal events to their edit form.
 
 interface AgendaSection {
+  key: string
   day: Date
+  isToday: boolean
+  /** Set on the first section and wherever the month changes. */
+  monthLabel: string | undefined
   data: CalendarEvent[]
+}
+
+const MAX_SCROLL_RETRIES = 4
+
+function scrollToSection(
+  list: SectionList<CalendarEvent, AgendaSection> | null,
+  sectionIndex: number,
+) {
+  if (sectionIndex < 0) return
+  list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
+}
+
+/** A row key unique across sources (a synced and a personal uid may collide). */
+export function agendaRowKey(event: CalendarEvent): string {
+  return `${event.identity.source}:${event.identity.uid}`
 }
 
 export function AgendaList({
   events,
+  window,
+  focusKey,
+  todayKey,
   checklistProgress,
   locale,
   displayZone,
   refreshControl,
   onPressEvent,
+  onShowEarlier,
+  onShowLater,
 }: {
   events: CalendarEvent[]
+  window: { fromDay: string; toDay: string }
+  /** The civil day the list scrolls to when it first has sections. */
+  focusKey: string
+  todayKey: string
   checklistProgress: ChecklistProgressMap
   locale: AppLocale
   displayZone: string
   refreshControl?: ReactElement<RefreshControlProps>
   onPressEvent: (event: CalendarEvent) => void
+  onShowEarlier: () => void
+  onShowLater: () => void
 }) {
+  const { t } = useTranslation()
   // The clock is read once at mount (like the screen's selected date) so the render
   // stays pure — the "up next" marker is relative to when the agenda opened.
   const [now] = useState(() => Date.now())
+  const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
+  const scrolled = useRef(false)
+  const scrollRetries = useRef(0)
 
-  const sections = useMemo<AgendaSection[]>(
-    () =>
-      groupEventsByDay(events, displayZone).map((bucket) => ({
-        day: bucket.day,
-        data: bucket.events,
-      })),
-    [events, displayZone],
-  )
+  // Plain derivations: the React Compiler memoizes them (no manual useMemo).
+  const buckets = groupEventsByDay(events, displayZone, window)
+  const sections = buckets.map((bucket, index): AgendaSection => {
+    const monthLabel =
+      bucket.key.slice(0, 7) === buckets[index - 1]?.key.slice(0, 7)
+        ? undefined
+        : formatMonthYear(bucket.day, locale, displayZone)
+    return {
+      key: bucket.key,
+      day: bucket.day,
+      isToday: bucket.key === todayKey,
+      monthLabel,
+      data: bucket.events,
+    }
+  })
+
+  // The first section on or after the focus day (else the last one).
+  const focusSection = sections.findIndex((section) => section.key >= focusKey)
+  const targetSection = focusSection === -1 ? sections.length - 1 : focusSection
+
+  // Opens on the focus day (today, or the day the user navigated to) once the
+  // first sections arrive, not on the week-old days above it. Only once: later
+  // reads and "Show earlier days" must not yank the user back.
+  useEffect(() => {
+    if (scrolled.current || targetSection <= 0) return
+    const frame = requestAnimationFrame(() => {
+      scrolled.current = true
+      scrollToSection(listRef.current, targetSection)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [targetSection])
 
   // The "next upcoming" event — the first (chronologically) ending after now. Its
-  // tile carries the now/upcoming indicator. Computed from the sorted groups so it
+  // tile carries the now/upcoming indicator. Read from the sorted groups so it
   // is stable with the rendered order.
-  const upcomingId = useMemo(() => {
-    for (const section of sections) {
-      for (const event of section.data) {
-        if (event.endsAt.getTime() > now) return event.id
-      }
-    }
-    return undefined
-  }, [sections, now])
+  const upcoming = sections
+    .flatMap((section) => section.data)
+    .find((event) => event.endsAt.getTime() > now)
+  const upcomingKey =
+    upcoming === undefined ? undefined : agendaRowKey(upcoming)
 
   return (
     <SectionList
+      ref={listRef}
       testID="agenda-section-list"
       sections={sections}
-      keyExtractor={(item) => item.id}
+      keyExtractor={agendaRowKey}
       contentContainerStyle={[
         styles.content,
         Platform.OS === "android" && styles.fabClearance,
       ]}
       stickySectionHeadersEnabled
+      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       refreshControl={refreshControl}
+      onScrollToIndexFailed={(info) => {
+        if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
+        scrollRetries.current += 1
+        listRef.current?.getScrollResponder()?.scrollTo({
+          y: info.averageItemLength * info.index,
+          animated: false,
+        })
+        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
+        requestAnimationFrame(() =>
+          scrollToSection(listRef.current, targetSection),
+        )
+      }}
+      ListHeaderComponent={
+        <Button
+          variant="text"
+          size="small"
+          label={t("calendar.agenda.showEarlier")}
+          testID="agenda-show-earlier"
+          onPress={onShowEarlier}
+        />
+      }
+      ListFooterComponent={
+        <Button
+          variant="text"
+          size="small"
+          label={t("calendar.agenda.showLater")}
+          testID="agenda-show-later"
+          onPress={onShowLater}
+        />
+      }
       renderSectionHeader={({ section }) => (
-        <DayHeader day={section.day} locale={locale} zone={displayZone} />
+        <DayHeader
+          day={section.day}
+          dayKey={section.key}
+          isToday={section.isToday}
+          monthLabel={section.monthLabel}
+          locale={locale}
+          zone={displayZone}
+        />
       )}
       renderItem={({ item }) => (
         <EventTile
@@ -97,7 +192,7 @@ export function AgendaList({
           progress={checklistProgress.get(item.id)}
           locale={locale}
           zone={displayZone}
-          upcoming={item.id === upcomingId}
+          upcoming={agendaRowKey(item) === upcomingKey}
           onPress={() => onPressEvent(item)}
         />
       )}
@@ -107,24 +202,68 @@ export function AgendaList({
 
 function DayHeader({
   day,
+  dayKey,
+  isToday,
+  monthLabel,
   locale,
   zone,
 }: {
   day: Date
+  dayKey: string
+  isToday: boolean
+  monthLabel: string | undefined
   locale: AppLocale
   zone: string
 }) {
+  const { t } = useTranslation()
   const theme = useTheme()
   const { weekday, dayOfMonth } = formatDayHeaderParts(day, locale, zone)
+  const dayLabel = `${weekday} ${dayOfMonth}`
   return (
     <View
-      accessibilityRole="header"
+      testID={`agenda-day-${dayKey}`}
       style={[styles.dayHeader, { backgroundColor: theme.background }]}
     >
-      <ThemedText type="smallBold" themeColor="textSecondary">
-        {weekday}
-      </ThemedText>
-      <ThemedText type="subtitle">{dayOfMonth}</ThemedText>
+      {monthLabel !== undefined && (
+        <ThemedText
+          type="subtitle"
+          testID={`agenda-month-${dayKey.slice(0, 7)}`}
+          style={styles.monthLabel}
+        >
+          {monthLabel}
+        </ThemedText>
+      )}
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={
+          isToday ? `${t("calendar.today")}, ${dayLabel}` : dayLabel
+        }
+        style={styles.dayRow}
+      >
+        <ThemedText
+          type="smallBold"
+          themeColor={isToday ? "primary" : "textSecondary"}
+        >
+          {weekday}
+        </ThemedText>
+        <ThemedText
+          type="subtitle"
+          accessibilityRole="none"
+          themeColor={isToday ? "primary" : "text"}
+        >
+          {dayOfMonth}
+        </ThemedText>
+        {isToday && (
+          <ThemedText
+            type="smallBold"
+            themeColor="primary"
+            testID="agenda-today-marker"
+          >
+            {t("calendar.today")}
+          </ThemedText>
+        )}
+      </View>
     </View>
   )
 }
@@ -216,11 +355,12 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   fabClearance: { paddingBottom: Layout.fabClearance },
-  dayHeader: {
+  dayHeader: { paddingVertical: Spacing.one },
+  monthLabel: { paddingTop: Spacing.two, paddingBottom: Spacing.one },
+  dayRow: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: Spacing.two,
-    paddingVertical: Spacing.one,
   },
   row: {
     flexDirection: "row",

@@ -145,9 +145,18 @@ export function useCalendarFocusRestoration({
       return
     lastFocused.current = { key, dateKey }
   }
-  const registerHeading = (dateKey: string, node: ViewInstance | null) => {
-    if (node === null) headings.delete(dateKey)
-    else headings.set(dateKey, node)
+  // Returns the unregister cleanup (a React 19 ref cleanup), which removes the
+  // entry only while it still holds this node: a slot leaving the committed
+  // page must not strand its native view in the map, and must not evict the
+  // heading another slot registered for the same day since.
+  const registerHeading = (dateKey: string, node: ViewInstance) => {
+    headings.set(dateKey, node)
+    return () => {
+      if (headings.get(dateKey) === node) headings.delete(dateKey)
+    }
+  }
+  const forgetFocus = () => {
+    lastFocused.current = null
   }
 
   const isRestorationCurrent = useEffectEvent(
@@ -223,5 +232,5 @@ export function useCalendarFocusRestoration({
     routeFocused,
   ])
 
-  return { registerTarget, rememberTarget, registerHeading }
+  return { registerTarget, rememberTarget, registerHeading, forgetFocus }
 }
