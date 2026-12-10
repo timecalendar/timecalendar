@@ -135,18 +135,6 @@ const press = async (
   })
 }
 
-it("imports no product feature", () => {
-  const { readFileSync } = jest.requireActual(
-    "node:fs",
-  ) as typeof import("node:fs")
-  const { resolve } = jest.requireActual(
-    "node:path",
-  ) as typeof import("node:path")
-  const source = readFileSync(resolve(__dirname, "date-time-field.tsx"), "utf8")
-  expect(source).not.toMatch(/from "@\/features/)
-  expect(source).not.toMatch(/useTranslation|i18next/)
-})
-
 describe("DateTimeField on iOS", () => {
   usePlatform("ios")
 

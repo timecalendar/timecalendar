@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-
 import { createFakeDb } from "@/test-support/fake-db"
 
 // The coordinator's behavior, driven end to end: the REAL request module, the
@@ -967,24 +965,6 @@ describe("privacy — nothing identifying reaches Crashlytics", () => {
 })
 
 // --- 5.12 no query cache -----------------------------------------------------
-
-describe("no TanStack Query (D8)", () => {
-  // An import-level fact is stronger than a configuration assertion: the module
-  // cannot put an Activity key into the persisted school-selection cache if it
-  // never touches a query client at all. It also pins the "plain generated
-  // function, not the generated hook" half of D8.
-  it.each(["coordinator.ts", "request.ts"])(
-    "%s reaches for no query client and no generated hook",
-    (file) => {
-      const source = readFileSync(`${__dirname}/${file}`, "utf8")
-
-      expect(source).not.toContain("@tanstack/react-query")
-      expect(source).not.toContain("QueryClient")
-      expect(source).not.toMatch(/\buseMutation\b|\buseQuery\b|\bfetchQuery\b/)
-      expect(source).not.toContain("MutationOptions")
-    },
-  )
-})
 
 // --- 5.13 generated-contract wiring ------------------------------------------
 

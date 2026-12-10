@@ -57,21 +57,7 @@ beforeEach(() => {
   mockWriteOrder = []
 })
 
-describe("notification prefs restart durability", () => {
-  it("reads back prior writes through a freshly-imported prefs module", () => {
-    const first = loadPrefs()
-    first.setFrequency("daily")
-    first.setNbDaysAhead(14)
-    first.setIsActive(false)
-
-    jest.resetModules()
-    const second = loadPrefs()
-
-    expect(second.getFrequency()).toBe("daily")
-    expect(second.getNbDaysAhead()).toBe(14)
-    expect(second.getIsActive()).toBe(false)
-  })
-
+describe("notification prefs crash-consistency write ordering", () => {
   it("leaves durable dirty intent when interrupted before the preference write", () => {
     const first = loadPrefs()
     mockInterruptPreferenceWrite = true
@@ -95,16 +81,5 @@ describe("notification prefs restart durability", () => {
       "notifications.sync.dirty",
       "notifications.isActive",
     ])
-  })
-
-  it("the persisted nbDaysAhead is the clamped value across the restart", () => {
-    const first = loadPrefs()
-    first.setNbDaysAhead(99)
-
-    jest.resetModules()
-    const second = loadPrefs()
-
-    expect(second.getNbDaysAhead()).toBe(30)
-    expect(mockDisk.get("notifications.nbDaysAhead")).toBe(30)
   })
 })

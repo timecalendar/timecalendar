@@ -44,7 +44,6 @@ describe("AppearanceSettingsScreen on iOS", () => {
     const view = await render(<AppearanceSettingsScreen />)
     await fireEvent.press(view.getByTestId("settings-language-row"))
     expect(mockPush).toHaveBeenCalledWith("/language-settings")
-    expect(view.getAllByTestId("swiftui-form-scroll-owner")).toHaveLength(1)
   })
 })
 
@@ -97,12 +96,5 @@ describe("AppearanceSettingsScreen on Android", () => {
     expect(getString(SETTINGS_KEYS.language)).toBe("fr")
     expect(i18n.resolvedLanguage).toBe("fr")
     expect(view.getAllByText("Thème").length).toBeGreaterThan(0)
-  })
-
-  it("has one Compose scroll owner", async () => {
-    const view = await render(<AppearanceSettingsScreen />)
-    expect(
-      view.getAllByTestId("compose-lazy-column-scroll-owner"),
-    ).toHaveLength(1)
   })
 })

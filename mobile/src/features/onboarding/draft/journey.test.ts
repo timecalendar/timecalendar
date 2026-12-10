@@ -181,19 +181,6 @@ describe("import journey reducer", () => {
     expect("failure" in reconnected).toBe(false)
   })
 
-  it("retains live state across rerenders but a new provider starts empty", () => {
-    const active = importJourneyReducer(listed(), {
-      type: "start-guide",
-      snapshot,
-      draftRevision: 1,
-    })
-    expect(active).toBe(active)
-    expect(initialImportJourneyState()).toEqual({
-      phase: "empty",
-      draftRevision: 0,
-    })
-  })
-
   it("accepts the explicit completion seed only in the runtime development variant", () => {
     const draft = listed()
     if (draft.phase === "empty") throw new Error("fixture")

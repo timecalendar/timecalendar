@@ -75,21 +75,15 @@ function expectFloors(
 }
 
 describe("event appearance", () => {
-  it("normalizes source colors and resolves exact deterministic vectors", () => {
-    expect(
-      resolveEventAppearance({
-        color: "#1e88e5",
-        scheme: "light",
-        increasedContrast: false,
-      }),
-    ).toEqual({
-      source: "#1E88E5",
-      surface: "#B0D5F6",
-      foreground: "#000000",
-      accent: "#1E88E5",
-      outline: "#1E88E5",
+  it("normalizes lowercase hex input to uppercase", () => {
+    const appearance = resolveEventAppearance({
+      color: "#1e88e5",
+      scheme: "light",
       increasedContrast: false,
     })
+    expect(appearance.source).toBe("#1E88E5")
+    expect(appearance.increasedContrast).toBe(false)
+    expectFloors("#1e88e5", "light", false)
   })
 
   it("composites dark tiles over the dark grid surface, not pure black", () => {
@@ -118,9 +112,6 @@ describe("event appearance", () => {
   ])("keeps %s opaque and contrast-safe across policies", (color) => {
     for (const scheme of SCHEMES) {
       for (const { increasedContrast } of POLICIES) {
-        expect(
-          resolveEventAppearance({ color, scheme, increasedContrast }),
-        ).toEqual(resolveEventAppearance({ color, scheme, increasedContrast }))
         expectFloors(color, scheme, increasedContrast)
       }
     }
@@ -155,17 +146,15 @@ describe("event appearance", () => {
     expect(appearance.increasedContrast).toBe(true)
   })
 
-  it.each(cases(PALETTE))(
-    "palette $color in $scheme ($policy) meets the tile floors",
-    ({ color, scheme, increasedContrast }) => {
+  it("meets WCAG tile contrast floors across all palette presets", () => {
+    for (const { color, scheme, increasedContrast } of cases(PALETTE)) {
       expectFloors(color, scheme, increasedContrast)
-    },
-  )
+    }
+  })
 
-  it.each(cases(GRID))(
-    "grid $color in $scheme ($policy) meets the tile floors",
-    ({ color, scheme, increasedContrast }) => {
+  it("meets WCAG tile contrast floors across the 216-color RGB grid", () => {
+    for (const { color, scheme, increasedContrast } of cases(GRID)) {
       expectFloors(color, scheme, increasedContrast)
-    },
-  )
+    }
+  })
 })

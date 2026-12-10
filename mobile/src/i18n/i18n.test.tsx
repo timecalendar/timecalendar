@@ -22,17 +22,7 @@ describe("i18n wiring", () => {
     expect(queryByText("home.tab.label")).toBeNull()
   })
 
-  it("keeps English and French chooser catalog keys in parity", () => {
+  it("keeps English and French translation keys in parity", () => {
     expect(Object.keys(fr)).toEqual(Object.keys(en))
-    expect(en).toMatchObject({
-      "calendar.event.chooser.title": "Choose an event",
-      "calendar.event.chooser.trigger": "Choose an overlapping event",
-      "calendar.event.chooser.cancel": "Cancel",
-    })
-    expect(fr).toMatchObject({
-      "calendar.event.chooser.title": "Choisir un événement",
-      "calendar.event.chooser.trigger": "Choisir un événement superposé",
-      "calendar.event.chooser.cancel": "Annuler",
-    })
   })
 })

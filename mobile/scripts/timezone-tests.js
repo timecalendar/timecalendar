@@ -19,7 +19,7 @@ const TIME_SENSITIVE_DIRS = [
   "src/features/notifications/",
   "src/features/personal-events/",
   "src/features/settings/",
-  "src/design/field/",
+  "src/design/field/date-time-field.test.tsx",
 ]
 
 const TIME_SENSITIVE_SOURCE =

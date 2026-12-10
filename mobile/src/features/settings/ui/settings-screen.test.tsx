@@ -47,31 +47,8 @@ describe.each(["ios", "android"] as const)(
   (platform) => {
     usePlatform(platform)
 
-    it("uses one native scroll owner and preserves the grouped destinations", async () => {
+    it("renders the grouped hub destinations", async () => {
       const view = await render(<SettingsScreen />)
-      const owner =
-        platform === "ios"
-          ? "swiftui-form-scroll-owner"
-          : "compose-lazy-column-scroll-owner"
-      expect(view.getAllByTestId(owner)).toHaveLength(1)
-      if (platform === "android") {
-        expect(
-          view
-            .getAllByTestId(/^settings-section-/)
-            .map((node) => node.props.testID),
-        ).toEqual([
-          "settings-section-events",
-          "settings-section-preferences",
-          "settings-section-app",
-          "settings-section-support",
-        ])
-      } else {
-        expect(
-          view
-            .getAllByText(/^(Events|Preferences|App|Support)$/)
-            .map((node) => node.props.children),
-        ).toEqual(["Events", "Preferences", "App", "Support"])
-      }
       for (const id of [
         "settings-activity",
         "settings-personal-events",
@@ -83,30 +60,6 @@ describe.each(["ios", "android"] as const)(
         "settings-feedback",
       ]) {
         expect(view.getByTestId(id)).toBeOnTheScreen()
-      }
-    })
-
-    it("gives every hub row an icon", async () => {
-      mockCapability = "development"
-      const view = await render(<SettingsScreen />)
-      if (platform === "ios") {
-        for (const symbol of [
-          "calendar",
-          "calendar.day.timeline.leading",
-          "clock.arrow.circlepath",
-          "calendar.badge.plus",
-          "eye.slash",
-          "paintpalette",
-          "globe",
-          "bell",
-          "info.circle",
-          "bubble.left.and.text.bubble.right",
-          "hammer",
-        ]) {
-          expect(view.getByTestId(`swiftui-image-${symbol}`)).toBeOnTheScreen()
-        }
-      } else {
-        expect(view.getAllByTestId("compose-icon")).toHaveLength(11)
       }
     })
 

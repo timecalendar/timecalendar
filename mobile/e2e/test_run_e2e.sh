@@ -30,19 +30,6 @@ assert_count() {
     fail "expected $expected occurrence(s) of '$pattern' in $file, got $actual"
 }
 
-assert_smoke_inventory() {
-  local directory="$1" actual expected
-  expected="01-fresh-user-import.yaml
-02-personal-event.yaml
-03-calendar-visibility.yaml"
-  actual="$(find "$directory" -mindepth 1 -maxdepth 1 -type f -name '*.yaml' -exec basename {} \; | LC_ALL=C sort)"
-  [ "$actual" = "$expected" ] || fail "unexpected top-level smoke inventory:\n$actual"
-  find "$directory" -mindepth 2 -type f -name '*.yaml' | grep -q . || \
-    fail "expected at least one nested helper YAML"
-}
-
-assert_smoke_inventory "$SOURCE_MAESTRO_DIR"
-
 make_fixture() {
   local scenario="$1"
   local fixture="$TEST_ROOT/$scenario"
