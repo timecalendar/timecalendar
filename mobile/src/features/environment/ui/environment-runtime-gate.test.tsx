@@ -17,6 +17,13 @@ import { clearBackendResetJournal, readBackendResetJournal } from "@/storage"
 import { EnvironmentRuntimeGate } from "./environment-runtime-gate"
 
 let mockScheme: "light" | "dark" = "light"
+const mockStatusBar = jest.fn()
+jest.mock("expo-status-bar", () => ({
+  StatusBar: (props: { style: string }) => {
+    mockStatusBar(props)
+    return null
+  },
+}))
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
 }))
@@ -126,6 +133,19 @@ it("keeps progress neutral and renders dark recovery before navigation providers
   expect(screen.queryByTestId("backend-environment-retry")).toBeNull()
   const owner = screen.getByTestId("backend-environment-recovery").parent!
   expect(StyleSheet.flatten(owner.props.style).backgroundColor).toBe("#000000")
+})
+
+it("owns a theme-matched status bar and a readable lane while blocked", async () => {
+  mockScheme = "dark"
+  mockReadJournal.mockReturnValue({ state: "malformed" })
+  mockRecover.mockReturnValue(new Promise(() => {}))
+  await render(
+    <EnvironmentRuntimeGate>
+      <Text>normal routes</Text>
+    </EnvironmentRuntimeGate>,
+  )
+  expect(mockStatusBar).toHaveBeenLastCalledWith({ style: "light" })
+  expect(screen.getByTestId("backend-environment-lane")).toBeOnTheScreen()
 })
 
 it("releases the native splash so recovery and its retry are visible", async () => {

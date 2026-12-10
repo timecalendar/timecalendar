@@ -96,6 +96,22 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
   })
 })
 
+describe("AboutScreen grouping on iOS", () => {
+  usePlatform("ios")
+
+  it("groups rows into two sections and cues every external link", async () => {
+    const view = await render(<AboutScreen />)
+    expect(view.getByText("App information")).toBeOnTheScreen()
+    expect(view.getByText("Developers")).toBeOnTheScreen()
+    expect(view.queryByText("Privacy")).toBeNull()
+    expect(view.queryByText("Contact")).toBeNull()
+    // Privacy, contact and the two developer sites leave the app.
+    expect(view.getAllByTestId("swiftui-image-arrow.up.forward")).toHaveLength(
+      4,
+    )
+  })
+})
+
 it("keeps localized failure feedback when an action rejects", async () => {
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error("offline"))
   const queued = jest

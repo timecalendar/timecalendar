@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import { Alert } from "react-native"
+import { ActionSheetIOS, Alert } from "react-native"
 
+import { haptics } from "@/design"
 import { usePlatform } from "@/test-support/platform"
 
 import { EnvironmentSelectorDialog } from "./environment-selector-dialog"
@@ -32,7 +33,27 @@ beforeEach(() => {
   mockEnvironment = "preprod"
   mockSwitch.mockReset().mockResolvedValue("switched")
   jest.spyOn(Alert, "alert").mockImplementation(() => {})
+  jest
+    .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+    .mockImplementation(() => {})
+  jest.spyOn(haptics, "selection").mockImplementation(() => {})
 })
+
+type Sheet = [
+  {
+    title?: string
+    options: string[]
+    cancelButtonIndex?: number
+    destructiveButtonIndex?: number
+    disabledButtonIndices?: number[]
+  },
+  (index: number) => void,
+]
+
+const sheet = (call: number) =>
+  jest.mocked(ActionSheetIOS.showActionSheetWithOptions).mock.calls[
+    call
+  ] as unknown as Sheet
 
 afterEach(() => {
   jest.restoreAllMocks()
@@ -48,7 +69,7 @@ describe("on iOS", () => {
     expect(Alert.alert).not.toHaveBeenCalled()
   })
 
-  it("offers only preview choices and requires destructive confirmation", async () => {
+  it("offers only preview choices in a native action sheet and confirms destructively", async () => {
     await render(<EnvironmentSelectorHarness />)
     const row = screen.getByTestId("settings-environment")
     expect(row.props.accessibilityRole).toBe("button")
@@ -56,34 +77,34 @@ describe("on iOS", () => {
     expect(row.props.accessibilityLabel).toBe("Environment")
     expect(row.props.accessibilityValue).toEqual({ text: "Preproduction" })
 
-    fireEvent.press(row)
-    const choiceButtons = (Alert.alert as jest.Mock).mock.calls[0]?.[2] as {
-      text: string
-      onPress?: () => void
-    }[]
-    expect(choiceButtons.map(({ text }) => text)).toEqual([
-      "Preproduction",
+    await fireEvent.press(row)
+    expect(Alert.alert).not.toHaveBeenCalled()
+    const [picker, pick] = sheet(0)
+    expect(picker.options).toEqual([
+      "Preproduction (current)",
       "Production",
       "Cancel",
     ])
-    choiceButtons[1]?.onPress?.()
+    expect(picker.cancelButtonIndex).toBe(2)
+    expect(picker.disabledButtonIndices).toEqual([0])
+
+    pick(0)
+    pick(2)
+    expect(sheet(1)).toBeUndefined()
+
+    pick(1)
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
+    const [confirmation, answer] = sheet(1)
+    expect(confirmation.title).toBe("Clear data and switch?")
+    expect(confirmation.options).toEqual(["Clear and switch", "Cancel"])
+    expect(confirmation.destructiveButtonIndex).toBe(0)
+    answer(1)
     expect(mockSwitch).not.toHaveBeenCalled()
 
-    const confirmationButtons = (Alert.alert as jest.Mock).mock
-      .calls[1]?.[2] as {
-      text: string
-      onPress?: () => void
-    }[]
-    confirmationButtons[0]?.onPress?.()
-    expect(mockSwitch).not.toHaveBeenCalled()
-
-    choiceButtons[1]?.onPress?.()
-    const secondConfirmation = (Alert.alert as jest.Mock).mock
-      .calls[2]?.[2] as {
-      text: string
-      onPress?: () => void
-    }[]
-    secondConfirmation[1]?.onPress?.()
+    pick(1)
+    await act(async () => {
+      sheet(2)[1](0)
+    })
     expect(mockSwitch).toHaveBeenCalledWith("production")
   })
 
@@ -96,13 +117,10 @@ describe("on iOS", () => {
     expect(row.props.accessibilityLabel).toBe("Environment")
     expect(row.props.accessibilityValue).toEqual({ text: "Local" })
 
-    fireEvent.press(row)
+    await fireEvent.press(row)
 
-    const buttons = (Alert.alert as jest.Mock).mock.calls[0]?.[2] as {
-      text: string
-    }[]
-    expect(buttons.map(({ text }) => text)).toEqual([
-      "Local",
+    expect(sheet(0)[0].options).toEqual([
+      "Local (current)",
       "Preproduction",
       "Production",
       "Cancel",

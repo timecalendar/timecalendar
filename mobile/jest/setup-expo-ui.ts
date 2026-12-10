@@ -236,6 +236,10 @@ jest.mock("@expo/ui/swift-ui/modifiers", () => {
       modifier("accessibilityValue", value),
     accessibilityHidden: (value = true) =>
       modifier("accessibilityHidden", value),
+    accessibilityAddTraits: (value: string[]) =>
+      modifier("accessibilityAddTraits", value),
+    multilineTextAlignment: (value: string) =>
+      modifier("multilineTextAlignment", value),
     background: (color: unknown, shape?: unknown) =>
       modifier("background", { color, shape }),
     shapes: {
@@ -386,6 +390,13 @@ jest.mock("@expo/ui/swift-ui", () => {
           : {}),
         accessibilityElementsHidden:
           modifierValue(modifiers, "accessibilityHidden") === true || undefined,
+        ...((
+          (modifierValue(modifiers, "accessibilityAddTraits") as
+            | string[]
+            | undefined) ?? []
+        ).includes("isHeader")
+          ? { accessibilityRole: "header" }
+          : {}),
         numberOfLines: modifierValue(modifiers, "lineLimit"),
         minimumFontScale: modifierValue(modifiers, "minimumScaleFactor"),
       },
@@ -618,8 +629,47 @@ jest.mock("@expo/ui/swift-ui", () => {
   function Spacer(props: object) {
     return React.createElement(View, props)
   }
+  // An adjustable element: increment/decrement accessibility actions step the
+  // value within [min, max] and call onValueChange, as SwiftUI's Stepper does.
+  function Stepper(props: {
+    label: string
+    value?: number
+    min?: number
+    max?: number
+    step?: number
+    onValueChange: (value: number) => void
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    const value = props.value ?? 0
+    const step = props.step ?? 1
+    const clamp = (next: number) =>
+      Math.min(props.max ?? Infinity, Math.max(props.min ?? -Infinity, next))
+    return React.createElement(
+      View,
+      {
+        testID: modifierValue(props.modifiers, "accessibilityIdentifier"),
+        accessible: true,
+        accessibilityRole: "adjustable",
+        accessibilityLabel: props.label,
+        accessibilityValue: { now: value, min: props.min, max: props.max },
+        accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
+        onAccessibilityAction: (event: {
+          nativeEvent: { actionName: string }
+        }) =>
+          props.onValueChange(
+            clamp(
+              event.nativeEvent.actionName === "increment"
+                ? value + step
+                : value - step,
+            ),
+          ),
+      },
+      React.createElement(NativeText, null, props.label),
+    )
+  }
 
   return {
+    Stepper,
     BottomSheet,
     Button,
     DatePicker,
@@ -1105,6 +1155,9 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     style?: { typography?: string }
     modifiers?: { $type: string; value: unknown }[]
   }) {
+    const semantics = props.modifiers?.find(
+      (modifier) => modifier.$type === "timecalendarSemantics",
+    ) as { contentDescription?: string; heading?: boolean } | undefined
     return React.createElement(
       NativeText,
       {
@@ -1112,6 +1165,10 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         color: props.color,
         maxLines: props.maxLines,
         typography: props.style?.typography,
+        ...(semantics?.heading ? { accessibilityRole: "header" } : {}),
+        ...(semantics?.contentDescription
+          ? { accessibilityLabel: semantics.contentDescription }
+          : {}),
       },
       props.children,
     )

@@ -60,6 +60,11 @@ export function UserCalendarsScreen() {
               title={t("userCalendars.emptyTitle")}
               caption={t("userCalendars.empty")}
               testID="user-calendars-empty"
+              action={{
+                label: t("userCalendars.add"),
+                testID: "user-calendars-empty-add",
+                onPress: addCalendar,
+              }}
             />
           </RootPage>
         ) : (

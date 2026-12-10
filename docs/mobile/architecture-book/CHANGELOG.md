@@ -1,3 +1,27 @@
+## 2026-12-11 — Native UX wave 4B: notifications, settings sub-screens, utility routes
+
+- `NativeListNumericEditor` on iOS puts Cancel (`xmark`) and a prominent Done in the sheet bar
+  through `SheetHeader` and drops the in-form title and button rows; an optional `range` adds a
+  SwiftUI `Stepper`. Saving a custom days-ahead value returns to Notification Settings
+  (`dismissTo`) with a success haptic.
+- Notification Settings merges Frequency and Days ahead into one Delivery section, hidden while
+  the subscription switch is off; the subscription footer reads "Saving…" while the sync is
+  pending; choices and the switch tick a selection haptic.
+- `NativeListHeader` is native text (SwiftUI text styles / Material 3 typography); only the icon
+  is hosted. `compose-semantics` gains a `heading` flag ([accessibility.md](./accessibility.md),
+  [runtime.md](./runtime.md)).
+- `NativeListRow` takes an optional `accessory` on action rows: `external` (`arrow.up.forward` /
+  `open_in_new`) or `edit` (`pencil` / `edit`). About uses it on links and groups its rows into two
+  sections; the calendar Name row uses `edit`.
+- Appearance names each preference once (no section title repeating a row label); Language pops
+  back on a change; Timezone shows "City · UTC±hh:mm" and opens the chooser from a value row
+  without a push chevron.
+- Developer is one section; the iOS environment picker is an `ActionSheetIOS` sheet (current
+  environment marked and disabled) with an action-sheet destructive confirmation.
+- The gallery index searches stories (`Stack.SearchBar`); stories render on the theme canvas
+  below the transparent header. The environment recovery gate owns a `StatusBar` and a readable
+  lane; Dev Import shows a header, `StatusView` states and a Go back action on failure.
+
 ## 2026-12-10 — Native UX wave 4A: feedback sheet, What's New, timezone chooser, route presets
 
 - Feedback is a compose sheet (`sheetRoute` large / Android modal): `SheetHeader` Cancel with a

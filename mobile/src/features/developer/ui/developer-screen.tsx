@@ -58,17 +58,11 @@ export function DeveloperScreen() {
     <>
       <Stack.Screen options={{ title: t("developer.title") }} />
       <NativeList>
-        <NativeListSection
-          title={t("developer.section.backend")}
-          testID="developer-section-backend"
-        >
+        {/* One group, not three one-row sections: the backend switch, the
+            dev-only token import and the component gallery. */}
+        <NativeListSection testID="developer-section-tools">
           <EnvironmentSettingsRow selector={environmentSelector} />
-        </NativeListSection>
-        {isDevVariant() ? (
-          <NativeListSection
-            title={t("developer.section.testData")}
-            testID="developer-section-test-data"
-          >
+          {isDevVariant() ? (
             <NativeListRow
               kind="action"
               label={t("developer.devImport.label")}
@@ -77,12 +71,7 @@ export function DeveloperScreen() {
               onPress={openImport}
               testID="developer-dev-import"
             />
-          </NativeListSection>
-        ) : null}
-        <NativeListSection
-          title={t("developer.section.design")}
-          testID="developer-section-design"
-        >
+          ) : null}
           <NativeListRow
             kind="navigation"
             href="/developer/gallery"

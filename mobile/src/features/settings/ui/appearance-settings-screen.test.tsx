@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
 
+import { haptics } from "@/design"
 import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import i18n from "@/i18n"
 import { getString, remove, setString } from "@/storage"
@@ -13,6 +14,10 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
 }))
 
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn() },
+}))
+
 const mockPush = router.push as jest.Mock
 
 beforeEach(async () => {
@@ -20,6 +25,7 @@ beforeEach(async () => {
   remove(SETTINGS_KEYS.language)
   remove(SETTINGS_KEYS.startupTab)
   mockPush.mockReset()
+  jest.mocked(haptics.selection).mockClear()
   await i18n.changeLanguage("en")
 })
 
@@ -54,6 +60,19 @@ describe("AppearanceSettingsScreen on iOS", () => {
     expect(getString(SETTINGS_KEYS.startupTab)).toBe("home")
   })
 
+  it("ticks a selection haptic on a theme change only", async () => {
+    const view = await render(<AppearanceSettingsScreen />)
+    await fireEvent.press(view.getByTestId("settings-theme-choice-system"))
+    expect(haptics.selection).not.toHaveBeenCalled()
+    await fireEvent.press(view.getByTestId("settings-theme-choice-dark"))
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
+  })
+
+  it("names the language row once, never as a section title too", async () => {
+    const view = await render(<AppearanceSettingsScreen />)
+    expect(view.getAllByText("Language")).toHaveLength(1)
+  })
+
   it("pushes the Router-owned language page", async () => {
     const view = await render(<AppearanceSettingsScreen />)
     await fireEvent.press(view.getByTestId("settings-language-row"))
@@ -63,6 +82,12 @@ describe("AppearanceSettingsScreen on iOS", () => {
 
 describe("AppearanceSettingsScreen on Android", () => {
   usePlatform("android")
+
+  it("labels each preference once, without duplicate section titles", async () => {
+    const view = await render(<AppearanceSettingsScreen />)
+    expect(view.getAllByText("Theme")).toHaveLength(1)
+    expect(view.getAllByText("Language")).toHaveLength(1)
+  })
 
   it.each(["system", "light", "dark"] as const)(
     "commits and closes the %s theme choice",

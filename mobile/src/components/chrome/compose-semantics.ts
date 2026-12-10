@@ -9,13 +9,17 @@ export type ComposeSemanticsRole = "button"
 export function composeSemantics({
   contentDescription,
   role,
+  heading = false,
 }: {
   contentDescription: string
   role?: ComposeSemanticsRole | undefined
+  /** Marks the node as a heading for TalkBack's heading navigation. */
+  heading?: boolean | undefined
 }): ModifierConfig {
   return {
     $type: COMPOSE_SEMANTICS_MODIFIER,
     contentDescription,
     ...(role ? { role } : {}),
+    ...(heading ? { heading: true } : {}),
   }
 }

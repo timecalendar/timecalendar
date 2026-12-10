@@ -1,10 +1,15 @@
 import { fireEvent, render } from "@testing-library/react-native"
 
 import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { Colors } from "@/theme"
 
 import { NativeList } from "./native-list"
 import { NativeListNumericEditor } from "./native-list-numeric-editor"
+
+jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
 
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => "dark",
@@ -30,7 +35,10 @@ const props = {
   onSubmit: jest.fn(),
 }
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  stackToolbarMock.reset()
+})
 
 describe("NativeListNumericEditor on iOS", () => {
   usePlatform("ios")
@@ -44,12 +52,70 @@ describe("NativeListNumericEditor on iOS", () => {
     expect(view.getByTestId(ids.field).props.keyboardType).toBe("numeric")
     expect(view.getByTestId(ids.field).props.returnKeyType).toBe("done")
     expect(view.getByTestId(ids.message)).toBeTruthy()
+    // No duplicate title row inside the form: the route header names it.
+    expect(view.queryByText("Days")).toBeNull()
 
     await fireEvent.changeText(view.getByTestId(ids.field), "29")
-    await fireEvent.press(view.getByTestId(ids.submit))
+    await fireEvent.press(view.getByLabelText("Save"))
     expect(props.onSubmit).toHaveBeenCalledWith("29")
-    await fireEvent.press(view.getByTestId(ids.cancel))
+    await fireEvent.press(view.getByLabelText("Cancel"))
     expect(props.onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it("puts Cancel and a prominent Done in the sheet bar, never in the form", async () => {
+    const view = await render(<NativeListNumericEditor {...props} />)
+    const form = view.getByTestId("swiftui-form-scroll-owner")
+    const cancel = view.getByTestId("toolbar-button-xmark")
+    const done = view.getByTestId("toolbar-button-checkmark")
+    expect(done.props.variant).toBe("prominent")
+    expect(cancel.props.accessibilityLabel).toBe("Cancel")
+    expect(form).not.toContainElement(cancel)
+    expect(form).not.toContainElement(done)
+  })
+
+  it("submits from the keyboard Done key", async () => {
+    const view = await render(<NativeListNumericEditor {...props} />)
+    await fireEvent(view.getByTestId(ids.field), "submitEditing")
+    expect(props.onSubmit).toHaveBeenCalledWith("12")
+  })
+
+  it("steps the value within range and mirrors it into the field buffer", async () => {
+    const view = await render(
+      <NativeListNumericEditor
+        {...props}
+        initialValue="30"
+        range={{ min: 1, max: 30, format: (value) => `${value} days` }}
+      />,
+    )
+    const stepper = view.getByTestId(`${ids.field}-stepper`)
+    expect(stepper.props.accessibilityLabel).toBe("30 days")
+    await fireEvent(stepper, "accessibilityAction", {
+      nativeEvent: { actionName: "increment" },
+    })
+    expect(
+      view.getByTestId(`${ids.field}-stepper`).props.accessibilityLabel,
+    ).toBe("30 days")
+    await fireEvent(stepper, "accessibilityAction", {
+      nativeEvent: { actionName: "decrement" },
+    })
+    expect(
+      view.getByTestId(`${ids.field}-stepper`).props.accessibilityLabel,
+    ).toBe("29 days")
+    await fireEvent.press(view.getByLabelText("Save"))
+    expect(props.onSubmit).toHaveBeenCalledWith("29")
+  })
+
+  it("follows a typed number on the stepper", async () => {
+    const view = await render(
+      <NativeListNumericEditor
+        {...props}
+        range={{ min: 1, max: 30, format: (value) => `${value} days` }}
+      />,
+    )
+    await fireEvent.changeText(view.getByTestId(ids.field), "5")
+    expect(
+      view.getByTestId(`${ids.field}-stepper`).props.accessibilityLabel,
+    ).toBe("5 days")
   })
 })
 

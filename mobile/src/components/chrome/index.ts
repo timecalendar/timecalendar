@@ -90,6 +90,7 @@ export {
   NativeListChoiceRow,
   NativeListRadioDialog,
   NativeListRow,
+  type NativeListRowAccessory,
   type NativeListRowProps,
   NativeListSection,
   NativeListSwitchRow,
@@ -99,4 +100,5 @@ export {
   NativeListNumericEditor,
   type NativeListNumericEditorIds,
   type NativeListNumericEditorProps,
+  type NativeListNumericEditorRange,
 } from "@/components/chrome/native-list-numeric-editor"

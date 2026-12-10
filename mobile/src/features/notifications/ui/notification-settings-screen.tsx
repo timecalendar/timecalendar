@@ -11,6 +11,7 @@ import {
   NativeListSection,
   NativeListSwitchRow,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import {
   type NotificationFrequency,
   promptNotificationPermission,
@@ -51,10 +52,17 @@ export default function NotificationSettingsScreen() {
     count: preferences.nbDaysAhead,
   })
   const frequencyLabel = t(`notifications.frequency.${preferences.frequency}`)
+  const saving = preferences.status.state === "pending"
+  const daysRange = {
+    min: 1,
+    max: 30,
+    format: (count: number) => t("notifications.days.value", { count }),
+  }
 
   // Turning the subscription on is the explicit moment to ask the OS, when it
   // still can (a refusal is recovered through the settings section instead).
   const setIsActive = (isActive: boolean) => {
+    haptics.selection()
     preferences.setIsActive(isActive)
     if (isActive && permission === "not_determined") {
       void promptNotificationPermission().catch(() => {})
@@ -67,6 +75,7 @@ export default function NotificationSettingsScreen() {
       setCustomValidation(result.state)
       return
     }
+    haptics.success()
     preferences.setNbDaysAhead(result.value)
     setCustomValidation(null)
     setCustomOpen(false)
@@ -79,6 +88,7 @@ export default function NotificationSettingsScreen() {
       setCustomOpen(true)
       return
     }
+    haptics.selection()
     preferences.setNbDaysAhead(Number(choice))
     setDaysOpen(false)
   }
@@ -97,7 +107,13 @@ export default function NotificationSettingsScreen() {
         />
         <NativeListSection
           title={t("notifications.section.subscription")}
-          footer={t("notifications.subscription.help")}
+          // While a change is on its way to the server the footer says so;
+          // the sync error alert above takes over if it fails.
+          footer={
+            saving
+              ? t("notifications.sync.saving")
+              : t("notifications.subscription.help")
+          }
         >
           <NativeListSwitchRow
             label={t("notifications.subscription.label")}
@@ -107,29 +123,32 @@ export default function NotificationSettingsScreen() {
             onValueChange={setIsActive}
           />
         </NativeListSection>
-        <NativeListSection
-          title={t("notifications.section.delivery")}
-          footer={t("notifications.frequency.help")}
-        >
-          <NativeListRow
-            kind={Platform.OS === "ios" ? "navigation" : "action"}
-            label={t("notifications.frequency.label")}
-            value={frequencyLabel}
-            testID="notifications-frequency-row"
-            href="/notification-frequency"
-            onPress={() => setFrequencyOpen(true)}
-          />
-        </NativeListSection>
-        <NativeListSection footer={t("notifications.days.help")}>
-          <NativeListRow
-            kind={Platform.OS === "ios" ? "navigation" : "action"}
-            label={t("notifications.days.label")}
-            value={dayValue}
-            testID="notifications-days-row"
-            href="/notification-days-ahead"
-            onPress={() => setDaysOpen(true)}
-          />
-        </NativeListSection>
+        {/* Delivery only matters while subscribed: it collapses when the
+            switch is off (the saved values are kept for when it comes back). */}
+        {preferences.isActive ? (
+          <NativeListSection
+            title={t("notifications.section.delivery")}
+            footer={`${t("notifications.frequency.help")} ${t("notifications.days.help")}`}
+            testID="notifications-delivery-section"
+          >
+            <NativeListRow
+              kind={Platform.OS === "ios" ? "navigation" : "action"}
+              label={t("notifications.frequency.label")}
+              value={frequencyLabel}
+              testID="notifications-frequency-row"
+              href="/notification-frequency"
+              onPress={() => setFrequencyOpen(true)}
+            />
+            <NativeListRow
+              kind={Platform.OS === "ios" ? "navigation" : "action"}
+              label={t("notifications.days.label")}
+              value={dayValue}
+              testID="notifications-days-row"
+              href="/notification-days-ahead"
+              onPress={() => setDaysOpen(true)}
+            />
+          </NativeListSection>
+        ) : null}
       </NativeList>
 
       <NativeListRadioDialog
@@ -144,6 +163,7 @@ export default function NotificationSettingsScreen() {
         testID="notifications-frequency-dialog"
         onDismiss={() => setFrequencyOpen(false)}
         onSelect={(value: NotificationFrequency) => {
+          if (value !== preferences.frequency) haptics.selection()
           preferences.setFrequency(value)
           setFrequencyOpen(false)
         }}
@@ -177,6 +197,7 @@ export default function NotificationSettingsScreen() {
               : undefined
           }
           ids={CUSTOM_EDITOR_IDS}
+          range={daysRange}
           onCancel={() => {
             setCustomValidation(null)
             setCustomOpen(false)

@@ -448,9 +448,9 @@ from `@/design` (ADR [074](./decisions/074-badge-and-color-dot.md)).
   names it: `ColorSwatchField` requires a `label` per option, and the personal-events form passes
   the `SWATCH_NAME_KEYS` names. `src/design/` cannot import feature data, and server colors have
   no names.
-- **Chrome import.** `NativeListHeader` imports `Badge` by path (`@/design/badge/badge`), a design
-  leaf like `text/` and `list/`; `badge.tsx` imports only `@/theme`, `@/design/text/themed-text`
-  and `@/design/icon/icon`, so no cycle forms.
+- **Native header pill.** `NativeListHeader` draws its version pill natively (a SwiftUI capsule
+  in `primarySoft` / `onPrimarySoft` on iOS, `labelLarge` in `primary` on Android); it no longer
+  imports `Badge`.
 - **Gates:** `badge.test.tsx` and `color-dot.test.tsx` at 90% per-file tiers; the composited
   brand-wash pairs in `theme.test.tsx`; `local/no-raw-event-color`
   ([lint-format.md](./lint-format.md) → Event colors); the gallery stories `badge--tones`,

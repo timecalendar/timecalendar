@@ -1,4 +1,5 @@
 import { hideAsync } from "expo-splash-screen"
+import { StatusBar } from "expo-status-bar"
 import type { PropsWithChildren } from "react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
@@ -10,11 +11,12 @@ import {
   setBackendRuntimeReady,
   subscribeBackendRuntimeReady,
 } from "@/config/backend-runtime"
-import { StatusView } from "@/design"
+import { AdaptiveContent, StatusView } from "@/design"
 import { getBackendEnvironmentCapability } from "@/features/environment/data/runtime"
 import { useEffectiveBackendEnvironment } from "@/features/environment/data/store"
 import { recoverBackendEnvironmentSwitch } from "@/features/environment/data/switch"
 import { setCrashlyticsAttributes } from "@/firebase"
+import { useColorScheme } from "@/hooks/use-color-scheme"
 import {
   type BackendResetJournal,
   clearBackendResetJournal,
@@ -52,6 +54,7 @@ function getInitialRecoveryJournal(): BackendResetJournal | undefined {
 export function EnvironmentRuntimeGate({ children }: PropsWithChildren) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const colorScheme = useColorScheme()
   const environment = useEffectiveBackendEnvironment()
   // Before the runtime-ready read: this initializer settles that flag.
   const [initialJournal] = useState(getInitialRecoveryJournal)
@@ -99,32 +102,39 @@ export function EnvironmentRuntimeGate({ children }: PropsWithChildren) {
       <SafeAreaView
         style={[styles.recoverySafeArea, { backgroundColor: theme.background }]}
       >
+        {/* The app's StatusBar mounts below this gate, so the blocked page
+            owns one: its glyphs follow the resolved theme, never vanish. */}
+        <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
         <ScrollView
           contentContainerStyle={styles.recovery}
           testID="backend-environment-recovery"
         >
-          {isRecovering ? (
-            <StatusView
-              kind="loading"
-              presentation="section"
-              title={t("environment.recovery.progress")}
-            />
-          ) : (
-            <StatusView
-              kind="error"
-              presentation="section"
-              title={t("environment.recovery.title")}
-              caption={t("environment.recovery.body")}
-              action={{
-                label: t("environment.recovery.retry"),
-                testID: "backend-environment-retry",
-                onPress: () => {
-                  setFailedJournal(undefined)
-                  setAttempt((value) => value + 1)
-                },
-              }}
-            />
-          )}
+          {/* A readable lane: on a tablet the message and Retry stay a
+              comfortable width instead of stretching edge to edge. */}
+          <AdaptiveContent lane="readable" testID="backend-environment-lane">
+            {isRecovering ? (
+              <StatusView
+                kind="loading"
+                presentation="section"
+                title={t("environment.recovery.progress")}
+              />
+            ) : (
+              <StatusView
+                kind="error"
+                presentation="section"
+                title={t("environment.recovery.title")}
+                caption={t("environment.recovery.body")}
+                action={{
+                  label: t("environment.recovery.retry"),
+                  testID: "backend-environment-retry",
+                  onPress: () => {
+                    setFailedJournal(undefined)
+                    setAttempt((value) => value + 1)
+                  },
+                }}
+              />
+            )}
+          </AdaptiveContent>
         </ScrollView>
       </SafeAreaView>
     )
@@ -141,6 +151,6 @@ const styles = StyleSheet.create({
   recovery: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: Spacing.four,
+    paddingVertical: Spacing.four,
   },
 })

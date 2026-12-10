@@ -1,6 +1,11 @@
-import { act, render, screen, waitFor } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { StyleSheet } from "react-native"
 
 import { isDevVariant } from "@/config/variant"
 import { addCalendarFromToken } from "@/features/calendar-sources/data"
@@ -27,8 +32,14 @@ jest.mock("@/features/calendar/data", () => ({
   useSyncCalendars: jest.fn(),
 }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
+const mockScreenOptions = jest.fn()
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: object }) => {
+      mockScreenOptions(options)
+      return null
+    },
+  },
   useLocalSearchParams: jest.fn(),
   useRouter: jest.fn(),
 }))
@@ -47,6 +58,8 @@ const mockSync = jest.fn<Promise<void>, []>(() => Promise.resolve())
 const mockReplace = jest.fn()
 const mockDismissTo = jest.fn()
 const mockCanDismiss = jest.fn(() => false)
+const mockBack = jest.fn()
+const mockCanGoBack = jest.fn(() => true)
 
 function renderScreen() {
   return render(<DevImportScreen />)
@@ -62,23 +75,25 @@ beforeEach(() => {
     replace: mockReplace,
     dismissTo: mockDismissTo,
     canDismiss: mockCanDismiss,
+    back: mockBack,
+    canGoBack: mockCanGoBack,
   })
   mockUseLocalSearchParams.mockReturnValue({ token: "e2e-smoke-calendar" })
 })
 
 describe("DevImportScreen", () => {
-  it("keeps its transient state centered and non-stretched", async () => {
+  it("shows a header with a way back and a native loading state", async () => {
     mockIsDevVariant.mockReturnValue(true)
+    mockSync.mockReturnValueOnce(new Promise(() => {}))
     const view = await renderScreen()
-    const contentStyle = StyleSheet.flatten(
-      view.getByTestId("dev-import-content").props.style,
+    expect(mockScreenOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        headerShown: true,
+        title: "Import a calendar",
+      }),
     )
-    expect(contentStyle).toMatchObject({
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-    })
-    expect(contentStyle).not.toHaveProperty("width")
+    expect(view.getByTestId("dev-import-content-lane")).toBeOnTheScreen()
+    expect(view.getByTestId("dev-import-loading")).toBeOnTheScreen()
   })
 
   it("dev variant: imports the token, syncs, and routes to the calendar", async () => {
@@ -176,5 +191,18 @@ describe("DevImportScreen", () => {
       "dev-import",
     )
     expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it("dev variant: a failed import offers Go back, or Home on a cold start", async () => {
+    mockIsDevVariant.mockReturnValue(true)
+    mockAddCalendarFromToken.mockRejectedValue(new Error("resolve boom"))
+
+    const view = await renderScreen()
+    await fireEvent.press(await view.findByTestId("dev-import-go-back"))
+    expect(mockBack).toHaveBeenCalledTimes(1)
+
+    mockCanGoBack.mockReturnValueOnce(false)
+    await fireEvent.press(view.getByTestId("dev-import-go-back"))
+    expect(mockReplace).toHaveBeenCalledWith("/")
   })
 })

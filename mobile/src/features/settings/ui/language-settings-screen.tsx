@@ -1,4 +1,4 @@
-import { Stack } from "expo-router"
+import { router, Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -6,6 +6,7 @@ import {
   NativeListChoiceRow,
   NativeListSection,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import {
   type LanguagePreference,
   useLanguagePreference,
@@ -31,7 +32,15 @@ export function LanguageSettingsScreen() {
               selected={language.preference === option.value}
               selectedAccessibilityLabel={t("settings.selected")}
               testID={`settings-language-choice-${option.value}`}
-              onSelect={() => language.setPreference(option.value)}
+              onSelect={() => {
+                // Re-picking the current language keeps the page; a real
+                // change ticks and returns to Appearance, as iOS pickers do.
+                const changed = option.value !== language.preference
+                language.setPreference(option.value)
+                if (!changed) return
+                haptics.selection()
+                if (router.canGoBack()) router.back()
+              }}
             />
           ))}
         </NativeListSection>

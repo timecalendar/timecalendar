@@ -10,6 +10,7 @@ import {
   NativeListRow,
   NativeListSection,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import {
   type LanguagePreference,
   type StartupTab,
@@ -44,24 +45,69 @@ export default function AppearanceSettingsScreen() {
     { label: t("settings.startupTab.home"), value: "home" },
     { label: t("settings.startupTab.calendar"), value: "calendar" },
   ]
+  const chooseTheme = (value: ThemePreference) => {
+    if (value !== theme.preference) haptics.selection()
+    theme.setPreference(value)
+  }
+  const chooseStartupTab = (value: StartupTab) => {
+    if (value !== startupTab) haptics.selection()
+    setStartupTab(value)
+  }
+  const chooseLanguage = (value: LanguagePreference) => {
+    if (value !== language.preference) haptics.selection()
+    language.setPreference(value)
+  }
+  const languageValue = languageOptions.find(
+    (o) => o.value === language.preference,
+  )?.label
 
   return (
     <>
       <Stack.Screen options={{ title: t("settings.title") }} />
-      <NativeList>
-        <NativeListSection title={t("settings.theme.label")}>
-          {Platform.OS === "ios" ? (
-            themeOptions.map((option) => (
+      {Platform.OS === "ios" ? (
+        // iOS: inline checkmark choices under a section title, then the
+        // language row on its own — the row names itself, so its section
+        // carries no second "Language" title.
+        <NativeList>
+          <NativeListSection title={t("settings.theme.label")}>
+            {themeOptions.map((option) => (
               <NativeListChoiceRow
                 key={option.value}
                 label={option.label}
                 selected={theme.preference === option.value}
                 selectedAccessibilityLabel={t("settings.selected")}
                 testID={`settings-theme-choice-${option.value}`}
-                onSelect={() => theme.setPreference(option.value)}
+                onSelect={() => chooseTheme(option.value)}
               />
-            ))
-          ) : (
+            ))}
+          </NativeListSection>
+          <NativeListSection title={t("settings.startupTab.label")}>
+            {startupTabOptions.map((option) => (
+              <NativeListChoiceRow
+                key={option.value}
+                label={option.label}
+                selected={startupTab === option.value}
+                selectedAccessibilityLabel={t("settings.selected")}
+                testID={`settings-startup-tab-choice-${option.value}`}
+                onSelect={() => chooseStartupTab(option.value)}
+              />
+            ))}
+          </NativeListSection>
+          <NativeListSection>
+            <NativeListRow
+              kind="navigation"
+              label={t("settings.language.label")}
+              value={languageValue}
+              href="/language-settings"
+              testID="settings-language-row"
+            />
+          </NativeListSection>
+        </NativeList>
+      ) : (
+        // Android: one M3 group of value rows, each opening its radio
+        // dialog. The row label is the only name, never a section title too.
+        <NativeList>
+          <NativeListSection>
             <NativeListRow
               kind="action"
               label={t("settings.theme.label")}
@@ -71,21 +117,6 @@ export default function AppearanceSettingsScreen() {
               testID="settings-theme-row"
               onPress={() => setThemeDialog(true)}
             />
-          )}
-        </NativeListSection>
-        <NativeListSection title={t("settings.startupTab.label")}>
-          {Platform.OS === "ios" ? (
-            startupTabOptions.map((option) => (
-              <NativeListChoiceRow
-                key={option.value}
-                label={option.label}
-                selected={startupTab === option.value}
-                selectedAccessibilityLabel={t("settings.selected")}
-                testID={`settings-startup-tab-choice-${option.value}`}
-                onSelect={() => setStartupTab(option.value)}
-              />
-            ))
-          ) : (
             <NativeListRow
               kind="action"
               label={t("settings.startupTab.label")}
@@ -95,26 +126,16 @@ export default function AppearanceSettingsScreen() {
               testID="settings-startup-tab-row"
               onPress={() => setStartupTabDialog(true)}
             />
-          )}
-        </NativeListSection>
-        <NativeListSection title={t("settings.language.label")}>
-          <NativeListRow
-            kind={Platform.OS === "ios" ? "navigation" : "action"}
-            label={t("settings.language.label")}
-            value={
-              languageOptions.find((o) => o.value === language.preference)
-                ?.label
-            }
-            href={Platform.OS === "ios" ? "/language-settings" : undefined}
-            testID="settings-language-row"
-            onPress={
-              Platform.OS === "android"
-                ? () => setLanguageDialog(true)
-                : undefined
-            }
-          />
-        </NativeListSection>
-      </NativeList>
+            <NativeListRow
+              kind="action"
+              label={t("settings.language.label")}
+              value={languageValue}
+              testID="settings-language-row"
+              onPress={() => setLanguageDialog(true)}
+            />
+          </NativeListSection>
+        </NativeList>
+      )}
       <NativeListRadioDialog
         visible={themeDialog}
         title={t("settings.theme.label")}
@@ -124,7 +145,7 @@ export default function AppearanceSettingsScreen() {
         testID="settings-theme-dialog"
         onDismiss={() => setThemeDialog(false)}
         onSelect={(value) => {
-          theme.setPreference(value)
+          chooseTheme(value)
           setThemeDialog(false)
         }}
       />
@@ -137,7 +158,7 @@ export default function AppearanceSettingsScreen() {
         testID="settings-language-dialog"
         onDismiss={() => setLanguageDialog(false)}
         onSelect={(value) => {
-          language.setPreference(value)
+          chooseLanguage(value)
           setLanguageDialog(false)
         }}
       />
@@ -150,7 +171,7 @@ export default function AppearanceSettingsScreen() {
         testID="settings-startup-tab-dialog"
         onDismiss={() => setStartupTabDialog(false)}
         onSelect={(value) => {
-          setStartupTab(value)
+          chooseStartupTab(value)
           setStartupTabDialog(false)
         }}
       />

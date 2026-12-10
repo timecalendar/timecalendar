@@ -94,6 +94,9 @@ export function UserCalendarDetailScreen() {
             label={t("userCalendars.detail.name")}
             value={name}
             hint={t("userCalendars.rename.title")}
+            // A pencil marks the one editable row, apart from the read-only
+            // School value below it.
+            accessory="edit"
             onPress={() => setRenaming(true)}
             testID="user-calendar-rename"
           />

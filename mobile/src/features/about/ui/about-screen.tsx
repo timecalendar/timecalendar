@@ -51,49 +51,14 @@ export function AboutScreen() {
       setLinkFailed(true)
     }
   }
+  // Two groups, never a run of one-row sections: the app's own pages and
+  // contacts, then the people behind it. Rows that leave the app (a web page,
+  // the mail app) carry the external-link cue.
   const sections: readonly {
     key: string
     title: string
     rows: readonly NativeListRowProps[]
   }[] = [
-    {
-      key: "privacy",
-      title: t("about.section.privacy"),
-      rows: [
-        {
-          kind: "action",
-          icon: {
-            ios: "hand.raised",
-            android: "privacy_tip",
-          },
-          label: t("about.privacy.label"),
-          hint: t("about.privacy.hint"),
-          testID: "about-privacy",
-          onPress: () =>
-            void openLink("about/open-privacy", () =>
-              WebBrowser.openBrowserAsync(PRIVACY_URL),
-            ),
-        },
-      ],
-    },
-    {
-      key: "contact",
-      title: t("about.section.contact"),
-      rows: [
-        {
-          kind: "action",
-          icon: { ios: "envelope", android: "mail" },
-          label: t("about.contact.label"),
-          value: t("about.contact.value"),
-          hint: t("about.contact.hint"),
-          testID: "about-contact",
-          onPress: () =>
-            void openLink("about/open-contact", () =>
-              Linking.openURL(CONTACT_URL),
-            ),
-        },
-      ],
-    },
     {
       key: "app",
       title: t("about.section.app"),
@@ -105,6 +70,31 @@ export function AboutScreen() {
           hint: t("about.changelog.hint"),
           href: "/changelog",
           testID: "about-changelog",
+        },
+        {
+          kind: "action",
+          icon: { ios: "hand.raised", android: "privacy_tip" },
+          label: t("about.privacy.label"),
+          hint: t("about.privacy.hint"),
+          accessory: "external",
+          testID: "about-privacy",
+          onPress: () =>
+            void openLink("about/open-privacy", () =>
+              WebBrowser.openBrowserAsync(PRIVACY_URL),
+            ),
+        },
+        {
+          kind: "action",
+          icon: { ios: "envelope", android: "mail" },
+          label: t("about.contact.label"),
+          value: t("about.contact.value"),
+          hint: t("about.contact.hint"),
+          accessory: "external",
+          testID: "about-contact",
+          onPress: () =>
+            void openLink("about/open-contact", () =>
+              Linking.openURL(CONTACT_URL),
+            ),
         },
       ],
     },
@@ -119,6 +109,7 @@ export function AboutScreen() {
           hint: t("about.developer.hint", {
             name: t("about.developer.samuel"),
           }),
+          accessory: "external",
           testID: "about-developer-samuel",
           onPress: () =>
             void openLink("about/open-developer", () =>
@@ -132,6 +123,7 @@ export function AboutScreen() {
           hint: t("about.developer.hint", {
             name: t("about.developer.eddy"),
           }),
+          accessory: "external",
           testID: "about-developer-eddy",
           onPress: () =>
             void openLink("about/open-developer", () =>

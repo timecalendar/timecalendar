@@ -1069,3 +1069,43 @@ describe("ios icon tiles and badges", () => {
     expect(badge.props.foreground).toBe(CountBadgeColors.dark.foreground)
   })
 })
+
+describe.each([
+  ["ios", "swiftui-image-pencil", "swiftui-image-arrow.up.forward"],
+  ["android", "compose-icon", "compose-icon"],
+] as const)("native list row accessories on %s", (platform, edit, external) => {
+  usePlatform(platform)
+
+  it("draws a trailing cue on action rows only", async () => {
+    const view = await render(
+      <NativeList>
+        <NativeListSection>
+          <NativeListRow
+            kind="action"
+            label="Name"
+            value="Calendar"
+            accessory="edit"
+            testID="edit-row"
+            onPress={jest.fn()}
+          />
+        </NativeListSection>
+      </NativeList>,
+    )
+    expect(view.getAllByTestId(edit)).toHaveLength(1)
+
+    await view.rerender(
+      <NativeList>
+        <NativeListSection>
+          <NativeListRow
+            kind="navigation"
+            label="Website"
+            accessory="external"
+            href="/about"
+            testID="nav-row"
+          />
+        </NativeListSection>
+      </NativeList>,
+    )
+    expect(view.queryByTestId(external)).toBeNull()
+  })
+})
