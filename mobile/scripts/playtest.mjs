@@ -883,22 +883,35 @@ async function buildAndInstallAndroid(
   })
 
   const gradlew = process.platform === "win32" ? "gradlew.bat" : "./gradlew"
+  const gradleArgs = [
+    ":app:assembleDebug",
+    `-PreactNativeArchitectures=${androidDevice.abi}`,
+    `--max-workers=${options.gradleWorkers}`,
+    "--console=plain",
+  ]
+  const gradleEnv = { ...toolchain.env }
+  if (isWslHost()) {
+    // WSL2 mirrored networking can stall Kotlin's loopback RMI daemon socket
+    // (Net.connect0). In-process Kotlin compilation avoids RMI entirely and
+    // cuts peak JVM memory usage; preferIPv4Stack guards plugin-phase daemons.
+    gradleArgs.push(
+      "-Pkotlin.compiler.execution.strategy=in-process",
+      "-Djava.net.preferIPv4Stack=true",
+    )
+    gradleEnv.GRADLE_OPTS = [
+      gradleEnv.GRADLE_OPTS,
+      "-Djava.net.preferIPv4Stack=true",
+    ]
+      .filter(Boolean)
+      .join(" ")
+  }
   logInfo(
     `Compiling debug APK (-PreactNativeArchitectures=${androidDevice.abi}, --max-workers=${options.gradleWorkers})...`,
   )
-  await runStreaming(
-    gradlew,
-    [
-      ":app:assembleDebug",
-      `-PreactNativeArchitectures=${androidDevice.abi}`,
-      `--max-workers=${options.gradleWorkers}`,
-      "--console=plain",
-    ],
-    {
-      cwd: androidDir,
-      env: toolchain.env,
-    },
-  )
+  await runStreaming(gradlew, gradleArgs, {
+    cwd: androidDir,
+    env: gradleEnv,
+  })
 
   const apkPath = join(
     androidDir,
