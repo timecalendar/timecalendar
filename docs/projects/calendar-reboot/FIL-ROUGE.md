@@ -2,7 +2,7 @@
 
 > Living flight-log maintained across iterations. Updated after every loop.
 > Rules of engagement: iterate fast on real devices/emulators, delete dead complexity freely, breaking `main` / legacy tests temporarily while replacing foundations is explicitly allowed, don't wait on slow CI, raise any tooling/env friction immediately.
-> **WSL Golden Rules:** Never run local full `pnpm test` (always `--runInBand` or `--maxWorkers=2`), never run QEMU Android Emulator simultaneously with Gradle CMake C++ builds, and cap Gradle (`CMAKE_BUILD_PARALLEL_LEVEL=4 --max-workers=4 -Xmx4g -PreactNativeArchitectures=x86_64 --no-daemon`).
+> **WSL Golden Rules:** Never run local full `pnpm test` (always `--runInBand` or `--maxWorkers=2`), never run QEMU Android Emulator simultaneously with Gradle CMake C++ builds, cap Gradle (`CMAKE_BUILD_PARALLEL_LEVEL=4 --max-workers=4 -Xmx4g -PreactNativeArchitectures=x86_64 --build-cache`), ALWAYS export `ANDROID_HOME=/home/samuel/Android/Sdk` (+ `mobile/android/local.properties`), and ALWAYS pass `-Pkotlin.compiler.execution.strategy=in-process` (Kotlin daemon deadlocks on stale flag-file locks in WSL2!).
 
 ---
 
@@ -17,6 +17,8 @@
 
 ## 2. Landed & Reviewed
 
+- **B4A (`#567`) — REVIEWED & MERGED:**
+  - Overnight timed events (< 24h) split across display-zone midnight (`source:uid:YYYY-MM-DD`, `continuesBefore`/`continuesAfter`); ≥ 24h cross-midnight timed events and `date-only` all-day events (by floating civil day `[startDay, endDay)`) projected onto `PageColumnV1.allDayTiles`. DST-crossing segments guaranteed `endMinute > startMinute`. Verified `tsc --noEmit`, ESLint, `react-compiler:check`, and 120 Jest tests (`--runInBand`).
 - **B5B (`#563`) — REVIEWED, FIXED & MERGED:**
   - Dark-mode tile contrast composited over `#212225` (`1.35:1` separation + `4.5:1` / `7:1` text + `3:1` stripe), `TagBubble` contrast via `resolveEventAppearance`, `EventChooser` modal hardening (`maxWidth: 440`, `maxHeight: 80%`, `ScrollView`, tappable `theme.scrim` backdrop, press feedback, reduced motion), personal-event delete `router.dismiss(2)` from Event Details, `encodeURIComponent(uid)` in `eventRoute` with real Expo Router round-trip test. Fixed 1-line TS cast in `owned-calendar-chooser.test.tsx`; 1,329 tests + `tsc` + `eslint` + `react-compiler:check` green.
 - **C10 (`#562`, `4eb52896`) — MERGED:** Agenda civil days & navigable window, shared calendar status banner, Week a11y, `CalendarFocusObserver` Swift/Kotlin hardening.
