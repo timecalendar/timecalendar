@@ -1,0 +1,14 @@
+# Paths that never change the native runtime, so they must not force a new
+# store build / OTA runtime (runtimeVersion policy "fingerprint", eas.md).
+# CNG regenerates android/ and ios/ from app.config.ts, which stays hashed.
+.expo/
+android/
+ios/
+dist/
+**/*.test.ts
+**/*.test.tsx
+*.md
+.env*
+*.tsbuildinfo
+store/
+perf/

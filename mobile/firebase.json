@@ -1,5 +1,12 @@
 {
   "react-native": {
-    "crashlytics_debug_enabled": true
+    "crashlytics_debug_enabled": true,
+    "google_analytics_adid_collection_enabled": false,
+    "google_analytics_registration_with_ad_network_enabled": false,
+    "analytics_default_allow_ad_storage": false,
+    "analytics_default_allow_ad_user_data": false,
+    "analytics_default_allow_ad_personalization_signals": false,
+    "google_analytics_automatic_screen_reporting_enabled": true,
+    "messaging_android_notification_channel_id": "schedule_changes"
   }
 }

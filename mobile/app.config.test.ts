@@ -3,7 +3,11 @@ import path from "node:path"
 
 import type { ConfigContext, ExpoConfig } from "expo/config"
 
-import configure from "./app.config"
+import configure, {
+  BLOCKED_ANDROID_PERMISSIONS,
+  IOS_PRIVACY_MANIFESTS,
+} from "./app.config"
+import firebaseJson from "./firebase.json"
 import releaseConfig from "./mobile-release.config.json"
 import { addPerfClient } from "./perf/with-perf-build"
 
@@ -261,5 +265,235 @@ describe("Expo distribution configuration", () => {
       "./firebase/GoogleService-Info.dev.plist",
     )
     expect(config.updates).toEqual({ enabled: false })
+  })
+})
+
+describe("Store compliance configuration", () => {
+  const variants = [
+    { APP_VARIANT: "development" },
+    { APP_VARIANT: "perf" },
+    { OTA_CHANNEL: "preview" },
+    { OTA_CHANNEL: "production" },
+  ] as const
+
+  it.each(variants)(
+    "declares a no-tracking iOS privacy manifest (%o)",
+    (environment) => {
+      const config = resolveConfig(environment)
+      const manifest = config.ios?.privacyManifests
+
+      expect(manifest).toBe(IOS_PRIVACY_MANIFESTS)
+      expect(manifest?.NSPrivacyTracking).toBe(false)
+      expect(manifest?.NSPrivacyTrackingDomains).toEqual([])
+
+      const reasons = Object.fromEntries(
+        (manifest?.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
+          entry.NSPrivacyAccessedAPIType,
+          entry.NSPrivacyAccessedAPITypeReasons,
+        ]),
+      )
+      expect(reasons).toEqual({
+        NSPrivacyAccessedAPICategoryUserDefaults: ["CA92.1"],
+        NSPrivacyAccessedAPICategoryFileTimestamp: [
+          "C617.1",
+          "0A2A.1",
+          "3B52.1",
+        ],
+        NSPrivacyAccessedAPICategorySystemBootTime: ["35F9.1"],
+        NSPrivacyAccessedAPICategoryDiskSpace: ["E174.1", "85F4.1"],
+      })
+    },
+  )
+
+  it("declares exactly the data TimeCalendar collects, unlinked and untracked", () => {
+    const collected = IOS_PRIVACY_MANIFESTS.NSPrivacyCollectedDataTypes
+
+    expect(
+      Object.fromEntries(
+        collected.map((entry) => [
+          entry.NSPrivacyCollectedDataType,
+          entry.NSPrivacyCollectedDataTypePurposes,
+        ]),
+      ),
+    ).toEqual({
+      NSPrivacyCollectedDataTypeDeviceID: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+      ],
+      NSPrivacyCollectedDataTypeCrashData: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+      ],
+      NSPrivacyCollectedDataTypePerformanceData: [
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+      ],
+      NSPrivacyCollectedDataTypeProductInteraction: [
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+      ],
+      NSPrivacyCollectedDataTypeEmailAddress: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+      ],
+      NSPrivacyCollectedDataTypeCustomerSupport: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+      ],
+      NSPrivacyCollectedDataTypeOtherDiagnosticData: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+      ],
+    })
+    for (const entry of collected) {
+      expect(entry.NSPrivacyCollectedDataTypeLinked).toBe(false)
+      expect(entry.NSPrivacyCollectedDataTypeTracking).toBe(false)
+    }
+  })
+
+  it("keeps Firebase from collecting advertising identifiers", () => {
+    expect(firebaseJson["react-native"]).toMatchObject({
+      google_analytics_adid_collection_enabled: false,
+      google_analytics_registration_with_ad_network_enabled: false,
+      analytics_default_allow_ad_storage: false,
+      analytics_default_allow_ad_user_data: false,
+      analytics_default_allow_ad_personalization_signals: false,
+      messaging_android_notification_channel_id: "schedule_changes",
+    })
+    expect(BLOCKED_ANDROID_PERMISSIONS).toContain(
+      "com.google.android.gms.permission.AD_ID",
+    )
+  })
+
+  it.each(variants)(
+    "localizes iOS in French and English (%o)",
+    (environment) => {
+      const config = resolveConfig(environment)
+
+      expect(config.locales).toEqual({
+        fr: "./locales/ios-fr.json",
+        en: "./locales/ios-en.json",
+      })
+      expect(config.ios?.infoPlist).toMatchObject({
+        CFBundleDevelopmentRegion: "fr",
+        CFBundleLocalizations: ["fr", "en"],
+        UIViewControllerBasedStatusBarAppearance: true,
+      })
+
+      for (const [locale, file] of Object.entries(config.locales ?? {})) {
+        const strings = JSON.parse(
+          fs.readFileSync(path.join(__dirname, String(file)), "utf8"),
+        )
+        // Nested under `ios` so Expo doesn't copy plist keys into strings.xml.
+        expect(Object.keys(strings)).toEqual(["ios"])
+        expect(strings.ios.NSCameraUsageDescription).toEqual(expect.any(String))
+        if (locale === "fr") {
+          expect(strings.ios.NSCameraUsageDescription).toBe(
+            "TimeCalendar a besoin d’accéder à l’appareil photo pour scanner un QR code et ajouter votre emploi du temps.",
+          )
+        }
+      }
+    },
+  )
+
+  it.each(variants)(
+    "blocks unused Android permissions but keeps CAMERA and POST_NOTIFICATIONS (%o)",
+    (environment) => {
+      const config = resolveConfig(environment)
+      const blocked = config.android?.blockedPermissions ?? []
+
+      expect(blocked).toEqual(BLOCKED_ANDROID_PERMISSIONS)
+      expect(config.android?.permissions).toEqual(["POST_NOTIFICATIONS"])
+      for (const required of ["CAMERA", "POST_NOTIFICATIONS"]) {
+        expect(
+          blocked.some((permission) => permission.endsWith(required)),
+        ).toBe(false)
+      }
+      for (const permission of [
+        "RECORD_AUDIO",
+        "READ_PHONE_STATE",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "MANAGE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "READ_MEDIA_VISUAL_USER_SELECTED",
+        "ACCESS_MEDIA_LOCATION",
+        "SYSTEM_ALERT_WINDOW",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
+        "SCHEDULE_EXACT_ALARM",
+        "USE_EXACT_ALARM",
+        "USE_FULL_SCREEN_INTENT",
+        "FOREGROUND_SERVICE",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "ACCESS_WIFI_STATE",
+      ]) {
+        expect(blocked).toContain(`android.permission.${permission}`)
+      }
+      expect(blocked).toContain(
+        "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+      )
+    },
+  )
+
+  it("shows the logo on both platforms with a dark launch screen", () => {
+    const config = resolveConfig({ OTA_CHANNEL: "production" })
+    const splash = config.plugins?.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
+    )
+
+    expect(splash?.[1]).toEqual({
+      backgroundColor: "#E91E63",
+      image: "./assets/images/splash-icon.png",
+      imageWidth: 96,
+      dark: {
+        // The @/theme dark `background` token (src/theme/tokens.ts).
+        backgroundColor: "#000000",
+        image: "./assets/images/splash-icon.png",
+      },
+      android: {
+        image: "./assets/images/splash-icon.png",
+        imageWidth: 76,
+      },
+    })
+  })
+
+  it("wires the Android notification plugin and its monochrome icon", () => {
+    const config = resolveConfig({ OTA_CHANNEL: "production" })
+
+    expect(config.plugins).toContain("./plugins/with-android-notifications.js")
+    for (const density of ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]) {
+      expect(
+        fs.existsSync(
+          path.join(
+            __dirname,
+            "assets/images/android-notification-icon",
+            `${density}.png`,
+          ),
+        ),
+      ).toBe(true)
+    }
+  })
+
+  it("keeps non-native paths out of the runtime fingerprint", () => {
+    const ignored = fs
+      .readFileSync(path.join(__dirname, ".fingerprintignore"), "utf8")
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"))
+
+    expect(ignored).toEqual([
+      ".expo/",
+      "android/",
+      "ios/",
+      "dist/",
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "*.md",
+      ".env*",
+      "*.tsbuildinfo",
+      "store/",
+      "perf/",
+    ])
   })
 })
