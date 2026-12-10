@@ -49,7 +49,7 @@ export default function TimezoneSettingsScreen() {
     preference.kind === "available" || preference.kind === "unavailable"
       ? preference.identifier
       : preference.kind === "invalid"
-        ? preference.raw
+        ? (preference.raw ?? displayZone)
         : displayZone
   const usesFallback =
     preference.kind === "unavailable" || preference.kind === "invalid"
