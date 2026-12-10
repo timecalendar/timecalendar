@@ -28,7 +28,7 @@ import { ExportGuideModule } from "modules/export-guide/export-guide.module"
     // Exported for cross-module data access (calendar-sync, profile script).
     // Routing through a service method is a broader repository-pattern
     // refactor, deferred from this infra-adoption PR.
-    // eslint-disable-next-line @lyrolab/nestjs-architecture/no-export-repository-in-module
+    // oxlint-disable-next-line nestjs-architecture/no-export-repository-in-module
     SchoolRepository,
     SchoolProfileGenerationService,
   ],

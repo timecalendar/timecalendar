@@ -33,9 +33,7 @@ export class FirebaseService {
             ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
           },
           payload: {
-            aps: {
-              ...(threadId ? { threadId } : {}),
-            },
+            aps: threadId ? { threadId } : {},
           },
         },
         token,

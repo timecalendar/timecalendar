@@ -239,8 +239,8 @@ export class IcalFetcher implements Fetcher {
             error instanceof CalendarFetchFailure
               ? error.classification
               : budgetController.signal.aborted
-              ? "timeout"
-              : classifyCalendarFailure({ error, url })
+                ? "timeout"
+                : classifyCalendarFailure({ error, url })
           lastFailure =
             error instanceof CalendarFetchFailure
               ? error
@@ -282,8 +282,8 @@ export class IcalFetcher implements Fetcher {
         error instanceof CalendarFetchFailure
           ? error.classification
           : budgetController.signal.aborted
-          ? "timeout"
-          : classifyCalendarFailure({ error, url })
+            ? "timeout"
+            : classifyCalendarFailure({ error, url })
       outcome = classification
       finalDisposition = finalDispositionOf(classification)
       throw error

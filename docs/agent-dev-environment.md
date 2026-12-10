@@ -385,7 +385,8 @@ the pre-commit hook. Machine-global setup (`/etc/hosts`, cert trust from
   [delivery-identity guard](#github-delivery-identity-the-paperclip-github-app) runs
   before `lint-staged`; `lint-staged`
   runs `dart format` + `bin/flutter-analyze.sh` on staged `*.dart` (the `app/`
-  surface) and `eslint --cache --fix` on staged `mobile/` sources. In a worktree
+  surface), `eslint --cache --fix` on staged `mobile/` sources, and
+  `oxlint --fix` + `oxfmt` on staged `server/` sources. In a worktree
   without `.husky/_/` **no hook runs at all and the commit succeeds silently** —
   there is no warning, so run `npm run setup:worktree` before you rely on the
   hook. Do **not** bypass hooks/signing/CI unless a task explicitly requires it
@@ -442,6 +443,12 @@ ci/e2e-server.sh logs [--native]
   from the 90% gate. Tests mock at the `customFetch` mutator seam, never the network.
 - **`server/`:** `npm test` (Jest, rooted at `server/src`, needs Postgres/Redis — it
   provisions a worker-isolated database per Jest worker).
+- **`server/` static checks** (no services needed, a few seconds in total):
+  `npm run format:check` (Oxfmt), `npm run lint:check` (Oxlint, config in
+  `server/oxlint.config.mts`), `npm run typecheck` (TypeScript 7 through the
+  `typescript7` alias and `tsconfig.typecheck.json`; `nest build`, ts-jest and
+  ts-node keep TypeScript 5 and `tsconfig.json`). `npm run lint` / `npm run format`
+  apply the fixes.
 - **`server/` E2E smoke:** `cd server && npm run test:e2e -- --runInBand`
   (= `jest --config ./test/jest-e2e.json`). A committed, server-owned config with its
   own discovery root: `server/test/**/*.e2e-spec.ts` only, so it and `npm test` can

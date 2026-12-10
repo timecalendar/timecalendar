@@ -366,8 +366,8 @@ describe("IcalFetcher", () => {
         typeof v === "string"
           ? v
           : v && typeof v === "object" && "val" in v
-          ? String((v as { val: unknown }).val ?? "")
-          : ""
+            ? String((v as { val: unknown }).val ?? "")
+            : ""
 
       expect(ours.size).toBe(ref.size)
       for (const [uid, refEv] of ref.entries()) {

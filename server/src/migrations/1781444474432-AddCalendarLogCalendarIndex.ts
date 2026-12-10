@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm"
 
-export class AddCalendarLogCalendarIndex1781444474432
-  implements MigrationInterface
-{
+export class AddCalendarLogCalendarIndex1781444474432 implements MigrationInterface {
   name = "AddCalendarLogCalendarIndex1781444474432"
 
   public async up(queryRunner: QueryRunner): Promise<void> {

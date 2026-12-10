@@ -22,11 +22,10 @@ describe("CalendarSyncController lifecycle", () => {
       async (_payload, context: { signal?: AbortSignal }) => {
         signal = context.signal
         if (!signal?.aborted) {
-          await new Promise<void>(
-            (resolve) =>
-              signal?.addEventListener("abort", () => resolve(), {
-                once: true,
-              }),
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), {
+              once: true,
+            }),
           )
         }
         return lastKnownContent

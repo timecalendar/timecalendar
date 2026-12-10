@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm"
 
-export class AddLastAccessedAtToCalendar1660393469858
-  implements MigrationInterface
-{
+export class AddLastAccessedAtToCalendar1660393469858 implements MigrationInterface {
   name = "AddLastAccessedAtToCalendar1660393469858"
 
   public async up(queryRunner: QueryRunner): Promise<void> {

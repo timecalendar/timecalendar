@@ -49,8 +49,8 @@ export const eventComparisonKey = (
     event.location === null
       ? "N"
       : event.location === undefined
-      ? "U"
-      : `S:${event.location}`
+        ? "U"
+        : `S:${event.location}`
   return `${event.startsAt.getTime()}|${event.endsAt.getTime()}|${
     title.length
   }:${title}|${locationPart}`
