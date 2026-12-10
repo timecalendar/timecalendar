@@ -1,3 +1,12 @@
+## 2026-12-10 — FCM token errors reject; the theme override reaches native (G3 audit)
+
+- `getFcmToken` now rejects on a `getToken` error instead of returning `null`; `null` means only
+  "registration not ready". The sync runtime retries both on its bounded backoff and again when
+  the network returns ([firebase.md](./firebase.md)).
+- The C1 color-scheme seam also syncs the Settings override to `Appearance.setColorScheme` and the
+  `expo-system-ui` root background, and `DateTimeField` passes `themeVariant`
+  ([theming.md](./theming.md)).
+
 ## 2026-12-10 — Event uid routing, event checklists, personal and hidden events, Home clock (G3)
 
 - Event uids are encoded in routes: `eventRoute`, `personalEventFormRoute` and `eventUidFromParam`
