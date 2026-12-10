@@ -970,7 +970,7 @@ describe("CalendarScreen owned shell", () => {
     const focus = jest.spyOn(AccessibilityInfo, "setAccessibilityFocus")
     try {
       await render(<CalendarScreen />)
-      await settleCalendarPager()
+      const pager = await settleCalendarPager()
       const observer = await screen.findByTestId(
         "owned-calendar-focus-observer-old-week",
       )

@@ -156,10 +156,11 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     "react-native-gesture-handler": { GestureDetector: "GestureDetector" },
     "react-native-reanimated": reanimated,
     "@/design": { ThemedText: "Text" },
-    "@/features/calendar/data": { ...timeGrid, PAGE_WINDOW_RADIUS: 260 },
+    "@/features/calendar/data": { ...timeGrid },
     "@/features/event-checklists": { ChecklistProgressIndicator: "Checklist" },
     "@/theme": {
       useTheme: () => ({ separator: "gray", primary: "blue" }),
+      Layout: { fabClearance: 96 },
       StateOpacity: { pressed: 0.65 },
       Spacing: { half: 2, one: 4 },
       TypeRamp: { captionSmall: { style: { lineHeight: 13 } } },
