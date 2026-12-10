@@ -1,3 +1,15 @@
+## 2026-12-10 — Native UX wave 3B: personal events, hidden events and Activity lists
+
+- Personal events split into Upcoming and Past sections with search, one-date subtitles and
+  Edit/Delete by swipe, iOS long-press menu and accessibility actions; the empty state is a
+  symbol `StatusView` with an "Add personal event" action ([features.md](./features.md)).
+- Hidden events lose the inline Un-hide button: swipe / long-press / accessibility un-hide with an
+  `UndoBanner`, "Un-hide all" in the header menu, search, and an `eye.slash` empty symbol.
+- Activity pins its group headers, filters by kind from a header menu, searches, strikes through
+  cancelled titles and ticks a selection haptic on pull-to-refresh.
+- `HeaderToolbar` menus take an optional trigger `icon` and per-action `checked`; `ListRow` takes
+  `struck`; Material glyphs gain `edit`, `event`, `history`, `visibility`, `visibility_off`.
+
 ## 2026-12-10 — Native UX wave 3A: Home tab under a native Stack
 
 - Home moves to `src/app/(tabs)/(home)/` with its own Stack: an iOS large title that collapses on

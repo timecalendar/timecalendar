@@ -60,3 +60,42 @@ export function buildActivitySections(logs: ActivityLog[]): ActivitySection[] {
       return data.length === 0 ? [] : [{ log, data }]
     })
 }
+
+export type ActivityFilter = "all" | ActivityItem["kind"]
+
+function itemSearchText(item: ActivityItem): string[] {
+  if (item.kind === "changed") {
+    const { previousItem, newItem } = item.change
+    return [
+      newItem.title,
+      previousItem.title,
+      newItem.location ?? "",
+      previousItem.location ?? "",
+    ]
+  }
+  return [item.event.title, item.event.location ?? ""]
+}
+
+/**
+ * Narrows the timeline to one kind of change and a search over the event's
+ * title and location (old and new values of a change), dropping the groups
+ * left empty.
+ */
+export function filterActivitySections(
+  sections: readonly ActivitySection[],
+  filter: ActivityFilter,
+  query: string,
+): ActivitySection[] {
+  const needle = query.trim().toLocaleLowerCase()
+  return sections.flatMap((section) => {
+    const data = section.data.filter(
+      (item) =>
+        (filter === "all" || item.kind === filter) &&
+        (needle.length === 0 ||
+          itemSearchText(item).some((text) =>
+            text.toLocaleLowerCase().includes(needle),
+          )),
+    )
+    return data.length === 0 ? [] : [{ ...section, data }]
+  })
+}

@@ -9,9 +9,11 @@ import {
 import { router } from "expo-router"
 import { Dimensions, Platform, StyleSheet } from "react-native"
 
+import { haptics } from "@/design"
 import type { ActivityLog, ActivityState } from "@/features/activity/data"
 import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import { buildActivitySections } from "./activity-items"
@@ -43,7 +45,7 @@ const mockIsFocused = jest.fn(() => true)
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
   useIsFocused: () => mockIsFocused(),
 }))
 
@@ -110,6 +112,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  stackToolbarMock.reset()
   mockUseActivityLogs.mockReset()
   mockUseActivityState.mockReset()
   mockUseActivityScreenRefresh.mockReset()
@@ -159,10 +162,12 @@ describe.each([
       expect(screen.getByText(emptyTitle)).toBeTruthy()
       expect(screen.getByText(emptyCaption)).toBeTruthy()
       expect(
-        screen.getByTestId("activity-empty-artwork", {
+        screen.getByTestId("activity-empty-symbol", {
           includeHiddenElements: true,
         }),
-      ).toHaveProp("accessible", false)
+      ).toBeTruthy()
+      expect(screen.queryByTestId("activity-filter")).toBeNull()
+      expect(stackToolbarMock.searchBar).toBeNull()
       expect(screen.getByTestId("activity-section-list")).toHaveProp(
         "contentInsetAdjustmentBehavior",
         "never",
@@ -568,11 +573,18 @@ describe.each(["ios", "android"] as const)(
         name: /^Computer Science, changed /,
       })
       expect(headers).toHaveLength(2)
-      const [first, second] = headers
-      expect(StyleSheet.flatten(first!.props.style).marginTop).toBeUndefined()
-      expect(StyleSheet.flatten(second!.props.style).marginTop).toBe(
-        Spacing.four,
-      )
+      expect(headers).toHaveLength(2)
+      const first = screen.getByTestId("activity-group-log-1")
+      const second = screen.getByTestId("activity-group-log-2")
+      // Sticky headers carry the canvas and their gap as padding, so rows
+      // never show through a pinned header.
+      expect(StyleSheet.flatten(first.props.style).paddingTop).toBeUndefined()
+      expect(StyleSheet.flatten(second.props.style)).toMatchObject({
+        paddingTop: Spacing.four,
+        backgroundColor: ios
+          ? Colors.light.backgroundGrouped
+          : Colors.light.background,
+      })
       const title = screen.getAllByText("Computer Science")[0]!
       expect(title.props.accessibilityRole).toBeUndefined()
       expect(StyleSheet.flatten(title.props.style)).toMatchObject({
@@ -582,3 +594,91 @@ describe.each(["ios", "android"] as const)(
     })
   },
 )
+
+describe("ActivityScreen search and filter", () => {
+  usePlatform("ios")
+
+  beforeEach(() => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+  })
+
+  it("pins the group headers while the timeline scrolls", async () => {
+    await render(<ActivityScreen />)
+    // SectionList hands its sticky headers to the host scroll view as indices.
+    expect(
+      screen.getByTestId("activity-section-list").props.stickyHeaderIndices,
+    ).not.toHaveLength(0)
+  })
+
+  it("strikes through and mutes a cancelled event title", async () => {
+    await render(<ActivityScreen />)
+    expect(
+      StyleSheet.flatten(screen.getByText("Event cancelled").props.style),
+    ).toMatchObject({
+      textDecorationLine: "line-through",
+      color: Colors.light.textSecondary,
+    })
+    expect(
+      StyleSheet.flatten(screen.getByText("Event new").props.style)
+        .textDecorationLine,
+    ).toBeUndefined()
+  })
+
+  it("filters by kind from the header menu with a checked option", async () => {
+    const selection = jest.spyOn(haptics, "selection")
+    await render(<ActivityScreen />)
+    const menu = within(screen.getByTestId("toolbar-menu"))
+    expect(screen.getByTestId("toolbar-menu").props.icon).toBe(
+      "line.3.horizontal.decrease.circle",
+    )
+    expect(
+      menu.getByRole("menuitem", { name: "All changes" }).props
+        .accessibilityState?.checked,
+    ).toBe(true)
+
+    await fireEvent.press(menu.getByRole("menuitem", { name: "Cancelled" }))
+    expect(selection).toHaveBeenCalledTimes(1)
+    expect(screen.getByText("Event cancelled")).toBeTruthy()
+    expect(screen.queryByText("Event new")).toBeNull()
+    expect(screen.queryByText("Event changed-new")).toBeNull()
+    expect(
+      within(screen.getByTestId("toolbar-menu")).getByRole("menuitem", {
+        name: "Cancelled",
+      }).props.accessibilityState?.checked,
+    ).toBe(true)
+
+    await fireEvent.press(
+      within(screen.getByTestId("toolbar-menu")).getByRole("menuitem", {
+        name: "Added",
+      }),
+    )
+    expect(screen.getByText("Event new")).toBeTruthy()
+    expect(screen.queryByText("Event cancelled")).toBeNull()
+    selection.mockRestore()
+  })
+
+  it("searches titles and locations and shows a no-results state", async () => {
+    await render(<ActivityScreen />)
+    expect(stackToolbarMock.searchBar?.placeholder).toBe("Search changes")
+
+    await act(() => typeInSearchBar("room b"))
+    expect(screen.getByText("Event changed-new")).toBeTruthy()
+    expect(screen.queryByText("Event new")).toBeNull()
+
+    await act(() => typeInSearchBar("nothing like this"))
+    expect(screen.getByText("No matching changes")).toBeTruthy()
+    expect(screen.queryByText("No recent changes")).toBeNull()
+  })
+
+  it("ticks a selection haptic on pull-to-refresh", async () => {
+    const selection = jest.spyOn(haptics, "selection")
+    await render(<ActivityScreen />)
+    await triggerRefresh()
+    expect(selection).toHaveBeenCalledTimes(1)
+    expect(mockScreenRefresh).toHaveBeenCalledTimes(1)
+    selection.mockRestore()
+  })
+})

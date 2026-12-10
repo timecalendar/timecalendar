@@ -3,15 +3,17 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
 
+import { HeaderToolbar, useListPalette } from "@/components/chrome"
 import {
-  developerActivityArtwork,
   ErrorNotice,
+  haptics,
   headerScrollProps,
   joinRowName,
   ListRow,
   type ListRowPosition,
   listRowPosition,
   ListSectionHeader,
+  type ListSectionHeaderProps,
   RootPage,
   StatusView,
 } from "@/design"
@@ -33,11 +35,20 @@ import { useDisplayZone } from "@/features/settings/prefs"
 import { Spacing, useTheme } from "@/theme"
 
 import {
+  type ActivityFilter,
   type ActivityItem,
   type ActivitySection,
   buildActivitySections,
+  filterActivitySections,
 } from "./activity-items"
 import { describeChangedItem, parseRange } from "./describe-change"
+
+const FILTERS: readonly ActivityFilter[] = [
+  "all",
+  "new",
+  "changed",
+  "cancelled",
+]
 
 export function ActivityScreen() {
   const { t, i18n } = useTranslation()
@@ -57,9 +68,13 @@ export function ActivityScreen() {
   const cursorResetRefreshed = useRef(false)
   const markedOnMount = useRef(false)
   const isFocused = useIsFocused()
+  const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<ActivityFilter>("all")
 
   const sections = buildActivitySections(logs)
+  const visibleSections = filterActivitySections(sections, filter, query)
   const hasItems = loaded && sections.length > 0
+  const narrowed = filter !== "all" || query.trim().length > 0
   const refreshFailed =
     refreshOutcome?.status === "failed" ||
     refreshOutcome?.status === "too-many-calendars"
@@ -113,7 +128,10 @@ export function ActivityScreen() {
     <RefreshControl
       testID="activity-refresh-control"
       refreshing={refreshing}
-      onRefresh={refresh}
+      onRefresh={() => {
+        haptics.selection()
+        refresh()
+      }}
       tintColor={theme.primary}
       colors={[theme.primary]}
       accessibilityLabel={t("activity.refresh.accessibilityLabel")}
@@ -123,6 +141,42 @@ export function ActivityScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t("activity.title") }} />
+      {hasItems ? (
+        <>
+          <HeaderToolbar
+            menu={{
+              accessibilityLabel: t("activity.filter.accessibilityLabel"),
+              icon: {
+                ios: "line.3.horizontal.decrease.circle",
+                android: "filter_list",
+              },
+              testID: "activity-filter",
+              sections: [
+                {
+                  id: "kind",
+                  actions: FILTERS.map((option) => ({
+                    id: option,
+                    label: t(`activity.filter.${option}`),
+                    checked: option === filter,
+                    onPress: () => {
+                      haptics.selection()
+                      setFilter(option)
+                    },
+                  })),
+                },
+              ],
+            }}
+          />
+          <Stack.SearchBar
+            autoCapitalize="none"
+            hideWhenScrolling={false}
+            onCancelButtonPress={() => setQuery("")}
+            onChangeText={(event) => setQuery(event.nativeEvent.text)}
+            onClose={() => setQuery("")}
+            placeholder={t("activity.searchPlaceholder")}
+          />
+        </>
+      ) : null}
       <RootPage
         surface="grouped"
         scrollsUnderHeader={hasItems}
@@ -160,9 +214,11 @@ export function ActivityScreen() {
             <SectionList<ActivityItem, ActivitySection>
               testID="activity-section-list"
               {...headerScrollProps(hasItems)}
-              sections={sections}
+              sections={visibleSections}
               keyExtractor={(item) => item.key}
-              stickySectionHeadersEnabled={false}
+              stickySectionHeadersEnabled
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
               refreshControl={refreshControl}
               // A failed older page retries only from the footer action:
               // end-reached re-fires on every layout pass and would hammer a
@@ -188,14 +244,28 @@ export function ActivityScreen() {
                 ) : undefined
               }
               ListEmptyComponent={
-                <StatusView
-                  kind="empty"
-                  testID="activity-empty"
-                  presentation="section"
-                  title={t("activity.empty.title")}
-                  caption={t("activity.empty.caption")}
-                  artwork={developerActivityArtwork}
-                />
+                sections.length > 0 && narrowed ? (
+                  <StatusView
+                    kind="empty"
+                    testID="activity-no-results"
+                    presentation="section"
+                    title={t("activity.noResults")}
+                    announcementKey="noResults"
+                    symbol={{ ios: "magnifyingglass", android: "search" }}
+                  />
+                ) : (
+                  <StatusView
+                    kind="empty"
+                    testID="activity-empty"
+                    presentation="section"
+                    title={t("activity.empty.title")}
+                    caption={t("activity.empty.caption")}
+                    symbol={{
+                      ios: "clock.arrow.circlepath",
+                      android: "history",
+                    }}
+                  />
+                )
               }
               ListFooterComponent={
                 <OlderFooter
@@ -212,16 +282,15 @@ export function ActivityScreen() {
                   displayZone,
                 )
                 return (
-                  <ListSectionHeader
+                  <StickySectionHeader
                     title={section.log.calendarName}
                     detail={time}
                     accessibilityLabel={t("activity.group.accessibilityLabel", {
                       calendar: section.log.calendarName,
                       time,
                     })}
-                    style={
-                      section === sections[0] ? undefined : styles.sectionGap
-                    }
+                    first={section === visibleSections[0]}
+                    groupTestID={`activity-group-${section.log.id}`}
                   />
                 )
               }}
@@ -239,6 +308,27 @@ export function ActivityScreen() {
         }
       </RootPage>
     </>
+  )
+}
+
+// A sticky header pins over the rows scrolling beneath it, so it carries the
+// page canvas instead of staying transparent.
+function StickySectionHeader({
+  first,
+  groupTestID,
+  ...header
+}: { first: boolean; groupTestID: string } & ListSectionHeaderProps) {
+  const palette = useListPalette()
+  return (
+    <View
+      testID={groupTestID}
+      style={[
+        { backgroundColor: palette.canvas },
+        first ? undefined : styles.sectionGap,
+      ]}
+    >
+      <ListSectionHeader {...header} />
+    </View>
   )
 }
 
@@ -288,6 +378,7 @@ function ActivityItemRow({
       tone: OVERLINE_TONE[item.kind],
     },
     position,
+    struck: item.kind === "cancelled",
     accessibilityLabel: joinRowName([
       t(`activity.item.${item.kind}.accessibilityLabel`, {
         title: event.title,
@@ -353,7 +444,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.four,
   },
   stateLane: { flex: 1, paddingTop: Spacing.four },
-  sectionGap: { marginTop: Spacing.four },
+  sectionGap: { paddingTop: Spacing.four },
   noticeGap: { marginBottom: Spacing.four },
   footer: { marginVertical: Spacing.four },
 })

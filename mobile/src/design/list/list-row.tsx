@@ -51,6 +51,9 @@ type ListRowBase = {
   value?: string | undefined
   leading?: ListRowLeading | undefined
   destructive?: boolean | undefined
+  // A withdrawn item (a cancelled event): the label is struck through and
+  // muted to the secondary color so it reads as void at a glance.
+  struck?: boolean | undefined
   accessibilityLabel?: string | undefined
   testID: string
   position?: ListRowPosition | undefined
@@ -275,7 +278,11 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
             minimumFontScale: UNBREAKABLE_WORD_MIN_SCALE,
           }
         : { numberOfLines: LINES.label })}
-      style={{ color: row.destructive ? theme.destructive : model.textColor }}
+      style={
+        row.struck
+          ? { color: model.secondaryColor, textDecorationLine: "line-through" }
+          : { color: row.destructive ? theme.destructive : model.textColor }
+      }
     >
       {row.label}
     </ThemedText>

@@ -11,11 +11,14 @@ export const MATERIAL_GLYPHS = {
   check_box_outline_blank: 0xe835,
   check_circle: 0xe86c,
   delete: 0xe872,
+  edit: 0xe3c9,
   error_outline: 0xe001,
+  event: 0xe878,
   event_busy: 0xe615,
   expand_less: 0xe5ce,
   expand_more: 0xe5cf,
   group: 0xe7ef,
+  history: 0xe889,
   link: 0xe157,
   location_on: 0xe0c8,
   more_horiz: 0xe5d3,
@@ -28,6 +31,8 @@ export const MATERIAL_GLYPHS = {
   search: 0xe8b6,
   smartphone: 0xe32c,
   today: 0xe8df,
+  visibility: 0xe8f4,
+  visibility_off: 0xe8f5,
 } as const
 
 export type MaterialGlyph = keyof typeof MATERIAL_GLYPHS
