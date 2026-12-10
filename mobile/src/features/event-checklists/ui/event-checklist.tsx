@@ -7,35 +7,56 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  type AccessibilityActionEvent,
+  Platform,
   Pressable,
-  type StyleProp,
   StyleSheet,
   TextInput,
-  type TextStyle,
   View,
 } from "react-native"
 
-import { ErrorNotice, haptics, ThemedText } from "@/design"
+import { type MenuComponentRef, MenuView } from "@/components/chrome"
+import {
+  ErrorNotice,
+  haptics,
+  Icon,
+  ListCell,
+  ListSection,
+  ListSectionHeader,
+  SwipeableRow,
+  ThemedText,
+} from "@/design"
 import {
   type ChecklistItem,
   useChecklist,
   useChecklistActions,
 } from "@/features/event-checklists/data"
-import { Radii, Spacing, useTheme } from "@/theme"
+import {
+  ChevronMaxFontScale,
+  IconSize,
+  ListGeometry,
+  MinTouchTarget,
+  Spacing,
+  StateOpacity,
+  TypeRamp,
+  useTheme,
+} from "@/theme"
 
-// The interactive checklist section (presentational, 70% floor) — the EDIT half
-// of event details that Phase 04 deferred (ADR 024). Reads the reactive ordered
-// list through the event-checklists data sub-barrel (B-1 — never @/db) and renders
-// each item as a checkbox + an inline TextInput + accessible move-up/down + a
-// remove control, plus an "Add note" button that auto-focuses the new item (D6),
-// an accessible empty state, and the failed-write surface (D8). Reorder is
-// move-up/down controls (zero new dependency — D5), disabled at the ends. Surface
-// is native-default, themed from @/theme (R-3). Mounted on the unified
-// event-details screen for BOTH event kinds, keyed on the event uid.
+// The interactive checklist section — the EDIT half of event details (ADR 024),
+// drawn as an Apple Reminders-style inset-grouped card. Each item is a borderless
+// ListCell row: a circular check, an inline multi-line note, and a trailing `•••`
+// native menu (Move up / Move down / Delete). The row also swipes open a red
+// Delete action, and every row command is a custom accessibility action on the
+// note, so VoiceOver / TalkBack users keep reorder and delete. The card ends with
+// a borderless "+ Add item" row that auto-focuses the new item (D6). Reads the
+// reactive ordered list through the event-checklists data sub-barrel (B-1).
+
+const CHECK_SIZE = IconSize.xlarge - Spacing.one
+
+type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({ eventUid }: { eventUid: string }) {
   const { t } = useTranslation()
-  const theme = useTheme()
   const items = useChecklist(eventUid)
   const { add, setContent, setChecked, moveUp, moveDown, remove, failed } =
     useChecklistActions(eventUid, items)
@@ -53,64 +74,93 @@ export function EventChecklist({ eventUid }: { eventUid: string }) {
   // The React Compiler keeps this stable (it only closes over a state setter).
   const onAutoFocused = () => setFocusUuid(undefined)
 
-  const inputStyle: StyleProp<TextStyle> = [
-    styles.input,
-    { color: theme.text, borderColor: theme.backgroundSelected },
-  ]
+  const completed = items.filter((item) => item.isChecked).length
 
   return (
-    <View style={styles.section}>
-      <ThemedText type="subtitle">{t("eventChecklist.title")}</ThemedText>
+    <View testID="checklist-section">
+      <View style={styles.header}>
+        <ListSectionHeader
+          title={t("eventChecklist.title")}
+          style={styles.headerTitle}
+          testID="checklist-title"
+        />
+        {items.length > 0 && (
+          <ThemedText
+            type="footnote"
+            tone="secondary"
+            accessibilityLabel={t("eventChecklist.progress.completed", {
+              completed,
+              total: items.length,
+            })}
+            style={styles.headerProgress}
+            testID="checklist-progress"
+          >
+            {`${completed}/${items.length}`}
+          </ThemedText>
+        )}
+      </View>
 
       {failed && (
-        <ErrorNotice compact message={t("eventChecklist.error.writeFailed")} />
+        <ErrorNotice
+          compact
+          message={t("eventChecklist.error.writeFailed")}
+          style={styles.error}
+        />
       )}
 
-      {items.length === 0 ? (
-        <ThemedText
-          themeColor="textSecondary"
-          accessibilityLiveRegion="polite"
-          accessibilityRole="text"
-        >
-          {t("eventChecklist.empty")}
-        </ThemedText>
-      ) : (
-        <View style={styles.list}>
-          {items.map((item, index) => (
-            <ChecklistRow
-              key={item.uuid}
-              item={item}
-              isFirst={index === 0}
-              isLast={index === items.length - 1}
-              autoFocus={item.uuid === focusUuid}
-              onAutoFocused={onAutoFocused}
-              inputStyle={inputStyle}
-              onContentChange={(text) => setContent(item.uuid, text)}
-              onToggle={() => {
-                haptics.selection()
-                setChecked(item.uuid, !item.isChecked)
-              }}
-              onMoveUp={() => moveUp(item.uuid)}
-              onMoveDown={() => moveDown(item.uuid)}
-              onRemove={() => remove(item.uuid)}
-            />
-          ))}
-        </View>
-      )}
+      <ListSection
+        footer={items.length === 0 ? t("eventChecklist.empty") : undefined}
+        testID="checklist-card"
+      >
+        {items.map((item, index) => (
+          <ChecklistRow
+            key={item.uuid}
+            item={item}
+            isFirst={index === 0}
+            isLast={index === items.length - 1}
+            autoFocus={item.uuid === focusUuid}
+            onAutoFocused={onAutoFocused}
+            onContentChange={(text) => setContent(item.uuid, text)}
+            onToggle={() => {
+              haptics.selection()
+              setChecked(item.uuid, !item.isChecked)
+            }}
+            onMoveUp={() => moveUp(item.uuid)}
+            onMoveDown={() => moveDown(item.uuid)}
+            onRemove={() => remove(item.uuid)}
+          />
+        ))}
+        <AddItemRow key="checklist-add" onAdd={onAdd} />
+      </ListSection>
+    </View>
+  )
+}
 
+function AddItemRow({ onAdd }: { onAdd: () => void }) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  return (
+    <ListCell testID="checklist-add-row" leadingWidth={CHECK_SIZE}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("eventChecklist.addLabel")}
-        hitSlop={Spacing.two}
         onPress={onAdd}
-        style={[styles.addButton, { borderColor: theme.primary }]}
+        style={({ pressed }) => [styles.addRow, pressed && styles.pressed]}
         testID="checklist-add"
       >
-        <ThemedText type="smallBold" themeColor="actionText">
+        <Icon
+          ios="plus.circle.fill"
+          android="add_circle"
+          size={CHECK_SIZE}
+          color={theme.primaryStrong}
+          scaling="text"
+          maxFontSizeMultiplier={ChevronMaxFontScale}
+        />
+        <ThemedText tone="action" style={styles.flex}>
           {t("eventChecklist.add")}
         </ThemedText>
       </Pressable>
-    </View>
+    </ListCell>
   )
 }
 
@@ -120,7 +170,6 @@ function ChecklistRow({
   isLast,
   autoFocus,
   onAutoFocused,
-  inputStyle,
   onContentChange,
   onToggle,
   onMoveUp,
@@ -132,7 +181,6 @@ function ChecklistRow({
   isLast: boolean
   autoFocus: boolean
   onAutoFocused: () => void
-  inputStyle: StyleProp<TextStyle>
   onContentChange: (text: string) => void
   onToggle: () => void
   onMoveUp: () => void
@@ -142,6 +190,7 @@ function ChecklistRow({
   const { t } = useTranslation()
   const theme = useTheme()
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const menuRef = useRef<MenuComponentRef>(null)
   const [text, onType] = useDraftContent(item.content, onContentChange)
 
   // Auto-focus the newly-added item (D6) — focus once the live read renders the
@@ -154,90 +203,146 @@ function ChecklistRow({
     onAutoFocused()
   }, [autoFocus, onAutoFocused])
 
+  const labels: Record<RowCommand, string> = {
+    "move-up": t("eventChecklist.item.moveUpLabel"),
+    "move-down": t("eventChecklist.item.moveDownLabel"),
+    delete: t("eventChecklist.item.removeLabel"),
+  }
+
+  const deleteItem = () => {
+    haptics.impactMedium()
+    onRemove()
+  }
+
+  const run = (command: string) => {
+    if (command === "move-up" && !isFirst) onMoveUp()
+    else if (command === "move-down" && !isLast) onMoveDown()
+    else if (command === "delete") deleteItem()
+  }
+
+  // Reorder and delete stay reachable without a swipe or the menu: the note
+  // carries them as custom actions (VoiceOver rotor / TalkBack actions menu).
+  const accessibilityActions = [
+    ...(isFirst ? [] : [{ name: "move-up", label: labels["move-up"] }]),
+    ...(isLast ? [] : [{ name: "move-down", label: labels["move-down"] }]),
+    { name: "delete", label: labels.delete },
+  ]
+
   return (
-    <View style={styles.row} testID={`checklist-row-${item.uuid}`}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.isChecked }}
-        accessibilityLabel={t("eventChecklist.item.checkLabel")}
-        hitSlop={Spacing.two}
-        onPress={onToggle}
-        style={[
-          styles.checkbox,
-          {
-            borderColor: theme.primary,
-            backgroundColor: item.isChecked ? theme.primary : "transparent",
-          },
-        ]}
-        testID={`checklist-check-${item.uuid}`}
-      >
-        {/* The filled primary box IS the checked indicator (no glyph — the app
-            wires no icon font, R-3); accessibilityState.checked carries it to AT.
-            An inner contrast dot reads against the fill. */}
-        {item.isChecked && (
-          <View
-            style={[styles.checkDot, { backgroundColor: theme.background }]}
+    <SwipeableRow
+      testID={`checklist-swipe-${item.uuid}`}
+      trailingActions={[
+        {
+          id: "delete",
+          label: t("eventChecklist.item.delete"),
+          icon: { ios: "trash", android: "delete" },
+          tone: "destructive",
+          onPress: deleteItem,
+        },
+      ]}
+    >
+      <ListCell testID={`checklist-row-${item.uuid}`} leadingWidth={CHECK_SIZE}>
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: item.isChecked }}
+            accessibilityLabel={t("eventChecklist.item.checkLabel")}
+            hitSlop={Spacing.two}
+            onPress={onToggle}
+            style={styles.check}
+            testID={`checklist-check-${item.uuid}`}
+          >
+            <Icon
+              ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
+              android={
+                item.isChecked ? "check_circle" : "radio_button_unchecked"
+              }
+              size={CHECK_SIZE}
+              color={item.isChecked ? theme.primary : theme.textTertiary}
+              scaling="text"
+              maxFontSizeMultiplier={ChevronMaxFontScale}
+              testID={`checklist-check-icon-${item.uuid}`}
+            />
+          </Pressable>
+
+          <TextInput
+            ref={inputRef}
+            accessibilityLabel={t("eventChecklist.item.contentLabel")}
+            accessibilityActions={accessibilityActions}
+            onAccessibilityAction={(event: AccessibilityActionEvent) =>
+              run(event.nativeEvent.actionName)
+            }
+            value={text}
+            onChangeText={onType}
+            // Backspace in an empty note removes it, as in Reminders.
+            onKeyPress={({ nativeEvent }) => {
+              if (nativeEvent.key === "Backspace" && text.length === 0)
+                deleteItem()
+            }}
+            placeholder={t("eventChecklist.item.placeholder")}
+            placeholderTextColor={theme.textTertiary}
+            selectionColor={theme.primary}
+            // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
+            // Return inserts a line break, the row grows instead of scrolling the
+            // text inside a one-line box, and Android pins wrapped lines to the top.
+            multiline
+            submitBehavior="newline"
+            scrollEnabled={false}
+            textAlignVertical="top"
+            style={[
+              styles.input,
+              item.isChecked
+                ? { color: theme.textSecondary, ...styles.checkedText }
+                : { color: theme.text },
+            ]}
+            testID={`checklist-input-${item.uuid}`}
           />
-        )}
-      </Pressable>
 
-      <TextInput
-        ref={inputRef}
-        accessibilityLabel={t("eventChecklist.item.contentLabel")}
-        value={text}
-        onChangeText={onType}
-        // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
-        // Return inserts a line break, the row grows instead of scrolling the
-        // text inside a one-line box, and Android pins wrapped lines to the top.
-        multiline
-        submitBehavior="newline"
-        scrollEnabled={false}
-        textAlignVertical="top"
-        style={[inputStyle, styles.rowInput]}
-        testID={`checklist-input-${item.uuid}`}
-      />
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("eventChecklist.item.moveUpLabel")}
-        accessibilityState={{ disabled: isFirst }}
-        disabled={isFirst}
-        hitSlop={Spacing.one}
-        onPress={onMoveUp}
-        style={styles.iconButton}
-        testID={`checklist-up-${item.uuid}`}
-      >
-        <ThemedText themeColor={isFirst ? "textSecondary" : "primary"}>
-          ↑
-        </ThemedText>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("eventChecklist.item.moveDownLabel")}
-        accessibilityState={{ disabled: isLast }}
-        disabled={isLast}
-        hitSlop={Spacing.one}
-        onPress={onMoveDown}
-        style={styles.iconButton}
-        testID={`checklist-down-${item.uuid}`}
-      >
-        <ThemedText themeColor={isLast ? "textSecondary" : "primary"}>
-          ↓
-        </ThemedText>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("eventChecklist.item.removeLabel")}
-        hitSlop={Spacing.one}
-        onPress={onRemove}
-        style={styles.iconButton}
-        testID={`checklist-remove-${item.uuid}`}
-      >
-        <ThemedText themeColor="textSecondary">×</ThemedText>
-      </Pressable>
-    </View>
+          <MenuView
+            ref={menuRef}
+            actions={[
+              {
+                id: "move-up",
+                title: labels["move-up"],
+                image: "arrow.up",
+                attributes: { disabled: isFirst },
+              },
+              {
+                id: "move-down",
+                title: labels["move-down"],
+                image: "arrow.down",
+                attributes: { disabled: isLast },
+              },
+              {
+                id: "delete",
+                title: t("eventChecklist.item.delete"),
+                image: "trash",
+                attributes: { destructive: true },
+              },
+            ]}
+            onPressAction={({ nativeEvent }) => run(nativeEvent.event)}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("eventChecklist.item.actionsLabel")}
+              hitSlop={Spacing.one}
+              onPress={() => menuRef.current?.show()}
+              style={styles.more}
+              testID={`checklist-more-${item.uuid}`}
+            >
+              <Icon
+                ios="ellipsis"
+                android="more_horiz"
+                size={IconSize.large}
+                color={theme.textTertiary}
+                scaling="text"
+                maxFontSizeMultiplier={ChevronMaxFontScale}
+              />
+            </Pressable>
+          </MenuView>
+        </View>
+      </ListCell>
+    </SwipeableRow>
   )
 }
 
@@ -285,52 +390,45 @@ function useDraftContent(
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: Spacing.two,
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-end",
   },
-  list: {
-    gap: Spacing.two,
+  headerTitle: { flex: 1 },
+  headerProgress: {
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+    paddingBottom:
+      Platform.OS === "ios" ? Spacing.one + Spacing.half : Spacing.two,
+    fontVariant: ["tabular-nums"],
   },
+  error: { marginBottom: Spacing.two },
   row: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.two,
+    alignItems: "flex-start",
+    gap: ListGeometry.leadingGap - Spacing.one,
   },
-  checkbox: {
-    // 28pt visual box; the Spacing.two hitSlop extends the touch target past 44pt.
-    width: 28,
-    height: 28,
-    borderWidth: 2,
-    borderRadius: Radii.small,
-    alignItems: "center",
+  check: {
+    minHeight: CHECK_SIZE,
     justifyContent: "center",
-  },
-  checkDot: {
-    width: 12,
-    height: 12,
-    borderRadius: Radii.small,
   },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Radii.medium,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-  },
-  rowInput: {
     flex: 1,
+    padding: 0,
+    paddingTop: Platform.OS === "ios" ? Spacing.half : 0,
+    ...TypeRamp.body.style,
   },
-  iconButton: {
-    minWidth: 44,
-    minHeight: 44,
+  checkedText: { textDecorationLine: "line-through" },
+  more: {
+    minWidth: MinTouchTarget - Spacing.three,
+    minHeight: CHECK_SIZE,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  addRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: ListGeometry.leadingGap - Spacing.one,
   },
-  addButton: {
-    alignSelf: "flex-start",
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: Spacing.three,
-    borderWidth: 1,
-    borderRadius: Radii.medium,
-  },
+  pressed: { opacity: StateOpacity.pressed },
+  flex: { flex: 1 },
 })

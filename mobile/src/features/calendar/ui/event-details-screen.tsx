@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
+import { Platform, StyleSheet } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import { ErrorNotice, RootPage } from "@/design"
@@ -15,7 +15,7 @@ import { Spacing } from "@/theme"
 
 import {
   EventDetailsHeader,
-  useEventDetailsAction,
+  useEventDetailsToolbar,
 } from "./event-details-actions"
 import { EventDetailsContent } from "./event-details-content"
 import {
@@ -40,13 +40,14 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  const { action, failed } = useEventDetailsAction(event)
+  const { toolbar, failure } = useEventDetailsToolbar(event)
 
   return (
     <>
-      <EventDetailsHeader action={action} />
+      <EventDetailsHeader toolbar={toolbar} />
       <RootPage
         scrollsUnderHeader
+        surface="grouped"
         testID="event-details-responsive-owner"
         lane="readable"
       >
@@ -54,17 +55,31 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
           // The checklist is an inline form (G3-M8): react-native-keyboard-controller
           // (KeyboardProvider in the root layout, runtime.md → Native deps)
           // scrolls the focused note above the keyboard, and "handled" lets a tap
-          // on a checkbox / ↑ / ↓ / × land while the keyboard is open instead of
-          // only dismissing it.
+          // on a check, a row menu or "Add item" land while the keyboard is open
+          // instead of only dismissing it. A drag dismisses the keyboard, tracking
+          // the finger on iOS as Reminders does.
           <KeyboardAwareScrollView
             contentInsetAdjustmentBehavior="automatic"
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={
+              Platform.OS === "ios" ? "interactive" : "on-drag"
+            }
             bottomOffset={Spacing.four}
             testID="event-details-content"
             style={styles.scroll}
             contentContainerStyle={[layout.laneStyle, styles.content]}
           >
-            {failed && <ErrorNotice message={t("eventDetails.hide.error")} />}
+            {failure !== undefined && (
+              <ErrorNotice
+                message={t(
+                  failure === "hide"
+                    ? "eventDetails.hide.error"
+                    : "eventDetails.delete.error",
+                )}
+                style={styles.error}
+                testID="event-details-error"
+              />
+            )}
             <EventDetailsContent
               event={event}
               locale={locale}
@@ -81,7 +96,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: {
     paddingTop: Spacing.four,
-    paddingBottom: Spacing.three,
-    gap: Spacing.four,
+    paddingBottom: Spacing.five,
   },
+  error: { marginBottom: Spacing.four },
 })

@@ -1,18 +1,18 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  userEvent,
-} from "@testing-library/react-native"
+import { fireEvent, render, screen } from "@testing-library/react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { Alert, StyleSheet } from "react-native"
+import * as WebBrowser from "expo-web-browser"
+import { Alert, Platform, Share, StyleSheet } from "react-native"
 
+import { haptics } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
 import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
+import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
-import { resolveResponsiveLayout, Spacing, TypeRamp } from "@/theme"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { Colors, resolveResponsiveLayout, Spacing } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventDetailsScreen } from "./event-details-screen"
@@ -61,18 +61,21 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
 }))
 
+// Stack.Screen merges its options and Stack.Toolbar renders inspectable items,
+// so the header's Edit button and `•••` menu are reachable on both platforms.
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
   useRouter: jest.fn(),
-  // Render the header actions (the hide action lives there) so it is in the tree.
-  Stack: {
-    Screen: ({ options }: { options?: object }) => {
-      const { HeaderActionsPreview } = jest.requireActual(
-        "@/test-support/header-actions-preview",
-      )
-      return <HeaderActionsPreview options={options} />
-    },
-  },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+jest.mock("@/features/personal-events", () => ({
+  ...jest.requireActual("@/features/personal-events"),
+  useDeleteEvent: jest.fn(),
+}))
+
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
 }))
 
 const mockUseEventDetails = useEventDetails as jest.Mock
@@ -82,6 +85,59 @@ const mockUseRouter = useRouter as jest.Mock
 const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseHideActions = useHideActions as jest.Mock
 const mockUseDisplayZone = useDisplayZone as jest.Mock
+const mockUseDeleteEvent = useDeleteEvent as jest.Mock
+const deletion = { remove: jest.fn(() => Promise.resolve(true)), failed: false }
+
+// The header's `•••` menu: iOS declares every item in the Stack.Toolbar tree;
+// Android renders a Compose dropdown in headerRight that opens on press.
+async function menuItems(): Promise<string[]> {
+  if (Platform.OS === "ios") {
+    return screen
+      .getAllByRole("menuitem")
+      .map((item) => String(item.props.accessibilityLabel ?? textOf(item)))
+  }
+  const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+  await fireEvent.press(bar.getByTestId("event-details-more"))
+  return bar.getAllByRole("menuitem").map(textOf)
+}
+
+function textOf(node: { children: unknown[] }): string {
+  return node.children
+    .map((child) =>
+      typeof child === "string"
+        ? child
+        : textOf(child as { children: unknown[] }),
+    )
+    .join("")
+}
+
+async function pressMenuItem(id: string, label: string) {
+  if (Platform.OS === "ios") {
+    await fireEvent.press(screen.getByRole("menuitem", { name: label }))
+    return
+  }
+  const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+  await fireEvent.press(bar.getByTestId("event-details-more"))
+  await fireEvent.press(bar.getByTestId(`event-details-more-${id}`))
+}
+
+async function pressEdit() {
+  if (Platform.OS === "ios") {
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Edit this event" }),
+    )
+    return
+  }
+  const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+  await fireEvent.press(bar.getByTestId("event-details-edit"))
+}
+
+async function hasEdit(): Promise<boolean> {
+  if (Platform.OS === "ios")
+    return screen.queryByRole("button", { name: "Edit this event" }) !== null
+  const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+  return bar.queryByTestId("event-details-edit") !== null
+}
 
 function eventDetails(overrides: Partial<EventDetails> = {}): EventDetails {
   return {
@@ -117,6 +173,8 @@ const hideActions = {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  stackToolbarMock.reset()
+  mockUseDeleteEvent.mockReturnValue({ ...deletion, failed: false })
   mockScheme = "light"
   mockUseLocalSearchParams.mockReturnValue({ uid: "ev-1" })
   mockUseUserCalendars.mockReturnValue([])
@@ -164,7 +222,7 @@ describe("EventDetailsScreen", () => {
     )
     expect(pageStyle.paddingTop ?? 0).toBe(0)
     expect(contentStyle.paddingTop).toBe(Spacing.four)
-    expect(contentStyle.paddingBottom).toBe(Spacing.three)
+    expect(contentStyle.paddingBottom).toBe(Spacing.five)
   })
 
   it.each([
@@ -200,11 +258,43 @@ describe("EventDetailsScreen", () => {
     expect(screen.getByRole("header", { name: "Algorithms" })).toBeTruthy()
   })
 
-  it("renders the formatted full date/time (not a raw key)", async () => {
+  it("renders the day, then the time range and its length", async () => {
+    await render(<EventDetailsScreen />)
+    expect(screen.getByText("Tuesday, June 16th, 2026")).toBeTruthy()
+    expect(screen.getByText("09:00 – 10:30 · 1 h 30 min")).toBeTruthy()
+  })
+
+  it.each([
+    [45, "09:00 – 09:45 · 45 min"],
+    [120, "09:00 – 11:00 · 2 h"],
+  ])("formats a %i-minute length", async (minutes, line) => {
+    const startsAt = new Date("2026-06-16T09:00:00.000Z")
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + minutes * 60_000),
+      }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(screen.getByText(line)).toBeTruthy()
+  })
+
+  it("keeps the full range on line one for an event crossing midnight", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        startsAt: new Date("2026-06-16T22:00:00.000Z"),
+        endsAt: new Date("2026-06-17T01:00:00.000Z"),
+      }),
+      loading: false,
+    })
     await render(<EventDetailsScreen />)
     expect(
-      screen.getByText("Tuesday, June 16th, 2026 · 09:00 – 10:30"),
+      screen.getByText(
+        "Tuesday, June 16th, 2026 22:00 – Wednesday, June 17th, 2026 01:00",
+      ),
     ).toBeTruthy()
+    expect(screen.getByText("3 h")).toBeTruthy()
   })
 
   it("drops the time and shows the date-only range for an all-day event", async () => {
@@ -219,37 +309,41 @@ describe("EventDetailsScreen", () => {
       loading: false,
     })
     await render(<EventDetailsScreen />)
-    // Exact-match getByText proves no time is appended (a timed same-day event would
-    // render "…May 25th, 2026 · 02:00 – 02:00", a different node string).
+    // Exact-match getByText proves no time is appended to the day line.
     expect(screen.getByText("Monday, May 25th, 2026")).toBeTruthy()
+    expect(screen.getByText("All day")).toBeTruthy()
   })
 
-  it("aligns the decorative color dot to the first title line", async () => {
+  it("draws a decorative accent bar in the event color beside the title", async () => {
     await render(<EventDetailsScreen />)
-
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("event-details-title-row").props.style,
-      ),
-    ).toMatchObject({ alignItems: "flex-start" })
-    const strut = screen.getByTestId("event-details-color-strut", {
+    const accent = screen.getByTestId("event-details-accent", {
       includeHiddenElements: true,
     })
-    expect(strut.props).toMatchObject({
+    expect(accent.props).toMatchObject({
       accessible: false,
       accessibilityElementsHidden: true,
       importantForAccessibility: "no-hide-descendants",
     })
-    expect(screen.queryByTestId("event-details-color-strut")).toBeNull()
-    const [line] = strut.children
-    if (line === undefined || typeof line === "string") {
-      throw new Error("expected the strut line")
-    }
-    expect(StyleSheet.flatten(line.props.style)).toMatchObject({
-      lineHeight: TypeRamp.title.style.lineHeight,
-      width: 0,
+    expect(StyleSheet.flatten(accent.props.style)).toMatchObject({
+      backgroundColor: "#1E88E5",
+      width: Spacing.one,
     })
-    expect(screen.queryByLabelText("Event color")).toBeNull()
+    expect(screen.queryByTestId("event-details-accent")).toBeNull()
+  })
+
+  it("lets the title be selected and copied", async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByRole("header", { name: "Algorithms" }).props.selectable,
+    ).toBe(true)
+  })
+
+  it("draws soft-tinted tag pills without an outline", async () => {
+    await render(<EventDetailsScreen />)
+    const pill = StyleSheet.flatten(
+      screen.getByTestId("event-details-tag").props.style,
+    )
+    expect(pill.borderWidth).toBeUndefined()
   })
 
   it("renders the tag bubbles", async () => {
@@ -299,11 +393,43 @@ describe("EventDetailsScreen", () => {
     expect(screen.getAllByText("CM")).toHaveLength(2)
   })
 
-  it("renders the present content lines", async () => {
+  it("renders the details card rows and the notes card, values selectable", async () => {
     await render(<EventDetailsScreen />)
-    expect(screen.getByText("Room A1")).toBeTruthy()
-    expect(screen.getByText("Dr. Turing\nDr. Lovelace")).toBeTruthy()
+    expect(screen.getByTestId("event-details-info")).toBeTruthy()
+    expect(screen.getByText("Room A1").props.selectable).toBe(true)
+    expect(screen.getByText("Dr. Turing\nDr. Lovelace").props.selectable).toBe(
+      true,
+    )
+    expect(screen.getByRole("header", { name: "Description" })).toBeTruthy()
     expect(screen.getByText("Intro lecture")).toBeTruthy()
+  })
+
+  it("omits the details card when there is no location, calendar or teacher", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ location: undefined, teachers: [] }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(screen.queryByTestId("event-details-info")).toBeNull()
+  })
+
+  it("opens a description link in the brand-tinted in-app browser", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        description: "Join https://zoom.us/j/123. Bring notes",
+      }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    const link = screen.getByRole("link", { name: "https://zoom.us/j/123" })
+    await fireEvent.press(link)
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      "https://zoom.us/j/123",
+      { controlsColor: Colors.light.primary },
+    )
+    expect(screen.getByTestId("event-details-description")).toHaveTextContent(
+      "Join https://zoom.us/j/123. Bring notes",
+    )
   })
 
   it("shows the calendar-name line only when the user has 2+ calendars", async () => {
@@ -334,9 +460,7 @@ describe("EventDetailsScreen", () => {
       loading: false,
     })
     await render(<EventDetailsScreen />)
-    expect(
-      screen.getByText("Tuesday, June 16th, 2026 · 09:00 – 10:30"),
-    ).toBeTruthy()
+    expect(screen.getByText("09:00 – 10:30 · 1 h 30 min")).toBeTruthy()
   })
 
   it("renders the fallback name for a whitespace-only calendar name", async () => {
@@ -371,12 +495,30 @@ describe("EventDetailsScreen", () => {
     ).toBeTruthy()
   })
 
+  it("drops the updated footer for a personal event", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ kind: "personal", userCalendarId: "" }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(screen.queryByTestId("event-details-updated")).toBeNull()
+  })
+
   it("keeps checklist taps working while the keyboard is open (G3-M8)", async () => {
     await render(<EventDetailsScreen />)
     expect(
       screen.getByTestId("event-details-content").props
         .keyboardShouldPersistTaps,
     ).toBe("handled")
+  })
+
+  it("draws the inset-grouped canvas", async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("event-details-responsive-owner").props.style,
+      ).backgroundColor,
+    ).toBe(Colors.light.backgroundGrouped)
   })
 
   it.each([
@@ -409,172 +551,151 @@ describe("EventDetailsScreen", () => {
   })
 })
 
+describe.each([
+  ["ios", "interactive"],
+  ["android", "on-drag"],
+] as const)("EventDetailsScreen keyboard on %s", (platform, mode) => {
+  usePlatform(platform)
+
+  it(`dismisses the keyboard with an ${mode} drag`, async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByTestId("event-details-content").props.keyboardDismissMode,
+    ).toBe(mode)
+  })
+})
+
 describe.each(["ios", "android"] as const)(
-  "EventDetailsScreen hide / un-hide action (hidden-events) on %s",
+  "EventDetailsScreen header menu for a synced event on %s",
   (platform) => {
     usePlatform(platform)
 
-    it("offers the hide action for a synced event", async () => {
+    it("offers Share and both hide commands, and no Edit", async () => {
       await render(<EventDetailsScreen />)
-      expect(screen.getByLabelText("Hide this event")).toBeTruthy()
-      expect(mockUseHiddenEvents).toHaveBeenCalledTimes(1)
-      expect(mockUseHideActions).toHaveBeenCalledTimes(1)
+      expect(await hasEdit()).toBe(false)
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Hide this occurrence",
+        "Hide all with this title",
+      ])
     })
 
-    it("offers NO hide action for a personal event (synced-only, Flutter parity)", async () => {
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({ kind: "personal", userCalendarId: "" }),
-        loading: false,
-      })
+    it("marks the hide commands destructive on iOS", async () => {
+      if (platform !== "ios") return
       await render(<EventDetailsScreen />)
-      expect(screen.queryByLabelText("Hide this event")).toBeNull()
-      expect(screen.queryByLabelText("Un-hide this event")).toBeNull()
+      expect(
+        screen.getByRole("menuitem", { name: "Hide this occurrence" }).props
+          .destructive,
+      ).toBe(true)
+      expect(
+        screen.getByRole("menuitem", { name: "Share" }).props.destructive,
+      ).toBe(false)
     })
 
-    it("hides this instance via the chooser (hideByUid)", async () => {
-      const alertSpy = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _msg, buttons) => {
-          // Choose the first option: "Hide this event".
-          buttons?.[0]?.onPress?.()
-        })
-      const back = jest.fn()
-      mockUseRouter.mockReturnValue({ back })
-
-      await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Hide this event"))
-
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
-      expect(back).toHaveBeenCalled()
-      alertSpy.mockRestore()
-    })
-
-    it("hides all of the same name via the chooser (hideByName)", async () => {
-      const alertSpy = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _msg, buttons) => {
-          // Choose the second option: "Hide all events of the same name".
-          buttons?.[1]?.onPress?.()
-        })
+    it("hides this occurrence directly, with a success haptic, and pops back", async () => {
+      const success = jest.spyOn(haptics, "success")
+      const alert = jest.spyOn(Alert, "alert")
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
       await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Hide this event"))
-
-      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
+      await pressMenuItem("hide", "Hide this occurrence")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(alert).not.toHaveBeenCalled()
+      expect(success).toHaveBeenCalledTimes(1)
       expect(back).toHaveBeenCalled()
-      alertSpy.mockRestore()
     })
 
-    it("does NOT pop back when the hide write fails (the failure banner stays visible)", async () => {
-      const alertSpy = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _msg, buttons) => {
-          buttons?.[0]?.onPress?.()
-        })
+    it("hides every event with this title", async () => {
       const back = jest.fn()
-      mockUseRouter.mockReturnValue({ back })
-      // A failed write returns false from the mutator and flips `failed`.
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("hide-title", "Hide all with this title")
+      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
+      expect(back).toHaveBeenCalled()
+    })
+
+    it("stays put with an error haptic when the hide write fails", async () => {
+      const error = jest.spyOn(haptics, "error")
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
       mockUseHideActions.mockReturnValue({
         ...hideActions,
         hideByUid: jest.fn(() => false),
         failed: true,
       })
-
-      await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Hide this event"))
-
-      // The screen stayed mounted so its accessible failure banner is visible.
-      expect(back).not.toHaveBeenCalled()
-      expect(
-        screen.getByText("We couldn't hide this event. Please try again."),
-      ).toBeTruthy()
-      alertSpy.mockRestore()
-    })
-
-    it("offers un-hide and removes the event when it is currently hidden", async () => {
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: ["ev-1"],
-        namedHiddenEvents: [],
-      })
-      await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      const unhide = screen.getByLabelText("Un-hide this event")
-      await user.press(unhide)
-
-      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
-    })
-
-    it("un-hides by name when the title is in the named set", async () => {
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: [],
-        namedHiddenEvents: ["Algorithms"],
-      })
-      await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Un-hide this event"))
-
-      expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
-    })
-
-    it("un-hides matching uid and name entries without navigating", async () => {
-      const back = jest.fn()
-      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: ["ev-1"],
-        namedHiddenEvents: ["Algorithms"],
-      })
-      await render(<EventDetailsScreen />)
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Un-hide this event"))
-
-      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
-      expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
-      expect(back).not.toHaveBeenCalled()
-    })
-
-    it("surfaces an accessible failure state when a hide write failed", async () => {
-      mockUseHideActions.mockReturnValue({ ...hideActions, failed: true })
       await render(<EventDetailsScreen />)
       expect(
         screen.getByRole("alert", {
           name: "We couldn't hide this event. Please try again.",
         }),
       ).toBeTruthy()
+      await pressMenuItem("hide", "Hide this occurrence")
+      expect(back).not.toHaveBeenCalled()
+      expect(error).toHaveBeenCalledTimes(1)
+    })
+
+    it("offers no hide-by-title without a title", async () => {
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ title: undefined }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(screen.getByRole("header", { name: "(No title)" })).toBeTruthy()
+      expect(await menuItems()).toEqual(["Share", "Hide this occurrence"])
+    })
+
+    it("offers Unhide for a hidden event and un-hides uid and name entries", async () => {
+      const success = jest.spyOn(haptics, "success")
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      mockUseHiddenEvents.mockReturnValue({
+        uidHiddenEvents: ["ev-1"],
+        namedHiddenEvents: ["Algorithms"],
+      })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("unhide", "Unhide event")
+      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
+      expect(success).toHaveBeenCalledTimes(1)
+      expect(back).not.toHaveBeenCalled()
+    })
+
+    it("un-hides by name only when only the title is hidden", async () => {
+      mockUseHiddenEvents.mockReturnValue({
+        uidHiddenEvents: [],
+        namedHiddenEvents: ["Algorithms"],
+      })
+      await render(<EventDetailsScreen />)
+      expect(await menuItems()).toEqual(["Share", "Unhide event"])
+      await pressMenuItem("unhide", "Unhide event")
+      expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
+      expect(hideActions.unhideUid).not.toHaveBeenCalled()
+    })
+
+    it("shares the title, the time and the location", async () => {
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction" })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("share", "Share")
+      expect(share).toHaveBeenCalledWith({
+        message:
+          "Algorithms\nTuesday, June 16th, 2026 · 09:00 – 10:30\nRoom A1",
+      })
     })
   },
 )
 
 describe.each(["ios", "android"] as const)(
-  "EventDetailsScreen unified surface (both kinds) — checklist + Edit action on %s",
+  "EventDetailsScreen header for a personal event on %s",
   (platform) => {
     usePlatform(platform)
 
-    it("mounts the checklist section for a synced event, keyed on the uid", async () => {
-      await render(<EventDetailsScreen />)
-      expect(screen.getByText("checklist:ev-1")).toBeTruthy()
-    })
-
-    it("mounts the checklist section for a personal event, keyed on the uid", async () => {
+    beforeEach(() => {
       mockUseEventDetails.mockReturnValue({
         event: eventDetails({
           kind: "personal",
           id: "pers-1",
-          userCalendarId: "",
-        }),
-        loading: false,
-      })
-      await render(<EventDetailsScreen />)
-      expect(screen.getByText("checklist:pers-1")).toBeTruthy()
-    })
-
-    it("renders a personal event's details (title + date)", async () => {
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({
-          kind: "personal",
           title: "Dentist",
           userCalendarId: "",
           tags: [],
@@ -582,53 +703,83 @@ describe.each(["ios", "android"] as const)(
         }),
         loading: false,
       })
+    })
+
+    it("mounts the checklist keyed on the uid and renders the title", async () => {
       await render(<EventDetailsScreen />)
+      expect(screen.getByText("checklist:pers-1")).toBeTruthy()
       expect(screen.getByRole("header", { name: "Dentist" })).toBeTruthy()
     })
 
-    it("uses the localized presentation fallback without enabling hide-by-name", async () => {
-      const alert = jest.spyOn(Alert, "alert")
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({ title: undefined }),
-        loading: false,
-      })
-      await render(<EventDetailsScreen />)
-      expect(screen.getByRole("header", { name: "(No title)" })).toBeTruthy()
-
-      const user = userEvent.setup()
-      await user.press(screen.getByLabelText("Hide this event"))
-      const buttons = alert.mock.calls[0]?.[2] ?? []
-      expect(buttons.map((button) => button.text ?? "")).toEqual([
-        "Hide this event",
-        "Cancel",
-      ])
-    })
-
-    it("offers the Edit action ONLY for a personal event, and it opens the form", async () => {
+    it("opens the form from Edit", async () => {
       const push = jest.fn()
       mockUseRouter.mockReturnValue({ back: jest.fn(), push })
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({
-          kind: "personal",
-          id: "pers-1",
-          userCalendarId: "",
-        }),
-        loading: false,
-      })
       await render(<EventDetailsScreen />)
-
-      expect(screen.queryByLabelText("Hide this event")).toBeNull()
-      const edit = screen.getByLabelText("Edit this event")
-      const user = userEvent.setup()
-      await user.press(edit)
+      await pressEdit()
       expect(push).toHaveBeenCalledWith(
         "/personal-event-form?uid=pers-1&origin=event-details",
       )
     })
 
-    it("offers NO Edit action for a synced event (Edit is personal-only)", async () => {
+    it("offers Share and Delete, never hide", async () => {
       await render(<EventDetailsScreen />)
-      expect(screen.queryByLabelText("Edit this event")).toBeNull()
+      expect(await menuItems()).toEqual(["Share", "Delete Event"])
+    })
+
+    it("confirms Delete, then deletes with haptics and pops back", async () => {
+      const warning = jest.spyOn(haptics, "warning")
+      const success = jest.spyOn(haptics, "success")
+      const alert = jest
+        .spyOn(Alert, "alert")
+        .mockImplementation((_title, _message, buttons) => {
+          void buttons?.[1]?.onPress?.()
+        })
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("delete", "Delete Event")
+      expect(alert.mock.calls[0]?.[0]).toBe("Delete event?")
+      expect(warning).toHaveBeenCalledTimes(1)
+      expect(deletion.remove).toHaveBeenCalledWith("pers-1")
+      await Promise.resolve()
+      expect(success).toHaveBeenCalledTimes(1)
+      expect(back).toHaveBeenCalled()
+    })
+
+    it("does nothing when Delete is cancelled", async () => {
+      jest
+        .spyOn(Alert, "alert")
+        .mockImplementation((_title, _message, buttons) => {
+          buttons?.[0]?.onPress?.()
+        })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("delete", "Delete Event")
+      expect(deletion.remove).not.toHaveBeenCalled()
+    })
+
+    it("stays and shows the error when the delete fails", async () => {
+      const error = jest.spyOn(haptics, "error")
+      const remove = jest.fn(() => Promise.resolve(false))
+      mockUseDeleteEvent.mockReturnValue({ remove, failed: true })
+      jest
+        .spyOn(Alert, "alert")
+        .mockImplementation((_title, _message, buttons) => {
+          void buttons?.[1]?.onPress?.()
+        })
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      await render(<EventDetailsScreen />)
+      expect(
+        screen.getByRole("alert", {
+          name: "We couldn't delete this event. Please try again.",
+        }),
+      ).toBeTruthy()
+      await pressMenuItem("delete", "Delete Event")
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(remove).toHaveBeenCalledWith("pers-1")
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(back).not.toHaveBeenCalled()
     })
   },
 )

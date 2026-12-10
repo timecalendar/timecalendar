@@ -243,13 +243,14 @@ The registry lists, in this order (paths under `mobile/src/`):
     labelled "Add event".
   - Home: an Android `FloatingAction` (`home-add-personal-event`) over the scroll, which pads by
     `Layout.fabClearance`; iOS keeps its in-content glass "+" (5.9).
-  - Event details: the right text action Edit, Hide or Un-hide (`event-details-action`).
+  - Event details: a `HeaderToolbar` — Edit (`event-details-edit`) for a personal event, and a
+    `•••` menu (`event-details-more`) with Share plus Delete Event or the hide/unhide commands.
   - Changelog sheet: the right text action Close with its hint (`changelog-close`).
   - Timezone chooser: on iOS without the bottom search toolbar, a left text action Close
     (`timezone-close`); the iOS 26 bottom toolbar stays a `Stack.Toolbar placement="bottom"`.
   - User calendars, Programme and the school picker: below.
-- Calendar event details center the decorative color dot on the first title line through a
-  hidden `title`-step strut (`ui/event-details-screen.test.tsx`).
+- Calendar event details mark the event color with a hidden accent bar beside the hero
+  (`ui/event-details-screen.test.tsx`).
 - `calendar-sources` keeps the QR camera full bleed and bounds permission, viewfinder, guidance,
   import, and recovery content with readable lanes. iCal form and state content is readable; the
   iCal URL is a `TextField` (`ical-url-input`);
