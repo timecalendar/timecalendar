@@ -1,14 +1,12 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native"
 import { type NativeStackNavigationOptions, router, Stack } from "expo-router"
 import { StyleSheet } from "react-native"
-import type { TestInstance } from "test-renderer"
 
 import {
   getChangelogSeenVersion,
   setChangelogSeenVersion,
 } from "@/features/changelog/store"
 import i18n from "@/i18n"
-import { headerBarItem, renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, TypeRamp } from "@/theme"
 
@@ -51,7 +49,7 @@ describe("Changelog screens", () => {
     async (width) => {
       const view = await render(<ChangelogHistoryScreen />)
       await act(() =>
-        fireEvent(view.getByTestId("changelog-scroll-owner"), "layout", {
+        fireEvent(view.getByTestId("changelog-safe-area"), "layout", {
           nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
         }),
       )
@@ -100,7 +98,7 @@ describe("Changelog screens", () => {
     mockDismiss.mockImplementation(() => events.push("dismiss"))
     const view = await render(<ChangelogSheetScreen />)
 
-    expect(view.getByText("Version 4.0")).toBeTruthy()
+    expect(view.getByText("What’s New in TimeCalendar")).toBeTruthy()
     await fireEvent.press(view.getByTestId("changelog-continue"))
     expect(events).toEqual(["write", "dismiss"])
     await view.unmount()
@@ -115,11 +113,11 @@ describe("Changelog screens", () => {
   })
 
   // Regression (G3-Mo3): a direct link with nothing unseen showed an empty
-  // sheet, and Close + Continue dismissed twice.
+  // sheet, and a double acknowledgement dismissed twice.
   it("acknowledges and closes at once when nothing is unseen", async () => {
     mockGetSeen.mockReturnValue(4)
     const view = await render(<ChangelogSheetScreen />)
-    expect(view.queryByText("Version 4.0")).toBeNull()
+    expect(view.queryByTestId("changelog-sheet-item-0")).toBeNull()
     expect(mockSetSeen).toHaveBeenCalledWith(4)
     expect(mockDismiss).toHaveBeenCalledTimes(1)
   })
@@ -132,28 +130,13 @@ describe("Changelog screens", () => {
     expect(mockReplace).toHaveBeenCalledWith("/")
   })
 
-  it("dismisses once when Close and Continue both fire", async () => {
+  it("dismisses once when Continue fires twice", async () => {
     const view = await render(<ChangelogSheetScreen />)
     await fireEvent.press(view.getByTestId("changelog-continue"))
-    await act(async () =>
-      headerBarItem(screenOptions(), "right", "changelog-close")?.onPress(),
-    )
+    await fireEvent.press(view.getByTestId("changelog-continue"))
     expect(mockDismiss).toHaveBeenCalledTimes(1)
   })
 })
-
-function hiddenSubtrees(node: TestInstance): number {
-  const own =
-    node.props.accessibilityElementsHidden === true &&
-    node.props.importantForAccessibility === "no-hide-descendants"
-      ? 1
-      : 0
-  return node.children.reduce<number>(
-    (count, child) =>
-      typeof child === "string" ? count : count + hiddenSubtrees(child),
-    own,
-  )
-}
 
 describe.each(["ios", "android"] as const)(
   "Changelog release list on %s",
@@ -172,6 +155,14 @@ describe.each(["ios", "android"] as const)(
       await view.unmount()
     })
 
+    it("marks the newest release as current", async () => {
+      const view = await render(<ChangelogHistoryScreen />)
+      expect(
+        view.getByTestId("changelog-release-4-current-label"),
+      ).toHaveTextContent("Current")
+      await view.unmount()
+    })
+
     it("lists each item as a static row in catalog order", async () => {
       const view = await render(<ChangelogHistoryScreen />)
       const release = view.getByTestId("changelog-release-4")
@@ -179,7 +170,6 @@ describe.each(["ios", "android"] as const)(
       const names = [0, 1, 2].map((index) => {
         const row = view.getByTestId(`changelog-release-4-item-${index}`)
         expect(row.props.accessibilityRole).toBeUndefined()
-        expect(hiddenSubtrees(row)).toBeGreaterThan(0)
         return within(row)
           .getAllByLabelText(/, /)
           .map((node) => node.props.accessibilityLabel as string)[0]
@@ -195,36 +185,46 @@ describe.each(["ios", "android"] as const)(
   },
 )
 
-describe("Changelog sheet close on ios", () => {
-  usePlatform("ios")
+describe.each(["ios", "android"] as const)(
+  "Changelog what's new sheet on %s",
+  (platform) => {
+    usePlatform(platform)
 
-  it("acknowledges through the native Close bar item", async () => {
-    const view = await render(<ChangelogSheetScreen />)
-    const close = headerBarItem(screenOptions(), "right", "changelog-close")
-    expect(close).toMatchObject({
-      label: "Close",
-      accessibilityLabel: "Close",
-      accessibilityHint: "Closes what’s new and marks this version as seen",
+    it("hides the bar and keeps one Continue as the only action", async () => {
+      const view = await render(<ChangelogSheetScreen />)
+      expect(screenOptions()).toMatchObject({
+        headerShown: false,
+        title: "What’s new",
+      })
+      expect(view.getAllByRole("button")).toHaveLength(1)
+      expect(view.getByTestId("changelog-continue")).toHaveProp(
+        "accessibilityHint",
+        "Continues to the app and marks this version as seen",
+      )
+      expect(
+        view.getByRole("header", { name: "What’s New in TimeCalendar" }),
+      ).toBeTruthy()
+      expect(
+        StyleSheet.flatten(
+          view.getByTestId("changelog-sheet-title").props.style,
+        ),
+      ).toMatchObject({ textAlign: "center" })
     })
-    await act(async () => close?.onPress())
-    expect(mockSetSeen).toHaveBeenCalledWith(4)
-    expect(mockDismiss).toHaveBeenCalledTimes(1)
-    await view.unmount()
-  })
-})
 
-describe("Changelog sheet close on android", () => {
-  usePlatform("android")
-
-  it("acknowledges through the Material Close text button", async () => {
-    await render(<ChangelogSheetScreen />)
-    const header = await renderHeaderSide(screenOptions(), "right")
-    const close = header.getByRole("button", {
-      name: "Close, Closes what’s new and marks this version as seen",
+    it("reads each feature as one editorial row in catalog order", async () => {
+      const view = await render(<ChangelogSheetScreen />)
+      expect(
+        [0, 1, 2].map(
+          (index) =>
+            view.getByTestId(`changelog-sheet-item-${index}`).props
+              .accessibilityLabel,
+        ),
+      ).toEqual([
+        `A fresh new design, ${i18n.t("changelog.item.design.subtitle")}`,
+        `A faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
+        `A truly native feel, ${i18n.t("changelog.item.native.subtitle")}`,
+      ])
+      expect(view.queryByText("Version 4.0")).toBeNull()
     })
-    expect(close.props.testID).toBe("changelog-close")
-    await fireEvent.press(close)
-    expect(mockSetSeen).toHaveBeenCalledWith(4)
-    expect(mockDismiss).toHaveBeenCalledTimes(1)
-  })
-})
+  },
+)

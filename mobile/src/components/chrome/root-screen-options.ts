@@ -32,7 +32,11 @@ export function buildCompactRootScreenOptions({
   background,
   text,
 }: HeaderColors): NativeStackNavigationOptions {
-  // Bar buttons take the label color, not the nav theme's brand primary.
+  // Bar buttons take the label color, not the nav theme's brand primary. The
+  // tint stays explicit on iOS 26 too: without it the native stack falls back
+  // to the nav theme's `primary` (#E91E63) on iOS, which would paint every
+  // Liquid Glass back chevron and bar glyph brand pink below AA contrast,
+  // rather than the system's label-colored glass glyphs it matches today.
   if (Platform.OS === "ios")
     return {
       ...iosTransparentChrome,

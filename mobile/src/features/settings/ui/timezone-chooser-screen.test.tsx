@@ -9,6 +9,7 @@ import {
   StyleSheet,
 } from "react-native"
 
+import { haptics } from "@/design"
 import { clearTimezoneRuntimeSupportCache } from "@/features/settings/data"
 import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import { useColorScheme } from "@/hooks/use-color-scheme"
@@ -81,6 +82,12 @@ jest.mock("expo-router", () => {
     },
   }
 })
+
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => mockInsets,
+}))
+const mockInsets = { top: 0, right: 0, bottom: 34, left: 0 }
 
 jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: jest.fn() }))
 
@@ -186,8 +193,12 @@ describe("TimezoneChooserScreen", () => {
 
     const view = await render(<TimezoneChooserScreen />)
 
-    const first = view.getByTestId("timezone-results-list").props.data[0]
-    expect(first.id).toBe("Asia/Kathmandu")
+    expect(view.getByTestId("timezone-section-current")).toHaveTextContent(
+      "Recent",
+    )
+    expect(view.getAllByTestId(/^timezone-result-/)[0]?.props.testID).toBe(
+      "timezone-result-Asia/Kathmandu",
+    )
     expect(
       view.getByTestId("timezone-result-Asia/Kathmandu").props
         .accessibilityState.selected,
@@ -214,7 +225,38 @@ describe("TimezoneChooserScreen", () => {
     expect(view.queryByText("Selected")).toBeNull()
   })
 
+  it("groups the active zone under Current above All Time Zones until a search", async () => {
+    setString(SETTINGS_KEYS.timezone, "Europe/Paris")
+    const view = await render(<TimezoneChooserScreen />)
+
+    expect(view.getByTestId("timezone-section-current")).toHaveTextContent(
+      "Current",
+    )
+    expect(view.getByTestId("timezone-section-all")).toHaveTextContent(
+      "All Time Zones",
+    )
+    expect(view.getAllByTestId(/^timezone-result-/)[0]?.props.testID).toBe(
+      "timezone-result-Europe/Paris",
+    )
+    expect(view.getAllByTestId("timezone-result-Europe/Paris")).toHaveLength(1)
+
+    await act(() =>
+      view.getByTestId("timezone-search").props.onChangeText("Paris"),
+    )
+    expect(view.queryByTestId("timezone-section-current")).toBeNull()
+    expect(view.queryByTestId("timezone-section-all")).toBeNull()
+  })
+
+  it("lists every zone in one untitled section without a manual zone", async () => {
+    const view = await render(<TimezoneChooserScreen />)
+    expect(view.queryByTestId("timezone-section-current")).toBeNull()
+    expect(view.queryByTestId("timezone-section-all")).toBeNull()
+  })
+
   it("selects the exact identifier, writes both keys, and navigates once", async () => {
+    const selection = jest
+      .spyOn(haptics, "selection")
+      .mockImplementation(() => undefined)
     setString(SETTINGS_KEYS.timezone, "Europe/Paris")
     const view = await render(<TimezoneChooserScreen />)
     await act(() =>
@@ -225,6 +267,7 @@ describe("TimezoneChooserScreen", () => {
     expect(getString(SETTINGS_KEYS.timezone)).toBe("Asia/Kathmandu")
     expect(getString(SETTINGS_KEYS.lastManualTimezone)).toBe("Asia/Kathmandu")
     expect(router.back).toHaveBeenCalledTimes(1)
+    expect(selection).toHaveBeenCalledTimes(1)
   })
 
   it("clear and list gestures do not navigate or mutate", async () => {
@@ -319,6 +362,18 @@ describe("TimezoneChooserScreen", () => {
     expect(getString(SETTINGS_KEYS.timezone)).toBe("Europe/Paris")
   })
 
+  it("puts the M3 close icon in the Android bar", async () => {
+    Platform.OS = "android"
+    const view = await render(<TimezoneChooserScreen />)
+    await fireEvent.press(view.getByTestId("timezone-close"))
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(
+      StyleSheet.flatten(
+        view.getByTestId("timezone-results-list").props.contentContainerStyle,
+      ),
+    ).toMatchObject({ paddingBottom: 34 })
+  })
+
   it("delegates Android back to the native Stack and preserves state on unmount", async () => {
     Platform.OS = "android"
     const backListener = jest.spyOn(BackHandler, "addEventListener")
@@ -326,7 +381,6 @@ describe("TimezoneChooserScreen", () => {
     const view = await render(<TimezoneChooserScreen />)
 
     expect(view.queryByTestId("chooser-close")).toBeNull()
-    expect(view.queryByTestId("timezone-close")).toBeNull()
     expect(backListener).not.toHaveBeenCalled()
     view.unmount()
     expect(getString(SETTINGS_KEYS.timezone)).toBe("Europe/Paris")

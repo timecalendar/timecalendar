@@ -1,17 +1,18 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, StyleSheet, View } from "react-native"
+import { AccessibilityInfo, StyleSheet } from "react-native"
 
+import { SheetHeader } from "@/components/chrome"
 import {
-  Button,
   ErrorNotice,
+  haptics,
   KeyboardSafeActionLayout,
-  PageIntro,
+  ListCell,
+  ListSection,
   RootPage,
   TextField,
   type TextFieldRef,
-  ThemedText,
 } from "@/design"
 import {
   getRememberedEmail,
@@ -24,6 +25,8 @@ import {
 } from "@/features/feedback/form"
 import { Spacing } from "@/theme"
 
+import { useFeedbackDiscardGuard } from "./use-feedback-discard-guard"
+
 const MAX_CONTEXT_LENGTH = 2_048
 
 export function normalizeFeedbackParam(
@@ -34,6 +37,10 @@ export function normalizeFeedbackParam(
   return normalized ? normalized : undefined
 }
 
+// A compose sheet (Mail, the M3 full-screen dialog): Cancel / title / Send in
+// the native header, the two fields in an inset-grouped form that scrolls
+// alone above the keyboard. A sent message closes the sheet with a success
+// haptic; a failed one (offline, 5xx) keeps the draft and shows why on top.
 export default function FeedbackScreen() {
   const { t } = useTranslation()
   const params = useLocalSearchParams<{
@@ -67,15 +74,21 @@ export default function FeedbackScreen() {
       mountedRef.current = false
     }
   }, [])
-  const [email, setEmail] = useState(getRememberedEmail)
+  const [initialEmail] = useState(getRememberedEmail)
+  const [email, setEmail] = useState(initialEmail)
   const [message, setMessage] = useState("")
   const [errors, setErrors] = useState<FeedbackFormErrors>({})
+
+  const dirty = message.trim().length > 0 || email.trim() !== initialEmail
+  const guard = useFeedbackDiscardGuard({ dirty, busy: isPending })
+  const ready = email.trim().length > 0 && message.trim().length > 0
 
   const submit = async () => {
     if (isPending || submitInFlightRef.current) return
     const validation = validateFeedbackForm({ email, message })
     if (!validation.valid) {
       setErrors(validation.errors)
+      haptics.error()
       return
     }
 
@@ -95,24 +108,40 @@ export default function FeedbackScreen() {
     }
     submitInFlightRef.current = false
 
-    // A send that settles after the user left must not alert, or pop a
-    // route, on whatever screen is showing now.
-    if (!sent || !mountedRef.current) return
-    Alert.alert(t("feedback.success.title"), t("feedback.success.message"), [
-      {
-        text: t("feedback.close"),
-        onPress: () => {
-          if (mountedRef.current) router.back()
-        },
-      },
-    ])
+    // A send that settles after the user left must not pop a route on
+    // whatever screen is showing now.
+    if (!mountedRef.current) return
+    if (!sent) {
+      haptics.error()
+      return
+    }
+    haptics.success()
+    AccessibilityInfo.announceForAccessibility(t("feedback.success.message"))
+    guard.allowLeave()
+    router.back()
   }
 
   return (
     <>
       <Stack.Screen options={{ title: t("feedback.title") }} />
+      <SheetHeader
+        testID="feedback"
+        cancel={{
+          label: t("feedback.cancel"),
+          onPress: guard.requestClose,
+          disabled: isPending,
+        }}
+        save={{
+          label: t("feedback.submit"),
+          onPress: () => void submit(),
+          disabled: !ready || isPending,
+        }}
+        loading={isPending}
+        dismissDisabled={dirty || isPending}
+      />
       <RootPage
         scrollsUnderHeader
+        surface="grouped"
         lane="readable"
         testID="feedback-layout-owner"
       >
@@ -120,75 +149,71 @@ export default function FeedbackScreen() {
           <KeyboardSafeActionLayout
             testID="feedback-keyboard-layout"
             contentTestID="feedback-scroll-owner"
-            actionsTestID="feedback-action-region"
-            contentContainerStyle={styles.scrollContent}
-            actions={
-              <>
-                {submitFailed ? (
-                  <ErrorNotice
-                    testID="feedback-submit-error"
-                    message={t("feedback.failure")}
-                  />
-                ) : null}
-                <Button
-                  variant="filled"
-                  testID="feedback-submit"
-                  label={t("feedback.submit")}
-                  busy={isPending}
-                  onPress={() => void submit()}
-                />
-                {isPending ? (
-                  <ThemedText
-                    accessibilityLiveRegion="polite"
-                    accessibilityRole="text"
-                    tone="secondary"
-                  >
-                    {t("feedback.sending")}
-                  </ThemedText>
-                ) : null}
-              </>
-            }
+            contentContainerStyle={styles.form}
           >
-            <View testID="feedback-responsive-content" style={styles.content}>
-              <PageIntro caption={t("feedback.intro")} />
-
-              <TextField
-                testID="feedback-email-input"
-                label={t("feedback.email.label")}
-                error={errors.email && t(errors.email)}
-                value={email}
-                onChangeText={(value) => {
-                  setEmail(value)
-                  if (errors.email)
-                    setErrors(({ email: _email, ...current }) => current)
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                keyboardType="email-address"
-                inputMode="email"
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => messageRef.current?.focus()}
-                disabled={isPending}
+            {submitFailed ? (
+              <ErrorNotice
+                testID="feedback-submit-error"
+                message={t("feedback.failure")}
+                compact
+                style={styles.notice}
               />
+            ) : null}
 
-              <TextField
-                ref={messageRef}
-                testID="feedback-message-input"
-                label={t("feedback.message.label")}
-                error={errors.message && t(errors.message)}
-                value={message}
-                onChangeText={(value) => {
-                  setMessage(value)
-                  if (errors.message)
-                    setErrors(({ message: _message, ...current }) => current)
-                }}
-                multiline
-                disabled={isPending}
-              />
-            </View>
+            <ListSection testID="feedback-section-email">
+              <ListCell testID="feedback-email-cell">
+                <TextField
+                  testID="feedback-email-input"
+                  variant="grouped"
+                  label=""
+                  accessibilityLabel={t("feedback.email.label")}
+                  placeholder={t("feedback.email.label")}
+                  error={errors.email && t(errors.email)}
+                  value={email}
+                  onChangeText={(value) => {
+                    setEmail(value)
+                    if (errors.email)
+                      setErrors(({ email: _email, ...current }) => current)
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  keyboardType="email-address"
+                  inputMode="email"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => messageRef.current?.focus()}
+                  disabled={isPending}
+                />
+              </ListCell>
+            </ListSection>
+
+            <ListSection
+              testID="feedback-section-message"
+              footer={t("feedback.intro")}
+            >
+              <ListCell testID="feedback-message-cell">
+                <TextField
+                  ref={messageRef}
+                  testID="feedback-message-input"
+                  variant="grouped"
+                  label=""
+                  accessibilityLabel={t("feedback.message.label")}
+                  placeholder={t("feedback.message.label")}
+                  error={errors.message && t(errors.message)}
+                  value={message}
+                  onChangeText={(value) => {
+                    setMessage(value)
+                    if (errors.message)
+                      setErrors(({ message: _message, ...current }) => current)
+                  }}
+                  autoCapitalize="sentences"
+                  multiline
+                  disabled={isPending}
+                />
+              </ListCell>
+            </ListSection>
           </KeyboardSafeActionLayout>
         )}
       </RootPage>
@@ -196,9 +221,9 @@ export default function FeedbackScreen() {
   )
 }
 
+// The sections space themselves (ListSection's bottom margin), as in a
+// SwiftUI Form; the layout's field gap would double it.
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingBottom: Spacing.four,
-  },
-  content: { gap: Spacing.four },
+  form: { gap: 0 },
+  notice: { marginBottom: Spacing.three },
 })

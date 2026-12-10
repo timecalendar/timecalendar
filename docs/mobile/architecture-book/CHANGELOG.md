@@ -1,3 +1,18 @@
+## 2026-12-10 — Native UX wave 4A: feedback sheet, What's New, timezone chooser, route presets
+
+- Feedback is a compose sheet (`sheetRoute` large / Android modal): `SheetHeader` Cancel with a
+  discard prompt and a prominent Send, inset-grouped fields, a success haptic + dismiss instead of
+  the blocking alert; offline / 5xx failures keep the draft and show the retry notice
+  ([features.md](./features.md)).
+- The changelog sheet becomes an editorial "What's New" page with one pinned Continue and no
+  header Close; the history drops its icon tiles and badges the current release. The gate is
+  unchanged.
+- The timezone chooser groups Current/Recent above All Time Zones, ticks a selection haptic,
+  gains an Android `×` Close and pads by the bottom inset.
+- Root routes take their options from `route-presets.ts` only (`pageRoute()` as the Stack default,
+  `sheetRoute` for every sheet). `headerTintColor` stays `text` on iOS 26, since an unset tint
+  falls back to the brand `primary` ([navigation.md](./navigation.md)).
+
 ## 2026-12-10 — Native UX wave 3C: calendar chrome, agenda pane, event chooser
 
 - The conflict chooser is a bottom sheet ("Overlapping events", grabber, Close, inset-grouped rows
