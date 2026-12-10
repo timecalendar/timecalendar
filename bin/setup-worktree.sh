@@ -12,6 +12,7 @@
 #   2. symlink branch-independent secrets from main (single source of truth)
 #   3. install every workspace's deps with one root `pnpm install` (the global
 #      virtual store makes it a few seconds); root's `prepare` regenerates husky
+#   4. compile the generated API client's types (openapi/javascript/dist/)
 #
 # Machine-global setup (/etc/hosts, dev cert trust) is shared across worktrees —
 # that's bin/setup-dev.sh, and it does not need re-running per worktree.
@@ -72,7 +73,7 @@ install_deps() {
   (cd "$HERE" && pnpm install)
 }
 
-step "1/3  Shared secrets (symlinked from main)"
+step "1/4  Shared secrets (symlinked from main)"
 link_shared server/.env
 link_shared web/.env.local
 # Symlink the key file (not the config/ dir): a dir symlink isn't matched by the
@@ -85,8 +86,14 @@ link_shared mobile/.env.local
 # and `tsc` fails without it. Branch-independent → safe to share from main.
 link_shared mobile/expo-env.d.ts
 
-step "2/3  Install dependencies"
+step "2/4  Install dependencies"
 install_deps
+
+# web imports @timecalendar/api-client, whose types live in its gitignored dist/.
+# Web's type-aware lint (the pre-commit hook) and typecheck read them, as CI does
+# after its "Build the API client types" step.
+step "3/4  API client types"
+(cd "$HERE" && pnpm --filter @timecalendar/api-client run tsc) && green "✓ openapi/javascript/dist built"
 
 # The root install's `prepare` already regenerates the gitignored .husky/_/, but
 # fixing the broken hooks is the whole point of this script — so install them
@@ -95,7 +102,7 @@ install_deps
 # Note: this also writes core.hooksPath, which lives in the *shared* git config and
 # is therefore one host-wide value for every worktree. See docs/agent-dev-environment.md
 # §5 if a sibling worktree suddenly stops linting.
-step "3/3  Git hooks (husky)"
+step "4/4  Git hooks (husky)"
 (cd "$HERE" && pnpm exec husky) && green "✓ pre-commit hook installed"
 
 echo

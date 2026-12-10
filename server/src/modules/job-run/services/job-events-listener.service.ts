@@ -116,7 +116,7 @@ export class JobEventsListenerService implements OnModuleInit, OnModuleDestroy {
 
   private logHandlerError(queueName: string, jobId: string, error: unknown) {
     this.logger.error(
-      `Failed to record job event (queue ${queueName}, id ${jobId}): ${error}`,
+      `Failed to record job event (queue ${queueName}, id ${jobId}): ${String(error)}`,
     )
   }
 

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { CRISP_IDENTIFIER, CRISP_KEY, CRISP_WEBSITE_ID } from "config/constants"
-import Crisp from "crisp-api"
+import Crisp, { type ConversationMessageNew } from "crisp-api"
 import { removeUndefinedValues } from "modules/shared/helpers/remove-undefined-values"
 
 type CreateConversationParams = {
@@ -47,7 +47,7 @@ export const buildContactMetas = ({
 
 @Injectable()
 export class CrispClient {
-  client: any // Crisp is not typed
+  client: Crisp
   enabled: boolean
 
   constructor() {
@@ -64,14 +64,15 @@ export class CrispClient {
     name,
     data,
   }: CreateConversationParams) {
-    const { session_id: sessionId } = await this.runStage<{
-      session_id: string
-    }>("create", () =>
-      this.client.website.createNewConversation(CRISP_WEBSITE_ID),
-    )
+    const sessionId = await this.runStage("create", async () => {
+      const { session_id } =
+        await this.client.website.createNewConversation(CRISP_WEBSITE_ID)
+      if (!session_id) throw new Error("Crisp returned no session id")
+      return session_id
+    })
 
     const metas = buildContactMetas({ email, name, data })
-    await this.runStage("metadata", () =>
+    await this.runStage<unknown>("metadata", () =>
       this.client.website.updateConversationMetas(
         CRISP_WEBSITE_ID,
         sessionId,
@@ -79,13 +80,13 @@ export class CrispClient {
       ),
     )
 
-    const crispMessage = {
+    const crispMessage: ConversationMessageNew = {
       type: "text",
       from: "user",
       origin: "chat",
       content: message,
     }
-    await this.runStage("message", () =>
+    await this.runStage<unknown>("message", () =>
       this.client.website.sendMessageInConversation(
         CRISP_WEBSITE_ID,
         sessionId,

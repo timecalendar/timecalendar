@@ -19,7 +19,17 @@ export class FetchController {
         data: await this.fetchService.fetchEvents(source, school, debugObject),
         ...debugObject,
       }
-    } catch (error) {
+    } catch (caught) {
+      // Any thrown value: read the Error-like fields when they exist.
+      const error = caught as
+        | {
+            name?: unknown
+            message?: unknown
+            stack?: unknown
+            error?: unknown
+          }
+        | null
+        | undefined
       return {
         name: error?.name ?? null,
         message: error?.message ?? null,

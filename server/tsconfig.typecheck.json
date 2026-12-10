@@ -1,18 +1,8 @@
 // `npm run typecheck` only: TypeScript 7 (the `typescript7` alias) checks the
-// same project as tsconfig.json. TS7 removed `baseUrl`, which tsconfig.json keeps
-// because TypeScript 5 tools read it (Nest CLI's import-path rewriting during
-// `nest build`, ts-jest, ts-node + tsconfig-paths), so this file drops it and
-// maps the `src/`-rooted imports through `paths` instead. TS7 also defaults
-// `strict` to true; the TS5 project never enabled it.
+// same project as tsconfig.json, without the incremental build info.
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": null,
-    "paths": {
-      "*": ["./src/*"],
-      "@lyrolab/nest-shared/*": ["./node_modules/@lyrolab/nest-shared/dist/*"]
-    },
-    "strict": false,
     "incremental": false
   }
 }

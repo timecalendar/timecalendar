@@ -46,39 +46,39 @@ export class DatabaseFeatureFlagProvider implements Provider {
         value: defaultValue,
         reason: "ERROR",
         errorCode: ErrorCode.GENERAL,
-        errorMessage: error.message,
+        errorMessage: error instanceof Error ? error.message : String(error),
       }
     }
   }
 
   // Required by OpenFeature Provider interface but not used for boolean flags
-  async resolveStringEvaluation(
+  resolveStringEvaluation(
     _flagKey: string,
     defaultValue: string,
   ): Promise<ResolutionDetails<string>> {
-    return {
+    return Promise.resolve({
       value: defaultValue,
       reason: "DEFAULT",
-    }
+    })
   }
 
-  async resolveNumberEvaluation(
+  resolveNumberEvaluation(
     _flagKey: string,
     defaultValue: number,
   ): Promise<ResolutionDetails<number>> {
-    return {
+    return Promise.resolve({
       value: defaultValue,
       reason: "DEFAULT",
-    }
+    })
   }
 
-  async resolveObjectEvaluation<T extends JsonValue>(
+  resolveObjectEvaluation<T extends JsonValue>(
     _flagKey: string,
     defaultValue: T,
   ): Promise<ResolutionDetails<T>> {
-    return {
+    return Promise.resolve({
       value: defaultValue,
       reason: "DEFAULT",
-    }
+    })
   }
 }

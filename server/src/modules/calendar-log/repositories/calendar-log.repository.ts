@@ -118,7 +118,7 @@ export class CalendarLogRepository {
         calendarChange: changes[i],
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
-      } as CalendarLog
+      }
     }
     return out
   }

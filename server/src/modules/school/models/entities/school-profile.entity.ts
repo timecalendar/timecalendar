@@ -24,7 +24,7 @@ export class SchoolProfile {
   @Column("json", {
     transformer: {
       from: (value) => plainToInstance(Campus, value),
-      to: (val) => val,
+      to: (val: Campus[] | null | undefined) => val,
     },
     nullable: true,
   })

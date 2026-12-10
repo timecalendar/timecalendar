@@ -108,7 +108,7 @@ export class SchoolProfileGenerationService {
       this.logger.log(`Generated profile data for ${school.name}`)
 
       // Extract and parse the JSON response
-      let generatedData
+      let generatedData: unknown
       try {
         const jsonText = this.extractJsonFromText(text)
         generatedData = JSON.parse(jsonText)
@@ -144,7 +144,9 @@ export class SchoolProfileGenerationService {
         `Failed to generate profile for school ${school.name}:`,
         error,
       )
-      throw new Error(`Failed to generate school profile: ${error.message}`)
+      throw new Error(
+        `Failed to generate school profile: ${error instanceof Error ? error.message : String(error)}`,
+      )
     }
   }
 

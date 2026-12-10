@@ -38,7 +38,7 @@ export function SchoolCTA({ schoolName }: SchoolCTAProps) {
           {/* Main CTA message */}
           <div className="space-y-6">
             <div className="flex justify-center space-x-1 mb-8">
-              {[...Array(5)].map((_, i) => (
+              {Array.from({ length: 5 }, (_, i) => (
                 <Star
                   key={i}
                   className="h-6 w-6 text-yellow-300 fill-current"
@@ -86,7 +86,7 @@ export function SchoolCTA({ schoolName }: SchoolCTAProps) {
                   className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20"
                 >
                   <div className="flex space-x-1 mb-3">
-                    {[...Array(5)].map((_, i) => (
+                    {Array.from({ length: 5 }, (_, i) => (
                       <Star
                         key={i}
                         className="h-4 w-4 text-yellow-300 fill-current"

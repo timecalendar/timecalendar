@@ -1,15 +1,17 @@
 import _ from "lodash"
 
-export function getObjectPaths(obj: any, parentKey?: any) {
-  let result: any
-  if (_.isArray(obj)) {
+/** Every leaf path of `obj`: `a.b`, `list[0].c`. */
+export function getObjectPaths(obj: unknown, parentKey?: string): string[] {
+  let result: string[]
+  if (Array.isArray(obj)) {
     let idx = 0
-    result = _.flatMap(obj, function (obj: any) {
-      return getObjectPaths(obj, `${parentKey || ""}[${idx++}]`)
+    result = _.flatMap(obj, function (item: unknown) {
+      return getObjectPaths(item, `${parentKey || ""}[${idx++}]`)
     })
   } else if (_.isPlainObject(obj)) {
-    result = _.flatMap(_.keys(obj), function (key: any) {
-      return _.map(getObjectPaths(obj[key], key), function (subkey: any) {
+    const record = obj as Record<string, unknown>
+    result = _.flatMap(_.keys(record), function (key) {
+      return _.map(getObjectPaths(record[key], key), function (subkey) {
         return (parentKey ? `${parentKey}.` : "") + subkey
       })
     })

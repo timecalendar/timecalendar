@@ -90,7 +90,10 @@ const sanitizeValue = (value: unknown, depth = 0): unknown => {
         .map(([key, nested]) => [key, sanitizeValue(nested, depth + 1)]),
     )
   }
-  return sanitizeText(String(value))
+  if (typeof value === "bigint" || typeof value === "symbol")
+    return sanitizeText(value.toString())
+  // A function: never log its source.
+  return "[function]"
 }
 
 const toBodyPart = (value: unknown) => {

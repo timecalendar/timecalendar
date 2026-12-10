@@ -31,8 +31,10 @@ const immutableMap = <K, V>(map: Map<K, V>): ReadonlyMap<K, V> => {
           return () => {
             throw new ExportGuideValidationError("snapshot_immutable")
           }
-        const value = Reflect.get(target, property, target)
-        return typeof value === "function" ? value.bind(target) : value
+        const value: unknown = Reflect.get(target, property, target)
+        return typeof value === "function"
+          ? (value.bind(target) as (...args: unknown[]) => unknown)
+          : value
       },
     }),
   )

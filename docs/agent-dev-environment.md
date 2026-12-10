@@ -476,7 +476,8 @@ cd mobile
 ./e2e/run_e2e.sh              # up once → one process per top-level YAML → down once
 ./e2e/run_e2e.sh --keep-up    # leave the stack up for debugging
 ./e2e/run_e2e.sh --native     # Docker-less host
-./e2e/run_e2e.sh --native --startup-attempts 4 # iOS CI only
+./e2e/run_e2e.sh --startup-attempts 2          # Android CI
+./e2e/run_e2e.sh --native --startup-attempts 4 # iOS CI
 ```
 
 - Flows live in `mobile/.maestro/*.yaml` (e.g. `schools.yaml`, `settings.yaml`,

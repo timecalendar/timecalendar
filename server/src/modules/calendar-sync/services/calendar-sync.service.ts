@@ -197,7 +197,16 @@ export class CalendarSyncService {
           })
 
           if (!fetchedEvents.ok && isNewCalendar) {
-            const error = fetchedEvents.error
+            // Any thrown value: read the Error-like fields when they exist.
+            const error = fetchedEvents.error as
+              | {
+                  name?: unknown
+                  message?: unknown
+                  stack?: unknown
+                  error?: unknown
+                }
+              | null
+              | undefined
             const serializedError = {
               name: error?.name ?? null,
               message: error?.message ?? null,
@@ -342,7 +351,7 @@ export class CalendarSyncService {
   ): Promise<
     | {
         ok: false
-        error: any
+        error: unknown
         classification: CalendarFetchClassification
       }
     | { ok: true; events: CalendarEvent[] }

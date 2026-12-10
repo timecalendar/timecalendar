@@ -1,4 +1,8 @@
-require("dotenv").config({ path: `${__dirname}/../.env` })
+// Before any other import: config/constants reads the environment on load.
+;(require("dotenv") as typeof import("dotenv")).config({
+  path: `${__dirname}/../.env`,
+  quiet: true,
+})
 
 import "config/observability/tracer"
 import { NestFactory } from "@nestjs/core"
@@ -47,4 +51,4 @@ async function bootstrap() {
 
   await app.listen(PORT)
 }
-bootstrap()
+void bootstrap()

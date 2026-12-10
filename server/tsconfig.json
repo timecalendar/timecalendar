@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    // TypeScript 7 no longer loads every `@types/*` package by default.
+    "types": ["node", "jest"],
     "module": "commonjs",
     "declaration": true,
     "removeComments": true,
@@ -10,17 +12,27 @@
     "target": "es2017",
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./src",
+    // Imports are rooted at `src/` (`modules/...`, `config/...`). That is a
+    // `paths` catch-all rather than `baseUrl`: TypeScript 7 (the `typecheck`
+    // script and Oxlint's type-aware tsgolint, which always loads this file)
+    // removed `baseUrl`, while TypeScript 5 tools resolve `paths` against this
+    // file's directory without it. Nest CLI rewrites these specifiers to
+    // relative ones at build time (its paths hook defaults `baseUrl` to `./`),
+    // and Jest resolves them through `moduleDirectories`.
+    //
     // @lyrolab/nest-shared ships a subpath `exports` map, which this project's
     // classic `node` moduleResolution can't read (switching to node16/bundler
     // would force extensionless-import and module-format changes across the
     // codebase). Node and Jest honor the exports map natively at runtime; this
     // mapping only points tsc's type resolver at the published declarations.
     "paths": {
-      "@lyrolab/nest-shared/*": ["../node_modules/@lyrolab/nest-shared/dist/*"]
+      "*": ["./src/*"],
+      "@lyrolab/nest-shared/*": ["./node_modules/@lyrolab/nest-shared/dist/*"]
     },
     "incremental": true,
     "skipLibCheck": true,
+    // TypeScript 7 turns `strict` on by default; this project never enabled it.
+    "strict": false,
     "strictNullChecks": true,
     "noImplicitAny": false,
     "strictBindCallApply": false,

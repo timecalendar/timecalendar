@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # React Doctor's changed-code gate diffs against origin/main.
           fetch-depth: 0
@@ -59,7 +59,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -148,13 +148,13 @@ jobs:
         shard: [1, 2]
     steps:
       - name: Checkout main
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -172,7 +172,7 @@ jobs:
       # saves (the repository cache pool is shared with the Docker layer
       # cache); branches read main's.
       - name: Restore Jest cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/jest_*
           key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
@@ -200,7 +200,7 @@ jobs:
 
       - name: Save Jest cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: /tmp/jest_*
           key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
@@ -214,13 +214,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -250,13 +250,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -273,7 +273,7 @@ jobs:
       # repository cache pool is shared with the Docker layer cache); branches
       # read main's.
       - name: Restore Jest cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/jest_*
           key: jest-plain-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
@@ -285,7 +285,7 @@ jobs:
 
       - name: Save Jest cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: /tmp/jest_*
           key: jest-plain-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}

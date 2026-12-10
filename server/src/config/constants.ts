@@ -9,7 +9,7 @@ const isEnvTrue = (value?: string) =>
 export const NODE_ENV: Environment = (process.env.NODE_ENV ??
   "development") as Environment
 
-const env: any = {
+const env: Record<string, string | undefined> = {
   ...(NODE_ENV === "development" ? developmentEnvVariables : {}),
   ...(NODE_ENV === "test" ? testEnvVariables : {}),
   ...process.env,

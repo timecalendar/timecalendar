@@ -1,3 +1,16 @@
+## 2026-12-11 — Type-aware Oxlint on server/ and web/
+
+- `server/` and `web/` lint with `oxlint-tsgolint` (ADR
+  [081](./decisions/081-oxlint-oxfmt.md) → Update). `mobile/` is unchanged.
+
+## 2026-12-11 — Android E2E retries a cold-start Maestro driver loss once
+
+- Android CI runs `run_e2e.sh --startup-attempts 2`: a Maestro 2.8.0 gRPC driver that dies on
+  `deviceInfo` before the flow opens (no per-flow command record) is the startup-only shape ADR
+  [038](./decisions/038-isolate-maestro-flow-lifecycles.md) already classifies as retryable, and
+  one fresh Maestro process clears it. Classification is unchanged; assertion and application
+  failures stay terminal. Local runs still attempt once; iOS CI keeps four.
+
 ## 2026-12-11 — Native UX wave 5B: export guide, QR scanner, school/provider/group pickers
 
 - The export guide is one screen with a `PagerView`: `[pageIndex]` is the entry page only, Next

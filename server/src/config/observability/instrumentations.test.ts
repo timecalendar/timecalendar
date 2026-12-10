@@ -10,10 +10,13 @@ describe("outgoing HTTP span sanitization", () => {
     ["127.0.0.1", "invalid"],
   ])("adds only the bounded upstream for %s", (host, expected) => {
     const setAttribute = jest.fn()
-    annotateOutgoingHttpSpan({ setAttribute }, {
-      host,
-      protocol: "https:",
-    } as never)
+    annotateOutgoingHttpSpan(
+      { setAttribute },
+      {
+        host,
+        protocol: "https:",
+      },
+    )
     expect(Object.fromEntries(setAttribute.mock.calls)).toMatchObject({
       "http.host": expected,
       "net.peer.name": expected,

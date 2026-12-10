@@ -1,7 +1,7 @@
 export class CustomError extends Error {
-  payload: any
+  payload: Record<string, unknown> | undefined
 
-  constructor(message?: string, payload?: any) {
+  constructor(message?: string, payload?: Record<string, unknown>) {
     super(message)
 
     this.name = "CustomError"

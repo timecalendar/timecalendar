@@ -19,6 +19,43 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Expo SDK-aligned native modules: `expo install --fix` in mobile/ picks
+      # their versions, never a semver range.
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-firebase/*"
+      # @lyrolab/nest-shared peers on NestJS 11, TypeORM 0.3, BullMQ 5 and
+      # OpenTelemetry < 1 (its telemetry passes exporters positionally, which
+      # sdk-logs 0.220+ no longer accepts). Majors wait for a nest-shared release.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typeorm"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "bullmq"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "bullmq-otel"
+      - dependency-name: "ioredis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@opentelemetry/*"
+      # The server compiles to CommonJS under Jest; these majors are ESM-only.
+      - dependency-name: "uuid"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nanoid"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "commander"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "slug"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "msw"
+        update-types: ["version-update:semver-major"]
+      # node-ical is the parity oracle for the server's own iCal parser; a new
+      # version changes the reference, not the product.
+      - dependency-name: "node-ical"
 
   # Generated OpenAPI Dart client
   - package-ecosystem: "pub"
@@ -42,3 +79,7 @@ updates:
       github-actions:
         patterns:
           - "*"
+    ignore:
+      # v3 replaced the inputs ci/check-ghcr-retention.mjs pins for the audit.
+      - dependency-name: "snok/container-retention-policy"
+        update-types: ["version-update:semver-major"]

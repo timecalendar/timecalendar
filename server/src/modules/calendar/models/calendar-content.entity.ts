@@ -16,6 +16,16 @@ const toDate = (val: Date | string | null | undefined): Date =>
       ? val
       : new Date(val)
 
+/** A `CalendarEvent` as stored in the JSON column: its dates are ISO strings. */
+type StoredCalendarEvent = Omit<
+  CalendarEvent,
+  "startsAt" | "endsAt" | "exportedAt"
+> & {
+  startsAt: Date | string | null
+  endsAt: Date | string | null
+  exportedAt: Date | string | null
+}
+
 /**
  * Fast reviver for stored `CalendarEvent[]` JSON rows.
  * Replaces `class-transformer`'s `plainToInstance` reflection loop (~30x faster)
@@ -24,10 +34,11 @@ const toDate = (val: Date | string | null | undefined): Date =>
  */
 export const reviveCalendarEvents = (raw: unknown): CalendarEvent[] => {
   if (!Array.isArray(raw)) return raw as CalendarEvent[]
-  const len = raw.length
+  const rows = raw as StoredCalendarEvent[]
+  const len = rows.length
   const out = new Array<CalendarEvent>(len)
   for (let i = 0; i < len; i++) {
-    const item = raw[i]
+    const item = rows[i]
     const ev = new CalendarEvent()
     ev.uid = item.uid
     ev.title = item.title
@@ -54,7 +65,7 @@ export class CalendarContent {
   @Column("json", {
     transformer: {
       from: reviveCalendarEvents,
-      to: (val) => val,
+      to: (val: CalendarEvent[]) => val,
     },
   })
   events: CalendarEvent[]

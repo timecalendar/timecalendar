@@ -72,8 +72,8 @@ down once. `--keep-up` retains the stack and prints the log/teardown commands.
 
 ## Retry and static integrity
 
-ADR 038 remains binding. Normal and Android runs attempt each flow once; iOS CI
-may request up to four attempts. Retry classification is structural and reads
+ADR 038 remains binding. Normal local runs attempt each flow once; Android CI
+requests two attempts and iOS CI up to four. Retry classification is structural and reads
 Maestro's per-flow `commands.json`. Assertion evidence, an independent failed
 command, an evaluated assertion, or an interaction in the final restart epoch is
 terminal. A missing record or a startup-only final epoch is retryable; malformed

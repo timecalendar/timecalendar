@@ -20,7 +20,7 @@ const metadata: ArgumentMetadata = {
 }
 
 const validate = (body: unknown): Promise<SearchCalendarLogsV1Dto> =>
-  pipe.transform(body, metadata)
+  pipe.transform(body, metadata) as Promise<SearchCalendarLogsV1Dto>
 
 const expectRejected = async (body: unknown) =>
   expect(validate(body)).rejects.toBeInstanceOf(BadRequestException)

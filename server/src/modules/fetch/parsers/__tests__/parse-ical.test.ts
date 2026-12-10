@@ -366,7 +366,7 @@ describe("IcalFetcher", () => {
         typeof v === "string"
           ? v
           : v && typeof v === "object" && "val" in v
-            ? String((v as { val: unknown }).val ?? "")
+            ? ((v.val as string | undefined) ?? "")
             : ""
 
       expect(ours.size).toBe(ref.size)

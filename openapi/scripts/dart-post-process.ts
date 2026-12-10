@@ -1,7 +1,7 @@
 import fs from "fs"
-import glob from "glob"
+import { globSync } from "glob"
 
-const models = glob.sync("../dart/lib/src/model/*.dart")
+const models = globSync("../dart/lib/src/model/*.dart")
 models.forEach((file) => {
   const content = fs.readFileSync(file, "utf8")
   const newContent = content.replace(
@@ -11,7 +11,7 @@ models.forEach((file) => {
   fs.writeFileSync(file, newContent)
 })
 
-const apis = glob.sync("../dart/lib/src/api/*.dart")
+const apis = globSync("../dart/lib/src/api/*.dart")
 apis.forEach((file) => {
   const content = fs.readFileSync(file, "utf8")
   const newContent = content.replace(
