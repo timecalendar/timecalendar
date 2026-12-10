@@ -1,3 +1,14 @@
+## 2026-12-10 — Calendar pager tests and docs follow the UI-thread pan
+
+- [calendar.md](./calendar.md) describes the horizontal pager as the UI-thread `Gesture.Pan` over
+  five recycled slots (#573): activation and failure offsets, the fling and commit thresholds,
+  chained swipes, and generation adoption on a page-space change.
+- The windowed-ScrollView helpers (`PAGE_WINDOW_RADIUS`, `PAGE_REBASE_MARGIN`, `planPageRebase`
+  and the rest of the page-window API) are deleted; `data/page-window.ts` keeps only
+  `MOUNTED_PAGE_RADIUS`.
+- The `pager-driver` test support drives `owned-calendar-pager-pan` with Gesture Handler's Jest
+  utilities and can hold springs in flight (`holdPagerSprings`).
+
 ## 2026-12-10 — Sharded mobile Jest CI, TypeScript 7 typecheck, local test guardrails
 
 - `ci-mobile.yml` runs every Jest suite under UTC in 2 coverage shards. The shards run with the

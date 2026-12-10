@@ -117,27 +117,26 @@ enabled React Compiler rather than manual memoization.
 
 A page is an absolute index: the civil `EpochDay` in Day mode and the week ordinal aligned to the
 first weekday in Week mode (`data/page-index.ts`). Pages are keyed by their content address
-`mode:epochDay` and absolutely positioned at `index × pageWidth`, with a pixel-aligned
-`pageWidth` equal to the horizontal view's own width. The content spans `baseIndex ± 260` pages
-(`data/page-window.ts`). A settle within 30 pages of either edge re-bases the window with a
-non-animated `scrollTo` that keeps the absolute position, so far dates stay navigable with no
-visible limit. Only the centre page ± 2 are mounted. The pager's scroll handler worklet derives
-the rounded and settled page from the native offset and calls React only when the rounded page
-crosses a boundary (the mounted window shifts) and when a page settles: page-aligned, with no
-finger down and no momentum. iOS uses `pagingEnabled`; Android uses `snapToInterval` with
-`disableIntervalMomentum`. One fling lands one page, and a touch mid-deceleration takes the
-scroll over natively. Scroll events whose layout or content width differs from the last placement
-are ignored, which filters stale geometry and the previous mode's content. A page that stays in
-the window never remounts, so a crossing renders only the page that enters it; the shell
-presents the next pages to enter one frame after each crossing. A page-space change remounts the
-horizontal view (`key=mode:firstWeekday`). Placement waits for both the viewport layout and
-content-size layout; a matching native scroll event reveals the dated strip. The controller
+`mode:epochDay`. The horizontal pager is a UI-thread `Gesture.Pan` (`owned-calendar-pager-gesture.ts`)
+over five recycled slots, the centre page ± 2 (`MOUNTED_PAGE_RADIUS`, `data/page-window.ts`). One
+shared value, `livePage`, is the continuous position in page units; every page slot and its header
+slot sit at `(index − livePage) × pageWidth` (`owned-calendar-pager-slot.tsx`), with a
+pixel-aligned `pageWidth`, so pages and header move in lockstep and nothing is ever re-based.
+The pan activates after 10 px of horizontal travel and fails to the native vertical scroll after
+18 px of vertical travel (about 1.8 : 1, so a 30° diagonal still pages), and a second finger fails
+it so the pinch takes over. It follows the finger, clamped to one page either side of the target in
+flight. A release faster than 350 px/s pages in its direction; a slower one pages once the drag
+passed a third of a page. A critically damped spring lands the page. Each swipe moves the target
+at most one page from the one in flight, so rapid swipes chain and a reversal returns exactly one
+page; a finger on a moving pager holds it, and a tap releases it to its target. React hears only of
+a new target (the slot window slides ahead) and of a settle. The shell presents the next pages to
+enter one frame after each target change. A page-space change opens a new generation that rests on
+its origin until the UI thread adopts it; settles from an older generation are dropped. The controller
 stores only the committed date: the shell reports
 `onDateCommitted` once per settle. Today and `focusDate` animate one page when motion is
-allowed; a distant target first jumps beside that page, then animates the final page. Live
-reduced motion uses one direct jump. Mode switches replace geometry without animation.
-Going to the background keeps the committed date and the
-horizontal offset. The grid uses filled physical-hairline views in static scroll content, with one
+allowed; a distant target first jumps beside that page, then animates the final page. Accessibility
+steps stack into one jump. Live reduced motion uses one direct jump. Mode switches replace geometry
+without animation. Going to the background keeps the committed date and the horizontal position. The grid uses filled physical-hairline views in static scroll content, with one
 extra hairline of render height so the exact 24:00 closing boundary is not clipped.
 
 `CalendarScreen` passes `useUses24HourClock()` (the device `uses24hourClock`) into pure gutter formatting.
