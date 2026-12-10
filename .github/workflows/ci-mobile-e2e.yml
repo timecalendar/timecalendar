@@ -32,8 +32,9 @@ env:
   # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
   # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
   # reads as "inside node_modules" and leaves untransformed. Keep the store (and
-  # the global virtual store's links/) outside any node_modules directory.
-  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/../.pnpm-store
+  # the global virtual store's links/) outside any node_modules directory, as an
+  # absolute path with no `..`, which setup-node's cache step rejects.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
 
 jobs:
   prepare:
