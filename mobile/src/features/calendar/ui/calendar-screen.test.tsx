@@ -22,6 +22,10 @@ import * as Reanimated from "react-native-reanimated"
 
 import { isDevVariant } from "@/config/variant"
 import {
+  useUserCalendars,
+  useUserCalendarsLoaded,
+} from "@/features/calendar-sources"
+import {
   addDaysInZone,
   type CalendarEvent,
   type CalendarWindowReader,
@@ -39,10 +43,6 @@ import {
   useCalendarEvents,
   useSyncCalendars,
 } from "@/features/calendar/data"
-import {
-  useUserCalendars,
-  useUserCalendarsLoaded,
-} from "@/features/calendar-sources"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   getCalendarZoomPixelsPerHour,

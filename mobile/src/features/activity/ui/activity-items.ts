@@ -41,27 +41,21 @@ export function buildActivitySections(logs: ActivityLog[]): ActivitySection[] {
     )
     .flatMap((log) => {
       const data: ActivityItem[] = [
-        ...log.change.newItems.map(
-          (event): NewActivityItem => ({
-            key: `${log.id}:new:${event.uid}`,
-            kind: "new",
-            event,
-          }),
-        ),
-        ...log.change.changedItems.map(
-          (change): ChangedActivityItem => ({
-            key: `${log.id}:changed:${change.newItem.uid}`,
-            kind: "changed",
-            change,
-          }),
-        ),
-        ...log.change.oldItems.map(
-          (event): CancelledActivityItem => ({
-            key: `${log.id}:cancelled:${event.uid}`,
-            kind: "cancelled",
-            event,
-          }),
-        ),
+        ...log.change.newItems.map((event): NewActivityItem => ({
+          key: `${log.id}:new:${event.uid}`,
+          kind: "new",
+          event,
+        })),
+        ...log.change.changedItems.map((change): ChangedActivityItem => ({
+          key: `${log.id}:changed:${change.newItem.uid}`,
+          kind: "changed",
+          change,
+        })),
+        ...log.change.oldItems.map((event): CancelledActivityItem => ({
+          key: `${log.id}:cancelled:${event.uid}`,
+          kind: "cancelled",
+          event,
+        })),
       ]
       return data.length === 0 ? [] : [{ log, data }]
     })

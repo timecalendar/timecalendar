@@ -18,7 +18,7 @@ import {
 
 // Thin seam over react-native-mmkv (v4 / Nitro) — the single place the app
 // touches the KV backend, so it stays swappable and feature call sites import
-// @/storage, never react-native-mmkv directly (lint-enforced, see eslint.config.js).
+// @/storage, never react-native-mmkv directly (lint-enforced, see oxlint.config.mts).
 // One module-scoped instance with the default config. No JSON-object helper and
 // no encryption/multi-instance until a consumer needs them (R-2).
 

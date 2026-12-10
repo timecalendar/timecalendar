@@ -1,3 +1,17 @@
+## 2026-12-10 — Oxlint + Oxfmt replace ESLint + Prettier
+
+- `mobile/oxlint.config.mts` replaces `eslint.config.js`: the same blocks as ordered overrides
+  (last match wins, as in flat config), the `eslint-config-expo` baseline rule by rule, and the
+  repo-local rules as a JS plugin ([lint-format.md](./lint-format.md) → Toolchain, ADR
+  [081](./decisions/081-oxlint-oxfmt.md)).
+- `eslint-plugin-boundaries` is replaced by `local/feature-boundaries` (B-1, B-2, B-3, B-7 by
+  path, no resolver); core `no-restricted-syntax` by `local/no-restricted-syntax`.
+- `mobile/oxfmt.config.mts` replaces `.prettierrc` with the same options; Oxfmt's `sortImports`
+  replaces `simple-import-sort`. Orval and the time-zone catalog generator format through Oxfmt.
+- `pnpm run lint:check` (`--deny-warnings`), `format:check` and `test:lint-rules` (Oxlint's
+  `RuleTester` under `node:test`) gate `mobile-static`. `eslint-l11.contract.test.ts` is now
+  `lint-l11.contract.test.ts` and lints through Oxlint ([testing.md](./testing.md)).
+
 ## 2026-12-10 — Native splash fade, Android edge-to-edge, Settings tile tones (Native UX W1A)
 
 - Splash: the JS overlay is gone. `SplashScreen` renders nothing; once the bootstrap gates settle

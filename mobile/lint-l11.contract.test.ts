@@ -1,13 +1,23 @@
-import { spawnSync } from "child_process"
+import { spawnSync } from "node:child_process"
+import { rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
 // lint-format.md → L11. Lints each import form through the real
-// eslint.config.js, so the test proves the rule is wired to src/ as well as
-// what it matches. ESLint runs in a child process: its flat-config loader and
-// plugins do not load under jest-expo.
-const PROBE = "src/features/calendar/data/l11-probe.ts"
-const RESTRICTION_RULES = ["no-restricted-imports", "no-restricted-syntax"]
+// oxlint.config.mts, so the test proves the rule is wired to src/ as well as
+// what it matches. Oxlint runs in a child process: it is a native binary.
+const PROBE_DIR = "src/features/calendar/data"
+const RESTRICTION_RULES = [
+  "eslint(no-restricted-imports)",
+  "local(no-restricted-syntax)",
+]
 
-type Message = { ruleId: string | null; message: string; fatal?: boolean }
+// A diagnostic without a `code` is a parse error.
+type Diagnostic = {
+  code?: string
+  message: string
+  help?: string
+  filename: string
+}
 
 const banned: [string, string][] = [
   [
@@ -71,36 +81,42 @@ export const helper = formatInTimeZone`,
   ["Date#getTimezoneOffset", `export const o = new Date().getTimezoneOffset()`],
 ]
 
-const LINT_SCRIPT = `
-const { ESLint } = require("eslint")
-const cases = JSON.parse(require("fs").readFileSync(0, "utf8"))
-const eslint = new ESLint({
-  cwd: process.cwd(),
-  overrideConfig: { rules: { "prettier/prettier": "off" } },
-})
-Promise.all(
-  cases.map((code) => eslint.lintText(code, { filePath: ${JSON.stringify(PROBE)} })),
-).then((results) => {
-  process.stdout.write(JSON.stringify(results.map(([result]) => result.messages)))
-})
-`
-
-function lintAll(codes: string[]): Message[][] {
-  const result = spawnSync(process.execPath, ["-e", LINT_SCRIPT], {
-    cwd: __dirname,
-    input: JSON.stringify(codes),
-    encoding: "utf8",
-  })
-  if (result.status !== 0) {
-    throw new Error(`ESLint exited ${result.status}: ${result.stderr}`)
+// One probe file per case next to the real L11 seam, linted together in one
+// Oxlint run, then removed. The pid keeps parallel runs apart.
+function lintAll(codes: string[]): Diagnostic[][] {
+  const files = codes.map((_, index) =>
+    join(PROBE_DIR, `l11-probe-${process.pid}-${index}.ts`),
+  )
+  try {
+    files.forEach((file, index) =>
+      writeFileSync(join(__dirname, file), codes[index]!),
+    )
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(__dirname, "node_modules/oxlint/bin/oxlint"),
+        "-f",
+        "json",
+        ...files,
+      ],
+      { cwd: __dirname, encoding: "utf8" },
+    )
+    if (result.status !== 0 && result.status !== 1) {
+      throw new Error(`Oxlint exited ${result.status}: ${result.stderr}`)
+    }
+    const { diagnostics } = JSON.parse(result.stdout) as {
+      diagnostics: Diagnostic[]
+    }
+    return files.map((file) =>
+      diagnostics.filter((diagnostic) => diagnostic.filename === file),
+    )
+  } finally {
+    for (const file of files) rmSync(join(__dirname, file), { force: true })
   }
-  const reports = JSON.parse(result.stdout) as Message[][]
-  expect(reports).toHaveLength(codes.length)
-  return reports
 }
 
 const cases = [...banned, ...allowed]
-const reports = new Map<string, Message[]>()
+const reports = new Map<string, Diagnostic[]>()
 
 beforeAll(() => {
   const results = lintAll(cases.map(([, code]) => code))
@@ -110,12 +126,14 @@ beforeAll(() => {
 const restrictions = (form: string) =>
   reports
     .get(form)!
-    .filter((message) => RESTRICTION_RULES.includes(message.ruleId ?? ""))
-    .map((message) => message.message)
+    .filter((diagnostic) => RESTRICTION_RULES.includes(diagnostic.code ?? ""))
+    .map((diagnostic) => `${diagnostic.message} ${diagnostic.help ?? ""}`)
 
 describe("L11 bans every date-fns-tz form that reaches getTimezoneOffset", () => {
   it.each(cases.map(([form]) => form))("parses %s", (form) => {
-    expect(reports.get(form)!.filter((message) => message.fatal)).toEqual([])
+    expect(
+      reports.get(form)!.filter((diagnostic) => diagnostic.code === undefined),
+    ).toEqual([])
   })
 
   it.each(banned.map(([form]) => form))("reports %s", (form) => {

@@ -13,9 +13,9 @@ describe("withAndroidFreshLaunchIntent", () => {
     expect(next).toMatch(
       /override fun onCreate\(savedInstanceState: Bundle\?\) \{\n {4}dropReplayedLaunchIntent\(savedInstanceState\)/,
     )
-    expect(next.indexOf("dropReplayedLaunchIntent(savedInstanceState)")).toBeLessThan(
-      next.indexOf("super.onCreate(null)"),
-    )
+    expect(
+      next.indexOf("dropReplayedLaunchIntent(savedInstanceState)"),
+    ).toBeLessThan(next.indexOf("super.onCreate(null)"))
   })
 
   it("keeps the expo-development-client launcher URL", () => {

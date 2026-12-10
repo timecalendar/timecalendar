@@ -1,16 +1,8 @@
-const { RuleTester } = require("eslint")
-const tsParser = require("@typescript-eslint/parser")
+const { createRuleTester } = require("./rule-tester")
 
 const rule = require("./no-ad-hoc-header-action")
 
-const ruleTester = new RuleTester({
-  languageOptions: {
-    parser: tsParser,
-    parserOptions: { ecmaFeatures: { jsx: true } },
-    ecmaVersion: 2022,
-    sourceType: "module",
-  },
-})
+const ruleTester = createRuleTester()
 
 const headerAction = [{ messageId: "adHocHeaderAction" }]
 

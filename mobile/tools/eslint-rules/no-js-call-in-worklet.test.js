@@ -1,10 +1,8 @@
-const { RuleTester } = require("eslint")
+const { createRuleTester } = require("./rule-tester")
 
 const rule = require("./no-js-call-in-worklet")
 
-const ruleTester = new RuleTester({
-  languageOptions: { ecmaVersion: 2022, sourceType: "module" },
-})
+const ruleTester = createRuleTester("js")
 
 const options = [
   {

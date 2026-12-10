@@ -30,7 +30,7 @@ import { subscribeToTableChanges } from "./table-changes"
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
 // code imports @/db, never expo-sqlite / drizzle-orm directly (lint-enforced,
-// see eslint.config.js). One module-scoped handle + Drizzle instance.
+// see oxlint.config.mts). One module-scoped handle + Drizzle instance.
 
 // enableChangeListener is REQUIRED for the seam's useLiveQuery (./live-query) to
 // update reactively: it subscribes via expo-sqlite's addDatabaseChangeListener,

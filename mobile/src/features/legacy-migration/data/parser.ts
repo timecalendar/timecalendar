@@ -21,7 +21,7 @@ const STORES = new Set<SourceStore>([
 ])
 
 function validUtf8(bytes: Uint8Array): boolean {
-  for (let i = 0; i < bytes.length; ) {
+  for (let i = 0; i < bytes.length;) {
     const first = bytes[i++]!
     if (first < 128) continue
     const count =

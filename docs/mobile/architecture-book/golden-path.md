@@ -34,7 +34,7 @@ test, exported from `@/design` ([ADR 068](./decisions/068-design-layer-barrel-an
 - Routes in `src/app/` contain routing configuration or re-export feature UI; they do not
   contain feature logic.
 
-ESLint encodes the exact import boundaries. Do not document an exception before checking
+Oxlint (`oxlint.config.mts`) encodes the exact import boundaries. Do not document an exception before checking
 whether the dependency direction can be simplified.
 
 ## Design logic for testing

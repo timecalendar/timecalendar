@@ -26,7 +26,7 @@ concurrency:
 
 # The jobs start in parallel, so the wall clock is the slowest path, not their
 # sum. Jest is sharded so no single runner carries the whole suite:
-#   mobile-static          contracts, generated client, typecheck, lint, compiler
+#   mobile-static          contracts, generated client, typecheck, lint, format, compiler
 #   test-mobile            every Jest suite under UTC with coverage, 2 shards
 #   test-mobile-coverage   merges the shards' coverage, applies the gate
 #   test-mobile-timezones  the time-sensitive suites under three extreme zones,
@@ -99,14 +99,26 @@ jobs:
         run: pnpm exec expo customize tsconfig.json
 
       # TypeScript 7 (the `typescript7` alias); `typescript` 6 stays for the
-      # editor, Expo and typescript-eslint.
+      # editor and Expo.
       - name: Typecheck
         working-directory: ./mobile
         run: pnpm run typecheck
 
+      # Oxlint (oxlint.config.mts) with the repo-local rules as a JS plugin;
+      # warnings and unused disable directives fail the job.
       - name: Lint
         working-directory: ./mobile
-        run: pnpm run lint
+        run: pnpm run lint:check
+
+      - name: Check formatting
+        working-directory: ./mobile
+        run: pnpm run format:check
+
+      # The repo-local lint rules' RuleTester suites (Oxlint's tester, under
+      # node:test; Jest cannot load it).
+      - name: Test lint rules
+        working-directory: ./mobile
+        run: pnpm run test:lint-rules
 
       # The production build runs the React Compiler with panicThreshold NONE,
       # so a component it cannot compile ships unmemoized without an error, and

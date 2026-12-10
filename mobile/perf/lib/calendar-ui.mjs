@@ -31,7 +31,10 @@ export const boundsCenter = (bounds, screen) => {
     bottom > screen.height
   )
     return null
-  return { x: Math.floor((left + right) / 2), y: Math.floor((top + bottom) / 2) }
+  return {
+    x: Math.floor((left + right) / 2),
+    y: Math.floor((top + bottom) / 2),
+  }
 }
 
 export const selectedCalendarView = (xml, labelsByLocale, screen) => {
@@ -44,11 +47,13 @@ export const selectedCalendarView = (xml, labelsByLocale, screen) => {
   if (controls.length !== 1) return null
   const label = controls[0]["content-desc"] || controls[0].text
   const matches = Object.entries(labelsByLocale).flatMap(([locale, labels]) =>
-    ["day", "week"].filter((mode) => labels[mode] === label).map((mode) => ({
-      mode,
-      locale,
-      bounds: controls[0].bounds,
-    })),
+    ["day", "week"]
+      .filter((mode) => labels[mode] === label)
+      .map((mode) => ({
+        mode,
+        locale,
+        bounds: controls[0].bounds,
+      })),
   )
   return matches.length === 1 ? matches[0] : null
 }
@@ -82,10 +87,7 @@ export const calendarPageDateKeys = (mode, index, firstWeekday = 1) => {
     !["day", "week"].includes(mode)
   )
     return null
-  const start =
-    mode === "day"
-      ? index
-      : index * 7 + ((firstWeekday + 3) % 7)
+  const start = mode === "day" ? index : index * 7 + ((firstWeekday + 3) % 7)
   const days = Array.from(
     { length: mode === "day" ? 1 : 7 },
     (_, offset) => new Date((start + offset) * 86400000),
@@ -104,7 +106,11 @@ export const observeCalendarUi = (
 ) => {
   const selected = selectedCalendarView(xml, labelsByLocale, screen)
   const dateKeys = visibleDateKeys(xml, screen)
-  const expectedDateKeys = calendarPageDateKeys(expectedMode, expectedPage, firstWeekday)
+  const expectedDateKeys = calendarPageDateKeys(
+    expectedMode,
+    expectedPage,
+    firstWeekday,
+  )
   const visibleWeekdays = expectedDateKeys?.filter((key) => {
     const weekday = new Date(`${key}T00:00:00Z`).getUTCDay()
     return weekday !== 0 && weekday !== 6
@@ -166,9 +172,7 @@ export const convertedPageIndex = (from, page, to, firstWeekday = 1) => {
   const start = from === "day" ? page : page * 7 + ((firstWeekday + 3) % 7)
   if (!Number.isSafeInteger(start)) return null
   const target =
-    to === "day"
-      ? start
-      : Math.floor((start - ((firstWeekday + 3) % 7)) / 7)
+    to === "day" ? start : Math.floor((start - ((firstWeekday + 3) % 7)) / 7)
   return Number.isSafeInteger(target) ? target : null
 }
 

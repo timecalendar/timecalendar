@@ -14,6 +14,10 @@ import { FloatingAction } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
 import {
+  useUserCalendars,
+  useUserCalendarsLoaded,
+} from "@/features/calendar-sources"
+import {
   dayKey,
   DEFAULT_PIXELS_PER_HOUR,
   eventRoute,
@@ -33,10 +37,6 @@ import {
   OwnedCalendarShell,
   type OwnedCalendarShellHandle,
 } from "@/features/calendar/renderer"
-import {
-  useUserCalendars,
-  useUserCalendarsLoaded,
-} from "@/features/calendar-sources"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {

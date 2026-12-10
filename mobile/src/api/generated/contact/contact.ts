@@ -13,10 +13,9 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query"
 
-import type { SendMessageDto } from "../timeCalendar.schemas"
-
 import { customFetch } from "../../mutator"
 import type { ErrorType } from "../../mutator"
+import type { SendMessageDto } from "../timeCalendar.schemas"
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
 

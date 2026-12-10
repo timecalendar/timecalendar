@@ -8,10 +8,10 @@ For release readiness and historical checklists, see [`docs/mobile/releases/`](.
 
 Three build lanes exist, split along the `APP_VARIANT` identity boundary:
 
-| Lane          | `APP_VARIANT` | `OTA_CHANNEL` | `BACKEND_ENVIRONMENT_CAPABILITY` | Identity / Firebase                         | Artifacts                         | Audience                            |
-| ------------- | ------------- | ------------- | -------------------------------- | ------------------------------------------- | --------------------------------- | ----------------------------------- |
-| `development` | `development` | _(disabled)_  | `development`                    | `…timecalendar.dev` / `timecalendar-dev`    | iOS simulator + Android debug APK | Local dev / CI E2E                  |
-| `preview`     | _(unset)_     | `preview`     | `preview`                        | `…timecalendar` / `timecalendar-samuelprak` | store `.ipa` + Android `.aab`     | TestFlight (`The Team`) / Play `internal` |
+| Lane          | `APP_VARIANT` | `OTA_CHANNEL` | `BACKEND_ENVIRONMENT_CAPABILITY` | Identity / Firebase                         | Artifacts                         | Audience                                             |
+| ------------- | ------------- | ------------- | -------------------------------- | ------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
+| `development` | `development` | _(disabled)_  | `development`                    | `…timecalendar.dev` / `timecalendar-dev`    | iOS simulator + Android debug APK | Local dev / CI E2E                                   |
+| `preview`     | _(unset)_     | `preview`     | `preview`                        | `…timecalendar` / `timecalendar-samuelprak` | store `.ipa` + Android `.aab`     | TestFlight (`The Team`) / Play `internal`            |
 | `production`  | _(unset)_     | `production`  | `production`                     | `…timecalendar` / `timecalendar-samuelprak` | store `.ipa` + Android `.aab`     | App Store Connect / Play `internal` → Play promotion |
 
 - Only `development` (and `perf`) set `APP_VARIANT`; `preview` and `production` omit it so they build the real production identity (`fr.samuelprak.timecalendar`) and Firebase project (`timecalendar-samuelprak`).
@@ -97,21 +97,21 @@ iOS release signing uses Fastlane `match` (read-only in CI) against the private 
 
 Configure these repository secrets in GitHub Settings → Secrets and variables → Actions (never commit secret values or private repository URLs):
 
-| Secret | Workflow(s) | Purpose |
-| --- | --- | --- |
-| `XPREM_TOKEN_PREVIEW` | `mobile-ota.yaml` | xprem CLI token for `preview` OTA publishes |
-| `XPREM_TOKEN_PRODUCTION` | `mobile-ota.yaml` | xprem CLI token for `production` OTA publishes and rollbacks |
-| `ANDROID_KEYSTORE_BASE64` | `mobile-release.yaml` | Base64-encoded Android upload keystore (`.jks` / `.keystore`) |
-| `ANDROID_KEYSTORE_PASSWORD` | `mobile-release.yaml` | Android keystore store password |
-| `ANDROID_KEY_ALIAS` | `mobile-release.yaml` | Android upload key alias |
-| `ANDROID_KEY_PASSWORD` | `mobile-release.yaml` | Android upload key password |
-| `PLAY_SERVICE_ACCOUNT_JSON` | `mobile-release.yaml` | Google Play Developer API service account JSON (raw or base64) |
-| `MATCH_GIT_URL` | `mobile-release.yaml` | Private git URL for Fastlane `match` certificates/profiles |
+| Secret                                                | Workflow(s)           | Purpose                                                                         |
+| ----------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `XPREM_TOKEN_PREVIEW`                                 | `mobile-ota.yaml`     | xprem CLI token for `preview` OTA publishes                                     |
+| `XPREM_TOKEN_PRODUCTION`                              | `mobile-ota.yaml`     | xprem CLI token for `production` OTA publishes and rollbacks                    |
+| `ANDROID_KEYSTORE_BASE64`                             | `mobile-release.yaml` | Base64-encoded Android upload keystore (`.jks` / `.keystore`)                   |
+| `ANDROID_KEYSTORE_PASSWORD`                           | `mobile-release.yaml` | Android keystore store password                                                 |
+| `ANDROID_KEY_ALIAS`                                   | `mobile-release.yaml` | Android upload key alias                                                        |
+| `ANDROID_KEY_PASSWORD`                                | `mobile-release.yaml` | Android upload key password                                                     |
+| `PLAY_SERVICE_ACCOUNT_JSON`                           | `mobile-release.yaml` | Google Play Developer API service account JSON (raw or base64)                  |
+| `MATCH_GIT_URL`                                       | `mobile-release.yaml` | Private git URL for Fastlane `match` certificates/profiles                      |
 | `MATCH_DEPLOY_KEY` or `MATCH_GIT_BASIC_AUTHORIZATION` | `mobile-release.yaml` | Read access to the private `match` repo (SSH deploy key or base64 `user:token`) |
-| `MATCH_PASSWORD` | `mobile-release.yaml` | Passphrase to decrypt the `match` repository |
-| `ASC_KEY_ID` | `mobile-release.yaml` | App Store Connect API Key ID |
-| `ASC_ISSUER_ID` | `mobile-release.yaml` | App Store Connect API Issuer ID |
-| `ASC_KEY_CONTENT` | `mobile-release.yaml` | App Store Connect `.p8` private key (raw PEM or base64) |
+| `MATCH_PASSWORD`                                      | `mobile-release.yaml` | Passphrase to decrypt the `match` repository                                    |
+| `ASC_KEY_ID`                                          | `mobile-release.yaml` | App Store Connect API Key ID                                                    |
+| `ASC_ISSUER_ID`                                       | `mobile-release.yaml` | App Store Connect API Issuer ID                                                 |
+| `ASC_KEY_CONTENT`                                     | `mobile-release.yaml` | App Store Connect `.p8` private key (raw PEM or base64)                         |
 
 Repository variables:
 

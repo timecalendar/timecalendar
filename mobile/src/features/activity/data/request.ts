@@ -10,7 +10,7 @@ import { findAll } from "@/features/calendar-sources/data"
 // policy (freshness, single-flight, recovery); this file owns the wire.
 //
 // It is the ONLY module in the app that imports the generated calendar-log
-// client — a boundary the seam-ban in eslint.config.js enforces rather than
+// client — a boundary the seam-ban in oxlint.config.mts enforces rather than
 // documents (B-1 is sublayer-scoped and would permit any feature's data/).
 
 /**

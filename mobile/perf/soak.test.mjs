@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+
+import { countHierarchyViews, hierarchyViewClasses } from "./lib/gfxinfo.mjs"
 import {
   accountSettles,
   createLogCursor,
@@ -11,7 +13,6 @@ import {
   parseSettles,
   sameStateDiagnostic,
 } from "./lib/soak.mjs"
-import { countHierarchyViews, hierarchyViewClasses } from "./lib/gfxinfo.mjs"
 
 const sample = (
   views = 400,
@@ -117,37 +118,60 @@ test("same-state retention diagnostic needs witnessed mode, page and epoch retur
     },
     { ...returns[0], views: null },
   ])
-    assert.equal(sameStateDiagnostic([baseline, invalid], 100).status, "unknown")
+    assert.equal(
+      sameStateDiagnostic([baseline, invalid], 100).status,
+      "unknown",
+    )
   assert.equal(sameStateDiagnostic([baseline], 100).status, "unknown")
-  assert.equal(sameStateDiagnostic([baseline, returns[1]], 100).status, "unknown")
+  assert.equal(
+    sameStateDiagnostic([baseline, returns[1]], 100).status,
+    "unknown",
+  )
 })
 
 test("stress mode coverage needs both observed directions and gestures in each mode", () => {
   const switches = [
     {
-      from: "week", to: "day", observedMode: "day", verified: true,
-      mountedTarget: true, modeBaselinePage: 20738,
+      from: "week",
+      to: "day",
+      observedMode: "day",
+      verified: true,
+      mountedTarget: true,
+      modeBaselinePage: 20738,
       modeBaselineSource: "stable-visible-date-header",
     },
     {
-      from: "day", to: "week", observedMode: "week", verified: true,
-      mountedTarget: true, modeBaselinePage: 2962,
+      from: "day",
+      to: "week",
+      observedMode: "week",
+      verified: true,
+      mountedTarget: true,
+      modeBaselinePage: 2962,
       modeBaselineSource: "stable-visible-date-header",
     },
   ]
   const attempts = [{ mode: "week" }, { mode: "day" }]
   assert.equal(modeSwitchCoverage(switches, attempts), true)
   assert.equal(
-    modeSwitchCoverage([{ ...switches[0], mountedTarget: false }, switches[1]], attempts),
+    modeSwitchCoverage(
+      [{ ...switches[0], mountedTarget: false }, switches[1]],
+      attempts,
+    ),
     "unknown",
   )
   assert.equal(modeSwitchCoverage(switches, [{ mode: "week" }]), "unknown")
   assert.equal(
-    modeSwitchCoverage([switches[0], { ...switches[1], verified: false }], attempts),
+    modeSwitchCoverage(
+      [switches[0], { ...switches[1], verified: false }],
+      attempts,
+    ),
     "unknown",
   )
   assert.equal(
-    modeSwitchCoverage([switches[0], { ...switches[1], observedMode: "day" }], attempts),
+    modeSwitchCoverage(
+      [switches[0], { ...switches[1], observedMode: "day" }],
+      attempts,
+    ),
     false,
   )
 })

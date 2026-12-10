@@ -1,6 +1,6 @@
+import type { ConfigContext } from "expo/config"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
-import type { ConfigContext } from "expo/config"
 
 // app.config.ts sits at the mobile/ root, outside src/: no @/ alias reaches it.
 // eslint-disable-next-line no-restricted-imports

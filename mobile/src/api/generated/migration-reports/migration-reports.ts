@@ -13,13 +13,12 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query"
 
+import { customFetch } from "../../mutator"
+import type { ErrorType } from "../../mutator"
 import type {
   CreateMigrationReportDto,
   CreateMigrationReportRepDto,
 } from "../timeCalendar.schemas"
-
-import { customFetch } from "../../mutator"
-import type { ErrorType } from "../../mutator"
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
 

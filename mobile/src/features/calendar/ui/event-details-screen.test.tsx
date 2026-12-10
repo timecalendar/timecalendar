@@ -7,8 +7,8 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { Alert, StyleSheet } from "react-native"
 
-import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import { useUserCalendars } from "@/features/calendar-sources"
+import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { usePlatform } from "@/test-support/platform"

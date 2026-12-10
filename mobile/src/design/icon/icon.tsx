@@ -103,7 +103,7 @@ function MaterialIcon({
           {...(scaling.scaling === "fixed"
             ? // A fixed icon is a glyph drawn like an image: it keeps its
               // design size below the default text size too.
-              // eslint-disable-next-line no-restricted-syntax
+              // oxlint-disable-next-line local/no-restricted-syntax
               { allowFontScaling: false }
             : { maxFontSizeMultiplier: scaling.maxFontSizeMultiplier })}
           style={{

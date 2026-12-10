@@ -84,7 +84,7 @@ pnpm run android --device ONEPLUS_A6003   # several: --device takes the *name* t
   EXPO_PUBLIC_API_URL=http://192.168.1.42:3005
   ```
 
-  `10.0.2.2` is the *emulator's* alias for the host and does **not** work on a real device. Phone and machine on the same Wi-Fi, backend running, restart Metro after editing (`npm start -- -c`).
+  `10.0.2.2` is the _emulator's_ alias for the host and does **not** work on a real device. Phone and machine on the same Wi-Fi, backend running, restart Metro after editing (`npm start -- -c`).
 
 The dev variant permits cleartext HTTP to either (`usesCleartextTraffic`).
 
@@ -99,6 +99,7 @@ WSL2 cannot see USB devices, so `adb` inside WSL lists nothing. Two ways out:
   ```
 
   Requires `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (the socket, and the `adb reverse` tunnels into WSL ports, do not cross the default NAT). **Keep both platform-tools at the same release:** a mismatched client kills the server and restarts it on the wrong side. `adb install`, `adb reverse`, `logcat`, and `expo run:android` all work through this.
+
 - **usbipd-win** (`winget install usbipd`, then `usbipd bind` / `usbipd attach --wsl`, plus `linux-tools-*` in WSL). Full USB passthrough; needs Windows admin and `sudo`.
 
 Either way, use the `adb reverse` backend path above, not a LAN IP: Windows Firewall blocks LAN inbound to mirrored WSL ports by default.

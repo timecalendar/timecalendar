@@ -3,6 +3,10 @@ import { StyleSheet, View } from "react-native"
 
 import { ThemedText } from "@/design"
 import {
+  effectiveCalendarName,
+  useUserCalendars,
+} from "@/features/calendar-sources"
+import {
   type AppLocale,
   displayEventTitle,
   type EventDetails,
@@ -10,10 +14,6 @@ import {
   formatEventDateRange,
   formatFullDateTime,
 } from "@/features/calendar/data"
-import {
-  effectiveCalendarName,
-  useUserCalendars,
-} from "@/features/calendar-sources"
 import { EventChecklist } from "@/features/event-checklists"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"

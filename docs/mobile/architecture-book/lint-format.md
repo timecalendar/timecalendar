@@ -1,6 +1,8 @@
 # Lint & format
 
-The exact rules and their options live in `mobile/eslint.config.js` (named blocks:
+The exact rules and their options live in `mobile/oxlint.config.mts` (top-level `rules`
+plus ordered `overrides`; each override carries a comment naming what it does, and the
+per-block names below are the ESLint flat-config block names they were ported from:
 `timecalendar/architecture`, `routes-not-importable`, `mutator-owns-fetch`,
 `generated-code`, `timecalendar/feature-boundaries`, `timecalendar/chrome-seams`,
 `timecalendar/activity-seam`, `timecalendar/export-guide-seam`,
@@ -20,14 +22,35 @@ truth; this file carries the caveats the config can't (R-1).
 
 ## Toolchain
 
-- **ESLint 9 flat config** on `eslint-config-expo/flat`. **Prettier identical to
-  web/server**, enforced as a lint error via `eslint-plugin-prettier` — one gate
-  covers style and format, `eslint --fix` repairs both. `mobile/.prettierrc` is a
-  hand-kept copy (the standalone-project placement), synced by hand.
-- **Zero warnings.** `npm run lint` is `expo lint --max-warnings 0`, and CI runs that
-  same entrypoint — local and CI cannot diverge on what "clean" means.
-- **Pre-commit:** the `lint-staged` block in `mobile/package.json`
-  (`eslint --cache --fix`), picked up by the root husky hook.
+ADR [081](./decisions/081-oxlint-oxfmt.md) records the move from ESLint + Prettier.
+
+- **Oxlint** (`oxlint.config.mts`, same version as `server/` and `web/`). The
+  `eslint-config-expo` baseline (core, `import`, `@typescript-eslint`, `react`, and
+  `react-hooks` v7 including the React Compiler rules) is listed rule by rule with the
+  same severities, on top of Oxlint's default `correctness` category (minus the
+  documented opt-outs in the config). The repo-local rules in `tools/eslint-rules/` are
+  written against the ESLint rule API and run as an Oxlint **JS plugin** (alias
+  `local`); `eslint-plugin-i18next` and `eslint-plugin-react-native-a11y` run as JS
+  plugins too. Oxlint has no core `no-restricted-syntax`, so `local/no-restricted-syntax`
+  implements it (same esquery selectors); eslint-plugin-expo's env-var rules are two of
+  its selectors.
+- **Oxfmt** (`oxfmt.config.mts`): Prettier-compatible, the same options as `web/` and
+  `server/` (no semicolons, double quotes, trailing commas, 80 columns). Formatting is
+  its own gate (`pnpm run format:check`), no longer a lint rule. Oxfmt also sorts
+  imports (see Import order below). Tool-written artifacts (`src/db/migrations/**`,
+  `firebase/**`, `perf/samples/**`) are left byte-for-byte as their generators emit them.
+- **Zero warnings.** `pnpm run lint:check` is `oxlint --deny-warnings
+  --report-unused-disable-directives`, and CI runs that same entrypoint plus
+  `pnpm run format:check`. `pnpm run lint` / `pnpm run format` apply fixes.
+- **Rule tests:** each repo-local rule has a `RuleTester` suite next to it, on Oxlint's
+  tester (`oxlint/plugins-dev`, the same host that runs the rules), under `node:test`:
+  `pnpm run test:lint-rules`. Jest ignores `tools/eslint-rules/` because the tester is
+  ESM with a native parser binding.
+- **Pre-commit:** the `lint-staged` block in `mobile/package.json` (`oxlint --fix
+  --deny-warnings`, then `oxfmt`), picked up by the root husky hook.
+- **Disable comments:** Oxlint reads `eslint-disable*` and `oxlint-disable*` comments,
+  including the old `@typescript-eslint/…` and `react-hooks/…` rule names. A
+  restricted-syntax exemption names `local/no-restricted-syntax`.
 - **React Doctor:** `npm run react-doctor` is the reproducible, mobile-only full audit and remains
   advisory; `npm run react-doctor:changed` blocks new warnings and errors relative to
   `origin/main`. Both use the exact lockfile pin and disable telemetry, score reporting, caches,
@@ -35,9 +58,15 @@ truth; this file carries the caveats the config can't (R-1).
   inventory and dispositions live in [`../react-doctor.md`](../react-doctor.md) (ADR
   [053](./decisions/053-react-doctor-changed-code-gate.md)). `react-doctor.config.json` carries
   one scoped override: `no-multi-component-file` is off for `src/**/*.gallery.tsx`.
-- `eslint-plugin-react-native-a11y` is ESLint-8-era: loaded via `fixupPluginRules`
-  (`@eslint/compat`) with an npm `override` pinning its eslint peer. If its rules
-  misbehave under a future ESLint, the fallback is a minimal local rule for touchables.
+- **Override semantics (R-1):** like flat config, Oxlint gives a rule the options of the
+  **last** override that matches a file and sets it, replacing rather than merging. Every
+  caveat below about re-calling `restrictedImports()` with the full flag set holds as
+  written.
+- **No look-ahead in `no-restricted-imports` regexes** (Oxlint's regex engine), and a
+  `!negated` entry in one `group` also exempts the import from every later pattern. The two
+  "every folder except one" bans (design deep imports except the gallery; the app shell
+  except chrome) are therefore generated groups: `aliasGroups()` lists the modules under
+  `src/design/` and `src/components/` each time the config loads.
 
 ## Rule inventory
 
@@ -52,37 +81,35 @@ truth; this file carries the caveats the config can't (R-1).
   only cross-directory path (which is what makes the alias-pattern rules sound); files
   outside `src/app/` may not import `@/app/*` (routes are entrypoints, not modules);
   `axios` banned.
-- **Feature-module boundaries** (`eslint-plugin-boundaries` v6, the
-  `timecalendar/feature-boundaries` block). Encodes ADR
+- **Feature-module boundaries** (`local/feature-boundaries`,
+  `tools/eslint-rules/feature-boundaries.js`; it replaced `eslint-plugin-boundaries` v6
+  with the same element taxonomy and rules). Encodes ADR
   [014](./decisions/014-layered-feature-module-pattern.md)'s
   `data/`-only-seam / no-self-barrel-cycle / barrel-entry-point boundaries, layered on
   top of the `no-restricted-imports` seam bans (those ban a _package_ by specifier;
-  this governs feature-internal structure between _elements_). The block declares an
-  element taxonomy (`boundaries/elements`: feature-sublayer / feature-barrel /
-  generated-api / db-seam / route / component / infra-color-scheme / infra-i18n —
-  sublayer before barrel so the deeper match wins) and one `boundaries/dependencies`
-  rule (`default: "allow"` + three disallows; `no-unknown`/`no-unknown-files` off, so
-  it governs only the named elements, not the whole tree):
+  this governs feature-internal structure between _elements_). The rule classifies the
+  importing file and the import target by path into an element taxonomy
+  (feature-sublayer / feature-barrel / generated-api / db-seam / route / component /
+  design — sublayer before barrel so the deeper match wins) and forbids only the edges
+  below; every other edge, and every file outside the named elements, is allowed:
   - **B-1** — only a feature's `data/` sublayer may import `@/api/generated/**` or
     `@/db` (the `!(data)` sublayer is the `from`); every other sublayer — **including
     the `ui/` screens** — goes through a barrel.
-  - **B-2** — a feature sublayer may not import its **own** feature barrel (cycle; the
-    `{{ from.feature }}` template binds the same feature, `internalPath: "index.*"`
-    targets the barrel) — a sibling's sub-barrel is untouched. A `ui/` screen consumes
+  - **B-2** — a feature sublayer may not import its **own** feature barrel
+    (`@/features/<same>` or `…/index`; a cycle) — a sibling's sub-barrel is untouched. A `ui/` screen consumes
     its siblings' sub-barrels directly (e.g. `personal-event-form-screen` →
     `@/features/personal-events/form`, the school pickers → `…/data` + `/store`).
   - **B-3** — routes (`src/app/**`) and `src/components/**` (the app shell and the
-    chrome seam) must not import the seams directly. **One scoped exception** (last-write-wins `allow`): the root layout may
+    chrome seam) must not import the seams directly. **One scoped exception**: a route may
     import `@/db/migrate` — the `void runMigrations()` startup wiring, which is app
     infrastructure, not feature-data access (the `@/db` data surface stays banned).
   - **B-4** — the **ADR-009 infra→feature edge** (`@/hooks/use-color-scheme` and
     `@/i18n` importing `@/features/settings/prefs`[`/store`]) is **allowed** — the
-    _absence_ of a disallow naming `infra-*` as `from` (the resolution of ADR 009's
-    parked revisit: allow as a documented seam, not promote).
+    _absence_ of a rule for those files (the resolution of ADR 009's parked revisit:
+    allow as a documented seam, not promote).
   - The `ui/` sublayer (feature screens, ADR 014's fired open-sublayer revisit) needed
-    **no new element type or rule** — it matches the existing `feature-sublayer` pattern
-    (`src/features/*/*`, layer `ui`), so B-1/B-2 cover it automatically (comments-only
-    `eslint.config.js` change).
+    **no new element type or rule** — it matches the existing `feature-sublayer` shape
+    (`src/features/*/<layer>/`, layer `ui`), so B-1/B-2 cover it automatically.
   - **B-5 — the Activity seam** (`timecalendar/activity-seam`, ADR
     [048](./decisions/048-activity-refresh-single-flight-and-token-precondition.md)):
     only `src/features/activity/data/**` may import `@/api/generated/calendar-logs/**`
@@ -91,9 +118,9 @@ truth; this file carries the caveats the config can't (R-1).
     each issuing their own request is the capacity risk that got the feature switched
     off. **B-1 does not cover this**: B-1 is _sublayer_-scoped, so it permits _any_
     feature's `data/` to reach the calendar-log client — the restriction wanted here is
-    to **one** feature's `data/`, which `boundaries` cannot express against a file
+    to **one** feature's `data/`, which the element rules cannot express against a file
     inside a single element. So B-5 is a `no-restricted-imports` seam ban with a
-    per-directory opt-out (the `banActivitySeam` flag), not a `boundaries` rule. The
+    per-directory opt-out (the `banActivitySeam` flag), not a feature-boundaries rule. The
     table half uses `paths` + `importNames` rather than a
     pattern, because every feature legitimately imports `@/db` — just not those two
     bindings.
@@ -104,7 +131,7 @@ truth; this file carries the caveats the config can't (R-1).
     **direction** of the Activity ↔ calendar-sources edge. `activity/data/request.ts`
     imports `@/features/calendar-sources/data`, so the reverse import closes a module
     require cycle whose failure mode under Metro is a binding that is `undefined` at
-    module-init time — invisible to `tsc`, and invisible to `boundaries`, which governs
+    module-init time — invisible to `tsc`, and invisible to `local/feature-boundaries`, which governs
     sublayer shape rather than cycles between two named features. The removal prune that
     would otherwise want that import is inverted instead: `useActivityOwnershipPrune`
     lives in the Activity feature and _observes_ the held-calendar set.
@@ -114,8 +141,8 @@ truth; this file carries the caveats the config can't (R-1).
     `@/components/chrome`, `@/i18n` and `@/hooks`. The gallery registry imports fixtures from
     `src/components/chrome/**` and `src/theme/`, which stays allowed. The personal-events
     `DateTimeField` therefore stays in its feature: it imports `@/features/calendar/data`.
-  - **Caveat this block exists to carry (R-1): a flat-config block that adds a ban must
-    re-call `restrictedImports([...])`, never list its one pattern alone.** Flat config
+  - **Caveat this block exists to carry (R-1): an override that adds a ban must
+    re-call `restrictedImports([...])`, never list its one pattern alone.** An override
     **replaces** a rule's options rather than merging them, and
     `routes-not-importable` (`files: ["src/**/*.{js,jsx,ts,tsx}"]`) is otherwise the
     last block setting `no-restricted-imports` for these files. A block naming only the
@@ -129,24 +156,20 @@ truth; this file carries the caveats the config can't (R-1).
     the opposite shape. Because the replacement is silent, a green
     lint run does not prove a block like this works — it is verified by injecting a
     banned import into a calendar-sources file and confirming lint fails for **each**
-    pattern, new and inherited, then reverting (the same inject-and-revert discipline
-    the boundaries typescript-resolver caveat below demands, and for the same reason:
-    the failure mode is a silent pass).
-  - Caveat lint can't carry: boundaries must **resolve** the `@/` alias to classify a
-    target — otherwise an `@/db` specifier resolves to nothing and the boundary
-    silently never fires (a false-negative). `eslint-config-expo/flat` already ships
-    `import/resolver: { typescript: true }` which cascades and resolves the alias, but
-    the block also sets `settings['import/resolver'].typescript` and
-    `eslint-import-resolver-typescript` is an **explicit** devDependency — belt-and-
-    braces so the gate can't go quiet if an expo-config bump drops the transitive
-    resolver. `src/api/generated/**` + `*.test.*` are exempt.
+    pattern, new and inherited, then reverting (the failure mode is a silent pass).
+  - Caveat lint can't carry: `local/feature-boundaries` classifies by **path**, with no
+    module resolver — `@/x` is `src/x` and `./x` is resolved against the importing file.
+    That is sound only because `../` is banned, so the alias is the only way to cross
+    directories (the plugin it replaced needed the TypeScript resolver and passed
+    silently without it). Its `RuleTester` suite pins each boundary in both directions.
+    `src/api/generated/**` + `*.test.*` are exempt.
 - **Worklet safety** (`local/no-js-call-in-worklet`, error, `src/**` — the repo-local
   plugin in `mobile/tools/eslint-rules/`). Inside a worklet — a body carrying the
   `"worklet"` directive, a callback handed to `useAnimatedStyle`/`useDerivedValue`/
   `useAnimatedReaction`/`useAnimatedScrollHandler`/`runOnUI`/`withTiming` and friends, a
   `Gesture.*().onUpdate(…)` handler, or any function nested inside one — a called
   identifier must resolve to a worklet: a same-file helper carrying the directive, or an
-  import blessed by the `workletSafeImports` allowlist in `eslint.config.js`. A plain JS
+  import blessed by the `workletSafeImports` allowlist in `oxlint.config.mts`. A plain JS
   call throws on the UI thread ("Tried to synchronously call a non-worklet function"),
   which `tsc` cannot type and Jest cannot reach — its mocks run the styles on the JS
   thread, where the call succeeds. Member calls (`scale.get()`, `Math.max(…)`) and
@@ -159,14 +182,14 @@ truth; this file carries the caveats the config can't (R-1).
   otherwise pass both. Like the seam blocks above, a green lint run does not prove
   the rule fires: it is verified by dropping a name from the allowlist and confirming the
   call site fails, then reverting.
-- **Import/export order** (`simple-import-sort/imports` + `/exports`, error,
-  autofixable; `importSortGroups` in the config). Canonical group order:
-  **side-effect → Node builtins + third-party → `@/` alias → relative**, each group
-  blank-line-separated, members alphabetized. Complements the `../` ban (relative is
-  only ever `./…`). Side-effect imports sit at the top and **keep their relative
-  order** (reordering could change behavior — e.g. the `import "@/i18n"` init seam in
-  `src/app/_layout.tsx`); no bare `^` catch-all, so groups stay disjoint and the
-  plugin's longest-match-wins tie-break never has to choose. Generated code exempt.
+- **Import order** (Oxfmt `sortImports` in `oxfmt.config.mts`, applied by `pnpm run
+  format` and checked by `format:check`). Canonical group order: **side-effect → Node
+  builtins + third-party → `@/` alias → relative**, each group blank-line-separated,
+  members alphabetized (type imports sort with their source). Complements the `../` ban
+  (relative is only ever `./…`). Side-effect imports sit at the top and **keep their
+  relative order** (Oxfmt's `sortSideEffects` stays off: reordering could change
+  behavior — e.g. the `import "@/i18n"` init seam in `src/app/_layout.tsx`). Export
+  statements are no longer sorted.
 - **No raw `fetch`** outside `src/api/mutator.ts`. Caveat: catches the bare global,
   not `globalThis.fetch`-style evasion — guards accident, not adversaries; review
   covers the rest.
@@ -189,12 +212,12 @@ truth; this file carries the caveats the config can't (R-1).
   `Appearance` are banned as named imports from `react-native` everywhere except
   `src/hooks/use-color-scheme.ts`. Deep imports of
   `react-native/Libraries/Utilities/Appearance*` and `…/useColorScheme*` are banned by the
-  `deviceColorSchemeDeepImportPattern` regex under the same flag. ESLint's `importNames` also reports
+  `deviceColorSchemeDeepImportPattern` regex under the same flag. `importNames` also reports
   `import * as RN from "react-native"` and `export { … } from "react-native"`. The exemption is
   the `timecalendar/color-scheme-seam` block, which re-calls
   `restrictedImports([routeEntrypointImportPattern], { banDeviceColorScheme: false })`: the route
-  pattern is re-included because `routes-not-importable` also matches the seam file, and flat
-  config replacement would otherwise lift the `@/app` ban there. There is no test exemption; the
+  pattern is re-included because `routes-not-importable` also matches the seam file, and override
+  replacement would otherwise lift the `@/app` ban there. There is no test exemption; the
   seam's own test drives the device scheme through a factory-held mock. Caveat:
   `require("react-native").Appearance` and `jest.requireActual("react-native")` are not static
   imports, so the same static-import-only caveat as raw-fetch applies. See
@@ -262,8 +285,8 @@ truth; this file carries the caveats the config can't (R-1).
   `allowFontScaling={false}` and the object/spread form (`{ allowFontScaling: false }`) fail.
   The selectors are element-agnostic (`Text`, `TextInput`, any wrapper) and apply to every linted
   file, tests included, with no exemption. `maxFontSizeMultiplier` is not banned. **Caveat (R-1):**
-  no other block sets `no-restricted-syntax`; a future block that does must spread
-  `restrictedSyntax`, because flat config replaces the options and would silently drop L8 for
+  no other override sets `local/no-restricted-syntax`; a future one that does must spread
+  `restrictedSyntax`, because an override replaces the options and would silently drop L8 for
   its files. See [accessibility.md](./accessibility.md).
 - **L9 — icons only through the `Icon` primitive** (`symbolViewImportPath` appended to `paths`
   and `symbolsDeepImportPattern` (`^expo-symbols/`) appended to `patterns`, both by the
@@ -295,19 +318,19 @@ truth; this file carries the caveats the config can't (R-1).
   `export { getTimezoneOffset } from` and `export * (as tz) from` re-exports. The
   `date-fns-tz/getTimezoneOffset` and `date-fns-tz/fp/getTimezoneOffset` sub-path exports are banned
   outright. Any dynamic `import()` of a `date-fns-tz` path, string or template literal, is banned
-  so the static rules can see it. `require` is already an error under
-  `@typescript-eslint/no-require-imports`. Other helper sub-paths (`date-fns-tz/formatInTimeZone`, …)
+  so the static rules can see it. `require` is already reported by
+  `typescript/no-require-imports`. Other helper sub-paths (`date-fns-tz/formatInTimeZone`, …)
   stay allowed. It reads a Date's device-local fields as the
   zone's wall clock, so outside UTC it returns the offset at a different instant. Zone offsets come
   from `zoneOffsetMinutes(instant, zone)` in `@/features/calendar/data` (`day-key.ts`), which
   formats the instant itself. `formatInTimeZone`, `toZonedTime` and `fromZonedTime` stay allowed.
-  No file is exempt. `mobile/eslint-l11.contract.test.ts` pins every form, and the allowed helpers,
-  by linting probes through the real `eslint.config.js`. See [testing.md](./testing.md) → Time
+  No file is exempt. `mobile/lint-l11.contract.test.ts` pins every form, and the allowed helpers,
+  by linting probes through the real `oxlint.config.mts`. See [testing.md](./testing.md) → Time
   zones.
 - **Buttons — raw touchables banned** (`rawTouchablesImportPath`, appended to `paths` by
   `restrictedImports` with no flag): `Button`, `TouchableOpacity`, `TouchableHighlight`,
   `TouchableWithoutFeedback` and `TouchableNativeFeedback` are banned as named imports from
-  `react-native` in every file, with no exemption (no file uses them). ESLint reports each `paths`
+  `react-native` in every file, with no exemption (no file uses them). Oxlint reports each `paths`
   entry's `importNames` independently, so this entry and L1's `react-native` entry both fire
   (verified by inject-and-revert in a feature file and in `src/hooks/use-color-scheme.ts`, where
   L1 is lifted and this ban still applies). Same static-import-only caveat as raw-fetch.
@@ -506,9 +529,9 @@ truth; this file carries the caveats the config can't (R-1).
   **Ratchet:** `tools/eslint-rules/style-literal-allowlist.js` lists each not-yet-migrated file as
   `{ path, categories }` (categories are message ids) with its migrating slice. One
   `timecalendar/style-literals-allowlist` block per entry, generated by a `map` after the base and
-  chrome blocks, sets only the listed categories to `false` for that file. Flat config gives a rule
-  the options of the last matching block that sets it, so every unlisted category stays on for the
-  file (`npx eslint --print-config <file>` shows the result).
+  chrome blocks, sets only the listed categories to `false` for that file. Oxlint gives a rule
+  the options of the last matching override that sets it, so every unlisted category stays on for
+  the file.
   `style-literal-allowlist.test.js` lints each listed file with all five categories on and fails on
   a missing file, a duplicate path, an unknown category, a stale category (the failure names
   `path:category`), or a per-category entry count that differs from
@@ -590,5 +613,6 @@ truth; this file carries the caveats the config can't (R-1).
   `src/features/settings/ui/settings-section.tsx` each fail `npm run lint`, naming the file and
   the rule.
 - **Generated code** (`src/api/generated/`) is exempt from hand-written-code rules but
-  still Prettier-formatted; Orval's `afterAllFilesWrite: prettier --write` keeps regen
-  output aligned with the committed format.
+  still Oxfmt-formatted; Orval's `afterAllFilesWrite: oxfmt` keeps regen output aligned
+  with the committed format, and `scripts/generate-timezone-catalog.mjs` formats through
+  Oxfmt's API with the same config.
