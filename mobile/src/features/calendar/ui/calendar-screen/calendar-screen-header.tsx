@@ -16,6 +16,7 @@ import { useTheme } from "@/theme"
 
 import {
   CalendarAndroidViewMenu,
+  type CalendarRefreshMenuState,
   CalendarViewMenu,
   type CalendarZoomMenuState,
 } from "./calendar-view-menu"
@@ -32,6 +33,7 @@ export function CalendarScreenHeader({
   onToday,
   onAdd,
   zoom,
+  refresh,
 }: {
   title: string
   compactTitle: string
@@ -44,6 +46,7 @@ export function CalendarScreenHeader({
   onToday: (() => void) | undefined
   onAdd: () => void
   zoom: CalendarZoomMenuState | null
+  refresh: CalendarRefreshMenuState
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -96,9 +99,15 @@ export function CalendarScreenHeader({
               view={view}
               onChange={onViewChange}
               zoom={zoom}
+              refresh={refresh}
             />
           ) : (
-            <CalendarViewMenu view={view} onChange={onViewChange} zoom={zoom} />
+            <CalendarViewMenu
+              view={view}
+              onChange={onViewChange}
+              zoom={zoom}
+              refresh={refresh}
+            />
           ),
         ...headerActions,
       }}
@@ -124,8 +133,12 @@ function CalendarHeaderTitle({
   onTitleTargetChange: Dispatch<SetStateAction<CalendarPageTitleTarget | null>>
 }) {
   const titleRef = useRef<ComponentRef<typeof Text>>(null)
-  const { fontScale } = useWindowDimensions()
-  const visibleTitle = fontScale >= 2.5 ? compactTitle : title
+  const { fontScale, width } = useWindowDimensions()
+  // The full month name competes with the view menu and the header actions; a
+  // narrow window (split screen, iPhone SE, compact Android) runs out of room
+  // at a much smaller text size than a full-width phone.
+  const compactFrom = width < 400 ? 1.5 : 2.5
+  const visibleTitle = fontScale >= compactFrom ? compactTitle : title
   const label = `${title}, ${contextHeading}`
   useLayoutEffect(() => {
     const node = titleRef.current

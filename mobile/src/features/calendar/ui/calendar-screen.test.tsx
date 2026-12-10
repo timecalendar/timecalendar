@@ -23,12 +23,17 @@ import {
   formatMonthYear,
   pageIndexOfInstant,
   pageKey,
+  startOfDayInZone,
   startOfWeekInZone,
   type TimedCalendarEventV1,
   useCalendarClock,
   useCalendarEvents,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import {
+  useUserCalendars,
+  useUserCalendarsLoaded,
+} from "@/features/calendar-sources"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   getCalendarZoomPixelsPerHour,
@@ -74,6 +79,11 @@ jest.mock("@/features/calendar/data", () => {
     useSyncCalendars: jest.fn(),
   }
 })
+
+jest.mock("@/features/calendar-sources", () => ({
+  useUserCalendars: jest.fn(),
+  useUserCalendarsLoaded: jest.fn(),
+}))
 
 jest.mock("@/db", () => ({
   ...jest.requireActual("@/db"),
@@ -176,6 +186,15 @@ const mockUseCalendarEvents = useCalendarEvents as jest.Mock
 const mockUseCalendarClock = useCalendarClock as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
+const mockUseUserCalendars = jest.mocked(useUserCalendars)
+const mockUseUserCalendarsLoaded = jest.mocked(useUserCalendarsLoaded)
+
+// A Tuesday inside the fixtures' week, so the Agenda opens around them.
+const AGENDA_CLOCK = new Date(2026, 5, 16, 8)
+
+function userCalendar(id: string, visible: boolean) {
+  return { id, visible } as ReturnType<typeof useUserCalendars>[number]
+}
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock
 const mockIsFocused = jest.mocked(useIsFocused)
 const mockIsDevVariant = isDevVariant as jest.Mock
@@ -296,6 +315,8 @@ beforeEach(() => {
   mockUseCalendarClock.mockReturnValue(new Date())
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseChecklistProgress.mockReturnValue(new Map())
+  mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+  mockUseUserCalendarsLoaded.mockReturnValue(true)
   mockUseLocalSearchParams.mockReturnValue({})
   mockIsFocused.mockReturnValue(true)
   mockIsDevVariant.mockReturnValue(false)
@@ -386,6 +407,7 @@ describe("CalendarScreen owned shell", () => {
   })
 
   it("shows and announces the missing-title fallback in Agenda", async () => {
+    mockUseCalendarClock.mockReturnValue(AGENDA_CLOCK)
     mockUseCalendarEvents.mockReturnValue([
       calendarEvent({ id: "untitled", title: undefined }),
     ])
@@ -707,6 +729,12 @@ describe("CalendarScreen owned shell", () => {
 
   it("reactively changes only week presentation while retaining seven-day context and offset", async () => {
     mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-14" })
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({
+        startsAt: new Date(2026, 8, 15, 9),
+        endsAt: new Date(2026, 8, 15, 10, 30),
+      }),
+    ])
     await render(<CalendarScreen />)
     await settleCalendarPager()
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
@@ -746,8 +774,9 @@ describe("CalendarScreen owned shell", () => {
     )
     await chooseCalendarView("agenda")
     const range = mockUseCalendarEvents.mock.calls.at(-1)?.[0]
-    expect(range.from).toEqual(new Date(2026, 8, 14))
-    expect(range.to).toEqual(new Date(2026, 8, 21))
+    // The Agenda reads a week before the focused week through 45 days after.
+    expect(range.from).toEqual(new Date(2026, 8, 7))
+    expect(range.to).toEqual(new Date(2026, 9, 29))
     expect(screen.getByText("Algorithms")).toBeOnTheScreen()
   })
 
@@ -900,7 +929,7 @@ describe("CalendarScreen owned shell", () => {
 
     await chooseCalendarView("agenda")
     expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0].from).toEqual(
-      destination,
+      addDaysInZone(destination, -7, ZONE),
     )
   })
 
@@ -940,6 +969,53 @@ describe("CalendarScreen owned shell", () => {
         `${formatMonthYear(destination, "en", ZONE)}, ${formatFullDay(destination, "en", ZONE)}`,
       )
       expect(mockAnnounce).not.toHaveBeenCalled()
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
+  it("leaves focus on the adjustable control when it pages away from a remembered event", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-31" })
+    mockWindowEvents = [
+      calendarEvent({
+        identity: { source: "synced", uid: "old-week" },
+        id: "old-week",
+        title: "Old week class",
+        startsAt: new Date(2026, 7, 31, 9),
+        endsAt: new Date(2026, 7, 31, 10),
+      }),
+    ]
+    const focus = jest.spyOn(AccessibilityInfo, "setAccessibilityFocus")
+    try {
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      const observer = await screen.findByTestId(
+        "owned-calendar-focus-observer-old-week",
+      )
+      await fireEvent(observer, "onAccessibilityFocused", {
+        nativeEvent: {
+          identity: observer.props.identity,
+          dateKey: observer.props.dateKey,
+          pageKey: observer.props.pageKey,
+        },
+      })
+      mockAnnounce.mockClear()
+
+      await fireEvent(
+        screen.getByTestId("owned-calendar-page-control"),
+        "accessibilityAction",
+        { nativeEvent: { actionName: "increment" } },
+      )
+      await flushUiThread()
+      await landWherePlaced(pager, pager.position)
+
+      const destination = new Date(2026, 8, 7)
+      await waitFor(() =>
+        expect(mockAnnounce).toHaveBeenCalledWith(
+          formatFullDay(destination, "en", ZONE),
+        ),
+      )
+      expect(focus).not.toHaveBeenCalled()
     } finally {
       focus.mockRestore()
     }
@@ -1223,6 +1299,10 @@ describe("CalendarScreen owned shell", () => {
 })
 
 describe("CalendarScreen retained Agenda", () => {
+  beforeEach(() => {
+    mockUseCalendarClock.mockReturnValue(AGENDA_CLOCK)
+  })
+
   async function openAgenda() {
     await chooseCalendarView("agenda")
     await openCalendarMenu()
@@ -1252,8 +1332,10 @@ describe("CalendarScreen retained Agenda", () => {
     expect(mockUseCalendarEvents).not.toHaveBeenCalled()
 
     await chooseCalendarView("agenda")
-    const from = startOfWeekInZone(new Date(), ZONE, 1)
-    const to = addDaysInZone(from, 7, ZONE)
+    // The selected week holds today, so the Agenda centres on today.
+    const today = startOfDayInZone(AGENDA_CLOCK, ZONE)
+    const from = addDaysInZone(today, -7, ZONE)
+    const to = addDaysInZone(today, 45, ZONE)
     expect(mockUseCalendarEvents).toHaveBeenLastCalledWith({
       from,
       to,
@@ -1382,16 +1464,113 @@ describe("CalendarScreen retained Agenda", () => {
     expect(mockSync).not.toHaveBeenCalled()
   })
 
-  it("retains empty refresh and error retry only in Agenda", async () => {
+  it("shows the sync error and its retry in Week and Agenda alike", async () => {
     mockUseCalendarEvents.mockReturnValue([])
     mockUseSyncCalendars.mockReturnValue(syncState({ isError: true }))
     await render(<CalendarScreen />)
-    expect(screen.queryByTestId("calendar-sync-error")).toBeNull()
+
+    await fireEvent.press(screen.getByTestId("calendar-sync-retry"))
+    expect(mockSync).toHaveBeenCalledTimes(1)
+
+    await openAgenda()
+    expect(screen.getAllByTestId("calendar-sync-error")).toHaveLength(1)
+    // The error explains the empty list; the empty-period notice stays out.
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
+    await fireEvent.press(screen.getByTestId("calendar-sync-retry"))
+    expect(mockSync).toHaveBeenCalledTimes(2)
+  })
+
+  it("offers an empty-period refresh only in Agenda", async () => {
+    mockUseCalendarEvents.mockReturnValue([])
+    await render(<CalendarScreen />)
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
+
+    await openAgenda()
+    expect(screen.getByTestId("calendar-empty")).toBeOnTheScreen()
+    await fireEvent.press(screen.getByTestId("calendar-empty-refresh"))
+    expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ["no-calendars", []],
+    ["all-hidden", [false, false]],
+  ] as const)(
+    "explains %s in Week and opens calendar management",
+    async (status, visibility) => {
+      mockUseUserCalendars.mockReturnValue(
+        visibility.map((visible, index) =>
+          userCalendar(`calendar-${index}`, visible),
+        ),
+      )
+      await render(<CalendarScreen />)
+
+      expect(screen.getByTestId(`calendar-${status}`)).toBeOnTheScreen()
+      await fireEvent.press(screen.getByTestId("calendar-manage"))
+      expect(mockPush).toHaveBeenCalledWith("/user-calendars")
+    },
+  )
+
+  it("waits for the calendars read before explaining a missing calendar", async () => {
+    mockUseUserCalendars.mockReturnValue([])
+    mockUseUserCalendarsLoaded.mockReturnValue(false)
+    await render(<CalendarScreen />)
+    expect(screen.queryByTestId("calendar-no-calendars")).toBeNull()
+  })
+
+  it("refreshes from the view menu in Week, disabled while syncing", async () => {
+    await render(<CalendarScreen />)
+    await openCalendarMenu()
+    await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+    expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it("marks today, labels the month, and grows the window both ways", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({ id: "today" }),
+      calendarEvent({
+        id: "july",
+        startsAt: new Date(2026, 6, 2, 9),
+        endsAt: new Date(2026, 6, 2, 10),
+      }),
+    ])
+    await render(<CalendarScreen />)
     await openAgenda()
 
-    const retry = screen.getByTestId("calendar-sync-retry")
-    await fireEvent.press(retry)
-    expect(mockSync).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId("agenda-today-marker")).toBeOnTheScreen()
+    expect(screen.getByLabelText(/^Today, TUE 16$/)).toBeOnTheScreen()
+    expect(screen.getByTestId("agenda-month-2026-06")).toHaveTextContent(
+      "June 2026",
+    )
+    expect(screen.getByTestId("agenda-month-2026-07")).toHaveTextContent(
+      "July 2026",
+    )
+
+    const initial = mockUseCalendarEvents.mock.calls.at(-1)?.[0]
+    await fireEvent.press(screen.getByTestId("agenda-show-earlier"))
+    expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0].from).toEqual(
+      addDaysInZone(initial.from, -14, ZONE),
+    )
+    await fireEvent.press(screen.getByTestId("agenda-show-later"))
+    expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0].to).toEqual(
+      addDaysInZone(initial.to, 30, ZONE),
+    )
+  })
+
+  it("keys a synced and a personal row with the same uid apart", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({ id: "shared" }),
+      calendarEvent({
+        id: "shared",
+        identity: { source: "personal", uid: "shared" },
+        userCalendarId: undefined,
+        title: "Personal",
+      }),
+    ])
+    await render(<CalendarScreen />)
+    await openAgenda()
+
+    expect(screen.getByText("Algorithms")).toBeOnTheScreen()
+    expect(screen.getByText("Personal")).toBeOnTheScreen()
   })
 })
 

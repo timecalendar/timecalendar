@@ -82,8 +82,8 @@ Snap-back, a weekend-preference change, and a geometry change leave the committe
 and commit nothing. Monday is an explicit launch input; the pure
 display-zone transition model advances Day by one civil date and Week by one Monday-first civil
 week. Week presentation removes Saturday/Sunday by weekday identity when the persisted Show
-weekends preference is off, while Day still advances through them. Agenda retains its seven-day
-range. Today is identified in the effective display zone and uses a primary weekday glyph plus a
+weekends preference is off, while Day still advances through them. Agenda reads its own wider window
+(see below). Today is identified in the effective display zone and uses a primary weekday glyph plus a
 fixed, fully circular primary-filled date badge whose number uses the screen background color. This
 shape and typography distinction accompanies localized semantics. One controller-owned clock in
 `features/calendar/data/clock.ts` drives that cue, the Today action, and the timeline's current-time
@@ -229,10 +229,23 @@ survives backend reset, and defaults to Week when missing or corrupt; selected d
 offset remain fresh-process state. A valid one-shot `focusDate` and the retained Today action
 normalize to the target day or containing launch week and move the pager to that page. A
 settle reports a page only once, and a stale or replaced scroll event cannot relabel the
-settled screen. Agenda reads its own bounded seven-day event range, mounted only while
-Agenda is shown, and
-keeps checklist progress, refresh/retry, synced and personal event activation, and unified
-event-details navigation. Agenda retains the settled timeline anchor without claiming active-section
+settled screen. Agenda reads its own bounded window, `[focus − 7 days, focus + 45 days)`,
+mounted only while Agenda is shown, where the focus day is today when the selected period
+holds it and the selected period's start otherwise. "Show earlier days" adds 14 days and
+"Show more days" adds 30; the pane is keyed by its focus day, so Today or a deep link starts
+from the default window again. The list opens scrolled to the focus day, marks today in its
+day header, prints the month above the first day of each month, and keys rows by
+`source:uid`. `groupEventsByDay` buckets date-only events by their floating civil
+`[startDay, endDay)` (never the UTC-midnight `startsAt`, which a negative-offset zone reads as
+the day before) and projects every multi-day event onto each day it covers, clipped to the
+window, all-day rows first. Agenda keeps checklist progress, refresh/retry, synced and
+personal event activation, and unified event-details navigation.
+
+The screen mounts one compact status banner above every view (`calendar-screen-status.tsx`):
+a sync error (offline or server; the last good rows stay shown) with Retry, no calendar, or
+every calendar hidden, the last two linking to `/user-calendars`. Agenda adds the
+empty-period notice only when no screen status shows. The view menu carries a Refresh
+command, the sync entry point in Day and Week, which have no pull-to-refresh. Agenda retains the settled timeline anchor without claiming active-section
 transfer before T18. Complete Today/direct-date intent remains T17.
 
 Every geometry helper the renderer reaches for on the UI thread lives in
@@ -398,8 +411,18 @@ separate. The regression scenarios live in the server's `calendar-sync` module t
   retain two units before the next separator. Activation passes the original UID to the shared details
   route. Neighbour pages and decorative grid content stay hidden from accessibility.
 - The calendar screen owns product orchestration and event loading. Its controller owns
-  view/selected-date state and one-shot focus selection; header and Agenda status UI are
-  separate components.
+  view/selected-date state and one-shot focus selection; header and the shared status banner
+  are separate components.
+- The adjustable page control settles on a ready **or** failed page, so a read error never
+  traps it, and paging with it forgets the remembered event focus: focus stays on the control
+  and the new heading is announced. The date-header strip is `pointerEvents="box-none"` so
+  Explore-by-Touch reaches the day headings; a committed heading registers through a ref
+  cleanup that removes it from the focus map only while it still holds that node.
+- `calendar-focus-observer` on iOS keeps one process-wide hub that listens for
+  `elementFocusedNotification` only while VoiceOver runs and an observer view is in a window
+  (following `voiceOverStatusDidChangeNotification`). On Android, child insertion never throws
+  on Fabric's mounting path and leaves the frame to Yoga. The TS wrapper falls back to a plain
+  `View` when the binary has no view config for the module.
 - Home shows today only, separating all-day and timed events. When today is empty it may
   summarize the next active day without substituting that day into today's timeline.
 - Event details are shared by personal and synced events and include the event checklist.

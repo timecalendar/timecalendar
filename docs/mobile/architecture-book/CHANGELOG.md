@@ -1,3 +1,17 @@
+## 2026-12-10 — Agenda window and civil days, shared calendar status, Week accessibility fixes
+
+- Agenda groups date-only events by civil `[startDay, endDay)` and projects multi-day events onto
+  each covered day; it reads `[focus − 7, focus + 45)` days with "Show earlier days" / "Show more
+  days", opens on the focus day, marks today and month changes, and keys rows `source:uid`
+  ([calendar.md](./calendar.md)).
+- One status banner above Day, Week and Agenda (sync error, no calendar, all hidden) plus a
+  Refresh command in the view menu ([calendar.md](./calendar.md)).
+- Week: the adjustable control is no longer trapped by a failed page and no longer pulls focus
+  back to a remembered event; the header strip is `box-none`; committed headings unregister via a
+  ref cleanup; the header height and day numeral are bounded for large text and split screen.
+- `calendar-focus-observer`: VoiceOver-gated shared iOS observer, non-throwing Android child
+  insertion, AGP `lint {}` block, version 1.0.0 on both platforms, TS fallback view.
+
 ## 2026-12-10 — Keyboard avoidance moves to `react-native-keyboard-controller`
 
 - `react-native-keyboard-controller` 1.22.7 joins the native deps; `<KeyboardProvider>` wraps the

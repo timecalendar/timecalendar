@@ -4,15 +4,15 @@ plugins {
 }
 
 group = 'expo.modules.calendarfocusobserver'
-version = '0.1.0'
+version = '1.0.0'
 
 android {
   namespace "expo.modules.calendarfocusobserver"
   defaultConfig {
     versionCode 1
-    versionName "0.1.0"
+    versionName "1.0.0"
   }
-  lintOptions {
-    abortOnError false
+  lint {
+    abortOnError = false
   }
 }
