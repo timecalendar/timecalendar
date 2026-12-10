@@ -189,7 +189,7 @@ export default function ProviderSelectionScreen() {
             ListHeaderComponent={
               needle.length === 0 ? (
                 <PageIntro caption={instructions} style={styles.intro} />
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <StatusView
