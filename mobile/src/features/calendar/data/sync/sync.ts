@@ -84,6 +84,11 @@ export function useSyncCalendars(): UseSyncCalendars {
       if (tokens.length === 0) return { status: "no-calendars" }
 
       const result = await mutateAsync({ data: { tokens } })
+      // Held tokens always come back as calendars. A non-array or an empty list
+      // is a broken answer (captive portal, proxy, server fault): replacing the
+      // table with it would wipe the offline timetable, so keep last-good rows.
+      if (!Array.isArray(result) || result.length === 0)
+        return { status: "failed", reason: "remote-read" }
 
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []

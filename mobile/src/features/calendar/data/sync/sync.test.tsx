@@ -169,6 +169,29 @@ describe("useSyncCalendars", () => {
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["an empty list", []],
+    ["a captive-portal string", "<html>Sign in</html>"],
+    ["a non-array object", { calendars: [] }],
+  ])(
+    "keeps last-good rows when held tokens come back as %s",
+    async (_, response) => {
+      mockFetch.mockResolvedValueOnce(response)
+
+      const { result } = await renderHook(() => useSyncCalendars(), {
+        wrapper,
+      })
+      let outcome: unknown
+      await act(async () => {
+        outcome = await result.current.sync()
+      })
+
+      expect(outcome).toEqual({ status: "failed", reason: "remote-read" })
+      expect(mockReplaceAll).not.toHaveBeenCalled()
+      await waitFor(() => expect(result.current.isError).toBe(true))
+    },
+  )
+
   it("records a replaceAll transaction failure (crash-worthy local write)", async () => {
     mockFetch.mockResolvedValueOnce(syncResponse)
     mockReplaceAll.mockRejectedValueOnce(new Error("sqlite boom"))

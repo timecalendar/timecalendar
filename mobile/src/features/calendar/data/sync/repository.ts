@@ -1,4 +1,4 @@
-import { calendarEvents, db, userCalendars } from "@/db"
+import { calendarEvents, db, sql, userCalendars } from "@/db"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -99,7 +99,11 @@ function writeRows(
   rows: readonly CalendarEventInsert[],
 ): number {
   const unique = dedupeByUid(rows)
-  tx.delete(calendarEvents).run()
+  // `1 = 1` keeps SQLite off its truncate optimization, which skips the update
+  // hook the calendar window store listens to.
+  tx.delete(calendarEvents)
+    .where(sql`1 = 1`)
+    .run()
   for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
     tx.insert(calendarEvents)
       .values(unique.slice(i, i + INSERT_CHUNK_SIZE))
