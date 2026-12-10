@@ -132,10 +132,14 @@ export function usePagerPanGesture({
       "worklet"
       if (scrollLocked.get() || !(pageWidth > 0)) return
       const base = basePage.get()
+      const start = startPage.get()
       const dragged = (event.translationX - startTranslation.get()) / pageWidth
-      livePage.set(
-        Math.min(Math.max(startPage.get() - dragged, base - 1), base + 1),
-      )
+      // When rapid swipes stack ahead of the spring (`start` more than one
+      // page behind `base`), clamping to `[base - 1, base + 1]` would snap
+      // `livePage` forward on a reversal. Include `start` in the clamp range.
+      const low = Math.min(start, base) - 1
+      const high = Math.max(start, base) + 1
+      livePage.set(Math.min(Math.max(start - dragged, low), high))
     })
     .onEnd((event, success) => {
       "worklet"
@@ -147,7 +151,10 @@ export function usePagerPanGesture({
       if (released && Math.abs(event.velocityX) > FLING_VELOCITY)
         next = base - Math.sign(event.velocityX)
       else if (released) {
-        const dragged = livePage.get() - startPage.get()
+        // Measure commit distance directly from finger travel so a clamp on
+        // `livePage` can never invert the swipe direction.
+        const dragged =
+          -(event.translationX - startTranslation.get()) / pageWidth
         if (Math.abs(dragged) > COMMIT_FRACTION)
           next = base + Math.sign(dragged)
       }

@@ -13,10 +13,11 @@
   - **Android API 35 (`T6-Android`, real 1× 200ms springs, `animator_duration_scale=1`) — 5/6 PASS:** 0 Worklets warnings in fresh PID, **10/10** rapid left swipes with real 200ms springs, **net 0** reversals, `NowIndicator` cleanly over `"Bravo"` tile with 0 corner bump, Today `scrollToNow()` 2/2, FAB clearance at 11 PM verified visually. **1 remaining weak spot:** 30° diagonal swipes hit `5/8` and `6/8` (up from `3/8`).
 - **Root cause found for Android 30° diagonal `5/8–6/8`:** RNGH `PanGestureHandler.kt` runs `shouldFail()` BEFORE `shouldActivate()`. With a box `failOffsetY([-18, 18])`, any coalesced 2-frame touch sample (`dy > 18dp`) fails the pan EVEN WHEN `dx` is >2× `dy`!
 - **Active branch `t3/calendar-diagonal-and-polish`:**
-  1. Replaced box `activeOffsetX`/`failOffsetY` with a **UI-thread direction cone via `.manualActivation(true)`** (`SLOP = 8pt`, `|dx| >= |dy| * 1.15` ≈ 41° cone) — solves coalesced 30° diagonals AND cuts vertical scroll latency from `18pt` → `8pt`.
-  2. Added Android `Layout.fabClearance` to `owned-calendar-zoom.ts` `contentHeight` so pinching near 11 PM never snaps up 96pt.
-  3. Fixed two CI regressions on `main`: `calendar-screen.test.tsx:986` (`const pager =` dropped in #575) and `calendar-worklet-runtime.cjs` (`Layout.fabClearance` stub + removed dead `PAGE_WINDOW_RADIUS`).
-- **Next immediate move:** Live-verify `t3/calendar-diagonal-and-polish` on **Android API 35 (8/8 30° diagonals + vertical scroll + All-Day strip)** AND **iPhone 17 Pro (iOS 26.5 vertical scroll + tile tap + 30° diagonals)** before squash-merging to `main`.
+  1. Replaced box `activeOffsetX`/`failOffsetY` with a **UI-thread direction cone via `.manualActivation(true)`** (`SLOP = 8pt`, `|dx| >= |dy| * 1.15` ≈ 41° cone) — **Android 30° diagonals jumped from `5/8–6/8` → `16/16` (100%!) with 0 vertical drift**, 10/10 rapid swipes, 3/3 reversals, 0 Worklets warnings!
+  2. **Fixed rapid-reversal clamp bug caught by `T7-iOS` (30ms gaps):** when 3 rapid swipes outran the spring (`startPage < base - 1`), clamping `livePage` to `[base - 1, base + 1]` snapped `livePage` forward on a reversal and inverted the slow-drag sign in `onEnd`. Now clamps to `[Math.min(start, base) - 1, Math.max(start, base) + 1]` and measures commit distance directly from finger travel.
+  3. Added Android `Layout.fabClearance` to `owned-calendar-zoom.ts` `contentHeight` so pinching near 11 PM never snaps up 96pt.
+  4. Fixed two CI regressions on `main`: `calendar-screen.test.tsx:973` (`const pager =` dropped in #575) and `calendar-worklet-runtime.cjs` (`Layout.fabClearance` stub + removed dead `PAGE_WINDOW_RADIUS`).
+- **Next immediate move:** Quick iOS 26.5 re-check of the 30ms rapid reversal chain → open & squash-merge PR to `main`!
 
 ---
 

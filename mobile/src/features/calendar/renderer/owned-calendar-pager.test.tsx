@@ -214,6 +214,46 @@ describe("useOwnedCalendarPager", () => {
     }
   })
 
+  it("reverses cleanly when rapid swipes outrun the spring by more than one page", async () => {
+    const springs = holdPagerSprings()
+    try {
+      await mount()
+      // Stack 3 rapid left swipes so targetPage is ANCHOR + 3, then simulate
+      // the spring only having reached ANCHOR + 1.2 when the user reverses
+      // right with a slow drag (below FLING_VELOCITY).
+      await swipe(0.6, 3)
+      await swipe(0.6, 3)
+      await swipe(0.6, 3)
+      pager.slotSource.livePage.set(ANCHOR + 1.2)
+
+      const pan = pagerPanHandlers()
+      await act(async () => {
+        pan.onBegin({})
+        pan.onStart({ translationX: 12 })
+        pan.onUpdate({ translationX: 12 + 0.5 * PAGE_WIDTH })
+      })
+      // Must follow the finger backward (1.2 -> 0.7), never jump forward to base - 1 (2.0).
+      expect(livePage()).toBeCloseTo(ANCHOR + 0.7)
+
+      await act(async () => {
+        pan.onEnd({ translationX: 12 + 0.5 * PAGE_WIDTH, velocityX: 100 }, true)
+        pan.onFinalize({}, true)
+      })
+      await flushUiThread()
+
+      expect(springs.targets).toEqual([
+        ANCHOR + 1,
+        ANCHOR + 2,
+        ANCHOR + 3,
+        ANCHOR + 2,
+      ])
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 2]])
+    } finally {
+      springs.restore()
+    }
+  })
+
   it("holds a moving pager under a finger and releases it to its target on a tap", async () => {
     const springs = holdPagerSprings()
     try {
