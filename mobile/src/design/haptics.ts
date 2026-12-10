@@ -25,6 +25,17 @@ export const haptics = {
     fire(() =>
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
     ),
+  /** A light physical tick, e.g. a swipe action arming. */
+  impactLight: () =>
+    fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
+  /** A firmer physical tick, e.g. a swipe action committing. */
+  impactMedium: () =>
+    fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
+  /** An action failed, e.g. a save rejected by the server. */
+  error: () =>
+    fire(() =>
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
+    ),
   /** The user confirmed something destructive. */
   warning: () =>
     fire(() =>

@@ -1,9 +1,15 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
-import { useState } from "react"
-import { Platform, Pressable, type StyleProp, StyleSheet } from "react-native"
+import { type ReactNode, useState } from "react"
+import {
+  Platform,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+} from "react-native"
 
 import { DateTimePicker } from "@/components/chrome"
-import { FieldInset, useFieldBoxStyle } from "@/design/field/field-box"
+import { type FieldVariant, useFieldBoxStyle } from "@/design/field/field-box"
 import { fieldErrorHint } from "@/design/field/field-error-hint"
 import {
   FieldChrome,
@@ -12,7 +18,7 @@ import {
 import { ThemedText } from "@/design/text/themed-text"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { MinTouchTarget } from "@/theme"
+import { MinTouchTarget, Spacing } from "@/theme"
 
 export type DateTimeFieldProps = {
   label: string
@@ -22,6 +28,9 @@ export type DateTimeFieldProps = {
   onChange: (value: Date) => void
   error?: string | null | undefined
   disabled?: boolean
+  // `grouped` is the form-row layout for a ListCell: the label leads and the
+  // value trails on one line (the iOS picker hugs the trailing edge).
+  variant?: FieldVariant
   testID?: string
   style?: StyleProp<TextFieldLayoutStyle>
 }
@@ -46,7 +55,59 @@ function isPickedDate(date: Date): boolean {
 // owns the display-zone conversion around it. Android's dialog picks a date or
 // a time, never both, so the row chains a date dialog then a time dialog and
 // commits them together; each dialog opens on mount, under its own key.
-export function DateTimeField({
+export function DateTimeField(props: DateTimeFieldProps) {
+  return Platform.OS === "android" ? (
+    <AndroidDateTimeField {...props} />
+  ) : (
+    <IosDateTimeField {...props} />
+  )
+}
+
+// The native picker follows the OS scheme, not the Settings override.
+function useThemeVariant() {
+  return useColorScheme() === "dark" ? "dark" : "light"
+}
+
+function IosDateTimeField({
+  label,
+  value,
+  zone,
+  onChange,
+  error,
+  disabled = false,
+  variant = "boxed",
+  testID,
+  style,
+}: DateTimeFieldProps) {
+  const grouped = variant === "grouped"
+  const themeVariant = useThemeVariant()
+  const picker = (
+    <DateTimePicker
+      {...(testID !== undefined ? { testID } : {})}
+      mode="datetime"
+      themeVariant={themeVariant}
+      value={toZonedTime(value, zone)}
+      disabled={disabled}
+      alignment={grouped ? "trailing" : "leading"}
+      accessibilityLabel={label}
+      onValueChange={onPicked((date) => onChange(fromZonedTime(date, zone)))}
+    />
+  )
+  const Container = grouped ? GroupedRow : FieldChrome
+  return (
+    <Container
+      label={label}
+      error={error}
+      disabled={disabled}
+      testID={testID}
+      style={style}
+    >
+      {grouped ? <View style={styles.trailing}>{picker}</View> : picker}
+    </Container>
+  )
+}
+
+function AndroidDateTimeField({
   label,
   value,
   zone,
@@ -54,46 +115,23 @@ export function DateTimeField({
   onChange,
   error,
   disabled = false,
+  variant = "boxed",
   testID,
   style,
 }: DateTimeFieldProps) {
+  const grouped = variant === "grouped"
   const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
   if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
-  const uses24HourClock = useUses24HourClock()
-  // The native picker follows the OS scheme, not the Settings override.
-  const themeVariant = useColorScheme() === "dark" ? "dark" : "light"
-  const box = useFieldBoxStyle({ focused: false, error: Boolean(error) })
-  const wallClock = toZonedTime(value, zone)
-  const commit = (date: Date) => onChange(fromZonedTime(date, zone))
-
-  if (Platform.OS !== "android") {
-    return (
-      <FieldChrome
-        label={label}
-        error={error}
-        disabled={disabled}
-        testID={testID}
-        style={style}
-      >
-        <DateTimePicker
-          {...(testID !== undefined ? { testID } : {})}
-          mode="datetime"
-          themeVariant={themeVariant}
-          value={wallClock}
-          disabled={disabled}
-          alignment="leading"
-          accessibilityLabel={label}
-          onValueChange={onPicked(commit)}
-        />
-      </FieldChrome>
-    )
-  }
-
+  const box = useFieldBoxStyle(
+    { focused: false, error: Boolean(error) },
+    variant,
+  )
   // TalkBack reads a focusable node's name instead of its child text, so the
   // name carries the value.
   const display = formatValue(value)
+  const Container = grouped ? GroupedRow : FieldChrome
   return (
-    <FieldChrome
+    <Container
       label={label}
       error={error}
       disabled={disabled}
@@ -111,46 +149,125 @@ export function DateTimeField({
         style={StyleSheet.flatten([
           ...box.style,
           styles.row,
+          grouped ? styles.trailing : null,
           {
-            paddingHorizontal: FieldInset.horizontal - box.borderWidth,
-            paddingVertical: FieldInset.vertical - box.borderWidth,
+            paddingHorizontal: box.inset.horizontal - box.borderWidth,
+            paddingVertical: box.inset.vertical - box.borderWidth,
           },
         ])}
       >
-        <ThemedText>{display}</ThemedText>
+        <ThemedText
+          tone={grouped ? "secondary" : "primary"}
+          style={grouped ? styles.trailingText : undefined}
+        >
+          {display}
+        </ThemedText>
       </Pressable>
-      {step.kind === "date" && (
-        <DateTimePicker
-          key="date"
-          mode="date"
-          presentation="dialog"
-          themeVariant={themeVariant}
-          value={wallClock}
-          onValueChange={onPicked((day) =>
-            setStep(
-              isPickedDate(day)
-                ? { kind: "time", pending: day }
-                : { kind: "closed" },
-            ),
-          )}
-          onDismiss={() => setStep({ kind: "closed" })}
-        />
-      )}
-      {step.kind === "time" && (
-        <DateTimePicker
-          key="time"
-          mode="time"
-          presentation="dialog"
-          themeVariant={themeVariant}
-          value={step.pending}
-          {...(uses24HourClock !== null ? { is24Hour: uses24HourClock } : {})}
-          onValueChange={onPicked((date) => {
-            setStep({ kind: "closed" })
-            if (isPickedDate(date)) commit(date)
-          })}
-          onDismiss={() => setStep({ kind: "closed" })}
-        />
-      )}
+      <AndroidDialogs
+        step={step}
+        setStep={setStep}
+        value={value}
+        zone={zone}
+        onChange={onChange}
+      />
+    </Container>
+  )
+}
+
+function AndroidDialogs({
+  step,
+  setStep,
+  value,
+  zone,
+  onChange,
+}: {
+  step: AndroidStep
+  setStep: (step: AndroidStep) => void
+  value: Date
+  zone: string
+  onChange: (value: Date) => void
+}) {
+  const uses24HourClock = useUses24HourClock()
+  const themeVariant = useThemeVariant()
+  const close = () => setStep({ kind: "closed" })
+  if (step.kind === "date") {
+    return (
+      <DateTimePicker
+        key="date"
+        mode="date"
+        presentation="dialog"
+        themeVariant={themeVariant}
+        value={toZonedTime(value, zone)}
+        onValueChange={onPicked((day) =>
+          setStep(
+            isPickedDate(day)
+              ? { kind: "time", pending: day }
+              : { kind: "closed" },
+          ),
+        )}
+        onDismiss={close}
+      />
+    )
+  }
+  if (step.kind === "time") {
+    return (
+      <DateTimePicker
+        key="time"
+        mode="time"
+        presentation="dialog"
+        themeVariant={themeVariant}
+        value={step.pending}
+        {...(uses24HourClock !== null ? { is24Hour: uses24HourClock } : {})}
+        onValueChange={onPicked((date) => {
+          close()
+          if (isPickedDate(date)) onChange(fromZonedTime(date, zone))
+        })}
+        onDismiss={close}
+      />
+    )
+  }
+  return null
+}
+
+type GroupedRowProps = {
+  label: string
+  error?: string | null | undefined
+  disabled?: boolean
+  testID?: string | undefined
+  style?: StyleProp<TextFieldLayoutStyle>
+  children: ReactNode
+}
+
+// The control carries the label as its accessible name, so the visible label
+// beside it is hidden from assistive tech rather than read twice.
+function GroupedRow({
+  label,
+  error,
+  disabled = false,
+  testID,
+  style,
+  children,
+}: GroupedRowProps) {
+  return (
+    <FieldChrome
+      label=""
+      error={error}
+      disabled={disabled}
+      variant="grouped"
+      testID={testID}
+      style={style}
+    >
+      <View style={styles.groupedRow}>
+        <ThemedText
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          {...(testID === undefined ? {} : { testID: `${testID}-label` })}
+          style={styles.groupedLabel}
+        >
+          {label}
+        </ThemedText>
+        {children}
+      </View>
     </FieldChrome>
   )
 }
@@ -160,4 +277,13 @@ const styles = StyleSheet.create({
     minHeight: MinTouchTarget,
     justifyContent: "center",
   },
+  groupedRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: Spacing.three,
+  },
+  groupedLabel: { flexShrink: 1 },
+  trailing: { flexGrow: 1, alignItems: "flex-end" },
+  trailingText: { textAlign: "right" },
 })

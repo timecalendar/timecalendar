@@ -842,6 +842,73 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     )
   }
   const Button = TextButton
+  // The anchored M3 menu: the trigger always renders, the items only while
+  // `expanded`, mirroring the Compose popup.
+  function DropdownMenu(props: {
+    children?: unknown
+    expanded?: boolean
+    onDismissRequest?: () => void
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    const parts = React.Children.toArray(props.children) as {
+      type?: { tag?: string }
+      props: { children?: unknown }
+    }[]
+    const trigger = parts.filter((part) => part.type?.tag === "Trigger")
+    const items = parts.filter((part) => part.type?.tag === "Items")
+    return React.createElement(
+      View,
+      {
+        testID: testID(props.modifiers),
+        expanded: props.expanded === true,
+        onDismissRequest: props.onDismissRequest,
+      },
+      trigger.map((part) => part.props.children),
+      props.expanded ? items.map((part) => part.props.children) : null,
+    )
+  }
+  function MenuTrigger({ children }: { children?: unknown }) {
+    return React.createElement(React.Fragment, null, children)
+  }
+  MenuTrigger.tag = "Trigger"
+  function MenuItems({ children }: { children?: unknown }) {
+    return React.createElement(React.Fragment, null, children)
+  }
+  MenuItems.tag = "Items"
+  Object.assign(DropdownMenu, {
+    Trigger: MenuTrigger,
+    Items: MenuItems,
+    Preview: Slot,
+  })
+  function DropdownMenuItem(props: {
+    children?: unknown
+    enabled?: boolean
+    onClick?: () => void
+    elementColors?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      Pressable,
+      {
+        testID: testID(props.modifiers),
+        accessibilityRole: "menuitem",
+        accessibilityState: { disabled: props.enabled === false },
+        disabled: props.enabled === false,
+        elementColors: props.elementColors,
+        onPress: props.onClick,
+      },
+      props.children,
+    )
+  }
+  Object.assign(DropdownMenuItem, {
+    Text: Slot,
+    LeadingIcon: Slot,
+    TrailingIcon: Slot,
+    SupportingText: Slot,
+  })
+  function HorizontalDivider() {
+    return React.createElement(View, { testID: "compose-divider" })
+  }
   function LazyColumn(props: { children?: unknown; contentPadding?: unknown }) {
     return React.createElement(
       View,
@@ -945,6 +1012,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     onSurface: "#onSurface",
     onSurfaceVariant: "#onSurfaceVariant",
     surfaceContainer: "#surfaceContainer",
+    outlineVariant: "#outlineVariant",
     error: "#error",
     errorContainer: "#errorContainer",
     onErrorContainer: "#onErrorContainer",
@@ -1043,7 +1111,10 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     Button,
     CircularProgressIndicator,
     Column,
+    DropdownMenu,
+    DropdownMenuItem,
     FloatingActionButton,
+    HorizontalDivider,
     getMaterialColors,
     Host,
     Icon,

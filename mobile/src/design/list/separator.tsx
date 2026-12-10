@@ -8,10 +8,13 @@ import { useTheme } from "@/theme"
 
 export type SeparatorProps = {
   inset?: SeparatorInset
+  // A list card passes its palette divider (M3 outlineVariant on Android);
+  // anything else takes the theme separator.
+  color?: string | undefined
   testID?: string | undefined
 }
 
-export function Separator({ inset = "none", testID }: SeparatorProps) {
+export function Separator({ inset = "none", color, testID }: SeparatorProps) {
   const theme = useTheme()
   return (
     <View
@@ -23,7 +26,7 @@ export function Separator({ inset = "none", testID }: SeparatorProps) {
       <View
         style={{
           height: Platform.OS === "ios" ? StyleSheet.hairlineWidth : 1,
-          backgroundColor: theme.separator,
+          backgroundColor: color ?? theme.separator,
         }}
       />
     </View>

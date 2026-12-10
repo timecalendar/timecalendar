@@ -24,25 +24,32 @@ import { useTheme } from "@/theme"
 
 type NativeTabsProps = ComponentProps<typeof ExpoNativeTabs>
 
+// The same reasoning covers the unselected icon and label colors on iOS: the
+// iOS 26 bar derives them from the glass material (vibrancy), and a fixed hex
+// paints a flat grey over it, so iOS only receives the brand `tintColor` for the
+// selected tab. Android draws an opaque Material bar, so it is themed in full.
+export function nativeTabsTheme(
+  colors: ReturnType<typeof useTheme>,
+  os: typeof Platform.OS,
+): Partial<NativeTabsProps> {
+  if (os === "ios") return { tintColor: colors.primary }
+  return {
+    backgroundColor: colors.background,
+    indicatorColor: colors.primarySoft,
+    rippleColor: colors.primarySoft,
+    tintColor: colors.primary,
+    iconColor: { default: colors.textSecondary, selected: colors.primary },
+    labelStyle: {
+      default: { color: colors.textSecondary },
+      selected: { color: colors.text },
+    },
+  }
+}
+
 function ThemedNativeTabs(props: NativeTabsProps) {
   const colors = useTheme()
 
-  return (
-    <ExpoNativeTabs
-      // Omit entirely on iOS (not `undefined` — exactOptionalPropertyTypes) so the
-      // OS keeps the Liquid Glass material; set the themed color on Android only.
-      {...(Platform.OS === "ios" ? {} : { backgroundColor: colors.background })}
-      indicatorColor={colors.backgroundElement}
-      rippleColor={colors.primarySoft}
-      tintColor={colors.primary}
-      iconColor={{ default: colors.textSecondary, selected: colors.primary }}
-      labelStyle={{
-        default: { color: colors.textSecondary },
-        selected: { color: colors.text },
-      }}
-      {...props}
-    />
-  )
+  return <ExpoNativeTabs {...nativeTabsTheme(colors, Platform.OS)} {...props} />
 }
 
 export const NativeTabs = Object.assign(ThemedNativeTabs, {

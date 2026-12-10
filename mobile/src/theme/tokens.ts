@@ -4,6 +4,8 @@ export const Colors = {
   light: {
     text: "#000000",
     background: "#ffffff",
+    backgroundGrouped: "#F2F2F7",
+    surfaceGrouped: "#ffffff",
     backgroundElement: "#F0F0F3",
     backgroundSelected: "#E0E1E6",
     textSecondary: "#60646C",
@@ -18,6 +20,8 @@ export const Colors = {
     informational: "#0B57D0",
     destructive: "#B3261E",
     error: "#B3261E",
+    errorSurface: "#FF3B301F",
+    onErrorSurface: "#8C1D18",
     homeHero: "#FCE4EC",
     homeHeroDate: "#AD1457",
     logoSurface: "#ffffff",
@@ -29,6 +33,8 @@ export const Colors = {
   dark: {
     text: "#ffffff",
     background: "#000000",
+    backgroundGrouped: "#000000",
+    surfaceGrouped: "#1C1C1E",
     backgroundElement: "#212225",
     backgroundSelected: "#2E3135",
     textSecondary: "#B0B4BA",
@@ -43,6 +49,8 @@ export const Colors = {
     informational: "#A8C7FA",
     destructive: "#FFB4AB",
     error: "#FFB4AB",
+    errorSurface: "#FF453A33",
+    onErrorSurface: "#FFDAD6",
     homeHero: "#321824",
     homeHeroDate: "#FF80AB",
     logoSurface: "#ffffff",
@@ -117,6 +125,32 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - onPrimarySoft dark  #FF80AB on primarySoft over background        → 8.11:1 (body AAA)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over backgroundElement → 5.90:1 (body ✅)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over homeHero          → 5.89:1 (body ✅)
+ *
+ *   GROUPED SURFACES — the iOS inset-grouped hierarchy (UIKit
+ *   systemGroupedBackground / secondarySystemGroupedBackground): a grey canvas
+ *   carrying white cards in light, a black canvas carrying #1C1C1E cards in dark.
+ *   `RootPage surface="grouped"` paints `backgroundGrouped`; ListRow / ListCell
+ *   cards on it paint `surfaceGrouped` (Android keeps its M3 surfaceContainer).
+ *   - text on backgroundGrouped #000 on #F2F2F7 → 18.82:1 / #fff on #000 → 21:1
+ *   - textSecondary on backgroundGrouped #60646C on #F2F2F7 → 5.32:1 (light, AA)
+ *   - text on surfaceGrouped #000 on #fff → 21:1 / #fff on #1C1C1E → 17.01:1
+ *   - textSecondary on surfaceGrouped #60646C on #fff → 5.94:1 / #B0B4BA on #1C1C1E → 8.17:1
+ *   - actionText on surfaceGrouped → 5.87:1 light / 5.11:1 dark (body ✅)
+ *   - outline on surfaceGrouped → 4.01:1 light / 4.50:1 dark (UI ✅)
+ *   - destructive, error, positive, informational, onPrimarySoft: rows in contrast.ts
+ *
+ *   ERROR SURFACE — the ErrorNotice wash: iOS systemRed at 12% (light, #FF3B30)
+ *   and 20% (dark, #FF453A), composited over the page before the ratio is taken.
+ *   `onErrorSurface` carries the notice copy, `error` its warning glyph (3:1 UI):
+ *   - onErrorSurface light #8C1D18 on errorSurface over background → 7.74:1 (body AAA)
+ *   - onErrorSurface light on errorSurface over backgroundGrouped → 7.01:1 (body ✅)
+ *   - onErrorSurface dark  #FFDAD6 on errorSurface over background → 13.44:1 (body AAA)
+ *   - onErrorSurface dark on errorSurface over surfaceGrouped → 10.41:1 (body AAA)
+ *   - error on errorSurface over background → 5.55:1 light / 10.23:1 dark (UI ✅)
+ *   - actionText on errorSurface over background → 4.99:1 light / 5.21:1 dark,
+ *     over backgroundGrouped 4.52:1 light (body ✅). A notice's action link is
+ *     NOT verified over surfaceGrouped in dark (4.04:1): a notice sits on the
+ *     page canvas, never inside a grouped card.
  *
  *   ERROR (WCAG luminance recomputed for error surfaces):
  *   - error light on background #B3261E on #fff → 6.54:1 (body AA)
@@ -230,13 +264,14 @@ export const ListGeometry = {
     leadingIconTileRadius: 7,
     headerIconRadius: 20,
     trailingGap: Spacing.two,
-    groupedRadius: { glass: 26, legacy: 10 },
+    groupedRadius: { glass: 24, legacy: 10 },
   },
   android: {
     rowMinHeight: 56,
     rowPaddingVertical: Spacing.two,
     leadingIcon: 24,
     trailingGap: Spacing.three,
+    groupedRadius: 28,
     outerRadius: 20,
     innerRadius: 4,
     segmentGap: 2,

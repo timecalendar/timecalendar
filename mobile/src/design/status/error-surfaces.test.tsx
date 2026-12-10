@@ -107,8 +107,16 @@ describe.each(["ios" as const, "android" as const])(
       ).toBeTruthy()
       expect(view.getAllByRole("button")).toHaveLength(1)
       expect(view.getByTestId("notice")).toHaveStyle({
-        backgroundColor: Colors.light.backgroundElement,
+        backgroundColor: Colors.light.errorSurface,
         padding: Spacing.three,
+      })
+      expect(
+        view.getByTestId("notice-icon", { includeHiddenElements: true }),
+      ).toBeTruthy()
+      expect(
+        view.getByText("Your saved events are still available."),
+      ).toHaveStyle({
+        color: Colors.light.onErrorSurface,
       })
       expect(view.getByTestId("retry")).toHaveStyle({
         minHeight: MinTouchTarget,
@@ -174,8 +182,11 @@ describe.each(["ios" as const, "android" as const])(
         <ErrorNotice compact message={message} testID="notice" />,
       )
       expect(view.getByTestId("notice")).toHaveStyle({
-        backgroundColor: Colors.dark.backgroundElement,
+        backgroundColor: Colors.dark.errorSurface,
         padding: Spacing.two,
+      })
+      expect(view.getByText(message)).toHaveStyle({
+        color: Colors.dark.onErrorSurface,
       })
       expect(view.getByText(message)).not.toHaveProp("numberOfLines")
       expect(view.getByText(message).props.allowFontScaling).not.toBe(false)

@@ -235,3 +235,29 @@ describe("KeyboardSafeActionLayout header inset", () => {
     expect(content).toHaveProp("alwaysBounceVertical", false)
   })
 })
+
+describe.each([
+  ["ios", "interactive"],
+  ["android", "on-drag"],
+] as const)(
+  "KeyboardSafeActionLayout without actions on %s",
+  (platform, dismissMode) => {
+    usePlatform(platform)
+
+    it("scrolls the focused field above the keyboard in one aware scroller", async () => {
+      const view = await render(
+        <KeyboardSafeActionLayout testID="editor">
+          <View testID="field" />
+        </KeyboardSafeActionLayout>,
+      )
+      const content = view.getByTestId("editor-content")
+      expect(content).toHaveProp("keyboardDismissMode", dismissMode)
+      expect(content).toHaveProp("keyboardShouldPersistTaps", "handled")
+      expect(content).toContainElement(view.getByTestId("field"))
+      expect(view.queryByTestId("editor-actions")).toBeNull()
+      expect(
+        StyleSheet.flatten(content.props.contentContainerStyle),
+      ).toMatchObject({ paddingTop: Spacing.four, gap: Spacing.three })
+    })
+  },
+)

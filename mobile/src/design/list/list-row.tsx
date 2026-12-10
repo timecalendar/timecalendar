@@ -13,12 +13,14 @@ import {
 import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
+import { groupedShape, hasDividerBelow } from "@/design/list/grouped-shape"
 import {
   type ListRowPosition,
   ListRowPositionContext,
 } from "@/design/list/list-row-position"
 import { joinRowName } from "@/design/list/row-name"
 import { Separator } from "@/design/list/separator"
+import { useSwipeAccessibilityActions } from "@/design/swipe/swipe-actions-context"
 import { ThemedText } from "@/design/text/themed-text"
 import {
   ChevronMaxFontScale,
@@ -83,7 +85,6 @@ export type ListRowProps = ListRowBase & (ListRowAction | ListRowStatic)
 
 const LINES = { label: 8, supporting: 8, value: 4, overline: 2 } as const
 const UNBREAKABLE_WORD_MIN_SCALE = 0.5
-const GLASS_IOS_MAJOR = 26
 
 function leadingWidth(leading: ListRowLeading | undefined): number | undefined {
   if (!leading) return undefined
@@ -91,31 +92,6 @@ function leadingWidth(leading: ListRowLeading | undefined): number | undefined {
   return Platform.OS === "ios"
     ? ListGeometry.ios.leadingIconTile
     : ListGeometry.android.leadingIcon
-}
-
-function groupedShape(position: ListRowPosition): ViewStyle {
-  const opensTop = position === "first" || position === "single"
-  const closesBottom = position === "last" || position === "single"
-  if (Platform.OS === "ios") {
-    const glass =
-      Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS_MAJOR
-    const radius = ListGeometry.ios.groupedRadius[glass ? "glass" : "legacy"]
-    return {
-      borderTopLeftRadius: opensTop ? radius : 0,
-      borderTopRightRadius: opensTop ? radius : 0,
-      borderBottomLeftRadius: closesBottom ? radius : 0,
-      borderBottomRightRadius: closesBottom ? radius : 0,
-      borderCurve: "continuous",
-    }
-  }
-  const { outerRadius, innerRadius, segmentGap } = ListGeometry.android
-  return {
-    borderTopLeftRadius: opensTop ? outerRadius : innerRadius,
-    borderTopRightRadius: opensTop ? outerRadius : innerRadius,
-    borderBottomLeftRadius: closesBottom ? outerRadius : innerRadius,
-    borderBottomRightRadius: closesBottom ? outerRadius : innerRadius,
-    marginBottom: closesBottom ? 0 : segmentGap,
-  }
 }
 
 function LeadingSlot({
@@ -325,6 +301,7 @@ function RowText({
   model: RowModel
   stackedTrailing: ReactNode
 }) {
+  const swipeActions = useSwipeAccessibilityActions()
   const supporting = keyedLines([row.subtitle, ...(row.details ?? [])])
   const stackedAccessory = model.stacked ? model.accessory : null
   const text = (
@@ -335,6 +312,7 @@ function RowText({
         : {
             accessible: true,
             accessibilityLabel: model.name,
+            ...swipeActions,
             ...(row.value ? { accessibilityValue: { text: row.value } } : {}),
           })}
     >
@@ -501,7 +479,7 @@ function RowContent({ row, model }: { row: ListRowProps; model: RowModel }) {
   )
 }
 
-function RowSeparator({
+export function RowSeparator({
   testID,
   position,
   leadingBox,
@@ -510,8 +488,7 @@ function RowSeparator({
   position: ListRowPosition | undefined
   leadingBox: number | undefined
 }) {
-  if (Platform.OS !== "ios") return null
-  if (position !== "first" && position !== "middle") return null
+  if (!hasDividerBelow(position)) return null
   return (
     <View style={styles.separator}>
       <ListRowSeparator
@@ -533,6 +510,7 @@ export function ListRow(props: ListRowProps) {
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? props.position
   const model = useRowModel(props, position !== undefined)
+  const swipeActions = useSwipeAccessibilityActions()
   const ios = Platform.OS === "ios"
   const geometry = ios ? ListGeometry.ios : ListGeometry.android
   const contentStyle: ViewStyle = {
@@ -561,6 +539,7 @@ export function ListRow(props: ListRowProps) {
             : {})}
           {...(props.hint ? { accessibilityHint: props.hint } : {})}
           accessibilityState={model.accessibilityState}
+          {...swipeActions}
           disabled={disabled}
           onPress={() => activate(props)}
           android_ripple={
@@ -602,10 +581,11 @@ export function ListRowSeparator({
   leadingWidth?: number | undefined
   testID?: string | undefined
 }) {
-  if (Platform.OS !== "ios") return null
+  const palette = useListPalette()
   return (
     <Separator
       inset={leadingWidth === undefined ? "leading" : { leadingWidth }}
+      color={palette.divider}
       testID={testID}
     />
   )

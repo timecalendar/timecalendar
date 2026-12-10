@@ -326,3 +326,23 @@ it("rejects a missing label and visual overrides at compile time", () => {
   ]
   expect(typeChecks).toHaveLength(5)
 })
+
+describe.each(["ios", "android"] as const)(
+  "grouped TextField on %s",
+  (platform) => {
+    usePlatform(platform)
+
+    it("drops the outlined box and keeps the label and error", async () => {
+      await render(
+        <TextField testID="name" label="Name" variant="grouped" error="Bad" />,
+      )
+      expect(flat("name-field").borderWidth).toBeUndefined()
+      expect(flat("name").paddingHorizontal).toBe(0)
+      expect(screen.getByTestId("name-label")).toHaveStyle({
+        color: Colors.light.textSecondary,
+      })
+      expect(screen.getByTestId("name-error")).toHaveTextContent("Bad")
+      expect(input().props.accessibilityLabel).toBe("Name")
+    })
+  },
+)

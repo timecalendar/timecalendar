@@ -138,6 +138,26 @@ const press = async (
 describe("DateTimeField on iOS", () => {
   usePlatform("ios")
 
+  it("trails the picker after a hidden leading label in the grouped variant", async () => {
+    const view = await render(<Field variant="grouped" error="Too early" />)
+    const picker = view.getByTestId("field")
+    expect(picker.props.accessibilityLabel).toBe("Starts")
+    expect(modifiersOf(picker)).toEqual(
+      expect.arrayContaining([
+        {
+          $type: "frame",
+          value: { maxWidth: Infinity, alignment: "trailing" },
+        },
+      ]),
+    )
+    expect(
+      view
+        .getAllByTestId("field-label", { includeHiddenElements: true })
+        .some((node) => node.props.children === "Starts"),
+    ).toBe(true)
+    expect(view.getByTestId("field-error")).toHaveTextContent("Too early")
+  })
+
   it("lines the picker up with the label and names it by the label", async () => {
     const view = await render(<Field />)
     const picker = view.getByTestId("field")
@@ -274,6 +294,23 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expect(queryByTestId("date-confirm")).toBeNull()
       expect(queryByTestId("time-confirm")).toBeNull()
     }
+
+    it("lays the grouped row out as label then trailing value without a box", async () => {
+      const { getByTestId, press, onChange } = await renderField({
+        variant: "grouped",
+      })
+      const row = getByTestId("field")
+      expect(StyleSheet.flatten(row.props.style)).not.toHaveProperty(
+        "borderWidth",
+      )
+      expect(row.props.accessibilityLabel).toBe(
+        `Starts, ${formatIn(zone)(INITIAL)}`,
+      )
+      await press("field")
+      await press("date-confirm")
+      await press("time-confirm")
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
 
     it("commits the picked day and time together after the time dialog", async () => {
       const { getByText, getByTestId, queryByTestId, onChange, press } =

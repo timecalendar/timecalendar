@@ -61,8 +61,8 @@ export function IosDateTimePicker({
   if (locale) modifiers.push(environment("locale", locale))
   if (themeVariant) modifiers.push(environment("colorScheme", themeVariant))
   if (timeZoneName) modifiers.push(environment("timeZone", timeZoneName))
-  if (alignment === "leading")
-    modifiers.push(frame({ maxWidth: Infinity, alignment: "leading" }))
+  if (alignment !== undefined)
+    modifiers.push(frame({ maxWidth: Infinity, alignment }))
   if (accessibilityLabel !== undefined) modifiers.push(labelsHidden())
 
   const onDateChange = (date: Date) => {

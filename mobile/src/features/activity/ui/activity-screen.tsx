@@ -113,6 +113,7 @@ export function ActivityScreen() {
     <>
       <Stack.Screen options={{ title: t("activity.title") }} />
       <RootPage
+        surface="grouped"
         scrollsUnderHeader={hasItems}
         testID="activity-layout-owner"
         lane="standard"

@@ -66,6 +66,7 @@ export function HiddenEventsScreen() {
     <>
       <Stack.Screen options={{ title: t("hiddenEvents.title") }} />
       <RootPage
+        surface="grouped"
         scrollsUnderHeader={!isEmpty}
         testID="hidden-events-layout-owner"
         lane="standard"

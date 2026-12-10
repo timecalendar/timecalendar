@@ -51,6 +51,7 @@ export function PersonalEventsList() {
         options={{ title: t("personalEvents.list.title"), ...headerActions }}
       />
       <RootPage
+        surface="grouped"
         scrollsUnderHeader={hasEvents}
         testID="personal-events-responsive-owner"
         lane="standard"
