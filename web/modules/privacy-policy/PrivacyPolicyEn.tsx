@@ -12,11 +12,8 @@ export function PrivacyPolicyEn() {
       <Section id="summary" title="Summary">
         <p>
           TimeCalendar shows your school’s timetable and tells you when a class
-          changes. The app is published by{" "}
-          <ExternalLink href="https://www.samuelprak.fr/">
-            Samuel Prak
-          </ExternalLink>
-          , the data controller for the data described here, and is free.
+          changes. The app is free. Its publisher is the data controller for the
+          data described here and can be reached at <ContactEmail />.
         </p>
         <List>
           <li>No account: the app never asks for your name or a password.</li>

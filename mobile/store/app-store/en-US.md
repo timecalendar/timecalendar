@@ -66,7 +66,7 @@ https://timecalendar.app/privacy-policy/en
 
 ## Copyright
 
-2026 Samuel Prak
+2026 TimeCalendar
 
 ## Primary category
 

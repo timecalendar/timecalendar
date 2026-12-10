@@ -12,12 +12,9 @@ export function PrivacyPolicyFr() {
       <Section id="resume" title="En bref">
         <p>
           TimeCalendar affiche l’emploi du temps de votre établissement et vous
-          prévient quand un cours change. L’application est éditée par{" "}
-          <ExternalLink href="https://www.samuelprak.fr/">
-            Samuel Prak
-          </ExternalLink>
-          , responsable du traitement des données décrites ici, et fournie
-          gratuitement.
+          prévient quand un cours change. L’application est fournie gratuitement
+          par son éditeur, responsable du traitement des données décrites ici,
+          que vous pouvez joindre à <ContactEmail />.
         </p>
         <List>
           <li>
