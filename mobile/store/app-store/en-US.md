@@ -54,7 +54,7 @@ Your calendars, personal events and settings carry over automatically.
 
 ## Support URL
 
-https://timecalendar.app/privacy-policy/en#contact
+https://timecalendar.app/support/en
 
 ## Marketing URL
 
