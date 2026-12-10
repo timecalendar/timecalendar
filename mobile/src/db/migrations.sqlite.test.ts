@@ -230,3 +230,64 @@ describe("additive-only", () => {
     ])
   })
 })
+
+// The calendar read-path indexes: additive CREATE INDEX statements only, so an
+// installed database keeps every row and gains the indexes the window range
+// scans and the checklist progress read use.
+describe("calendar read-path indexes", () => {
+  const indexEntry = entries.find((entry) =>
+    /CREATE INDEX\s+`calendar_events_range_idx`/i.test(sqlOf(entry)),
+  )
+  const expected = [
+    "calendar_events_range_idx",
+    "checklist_items_event_uid_idx",
+    "personal_events_range_idx",
+  ]
+
+  it("is a committed migration made only of CREATE INDEX statements", () => {
+    expect(indexEntry).toBeDefined()
+    const statements = sqlOf(indexEntry!)
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim())
+      .filter((statement) => statement !== "")
+    expect(statements).toHaveLength(3)
+    for (const statement of statements) {
+      expect(statement).toMatch(/^CREATE INDEX /)
+    }
+  })
+
+  it("applies over a populated database, keeping rows and adding the indexes", () => {
+    for (const entry of entries.filter((e) => e.idx < indexEntry!.idx)) {
+      applyEntry(db, entry)
+    }
+    db.exec(
+      `INSERT INTO calendar_events (uid, title, color, group_color, starts_at, ends_at, exported_at, location, description, all_day, teachers, tags, fields, type, user_calendar_id)
+       VALUES ('ev-1', 'Algorithms', '#1E88E5', '#0D47A1', '2026-06-16T09:00:00.000Z', '2026-06-16T10:30:00.000Z', '2026-06-15T08:00:00.000Z', NULL, NULL, 0, '[]', '[]', NULL, 'cm', 'cal-1')`,
+    )
+    db.exec(
+      `INSERT INTO checklist_items (uuid, event_uid, content, is_checked, "order") VALUES ('ck-1', 'ev-1', 'Lab coat', 0, 1)`,
+    )
+
+    expect(() => applyEntry(db, indexEntry!)).not.toThrow()
+    expect(indexNames(db)).toEqual(expect.arrayContaining(expected))
+    expect(
+      db.prepare("SELECT COUNT(*) AS n FROM calendar_events").all(),
+    ).toEqual([{ n: 1 }])
+    expect(
+      db.prepare("SELECT COUNT(*) AS n FROM checklist_items").all(),
+    ).toEqual([{ n: 1 }])
+  })
+
+  it("serves the window range scan from the calendar_events index", () => {
+    for (const entry of entries) applyEntry(db, entry)
+    const plan = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT * FROM calendar_events
+         WHERE all_day = 0 AND starts_at < '2026-07-01' AND ends_at > '2026-06-01'`,
+      )
+      .all() as { detail: string }[]
+    expect(plan.map((row) => row.detail).join(" ")).toContain(
+      "calendar_events_range_idx",
+    )
+  })
+})

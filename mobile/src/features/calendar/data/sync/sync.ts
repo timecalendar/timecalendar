@@ -4,12 +4,12 @@ import { useCalendarSyncControllerSyncCalendars } from "@/api/generated/calendar
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
-  updateName as updateUserCalendarName,
+  updateNames as updateUserCalendarNames,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
 
-import { replaceAll } from "./repository"
-import { dtoToRow } from "./types"
+import { commitSync } from "./repository"
+import { tryDtoToRow } from "./types"
 
 export type CalendarSyncOutcome =
   | { status: "events-ready"; metadata: "current" | "stale" }
@@ -49,16 +49,20 @@ function coordinateSync(
   if (!options.freshAfterCurrent) return activePass
   if (queuedFreshPass !== null) return queuedFreshPass
 
-  const current = activePass
-  queuedFreshPass = current
-    .then(
-      () => startPass(run),
-      () => startPass(run),
-    )
-    .finally(() => {
-      queuedFreshPass = null
-    })
-  return queuedFreshPass
+  // The queued slot is released the moment the fresh pass STARTS, not when it
+  // settles: a third fresh request arriving while that pass is in flight has
+  // state the running pass may already have read, so it must queue another
+  // pass behind it instead of joining one that started before it.
+  const startQueued = (): Promise<CalendarSyncOutcome> => {
+    if (queuedFreshPass === queued) queuedFreshPass = null
+    return startPass(run)
+  }
+  const queued: Promise<CalendarSyncOutcome> = activePass.then(
+    startQueued,
+    startQueued,
+  )
+  queuedFreshPass = queued
+  return queued
 }
 
 /** Test-only reset for the module coordinator; production callers never need it. */
@@ -82,10 +86,22 @@ export function useSyncCalendars(): UseSyncCalendars {
       const result = await mutateAsync({ data: { tokens } })
 
       try {
-        const rows = result.flatMap((calendar) =>
-          calendar.events.map((event) => dtoToRow(event, calendar.calendar.id)),
-        )
-        await replaceAll(rows)
+        const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
+        let skipped = 0
+        for (const { calendar, events } of result) {
+          for (const event of events) {
+            const row = tryDtoToRow(event, calendar.id)
+            if (row === null) skipped += 1
+            else rows.push(row)
+          }
+        }
+        if (skipped > 0) {
+          recordUnknownError(
+            new RangeError(`Skipped ${skipped} malformed calendar event(s)`),
+            "calendar/sync-rows",
+          )
+        }
+        await commitSync(rows)
       } catch (error) {
         recordUnknownError(error, "calendar/sync")
         return { status: "failed", reason: "event-write" }
@@ -99,17 +115,12 @@ export function useSyncCalendars(): UseSyncCalendars {
         const localNames = new Map(
           calendars.map((calendar) => [calendar.id, calendar.name]),
         )
-        // Keep local writes serial and stop at the first failed name update.
-        // A promise chain makes that ordering explicit without overlapping DB work.
-        await result.reduce(
-          (previous, { calendar }) =>
-            previous.then(() => {
-              if (localNames.get(calendar.id) !== calendar.name) {
-                return updateUserCalendarName(calendar.id, calendar.name)
-              }
-            }),
-          Promise.resolve(),
-        )
+        // Every changed name in ONE transaction, after (and separate from) the
+        // event commit: a failed rename never rolls the user's events back.
+        const renamed = result
+          .map(({ calendar }) => ({ id: calendar.id, name: calendar.name }))
+          .filter(({ id, name }) => localNames.get(id) !== name)
+        if (renamed.length > 0) await updateUserCalendarNames(renamed)
       } catch (error) {
         recordUnknownError(error, "calendar/sync-names")
         return { status: "events-ready", metadata: "stale" }

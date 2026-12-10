@@ -50,6 +50,8 @@ export interface CalendarWindowSnapshot {
   firstWeekday: FirstWeekday
   chunks: ReadonlyMap<ChunkStart, ChunkEntry>
   visibleCalendarIds: ReadonlySet<string> | undefined
+  /** Bumped whenever the visible calendar set changes; 0 before the first read. */
+  calendarsRevision: number
 }
 
 export interface CalendarWindowStore {
@@ -74,6 +76,60 @@ interface MutableEntry extends ChunkEntry {
 
 const EMPTY_EVENTS: readonly CalendarEvent[] = Object.freeze([])
 const EMPTY_CHECKLIST: ChecklistProgressMap = new Map()
+
+// Structural equality over decoded rows (plain objects, arrays, Dates). A re-read
+// after an unrelated table write (a checklist tick, another chunk's rows) decodes
+// FRESH objects for the same content; comparing structurally keeps the chunk's
+// revision, so every cached page presentation over it stays valid.
+function sameValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (left instanceof Date || right instanceof Date) {
+    return (
+      left instanceof Date &&
+      right instanceof Date &&
+      left.getTime() === right.getTime()
+    )
+  }
+  if (
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    left === null ||
+    right === null ||
+    Array.isArray(left) !== Array.isArray(right)
+  ) {
+    return false
+  }
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) return false
+  return leftKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      sameValue(
+        (left as Record<string, unknown>)[key],
+        (right as Record<string, unknown>)[key],
+      ),
+  )
+}
+
+function sameChecklist(
+  left: ChecklistProgressMap,
+  right: ChecklistProgressMap,
+): boolean {
+  if (left.size !== right.size) return false
+  for (const [uid, progress] of left) {
+    if (!sameValue(progress, right.get(uid))) return false
+  }
+  return true
+}
+
+function sameIds(
+  left: ReadonlySet<string> | undefined,
+  right: ReadonlySet<string>,
+): boolean {
+  if (left === undefined || left.size !== right.size) return false
+  for (const id of right) if (!left.has(id)) return false
+  return true
+}
 
 function publicEntry(entry: MutableEntry): ChunkEntry {
   return Object.freeze({
@@ -105,6 +161,7 @@ export function createCalendarWindowStore(options: {
   let displayZone = options.displayZone
   let firstWeekday = options.firstWeekday
   let visibleCalendarIds: ReadonlySet<string> | undefined
+  let calendarsRevision = 0
   let calendarsSeq = 0
   let seq = 0
   let snapshot = buildSnapshot()
@@ -117,12 +174,20 @@ export function createCalendarWindowStore(options: {
         [...entries].map(([start, entry]) => [start, publicEntry(entry)]),
       ),
       visibleCalendarIds,
+      calendarsRevision,
     })
   }
 
   function publish(): void {
     snapshot = buildSnapshot()
     for (const listener of [...listeners]) listener()
+  }
+
+  // A re-read over rows that stay on screen only flips `stale`, which nothing
+  // renders: refresh the snapshot so it reads true, without waking every
+  // subscriber for a frame identical to the last. The completion publishes.
+  function refreshSilently(): void {
+    snapshot = buildSnapshot()
   }
 
   function read(starts: readonly ChunkStart[]): void {
@@ -166,26 +231,42 @@ export function createCalendarWindowStore(options: {
     result: CalendarWindowRead,
   ): void {
     let changed = false
+    let settled = false
     for (const start of starts) {
       const entry = entries.get(start)
       if (entry === undefined || entry.requestedSeq !== batch) continue
       const chunk = result.chunks.get(start)
-      entry.status = "ready"
+      const events = chunk?.events ?? EMPTY_EVENTS
+      const checklist = chunk?.checklist ?? EMPTY_CHECKLIST
+      const unchanged =
+        entry.status === "ready" &&
+        sameValue(entry.events, events) &&
+        sameChecklist(entry.checklist, checklist)
       entry.stale = false
-      entry.error = undefined
-      entry.events = chunk?.events ?? EMPTY_EVENTS
-      entry.checklist = chunk?.checklist ?? EMPTY_CHECKLIST
-      entry.revision = batch
       entry.settledSeq = batch
+      settled = true
+      if (entry.error !== undefined) {
+        entry.error = undefined
+        changed = true
+      }
+      if (unchanged) continue
+      entry.status = "ready"
+      entry.events = events
+      entry.checklist = checklist
+      entry.revision = batch
       changed = true
     }
     if (batch > calendarsSeq) {
       calendarsSeq = batch
-      visibleCalendarIds = result.visibleCalendarIds
-      changed = true
+      if (!sameIds(visibleCalendarIds, result.visibleCalendarIds)) {
+        visibleCalendarIds = result.visibleCalendarIds
+        calendarsRevision += 1
+        changed = true
+      }
     }
     options.onRejectedRows?.("calendar-window", result.rejectedCounts)
     if (changed) publish()
+    else if (settled) refreshSilently()
   }
 
   function fail(
@@ -212,6 +293,15 @@ export function createCalendarWindowStore(options: {
       if (entries.size <= maxResident) return
       if (!required.has(start)) entries.delete(start)
     }
+  }
+
+  // Re-reads every resident chunk. Ready chunks keep their rows (only `stale`
+  // flips, silently); a chunk still loading or in error is unchanged until the
+  // read settles, so there is nothing to publish yet.
+  function reReadResident(): void {
+    const resident = [...entries.keys()]
+    read(resident)
+    if (resident.length > 0) refreshSilently()
   }
 
   function isInFlight(entry: MutableEntry): boolean {
@@ -246,9 +336,7 @@ export function createCalendarWindowStore(options: {
       if (missing.length > 0 || entries.size !== before) publish()
     },
     invalidate() {
-      const resident = [...entries.keys()]
-      read(resident)
-      if (resident.length > 0) publish()
+      reReadResident()
     },
     configure(environment) {
       if (environment.firstWeekday !== firstWeekday) {
@@ -265,14 +353,8 @@ export function createCalendarWindowStore(options: {
       publish()
     },
     connect() {
-      const disconnect = options.subscribeToChanges(() => {
-        const resident = [...entries.keys()]
-        read(resident)
-        if (resident.length > 0) publish()
-      })
-      const resident = [...entries.keys()]
-      read(resident)
-      if (resident.length > 0) publish()
+      const disconnect = options.subscribeToChanges(reReadResident)
+      reReadResident()
       return disconnect
     },
   }

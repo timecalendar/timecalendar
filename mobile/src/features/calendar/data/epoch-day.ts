@@ -1,5 +1,3 @@
-import { fromZonedTime } from "date-fns-tz"
-
 import { dayKey, dayKeyToDate } from "./day-key"
 import type { FirstWeekday } from "./week"
 
@@ -38,12 +36,9 @@ export function epochDayOfInstant(instant: Date, zone: string): EpochDay {
 
 /** The first instant of `day` in the display zone. */
 export function epochDayStart(day: EpochDay, zone: string): Date {
-  const key = epochDayKey(day)
-  const midnight = dayKeyToDate(key, zone)
-  if (dayKey(midnight, zone) === key) return midnight
-  // Zones whose DST gap starts at midnight (America/Santiago, Africa/Cairo,
-  // America/Havana) have no 00:00; the day begins when the clock reads 01:00.
-  return fromZonedTime(`${key}T01:00:00`, zone)
+  // dayKeyToDate owns the midnight-DST-gap rule (America/Santiago, Africa/Cairo,
+  // America/Havana have no 00:00 on their spring day; it begins at 01:00).
+  return dayKeyToDate(epochDayKey(day), zone)
 }
 
 export function weekdayOfEpochDay(day: EpochDay): FirstWeekday {

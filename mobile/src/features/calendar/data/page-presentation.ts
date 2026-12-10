@@ -5,6 +5,7 @@ import type { EventAppearanceScheme } from "@/theme"
 
 import { projectCalendarAccessibilityEntries } from "./accessibility-projection"
 import type { PageStatus } from "./calendar-window-store"
+import { dayKeyToDate, shiftDayKey } from "./day-key"
 import {
   type AppLocale,
   formatDayHeaderParts,
@@ -71,6 +72,8 @@ export interface PagePresentationEnvironment {
   scheme: EventAppearanceScheme
   increasedContrast: boolean
   localizedNoTitle: string
+  /** The device clock preference; `false` formats tile times on a 12-hour clock. */
+  uses24HourClock?: boolean | null
   t: TFunction
 }
 
@@ -82,28 +85,35 @@ interface PageFormatters {
 const FORMATTER_MEMO_SIZE = 512
 const formatterCache = createLruCache<string, PageFormatters>(8)
 
-function pageFormatters(locale: AppLocale, zone: string): PageFormatters {
-  return formatterCache.getOrCreate(`${locale}|${zone}`, () => {
-    const headers = createLruCache<string, DayHeaderLabelsV1>(
-      FORMATTER_MEMO_SIZE,
-    )
-    const times = createLruCache<string, string>(FORMATTER_MEMO_SIZE)
-    return {
-      header: (date, key) =>
-        headers.getOrCreate(key, () => {
-          const parts = formatDayHeaderParts(date, locale, zone)
-          return Object.freeze({
-            ...parts,
-            narrowWeekday: formatNarrowWeekday(date, locale, zone),
-            label: `${parts.weekday} ${parts.dayOfMonth}`,
-          })
-        }),
-      timeRange: (startsAt, endsAt) =>
-        times.getOrCreate(`${startsAt.getTime()}:${endsAt.getTime()}`, () =>
-          formatTimeRange(startsAt, endsAt, locale, zone),
-        ),
-    }
-  })
+function pageFormatters(
+  locale: AppLocale,
+  zone: string,
+  uses24HourClock: boolean | null,
+): PageFormatters {
+  return formatterCache.getOrCreate(
+    `${locale}|${zone}|${uses24HourClock}`,
+    () => {
+      const headers = createLruCache<string, DayHeaderLabelsV1>(
+        FORMATTER_MEMO_SIZE,
+      )
+      const times = createLruCache<string, string>(FORMATTER_MEMO_SIZE)
+      return {
+        header: (date, key) =>
+          headers.getOrCreate(key, () => {
+            const parts = formatDayHeaderParts(date, locale, zone)
+            return Object.freeze({
+              ...parts,
+              narrowWeekday: formatNarrowWeekday(date, locale, zone),
+              label: `${parts.weekday} ${parts.dayOfMonth}`,
+            })
+          }),
+        timeRange: (startsAt, endsAt) =>
+          times.getOrCreate(`${startsAt.getTime()}:${endsAt.getTime()}`, () =>
+            formatTimeRange(startsAt, endsAt, locale, zone, uses24HourClock),
+          ),
+      }
+    },
+  )
 }
 
 function tileAccessibilityLabel(
@@ -125,6 +135,29 @@ function tileAccessibilityLabel(
   )
 }
 
+// A page reads its whole chunk (four weeks); bucketing every row of it for one
+// page's few columns would classify and format ~4× the events it can show. A
+// timed tile lives on its START day (and only if it ends that same day), so only
+// rows starting within the page's own days are bucketed.
+function eventsOnColumns(
+  events: readonly CalendarEvent[],
+  columns: readonly { key: string }[],
+  environment: PagePresentationEnvironment,
+): readonly CalendarEvent[] {
+  const first = columns[0]
+  const last = columns[columns.length - 1]
+  if (first === undefined || last === undefined) return []
+  const from = dayKeyToDate(first.key, environment.displayZone).getTime()
+  const to = dayKeyToDate(
+    shiftDayKey(last.key, 1),
+    environment.displayZone,
+  ).getTime()
+  return events.filter((event) => {
+    const start = event.startsAt.getTime()
+    return start >= from && start < to
+  })
+}
+
 export function buildPagePresentation(input: {
   space: PageSpace
   index: PageIndex
@@ -134,7 +167,11 @@ export function buildPagePresentation(input: {
   environment: PagePresentationEnvironment
 }): PagePresentationV1 {
   const { environment } = input
-  const formatters = pageFormatters(environment.locale, environment.displayZone)
+  const formatters = pageFormatters(
+    environment.locale,
+    environment.displayZone,
+    environment.uses24HourClock ?? null,
+  )
   const columns = pageColumns(
     input.space,
     input.index,
@@ -143,7 +180,7 @@ export function buildPagePresentation(input: {
   )
   const tilesByDay =
     input.status === "ready"
-      ? bucketTimedTiles(input.events, {
+      ? bucketTimedTiles(eventsOnColumns(input.events, columns, environment), {
           displayZone: environment.displayZone,
           checklistProgress: input.checklist,
           localizedNoTitle: environment.localizedNoTitle,
@@ -222,6 +259,8 @@ export function pagePresentationCacheKey(input: {
   status: PageStatus
   rowsRevision: number
   filterRevision: number
+  /** The visible-calendar set's revision: hiding a calendar changes the page. */
+  calendarsRevision?: number
   environment: Omit<PagePresentationEnvironment, "t">
 }): string {
   const { environment } = input
@@ -230,12 +269,14 @@ export function pagePresentationCacheKey(input: {
     input.status,
     input.rowsRevision,
     input.filterRevision,
+    input.calendarsRevision ?? 0,
     environment.locale,
     environment.displayZone,
     environment.showWeekends ? "7" : "5",
     environment.scheme,
     environment.increasedContrast ? "hc" : "nc",
     environment.localizedNoTitle,
+    environment.uses24HourClock === false ? "12h" : "24h",
   ].join("|")
 }
 

@@ -4,7 +4,7 @@ import { customFetch } from "@/api/mutator"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
-  updateName as updateUserCalendarName,
+  updateNames as updateUserCalendarNames,
   upsert as upsertUserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
@@ -16,10 +16,11 @@ import { resetCalendarSyncCoordinatorForTests, useSyncCalendars } from "./sync"
 // The sync-wiring proof: mocks at the customFetch mutator seam (the designed seam,
 // never the network) and drives the REAL generated sync mutation through a real
 // QueryClient. Asserts the success chain (read tokens → POST /calendars/sync →
-// flatten DTOs to VERBATIM rows → replaceAll(rows)), the no-tokens no-op, and the
-// OBSERVABILITY SPLIT (D6): a fetch failure → isError, NO recordError; a replaceAll
-// throw → recordError + isError. The flattened payload handed to replaceAll is
-// verbatim insert ROWS now (dtoToRow's output), not domain events.
+// flatten DTOs to VERBATIM rows → commitSync(rows)), the no-tokens no-op, and the
+// OBSERVABILITY SPLIT (D6): a fetch failure → isError, NO recordError; a commit
+// throw → recordError + isError. The flattened payload handed to commitSync is
+// verbatim insert ROWS (dtoToRow's output), not domain events. `mockReplaceAll`
+// names the spy on the transactional commit (the drop+replace).
 jest.mock("@/api/mutator")
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 // `upsert` is mocked purely so the tests can PROVE it is never reached on this
@@ -27,7 +28,7 @@ jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 // `visible: true` and unhide a hidden calendar on every sync (design D1).
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
   findAll: jest.fn(),
-  updateName: jest.fn(),
+  updateNames: jest.fn(),
   upsert: jest.fn(),
 }))
 // The Activity trigger (TIM-399 / ADR 049 D3) is mocked at the FEATURE BARREL —
@@ -36,14 +37,14 @@ jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
 // coordinator's own policy, which coordinator.test.ts owns. The wiring is proven
 // unmocked, end to end, in activity/data/triggers.test.tsx.
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
-jest.spyOn(repository, "replaceAll").mockResolvedValue(undefined)
+jest.spyOn(repository, "commitSync").mockResolvedValue({ written: 0 })
 
 const mockFetch = customFetch as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
-const mockUpdateName = updateUserCalendarName as jest.Mock
+const mockUpdateNames = updateUserCalendarNames as jest.Mock
 const mockUpsert = upsertUserCalendar as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
-const mockReplaceAll = repository.replaceAll as jest.Mock
+const mockReplaceAll = repository.commitSync as jest.Mock
 const mockRefreshActivity = refreshNewestPage as jest.Mock
 
 /** A promise the test resolves by hand — never a timer. */
@@ -96,9 +97,9 @@ const syncResponse = [
 beforeEach(() => {
   resetCalendarSyncCoordinatorForTests()
   jest.clearAllMocks()
-  mockReplaceAll.mockResolvedValue(undefined)
+  mockReplaceAll.mockResolvedValue({ written: 1 })
   mockFindAll.mockResolvedValue([calendarToken])
-  mockUpdateName.mockResolvedValue(undefined)
+  mockUpdateNames.mockResolvedValue(undefined)
   mockRefreshActivity.mockResolvedValue({ status: "updated" })
 })
 
@@ -184,27 +185,35 @@ describe("useSyncCalendars", () => {
     expect(outcome).toEqual({ status: "failed", reason: "event-write" })
   })
 
-  it("records a dtoToRow mapping failure (a malformed DTO is crash-worthy, not a silent fetch error)", async () => {
+  it("skips a malformed DTO and records it, keeping every valid event (per-row tolerance)", async () => {
     // A malformed date the verbatim mapper can't shape: new Date("nope")
-    // .toISOString() throws RangeError. The mapping runs in the local-write
-    // failure domain (not before it), so the throw is recordError'd — NOT
-    // mis-bucketed as a recoverable fetch failure (the observability split, D6).
+    // .toISOString() would throw RangeError and discard the WHOLE sync. The row
+    // is skipped instead, the skip is recorded once under its own context, and
+    // the valid rows still commit.
     mockFetch.mockResolvedValueOnce([
       {
         calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
-        events: [{ ...dtoEvent, startsAt: "not-a-real-date" }],
+        events: [
+          { ...dtoEvent, uid: "broken", startsAt: "not-a-real-date" },
+          { ...dtoEvent, uid: "broken-end", endsAt: "" },
+          dtoEvent,
+        ],
       },
     ])
 
     const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    let outcome
     await act(async () => {
-      await result.current.sync()
+      outcome = await result.current.sync()
     })
 
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(mockReplaceAll).not.toHaveBeenCalled()
+    expect(outcome).toEqual({ status: "events-ready", metadata: "current" })
+    expect(result.current.isError).toBe(false)
+    const written = mockReplaceAll.mock.calls[0]?.[0]
+    expect(written.map((row: { uid: string }) => row.uid)).toEqual(["ev-1"])
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
-    expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe("calendar/sync")
+    expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe("calendar/sync-rows")
+    expect(String(mockRecordUnknownError.mock.calls[0]?.[0])).toContain("2")
   })
 
   it("reset clears the error state", async () => {
@@ -233,7 +242,7 @@ describe("useSyncCalendars", () => {
       },
     ]
 
-    it("writes the server name through the narrow updateName when it changed", async () => {
+    it("writes every changed server name in one batched updateNames call", async () => {
       mockFetch.mockResolvedValueOnce(renamed)
 
       const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
@@ -241,7 +250,10 @@ describe("useSyncCalendars", () => {
         await result.current.sync()
       })
 
-      expect(mockUpdateName).toHaveBeenCalledWith("cal-1", "L3 Informatique")
+      expect(mockUpdateNames).toHaveBeenCalledTimes(1)
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "L3 Informatique" },
+      ])
       expect(result.current.isError).toBe(false)
     })
 
@@ -254,7 +266,7 @@ describe("useSyncCalendars", () => {
         await result.current.sync()
       })
 
-      expect(mockUpdateName).not.toHaveBeenCalled()
+      expect(mockUpdateNames).not.toHaveBeenCalled()
     })
 
     // The correctness crux (design D1): a hidden calendar must converge on the
@@ -269,16 +281,21 @@ describe("useSyncCalendars", () => {
         await result.current.sync()
       })
 
-      expect(mockUpdateName).toHaveBeenCalledWith("cal-1", "L3 Informatique")
-      // The only write reaching user_calendars is the one-column UPDATE: no
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "L3 Informatique" },
+      ])
+      // The only write reaching user_calendars is the name-only UPDATE: no
       // upsert anywhere on the sync path, so `visible: false` survives.
       expect(mockUpsert).not.toHaveBeenCalled()
-      expect(mockUpdateName.mock.calls[0]).toHaveLength(2)
+      expect(Object.keys(mockUpdateNames.mock.calls[0]?.[0][0])).toEqual([
+        "id",
+        "name",
+      ])
     })
 
     it("keeps the replaced events and the last-good name when the name write fails", async () => {
       mockFetch.mockResolvedValueOnce(renamed)
-      mockUpdateName.mockRejectedValueOnce(new Error("sqlite boom"))
+      mockUpdateNames.mockRejectedValueOnce(new Error("sqlite boom"))
 
       const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
       let outcome
@@ -368,6 +385,44 @@ describe("useSyncCalendars", () => {
       },
     )
 
+    it("queues a THIRD fresh request that arrives while the second pass runs", async () => {
+      // The queued slot must be released when the fresh pass STARTS: a request
+      // made after that pass read its tokens would otherwise join it and its
+      // state (e.g. a calendar added just now) would never be synced.
+      const firstResponse = deferred<typeof syncResponse>()
+      const secondResponse = deferred<typeof syncResponse>()
+      mockFetch
+        .mockReturnValueOnce(firstResponse.promise)
+        .mockReturnValueOnce(secondResponse.promise)
+        .mockResolvedValueOnce(syncResponse)
+      const caller = await renderHook(() => useSyncCalendars(), { wrapper })
+
+      let first!: ReturnType<typeof caller.result.current.sync>
+      let second!: ReturnType<typeof caller.result.current.sync>
+      await act(async () => {
+        first = caller.result.current.sync()
+        second = caller.result.current.sync({ freshAfterCurrent: true })
+        await Promise.resolve()
+      })
+      await act(async () => {
+        firstResponse.resolve(syncResponse)
+        await first
+      })
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+
+      let third!: ReturnType<typeof caller.result.current.sync>
+      await act(async () => {
+        third = caller.result.current.sync({ freshAfterCurrent: true })
+        await Promise.resolve()
+      })
+      await act(async () => {
+        secondResponse.resolve(syncResponse)
+        await Promise.all([second, third])
+      })
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+      expect(mockFindAll).toHaveBeenCalledTimes(3)
+    })
+
     it("starts the fresh pass after an older failure", async () => {
       const oldResponse = deferred<typeof syncResponse>()
       mockFetch
@@ -453,7 +508,7 @@ describe("useSyncCalendars", () => {
           events: [dtoEvent],
         },
       ])
-      mockUpdateName.mockRejectedValueOnce(new Error("sqlite boom"))
+      mockUpdateNames.mockRejectedValueOnce(new Error("sqlite boom"))
 
       const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
       await act(async () => {
@@ -514,7 +569,7 @@ describe("useSyncCalendars", () => {
     })
   })
 
-  it("forwards a non-Error replaceAll rejection to the seam under its tag", async () => {
+  it("forwards a non-Error commit rejection to the seam under its tag", async () => {
     mockFetch.mockResolvedValueOnce(syncResponse)
     mockReplaceAll.mockRejectedValueOnce("plain string boom")
 

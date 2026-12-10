@@ -8,7 +8,7 @@ export {
   useSyncedEventRowsInRange,
   useSyncedEvents,
 } from "./hooks"
-export { replaceAll } from "./repository"
+export { commitSync, replaceAll } from "./repository"
 export { useStartupSync } from "./startup"
 export {
   type CalendarSyncOptions,
@@ -16,4 +16,4 @@ export {
   type UseSyncCalendars,
   useSyncCalendars,
 } from "./sync"
-export { dtoToRow, rowToCalendarEvent } from "./types"
+export { dtoToRow, rowToCalendarEvent, tryDtoToRow } from "./types"

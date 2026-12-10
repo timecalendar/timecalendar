@@ -231,6 +231,63 @@ describe("CalendarWindowStore", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
 
+  it("keeps the revision, and publishes nothing, when a re-read finds identical rows", async () => {
+    const { store, reads, page, emitted, fireChange } = setup()
+    store.connect()
+    store.ensure(WEEKS, CENTER)
+    reads[0]!.resolve()
+    await settle()
+    const before = page(CENTER)
+    const entryBefore = store
+      .getSnapshot()
+      .chunks.get(chunkOfPage(WEEKS, CENTER))
+    const calls = emitted.mock.calls.length
+
+    // An unrelated table write: the chunk re-reads FRESH but equal objects.
+    fireChange()
+    expect(emitted).toHaveBeenCalledTimes(calls)
+    reads[1]!.resolve()
+    await settle()
+
+    expect(emitted).toHaveBeenCalledTimes(calls)
+    const after = page(CENTER)
+    expect(after.revision).toBe(before.revision)
+    expect(
+      store.getSnapshot().chunks.get(chunkOfPage(WEEKS, CENTER))?.events,
+    ).toBe(entryBefore?.events)
+    expect(
+      store.getSnapshot().chunks.get(chunkOfPage(WEEKS, CENTER))?.stale,
+    ).toBe(false)
+  })
+
+  it("bumps calendarsRevision only when the visible calendar set changes", async () => {
+    const visible = ["cal-1"]
+    const { store, reads, fireChange, emitted } = setup({
+      visibleCalendarIds: visible,
+    })
+    store.connect()
+    expect(store.getSnapshot().calendarsRevision).toBe(0)
+    store.ensure(WEEKS, CENTER)
+    reads[0]!.resolve()
+    await settle()
+    expect(store.getSnapshot().calendarsRevision).toBe(1)
+
+    fireChange()
+    reads[1]!.resolve()
+    await settle()
+    expect(store.getSnapshot().calendarsRevision).toBe(1)
+
+    // The user hides cal-1: same rows, different visible set.
+    visible.length = 0
+    const calls = emitted.mock.calls.length
+    fireChange()
+    reads[2]!.resolve()
+    await settle()
+    expect(store.getSnapshot().calendarsRevision).toBe(2)
+    expect(store.getSnapshot().visibleCalendarIds?.size).toBe(0)
+    expect(emitted).toHaveBeenCalledTimes(calls + 1)
+  })
+
   it("re-reads resident chunks when it reconnects", async () => {
     const { store, reads } = setup()
     store.ensure(WEEKS, CENTER)
@@ -439,6 +496,7 @@ describe("selectPageEvents", () => {
       displayZone: "UTC",
       firstWeekday: 1 as const,
       visibleCalendarIds: undefined,
+      calendarsRevision: 0,
       chunks: new Map([
         [
           chunkOfPage(WEEKS, CENTER),

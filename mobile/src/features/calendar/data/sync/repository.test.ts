@@ -20,7 +20,10 @@ type CalendarEventInsert =
   (typeof import("@/db"))["calendarEvents"]["$inferInsert"]
 
 const mockFake = createFakeDb({
-  tables: { calendarEvents: { columns: ["uid"], pk: "uid" } },
+  tables: {
+    calendarEvents: { columns: ["uid"], pk: "uid" },
+    userCalendars: { columns: ["id", "name"], pk: "id" },
+  },
 })
 
 jest.mock("@/db", () => mockFake.module)
@@ -29,7 +32,7 @@ jest.mock("@/db", () => mockFake.module)
 // import inside repository.ts can't fire the hoisted factory before `mockFake` is
 // assigned. The table token comes from the mocked module.
 const { calendarEvents } = mockFake.module as { calendarEvents: unknown }
-const { replaceAll } =
+const { commitSync, replaceAll } =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("./repository") as typeof import("./repository")
 
@@ -98,5 +101,80 @@ describe("calendar-sync repository", () => {
     expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
     // 120 rows / 50-row chunks = 3 inserts.
     expect(mockFake.spies.insert).toHaveBeenCalledTimes(3)
+  })
+
+  it("replaceAll keeps one row per uid when two calendars share an iCal UID", async () => {
+    // Two student groups sharing one lecture / a public holiday carry the SAME
+    // uid. The PK would reject the batch (SQLITE_CONSTRAINT_PRIMARYKEY) and lose
+    // the whole sync; the first occurrence wins, deterministically.
+    await replaceAll([
+      row({ uid: "holiday", userCalendarId: "cal-1", title: "first" }),
+      row({ uid: "ev-2", userCalendarId: "cal-2" }),
+      row({ uid: "holiday", userCalendarId: "cal-2", title: "second" }),
+    ])
+    const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
+      uid: string
+      title: string
+    }[]
+    expect(inserted.map((r) => [r.uid, r.title])).toEqual([
+      ["holiday", "first"],
+      ["ev-2", "Algorithms"],
+    ])
+  })
+
+  it("dedupes a duplicate uid that lands in a LATER insert chunk", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => row({ uid: `ev-${i}` }))
+    await replaceAll([...many, row({ uid: "ev-0", userCalendarId: "cal-2" })])
+    const inserted = mockFake.spies.values.mock.calls.flatMap(
+      (call) => call[0] as { uid: string }[],
+    )
+    expect(inserted).toHaveLength(60)
+    expect(new Set(inserted.map((r) => r.uid)).size).toBe(60)
+  })
+
+  describe("commitSync", () => {
+    it("writes only rows of calendars still present, re-read inside the transaction", async () => {
+      mockFake.seed("userCalendars", [{ id: "cal-1", name: "L3" }])
+      const result = await commitSync([
+        row({ uid: "kept", userCalendarId: "cal-1" }),
+        row({ uid: "orphan", userCalendarId: "cal-removed" }),
+      ])
+
+      expect(result).toEqual({ written: 1 })
+      expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+      const txCallback = mockFake.spies.transaction.mock
+        .calls[0]?.[0] as () => void
+      expect(txCallback.constructor.name).toBe("Function")
+      // The calendar read happens inside the transaction, before the drop.
+      expect(mockFake.spies.select.mock.invocationCallOrder[0]).toBeGreaterThan(
+        mockFake.spies.transaction.mock.invocationCallOrder[0]!,
+      )
+      expect(mockFake.spies.select.mock.invocationCallOrder[0]).toBeLessThan(
+        mockFake.spies.delete.mock.invocationCallOrder[0]!,
+      )
+      const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
+        uid: string
+      }[]
+      expect(inserted.map((r) => r.uid)).toEqual(["kept"])
+    })
+
+    it("empties the table when the last calendar was removed mid-request", async () => {
+      const result = await commitSync([row({ userCalendarId: "cal-1" })])
+      expect(result).toEqual({ written: 0 })
+      expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
+      expect(mockFake.spies.insert).not.toHaveBeenCalled()
+    })
+
+    it("dedupes shared uids across calendars", async () => {
+      mockFake.seed("userCalendars", [
+        { id: "cal-1", name: "A" },
+        { id: "cal-2", name: "B" },
+      ])
+      const result = await commitSync([
+        row({ uid: "shared", userCalendarId: "cal-1" }),
+        row({ uid: "shared", userCalendarId: "cal-2" }),
+      ])
+      expect(result).toEqual({ written: 1 })
+    })
   })
 })

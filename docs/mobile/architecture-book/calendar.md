@@ -161,6 +161,14 @@ packed before viewport clipping from each complete retained civil day, ordered b
 source/UID identity. Half-open adjacency frees a column, while each maximal transitive cluster keeps the
 minimum equal-width, non-covering column count. Prepared fractional columns do not change through scroll,
 page-away/back, or live and settled zoom projection.
+Packing runs on the column's WALL CLOCK, not on instants: a tile's end is its wall-clock start
+plus its real duration (clamped to the day end), and overlaps are detected on those projected
+intervals. On a fall-back day (Paris, 25 Oct) an event ending exactly on the transition is never
+negative or empty, and 02:15 CEST and 02:15 CET share their row in two columns. Wall-clock
+minutes come from a cached `Intl.DateTimeFormat` (`hourCycle: "h23"`) in the display zone, never
+from a device-local proxy `Date`, whose fields follow the device's DST rules. Day and week
+starts are computed on civil day keys and mapped with `dayKeyToDate`, which starts a
+midnight-DST-gap day (America/Santiago, Africa/Cairo, America/Havana) at its 01:00.
 Timed equality is a point fact: bounded reads include its instant at the inclusive lower range edge
 and exclude it at the upper edge. A point draws a centered 4dp marker; a positive interval keeps its
 exact minute-derived height. The one event button uses separate geometry clamped to the full-day plane
@@ -267,17 +275,28 @@ and only a completed read is `ready`. A `loading` or `error` page draws its date
 shared grid with no tiles; a loading page is marked busy and never presented or announced as an
 empty day. A re-read keeps the previous rows until it lands, and pages are content-addressed, so
 a late result can fill only its own page. Presentations live in a 16-page LRU keyed by
-`pagePresentationCacheKey` (page key, status, row and filter revisions, every label input), so a
+`pagePresentationCacheKey` (page key, status, row, filter and visible-calendar revisions, every
+label input including the device 12/24-hour preference), so a
 page that re-enters the window is not rebuilt; formatter results are memoized per locale and
 zone. The zoom-dependent conflict plan stays in the page component.
 
 ## Sync and offline behavior
 
 Sync sends durable user-calendar tokens to the generated batch endpoint and replaces
-`calendar_events` in one synchronous SQLite transaction. One module-level coordinator serializes
-all hook instances: ordinary triggers join the active pass, while import requests one coalesced
-`freshAfterCurrent` pass that rereads durable tokens after the active pass settles, even after
-failure. No older response can therefore replace the imported calendar's later snapshot. The
+`calendar_events` in one synchronous SQLite transaction (`commitSync`). That transaction re-reads
+`user_calendars` first and writes only rows of calendars that still exist, so a calendar removed
+while the request was in flight never has its events written back (no calendar left → the table
+is emptied). Rows are deduplicated by `uid`, first occurrence in server calendar order: two
+calendars commonly share an iCal UID (a shared lecture, a public holiday), and `uid` is the
+primary key and the key of event details, hidden events and checklists. Each DTO is mapped with
+`tryDtoToRow`: a row whose dates do not parse is skipped and the skip count is recorded once
+(`calendar/sync-rows`) instead of failing the whole sync. Remote calendar renames are written
+afterwards in one batched transaction (`updateNames`), a separate failure domain. One
+module-level coordinator serializes all hook instances: ordinary triggers join the active pass,
+while import requests one coalesced `freshAfterCurrent` pass that rereads durable tokens after
+the active pass settles, even after failure. The queued slot is released when that pass starts,
+so a fresh request arriving during it queues another pass instead of joining one that already
+read its tokens. No older response can therefore replace the imported calendar's later snapshot. The
 operation distinguishes events-ready (including valid empty content and stale-name metadata), no
 held calendars, and pre-commit remote/read or event-write failures. Import success is gated by the
 transactional event commit; later name convergence and fire-and-forget Activity refresh cannot
@@ -295,11 +314,10 @@ Sync runs at startup, manual refresh, source changes, and notification receipt.
 `calendar_events` is disposable cache and is rebuilt from durable source tokens; it is not a
 migration/import target.
 
-> **Correction (TIM-399).** This sentence also listed _foreground/resume_. It is not true and
-> was not made true here: none of the `AppState` listeners in `mobile/src` (OTA updates, the
-> TanStack Query focus manager, Activity's `lifecycle.ts`, the clock and others) triggers a
-> calendar sync. TIM-399 added the Activity one for **Activity only**; read nothing into it about
-> the calendar. A calendar foreground sync remains unimplemented.
+A launch whose startup sync failed (offline) or left calendar names stale is retried passively
+on a `background → active` return (`useStartupSync`), at most once per five minutes
+(`FOREGROUND_RETRY_COOLDOWN_MS`); once a pass succeeds, foreground returns stop syncing. An
+`inactive → active` blip (control centre, notification shade) is not a return to the app.
 
 **A successful sync fires a forced Activity refresh (TIM-399, ADR
 [049](./decisions/049-activity-trigger-edges-and-failure-isolation.md)).** It is placed
@@ -309,7 +327,7 @@ whose throw must not suppress it. The call is unawaited, so `isSyncing` is not h
 unrelated request, and it is neither `catch`-wrapped nor inspected: `refreshNewestPage` never
 rejects, so **an Activity failure structurally cannot change the sync's result**. A
 `{ status: "failed" }` outcome is not a sync failure and never reaches `isError`. Neither
-non-success path reaches the call: the zero-token branch returns before it, and a `replaceAll`
+non-success path reaches the call: the zero-token branch returns before it, and a `commitSync`
 throw returns from its own catch.
 
 The server normalizes recognized ADE iCal export URLs immediately before each upstream

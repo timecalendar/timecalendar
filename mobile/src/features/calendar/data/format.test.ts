@@ -152,6 +152,20 @@ describe("formatNarrowWeekday", () => {
 })
 
 describe("formatTimeRange / formatTime", () => {
+  it("follows an explicit 12-hour device preference, 24-hour otherwise", () => {
+    const start = new Date("2026-06-15T07:00:00.000Z")
+    const end = new Date("2026-06-15T11:30:00.000Z")
+    expect(formatTimeRange(start, end, "en", "Europe/Paris", false)).toBe(
+      "9:00 AM – 1:30 PM",
+    )
+    expect(formatTimeRange(start, end, "en", "Europe/Paris", true)).toBe(
+      "09:00 – 13:30",
+    )
+    expect(formatTimeRange(start, end, "en", "Europe/Paris", null)).toBe(
+      "09:00 – 13:30",
+    )
+  })
+
   it("uses the event instant for a worldwide compatibility alias", () => {
     const winter = new Date("2026-01-15T12:00:00.000Z")
     const summer = new Date("2026-07-15T12:00:00.000Z")

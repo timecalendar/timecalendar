@@ -14,6 +14,8 @@ import { format } from "date-fns"
 import { enUS, fr } from "date-fns/locale"
 import { formatInTimeZone } from "date-fns-tz"
 
+import { createLruCache } from "./lru-cache"
+
 export type AppLocale = "fr" | "en"
 
 const LOCALES = {
@@ -22,24 +24,25 @@ const LOCALES = {
 } as const
 
 const HOUR_12_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
-const HOUR_12_FORMATTERS = new Map<string, Intl.DateTimeFormat>()
+// Bounded: the zone is a user preference, so a session that browses many zones
+// must not grow the formatter set without limit.
+const HOUR_12_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
 
 function hour12Formatter(
   locale: AppLocale,
   zone: string,
   includesMinutes: boolean,
 ): Intl.DateTimeFormat {
-  const key = `${locale}:${zone}:${includesMinutes}`
-  const cached = HOUR_12_FORMATTERS.get(key)
-  if (cached) return cached
-  const formatter = new Intl.DateTimeFormat(HOUR_12_LOCALES[locale], {
-    hour: "numeric",
-    ...(includesMinutes ? { minute: "2-digit" as const } : {}),
-    hourCycle: "h12",
-    timeZone: zone,
-  })
-  HOUR_12_FORMATTERS.set(key, formatter)
-  return formatter
+  return HOUR_12_FORMATTERS.getOrCreate(
+    `${locale}:${zone}:${includesMinutes}`,
+    () =>
+      new Intl.DateTimeFormat(HOUR_12_LOCALES[locale], {
+        hour: "numeric",
+        ...(includesMinutes ? { minute: "2-digit" as const } : {}),
+        hourCycle: "h12",
+        timeZone: zone,
+      }),
+  )
 }
 
 // Map the i18next language tag (e.g. "fr", "fr-FR", "en-US") to the app locale —
@@ -90,15 +93,17 @@ export function formatNarrowWeekday(
 
 // An event's time range "HH:mm – HH:mm" (24-hour, zero-padded). 24-hour is the
 // French-first default and reads cleanly in EN too (R-3 — the platform/brand
-// reference, not the Flutter `jm` AM/PM).
+// reference, not the Flutter `jm` AM/PM). A device that explicitly prefers the
+// 12-hour clock (`uses24HourClock === false`) gets the same convention as the
+// grid's hour gutter and the current-time chip.
 export function formatTimeRange(
   start: Date,
   end: Date,
   locale: AppLocale,
   zone: string,
+  uses24HourClock: boolean | null = null,
 ): string {
-  const opts = { locale: LOCALES[locale] }
-  return `${formatInTimeZone(start, zone, "HH:mm", opts)} – ${formatInTimeZone(end, zone, "HH:mm", opts)}`
+  return `${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatClockTime(end, locale, zone, uses24HourClock)}`
 }
 
 export function formatTime(

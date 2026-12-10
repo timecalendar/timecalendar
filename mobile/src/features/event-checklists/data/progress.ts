@@ -56,13 +56,27 @@ function selectProgressRows(normalizedUids: readonly string[]) {
     )
 }
 
+// SQLite caps bound variables per statement (999 on older builds). A calendar
+// window of several chunks easily holds 1000+ event uids, so the IN list is
+// split well under the cap and the per-chunk rows merged — each uid lands in
+// exactly one chunk, so the aggregate is identical to a single read.
+export const PROGRESS_UID_CHUNK_SIZE = 500
+
 /** One set-oriented checklist read, for a store that owns its own refresh. */
 export async function readChecklistProgress(
   eventUids: readonly string[],
 ): Promise<ChecklistProgressMap> {
-  return aggregateChecklistProgress(
-    await selectProgressRows(normalizeEventUids(eventUids)),
-  )
+  const normalized = normalizeEventUids(eventUids)
+  if (normalized.length === 0) return new Map()
+  const rows: ChecklistProgressRow[] = []
+  for (let i = 0; i < normalized.length; i += PROGRESS_UID_CHUNK_SIZE) {
+    rows.push(
+      ...(await selectProgressRows(
+        normalized.slice(i, i + PROGRESS_UID_CHUNK_SIZE),
+      )),
+    )
+  }
+  return aggregateChecklistProgress(rows)
 }
 
 /** One reactive, set-oriented checklist read for a whole summary screen. */

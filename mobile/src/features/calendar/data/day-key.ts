@@ -1,4 +1,6 @@
-import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz"
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
+
+import { createLruCache } from "./lru-cache"
 
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
 // machine day-key for TIMED events (NOT locale-aware display; formatting is
@@ -10,39 +12,90 @@ export function dayKey(date: Date, zone: string): string {
   return formatInTimeZone(date, zone, "yyyy-MM-dd")
 }
 
-// The instant of a day-key's midnight in the display zone. A non-existent date
-// (e.g. 2026-02-31) yields an Invalid Date, which is how `parseFocusDate`
-// rejects it.
+const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+// The instant a day-key's day BEGINS in the display zone — its midnight, or, in a
+// zone whose DST gap starts at midnight (America/Santiago, Africa/Cairo,
+// America/Havana), its 01:00: that day has no 00:00 and starts when the clock
+// jumps. A non-existent date (e.g. 2026-02-31) yields an Invalid Date, which is
+// how `parseFocusDate` rejects it.
 export function dayKeyToDate(key: string, zone: string): Date {
-  return fromZonedTime(`${key}T00:00:00`, zone)
+  const midnight = fromZonedTime(`${key}T00:00:00`, zone)
+  if (Number.isNaN(midnight.getTime()) || dayKey(midnight, zone) === key) {
+    return midnight
+  }
+  return fromZonedTime(`${key}T01:00:00`, zone)
 }
 
-// The instant of the display zone's midnight for the day containing `date`.
+// The instant the display zone's day containing `date` begins.
 export function startOfDayInZone(date: Date, zone: string): Date {
   return dayKeyToDate(dayKey(date, zone), zone)
 }
 
-// Shift by whole calendar days on the zone's wall clock (DST-safe: the shifted
-// proxy Date carries wall-clock fields; re-interpreting it in the zone absorbs
-// an offset change instead of drifting the local midnight by an hour).
+/** A `YYYY-MM-DD` key moved by whole civil days — pure calendar arithmetic. */
+export function shiftDayKey(key: string, days: number): string {
+  const match = DAY_KEY_PATTERN.exec(key)
+  if (match === null) throw new RangeError(`Invalid day key: ${key}`)
+  const [, year, month, day] = match.map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ]
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10)
+}
+
+// Shift by whole calendar days on the zone's wall clock. Pure key arithmetic +
+// a re-interpretation in the zone, so neither the DEVICE zone's DST rules nor an
+// offset change in the display zone can drift the result: a day start maps to
+// the target day's start (even across a midnight DST gap), any other instant
+// keeps its wall-clock time on the target day.
 export function addDaysInZone(date: Date, days: number, zone: string): Date {
-  const proxy = toZonedTime(date, zone)
-  proxy.setDate(proxy.getDate() + days)
-  return fromZonedTime(proxy, zone)
+  const key = dayKey(date, zone)
+  const target = shiftDayKey(key, days)
+  if (date.getTime() === dayKeyToDate(key, zone).getTime()) {
+    return dayKeyToDate(target, zone)
+  }
+  return fromZonedTime(
+    `${target}T${formatInTimeZone(date, zone, "HH:mm:ss.SSS")}`,
+    zone,
+  )
 }
 
 // The instant of `hour` o'clock (wall clock) on `day`'s zone calendar day.
 export function atHourInZone(day: Date, hour: number, zone: string): Date {
-  const proxy = toZonedTime(day, zone)
-  proxy.setHours(hour, 0, 0, 0)
-  return fromZonedTime(proxy, zone)
+  const key = dayKey(day, zone)
+  if (hour === 0) return dayKeyToDate(key, zone)
+  return fromZonedTime(`${key}T${String(hour).padStart(2, "0")}:00:00`, zone)
 }
 
+const MINUTE_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+
 // The zone wall-clock minute-of-day of an instant (bucketing/positioning math;
-// display formatting stays in format.ts).
+// display formatting stays in format.ts). Read straight from `Intl` in the
+// display zone — never through a device-local proxy Date, whose fields follow
+// the DEVICE's DST rules and shift by an hour when the device sits in another
+// zone across a transition (a New York phone showing Paris on March 8).
 export function minuteOfDayInZone(date: Date, zone: string): number {
-  const proxy = toZonedTime(date, zone)
-  return proxy.getHours() * 60 + proxy.getMinutes()
+  const formatter = MINUTE_FORMATTERS.getOrCreate(
+    zone,
+    () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: zone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }),
+  )
+  let hour = 0
+  let minute = 0
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type === "hour") hour = Number(part.value) % 24
+    else if (part.type === "minute") minute = Number(part.value)
+  }
+  return hour * 60 + minute
 }
 
 // The zone's UTC offset in minutes at an instant. `date-fns-tz`'s

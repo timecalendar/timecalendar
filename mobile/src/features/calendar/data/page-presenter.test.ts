@@ -81,6 +81,7 @@ function snapshot(
     firstWeekday: 1,
     chunks,
     visibleCalendarIds: new Set(["cal-1"]),
+    calendarsRevision: 1,
   }
 }
 

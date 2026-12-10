@@ -32,6 +32,7 @@ const { checklistItems } = mockFake.module as {
 }
 const {
   aggregateChecklistProgress,
+  PROGRESS_UID_CHUNK_SIZE,
   readChecklistProgress,
   useChecklistProgress,
 } = jest.requireActual<typeof import("./progress")>("./progress")
@@ -96,6 +97,37 @@ describe("readChecklistProgress", () => {
     )
     expect([...progress]).toEqual([
       ["e-1", { completed: 1, total: 2, isComplete: false }],
+    ])
+  })
+
+  it("splits more than 500 UIDs into bounded reads and merges the progress", async () => {
+    // SQLite's bound-variable cap (999 on older builds): a whole calendar window
+    // can hold 1000+ event uids, which one IN list would crash on.
+    const uids = Array.from(
+      { length: 1_203 },
+      (_, i) => `e-${String(i).padStart(4, "0")}`,
+    )
+    mockFake.seed("checklistItems", [
+      checklistItemToRow(
+        item({ uuid: "a", eventUid: "e-0000", isChecked: true }),
+      ),
+      checklistItemToRow(item({ uuid: "b", eventUid: "e-0700" })),
+      checklistItemToRow(
+        item({ uuid: "c", eventUid: "e-1202", isChecked: true }),
+      ),
+    ])
+
+    const progress = await readChecklistProgress(uids)
+
+    const sizes = mockFake.spies.inArray.mock.calls.map(
+      (call) => (call[1] as string[]).length,
+    )
+    expect(sizes).toEqual([500, 500, 203])
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(PROGRESS_UID_CHUNK_SIZE)
+    expect([...progress].sort()).toEqual([
+      ["e-0000", { completed: 1, total: 1, isComplete: true }],
+      ["e-0700", { completed: 0, total: 1, isComplete: false }],
+      ["e-1202", { completed: 1, total: 1, isComplete: true }],
     ])
   })
 
