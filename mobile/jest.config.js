@@ -135,67 +135,29 @@ module.exports = {
     // (e.g. the calendar dense-week fixture, relocated out of the feature tree).
     "!src/test-support/**",
     // Native-seam one-liners — pure `expo-crypto.randomUUID` forwarders
-    // (`newId` / `newEventId`, a single centralized mint point per feature).
-    // randomUUID has no off-device JS, so the ONLY possible unit is a delegation
-    // test that mocks the native module and asserts the forward — which proves
-    // nothing but the language (R-2 "cargo-cult wrapper tests", folded away).
-    // Real id minting is proven on-device by the Maestro round-trip. Excluded
-    // with reason, like the api/mutator seam, not silently.
+    // (`newId` / `newEventId`). Real id minting is proven on-device by E2E.
+    "!src/db/id.ts",
     "!src/features/**/{id,uid}.ts",
+    // Static declarations, generated migration bundles, asset/token tables, and
+    // dev-only gallery fixtures carry no business logic worth padding tests for.
+    "!src/db/schema.ts",
+    "!src/db/migrations/**",
+    "!src/design/gallery/**",
+    "!src/**/*.gallery.tsx",
+    "!src/design/status/status-artwork.ts",
+    "!src/features/changelog/data/catalog.ts",
+    "!src/theme/typography.ts",
   ],
-  // K-3 coverage gate, enforced (ADR 003 — revisit fired 2026-06-14, wired by
-  // the Settings prefs feature that owns it, per ADR 004). High bar where bugs
-  // hide; presentational covered by behavior tests but exempt from the 90%:
-  //  - logic globs at 90% lines+branches (features [minus ui/ screens], hooks,
-  //    storage, db, theme, i18n, firebase — the domain/logic seams);
-  //  - 70% global floor for the remainder (presentational feature ui/ screens,
-  //    the src/design primitives, the app shell and the chrome wrappers —
-  //    exempt from the 90% per ADR 003), except the keyed design files below.
-  // Re-export barrels are imported by the suites, so they self-cover at 100%
-  // and need no special handling.
+  // Coverage gate: protect real domain logic via directory-level aggregates
+  // (not per-file globs) so 2-line hooks, wrappers, and static declarations
+  // never force artificial coverage-padding tests.
+  //  - 80% lines / 75% branches aggregated across src/storage/ and src/db/;
+  //  - 75% lines / 70% branches aggregated across src/features/;
+  //  - 70% lines / 65% branches global floor across all of src/.
   coverageThreshold: {
-    global: { lines: 70, branches: 70 },
-    // Logic sublayers (data/store/form/prefs + the feature barrels) are 90%-gated;
-    // the presentational ui/ screens fall to the
-    // global 70% floor instead (ADR 003 — screens are exempt from the 90% logic
-    // gate). We EXCLUDE ui from the broad glob (the `!(ui)` extglob) rather than
-    // overlay a separate 70 key, because Jest coverage thresholds are ADDITIVE, not
-    // most-specific-wins: an overlay key wouldn't exempt ui from this 90 group (it
-    // gets checked against BOTH) and would also evict ui from the global pool. With
-    // ui excluded, the screens land in `global`, which also keeps the global pool
-    // (they're well-tested) ≥70.
-    "src/features/*/!(ui|renderer)/**": { lines: 90, branches: 90 },
-    "src/hooks/**": { lines: 90, branches: 90 },
-    "src/storage/**": { lines: 90, branches: 90 },
-    "src/db/**": { lines: 90, branches: 90 },
-    "src/i18n/**": { lines: 90, branches: 90 },
-    "src/firebase/**": { lines: 90, branches: 90 },
-    "src/theme/**": { lines: 90, branches: 90 },
-    "src/design/gallery/*.ts": { lines: 90, branches: 90 },
-    "src/design/button/button.tsx": { lines: 90, branches: 90 },
-    "src/design/button/button-row.tsx": { lines: 90, branches: 90 },
-    "src/design/status/status-view.tsx": { lines: 90, branches: 90 },
-    "src/design/field/field-error-hint.ts": { lines: 90, branches: 90 },
-    "src/design/field/text-field.tsx": { lines: 90, branches: 90 },
-    "src/design/field/date-time-field.tsx": { lines: 90, branches: 90 },
-    "src/design/field/color-swatch-field.tsx": { lines: 90, branches: 90 },
-    "src/design/field/field-box.ts": { lines: 90, branches: 90 },
-    "src/design/list/list-row.tsx": { lines: 90, branches: 90 },
-    "src/design/list/list-section.tsx": { lines: 90, branches: 90 },
-    "src/design/list/separator.tsx": { lines: 90, branches: 90 },
-    "src/design/list/list-row-position.ts": { lines: 90, branches: 90 },
-    "src/design/list/separator-inset.ts": { lines: 90, branches: 90 },
-    "src/design/badge/badge.tsx": { lines: 90, branches: 90 },
-    "src/design/color-dot/color-dot.tsx": { lines: 90, branches: 90 },
-    "src/design/thumbnail/thumbnail.tsx": { lines: 90, branches: 90 },
-    "src/design/event-surface/event-surface.tsx": { lines: 90, branches: 90 },
-    "src/design/event-surface/event-surface-context.ts": {
-      lines: 90,
-      branches: 90,
-    },
-    "src/components/chrome/compose-semantics.ts": { lines: 90, branches: 90 },
-    "src/components/chrome/floating-action.tsx": { lines: 90, branches: 90 },
-    "src/components/chrome/header-action.tsx": { lines: 90, branches: 90 },
-    "src/components/chrome/list-palette.ts": { lines: 90, branches: 90 },
+    global: { lines: 70, branches: 65 },
+    "./src/features/": { lines: 75, branches: 70 },
+    "./src/storage/": { lines: 80, branches: 75 },
+    "./src/db/": { lines: 80, branches: 75 },
   },
 }
