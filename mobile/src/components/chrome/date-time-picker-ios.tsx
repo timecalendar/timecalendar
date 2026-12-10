@@ -33,9 +33,46 @@ function pickerStyle(display: DateTimePickerProps["display"]) {
   }
 }
 
-// The community component's iOS path, composed here so it can take a frame
-// and a name: its Host takes the row's width and SwiftUI centres the pills in
-// it. Keep the prop mapping in step with
+type ModifierProps = Pick<
+  DateTimePickerProps,
+  | "display"
+  | "accentColor"
+  | "disabled"
+  | "locale"
+  | "themeVariant"
+  | "timeZoneName"
+  | "alignment"
+  | "accessibilityLabel"
+>
+
+// A trailing picker sizes its Host to the pills on both axes, so Yoga gets
+// their real width and can place them at the row's end; an unmeasured width
+// would put the Host at the trailing edge with the pills spilling past it.
+// A leading picker fills its row and SwiftUI holds the pills at the start.
+function pickerModifiers({
+  display,
+  accentColor,
+  disabled,
+  locale,
+  themeVariant,
+  timeZoneName,
+  alignment,
+  accessibilityLabel,
+}: ModifierProps): ModifierConfig[] {
+  const modifiers: ModifierConfig[] = [datePickerStyle(pickerStyle(display))]
+  if (accentColor) modifiers.push(tint(accentColor))
+  if (disabled !== undefined) modifiers.push(disabledModifier(disabled))
+  if (locale) modifiers.push(environment("locale", locale))
+  if (themeVariant) modifiers.push(environment("colorScheme", themeVariant))
+  if (timeZoneName) modifiers.push(environment("timeZone", timeZoneName))
+  if (alignment === "leading")
+    modifiers.push(frame({ maxWidth: Infinity, alignment }))
+  if (accessibilityLabel !== undefined) modifiers.push(labelsHidden())
+  return modifiers
+}
+
+// The community component's iOS path, composed here so it can take an
+// alignment and a name. Keep the prop mapping in step with
 // @expo/ui/src/community/datetime-picker/DateTimePicker.tsx.
 export function IosDateTimePicker({
   value,
@@ -55,15 +92,17 @@ export function IosDateTimePicker({
   alignment,
   accessibilityLabel,
 }: DateTimePickerProps) {
-  const modifiers: ModifierConfig[] = [datePickerStyle(pickerStyle(display))]
-  if (accentColor) modifiers.push(tint(accentColor))
-  if (disabled !== undefined) modifiers.push(disabledModifier(disabled))
-  if (locale) modifiers.push(environment("locale", locale))
-  if (themeVariant) modifiers.push(environment("colorScheme", themeVariant))
-  if (timeZoneName) modifiers.push(environment("timeZone", timeZoneName))
-  if (alignment !== undefined)
-    modifiers.push(frame({ maxWidth: Infinity, alignment }))
-  if (accessibilityLabel !== undefined) modifiers.push(labelsHidden())
+  const hugs = alignment === "trailing"
+  const modifiers = pickerModifiers({
+    display,
+    accentColor,
+    disabled,
+    locale,
+    themeVariant,
+    timeZoneName,
+    alignment,
+    accessibilityLabel,
+  })
 
   const onDateChange = (date: Date) => {
     const nativeEvent = {
@@ -75,7 +114,12 @@ export function IosDateTimePicker({
   }
 
   return (
-    <Host matchContents={{ vertical: true }} style={style} ignoreSafeArea="all">
+    <Host
+      matchContents={hugs ? true : { vertical: true }}
+      {...(hugs ? { alignment } : {})}
+      style={style}
+      ignoreSafeArea="all"
+    >
       <DatePicker
         selection={value}
         displayedComponents={[...DISPLAYED_COMPONENTS[mode]]}

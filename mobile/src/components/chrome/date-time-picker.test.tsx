@@ -308,6 +308,23 @@ describe("on iOS with the leading alignment or a label", () => {
     expect(picker).toHaveTextContent(VALUE.toISOString())
   })
 
+  it("sizes a trailing picker's host to its pills on both axes", async () => {
+    const { modifiers, getByTestId } = await renderComposed({
+      alignment: "trailing",
+    })
+    const host = getByTestId("swiftui-host")
+    expect(host.props.matchContents).toBe(true)
+    expect(host.props.alignment).toBe("trailing")
+    expect(typesOf(modifiers)).not.toContain("frame")
+  })
+
+  it("stretches a leading picker's host and matches only its height", async () => {
+    const { getByTestId } = await renderComposed()
+    const host = getByTestId("swiftui-host")
+    expect(host.props.matchContents).toEqual({ vertical: true })
+    expect(host.props.alignment).toBeUndefined()
+  })
+
   it("names the picker by a hidden title", async () => {
     const view = await render(
       <DateTimePicker

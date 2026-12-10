@@ -142,14 +142,13 @@ describe("DateTimeField on iOS", () => {
     const view = await render(<Field variant="grouped" error="Too early" />)
     const picker = view.getByTestId("field")
     expect(picker.props.accessibilityLabel).toBe("Starts")
-    expect(modifiersOf(picker)).toEqual(
-      expect.arrayContaining([
-        {
-          $type: "frame",
-          value: { maxWidth: Infinity, alignment: "trailing" },
-        },
-      ]),
+    // The host hugs the pills on both axes, so no frame stretches them.
+    expect(modifiersOf(picker).map((modifier) => modifier.$type)).not.toContain(
+      "frame",
     )
+    const host = view.getByTestId("swiftui-host")
+    expect(host.props.matchContents).toBe(true)
+    expect(host.props.alignment).toBe("trailing")
     expect(
       view
         .getAllByTestId("field-label", { includeHiddenElements: true })
