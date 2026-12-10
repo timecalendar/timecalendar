@@ -65,6 +65,12 @@ packageExtensions:
   "@react-native-firebase/crashlytics":
     dependencies:
       promise: ^8.3.0
+  # jest-preset.js require.resolve()s react-native, which it does not declare. Jest
+  # itself runs under pnpm's NODE_PATH; plain `node` loading jest.config.js (the
+  # shard coverage merge) does not.
+  "@react-native/jest-preset":
+    peerDependencies:
+      react-native: "*"
   # These packages ship type declarations that import `react` (or `react-native`)
   # without peering on @types/react (or react-native). The project store hoisted
   # @types/react where TypeScript found it; the global store does not, so their
