@@ -8,6 +8,7 @@ import {
   readFileSync,
   statSync,
 } from "node:fs"
+import { createConnection } from "node:net"
 import { homedir, networkInterfaces, release } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -539,20 +540,61 @@ async function broadcastMetroReload(port) {
 
 let adbServerEnsured = false
 
-function ensureAdbServer(toolchain) {
-  if (adbServerEnsured) return
-  // Start adb server with stdio ignored so a newly forked adb daemon never
-  // inherits Node's stdout/stderr pipes and hangs subsequent spawnSync calls.
-  spawnSync(toolchain.adb, ["start-server"], {
-    env: toolchain.env,
-    stdio: "ignore",
-    timeout: 15_000,
+function isTcpPortOpen(host, port, timeoutMs = 400) {
+  return new Promise((done) => {
+    const socket = createConnection({ host, port })
+    let settled = false
+    const finish = (open) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      done(open)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once("connect", () => finish(true))
+    socket.once("timeout", () => finish(false))
+    socket.once("error", () => finish(false))
   })
-  adbServerEnsured = true
 }
 
-function listAndroidDevices(toolchain) {
-  ensureAdbServer(toolchain)
+async function ensureAdbServer(toolchain) {
+  if (adbServerEnsured) return
+  const adbPort = Number(toolchain.env.ANDROID_ADB_SERVER_PORT) || 5037
+  if (await isTcpPortOpen("127.0.0.1", adbPort)) {
+    adbServerEnsured = true
+    return
+  }
+
+  // Launch `adb nodaemon server` directly (detached, stdio ignored) instead of
+  // `adb start-server`: Android platform-tools 37.x `adb start-server` hangs
+  // indefinitely on WSL2 mirrored networking during its localhost fork-server
+  // handshake, whereas direct `nodaemon server` binds 127.0.0.1:<port> in ~50ms.
+  const child = spawn(
+    toolchain.adb,
+    ["-P", String(adbPort), "nodaemon", "server"],
+    {
+      env: toolchain.env,
+      detached: true,
+      stdio: "ignore",
+    },
+  )
+  child.unref()
+
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    if (await isTcpPortOpen("127.0.0.1", adbPort, 300)) {
+      adbServerEnsured = true
+      return
+    }
+    await sleepInterruptible(100)
+  }
+  throw new Error(
+    `Could not start adb server on 127.0.0.1:${adbPort} within 5s.`,
+  )
+}
+
+async function listAndroidDevices(toolchain) {
+  await ensureAdbServer(toolchain)
   const res = runSync(toolchain.adb, ["devices", "-l"], {
     env: toolchain.env,
     timeout: 15_000,
@@ -628,7 +670,7 @@ async function ensureAndroidDevice(options, toolchain) {
     )
   }
 
-  const devices = listAndroidDevices(toolchain)
+  const devices = await listAndroidDevices(toolchain)
   const avds = listAndroidAvds(toolchain)
   const emulatorAvdBySerial = getRunningEmulatorAvds(toolchain, devices)
   const selection = selectAndroidTarget({
@@ -717,7 +759,7 @@ async function ensureAndroidDevice(options, toolchain) {
           `Android emulator exited immediately (code ${emuChild.exitCode}).\n${emuStderr.trim()}${hint}`,
         )
       }
-      const current = listAndroidDevices(toolchain)
+      const current = await listAndroidDevices(toolchain)
       const added = current.find(
         (d) =>
           d.isEmulator &&
@@ -1123,7 +1165,7 @@ function readGitFileAtRef(ref, repoRelPath) {
 
 // --- Dry-Run Mode ------------------------------------------------------------
 
-function runDryRun(options) {
+async function runDryRun(options) {
   const gitState = inspectGitStatus(options, { fetchRemote: false })
   const net = resolveNetworkAddresses(
     networkInterfaces(),
@@ -1152,7 +1194,7 @@ function runDryRun(options) {
     lines.push(`Available AVDs: ${avds.length > 0 ? avds.join(", ") : "none"}`)
     if (hasAdb) {
       try {
-        const devices = listAndroidDevices(toolchain)
+        const devices = await listAndroidDevices(toolchain)
         const selection = selectAndroidTarget({
           devices,
           avds,
@@ -1217,7 +1259,7 @@ async function main() {
   }
 
   if (options.dryRun) {
-    runDryRun(options)
+    await runDryRun(options)
     return
   }
 
