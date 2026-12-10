@@ -22,6 +22,8 @@ const materialSymbols = {
     require("@/assets/icons/material/event_note.xml") as ImageSourcePropType,
   feedback:
     require("@/assets/icons/material/feedback.xml") as ImageSourcePropType,
+  filter_list:
+    require("@/assets/icons/material/filter_list.xml") as ImageSourcePropType,
   grid_view:
     require("@/assets/icons/material/grid_view.xml") as ImageSourcePropType,
   history:

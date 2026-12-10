@@ -1,6 +1,6 @@
 import type { ActivityLog } from "@/features/activity/data"
 
-import { buildActivitySections } from "./activity-items"
+import { buildActivitySections, filterActivitySections } from "./activity-items"
 
 const event = (uid: string) => ({
   uid,
@@ -114,5 +114,45 @@ describe("buildActivitySections", () => {
       section.data.map((item) => item.key),
     )
     expect(new Set(keys).size).toBe(keys.length)
+  })
+})
+
+describe("filterActivitySections", () => {
+  const sections = buildActivitySections([
+    log("a", "2026-08-30T10:00:00Z", {
+      newItems: [event("Algebra")],
+      changedItems: [
+        {
+          previousItem: { ...event("Physics"), location: "Lab 1" },
+          newItem: { ...event("Physics"), location: "Lab 2" },
+        },
+      ],
+      oldItems: [],
+    }),
+    log("b", "2026-08-29T10:00:00Z", {
+      newItems: [],
+      changedItems: [],
+      oldItems: [event("History")],
+    }),
+  ])
+
+  it("keeps everything for the all filter and an empty query", () => {
+    expect(filterActivitySections(sections, "all", "  ")).toEqual(sections)
+  })
+
+  it("keeps one kind and drops the groups it empties", () => {
+    const cancelled = filterActivitySections(sections, "cancelled", "")
+    expect(cancelled.map((section) => section.log.id)).toEqual(["b"])
+    expect(cancelled[0]?.data.map((item) => item.kind)).toEqual(["cancelled"])
+  })
+
+  it("matches titles and old or new locations, case-insensitively", () => {
+    const byTitle = filterActivitySections(sections, "all", "ALG")
+    expect(
+      byTitle.flatMap((section) => section.data.map((i) => i.key)),
+    ).toEqual(["a:new:Algebra"])
+    const byOldLocation = filterActivitySections(sections, "all", "lab 1")
+    expect(byOldLocation[0]?.data.map((item) => item.kind)).toEqual(["changed"])
+    expect(filterActivitySections(sections, "new", "physics")).toEqual([])
   })
 })

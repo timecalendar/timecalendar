@@ -192,11 +192,19 @@ The registry lists, in this order (paths under `mobile/src/`):
   its testIDs: the Settings timezone chooser (plain rows with a check on the active zone and
   `ListRowSeparator`), the school picker (plain rows led by a medium `Thumbnail` with the school
   monogram as fallback and an inset `ListRowSeparator`; the row's name stays the bare school name), hidden events (a
-  `ListSection` per group of static rows with the Unhide button as accessory), Activity (grouped
-  rows with a toned overline under a `ListSectionHeader` per server log, the calendar name as
+  `ListSection` per group of static rows; un-hide is a trailing `SwipeableRow` action, the iOS
+  long-press `MenuView` and a row accessibility action, followed by a floating `UndoBanner` whose
+  Undo re-hides what was restored; "Un-hide all" sits in the `HeaderToolbar` menu behind an
+  `Alert`, and a `Stack.SearchBar` filters the rows), Activity (grouped
+  rows with a toned overline under a sticky `ListSectionHeader` per server log, filtered by a
+  `HeaderToolbar` kind menu with a checked option and a `Stack.SearchBar` over titles and
+  locations, cancelled titles struck through (`ListRow struck`), the calendar name as
   title and the change time as detail, one heading named "calendar, changed time"; new and
-  changed rows open event details and announce their change lines, cancelled rows are static), personal events (grouped rows with a large `ColorDot` in the
-  event color as leading element, the row named by the title alone, opened through `router.push`) and export-guide provider selection (grouped rows led by a large
+  changed rows open event details and announce their change lines, cancelled rows are static), personal events (Upcoming and Past `ListSection`s
+  with a large `ColorDot` in the event color as leading element, one date then the time range as
+  subtitle, the row named by the title alone, opened through `router.push`; Edit/Delete are
+  trailing swipe actions, the iOS long-press `MenuView` and row accessibility actions, Delete
+  behind an `Alert`; a `Stack.SearchBar` filters title, location and description) and export-guide provider selection (grouped rows led by a large
   `Thumbnail`). The dormant school-group picker renders one `ListSection` per tree level: leaves
   are `selected` toggles, branches are `expanded` disclosure rows whose children open a section
   titled by the branch, and Confirm is a filled `Button`.

@@ -38,6 +38,8 @@ export type HeaderMenuAction = {
   icon?: NativeIcon | undefined
   destructive?: boolean | undefined
   disabled?: boolean | undefined
+  // A selectable option (a filter or sort): drawn with a checkmark when true.
+  checked?: boolean | undefined
   onPress: () => void
 }
 
@@ -48,6 +50,8 @@ export type HeaderMenuSection = {
 
 export type HeaderMenu = {
   accessibilityLabel: string
+  // The trigger glyph; the `•••` overflow when omitted.
+  icon?: NativeIcon | undefined
   sections: readonly HeaderMenuSection[]
   testID: string
 }
@@ -102,7 +106,7 @@ export function IosHeaderMenu({ menu }: { menu: HeaderMenu }) {
   const grouped = menu.sections.length > 1
   return (
     <Stack.Toolbar.Menu
-      icon={overflowIcon.ios}
+      icon={(menu.icon ?? overflowIcon).ios}
       accessibilityLabel={menu.accessibilityLabel}
     >
       {menu.sections.map((section) =>
@@ -127,6 +131,7 @@ function IosMenuActions({ actions }: { actions: readonly HeaderMenuAction[] }) {
           {...(action.icon ? { icon: action.icon.ios } : {})}
           destructive={action.destructive === true}
           disabled={action.disabled === true}
+          {...(action.checked === undefined ? {} : { isOn: action.checked })}
           onPress={action.onPress}
         >
           {action.label}
@@ -191,7 +196,7 @@ export function AndroidHeaderMenu({ menu }: { menu: HeaderMenu }) {
           modifiers={[testID(menu.testID)]}
         >
           <MaterialIcon
-            source={materialSymbolSource(overflowIcon.android)}
+            source={materialSymbolSource((menu.icon ?? overflowIcon).android)}
             contentDescription={menu.accessibilityLabel}
             size={24}
           />
@@ -226,6 +231,14 @@ export function AndroidHeaderMenu({ menu }: { menu: HeaderMenu }) {
                       size={24}
                     />
                   </DropdownMenuItem.LeadingIcon>
+                ) : null}
+                {action.checked ? (
+                  <DropdownMenuItem.TrailingIcon>
+                    <MaterialIcon
+                      source={materialSymbolSource("check")}
+                      size={24}
+                    />
+                  </DropdownMenuItem.TrailingIcon>
                 ) : null}
               </DropdownMenuItem>
             ))}

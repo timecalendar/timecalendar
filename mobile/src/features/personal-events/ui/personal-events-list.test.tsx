@@ -1,12 +1,24 @@
-import { cleanup, fireEvent, render } from "@testing-library/react-native"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
-import { StyleSheet } from "react-native"
+import { Alert, type AlertButton, StyleSheet } from "react-native"
 
-import { usePersonalEvents } from "@/features/personal-events/data"
+import { haptics } from "@/design"
+import {
+  type PersonalEvent,
+  usePersonalEvents,
+} from "@/features/personal-events/data"
 import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 import { Layout, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
@@ -20,9 +32,15 @@ jest.mock("@/features/personal-events/data", () => ({
 
 const mockPush = jest.fn()
 const mockScreenOptions = jest.fn()
+const mockRemove = jest.fn()
+jest.mock("@/features/personal-events/form", () => ({
+  useDeleteEvent: () => ({ remove: mockRemove, failed: false }),
+}))
+
 jest.mock("expo-router", () => ({
   router: { push: (href: string) => mockPush(href) },
   Stack: {
+    ...jest.requireActual("@/test-support/stack-toolbar").mockStack,
     Screen: ({ options }: { options?: unknown }) => {
       mockScreenOptions(options)
       return null
@@ -49,9 +67,11 @@ describe("PersonalEventsList", () => {
   beforeEach(() => {
     mockPush.mockClear()
     mockScreenOptions.mockClear()
+    mockRemove.mockReset()
   })
 
   afterEach(async () => {
+    stackToolbarMock.reset()
     try {
       await cleanup()
     } finally {
@@ -195,7 +215,8 @@ describe("PersonalEventsList", () => {
     ])
     const { getByText } = await render(<PersonalEventsList />)
 
-    expect(getByText("1 Jan 14:00 – 1 Jan 15:00")).toBeTruthy()
+    // One date, then the time range: the day is not repeated on both ends.
+    expect(getByText("Tuesday, January 1st, 2030 · 14:00 – 15:00")).toBeTruthy()
   })
 
   it("renders 12-hour ranges on a 12-hour device", async () => {
@@ -225,9 +246,161 @@ describe("PersonalEventsList", () => {
       ])
       const { getByText } = await render(<PersonalEventsList />)
 
-      expect(getByText("1 Jan 2:00 PM – 1 Jan 3:00 PM")).toBeTruthy()
+      expect(
+        getByText("Tuesday, January 1st, 2030 · 2:00 PM – 3:00 PM"),
+      ).toBeTruthy()
     } finally {
       spy.mockRestore()
     }
+  })
+
+  describe("sections, search and row actions", () => {
+    const event = (
+      uid: string,
+      title: string,
+      startsAt: string,
+      overrides: Partial<PersonalEvent> = {},
+    ): PersonalEvent => ({
+      uid,
+      title,
+      color: "#E91E63",
+      startsAt: new Date(startsAt),
+      endsAt: new Date(new Date(startsAt).getTime() + 3_600_000),
+      exportedAt: new Date(startsAt),
+      location: undefined,
+      description: undefined,
+      ...overrides,
+    })
+
+    beforeEach(() => {
+      mockUsePersonalEvents.mockReturnValue([
+        event("future-late", "Dentist", "2099-03-01T10:00:00.000Z"),
+        event("future-soon", "Gym", "2099-01-01T10:00:00.000Z", {
+          location: "Downtown club",
+        }),
+        event("past-old", "Old party", "2001-01-01T10:00:00.000Z"),
+        event("past-recent", "Concert", "2010-01-01T10:00:00.000Z", {
+          description: "Front row seats",
+        }),
+      ])
+    })
+
+    const titlesIn = (testID: string) =>
+      within(screen.getByTestId(testID))
+        .getAllByTestId(/^personal-event-row-[a-z-]+$/)
+        .map((row) => row.props.accessibilityLabel as string)
+
+    it("groups upcoming soonest first and past most recent first", async () => {
+      await render(<PersonalEventsList />)
+      expect(screen.getByRole("header", { name: "Upcoming" })).toBeTruthy()
+      expect(screen.getByRole("header", { name: "Past" })).toBeTruthy()
+      expect(titlesIn("personal-events-upcoming")).toEqual(["Gym", "Dentist"])
+      expect(titlesIn("personal-events-past")).toEqual(["Concert", "Old party"])
+    })
+
+    it("searches title, location and description", async () => {
+      await render(<PersonalEventsList />)
+      expect(stackToolbarMock.searchBar?.placeholder).toBe(
+        "Search personal events",
+      )
+      await act(() => typeInSearchBar("downtown"))
+      expect(screen.getByText("Gym")).toBeTruthy()
+      expect(screen.queryByText("Dentist")).toBeNull()
+      expect(screen.queryByTestId("personal-events-past")).toBeNull()
+
+      await act(() => typeInSearchBar("FRONT ROW"))
+      expect(screen.getByText("Concert")).toBeTruthy()
+      expect(screen.queryByTestId("personal-events-upcoming")).toBeNull()
+
+      await act(() => typeInSearchBar("nothing matches"))
+      expect(screen.getByText("No matching events")).toBeTruthy()
+    })
+
+    it("opens the editor from the Edit swipe action", async () => {
+      await render(<PersonalEventsList />)
+      await fireEvent.press(
+        screen.getByTestId("personal-event-swipe-future-soon-edit", {
+          includeHiddenElements: true,
+        }),
+      )
+      expect(mockPush).toHaveBeenCalledWith(
+        "/personal-event-form?uid=future-soon",
+      )
+    })
+
+    it("deletes after confirming the swipe action, with warning then success haptics", async () => {
+      const alert = jest.spyOn(Alert, "alert")
+      const warning = jest.spyOn(haptics, "warning")
+      const success = jest.spyOn(haptics, "success")
+      mockRemove.mockResolvedValue(true)
+      await render(<PersonalEventsList />)
+      await fireEvent.press(
+        screen.getByTestId("personal-event-swipe-future-soon-delete", {
+          includeHiddenElements: true,
+        }),
+      )
+      expect(warning).toHaveBeenCalledTimes(1)
+      const [title, , buttons] = alert.mock.lastCall ?? []
+      expect(title).toBe("Delete event?")
+      expect(mockRemove).not.toHaveBeenCalled()
+      const confirm = (buttons as AlertButton[]).find(
+        (button) => button.style === "destructive",
+      )
+      await act(async () => {
+        await confirm?.onPress?.()
+      })
+      expect(mockRemove).toHaveBeenCalledWith("future-soon")
+      expect(success).toHaveBeenCalledTimes(1)
+      alert.mockRestore()
+      warning.mockRestore()
+      success.mockRestore()
+    })
+
+    it("exposes Edit and Delete as row accessibility actions", async () => {
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
+      await render(<PersonalEventsList />)
+      const row = screen.getByTestId("personal-event-row-future-soon")
+      expect(row.props.accessibilityActions).toEqual([
+        { name: "edit", label: "Edit" },
+        { name: "delete", label: "Delete" },
+      ])
+      await fireEvent(row, "accessibilityAction", {
+        nativeEvent: { actionName: "delete" },
+      })
+      expect(alert).toHaveBeenCalledTimes(1)
+      alert.mockRestore()
+    })
+
+    describe("on iOS", () => {
+      usePlatform("ios")
+
+      it("offers Edit and Delete from the long-press context menu", async () => {
+        await render(<PersonalEventsList />)
+        await fireEvent(
+          screen.getByTestId("personal-event-row-past-old"),
+          "longPress",
+        )
+        await fireEvent.press(screen.getByTestId("menu-action-edit"))
+        expect(mockPush).toHaveBeenCalledWith(
+          "/personal-event-form?uid=past-old",
+        )
+        expect(mockPush).toHaveBeenCalledTimes(1)
+      })
+    })
+  })
+
+  it("offers an Add personal event action on the empty state", async () => {
+    mockUsePersonalEvents.mockReturnValue([])
+    await render(<PersonalEventsList />)
+    expect(stackToolbarMock.searchBar).toBeNull()
+    expect(
+      screen.getByTestId("personal-events-empty-symbol", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Add personal event" }),
+    )
+    expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
   })
 })
