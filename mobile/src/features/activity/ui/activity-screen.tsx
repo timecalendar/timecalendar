@@ -1,5 +1,5 @@
 import { Stack, useIsFocused } from "expo-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
 
@@ -58,7 +58,7 @@ export function ActivityScreen() {
   const markedOnMount = useRef(false)
   const isFocused = useIsFocused()
 
-  const sections = useMemo(() => buildActivitySections(logs), [logs])
+  const sections = buildActivitySections(logs)
   const hasItems = loaded && sections.length > 0
   const refreshFailed =
     refreshOutcome?.status === "failed" ||
@@ -80,34 +80,34 @@ export function ActivityScreen() {
     void markActivityRead(refreshedAsOf).catch(() => {})
   }, [isFocused, refreshedAsOf])
 
-  const loadOlder = useCallback(async () => {
+  const loadOlder = async () => {
     if (olderPageComplete || olderInFlight.current || sections.length === 0) {
       return
     }
     olderInFlight.current = true
     setLoadingOlder(true)
-    try {
-      const outcome = await loadOlderPage()
-      // A rejected cursor was cleared (D3); only a newest-page refresh stores a
-      // fresh one, so the chain restarts there. Once per visit: a second reset
-      // surfaces as the footer error rather than a refresh loop (G3-Mo6).
-      if (outcome.status === "cursor-reset" && !cursorResetRefreshed.current) {
-        cursorResetRefreshed.current = true
-        setOlderFailed(false)
-        refresh()
-        return
-      }
+    // Promise `.finally`, not a try/finally block: the React Compiler does not
+    // compile a `finally` clause.
+    const outcome = await loadOlderPage().finally(() => {
+      olderInFlight.current = false
+      setLoadingOlder(false)
+    })
+    // A rejected cursor was cleared (D3); only a newest-page refresh stores a
+    // fresh one, so the chain restarts there. Once per visit: a second reset
+    // surfaces as the footer error rather than a refresh loop (G3-Mo6).
+    if (outcome.status === "cursor-reset" && !cursorResetRefreshed.current) {
+      cursorResetRefreshed.current = true
+      setOlderFailed(false)
+      refresh()
+    } else {
       setOlderFailed(
         outcome.status === "failed" ||
           outcome.status === "cursor-reset" ||
           outcome.status === "no-calendars" ||
           outcome.status === "too-many-calendars",
       )
-    } finally {
-      olderInFlight.current = false
-      setLoadingOlder(false)
     }
-  }, [olderPageComplete, refresh, sections.length])
+  }
 
   const refreshControl = (
     <RefreshControl
