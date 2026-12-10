@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router"
-import { useEffect, useReducer, useState } from "react"
+import { useEffect, useReducer, useRef, useState } from "react"
 
 import {
   type CalendarTimelineMode,
@@ -48,7 +48,12 @@ export function useCalendarScreenController() {
   // timeline's current-time indicator all read it, so they agree instant by
   // instant and roll over midnight together.
   const now = useCalendarClock()
-  const [verticalOffset, setVerticalOffset] = useState(0)
+  // The latest settled vertical offset. A ref: a scroll stop must not
+  // re-render the screen, and on iOS a changed `contentOffset` prop would
+  // re-seek the canvas. The timeline reads it only when it mounts (leaving
+  // Agenda) or with a zoom settlement, through the snapshot below.
+  const verticalOffsetRef = useRef<number | null>(null)
+  const [verticalOffset, setVerticalOffsetSnapshot] = useState(0)
   const [state, dispatch] = useReducer(
     (
       state: CalendarControllerState,
@@ -108,17 +113,22 @@ export function useCalendarScreenController() {
 
   const setView = (nextView: CalendarView) => {
     persistView(nextView)
+    if (verticalOffsetRef.current !== null)
+      setVerticalOffsetSnapshot(verticalOffsetRef.current)
     dispatch({ type: "view", view: nextView })
   }
   const settleVerticalOffset = (offset: number) => {
-    setVerticalOffset(Number.isFinite(offset) ? offset : 0)
+    verticalOffsetRef.current = Number.isFinite(offset) ? offset : 0
   }
+  // A zoom re-renders anyway: its offset travels with its scale, so the
+  // timeline can tell an acknowledgement from an outside zoom change.
   const settleZoom = (settlement: {
     pixelsPerHour: number
     rawOffset: number
   }) => {
-    setPixelsPerHour(settlement.pixelsPerHour)
     settleVerticalOffset(settlement.rawOffset)
+    setPixelsPerHour(settlement.pixelsPerHour)
+    setVerticalOffsetSnapshot(verticalOffsetRef.current ?? 0)
   }
 
   return {

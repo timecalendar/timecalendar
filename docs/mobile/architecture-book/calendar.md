@@ -21,7 +21,10 @@ announcement together.
 The vertical ScrollView remains on the first native descendant chain and uses automatic
 content-inset adjustment, allowing iOS NativeTabs to account for the Liquid Glass tab bar.
 One complete timed-viewport width/height/inset measurement feeds a feature-private pure resize
-snapshot and monotonic geometry revision. Header lane, pager, canvas, and vertical bounds replace
+snapshot and monotonic geometry revision. Measurements within 0.5pt of the current geometry are
+the same geometry (Android layout rounding is not a resize). Automatic insets that first arrive
+with a student's drag, with the frame unchanged, update the snapshot without re-anchoring: no
+`scrollTo` lands mid-drag. Header lane, pager, canvas, and vertical bounds replace
 atomically. Replacement preserves selected date, explicit mode, scale, and the inset-aware clock
 coordinate at the usable center, clamping only at 00:00/24:00. It cancels queued vertical scroll
 and pinch work before restoring without animation; the pager re-places the committed page at
@@ -29,9 +32,12 @@ and pinch work before restoring without animation; the pager re-places the commi
 and automatic top/bottom insets also feed the Reanimated zoom coordinator. A two-finger pinch
 updates one bounded 40–120 pixels-per-hour scale and a focal-preserving raw offset on the UI
 thread; React receives only the settled scale/offset. A second finger locks both scroll views
-on the UI thread. Vertical callbacks stay gated through settlement, so queued offset events
-cannot replace the focal result; when the lock lifts, the pager snaps to the nearest page or
-settles where it rests.
+on the UI thread. Vertical callbacks stay gated while the pinch runs, so queued offset events
+cannot replace the focal result; the pinch's `onFinalize`, and a committed resize revision,
+always ungate them, so a VoiceOver scroll or late momentum end needs no new touch to settle. When
+the lock lifts, the pager snaps to the nearest page or settles where it rests. A settled-scale
+acknowledgement that reaches React while a second pinch is held never resets that pinch: it
+finishes and settles itself, so press ownership is always released.
 Settled offset and zoom props acknowledge the live renderer state without issuing another
 scroll command. Programmatic scrolling clamps against the live day height, viewport and automatic
 insets. iOS enables `scrollToOverflowEnabled` so a focal scroll can arrive before Fabric commits
@@ -41,11 +47,16 @@ bounds. Initial positioning preserves its supplied offset until viewport measure
 Pinch ownership starts on activation. A touch pinch keeps its last two-finger anchor when
 release updates report fewer than two fingers; an unactivated gesture cannot restore a
 pinch baseline.
-Visible grid lines, hour labels, the current-time cue and committed event surfaces use fixed
-layout baselines. Their UI-thread transforms depend directly on the live shared scale and do not
-rebase when React acknowledges settlement. Event surfaces keep fixed rounded caps, a stretched
-middle and a live-height clip with inverse-scaled readable text. Each animated style captures the
-shared scale directly so Reanimated subscribes to changes. Plain native-layout siblings own event
+Visible grid lines, hour labels and the current-time cue use fixed layout baselines. Their
+UI-thread transforms depend directly on the live shared scale and do not rebase when React
+acknowledges settlement. An event surface is one rounded view whose `top`/`height` come only from
+its UI-thread style: the live shared scale on the committed page, the settled scale elsewhere. It
+is laid out at its true height and is never a scaled layer, so at rest its text sits on the pixel
+grid while the canvas scrolls (a permanent `scaleY(S) × scaleY(1/S)` pair pushed glyphs off the
+pixel-snapped path and made text shift on iOS and Android). One tile component renders on every
+page, so the text inset is identical on all of them; settling on a page only adds its invisible
+target, and never remounts the painted tile or its text. Each animated style captures the shared
+scale directly so Reanimated subscribes to changes. Plain native-layout siblings own event
 press/focus targets and the current-time accessibility bounds; they receive settled geometry and
 never carry the visual transforms. This keeps independent React layout and Reanimated updates
 from combining a new baseline with an old transform. Targets remain activation-gated during
@@ -362,8 +373,10 @@ separate. The regression scenarios live in the server's `calendar-sync` module t
   ordinary timed tiles use live-scale minute geometry, show title/location/checklist progress, and
   expose one semantic button per committed event; intersecting pointer targets use one explicit
   non-semantic conflict overlay and an accessible chooser modal. Title and location share compact 11/13
-  typography, wrap without ellipses, and clip only at the event's actual time boundary; title weight
-  supplies the hierarchy. Rounded two-unit event surfaces begin flush with the left day boundary and
+  typography capped at 1.25× Dynamic Type, with `numberOfLines` derived from the settled height
+  (location takes the last line once two fit) and a tail ellipsis; Android drops font padding.
+  Tiles narrower than `MIN_TILE_WIDTH` show colour only. A pressed tile dims to the pressed state
+  opacity. Title weight supplies the hierarchy. Rounded two-unit event surfaces begin flush with the left day boundary and
   retain two units before the next separator. Activation passes the original UID to the shared details
   route. Neighbour pages and decorative grid content stay hidden from accessibility.
 - The calendar screen owns product orchestration and event loading. Its controller owns
@@ -387,8 +400,9 @@ separate. The regression scenarios live in the server's `calendar-sync` module t
 
 The compiled pinch contract runs the renderer through the Expo native Babel configuration and
 uses the installed Reanimated mapper registry to exercise shared-value subscriptions without React
-rerenders. It checks event endpoints, cap sizes, live text clipping, inverse text scale, settled target
-bounds and both mixed native layout/transform delivery orders. It models style composition rather
+rerenders. It checks event endpoints, one unscaled surface per tile (no `scaleY` at rest), text scale 1,
+settled target bounds, that an unsettled page keeps its painted tile and holds its geometry through a
+pinch, and both mixed native layout/transform delivery orders. It models style composition rather
 than UIKit/Fabric paint or assistive technology; native verification remains a separate requirement.
 
 Unit/component tests cover display-zone day/week civil arithmetic, mode persistence and corrupt

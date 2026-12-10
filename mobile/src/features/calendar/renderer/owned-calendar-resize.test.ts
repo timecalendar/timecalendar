@@ -1,6 +1,7 @@
 import {
   normalizeTimedViewportGeometry,
   replaceCalendarViewportGeometry,
+  sameViewportSize,
   type TimedViewportGeometry,
 } from "./owned-calendar-resize"
 
@@ -19,6 +20,32 @@ const geometry = (
 ): TimedViewportGeometry => ({ width, height, topInset, bottomInset })
 
 describe("owned Calendar resize model", () => {
+  it("treats sub-point measurement noise as the same geometry", () => {
+    const first = replaceCalendarViewportGeometry(
+      null,
+      geometry(390, 480, 20, 40),
+      presentation,
+    )
+    expect(
+      replaceCalendarViewportGeometry(
+        first,
+        geometry(390.33, 479.67, 20.4, 39.6),
+        presentation,
+      ),
+    ).toBe(first)
+    expect(
+      replaceCalendarViewportGeometry(
+        first,
+        geometry(390, 481, 20, 40),
+        presentation,
+      ),
+    ).not.toBe(first)
+    expect(
+      sameViewportSize(geometry(390, 480, 0, 0), geometry(390.2, 480, 0, 83)),
+    ).toBe(true)
+    expect(sameViewportSize(geometry(390, 480), geometry(390, 400))).toBe(false)
+  })
+
   it("normalizes finite complete measurements and returns the same snapshot for equality", () => {
     expect(
       normalizeTimedViewportGeometry(

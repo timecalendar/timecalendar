@@ -724,14 +724,26 @@ describe("CalendarScreen owned shell", () => {
     )
     mockAnnounce.mockClear()
 
+    // A scroll stop never re-sends the iOS `contentOffset` prop (it would
+    // re-seek the native canvas); the mounted canvas keeps its own offset.
+    expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
+      "contentOffset",
+      { x: 0, y: 0 },
+    )
     await act(async () => setShowWeekends(false))
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(5)
     expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
       "contentOffset",
-      { x: 0, y: 360 },
+      { x: 0, y: 0 },
     )
     expect(mockAnnounce).not.toHaveBeenCalled()
 
+    await chooseCalendarView("agenda")
+    await chooseCalendarView("week")
+    expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
+      "contentOffset",
+      { x: 0, y: 360 },
+    )
     await chooseCalendarView("agenda")
     const range = mockUseCalendarEvents.mock.calls.at(-1)?.[0]
     expect(range.from).toEqual(new Date(2026, 8, 14))

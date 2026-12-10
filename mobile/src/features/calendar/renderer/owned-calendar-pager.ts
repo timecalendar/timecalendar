@@ -80,7 +80,7 @@ export function initialPlacementDecision(
   observedOffset: number | null,
   targetOffset: number,
   retries: number,
-): "reveal" | "retry" | "hide" {
+): "reveal" | "retry" | "force-reveal" | "hide" {
   "worklet"
   if (!Number.isFinite(targetOffset)) return "hide"
   if (
@@ -89,7 +89,9 @@ export function initialPlacementDecision(
     Math.abs(observedOffset - targetOffset) <= ALIGNMENT_TOLERANCE
   )
     return "reveal"
-  return retries < INITIAL_PLACEMENT_RETRIES ? "retry" : "hide"
+  // Out of retries the pager shows where it is rather than stay invisible
+  // (`opacity: 0`) for the life of the screen.
+  return retries < INITIAL_PLACEMENT_RETRIES ? "retry" : "force-reveal"
 }
 
 function jumpPagerState(
@@ -303,6 +305,11 @@ function useInitialPlacementVerifier({
       requested,
       observed,
     )
+    if (decision === "force-reveal") {
+      scrollX.set(observed ?? requested)
+      positioned.set(true)
+      pending.set(false)
+    }
   }
 
   return (expectedWidth: number, requested: number) => {

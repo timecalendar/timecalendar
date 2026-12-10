@@ -15,7 +15,9 @@ import {
 
 import {
   type CalendarResizeSnapshot,
+  normalizeTimedViewportGeometry,
   replaceCalendarViewportGeometry,
+  sameViewportSize,
   type TimedViewportGeometry,
 } from "./owned-calendar-resize"
 import {
@@ -61,6 +63,22 @@ export function useOwnedCalendarCoordinator({
   ) => {
     const previous = resizeSnapshotRef.current
     const pixelsPerHour = zoom.pixelsPerHour.get()
+    // iOS reports the automatic insets with the first scroll event, so they
+    // arrive while the student is dragging. The frame has not moved: keep
+    // their offset instead of re-anchoring the clock with a scrollTo mid-drag.
+    if (
+      previous !== null &&
+      geometry.rawOffset !== undefined &&
+      movementOwnedRef.current &&
+      sameViewportSize(previous.geometry, geometry)
+    ) {
+      resizeSnapshotRef.current = {
+        ...previous,
+        geometry: normalizeTimedViewportGeometry(geometry),
+        rawOffset: geometry.rawOffset,
+      }
+      return
+    }
     // `previous === null` is the first complete timed-viewport measurement of
     // this mount — the one moment the usable height and the automatic insets
     // exist and no student scroll can be discarded. That is where a fresh
@@ -212,6 +230,14 @@ export function useOwnedCalendarCoordinator({
 
   const isVerticalMovementOwned = () =>
     movementOwnedRef.current || pinchActive.get()
+
+  // A resize blocks vertical callbacks until its scrollTo lands. Once React
+  // has committed the new revision, stale events are filtered by revision, so
+  // the block must not outlive it when no new touch arrives.
+  useEffect(() => {
+    if (geometryRevision === 0 || pinchActive.get()) return
+    verticalCallbacksBlocked.set(false)
+  }, [geometryRevision, pinchActive, verticalCallbacksBlocked])
 
   const restoreVerticalOffset = useEffectEvent(() => {
     scrollToOffset(committedVerticalOffsetRef.current)

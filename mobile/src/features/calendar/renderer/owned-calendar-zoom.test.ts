@@ -85,6 +85,62 @@ describe("calendar zoom settlement", () => {
     expect(props.onZoomSettled).not.toHaveBeenCalled()
   })
 
+  it("lets a second pinch finish when the first one's settlement reaches React mid-gesture", async () => {
+    const { result, rerender } = await renderHook(useOwnedCalendarZoom, {
+      initialProps: props,
+    })
+    const { handlers } = result.current.pinchGesture
+    await act(async () => {
+      handlers.onBegin?.(pinchEvent())
+      handlers.onStart?.(pinchEvent())
+      handlers.onUpdate?.(pinchEvent(1.5))
+      handlers.onEnd?.(pinchEvent(1.5), true)
+      handlers.onFinalize?.(pinchEvent(1.5), true)
+      handlers.onBegin?.(pinchEvent())
+      handlers.onStart?.(pinchEvent())
+      handlers.onUpdate?.(pinchEvent(1.2))
+    })
+    expect(result.current.pixelsPerHour.get()).toBe(108)
+
+    // The first pinch's acknowledgement lands while the second is held.
+    await rerender({ ...props, initialPixelsPerHour: 90, initialRawOffset: 1 })
+    expect(result.current.pixelsPerHour.get()).toBe(108)
+    expect(result.current.pinchActive.get()).toBe(true)
+
+    await act(async () => {
+      handlers.onEnd?.(pinchEvent(1.2), true)
+      handlers.onFinalize?.(pinchEvent(1.2), true)
+    })
+    expect(props.onInteractionFinished).toHaveBeenCalledTimes(2)
+    expect(props.onZoomSettled).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pixelsPerHour: 108 }),
+    )
+    expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+  })
+
+  it("ignores sub-point viewport noise in scroll events", async () => {
+    const { result } = await renderHook(useOwnedCalendarZoom, {
+      initialProps: props,
+    })
+    const scroll = (width: number, height: number, bottom = 0) =>
+      (result.current.onScroll as unknown as (event: object) => void)({
+        contentOffset: { x: 0, y: 200 },
+        contentInset: { top: 0, bottom, left: 0, right: 0 },
+        layoutMeasurement: { width, height },
+      })
+    await act(async () => {
+      result.current.onViewportLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } },
+      } as Parameters<typeof result.current.onViewportLayout>[0])
+    })
+    props.onViewportGeometryChange.mockClear()
+
+    await act(async () => scroll(390.33, 699.67))
+    expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
+    await act(async () => scroll(390, 700, 83))
+    expect(props.onViewportGeometryChange).toHaveBeenCalledTimes(1)
+  })
+
   it("restores the active pinch baseline on cancellation", async () => {
     const { result } = await renderHook(useOwnedCalendarZoom, {
       initialProps: props,

@@ -130,7 +130,7 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
   }
   const jsx = (type, props) => ({ type, props: props ?? {} })
   const imports = {
-    react: { useEffect: () => {} },
+    react: { useEffect: () => {}, useState: (value) => [value, () => {}] },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react/compiler-runtime": {
       c: (size) => Array(size).fill(Symbol.for("react.memo_cache_sentinel")),
@@ -139,6 +139,7 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
       View: "View",
       Pressable: "Pressable",
       Platform: { OS: platform },
+      useWindowDimensions: () => ({ fontScale: 1 }),
       PixelRatio: { get: () => pixelRatio },
       StyleSheet: {
         create: (value) => value,
@@ -157,7 +158,12 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     "@/design": { ThemedText: "Text" },
     "@/features/calendar/data": { ...timeGrid, PAGE_WINDOW_RADIUS: 260 },
     "@/features/event-checklists": { ChecklistProgressIndicator: "Checklist" },
-    "@/theme": { useTheme: () => ({ separator: "gray", primary: "blue" }) },
+    "@/theme": {
+      useTheme: () => ({ separator: "gray", primary: "blue" }),
+      StateOpacity: { pressed: 0.65 },
+      Spacing: { half: 2, one: 4 },
+      TypeRamp: { captionSmall: { style: { lineHeight: 13 } } },
+    },
     "./calendar-focus-observer": { __esModule: true, default: "FocusObserver" },
     "./owned-calendar-paging-log": {
       pagingLog: { mount: () => {}, render: () => {} },
@@ -169,8 +175,8 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
   )
   const page = evaluate(
     compile(path.join(rendererRoot, "owned-calendar-page.tsx"), [
-      "TimedCalendarTile",
-      "LiveTileVisual",
+      "CalendarTile",
+      "CalendarTileVisual",
       "NowIndicator",
     ]),
     imports,

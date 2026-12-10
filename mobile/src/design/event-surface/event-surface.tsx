@@ -106,22 +106,20 @@ export function EventSurface({
         android_ripple={
           ios ? undefined : { color: theme.ripple, foreground: true }
         }
-        style={({ pressed }) =>
-          StyleSheet.flatten([
-            styles.base,
-            placement === "flow" ? styles.flow : styles.absolute,
-            {
-              backgroundColor: appearance.surface,
-              padding,
-              paddingStart: padding + EVENT_STRIPE_WIDTH,
-            },
-            appearance.increasedContrast
-              ? { borderWidth: OUTLINE_WIDTH, borderColor: appearance.outline }
-              : null,
-            ios && pressed ? { opacity: StateOpacity.pressed } : null,
-            style,
-          ])
-        }
+        style={({ pressed }) => [
+          styles.base,
+          placement === "flow" ? styles.flow : styles.absolute,
+          {
+            backgroundColor: appearance.surface,
+            padding,
+            paddingStart: padding + EVENT_STRIPE_WIDTH,
+          },
+          appearance.increasedContrast
+            ? { borderWidth: OUTLINE_WIDTH, borderColor: appearance.outline }
+            : null,
+          ios && pressed ? { opacity: StateOpacity.pressed } : null,
+          style,
+        ]}
       >
         {/* A child, not borderLeftWidth: a leading border on rounded corners tapers into a curved rail. */}
         <View
