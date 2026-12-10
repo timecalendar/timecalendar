@@ -178,7 +178,7 @@ jobs:
           key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
           restore-keys: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
 
-      # Coverage gated (K-3, ADR 003): the coverageThreshold lives in
+      # Coverage gated: the coverageThreshold lives in
       # mobile/jest.config.js (90% logic / 70% global floor). One shard sees
       # only its slice of the suite, so the shards run with the threshold off
       # and test-mobile-coverage applies it to their merged coverage.
