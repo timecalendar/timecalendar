@@ -140,6 +140,21 @@ describe("UserCalendarsScreen", () => {
     ).toBeTruthy()
   })
 
+  it.each(["", "   "])(
+    "treats a blank school name (%j) as a personal calendar",
+    async (schoolName) => {
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ id: "cal-5", name: "", schoolName }),
+      ])
+      await render(<UserCalendarsScreen />)
+      expect(
+        screen.getByRole("button", {
+          name: "My timetable, Personal calendar",
+        }),
+      ).toBeTruthy()
+    },
+  )
+
   // The measured production case (TIM-274): the previous `name || placeholder`
   // passed whitespace straight through and rendered a blank label.
   it("falls back for a whitespace-only name and trims a padded one", async () => {

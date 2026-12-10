@@ -51,6 +51,7 @@ export function EventDetailsContent({
           <ContentLine
             label={t("eventDetails.location")}
             text={event.location}
+            selectable
           />
         )}
         {calendarName !== undefined && (
@@ -69,6 +70,7 @@ export function EventDetailsContent({
           <ContentLine
             label={t("eventDetails.description")}
             text={event.description}
+            selectable
           />
         )}
       </View>
@@ -176,13 +178,23 @@ function TagBubble({ tag }: { tag: EventDetailsTag }) {
   )
 }
 
-function ContentLine({ label, text }: { label: string; text: string }) {
+// Students copy room numbers and Zoom/Teams/Moodle links out of the location
+// and description, so those lines opt into native text selection (G3-Mi4).
+function ContentLine({
+  label,
+  text,
+  selectable = false,
+}: {
+  label: string
+  text: string
+  selectable?: boolean
+}) {
   return (
     <View style={styles.line}>
       <ThemedText type="smallBold" themeColor="textSecondary">
         {label}
       </ThemedText>
-      <ThemedText>{text}</ThemedText>
+      <ThemedText selectable={selectable}>{text}</ThemedText>
     </View>
   )
 }

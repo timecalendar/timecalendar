@@ -1,6 +1,6 @@
 import { router, Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
+import { ScrollView, StyleSheet } from "react-native"
 
 import { Button, PageIntro, RootPage } from "@/design"
 import {
@@ -24,37 +24,52 @@ export default function ManualImportScreen() {
     <>
       <Stack.Screen options={{ title: t("onboarding.import.title") }} />
       <RootPage
+        scrollsUnderHeader
         testID="onboarding-import-content"
         lane="readable"
-        contentContainerStyle={stepStyles.content}
       >
-        <PageIntro caption={t("onboarding.import.body")} style={styles.intro} />
+        {({ laneStyle }) => (
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            testID="onboarding-import-scroll"
+            contentContainerStyle={[
+              laneStyle,
+              stepStyles.scroll,
+              stepStyles.content,
+            ]}
+          >
+            <PageIntro
+              caption={t("onboarding.import.body")}
+              style={styles.intro}
+            />
 
-        <Button
-          variant="filled"
-          testID="onboarding-import-qr"
-          label={t("onboarding.import.qr")}
-          accessibilityLabel={t("onboarding.import.qrLabel")}
-          accessibilityHint={t("onboarding.import.qrHint")}
-          icon={{ ios: "qrcode.viewfinder", android: "qr_code_scanner" }}
-          onPress={() => {
-            dispatch({ type: "set-manual-handoff", target: "qr" })
-            router.push("/onboarding/qr-scan")
-          }}
-        />
+            <Button
+              variant="filled"
+              testID="onboarding-import-qr"
+              label={t("onboarding.import.qr")}
+              accessibilityLabel={t("onboarding.import.qrLabel")}
+              accessibilityHint={t("onboarding.import.qrHint")}
+              icon={{ ios: "qrcode.viewfinder", android: "qr_code_scanner" }}
+              onPress={() => {
+                dispatch({ type: "set-manual-handoff", target: "qr" })
+                router.push("/onboarding/qr-scan")
+              }}
+            />
 
-        <Button
-          variant="outlined"
-          testID="onboarding-import-url"
-          label={t("onboarding.import.url")}
-          accessibilityLabel={t("onboarding.import.urlLabel")}
-          accessibilityHint={t("onboarding.import.urlHint")}
-          icon={{ ios: "link", android: "link" }}
-          onPress={() => {
-            dispatch({ type: "set-manual-handoff", target: "ical" })
-            router.push("/onboarding/ical-url")
-          }}
-        />
+            <Button
+              variant="outlined"
+              testID="onboarding-import-url"
+              label={t("onboarding.import.url")}
+              accessibilityLabel={t("onboarding.import.urlLabel")}
+              accessibilityHint={t("onboarding.import.urlHint")}
+              icon={{ ios: "link", android: "link" }}
+              onPress={() => {
+                dispatch({ type: "set-manual-handoff", target: "ical" })
+                router.push("/onboarding/ical-url")
+              }}
+            />
+          </ScrollView>
+        )}
       </RootPage>
     </>
   )

@@ -213,6 +213,16 @@ describe("settings prefs store", () => {
       expect(resolveTimezone("system")).toBe("America/Montreal")
     })
 
+    it("keeps a runtime-supported device zone that is not in the catalog", () => {
+      calendarsSpy.mockReturnValue(deviceCalendars("Etc/GMT-3"))
+      expect(resolveTimezone("system")).toBe("Etc/GMT-3")
+    })
+
+    it("falls back to Europe/Paris for a device zone the runtime rejects", () => {
+      calendarsSpy.mockReturnValue(deviceCalendars("Not/AZone"))
+      expect(resolveTimezone("system")).toBe("Europe/Paris")
+    })
+
     it("falls back to Europe/Paris when the device yields no zone", () => {
       calendarsSpy.mockReturnValue(deviceCalendars(null))
       expect(resolveTimezone("system")).toBe("Europe/Paris")

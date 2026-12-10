@@ -187,6 +187,11 @@ export function setCalendarZoomPixelsPerHour(pixelsPerHour: number): void {
 // Resolve a timezone preference to the effective display zone: an available
 // catalog identifier wins, "system" falls through to the device IANA zone, and
 // "Europe/Paris" backstops a device that yields none (some simulators). The
+// device zone only has to be runtime-supported, NOT in the curated catalog:
+// the catalog is the manual chooser's list, and a device reporting an
+// uncurated zone (Etc/GMT-3, Etc/UTC) must still display its own time, not
+// Paris's (G3-Mo7). The server validates the same
+// way (Intl), so a reported zone stays acceptable to push registration. The
 // `deviceZone` parameter defaults to the imperative expo-localization read;
 // the reactive hook passes `useCalendars()`'s value so a device-zone change
 // re-resolves under "system".
@@ -200,7 +205,9 @@ export function resolveTimezone(
     isTimezoneRuntimeSupported(preference)
   )
     return preference
-  return selectableFallback(deviceZone)
+  return deviceZone !== null && isTimezoneRuntimeSupported(deviceZone)
+    ? deviceZone
+    : "Europe/Paris"
 }
 
 // Resolve a language preference to a concrete locale: an explicit "fr"/"en"

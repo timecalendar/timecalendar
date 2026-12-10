@@ -11,7 +11,10 @@ import { createFakeDb } from "@/test-support/fake-db"
 import type { PersonalEvent } from "./types"
 
 const mockFake = createFakeDb({
-  tables: { personalEvents: { columns: ["uid"], pk: "uid" } },
+  tables: {
+    personalEvents: { columns: ["uid"], pk: "uid" },
+    checklistItems: { columns: ["uuid", "eventUid"], pk: "uuid" },
+  },
 })
 
 // The row↔domain mappers now live on the @/db seam — the fake stubs the query
@@ -25,8 +28,10 @@ jest.mock("@/db", () => ({
 // require() the SUT lazily (not a top-level import) so the eager `@/db` value
 // import inside repository.ts can't fire the hoisted jest.mock factory before
 // `mockFake` is assigned. The table token comes from the mocked module.
-const { personalEvents } = mockFake.module as {
+const { personalEvents, checklistItems, db } = mockFake.module as unknown as {
   personalEvents: { uid: string }
+  checklistItems: { eventUid: string }
+  db: { select: () => { from: (table: unknown) => Promise<unknown[]> } }
 }
 const { findAll, getById, remove, upsert } =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -93,10 +98,22 @@ describe("personal-events repository", () => {
     })
   })
 
-  it("remove deletes by uid", async () => {
+  it("remove deletes the event and purges only its checklist items", async () => {
+    mockFake.seed("personalEvents", [eventToRow(event)])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-1", eventUid: "uid-1" },
+      { uuid: "item-2", eventUid: "uid-1" },
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
     await remove("uid-1")
-    expect(mockFake.spies.delete).toHaveBeenCalledWith(personalEvents)
-    expect(mockFake.spies.eq).toHaveBeenCalledWith(personalEvents.uid, "uid-1")
-    expect(mockFake.spies.where).toHaveBeenCalled()
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect(mockFake.spies.eq).toHaveBeenCalledWith(
+      checklistItems.eventUid,
+      "uid-1",
+    )
+    expect(await findAll()).toEqual([])
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
   })
 })

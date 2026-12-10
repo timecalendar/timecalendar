@@ -319,7 +319,7 @@ describe("HomeScreen", () => {
     const card = screen.getByTestId("upcoming-card-ev-1")
     expect(card.props.accessibilityRole).toBe("button")
     expect(card.props.accessibilityLabel).toMatch(/^Algorithms, .+ Room A1$/)
-    expect(card.props.accessibilityHint).toBe("Edit this event")
+    expect(card.props.accessibilityHint).toBe("View event details")
     expectEventSurface(card)
   })
 
@@ -476,7 +476,7 @@ describe("HomeScreen", () => {
     const item = screen.getByRole("button", {
       name: "Algorithms, All day Room A1. 1 of 1 checklist items completed",
     })
-    expect(item.props.accessibilityHint).toBe("Edit this event")
+    expect(item.props.accessibilityHint).toBe("View event details")
     expect(within(screen.getByTestId("home-all-day")).getByRole("button")).toBe(
       item,
     )

@@ -494,10 +494,11 @@ it("delivers offline outbox independently with stable replay ID, bounded retry a
   await deliver()
   expect(send).toHaveBeenCalledTimes(1)
   now = new Date(now.getTime() + 30_001)
-  await deliver()
+  // A rejected report is still owed (daily retry): the outbox is not idle.
+  await expect(deliver()).resolves.toBe(false)
   expect(rows("legacy_migration_report_outbox")[0]?.attempt_count).toBe(2)
   now = new Date(now.getTime() + 86_400_001)
-  await deliver()
+  await expect(deliver()).resolves.toBe(true)
   expect(rows("legacy_migration_report_outbox")[0]?.delivered_at).not.toBeNull()
   expect(
     send.mock.calls.map(([payload]) => JSON.parse(payload).reportId),

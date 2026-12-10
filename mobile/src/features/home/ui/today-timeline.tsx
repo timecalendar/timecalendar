@@ -191,11 +191,9 @@ export function TodayTimeline({
             density="compact"
             testID={`today-tile-${event.id}`}
             accessibilityLabel={homeEventOpenLabel(t, event, time, progress)}
-            accessibilityHint={
-              event.userCalendarId !== undefined
-                ? t("home.event.hint.details")
-                : t("home.event.hint.edit")
-            }
+            // Every Home event opens Event Details, personal ones included
+            // (Edit lives there), so one hint fits both kinds (G3-Mi5).
+            accessibilityHint={t("home.event.hint.details")}
             onPress={() => onPressEvent(event)}
           >
             <EventSurfaceText type="callout" numberOfLines={2}>
@@ -315,11 +313,9 @@ export function TodayTimeline({
                     time,
                     progress,
                   )}
-                  accessibilityHint={
-                    event.userCalendarId !== undefined
-                      ? t("home.event.hint.details")
-                      : t("home.event.hint.edit")
-                  }
+                  // Every Home event opens Event Details, personal ones included
+                  // (Edit lives there), so one hint fits both kinds (G3-Mi5).
+                  accessibilityHint={t("home.event.hint.details")}
                   onPress={() => onPressEvent(event)}
                   style={{ top, left, width, height }}
                 >

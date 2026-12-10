@@ -265,7 +265,9 @@ describe("SchoolPickerScreen", () => {
     // The label is the bare school name (matchable cross-platform); the select
     // affordance is the hint.
     expect(row.props.accessibilityLabel).toBe("Université Gustave Eiffel")
-    expect(row.props.accessibilityHint).toBe("Opens this school's groups")
+    expect(row.props.accessibilityHint).toBe(
+      "Starts importing this school's timetable",
+    )
   })
 
   it("offers the manual calendar path before searching", async () => {

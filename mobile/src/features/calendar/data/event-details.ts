@@ -1,5 +1,3 @@
-import { useMemo } from "react"
-
 import type {
   CalendarEventCustomFields,
   EventTag,
@@ -200,24 +198,24 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       .where(eq(personalEvents.uid, uid ?? "")),
     [uid],
   )
-  return useMemo(() => {
-    // useLiveQuery leaves updatedAt undefined until the first query resolves —
-    // that is the loading window. A uid is loading until BOTH tables resolve. A
-    // missing uid is resolved (not-found), never loading.
-    const loading =
-      uid !== undefined &&
-      (synced.updatedAt === undefined || personal.updatedAt === undefined)
-    const syncedRow = synced.data[0]
-    if (syncedRow !== undefined) {
-      return { event: rowToEventDetails(syncedRow), loading: false }
-    }
-    const personalRow = personal.data[0]
-    return {
-      event:
-        personalRow === undefined
-          ? null
-          : personalRowToEventDetails(personalRow),
-      loading,
-    }
-  }, [synced.data, synced.updatedAt, personal.data, personal.updatedAt, uid])
+  // useLiveQuery leaves updatedAt undefined until the first query resolves —
+  // that is the loading window. A uid is loading until BOTH tables resolve. A
+  // missing uid is resolved (not-found), never loading. A failed read never
+  // resolves updatedAt, so an error also ends the loading window: the screen
+  // falls back to not-found instead of spinning forever (G3-Mi4).
+  const failed = synced.error !== undefined || personal.error !== undefined
+  const loading =
+    uid !== undefined &&
+    !failed &&
+    (synced.updatedAt === undefined || personal.updatedAt === undefined)
+  const syncedRow = synced.data[0]
+  if (syncedRow !== undefined) {
+    return { event: rowToEventDetails(syncedRow), loading: false }
+  }
+  const personalRow = personal.data[0]
+  return {
+    event:
+      personalRow === undefined ? null : personalRowToEventDetails(personalRow),
+    loading,
+  }
 }
