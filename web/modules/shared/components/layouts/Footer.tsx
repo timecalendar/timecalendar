@@ -42,6 +42,13 @@ export function Footer() {
         </Link>
 
         <Link
+          href="/support"
+          className="text-slate-300 transition-colors duration-150 hover:text-slate-100 focus:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-800 rounded-sm"
+        >
+          Aide
+        </Link>
+
+        <Link
           href="/privacy-policy"
           className="text-slate-300 transition-colors duration-150 hover:text-slate-100 focus:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-800 rounded-sm"
         >
