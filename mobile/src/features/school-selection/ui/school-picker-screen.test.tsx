@@ -2,7 +2,6 @@ import { act, fireEvent, render } from "@testing-library/react-native"
 import {
   type NativeStackNavigationOptions,
   router,
-  Stack,
   useLocalSearchParams,
 } from "expo-router"
 import {
@@ -12,11 +11,13 @@ import {
   type ViewStyle,
 } from "react-native"
 
+import { haptics } from "@/design"
 import { useSchools } from "@/features/school-selection/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { headerBarItem } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
-import { Colors, Spacing } from "@/theme"
+import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
+import { resolveResponsiveLayout, Spacing } from "@/theme"
 
 import SchoolPickerScreen from "./school-picker-screen"
 
@@ -25,8 +26,8 @@ import SchoolPickerScreen from "./school-picker-screen"
 // retry triggers refetch; selecting a school navigates to the group step with
 // the id (mocked router.push). The native header chrome (title + search bar)
 // is asserted through the options handed to the mocked Stack.Screen — the
-// search filter is driven by invoking headerSearchBarOptions.onChangeText, the
-// same seam the native UISearchController/SearchView drives at runtime. The
+// search filter is driven through the mocked <Stack.SearchBar>'s onChangeText,
+// the same seam the native UISearchController/SearchView drives at runtime. The
 // data sub-barrel mocks only its hook — the REAL schoolMatches helper is kept
 // (requireActual) so the screen filters through it, proving the accent/code
 // search wiring (the helper's own edge cases live in search.test.ts).
@@ -57,7 +58,7 @@ jest.mock("@/features/export-guides/ui", () => ({
 
 jest.mock("expo-router", () => ({
   router: { dismiss: jest.fn(), push: jest.fn() },
-  Stack: { Screen: jest.fn(() => null) },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
   useLocalSearchParams: jest.fn(() => ({})),
 }))
 
@@ -90,32 +91,20 @@ const mockUseSchools = useSchools as jest.Mock
 const mockPush = router.push as jest.Mock
 const mockDismiss = router.dismiss as jest.Mock
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock
-const mockStackScreen = Stack.Screen as unknown as jest.Mock
 const mockUseColorScheme = useColorScheme as jest.Mock
 const hidden = { includeHiddenElements: true }
 
 const screenOptions = () =>
-  mockStackScreen.mock.lastCall?.[0].options as {
+  stackToolbarMock.screenOptions as NativeStackNavigationOptions & {
     title: string
-    headerTitle: string
     headerLeft?: () => React.ReactElement
-    unstable_headerLeftItems?: NativeStackNavigationOptions["unstable_headerLeftItems"]
-    headerSearchBarOptions: {
-      placeholder: string
-      textColor: string
-      hintTextColor: string
-      headerIconColor: string
-      onChangeText: (e: { nativeEvent: { text: string } }) => void
-      onCancelButtonPress: () => void
-      onClose: () => void
-    }
   }
+
+const searchBar = () => stackToolbarMock.searchBar!
 
 const typeSearch = async (text: string) => {
   await act(async () => {
-    screenOptions().headerSearchBarOptions.onChangeText({
-      nativeEvent: { text },
-    })
+    typeInSearchBar(text)
   })
 }
 
@@ -141,11 +130,11 @@ beforeEach(() => {
   mockPush.mockClear()
   mockDismiss.mockClear()
   mockUseLocalSearchParams.mockReturnValue({})
-  mockStackScreen.mockClear()
+  stackToolbarMock.reset()
 })
 
 describe("SchoolPickerScreen", () => {
-  it("lays the list edge to edge, even on a tablet", async () => {
+  it("caps the grouped list in the standard lane on a tablet", async () => {
     mockUseSchools.mockReturnValue(ready([]))
     const { getByTestId } = await render(<SchoolPickerScreen />)
     const owner = getByTestId("onboarding-school-content")
@@ -162,8 +151,11 @@ describe("SchoolPickerScreen", () => {
     const style = StyleSheet.flatten(
       list.props.contentContainerStyle as StyleProp<ViewStyle>,
     )
-    expect(style?.maxWidth).toBeUndefined()
-    expect(style?.paddingHorizontal ?? 0).toBe(0)
+    const layout = resolveResponsiveLayout(1024, "standard")
+    expect(style).toMatchObject({
+      maxWidth: layout.contentWidth + 2 * layout.gutter,
+      paddingHorizontal: layout.gutter,
+    })
     expect(StyleSheet.flatten(owner.props.style).paddingTop ?? 0).toBe(0)
   })
 
@@ -187,7 +179,7 @@ describe("SchoolPickerScreen", () => {
       expect(
         StyleSheet.flatten(list.props.contentContainerStyle),
       ).toMatchObject({
-        paddingBottom: Spacing.three,
+        paddingBottom: Spacing.four,
       })
     })
 
@@ -210,41 +202,24 @@ describe("SchoolPickerScreen", () => {
     expect(screenOptions().title).toBe("Choose a school")
     expect(screenOptions().headerTitle).toBeUndefined()
     expect(queryByRole("header", { name: "Choose a school" })).toBeNull()
-    expect(screenOptions().headerSearchBarOptions.placeholder).toBe(
-      "Search schools",
-    )
+    expect(searchBar().placeholder).toBe("Search schools")
   })
 
-  it.each(["light", "dark"] as const)(
-    "colors the header search field text for the %s scheme",
-    async (scheme) => {
-      mockUseColorScheme.mockReturnValue(scheme)
-      mockUseSchools.mockReturnValue(ready([]))
-      await render(<SchoolPickerScreen />)
-
-      expect(screenOptions().headerSearchBarOptions).toMatchObject({
-        textColor: Colors[scheme].text,
-        hintTextColor: Colors[scheme].textSecondary,
-        headerIconColor: Colors[scheme].text,
-      })
-    },
-  )
-
-  it("returns to calendar management from its scoped add-school flow", async () => {
+  it("closes the presented add-school flow with a native xmark", async () => {
     mockUseLocalSearchParams.mockReturnValue({ source: "calendar-management" })
     mockUseSchools.mockReturnValue(ready([]))
     await render(<SchoolPickerScreen />)
 
-    const back = headerBarItem(
+    const close = headerBarItem(
       screenOptions(),
       "left",
-      "onboarding-school-back",
+      "onboarding-school-close",
     )
-    expect(back).toMatchObject({
-      accessibilityLabel: "Back",
-      icon: { type: "sfSymbol", name: "chevron.backward" },
+    expect(close).toMatchObject({
+      accessibilityLabel: "Close",
+      icon: { type: "sfSymbol", name: "xmark" },
     })
-    back?.onPress()
+    close?.onPress()
     expect(mockDismiss).toHaveBeenCalledTimes(1)
   })
 
@@ -270,7 +245,7 @@ describe("SchoolPickerScreen", () => {
     )
   })
 
-  it("offers the manual calendar path before searching", async () => {
+  it("offers the manual calendar path above the list before searching", async () => {
     mockUseSchools.mockReturnValue(
       ready([{ id: "a", name: "Alpha University", imageUrl: "" }]),
     )
@@ -281,7 +256,10 @@ describe("SchoolPickerScreen", () => {
     expect(getByText("I can't find my school")).toBeTruthy()
     expect(
       getAllByRole("button").map((button) => button.props.accessibilityLabel),
-    ).toEqual(["Alpha University", "I can't find my school"])
+    ).toEqual([
+      "I can't find my school, Not listed? Add it by name and follow the export guide.",
+      "Alpha University",
+    ])
     const action = getByTestId("onboarding-school-missing")
     expect(action.props.accessibilityHint).toBe(
       "Enter your institution's name and import your timetable",
@@ -482,7 +460,7 @@ describe("SchoolPickerScreen", () => {
     await typeSearch("beta")
     expect(queryByText("Alpha University")).toBeNull()
     await act(async () => {
-      screenOptions().headerSearchBarOptions.onCancelButtonPress()
+      searchBar().onCancelButtonPress?.()
     })
     expect(queryByText("Alpha University")).toBeTruthy()
   })
@@ -499,7 +477,7 @@ describe("SchoolPickerScreen", () => {
     await typeSearch("beta")
     expect(queryByText("Alpha University")).toBeNull()
     await act(async () => {
-      screenOptions().headerSearchBarOptions.onClose()
+      searchBar().onClose?.()
     })
     expect(queryByText("Alpha University")).toBeTruthy()
   })
@@ -583,25 +561,22 @@ describe("SchoolPickerScreen", () => {
     announce.mockRestore()
   })
 
-  describe.each(["ios", "android"] as const)("row separators on %s", (os) => {
-    usePlatform(os)
-    const count = 1
+  it("refreshes the loaded list on pull with a selection haptic", async () => {
+    const refetch = jest.fn()
+    mockUseSchools.mockReturnValue(
+      ready([{ id: "a", name: "Alpha University", imageUrl: "" }], refetch),
+    )
+    const selection = jest.spyOn(haptics, "selection")
+    const { getByTestId } = await render(<SchoolPickerScreen />)
+    const list = getByTestId("onboarding-school-content")
+      .children[0] as unknown as {
+      props: { refreshControl: { props: { onRefresh: () => void } } }
+    }
 
-    it("separates rows with a divider inset to the text", async () => {
-      mockUseSchools.mockReturnValue(
-        ready([
-          { id: "a", name: "Alpha University", imageUrl: "" },
-          { id: "b", name: "Beta College", imageUrl: "" },
-        ]),
-      )
-      const { queryAllByTestId } = await render(<SchoolPickerScreen />)
-
-      const separators = queryAllByTestId("onboarding-school-separator", hidden)
-      expect(separators).toHaveLength(count)
-      expect(StyleSheet.flatten(separators[0]!.props.style)).toMatchObject({
-        paddingStart: Spacing.three + 40 + Spacing.three,
-      })
-    })
+    await act(async () => list.props.refreshControl.props.onRefresh())
+    expect(selection).toHaveBeenCalledTimes(1)
+    expect(refetch).toHaveBeenCalledTimes(1)
+    selection.mockRestore()
   })
 
   describe.each(["ios", "android"] as const)("status glyph on %s", (os) => {

@@ -1,13 +1,19 @@
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 
-import { ListRow, Thumbnail } from "@/design"
+import { ListRow, type ListRowPosition, Thumbnail } from "@/design"
 import { emitExportGuideEvent } from "@/features/export-guides/ui"
 import { decideIntranetUrl, useImportDraft } from "@/features/onboarding"
 import { type SchoolListItem } from "@/features/school-selection/data"
 import { ThumbnailSize } from "@/theme"
 
-export function SchoolRow({ school }: { school: SchoolListItem }) {
+export function SchoolRow({
+  school,
+  position,
+}: {
+  school: SchoolListItem
+  position: ListRowPosition
+}) {
   const { t } = useTranslation()
   const { setListedInstitution, setCalendarName } = useImportDraft()
 
@@ -30,6 +36,7 @@ export function SchoolRow({ school }: { school: SchoolListItem }) {
         ),
         width: ThumbnailSize.medium,
       }}
+      position={position}
       trailing="chevron"
       // The import journey (TIM-391), not the group step: `groups` persists a
       // selection and dismisses WITHOUT creating a calendar — a dead end. It

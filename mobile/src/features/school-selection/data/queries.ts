@@ -45,15 +45,19 @@ export interface SchoolsQuery {
   schools: SchoolListItem[]
   isLoading: boolean
   isError: boolean
+  // A background refetch (pull-to-refresh) of an already loaded list.
+  isRefetching: boolean
   refetch: () => void
 }
 
 export function useSchools(): SchoolsQuery {
-  const { data, isLoading, isError, refetch } = useSchoolControllerFindSchools()
+  const { data, isLoading, isError, isRefetching, refetch } =
+    useSchoolControllerFindSchools()
   return {
     schools: data?.schools.map(toSchoolListItem) ?? [],
     isLoading,
     isError,
+    isRefetching,
     refetch: () => void refetch(),
   }
 }

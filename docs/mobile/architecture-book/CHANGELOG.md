@@ -1,3 +1,21 @@
+## 2026-12-11 — Native UX wave 5B: export guide, QR scanner, school/provider/group pickers
+
+- The export guide is one screen with a `PagerView`: `[pageIndex]` is the entry page only, Next
+  (pinned in a bottom footer above page dots) and a forward swipe visit pages in place with a
+  selection haptic; Finish plays a success haptic. The in-body Back buttons are gone (guide page
+  and blocking error); the native header Back is the way out ([navigation.md](./navigation.md)).
+- Guide images reserve their catalogue aspect ratio behind a skeleton and open the new root
+  `/export-guide-image` full-screen modal (`modalRoute`, `SheetHeader` xmark, iOS pinch-to-zoom).
+- Provider selection and the school picker sit on the grouped surface with `Stack.SearchBar` and a
+  pull-to-refresh (selection haptic); providers fall back to the `Thumbnail` monogram instead of an
+  "image unavailable" subtitle. The school picker closes a presented flow with an `xmark` and
+  pins "I can't find my school" above the list.
+- The QR scanner dims the feed around a rounded viewfinder cutout, adds a glass torch toggle and
+  replaces the sticky error box with an auto-dismissing glass pill (warning haptic); permission
+  states use `StatusView`. `qr-action-button.tsx` is deleted (raw-button allowlist entry removed).
+- The dormant group picker expands branches inline (indented rows in one section) and confirms
+  from a prominent header checkmark.
+
 ## 2026-12-11 — Native UX wave 5A: onboarding funnel
 
 - The onboarding Stack applies `pageRoute()`; School and export-guide Providers take the iOS large

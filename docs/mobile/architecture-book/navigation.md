@@ -173,7 +173,7 @@ deep-linkable as `timecalendar-dev://activity`. `src/app/activity.tsx` is a one-
 from `@/features/activity/ui`; grouping, pagination, errors, and accessibility remain feature-owned.
 
 `/changelog` is a visible-header regular root Stack destination reached from About and
-renders every bundled release. `/changelog-sheet` is a headerless root modal
+renders every bundled release. `/export-guide-image` is a root full-screen modal (`modalRoute`) showing one guide image zoomable, closed by the native xmark; it draws only an https URL since its params are untrusted. `/changelog-sheet` is a headerless root modal
 (`sheetRoute({ detent: "large", android: "modal" })`, the screen hides the bar): an iOS form sheet
 with a grabber and an Android full-screen modal, whose only action is a pinned Continue. Both are thin route
 exports over `features/changelog/ui`. The automatic `ChangelogGate` mounts only inside the
@@ -182,7 +182,7 @@ presentation point and cold onboarding cannot be covered.
 
 The nested `onboarding` group is **welcome-first** (ADR [015](./decisions/015-onboarding-flow-shape.md)): `onboarding/index` = the welcome surface (`timecalendar-dev://onboarding`), `onboarding/school` = the school picker (`…/onboarding/school`). Its index is the first-run deep-link surface, not the bare list; adding calendars from Settings continues through calendar management's native header action.
 
-From the school step the group carries the **import journey** (ADR [047](./decisions/047-ephemeral-calendar-import-draft.md)). Listed schools visit only their server-required Programme and safe Connect gates, then resolve their exact guide version at `onboarding/export-guide/0`. Unlisted schools visit the skippable Programme step, never Connect, and choose from the active catalogue at `onboarding/export-guide/providers`. `onboarding/export-guide/[pageIndex]` pushes one Stack entry per validated page; final Next records in-memory completion and pushes `onboarding/import`, which offers the existing `onboarding/qr-scan` and `onboarding/ical-url` siblings. Both export-guide routes are one-line exports from `@/features/export-guides/ui`; the remaining journey routes stay thin exports from their owning feature.
+From the school step the group carries the **import journey** (ADR [047](./decisions/047-ephemeral-calendar-import-draft.md)). Listed schools visit only their server-required Programme and safe Connect gates, then resolve their exact guide version at `onboarding/export-guide/0`. Unlisted schools visit the skippable Programme step, never Connect, and choose from the active catalogue at `onboarding/export-guide/providers`. `onboarding/export-guide/[pageIndex]` is one screen holding every page in a swipeable pager: the route's index is only the validated entry page (deep links and restored stacks still open on it), and Next or a forward swipe visits the next page in place instead of pushing a Stack entry; final Next records in-memory completion and pushes `onboarding/import`, which offers the existing `onboarding/qr-scan` and `onboarding/ical-url` siblings. Both export-guide routes are one-line exports from `@/features/export-guides/ui`; the remaining journey routes stay thin exports from their owning feature.
 
 Durable QR/iCal completion targets the headerless root sibling
 `/calendar-import-result` with `router.dismissTo`, removing the onboarding Stack while retaining the

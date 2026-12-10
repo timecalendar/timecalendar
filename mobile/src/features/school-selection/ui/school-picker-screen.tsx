@@ -1,32 +1,36 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { FlatList, StyleSheet, useWindowDimensions } from "react-native"
+import {
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native"
 
 import { useHeaderActions } from "@/components/chrome"
 import {
-  Button,
   ErrorNotice,
-  ListRowSeparator,
+  haptics,
+  ListRow,
+  ListSectionHeader,
+  listRowPosition,
   PageIntro,
   RootPage,
   type StatusAction,
   StatusView,
-  ThemedView,
 } from "@/design"
 import { schoolMatches, useSchools } from "@/features/school-selection/data"
-import { Spacing, ThumbnailSize, useTheme } from "@/theme"
+import { Spacing, useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
 
-function SchoolRowSeparator() {
-  return (
-    <ListRowSeparator
-      leadingWidth={ThumbnailSize.medium}
-      testID="onboarding-school-separator"
-    />
-  )
-}
+const openUnlistedInstitution = () =>
+  // The unlisted-institution step (TIM-391): jumping straight to the URL route
+  // used to drop the institution entirely, so an unlisted import reached
+  // support with no way to place it.
+  router.push("/onboarding/institution-name")
 
 function useMissingSchoolAction(): StatusAction {
   const { t } = useTranslation()
@@ -34,25 +38,25 @@ function useMissingSchoolAction(): StatusAction {
     testID: "onboarding-school-missing",
     label: t("onboarding.school.missing"),
     accessibilityHint: t("onboarding.school.missingHint"),
-    // The unlisted-institution step (TIM-391): jumping straight to the URL
-    // route used to drop the institution entirely, so an unlisted import
-    // reached support with no way to place it.
-    onPress: () => router.push("/onboarding/institution-name"),
+    onPress: openUnlistedInstitution,
   }
 }
 
-// Onboarding school step (TIM-134): presentational list over useSchools() —
-// native-header chrome, client-side search filter, and centered a11y states.
+// Onboarding school step (TIM-134): a grouped list over useSchools() with the
+// native header search field, pull-to-refresh, and centered a11y states. The
+// way out for an unlisted school sits in its own card ABOVE the list, so it is
+// one glance away instead of under two hundred schools.
 export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
   const { source } = useLocalSearchParams<{ source?: string }>()
   // Opened as the first screen of the onboarding Stack from outside the
-  // welcome journey: calendar management's Add or Home's import callout.
+  // welcome journey: calendar management's Add or Home's import callout. It is
+  // then a presented flow, closed (not popped) by a native Close.
   const opensJourneyDirectly =
     source === "calendar-management" || source === "home"
   const { height: windowHeight } = useWindowDimensions()
-  const { schools, isLoading, isError, refetch } = useSchools()
+  const { schools, isLoading, isError, isRefetching, refetch } = useSchools()
   const [filter, setFilter] = useState("")
   const missingSchool = useMissingSchoolAction()
 
@@ -68,9 +72,9 @@ export default function SchoolPickerScreen() {
     left: opensJourneyDirectly
       ? [
           {
-            icon: { ios: "chevron.backward", android: "arrow_back" },
-            accessibilityLabel: t("common.back"),
-            testID: "onboarding-school-back",
+            icon: { ios: "xmark", android: "close" },
+            accessibilityLabel: t("onboarding.school.close"),
+            testID: "onboarding-school-close",
             platform: "ios",
             onPress: () => router.dismiss(),
           },
@@ -79,45 +83,59 @@ export default function SchoolPickerScreen() {
   })
 
   const searching = filter.trim().length > 0
-  const browsing = !isLoading && schools.length > 0 && !searching
+  const loaded = !isLoading && schools.length > 0
 
   return (
     <>
       <Stack.Screen
-        options={{
-          title: t("onboarding.school.title"),
-          ...headerActions,
-          headerSearchBarOptions: {
-            placeholder: t("onboarding.school.search"),
-            onChangeText: (e) => setFilter(e.nativeEvent.text),
-            onCancelButtonPress: () => setFilter(""),
-            onClose: () => setFilter(""),
-            autoCapitalize: "none",
-            // Default placement; "stacked" overlaps the large title on iOS 26.
-            hideWhenScrolling: false,
-            textColor: theme.text,
-            hintTextColor: theme.textSecondary,
-            headerIconColor: theme.text,
-          },
-        }}
+        options={{ title: t("onboarding.school.title"), ...headerActions }}
+      />
+      <Stack.SearchBar
+        placeholder={t("onboarding.school.search")}
+        autoCapitalize="none"
+        // Default placement; "stacked" overlaps the large title on iOS 26.
+        hideWhenScrolling={false}
+        onChangeText={(event) => setFilter(event.nativeEvent.text)}
+        onCancelButtonPress={() => setFilter("")}
+        onClose={() => setFilter("")}
       />
       <RootPage
+        surface="grouped"
         scrollsUnderHeader
         testID="onboarding-school-content"
-        lane="fullBleed"
+        lane="standard"
       >
         {(schoolListLayout) => (
           <FlatList
             data={visible}
             keyExtractor={(school) => school.id}
-            renderItem={({ item }) => <SchoolRow school={item} />}
-            ItemSeparatorComponent={SchoolRowSeparator}
+            renderItem={({ item, index }) => (
+              <SchoolRow
+                school={item}
+                position={listRowPosition(index, visible.length)}
+              />
+            )}
             contentInsetAdjustmentBehavior="automatic"
             // No automaticallyAdjustKeyboardInsets: it sticks content under the
             // header after the keyboard hides (RN #47731).
             alwaysBounceVertical
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              loaded ? (
+                <RefreshControl
+                  testID="onboarding-school-refresh"
+                  refreshing={isRefetching}
+                  onRefresh={() => {
+                    haptics.selection()
+                    refetch()
+                  }}
+                  tintColor={theme.primary}
+                  colors={[theme.primary]}
+                  accessibilityLabel={t("onboarding.school.refreshLabel")}
+                />
+              ) : undefined
+            }
             contentContainerStyle={[
               schoolListLayout.laneStyle,
               styles.list,
@@ -138,23 +156,35 @@ export default function SchoolPickerScreen() {
                     }}
                   />
                 ) : null}
-                {browsing ? (
+                {loaded && !searching ? (
                   <PageIntro
                     caption={t("onboarding.school.subtitle")}
-                    style={styles.listHeader}
+                    style={styles.intro}
                   />
                 ) : null}
+                {/* Shown above any non-empty result, search included: a
+                    partial match ("Uni…" listing other universities) must still
+                    leave the student a way out when theirs is not among them
+                    (G3-M16). */}
+                {visible.length > 0 ? (
+                  <View style={styles.missingSection}>
+                    <ListRow
+                      testID="onboarding-school-missing"
+                      label={t("onboarding.school.missing")}
+                      subtitle={t("onboarding.school.missingCaption")}
+                      hint={t("onboarding.school.missingHint")}
+                      leading={{ icon: { ios: "plus", android: "add" } }}
+                      position="single"
+                      trailing="chevron"
+                      onPress={openUnlistedInstitution}
+                    />
+                    <ListSectionHeader
+                      title={t("onboarding.school.listHeader")}
+                      testID="onboarding-school-list-header"
+                    />
+                  </View>
+                ) : null}
               </>
-            }
-            // Shown under any non-empty result, search included: a partial
-            // match ("Uni…" listing other universities) must still leave the
-            // student a way out when theirs is not among them (G3-M16).
-            ListFooterComponent={
-              !isLoading && visible.length > 0 ? (
-                <ThemedView style={styles.listFooter}>
-                  <Button variant="text" size="small" {...missingSchool} />
-                </ThemedView>
-              ) : undefined
             }
             ListEmptyComponent={
               isLoading ? (
@@ -186,7 +216,7 @@ export default function SchoolPickerScreen() {
                     query: filter.trim(),
                   })}
                   announcementKey="noResults"
-                  secondaryAction={missingSchool}
+                  action={missingSchool}
                 />
               ) : (
                 <StatusView
@@ -195,7 +225,7 @@ export default function SchoolPickerScreen() {
                   symbol={{ ios: "graduationcap", android: "school" }}
                   title={t("onboarding.school.empty")}
                   announcementKey="empty"
-                  secondaryAction={missingSchool}
+                  action={missingSchool}
                 />
               )
             }
@@ -208,19 +238,13 @@ export default function SchoolPickerScreen() {
 
 const styles = StyleSheet.create({
   list: {
-    paddingBottom: Spacing.three,
-  },
-  listHeader: {
-    width: "100%",
-    paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
-    paddingBottom: Spacing.three,
-    gap: Spacing.two,
+    paddingBottom: Spacing.four,
   },
-  listFooter: {
-    width: "100%",
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
-    paddingBottom: Spacing.three,
+  intro: {
+    marginBottom: Spacing.three,
+  },
+  missingSection: {
+    marginBottom: Spacing.two,
   },
 })

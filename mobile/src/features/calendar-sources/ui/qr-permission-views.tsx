@@ -1,24 +1,24 @@
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Linking, StyleSheet } from "react-native"
+import { Linking } from "react-native"
 
-import { PageIntro, RootPage, ThemedText } from "@/design"
-import { Spacing } from "@/theme"
+import { RootPage, StatusView } from "@/design"
 
-import { QrActionButton } from "./qr-action-button"
+// The camera permission states share the app's StatusView: one centred
+// symbol, title, caption and a standard filled Button, so they read like every
+// other blocking state instead of a bespoke card.
 
 export function QrPermissionLoadingView() {
   const { t } = useTranslation()
   return (
-    <PermissionFrame>
-      <ThemedText
-        themeColor="textSecondary"
-        accessibilityLiveRegion="polite"
-        accessibilityRole="text"
-      >
-        {t("calendarSources.qrScan.loading")}
-      </ThemedText>
-    </PermissionFrame>
+    <RootPage testID="qr-permission-content" lane="readable">
+      <StatusView
+        kind="loading"
+        presentation="screen"
+        testID="qr-scan-permission-loading"
+        title={t("calendarSources.qrScan.loading")}
+      />
+    </RootPage>
   )
 }
 
@@ -49,16 +49,24 @@ export function QrPermissionRequestView({
   const { t } = useTranslation()
   const request = useSingleFlight(requestPermission)
   return (
-    <PermissionFrame>
-      <PageIntro caption={t("calendarSources.qrScan.explainer")} />
-      <QrActionButton
-        testID="qr-scan-grant"
-        label={t("calendarSources.qrScan.grantLabel")}
-        text={t("calendarSources.qrScan.grant")}
-        disabled={request.busy}
-        onPress={request.run}
+    <RootPage testID="qr-permission-content" lane="readable">
+      <StatusView
+        kind="empty"
+        presentation="screen"
+        testID="qr-scan-permission-request"
+        symbol={{ ios: "qrcode.viewfinder", android: "qr_code_scanner" }}
+        title={t("calendarSources.qrScan.permissionTitle")}
+        caption={t("calendarSources.qrScan.explainer")}
+        announcementKey="request"
+        action={{
+          testID: "qr-scan-grant",
+          label: t("calendarSources.qrScan.grant"),
+          accessibilityLabel: t("calendarSources.qrScan.grantLabel"),
+          disabled: request.busy,
+          onPress: request.run,
+        }}
       />
-    </PermissionFrame>
+    </RootPage>
   )
 }
 
@@ -66,45 +74,23 @@ export function QrPermissionSettingsView() {
   const { t } = useTranslation()
   const openSettings = useSingleFlight(() => Linking.openSettings())
   return (
-    <PermissionFrame>
-      <ThemedText
-        themeColor="textSecondary"
-        accessibilityLiveRegion="polite"
-        accessibilityRole="text"
-      >
-        {t("calendarSources.qrScan.settings")}
-      </ThemedText>
-      <QrActionButton
-        testID="qr-scan-open-settings"
-        label={t("calendarSources.qrScan.openSettingsLabel")}
-        text={t("calendarSources.qrScan.openSettings")}
-        disabled={openSettings.busy}
-        onPress={openSettings.run}
+    <RootPage testID="qr-permission-content" lane="readable">
+      <StatusView
+        kind="empty"
+        presentation="screen"
+        testID="qr-scan-permission-settings"
+        symbol={{ ios: "video.slash", android: "visibility_off" }}
+        title={t("calendarSources.qrScan.settingsTitle")}
+        caption={t("calendarSources.qrScan.settings")}
+        announcementKey="settings"
+        action={{
+          testID: "qr-scan-open-settings",
+          label: t("calendarSources.qrScan.openSettings"),
+          accessibilityLabel: t("calendarSources.qrScan.openSettingsLabel"),
+          disabled: openSettings.busy,
+          onPress: openSettings.run,
+        }}
       />
-    </PermissionFrame>
-  )
-}
-
-function PermissionFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <RootPage
-      testID="qr-permission-content"
-      lane="readable"
-      style={styles.fill}
-      contentContainerStyle={styles.safeArea}
-    >
-      {children}
     </RootPage>
   )
 }
-
-const styles = StyleSheet.create({
-  fill: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    justifyContent: "center",
-    gap: Spacing.three,
-  },
-})

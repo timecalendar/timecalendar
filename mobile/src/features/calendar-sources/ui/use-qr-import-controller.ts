@@ -18,6 +18,9 @@ export type QrImportController =
   | {
       phase: "scanning"
       invalidPayload: boolean
+      // Counts every rejected scan, so the screen can re-surface its notice
+      // for a later bad code after the previous one auto-dismissed.
+      invalidScans: number
       handleBarcode: HandleBarcode
     }
   | {
@@ -38,7 +41,7 @@ export type QrImportController =
     }
 
 type QrImportState =
-  | { phase: "scanning"; invalidPayload: boolean }
+  | { phase: "scanning"; invalidPayload: boolean; invalidScans: number }
   | { phase: "importing"; attempt: QrImportAttempt }
   | { phase: "failed"; attempt: QrImportAttempt }
   | { phase: "completed" }
@@ -57,6 +60,7 @@ interface UseQrImportControllerOptions {
 const initialState: QrImportState = {
   phase: "scanning",
   invalidPayload: false,
+  invalidScans: 0,
 }
 
 export function useQrImportController({
@@ -126,7 +130,13 @@ export function useQrImportController({
     scanClaimedRef.current = true
     const source = parseScannedSource(result.data)
     if (source === null) {
-      setState({ phase: "scanning", invalidPayload: true })
+      const previous = stateRef.current
+      setState({
+        phase: "scanning",
+        invalidPayload: true,
+        invalidScans:
+          (previous.phase === "scanning" ? previous.invalidScans : 0) + 1,
+      })
       scanClaimedRef.current = false
       return
     }

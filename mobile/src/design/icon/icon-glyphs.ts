@@ -20,6 +20,8 @@ export const MATERIAL_GLYPHS = {
   event_busy: 0xe615,
   expand_less: 0xe5ce,
   expand_more: 0xe5cf,
+  flashlight_off: 0xf00a,
+  flashlight_on: 0xf00b,
   group: 0xe7ef,
   history: 0xe889,
   link: 0xe157,

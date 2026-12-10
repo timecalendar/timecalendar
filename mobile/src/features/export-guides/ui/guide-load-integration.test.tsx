@@ -13,7 +13,7 @@ import ProviderSelectionScreen from "./provider-selection-screen"
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: { Screen: () => null, SearchBar: () => null },
 }))
 jest.mock("expo-image", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
