@@ -6,6 +6,7 @@ import {
   NativeListChoiceRow,
   NativeListSection,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import { useNotificationPreferences } from "@/features/notifications/data"
 
 import {
@@ -44,6 +45,7 @@ export function NotificationDaysAheadScreen() {
                   router.push("/notification-days-custom")
                   return
                 }
+                if (selected !== value) haptics.selection()
                 preferences.setNbDaysAhead(Number(value))
                 router.back()
               }}

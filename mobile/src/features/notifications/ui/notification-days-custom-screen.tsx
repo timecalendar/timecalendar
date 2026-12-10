@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { NativeListNumericEditor } from "@/components/chrome"
+import { haptics } from "@/design"
 import { useNotificationPreferences } from "@/features/notifications/data"
 
 import {
@@ -17,6 +18,14 @@ const IDS = {
   submit: "notifications-custom-done",
   message: "notifications-custom-validation",
 } as const
+
+// A saved custom value closes the sheet AND the Days Ahead list beneath it:
+// the choice is made, so the user lands back on Notification Settings, the
+// way a picker commits. Without that route beneath (a deep link), it pops.
+function returnToSettings() {
+  if (router.canDismiss()) router.dismissTo("/notification-settings")
+  else router.back()
+}
 
 export function NotificationDaysCustomScreen() {
   const { t } = useTranslation()
@@ -38,15 +47,22 @@ export function NotificationDaysCustomScreen() {
             : undefined
         }
         ids={IDS}
+        range={{
+          min: 1,
+          max: 30,
+          format: (count) => t("notifications.days.value", { count }),
+        }}
         onCancel={() => router.back()}
         onSubmit={(draft) => {
           const result = validateCustomDays(draft)
           if (result.state !== "valid") {
+            haptics.error()
             setValidation(result.state)
             return
           }
+          haptics.success()
           preferences.setNbDaysAhead(result.value)
-          router.back()
+          returnToSettings()
         }}
       />
     </>

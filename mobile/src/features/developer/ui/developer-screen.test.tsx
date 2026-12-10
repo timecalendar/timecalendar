@@ -51,9 +51,8 @@ jest.mock("@/config/variant", () => ({
 const mockPush = router.push as jest.Mock
 
 const developerIds = [
-  "developer-section-backend",
-  "developer-section-test-data",
-  "developer-section-design",
+  "developer-section-tools",
+  "settings-environment",
   "developer-dev-import",
   "developer-gallery",
 ]
@@ -94,34 +93,26 @@ describe.each(["ios", "android"] as const)(
   (platform) => {
     usePlatform(platform)
 
-    it("orders the backend, test data and design sections", async () => {
+    it("groups the environment, import and gallery rows in one section", async () => {
       await render(<DeveloperScreen />)
-      if (platform === "android") {
-        expect(
-          screen
-            .getAllByTestId(/^developer-section-/)
-            .map((node) => node.props.testID),
-        ).toEqual([
-          "developer-section-backend",
-          "developer-section-test-data",
-          "developer-section-design",
-        ])
-      } else {
-        expect(
-          screen
-            .getAllByText(/^(Backend|Test data|Design)$/)
-            .map((node) => node.props.children),
-        ).toEqual(["Backend", "Test data", "Design"])
-      }
-      expect(screen.getByTestId("settings-environment")).toBeOnTheScreen()
+      expect(
+        screen
+          .getAllByTestId(
+            /^(settings-environment|developer-dev-import|developer-gallery)$/,
+          )
+          .map((node) => node.props.testID),
+      ).toEqual([
+        "settings-environment",
+        "developer-dev-import",
+        "developer-gallery",
+      ])
+      expect(screen.queryByText(/^(Backend|Test data|Design)$/)).toBeNull()
     })
 
     it("hides the dev import outside the development variant", async () => {
       mockCapability = "preview"
       mockDevVariant = false
       await render(<DeveloperScreen />)
-      expect(screen.queryByTestId("developer-section-test-data")).toBeNull()
-      expect(screen.queryByText("Test data")).toBeNull()
       expect(screen.queryByTestId("developer-dev-import")).toBeNull()
       expect(screen.getByTestId("developer-gallery")).toBeOnTheScreen()
     })
@@ -187,13 +178,8 @@ describe.each(["ios", "android"] as const)(
 describe("DeveloperScreen environment selector on Android", () => {
   usePlatform("android")
 
-  it("keeps the row in the backend section and opens the dialog outside the host", async () => {
+  it("keeps the row in the list and opens the dialog outside the host", async () => {
     await render(<DeveloperScreen />)
-    expect(
-      screen
-        .getAllByTestId(/^(developer-section-backend|settings-environment)$/)
-        .map((node) => node.props.testID),
-    ).toEqual(["developer-section-backend", "settings-environment"])
     const list = screen.getByTestId("compose-lazy-column-scroll-owner")
     expect(within(list).getByTestId("settings-environment")).toBeOnTheScreen()
 

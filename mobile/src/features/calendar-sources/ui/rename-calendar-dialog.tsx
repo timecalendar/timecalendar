@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { AccessibilityInfo } from "react-native"
 
 import { NativeTextEntryDialog } from "@/components/chrome"
+import { haptics } from "@/design"
 import {
   effectiveCalendarName,
   type UserCalendar,
@@ -90,6 +91,7 @@ export function RenameCalendarDialog({
     }
 
     if (!active.current) return
+    haptics.success()
     AccessibilityInfo.announceForAccessibility(
       t("userCalendars.rename.renamed", {
         name: effectiveCalendarName(currentValue, fallback),

@@ -116,6 +116,8 @@ describe("UserCalendarDetailScreen", () => {
       screen.getByRole("button", { name: "Name" }).props.accessibilityHint,
     ).toBe("Rename calendar")
     expect(screen.getByText("ENSEEIHT")).toBeTruthy()
+    // Only the editable Name row carries the pencil, not the School value.
+    expect(screen.getAllByTestId("swiftui-image-pencil")).toHaveLength(1)
     expect(screen.getByTestId("user-calendar-school").props).toMatchObject({
       accessibilityValue: { text: "Toulouse INP" },
     })

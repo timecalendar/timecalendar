@@ -98,6 +98,15 @@ describe("UserCalendarsScreen", () => {
     expect(screen.queryByTestId("user-calendars-list")).toBeNull()
   })
 
+  it("offers Add a calendar right in the empty state", async () => {
+    await render(<UserCalendarsScreen />)
+    await fireEvent.press(screen.getByTestId("user-calendars-empty-add"))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/onboarding/school",
+      params: { source: "calendar-management" },
+    })
+  })
+
   it("does not render the empty state (or its live region) before the read resolves", async () => {
     mockUseUserCalendarsLoaded.mockReturnValue(false)
     await render(<UserCalendarsScreen />)

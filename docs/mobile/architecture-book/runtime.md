@@ -45,8 +45,9 @@ Most native deps **autolink with no `plugins` entry** (`react-native-mmkv` v4/Ni
 - **Local Expo modules under `mobile/modules/`** autolink from their `expo-module.config.json`
   with no `plugins` entry: `calendar-focus-observer`, `legacy-migration-source` and
   `compose-semantics`. `compose-semantics` is Android-only: it registers the
-  `timecalendarSemantics` modifier in Expo UI's `ModifierRegistry` (content description and
-  `Role.Button` for `NativeListRow`, ADR [073](./decisions/073-list-row-family.md)). Its Gradle
+  `timecalendarSemantics` modifier in Expo UI's `ModifierRegistry` (content description,
+  `Role.Button` for `NativeListRow`, ADR [073](./decisions/073-list-row-family.md), and a
+  `heading` flag for the `NativeListHeader` title). Its Gradle
   build applies the Kotlin Compose compiler plugin and depends on Expo UI at the installed
   version (the `:expo-ui` project when it is built from source, else its published artifact),
   `androidx.compose.ui:ui-android` at Expo UI's Compose version, and `react-android`: since

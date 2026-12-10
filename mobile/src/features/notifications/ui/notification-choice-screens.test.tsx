@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
 
+import { haptics } from "@/design"
 import { useNotificationPreferences } from "@/features/notifications/data"
 import { usePlatform } from "@/test-support/platform"
 
@@ -9,14 +10,24 @@ import { NotificationDaysCustomScreen } from "./notification-days-custom-screen"
 import { NotificationFrequencyScreen } from "./notification-frequency-screen"
 
 jest.mock("expo-router", () => ({
-  router: { back: jest.fn(), push: jest.fn() },
-  Stack: { Screen: () => null },
+  router: {
+    back: jest.fn(),
+    push: jest.fn(),
+    canDismiss: jest.fn(() => true),
+    dismissTo: jest.fn(),
+  },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn(), success: jest.fn(), error: jest.fn() },
 }))
 jest.mock("@/features/notifications/data")
 
 const mockUseNotificationPreferences = useNotificationPreferences as jest.Mock
 const mockBack = router.back as jest.Mock
 const mockPush = router.push as jest.Mock
+const mockDismissTo = router.dismissTo as jest.Mock
+const mockCanDismiss = router.canDismiss as jest.Mock
 const setFrequency = jest.fn()
 const setNbDaysAhead = jest.fn()
 
@@ -108,19 +119,57 @@ describe("iOS notification choice screens", () => {
       view.getByTestId("notifications-custom-field"),
       "31",
     )
-    await fireEvent.press(view.getByTestId("notifications-custom-done"))
+    await fireEvent.press(view.getByLabelText("Done"))
     expect(setNbDaysAhead).not.toHaveBeenCalled()
     expect(view.getByText("Enter a number from 1 to 30.")).toBeTruthy()
+    expect(haptics.error).toHaveBeenCalledTimes(1)
     expect(mockBack).not.toHaveBeenCalled()
+    expect(mockDismissTo).not.toHaveBeenCalled()
 
     await fireEvent.changeText(
       view.getByTestId("notifications-custom-field"),
       "1",
     )
-    await fireEvent.press(view.getByTestId("notifications-custom-done"))
+    await fireEvent.press(view.getByLabelText("Done"))
     expect(setNbDaysAhead).toHaveBeenCalledTimes(1)
     expect(setNbDaysAhead).toHaveBeenCalledWith(1)
+    expect(haptics.success).toHaveBeenCalledTimes(1)
+    // Back to Notification Settings, not stranded on Days Ahead.
+    expect(mockDismissTo).toHaveBeenCalledWith("/notification-settings")
+    expect(mockBack).not.toHaveBeenCalled()
+  })
+
+  it("pops a deep-linked custom sheet that has nothing beneath", async () => {
+    mockCanDismiss.mockReturnValueOnce(false)
+    const view = await render(<NotificationDaysCustomScreen />)
+    await fireEvent.press(view.getByLabelText("Done"))
+    expect(setNbDaysAhead).toHaveBeenCalledWith(7)
     expect(mockBack).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps Cancel and Done in the sheet bar with a day stepper in the form", async () => {
+    mockPrefs({ nbDaysAhead: 12 })
+    const view = await render(<NotificationDaysCustomScreen />)
+    expect(view.getByTestId("toolbar-button-checkmark").props.variant).toBe(
+      "prominent",
+    )
+    expect(
+      view.getByTestId("notifications-custom-field-stepper").props
+        .accessibilityLabel,
+    ).toBe("12 days")
+    expect(view.queryByText("Custom days ahead")).toBeNull()
+  })
+
+  it("ticks a selection haptic only on a changed choice", async () => {
+    const view = await render(<NotificationFrequencyScreen />)
+    await fireEvent.press(
+      view.getByTestId("notifications-frequency-choice-immediately"),
+    )
+    expect(haptics.selection).not.toHaveBeenCalled()
+    await fireEvent.press(
+      view.getByTestId("notifications-frequency-choice-daily"),
+    )
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
   })
 
   it("cancels the custom sheet without a write", async () => {
@@ -129,7 +178,7 @@ describe("iOS notification choice screens", () => {
       view.getByTestId("notifications-custom-field"),
       "22",
     )
-    await fireEvent.press(view.getByTestId("notifications-custom-cancel"))
+    await fireEvent.press(view.getByLabelText("Cancel"))
     expect(setNbDaysAhead).not.toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalledTimes(1)
   })

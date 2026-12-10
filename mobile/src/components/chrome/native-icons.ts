@@ -34,6 +34,8 @@ const materialSymbols = {
     require("@/assets/icons/material/more_vert.xml") as ImageSourcePropType,
   notifications:
     require("@/assets/icons/material/notifications.xml") as ImageSourcePropType,
+  open_in_new:
+    require("@/assets/icons/material/open_in_new.xml") as ImageSourcePropType,
   palette:
     require("@/assets/icons/material/palette.xml") as ImageSourcePropType,
   person: require("@/assets/icons/material/person.xml") as ImageSourcePropType,

@@ -111,6 +111,18 @@ export type NativeListRowProps = {
   badge?: string | undefined
   href?: Href | undefined
   onPress?: (() => void) | undefined
+  /**
+   * A trailing cue on an action row: `external` (the press leaves the app, e.g.
+   * a web page) or `edit` (the press edits the value in place).
+   */
+  accessory?: NativeListRowAccessory | undefined
+}
+
+export type NativeListRowAccessory = "external" | "edit"
+
+const accessoryIcons: Record<NativeListRowAccessory, NativeIcon> = {
+  external: { ios: "arrow.up.forward", android: "open_in_new" },
+  edit: { ios: "pencil", android: "edit" },
 }
 
 type NativeListSectionProps = PropsWithChildren<{
@@ -578,8 +590,32 @@ function SwiftBadge({ children }: { children: string }) {
 
 type SwiftRowContentProps = Pick<
   NativeListRowProps,
-  "label" | "icon" | "subtitle" | "value" | "badge" | "destructive"
+  | "label"
+  | "icon"
+  | "subtitle"
+  | "value"
+  | "badge"
+  | "destructive"
+  | "accessory"
 >
+
+function SwiftRowAccessory({
+  accessory,
+}: {
+  accessory: NativeListRowAccessory
+}) {
+  const theme = useTheme()
+  return (
+    <SwiftImage
+      systemName={accessoryIcons[accessory].ios}
+      modifiers={[
+        font({ textStyle: "footnote", weight: "semibold" }),
+        foregroundStyle(theme.textTertiary),
+        accessibilityHidden(),
+      ]}
+    />
+  )
+}
 
 function SwiftDisclosureChevron() {
   const theme = useTheme()
@@ -670,6 +706,7 @@ function SwiftStackedRowLabel({
 
 function SwiftStackedRowContent({
   disclosure,
+  accessory,
   ...content
 }: SwiftRowContentProps & { disclosure: boolean }) {
   return (
@@ -677,6 +714,9 @@ function SwiftStackedRowContent({
       <SwiftStackedRowLabel {...content} />
       <Spacer />
       {disclosure ? <SwiftDisclosureChevron /> : null}
+      {!disclosure && accessory ? (
+        <SwiftRowAccessory accessory={accessory} />
+      ) : null}
     </HStack>
   )
 }
@@ -688,6 +728,7 @@ function SwiftActionRowContent({
   value,
   badge,
   destructive,
+  accessory,
 }: SwiftRowContentProps) {
   return (
     <HStack spacing={12}>
@@ -698,7 +739,10 @@ function SwiftActionRowContent({
         destructive={destructive}
       />
       <Spacer />
-      <SwiftRowValue value={value} badge={badge} />
+      <HStack spacing={6}>
+        <SwiftRowValue value={value} badge={badge} />
+        {accessory ? <SwiftRowAccessory accessory={accessory} /> : null}
+      </HStack>
     </HStack>
   )
 }
@@ -729,6 +773,7 @@ function SwiftListRow(props: NativeListRowProps) {
     value: props.value,
     badge: props.badge,
     destructive: props.destructive,
+    accessory: props.kind === "action" ? props.accessory : undefined,
   }
   if (props.kind === "value" && stacked) {
     // LabeledContent gives its label under half the row, so the stacked value
@@ -789,12 +834,52 @@ function ComposeLeadingIcon({ icon }: { icon: NativeIcon }) {
   )
 }
 
+function ComposeRowTrailing({
+  value,
+  badge,
+  accessory,
+}: {
+  value?: string | undefined
+  badge?: string | undefined
+  accessory?: NativeListRowAccessory | undefined
+}) {
+  const palette = useMaterialColors()
+  if (!value && !badge && !accessory) return null
+  return (
+    <ListItem.TrailingContent>
+      <Row horizontalArrangement={{ spacedBy: 8 }} verticalAlignment="center">
+        {value ? (
+          <MaterialText
+            color={palette.onSurfaceVariant}
+            style={{ typography: "labelLarge" }}
+          >
+            {value}
+          </MaterialText>
+        ) : null}
+        {badge ? (
+          <MaterialBadge>
+            <MaterialText>{badge}</MaterialText>
+          </MaterialBadge>
+        ) : null}
+        {accessory ? (
+          <MaterialIcon
+            source={materialSymbolSource(accessoryIcons[accessory].android)}
+            tint={palette.onSurfaceVariant}
+            size={20}
+          />
+        ) : null}
+      </Row>
+    </ListItem.TrailingContent>
+  )
+}
+
 function ComposeListRow(props: NativeListRowProps) {
   const palette = useMaterialColors()
   const segment = useSegmentModifiers()
   const interactive = props.kind !== "value"
   const supporting = props.subtitle ?? props.value
   const trailingValue = props.subtitle ? props.value : undefined
+  const accessory = props.kind === "action" ? props.accessory : undefined
   const contentDescription = joinRowName([
     rowName(props),
     props.value,
@@ -835,28 +920,11 @@ function ComposeListRow(props: NativeListRowProps) {
           </MaterialText>
         </ListItem.SupportingContent>
       ) : null}
-      {trailingValue || props.badge ? (
-        <ListItem.TrailingContent>
-          <Row
-            horizontalArrangement={{ spacedBy: 8 }}
-            verticalAlignment="center"
-          >
-            {trailingValue ? (
-              <MaterialText
-                color={palette.onSurfaceVariant}
-                style={{ typography: "labelLarge" }}
-              >
-                {trailingValue}
-              </MaterialText>
-            ) : null}
-            {props.badge ? (
-              <MaterialBadge>
-                <MaterialText>{props.badge}</MaterialText>
-              </MaterialBadge>
-            ) : null}
-          </Row>
-        </ListItem.TrailingContent>
-      ) : null}
+      <ComposeRowTrailing
+        value={trailingValue}
+        badge={props.badge}
+        accessory={accessory}
+      />
     </ListItem>
   )
 }

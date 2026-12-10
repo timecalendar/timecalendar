@@ -259,9 +259,10 @@ These rules guard real product touchables (interactive controls declare `accessi
   focus order, sheet/dialog feel, themes, and VoiceOver/TalkBack announcement quality remain
   owner-led device acceptance.
 
-- The Settings brand header (`NativeListHeader`) hosts React Native text inside the native
-  list so the app name keeps the `ThemedText` heading role and all copy follows the OS font scale;
-  the app icon is hidden from assistive technology.
+- The About brand header (`NativeListHeader`) is native text: SwiftUI `Text` on Dynamic Type
+  text styles with the `isHeader` trait on iOS, Material 3 typography on Android with the
+  `timecalendarSemantics` `heading` flag on the app name. Only the bitmap app icon stays a hosted
+  React Native image, hidden from assistive technology.
 
 ## Device accessibility recipe
 

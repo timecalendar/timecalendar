@@ -1,16 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { ActivityIndicator, StyleSheet, View } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
 
 import { isDevVariant } from "@/config/variant"
-import { ErrorNotice, ThemedText, ThemedView } from "@/design"
+import { RootPage, StatusView } from "@/design"
 import { addCalendarFromToken } from "@/features/calendar-sources/data"
 import { useSyncCalendars } from "@/features/calendar/data"
 import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
-import { Spacing } from "@/theme"
 
 // The dev-only import deep-link screen (ADR 030) — PRESENTATIONAL (70% floor).
 // Reached as `timecalendar-dev://dev-import?token=<token>`; the route
@@ -79,49 +76,47 @@ function DevImporter() {
     })
   }, [token, run, sync, router])
 
+  // Leaving after a failure: back to wherever the deep link came from, or
+  // Home on a cold start with nothing beneath.
+  const leave = () => {
+    if (router.canGoBack()) router.back()
+    else router.replace("/")
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={styles.safeArea}>
-        <View testID="dev-import-content" style={styles.content}>
-          {failed ? (
-            <ErrorNotice
-              testID="dev-import-error"
-              message={t("devImport.error")}
-            />
-          ) : (
-            <View style={styles.loading} testID="dev-import-loading">
-              <ActivityIndicator />
-              <ThemedText
-                themeColor="textSecondary"
-                accessibilityLiveRegion="polite"
-                accessibilityRole="text"
-              >
-                {t("devImport.importing")}
-              </ThemedText>
-            </View>
-          )}
-        </View>
-      </SafeAreaView>
-    </ThemedView>
+    <>
+      {/* The route is headerless by default (it self-routes on success); the
+          page shows a real header so the user always has a way back. */}
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: t("devImport.title"),
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <RootPage lane="readable" testID="dev-import-content">
+        {failed ? (
+          <StatusView
+            kind="error"
+            presentation="screen"
+            title={t("devImport.errorTitle")}
+            caption={t("devImport.error")}
+            testID="dev-import-error"
+            action={{
+              label: t("devImport.goBack"),
+              testID: "dev-import-go-back",
+              onPress: leave,
+            }}
+          />
+        ) : (
+          <StatusView
+            kind="loading"
+            presentation="screen"
+            title={t("devImport.importing")}
+            testID="dev-import-loading"
+          />
+        )}
+      </RootPage>
+    </>
   )
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.four,
-  },
-  loading: {
-    alignItems: "center",
-    gap: Spacing.two,
-  },
-})

@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
 import { Linking } from "react-native"
 
+import { haptics } from "@/design"
 import {
   promptNotificationPermission,
   useNotificationPermissionStatus,
@@ -16,6 +17,9 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
 }))
 jest.mock("@/features/notifications/data")
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn(), success: jest.fn() },
+}))
 
 const mockPush = router.push as jest.Mock
 
@@ -149,8 +153,7 @@ describe("NotificationSettingsScreen on iOS", () => {
     const view = await render(<NotificationSettingsScreen />)
     for (const help of [
       /^This controls your subscription/,
-      /^Immediate changes/,
-      /^Choose how far ahead/,
+      /^Immediate changes.*Choose how far ahead/,
     ]) {
       expect(view.getByText(help)).toBeOnTheScreen()
     }
@@ -178,15 +181,41 @@ describe("NotificationSettingsScreen on iOS", () => {
     expect(view.getByText(label)).toBeTruthy()
   })
 
-  it("retains rows and their values while subscription intent is off", async () => {
+  it("merges Frequency and Days ahead into one Delivery section", async () => {
+    const view = await render(<NotificationSettingsScreen />)
+    expect(view.getAllByText("Calendar changes")).toHaveLength(1)
+    expect(view.getByTestId("notifications-frequency-row")).toBeTruthy()
+    expect(view.getByTestId("notifications-days-row")).toBeTruthy()
+  })
+
+  it("collapses Delivery while subscription intent is off, without a write", async () => {
     mockPrefs({ isActive: false, frequency: "daily", nbDaysAhead: 29 })
     const view = await render(<NotificationSettingsScreen />)
-    expect(view.getByText("Daily")).toBeTruthy()
-    expect(view.getByText("29 days")).toBeTruthy()
+    expect(view.queryByTestId("notifications-frequency-row")).toBeNull()
+    expect(view.queryByTestId("notifications-days-row")).toBeNull()
+    expect(view.queryByText("Calendar changes")).toBeNull()
     expect(
       view.getByTestId("notifications-is-active-switch").props
         .accessibilityState.checked,
     ).toBe(false)
+    expect(setFrequency).not.toHaveBeenCalled()
+    expect(setNbDaysAhead).not.toHaveBeenCalled()
+  })
+
+  it("ticks a selection haptic on the subscription switch", async () => {
+    const view = await render(<NotificationSettingsScreen />)
+    await fireEvent.press(view.getByTestId("notifications-is-active-switch"))
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
+    expect(setIsActive).toHaveBeenCalledWith(false)
+  })
+
+  it("says it is saving while the sync is pending", async () => {
+    mockPrefs({ status: { state: "pending" } })
+    const view = await render(<NotificationSettingsScreen />)
+    expect(
+      view.getByText("Saving your notification preferences…"),
+    ).toBeOnTheScreen()
+    expect(view.queryByText(/^This controls your subscription/)).toBeNull()
   })
 })
 

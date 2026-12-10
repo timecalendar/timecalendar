@@ -12,10 +12,10 @@ import {
   testID,
 } from "@expo/ui/jetpack-compose/modifiers"
 import {
-  Button as SwiftButton,
   Form,
   Host as SwiftHost,
   Section,
+  Stepper as SwiftStepper,
   Text as SwiftText,
   TextField as SwiftTextField,
   useNativeState as useSwiftNativeState,
@@ -24,9 +24,11 @@ import {
   accessibilityIdentifier,
   accessibilityLabel,
   keyboardType,
+  onSubmit,
   submitLabel,
   tint,
 } from "@expo/ui/swift-ui/modifiers"
+import { useState } from "react"
 import { Platform, StyleSheet } from "react-native"
 
 import { useColorScheme } from "@/hooks/use-color-scheme"
@@ -34,6 +36,14 @@ import { useTheme } from "@/theme"
 
 import { NativeErrorNotice } from "./native-error-notice"
 import { useAssertOutsideNativeList } from "./native-list-context"
+import { SheetHeader } from "./sheet-header"
+
+// iOS: the editor is the content of a form-sheet route. Cancel (`xmark`) and
+// Done (prominent `checkmark`) live in the sheet's navigation bar through
+// <SheetHeader>, never as list rows; the Form holds only the number field and,
+// when a `range` is given, a SwiftUI Stepper that nudges the same value.
+// Android: an M3 AlertDialog over the calling page, so opening it inline never
+// flashes a blank screen.
 
 export type NativeListNumericEditorIds = {
   container: string
@@ -41,6 +51,13 @@ export type NativeListNumericEditorIds = {
   cancel: string
   submit: string
   message: string
+}
+
+export type NativeListNumericEditorRange = {
+  min: number
+  max: number
+  /** The Stepper's visible label for a value, e.g. "12 days". */
+  format: (value: number) => string
 }
 
 export type NativeListNumericEditorProps = {
@@ -51,6 +68,7 @@ export type NativeListNumericEditorProps = {
   submitLabel: string
   validationMessage?: string | undefined
   ids: NativeListNumericEditorIds
+  range?: NativeListNumericEditorRange | undefined
   onCancel: () => void
   onSubmit: (value: string) => void
 }
@@ -59,51 +77,82 @@ function useResolvedScheme(): "light" | "dark" {
   return useColorScheme() === "dark" ? "dark" : "light"
 }
 
+function clampToRange(
+  draft: string,
+  range: NativeListNumericEditorRange,
+  fallback: number,
+): number {
+  if (!/^\d+$/.test(draft.trim())) return fallback
+  return Math.min(range.max, Math.max(range.min, Number(draft.trim())))
+}
+
 function IosNumericEditor(props: NativeListNumericEditorProps) {
   const buffer = useSwiftNativeState(props.initialValue)
   const colorScheme = useResolvedScheme()
   const theme = useTheme()
+  const { range } = props
+  const [stepped, setStepped] = useState(() =>
+    range ? clampToRange(props.initialValue, range, range.min) : 0,
+  )
+  const submit = () => props.onSubmit(buffer.get())
   return (
-    <SwiftHost
-      colorScheme={colorScheme}
-      useViewportSizeMeasurement
-      style={styles.fill}
-    >
-      <Form modifiers={[tint(theme.primary)]}>
-        <Section title={props.title}>
-          <SwiftTextField
-            text={buffer}
-            autoFocus
-            modifiers={[
-              accessibilityIdentifier(props.ids.field),
-              accessibilityLabel(props.label),
-              keyboardType("numeric"),
-              submitLabel("done"),
-            ]}
-          >
-            <SwiftTextField.Placeholder>
-              <SwiftText>{props.label}</SwiftText>
-            </SwiftTextField.Placeholder>
-          </SwiftTextField>
-          {props.validationMessage ? (
-            <NativeErrorNotice
-              message={props.validationMessage}
-              testID={props.ids.message}
-            />
-          ) : null}
-          <SwiftButton
-            label={props.cancelLabel}
-            onPress={props.onCancel}
-            modifiers={[accessibilityIdentifier(props.ids.cancel)]}
-          />
-          <SwiftButton
-            label={props.submitLabel}
-            onPress={() => props.onSubmit(buffer.get())}
-            modifiers={[accessibilityIdentifier(props.ids.submit)]}
-          />
-        </Section>
-      </Form>
-    </SwiftHost>
+    <>
+      <SheetHeader
+        cancel={{ label: props.cancelLabel, onPress: props.onCancel }}
+        save={{ label: props.submitLabel, onPress: submit }}
+        testID={props.ids.container}
+      />
+      <SwiftHost
+        colorScheme={colorScheme}
+        useViewportSizeMeasurement
+        style={styles.fill}
+      >
+        <Form modifiers={[tint(theme.primary)]}>
+          <Section>
+            <SwiftTextField
+              text={buffer}
+              autoFocus
+              onTextChange={(text) => {
+                if (range) setStepped((v) => clampToRange(text, range, v))
+              }}
+              modifiers={[
+                accessibilityIdentifier(props.ids.field),
+                accessibilityLabel(props.label),
+                keyboardType("numeric"),
+                submitLabel("done"),
+                onSubmit(submit),
+              ]}
+            >
+              <SwiftTextField.Placeholder>
+                <SwiftText>{props.label}</SwiftText>
+              </SwiftTextField.Placeholder>
+            </SwiftTextField>
+            {range ? (
+              <SwiftStepper
+                label={range.format(stepped)}
+                value={stepped}
+                min={range.min}
+                max={range.max}
+                step={1}
+                onValueChange={(next) => {
+                  setStepped(next)
+                  buffer.set(String(next))
+                }}
+                modifiers={[
+                  accessibilityIdentifier(`${props.ids.field}-stepper`),
+                ]}
+              />
+            ) : null}
+            {props.validationMessage ? (
+              <NativeErrorNotice
+                message={props.validationMessage}
+                testID={props.ids.message}
+              />
+            ) : null}
+          </Section>
+        </Form>
+      </SwiftHost>
+    </>
   )
 }
 

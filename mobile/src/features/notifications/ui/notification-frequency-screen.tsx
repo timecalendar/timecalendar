@@ -6,6 +6,7 @@ import {
   NativeListChoiceRow,
   NativeListSection,
 } from "@/components/chrome"
+import { haptics } from "@/design"
 import { useNotificationPreferences } from "@/features/notifications/data"
 
 import { NOTIFICATION_FREQUENCIES } from "./notification-choices"
@@ -27,6 +28,7 @@ export function NotificationFrequencyScreen() {
               selectedAccessibilityLabel={t("notifications.selected")}
               testID={`notifications-frequency-choice-${value}`}
               onSelect={() => {
+                if (value !== preferences.frequency) haptics.selection()
                 preferences.setFrequency(value)
                 router.back()
               }}
