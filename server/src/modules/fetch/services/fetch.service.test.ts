@@ -431,10 +431,8 @@ describe("FetchService", () => {
       })
 
       it("preserves Bourgogne's generic-renamer opt-out for vCal too", async () => {
-        const originalUrl = adeUrl("u-bourgogne.fr").replace(
-          "calType=ical",
-          "calType=vcal",
-        )
+        const originalUrl =
+          "https://plannings.u-bourgogne.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=12345&projectId=1&calType=vcal&nbWeeks=4"
 
         expect(await fetchWith(originalUrl)).toBe(originalUrl)
       })
