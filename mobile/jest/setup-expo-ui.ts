@@ -150,6 +150,7 @@ jest.mock("@expo/ui/community/menu", () => {
         attributes?: { disabled?: boolean }
       }[]
       children?: unknown
+      shouldOpenOnLongPress?: boolean
       onPressAction?: (event: { nativeEvent: { event: string } }) => void
     },
     ref: unknown,
@@ -159,15 +160,23 @@ jest.mock("@expo/ui/community/menu", () => {
     // iOS: the children are the label of a SwiftUI Menu, itself the button.
     // Android: the children sit in an accessible={false} Pressable that opens
     // the menu on press; the children carry their own role.
+    // A long-press menu (iOS ContextMenu / Android onLongPress) is no button:
+    // the trigger keeps its children's own role and opens on a long press.
     const trigger = React.createElement(
       Pressable,
-      Platform.OS === "ios"
-        ? { accessibilityRole: "button", onPress: () => setExpanded(true) }
-        : {
+      props.shouldOpenOnLongPress === true
+        ? {
             accessible: false,
             focusable: false,
-            onPress: () => setExpanded(true),
-          },
+            onLongPress: () => setExpanded(true),
+          }
+        : Platform.OS === "ios"
+          ? { accessibilityRole: "button", onPress: () => setExpanded(true) }
+          : {
+              accessible: false,
+              focusable: false,
+              onPress: () => setExpanded(true),
+            },
       props.children,
     )
     return React.createElement(

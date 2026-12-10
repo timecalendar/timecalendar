@@ -57,6 +57,9 @@ export type EventSurfaceProps = {
   accessibilityLabel: string
   accessibilityHint?: string | undefined
   onPress: () => void
+  // Opens the tile's actions menu where the menu has no native long-press
+  // trigger of its own (Android; the iOS context menu owns its gesture).
+  onLongPress?: (() => void) | undefined
   placement?: EventSurfacePlacement
   density?: EventSurfaceDensity
   testID?: string | undefined
@@ -77,6 +80,7 @@ export function EventSurface({
   accessibilityLabel,
   accessibilityHint,
   onPress,
+  onLongPress,
   placement = "flow",
   density = "regular",
   testID,
@@ -103,6 +107,7 @@ export function EventSurface({
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
         onPress={onPress}
+        onLongPress={onLongPress}
         android_ripple={
           ios ? undefined : { color: theme.ripple, foreground: true }
         }

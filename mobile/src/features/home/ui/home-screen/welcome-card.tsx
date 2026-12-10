@@ -4,10 +4,11 @@ import { StyleSheet, View } from "react-native"
 import { ColorDot, ThemedText } from "@/design"
 import {
   type CalendarEvent,
+  formatClockTime,
   formatDayMonth,
-  formatTime,
 } from "@/features/calendar/data"
 import { type DayCaption, type GreetingSelection } from "@/features/home/data"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Radii, Spacing, useTheme } from "@/theme"
 
 const MAX_EVENT_DOTS = 5
@@ -36,21 +37,24 @@ export function WelcomeCard({
 }: WelcomeCardProps) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const uses24HourClock = useUses24HourClock()
+  const formatTime = (date: Date) =>
+    formatClockTime(date, locale, displayZone, uses24HourClock)
   const captionText = (() => {
     switch (caption.kind) {
       case "ongoing":
         return t("home.caption.ongoing", {
-          end: formatTime(caption.end, locale, displayZone),
+          end: formatTime(caption.end),
         })
       case "singleFuture":
         return t("home.caption.singleFuture", {
-          start: formatTime(caption.start, locale, displayZone),
-          end: formatTime(caption.end, locale, displayZone),
+          start: formatTime(caption.start),
+          end: formatTime(caption.end),
         })
       case "futureSpan":
         return t("home.caption.futureSpan", {
-          start: formatTime(caption.start, locale, displayZone),
-          end: formatTime(caption.end, locale, displayZone),
+          start: formatTime(caption.start),
+          end: formatTime(caption.end),
         })
       default:
         return t(`home.caption.${caption.kind}`)
@@ -65,9 +69,7 @@ export function WelcomeCard({
       >
         {formatDayMonth(now, locale, displayZone).toLocaleUpperCase()}
       </ThemedText>
-      <ThemedText style={styles.greeting} accessibilityRole="header">
-        {t(greetingKey(greeting))}
-      </ThemedText>
+      <ThemedText type="title">{t(greetingKey(greeting))}</ThemedText>
       <ThemedText>{captionText}</ThemedText>
       <View style={styles.summaryRow}>
         <View
@@ -113,7 +115,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   date: { letterSpacing: 0.6 },
-  greeting: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
   summaryRow: {
     minHeight: 28,
     flexDirection: "row",

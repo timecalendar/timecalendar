@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import * as Localization from "expo-localization"
 import { StyleSheet } from "react-native"
 
 import { type TimedCalendarEventV1 } from "@/features/calendar/data"
@@ -325,4 +326,43 @@ describe("TodayTimeline", () => {
     )
     expect(style.top + style.height).toBeLessThanOrEqual(70)
   })
+
+  it.each([
+    [true, ["23:00", "24:00"], "23:00 – 00:30"],
+    [false, ["11 PM", "12 AM"], "11:00 PM – 12:30 AM"],
+  ] as const)(
+    "follows the device clock (24-hour: %s) for hour labels and tile times",
+    async (uses24hourClock, hours, times) => {
+      const calendars = Localization.getCalendars()
+      const spy = jest
+        .spyOn(Localization, "useCalendars")
+        .mockReturnValue([{ ...calendars[0]!, uses24hourClock }])
+      try {
+        await render(
+          <TodayTimeline
+            events={[
+              event({
+                startsAt: new Date(2026, 5, 15, 23),
+                endsAt: new Date(2026, 5, 16, 0, 30),
+              }),
+            ]}
+            range={{ startHour: 23, endHour: 24 }}
+            locale="en"
+            displayZone={ZONE}
+            isToday={false}
+            now={new Date(2026, 5, 15, 20)}
+            checklistProgress={noChecklistProgress}
+            onPressEvent={jest.fn()}
+          />,
+        )
+        // The reflowed list prints the time range; then the measured grid
+        // draws the hour column.
+        expect(screen.getByText(times)).toBeTruthy()
+        await reportTileAreaWidth(400)
+        for (const hour of hours) expect(screen.getByText(hour)).toBeTruthy()
+      } finally {
+        spy.mockRestore()
+      }
+    },
+  )
 })

@@ -1,3 +1,4 @@
+import { Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -6,51 +7,60 @@ import {
   StyleSheet,
   View,
 } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
 
-import { FloatingAction } from "@/components/chrome"
-import { ThemedView, useAdaptiveLayout } from "@/design"
+import { FloatingAction, useHeaderActions } from "@/components/chrome"
+import { ErrorNotice, headerScrollProps, RootPage } from "@/design"
 import { Layout, Spacing, useTheme } from "@/theme"
 
 import { HomeImportCallout } from "./home-screen/home-import-callout"
-import { HomeScreenHeader } from "./home-screen/home-screen-header"
 import { HomeScreenStatus } from "./home-screen/home-screen-status"
 import { TodaySection } from "./home-screen/today-section"
 import { UpcomingSection } from "./home-screen/upcoming-section"
 import { useHomeScreenController } from "./home-screen/use-home-screen-controller"
 import { WelcomeCard } from "./home-screen/welcome-card"
 
+// The Home tab root under its own native Stack: the OS large title ("Home" /
+// "Accueil") collapses into the compact bar as the page scrolls, on the
+// inset-grouped canvas. The create idiom is ADR 075's: a trailing iOS bar item,
+// an Android M3 FAB, one label and one testID for the pair.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
   const home = useHomeScreenController()
-  const { laneStyle, metrics, onLayout } = useAdaptiveLayout("standard")
+  const headerActions = useHeaderActions({
+    right: [
+      {
+        icon: { ios: "plus", android: "add" },
+        accessibilityLabel: t("home.addPersonalEvent"),
+        testID: "home-add-personal-event",
+        platform: "ios",
+        onPress: home.addEvent,
+      },
+    ],
+  })
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-        <View
-          testID="home-responsive-owner"
-          style={styles.responsiveOwner}
-          onLayout={onLayout}
-        >
-          <View style={laneStyle}>
-            <HomeScreenHeader onAdd={home.addEvent} />
-          </View>
+    <View style={styles.container}>
+      <Stack.Screen options={headerActions} />
+      <RootPage
+        surface="grouped"
+        scrollsUnderHeader
+        testID="home-responsive-owner"
+      >
+        {({ laneStyle, metrics }) => (
           <ScrollView
+            {...headerScrollProps(true)}
             testID="home-scroll"
             style={styles.scroll}
             contentContainerStyle={[
               styles.content,
-              Platform.OS === "android"
-                ? styles.androidContent
-                : styles.iosContent,
+              Platform.OS === "android" && styles.androidContent,
             ]}
             refreshControl={
               <RefreshControl
                 testID="home-refresh"
                 refreshing={home.isSyncing}
-                onRefresh={home.sync}
+                onRefresh={home.refresh}
                 tintColor={theme.primary}
                 colors={[theme.primary]}
                 accessibilityLabel={t("calendar.sync.refreshingLabel")}
@@ -75,6 +85,13 @@ export function HomeScreen() {
                 isSyncing={home.isSyncing}
                 onRetry={home.sync}
               />
+              {home.hideFailed ? (
+                <ErrorNotice
+                  compact
+                  testID="home-hide-error"
+                  message={t("home.event.hideError")}
+                />
+              ) : null}
             </View>
             <UpcomingSection
               laneStyle={laneStyle}
@@ -89,7 +106,7 @@ export function HomeScreen() {
               todayEventCount={home.todayEvents.length}
               nextDay={home.nextDay}
               onOpenCalendar={home.openCalendar}
-              onPressEvent={home.openEvent}
+              commands={home.eventCommands}
             />
             <View style={laneStyle}>
               <TodaySection
@@ -100,26 +117,24 @@ export function HomeScreen() {
                 timedEvents={home.timed}
                 checklistProgress={home.checklistProgress}
                 hourRange={home.hourRange}
-                onPressEvent={home.openEvent}
+                commands={home.eventCommands}
               />
             </View>
           </ScrollView>
-          <FloatingAction
-            icon={{ ios: "plus", android: "add" }}
-            label={t("home.addPersonalEvent")}
-            testID="home-add-personal-event"
-            onPress={home.addEvent}
-          />
-        </View>
-      </SafeAreaView>
-    </ThemedView>
+        )}
+      </RootPage>
+      <FloatingAction
+        icon={{ ios: "plus", android: "add" }}
+        label={t("home.addPersonalEvent")}
+        testID="home-add-personal-event"
+        onPress={home.addEvent}
+      />
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  safeArea: { flex: 1 },
-  responsiveOwner: { flex: 1 },
   scroll: { flex: 1 },
   intro: { gap: Spacing.three },
   content: {
@@ -128,5 +143,4 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   androidContent: { paddingBottom: Layout.fabClearance },
-  iosContent: { paddingBottom: 112 },
 })

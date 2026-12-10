@@ -1,3 +1,19 @@
+## 2026-12-10 — Native UX wave 3A: Home tab under a native Stack
+
+- Home moves to `src/app/(tabs)/(home)/` with its own Stack: an iOS large title that collapses on
+  scroll and a compact M3 top app bar; the URL stays `/` and the tab trigger is `(home)`
+  ([navigation.md](./navigation.md)).
+- The hand-drawn brand header and the in-content glass "+" are gone: iOS adds through a
+  `useHeaderActions` bar item, Android keeps its FAB (ADR 075 create idiom; resolves deferral
+  5.9, [theming.md](./theming.md)).
+- Home sits on `RootPage surface="grouped" scrollsUnderHeader` with an automatic content inset;
+  the hardcoded iOS `paddingBottom: 112` is gone; pull-to-refresh ticks a selection haptic.
+- Up next snaps card by card; "See all" and the next-day card gain pressed states and an iOS
+  chevron; Up next cards and all-day items gain a long-press menu (open, edit/hide, share);
+  `EventSurface` takes an optional `onLongPress`; times follow the device 12/24-hour clock
+  ([features.md](./features.md)).
+- The jest `MenuView` mock honours `shouldOpenOnLongPress` (no button role, opens on long press).
+
 ## 2026-12-10 — Personal-event editor: native modal, inset-grouped form
 
 - The personal-event form opens with `sheetRoute({ detent: "large", android: "modal" })` under a

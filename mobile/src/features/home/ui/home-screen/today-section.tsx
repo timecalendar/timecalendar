@@ -9,6 +9,7 @@ import {
 } from "@/design"
 import { type CalendarEvent, displayEventTitle } from "@/features/calendar/data"
 import {
+  type ChecklistProgress,
   ChecklistProgressIndicator,
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
@@ -16,6 +17,12 @@ import { type HourRange } from "@/features/home/data"
 import { homeEventOpenLabel } from "@/features/home/ui/event-accessibility"
 import { TodayTimeline } from "@/features/home/ui/today-timeline"
 import { Spacing } from "@/theme"
+
+import {
+  type HomeEventCommands,
+  HomeEventMenu,
+  useHomeEventMenuTrigger,
+} from "./home-event-menu"
 
 interface TodaySectionProps {
   now: Date
@@ -25,7 +32,7 @@ interface TodaySectionProps {
   timedEvents: CalendarEvent[]
   checklistProgress: ChecklistProgressMap
   hourRange: HourRange
-  onPressEvent: (event: CalendarEvent) => void
+  commands: HomeEventCommands
 }
 
 export function TodaySection({
@@ -36,7 +43,7 @@ export function TodaySection({
   timedEvents,
   checklistProgress,
   hourRange,
-  onPressEvent,
+  commands,
 }: TodaySectionProps) {
   const { t } = useTranslation()
   const isEmpty = allDayEvents.length === 0 && timedEvents.length === 0
@@ -58,7 +65,7 @@ export function TodaySection({
         <AllDayEvents
           events={allDayEvents}
           checklistProgress={checklistProgress}
-          onPressEvent={onPressEvent}
+          commands={commands}
         />
       )}
       {timedEvents.length > 0 ? (
@@ -70,7 +77,7 @@ export function TodaySection({
           isToday
           now={now}
           checklistProgress={checklistProgress}
-          onPressEvent={onPressEvent}
+          onPressEvent={commands.open}
         />
       ) : null}
     </View>
@@ -80,11 +87,11 @@ export function TodaySection({
 function AllDayEvents({
   events,
   checklistProgress,
-  onPressEvent,
+  commands,
 }: {
   events: CalendarEvent[]
   checklistProgress: ChecklistProgressMap
-  onPressEvent: (event: CalendarEvent) => void
+  commands: HomeEventCommands
 }) {
   const { t } = useTranslation()
   return (
@@ -101,30 +108,53 @@ function AllDayEvents({
         {events.map((event) => {
           const progress = checklistProgress.get(event.id)
           return (
-            <EventSurface
+            <AllDayItem
               key={event.id}
-              eventColor={event.color}
-              density="compact"
-              accessibilityLabel={homeEventOpenLabel(
-                t,
-                event,
-                t("home.today.allDay"),
-                progress,
-              )}
-              // Every Home event opens Event Details, personal ones included
-              // (Edit lives there), so one hint fits both kinds (G3-Mi5).
-              accessibilityHint={t("home.event.hint.details")}
-              onPress={() => onPressEvent(event)}
-            >
-              <EventSurfaceText type="label" numberOfLines={2}>
-                {displayEventTitle(event.title, t("calendar.event.noTitle"))}
-              </EventSurfaceText>
-              <ChecklistProgressIndicator progress={progress} />
-            </EventSurface>
+              event={event}
+              progress={progress}
+              commands={commands}
+            />
           )
         })}
       </View>
     </View>
+  )
+}
+
+function AllDayItem({
+  event,
+  progress,
+  commands,
+}: {
+  event: CalendarEvent
+  progress: ChecklistProgress | undefined
+  commands: HomeEventCommands
+}) {
+  const { t } = useTranslation()
+  const { menuRef, onLongPress } = useHomeEventMenuTrigger()
+  return (
+    <HomeEventMenu event={event} commands={commands} menuRef={menuRef}>
+      <EventSurface
+        eventColor={event.color}
+        density="compact"
+        accessibilityLabel={homeEventOpenLabel(
+          t,
+          event,
+          t("home.today.allDay"),
+          progress,
+        )}
+        // Every Home event opens Event Details, personal ones included
+        // (Edit lives there), so one hint fits both kinds (G3-Mi5).
+        accessibilityHint={t("home.event.hint.details")}
+        onPress={() => commands.open(event)}
+        onLongPress={onLongPress}
+      >
+        <EventSurfaceText type="label" numberOfLines={2}>
+          {displayEventTitle(event.title, t("calendar.event.noTitle"))}
+        </EventSurfaceText>
+        <ChecklistProgressIndicator progress={progress} />
+      </EventSurface>
+    </HomeEventMenu>
   )
 }
 
