@@ -338,7 +338,8 @@ describe("on Android", () => {
   })
 
   it("routes hardware Back through the discard prompt on a draft", async () => {
-    const listeners: (() => boolean | null | undefined)[] = []
+    type BackListener = Parameters<typeof BackHandler.addEventListener>[1]
+    const listeners: BackListener[] = []
     const add = jest
       .spyOn(BackHandler, "addEventListener")
       .mockImplementation((_event, handler) => {
@@ -352,7 +353,7 @@ describe("on Android", () => {
     )
     let handled: boolean | null | undefined
     await act(async () => {
-      handled = listeners[0]?.()
+      handled = listeners[0]?.({} as Parameters<BackListener>[0])
     })
     expect(handled).toBe(true)
     expect(mockAlert).toHaveBeenCalledTimes(1)
