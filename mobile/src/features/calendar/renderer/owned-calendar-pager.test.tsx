@@ -234,32 +234,108 @@ describe("useOwnedCalendarPager", () => {
     }
   })
 
-  it("lets a 30° diagonal page and fails a steep drag to the vertical scroll", async () => {
+  it("lets a 30° diagonal page (even with coalesced frames) and fails steep drags, taps, and pinches", async () => {
     await mount()
-    const { config } = getByGestureTestId(PAGER_PAN_TEST_ID) as unknown as {
+    const pan = getByGestureTestId(PAGER_PAN_TEST_ID) as unknown as {
       config: {
-        activeOffsetXStart: number
-        activeOffsetXEnd: number
-        failOffsetYStart: number
-        failOffsetYEnd: number
+        manualActivation?: boolean
         maxPointers: number
       }
+      handlers: {
+        onTouchesDown: (
+          event: {
+            numberOfTouches: number
+            allTouches: { absoluteX: number; absoluteY: number }[]
+          },
+          stateManager: { activate: () => void; fail: () => void },
+        ) => void
+        onTouchesMove: (
+          event: {
+            numberOfTouches: number
+            allTouches: { absoluteX: number; absoluteY: number }[]
+          },
+          stateManager: { activate: () => void; fail: () => void },
+        ) => void
+        onTouchesUp: (
+          event: { numberOfTouches: number },
+          stateManager: { activate: () => void; fail: () => void },
+        ) => void
+      }
     }
-    expect(config.activeOffsetXStart).toBe(-config.activeOffsetXEnd)
-    expect(config.failOffsetYStart).toBe(-config.failOffsetYEnd)
-    expect(config.maxPointers).toBe(1)
+    expect(pan.config.manualActivation).toBe(true)
+    expect(pan.config.maxPointers).toBe(1)
 
-    // Along a straight drag at `degrees` from horizontal, the pan activates
-    // when it crosses the horizontal offset before the vertical failure one.
-    const activates = (degrees: number) => {
-      const slope = Math.tan((degrees * Math.PI) / 180)
-      return config.activeOffsetXEnd * slope < config.failOffsetYEnd
+    const decide = (dx: number, dy: number) => {
+      const activate = jest.fn()
+      const fail = jest.fn()
+      const manager = { activate, fail }
+      pan.handlers.onTouchesDown(
+        {
+          numberOfTouches: 1,
+          allTouches: [{ absoluteX: 200, absoluteY: 400 }],
+        },
+        manager,
+      )
+      pan.handlers.onTouchesMove(
+        {
+          numberOfTouches: 1,
+          allTouches: [{ absoluteX: 200 + dx, absoluteY: 400 + dy }],
+        },
+        manager,
+      )
+      return {
+        activated: activate.mock.calls.length,
+        failed: fail.mock.calls.length,
+      }
     }
-    expect(activates(0)).toBe(true)
-    expect(activates(30)).toBe(true)
-    expect(activates(45)).toBe(true)
-    expect(activates(70)).toBe(false)
-    expect(activates(90)).toBe(false)
+
+    // Pure horizontal and 30° diagonals activate — even on a 150px coalesced jump.
+    expect(decide(-12, 0)).toEqual({ activated: 1, failed: 0 })
+    expect(decide(-12, -12 * Math.tan(Math.PI / 6))).toEqual({
+      activated: 1,
+      failed: 0,
+    })
+    expect(decide(-150, -150 * Math.tan(Math.PI / 6))).toEqual({
+      activated: 1,
+      failed: 0,
+    })
+    // Sub-slop movement waits for more travel; a tap lifting before slop fails.
+    const tapActivate = jest.fn()
+    const tapFail = jest.fn()
+    pan.handlers.onTouchesDown(
+      { numberOfTouches: 1, allTouches: [{ absoluteX: 200, absoluteY: 400 }] },
+      { activate: tapActivate, fail: tapFail },
+    )
+    pan.handlers.onTouchesMove(
+      { numberOfTouches: 1, allTouches: [{ absoluteX: 203, absoluteY: 402 }] },
+      { activate: tapActivate, fail: tapFail },
+    )
+    expect(tapActivate).not.toHaveBeenCalled()
+    expect(tapFail).not.toHaveBeenCalled()
+    pan.handlers.onTouchesUp(
+      { numberOfTouches: 0 },
+      { activate: tapActivate, fail: tapFail },
+    )
+    expect(tapFail).toHaveBeenCalledTimes(1)
+
+    // Steep drags (45°, 70°, 90°) fail immediately at 8 pt to vertical scroll.
+    expect(decide(-10, -10)).toEqual({ activated: 0, failed: 1 })
+    expect(decide(-5, -14)).toEqual({ activated: 0, failed: 1 })
+    expect(decide(0, -10)).toEqual({ activated: 0, failed: 1 })
+
+    // A second finger immediately fails the pan so pinch can take over.
+    const pinchFail = jest.fn()
+    pan.handlers.onTouchesDown(
+      {
+        numberOfTouches: 2,
+        allTouches: [
+          { absoluteX: 150, absoluteY: 400 },
+          { absoluteX: 250, absoluteY: 400 },
+        ],
+      },
+      { activate: jest.fn(), fail: pinchFail },
+    )
+    expect(pinchFail).toHaveBeenCalledTimes(1)
 
     const travel = -0.6 * PAGE_WIDTH
     const diagonal = Math.tan(Math.PI / 6)

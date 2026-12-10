@@ -9,15 +9,25 @@ import {
 const FLING_VELOCITY = 350
 /** A slow release pages once the finger has dragged this fraction of a page. */
 const COMMIT_FRACTION = 0.33
-/** Horizontal travel (px) before the pan claims the touch. */
-const ACTIVE_X = 10
-/** Vertical travel (px) that fails the pan to the vertical scroll (~1.8:1 ratio so 30° diagonals reliably page). */
-const FAIL_Y = 18
+/**
+ * Minimum finger travel (pt) before deciding horizontal paging vs vertical
+ * scroll. Matches native touch slop so vertical drags begin immediately.
+ */
+const DIRECTION_SLOP = 8
+const DIRECTION_SLOP_SQ = DIRECTION_SLOP * DIRECTION_SLOP
+/**
+ * Horizontal-to-vertical ratio required to claim the drag (~41° cone): every
+ * 30° thumb diagonal (ratio 1.73) clears this cleanly even when touch samples
+ * coalesce across frames, while vertical drags fail immediately at 8 pt.
+ */
+const HORIZONTAL_BIAS = 1.15
 
 /**
- * The pager's UI-thread pan. It blocks the native vertical scroll until it
- * fails (a vertical drag, past `SLOP`), and cancels it once a swipe activates;
- * a second finger fails it so the pinch can take over.
+ * The pager's UI-thread pan. Uses a direction cone via `manualActivation`
+ * rather than RNGH's box `activeOffsetX`/`failOffsetY` (where `shouldFail`
+ * runs before `shouldActivate` and drops fast 30° diagonals on coalesced
+ * samples). Blocks the native vertical scroll until it fails or activates; a
+ * second finger fails it so the pinch can take over.
  */
 export function usePagerPanGesture({
   livePage,
@@ -43,13 +53,63 @@ export function usePagerPanGesture({
   const startPage = useSharedValue(0)
   const startTranslation = useSharedValue(0)
   const basePage = useSharedValue(0)
+  const touchStartX = useSharedValue(0)
+  const touchStartY = useSharedValue(0)
+  const directionDecided = useSharedValue(false)
 
   return Gesture.Pan()
     .withTestId("owned-calendar-pager-pan")
-    .activeOffsetX([-ACTIVE_X, ACTIVE_X])
-    .failOffsetY([-FAIL_Y, FAIL_Y])
+    .manualActivation(true)
     .maxPointers(1)
     .blocksExternalGesture(nativeScrollGesture)
+    .onTouchesDown((event, stateManager) => {
+      "worklet"
+      if (scrollLocked.get() || event.numberOfTouches > 1) {
+        directionDecided.set(true)
+        stateManager.fail()
+        return
+      }
+      const touch = event.allTouches[0]
+      if (touch === undefined) return
+      touchStartX.set(touch.absoluteX)
+      touchStartY.set(touch.absoluteY)
+      directionDecided.set(false)
+    })
+    .onTouchesMove((event, stateManager) => {
+      "worklet"
+      if (directionDecided.get()) return
+      const touch = event.allTouches[0]
+      if (
+        scrollLocked.get() ||
+        event.numberOfTouches !== 1 ||
+        touch === undefined
+      ) {
+        directionDecided.set(true)
+        stateManager.fail()
+        return
+      }
+      const dx = touch.absoluteX - touchStartX.get()
+      const dy = touch.absoluteY - touchStartY.get()
+      if (dx * dx + dy * dy < DIRECTION_SLOP_SQ) return
+      directionDecided.set(true)
+      if (Math.abs(dx) >= Math.abs(dy) * HORIZONTAL_BIAS) {
+        stateManager.activate()
+      } else {
+        stateManager.fail()
+      }
+    })
+    .onTouchesUp((_event, stateManager) => {
+      "worklet"
+      if (directionDecided.get()) return
+      directionDecided.set(true)
+      stateManager.fail()
+    })
+    .onTouchesCancelled((_event, stateManager) => {
+      "worklet"
+      if (directionDecided.get()) return
+      directionDecided.set(true)
+      stateManager.fail()
+    })
     .onBegin(() => {
       "worklet"
       trackNativeTouch("horizontal", true)
@@ -95,6 +155,7 @@ export function usePagerPanGesture({
     })
     .onFinalize(() => {
       "worklet"
+      directionDecided.set(false)
       trackNativeTouch("horizontal", false)
       // A touch that never became a swipe releases the held pager.
       if (!frozen.get()) return

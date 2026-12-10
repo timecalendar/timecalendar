@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from "react"
-import type { LayoutChangeEvent } from "react-native"
+import { type LayoutChangeEvent, Platform } from "react-native"
 import { Gesture } from "react-native-gesture-handler"
 import Animated, {
   scrollTo,
@@ -19,11 +19,15 @@ import {
   stepPixelsPerHour,
   usableViewportCenterY,
 } from "@/features/calendar/data"
+import { Layout } from "@/theme"
 
 import {
   GEOMETRY_EPSILON,
   type TimedViewportGeometry,
 } from "./owned-calendar-resize"
+
+const SCROLL_CONTENT_BOTTOM_CLEARANCE =
+  Platform.OS === "android" ? Layout.fabClearance : 0
 
 export type CalendarZoomCommand = "in" | "out" | "reset"
 
@@ -87,7 +91,8 @@ export function useOwnedCalendarZoom({
     if (viewportHeight.get() <= 0)
       return Number.isFinite(requested) ? requested : 0
     return clampRawOffset(requested, {
-      contentHeight: fullDayContentHeight(scale),
+      contentHeight:
+        fullDayContentHeight(scale) + SCROLL_CONTENT_BOTTOM_CLEARANCE,
       viewportHeight: viewportHeight.get(),
       topInset: topInset.get(),
       bottomInset: bottomInset.get(),
@@ -156,7 +161,8 @@ export function useOwnedCalendarZoom({
         oldPixelsPerHour: pinchBaselineScale.get(),
         newPixelsPerHour: nextScale,
         geometry: {
-          contentHeight: fullDayContentHeight(nextScale),
+          contentHeight:
+            fullDayContentHeight(nextScale) + SCROLL_CONTENT_BOTTOM_CLEARANCE,
           viewportHeight: viewportHeight.get(),
           topInset: topInset.get(),
           bottomInset: bottomInset.get(),
@@ -307,7 +313,8 @@ export function useOwnedCalendarZoom({
       oldPixelsPerHour: oldScale,
       newPixelsPerHour: nextScale,
       geometry: {
-        contentHeight: fullDayContentHeight(nextScale),
+        contentHeight:
+          fullDayContentHeight(nextScale) + SCROLL_CONTENT_BOTTOM_CLEARANCE,
         viewportHeight: viewportHeight.get(),
         topInset: topInset.get(),
         bottomInset: bottomInset.get(),
