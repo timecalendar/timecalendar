@@ -16,6 +16,9 @@ export const NOTIFICATION_KEYS = {
   frequency: "notifications.frequency",
   nbDaysAhead: "notifications.nbDaysAhead",
   isActive: "notifications.isActive",
+  // Device-level record that the OS permission prompt was shown once — the
+  // automatic prompt never repeats (an explicit settings action still may).
+  permissionRequested: "notifications.permissionRequested",
 } as const
 
 // Defaults (Flutter parity + safe-by-default): opt-in, immediate, a conservative

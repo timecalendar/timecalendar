@@ -3,10 +3,15 @@ import { AppState, type AppStateStatus } from "react-native"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useDisplayZone } from "@/features/settings/prefs"
-import { onFcmTokenRefresh, requestNotificationPermission } from "@/firebase"
+import { onFcmTokenRefresh } from "@/firebase"
 import i18n from "@/i18n"
 
 import { getEffectiveLocale } from "./localization"
+import {
+  ensureNotificationPermission,
+  useNotificationPermissionStatus,
+} from "./permission"
+import { useIsActive } from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
 
@@ -14,10 +19,12 @@ jest.mock("@/features/calendar-sources/data", () => ({
   useUserCalendarsSnapshot: jest.fn(),
 }))
 jest.mock("@/features/settings/prefs", () => ({ useDisplayZone: jest.fn() }))
-jest.mock("@/firebase", () => ({
-  onFcmTokenRefresh: jest.fn(),
-  requestNotificationPermission: jest.fn(),
+jest.mock("@/firebase", () => ({ onFcmTokenRefresh: jest.fn() }))
+jest.mock("./permission", () => ({
+  ensureNotificationPermission: jest.fn(),
+  useNotificationPermissionStatus: jest.fn(),
 }))
+jest.mock("./prefs", () => ({ useIsActive: jest.fn() }))
 jest.mock("@/i18n", () => ({
   __esModule: true,
   default: { language: "fr", on: jest.fn(), off: jest.fn() },
@@ -39,7 +46,9 @@ jest.mock("./runtime-instance", () => ({
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 const mockZone = jest.mocked(useDisplayZone)
 const mockOnTokenRefresh = jest.mocked(onFcmTokenRefresh)
-const mockPermission = jest.mocked(requestNotificationPermission)
+const mockEnsure = jest.mocked(ensureNotificationPermission)
+const mockPermission = jest.mocked(useNotificationPermissionStatus)
+const mockIsActive = jest.mocked(useIsActive)
 const mockLocale = jest.mocked(getEffectiveLocale)
 const runtime = jest.mocked(notificationSyncRuntime)
 let tokenListener: ((token: string) => void) | undefined
@@ -53,7 +62,9 @@ beforeEach(() => {
   mockCalendars.mockReturnValue({ calendars: [], ready: false, revision: "p" })
   mockZone.mockReturnValue("Europe/Paris")
   mockLocale.mockReturnValue("fr")
-  mockPermission.mockResolvedValue(undefined)
+  mockEnsure.mockResolvedValue("not_determined")
+  mockPermission.mockReturnValue("unknown")
+  mockIsActive.mockReturnValue(true)
   mockOnTokenRefresh.mockImplementation((listener) => {
     tokenListener = listener
     return unsubscribeToken
@@ -72,11 +83,17 @@ afterEach(() => {
   jest.mocked(AppState.addEventListener).mockRestore()
 })
 
+const oneCalendar = {
+  calendars: [{ id: "calendar-a" }] as never,
+  ready: true,
+  revision: "1",
+}
+
 it("owns one lifecycle runtime and feeds every current-input trigger", async () => {
+  mockPermission.mockReturnValue("authorized")
   const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
 
-  expect(mockPermission).toHaveBeenCalledTimes(1)
   expect(mockOnTokenRefresh).toHaveBeenCalledTimes(1)
   expect(runtime.start).toHaveBeenCalledTimes(1)
   expect(runtime.updateCalendars).toHaveBeenCalledWith({
@@ -115,46 +132,76 @@ it("owns one lifecycle runtime and feeds every current-input trigger", async () 
   expect(runtime.dispose).toHaveBeenCalledTimes(1)
 })
 
-it("does not start after permission failure", async () => {
-  mockPermission.mockRejectedValueOnce(new Error("permission unavailable"))
+it("never allows the prompt during onboarding (no calendar yet)", async () => {
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+
+  expect(mockEnsure).toHaveBeenCalledTimes(1)
+  expect(mockEnsure).toHaveBeenCalledWith(false)
+  expect(runtime.start).not.toHaveBeenCalled()
+  await view.unmount()
+})
+
+it("allows the prompt once a calendar exists and notifications are on", async () => {
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  expect(mockEnsure).toHaveBeenLastCalledWith(false)
+
+  mockCalendars.mockReturnValue(oneCalendar)
+  await view.rerender(undefined)
+  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+  expect(mockEnsure).toHaveBeenCalledTimes(2)
+
+  // A revision change with the same gate does not re-run the permission flow.
+  mockCalendars.mockReturnValue({ ...oneCalendar, revision: "2" })
+  await view.rerender(undefined)
+  expect(mockEnsure).toHaveBeenCalledTimes(2)
+  await view.unmount()
+})
+
+it("keeps the prompt closed while notifications are off", async () => {
+  mockCalendars.mockReturnValue(oneCalendar)
+  mockIsActive.mockReturnValue(false)
+  const view = await renderHook(() => useNotificationSyncRuntime())
+
+  expect(mockEnsure).toHaveBeenCalledWith(false)
+  expect(mockEnsure).not.toHaveBeenCalledWith(true)
+  await view.unmount()
+})
+
+it("swallows a permission failure without starting", async () => {
+  mockEnsure.mockRejectedValueOnce(new Error("permission unavailable"))
   const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
   expect(runtime.start).not.toHaveBeenCalled()
   await view.unmount()
 })
 
-it("keeps a background snapshot when permission resolves after startup", async () => {
-  let resolvePermission!: () => void
-  mockPermission.mockReturnValueOnce(
-    new Promise<void>((resolve) => {
-      resolvePermission = resolve
-    }),
-  )
-  const view = await renderHook(() => useNotificationSyncRuntime())
+it.each(["unknown", "not_determined"] as const)(
+  "does not start while the permission is %s",
+  async (state) => {
+    mockPermission.mockReturnValue(state)
+    const view = await renderHook(() => useNotificationSyncRuntime())
+    await act(async () => {})
+    expect(runtime.start).not.toHaveBeenCalled()
+    await view.unmount()
+  },
+)
 
+it("starts once the permission settles, keeping a background snapshot", async () => {
+  const view = await renderHook(() => useNotificationSyncRuntime())
   appStateListener?.("background")
-  expect(runtime.setActive).toHaveBeenLastCalledWith(false)
   expect(runtime.start).not.toHaveBeenCalled()
 
-  await act(async () => resolvePermission())
+  mockPermission.mockReturnValue("denied")
+  await view.rerender(undefined)
   expect(runtime.start).toHaveBeenCalledTimes(1)
   expect(runtime.foreground).not.toHaveBeenCalled()
   expect(runtime.setActive.mock.invocationCallOrder.at(-1)).toBeLessThan(
     runtime.start.mock.invocationCallOrder[0]!,
   )
 
+  mockPermission.mockReturnValue("authorized")
+  await view.rerender(undefined)
+  expect(runtime.start).toHaveBeenCalledTimes(2)
   await view.unmount()
-})
-
-it("does not start when permission settles after owner disposal", async () => {
-  let resolvePermission!: () => void
-  mockPermission.mockReturnValueOnce(
-    new Promise<void>((resolve) => {
-      resolvePermission = resolve
-    }),
-  )
-  const view = await renderHook(() => useNotificationSyncRuntime())
-  await view.unmount()
-  await act(async () => resolvePermission())
-  expect(runtime.start).not.toHaveBeenCalled()
 })

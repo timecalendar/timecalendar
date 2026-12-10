@@ -13,6 +13,8 @@ import {
 } from "@/components/chrome"
 import {
   type NotificationFrequency,
+  promptNotificationPermission,
+  useNotificationPermissionStatus,
   useNotificationPreferences,
 } from "@/features/notifications/data"
 
@@ -24,6 +26,7 @@ import {
   selectedDaysChoice,
   validateCustomDays,
 } from "./notification-choices"
+import { NotificationPermissionSection } from "./notification-permission-section"
 import { NotificationSyncStatus } from "./notification-sync-status"
 
 const CUSTOM_EDITOR_IDS = {
@@ -37,6 +40,7 @@ const CUSTOM_EDITOR_IDS = {
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation()
   const preferences = useNotificationPreferences()
+  const permission = useNotificationPermissionStatus()
   const [frequencyOpen, setFrequencyOpen] = useState(false)
   const [daysOpen, setDaysOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
@@ -47,6 +51,15 @@ export default function NotificationSettingsScreen() {
     count: preferences.nbDaysAhead,
   })
   const frequencyLabel = t(`notifications.frequency.${preferences.frequency}`)
+
+  // Turning the subscription on is the explicit moment to ask the OS, when it
+  // still can (a refusal is recovered through the settings section instead).
+  const setIsActive = (isActive: boolean) => {
+    preferences.setIsActive(isActive)
+    if (isActive && permission === "not_determined") {
+      void promptNotificationPermission().catch(() => {})
+    }
+  }
 
   const submitCustom = (draft: string) => {
     const result = validateCustomDays(draft)
@@ -78,6 +91,10 @@ export default function NotificationSettingsScreen() {
           status={preferences.status}
           retry={preferences.retry}
         />
+        <NotificationPermissionSection
+          permission={permission}
+          isActive={preferences.isActive}
+        />
         <NativeListSection
           title={t("notifications.section.subscription")}
           footer={t("notifications.subscription.help")}
@@ -87,7 +104,7 @@ export default function NotificationSettingsScreen() {
             value={preferences.isActive}
             testID="notifications-subscription-row"
             switchTestID="notifications-is-active-switch"
-            onValueChange={preferences.setIsActive}
+            onValueChange={setIsActive}
           />
         </NativeListSection>
         <NativeListSection

@@ -10,10 +10,12 @@ import {
   setAttributes,
 } from "@react-native-firebase/crashlytics"
 import {
+  AuthorizationStatus,
   getAPNSToken,
   getInitialNotification,
   getMessaging,
   getToken,
+  hasPermission,
   onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
@@ -21,7 +23,7 @@ import {
   requestPermission,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
-import { Platform } from "react-native"
+import { PermissionsAndroid, Platform } from "react-native"
 
 // Re-export the wire message type so call sites (the tap-routing dispatcher)
 // type their handlers without reaching the native module directly.
@@ -91,12 +93,71 @@ export function crashTest(): void {
 // and local reminders are Ships B/C/D.
 
 /**
- * Request notification authorization — the iOS UNUserNotification prompt and,
- * on Android 13+, the runtime POST_NOTIFICATIONS permission. Mirrors Flutter
- * `subscribe()`.
+ * The OS notification authorization, normalized across platforms:
+ * - `authorized`: notifications can be displayed (iOS authorized / provisional /
+ *   ephemeral; Android `areNotificationsEnabled()`).
+ * - `denied`: the user (or the system) turned them off — only the system
+ *   settings can turn them back on.
+ * - `not_determined`: the system prompt can still be shown. iOS reports this
+ *   authoritatively. On Android 13+ the OS cannot tell "never asked" from
+ *   "refused", so an ungranted POST_NOTIFICATIONS reads as `not_determined`; the
+ *   caller combines it with its own "already asked" record.
  */
-export async function requestNotificationPermission(): Promise<void> {
-  await requestPermission(getMessaging())
+export type NotificationPermissionStatus =
+  | "authorized"
+  | "denied"
+  | "not_determined"
+
+// Android 13 (API 33) introduced the POST_NOTIFICATIONS runtime permission.
+const ANDROID_RUNTIME_PERMISSION_API = 33
+
+function isAndroidRuntimePermission(): boolean {
+  return (
+    Platform.OS === "android" &&
+    typeof Platform.Version === "number" &&
+    Platform.Version >= ANDROID_RUNTIME_PERMISSION_API
+  )
+}
+
+function fromAuthorizationStatus(status: number): NotificationPermissionStatus {
+  if (status === AuthorizationStatus.NOT_DETERMINED) return "not_determined"
+  if (status === AuthorizationStatus.DENIED) return "denied"
+  return "authorized"
+}
+
+/** Read the OS notification authorization without ever prompting. */
+export async function getNotificationPermissionStatus(): Promise<NotificationPermissionStatus> {
+  // iOS: UNUserNotificationCenter status. Android (all API levels):
+  // NotificationManagerCompat.areNotificationsEnabled() → 1 / 0.
+  const status = fromAuthorizationStatus(await hasPermission(getMessaging()))
+  if (status !== "denied" || !isAndroidRuntimePermission()) return status
+  // Android 13+: notifications off + the runtime permission never granted means
+  // the prompt may still be available; a granted permission with notifications
+  // off is a settings-level switch-off (denied).
+  const granted = await PermissionsAndroid.check(
+    PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+  )
+  return granted ? "denied" : "not_determined"
+}
+
+/**
+ * Request notification authorization — the iOS UNUserNotification prompt and,
+ * on Android 13+, the runtime POST_NOTIFICATIONS permission (RNFB's
+ * `requestPermission` is a no-op on Android, so the runtime permission goes
+ * through PermissionsAndroid). Mirrors Flutter `subscribe()`. Resolves the
+ * resulting status; a refusal on Android resolves `denied`.
+ */
+export async function requestNotificationPermission(): Promise<NotificationPermissionStatus> {
+  if (Platform.OS !== "android") {
+    return fromAuthorizationStatus(await requestPermission(getMessaging()))
+  }
+  if (isAndroidRuntimePermission()) {
+    const result = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    )
+    if (result !== PermissionsAndroid.RESULTS.GRANTED) return "denied"
+  }
+  return fromAuthorizationStatus(await hasPermission(getMessaging()))
 }
 
 /**

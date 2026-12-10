@@ -74,3 +74,13 @@ export function useNbDaysAhead(): number {
 export function useIsActive(): boolean {
   return parseIsActive(useStoredBoolean(NOTIFICATION_KEYS.isActive))
 }
+
+// The OS-permission "already asked" record (see ./permission). Not a
+// preference: no intent is marked dirty and nothing is synchronized.
+export function getPermissionRequested(): boolean {
+  return getBoolean(NOTIFICATION_KEYS.permissionRequested) === true
+}
+
+export function setPermissionRequested(): void {
+  setBoolean(NOTIFICATION_KEYS.permissionRequested, true)
+}

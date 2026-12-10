@@ -1,0 +1,56 @@
+import { useTranslation } from "react-i18next"
+import { Linking } from "react-native"
+
+import { NativeListRow, NativeListSection } from "@/components/chrome"
+import {
+  type NotificationPermissionState,
+  promptNotificationPermission,
+} from "@/features/notifications/data"
+
+// The OS-permission recovery surface. Refused at the system level → only the
+// system settings can turn notifications back on, so say so and link there.
+// Still undecided while the subscription is on → offer the prompt explicitly
+// (the automatic one waits for a calendar). Authorized / unknown → nothing.
+export function NotificationPermissionSection({
+  permission,
+  isActive,
+}: {
+  permission: NotificationPermissionState
+  isActive: boolean
+}) {
+  const { t } = useTranslation()
+  if (permission === "denied") {
+    return (
+      <NativeListSection
+        title={t("notifications.section.permission")}
+        footer={t("notifications.permission.denied")}
+        testID="notifications-permission-denied"
+      >
+        <NativeListRow
+          kind="action"
+          label={t("notifications.permission.openSettings")}
+          hint={t("notifications.permission.openSettingsHint")}
+          testID="notifications-open-settings"
+          onPress={() => void Linking.openSettings().catch(() => {})}
+        />
+      </NativeListSection>
+    )
+  }
+  if (permission === "not_determined" && isActive) {
+    return (
+      <NativeListSection
+        title={t("notifications.section.permission")}
+        footer={t("notifications.permission.requestHelp")}
+        testID="notifications-permission-request"
+      >
+        <NativeListRow
+          kind="action"
+          label={t("notifications.permission.request")}
+          testID="notifications-request-permission"
+          onPress={() => void promptNotificationPermission().catch(() => {})}
+        />
+      </NativeListSection>
+    )
+  }
+  return null
+}
