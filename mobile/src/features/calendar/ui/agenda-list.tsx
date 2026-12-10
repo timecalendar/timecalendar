@@ -257,7 +257,7 @@ function DayHeader({
         {isToday && (
           <ThemedText
             type="smallBold"
-            themeColor="primary"
+            themeColor="actionText"
             testID="agenda-today-marker"
           >
             {t("calendar.today")}

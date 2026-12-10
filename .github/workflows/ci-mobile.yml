@@ -24,11 +24,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
-# Three independent jobs start in parallel, so the wall clock is the slowest
-# one (the UTC coverage run), not their sum:
+# The jobs start in parallel, so the wall clock is the slowest path, not their
+# sum. Jest is sharded so no single runner carries the whole suite:
 #   mobile-static          contracts, generated client, typecheck, lint, compiler
-#   test-mobile            Jest under UTC with the coverage gate
-#   test-mobile-timezones  Jest under three extreme zones
+#   test-mobile            every Jest suite under UTC with coverage, 2 shards
+#   test-mobile-coverage   merges the shards' coverage, applies the gate
+#   test-mobile-timezones  the time-sensitive suites under three extreme zones,
+#                          one zone after the other on a single runner
 jobs:
   mobile-static:
     name: Run mobile static checks
@@ -97,9 +99,11 @@ jobs:
           APP_VARIANT: development
         run: pnpm exec expo customize tsconfig.json
 
+      # TypeScript 7 (the `typescript7` alias); `typescript` 6 stays for the
+      # editor, Expo and typescript-eslint.
       - name: Typecheck
         working-directory: ./mobile
-        run: pnpm exec tsc --noEmit
+        run: pnpm run typecheck
 
       - name: Lint
         working-directory: ./mobile
@@ -114,8 +118,12 @@ jobs:
         run: pnpm run react-compiler:check
 
   test-mobile:
-    name: Run mobile tests in UTC with coverage
+    name: Run mobile tests in UTC with coverage (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout main
         uses: actions/checkout@v6
@@ -139,43 +147,89 @@ jobs:
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is
       # only slower, never wrong; the key starts a fresh cache whenever the
-      # lockfile or the Jest/Babel config changes. Only main saves
-      # (the repository cache pool is shared with the Docker layer cache);
-      # branches read main's.
+      # lockfile or the Jest/Babel config changes. Jest assigns test files to
+      # shards deterministically, so each shard keeps its own cache. Only main
+      # saves (the repository cache pool is shared with the Docker layer
+      # cache); branches read main's.
       - name: Restore Jest cache
         uses: actions/cache/restore@v5
         with:
           path: /tmp/jest_*
-          key: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
-          restore-keys: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
+          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          restore-keys: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-
 
-      # Coverage gated (K-3, ADR 003 — revisit fired): the coverageThreshold lives
-      # in mobile/jest.config.js (90% logic / 70% global floor); CI just runs the
-      # same `pnpm test --coverage` entrypoint as local — the gate is in config.
+      # Coverage gated (K-3, ADR 003): the coverageThreshold lives in
+      # mobile/jest.config.js (90% logic / 70% global floor). One shard sees
+      # only its slice of the suite, so the shards run with the threshold off
+      # and test-mobile-coverage applies it to their merged coverage.
       - name: Test
         working-directory: ./mobile
         env:
           TZ: UTC
-        run: pnpm test --coverage
+        run: pnpm test --coverage --shard=${{ matrix.shard }}/2 --coverageThreshold='{}' --coverageReporters=json
+
+      - name: Upload shard coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-coverage-${{ matrix.shard }}
+          path: mobile/coverage/coverage-final.json
+          retention-days: 1
+          if-no-files-found: error
+          # A re-run of a failed shard replaces its artifact.
+          overwrite: true
 
       - name: Save Jest cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: /tmp/jest_*
-          key: jest-coverage-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
+          key: jest-coverage-shard${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/babel.config.js', 'mobile/jest.config.js') }}-${{ github.sha }}
 
-  # The unit suite passes in any process zone (testing.md → Time zones). These
-  # legs run it under the largest positive offset, the largest negative offset
-  # and a half-hour offset with DST, beside the UTC coverage run above. They
-  # run in parallel with it, so they add no wall-clock time.
-  test-mobile-timezones:
-    name: Run mobile tests in ${{ matrix.tz }}
+  # The coverage gate for the sharded UTC run: merges the shards' maps and
+  # applies jest.config.js's coverageThreshold with Jest's own threshold logic
+  # (scripts/check-shard-coverage.js).
+  test-mobile-coverage:
+    name: Check mobile coverage across shards
+    needs: test-mobile
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        tz: [Pacific/Kiritimati, Pacific/Pago_Pago, America/St_Johns]
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mobile/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: ./mobile
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Download shard coverage
+        uses: actions/download-artifact@v8
+        with:
+          pattern: mobile-coverage-*
+          path: mobile/shard-coverage
+
+      - name: Check coverage thresholds
+        working-directory: ./mobile
+        run: node scripts/check-shard-coverage.js --shards 2 shard-coverage/*/coverage-final.json
+
+  # The unit suite passes in any process zone (testing.md → Time zones). This
+  # job runs its time-sensitive suites (scripts/timezone-tests.js) under the
+  # largest positive offset, the largest negative offset and a half-hour offset
+  # with DST (scripts/test-timezones.sh), beside the UTC run above that covers
+  # every suite.
+  test-mobile-timezones:
+    name: Run time-sensitive mobile tests in three zones
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout main
         uses: actions/checkout@v6
@@ -199,9 +253,9 @@ jobs:
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is
       # only slower, never wrong; the key starts a fresh cache whenever the
-      # lockfile or the Jest/Babel config changes. Only main saves
-      # (the repository cache pool is shared with the Docker layer cache);
-      # branches read main's.
+      # lockfile or the Jest/Babel config changes. Only main saves (the
+      # repository cache pool is shared with the Docker layer cache); branches
+      # read main's.
       - name: Restore Jest cache
         uses: actions/cache/restore@v5
         with:
@@ -211,12 +265,10 @@ jobs:
 
       - name: Test
         working-directory: ./mobile
-        env:
-          TZ: ${{ matrix.tz }}
-        run: pnpm test
+        run: pnpm run test:timezones
 
       - name: Save Jest cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.tz == 'Pacific/Kiritimati'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: /tmp/jest_*

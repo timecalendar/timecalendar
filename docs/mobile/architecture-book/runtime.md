@@ -16,7 +16,7 @@
 
 ## TypeScript
 
-- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` on top of `expo/tsconfig.base`; `npx tsc --noEmit` must stay clean. _Gate:_ `mobile/tsconfig.json`.
+- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` on top of `expo/tsconfig.base`; `pnpm run typecheck` (TypeScript 7 via the `typescript7` alias) must stay clean. _Gate:_ `mobile/tsconfig.json`.
 
 ## Native projects: CNG
 

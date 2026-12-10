@@ -38,7 +38,7 @@ The testing rules for `mobile/`. R-1 pointer convention: entries point at the li
   mutation notifications. Home/Calendar suites mock the feature hook at the screen
   boundary; CalendarKit's focused rerender test asserts a progress-only change retains
   the projected vendor array and objects.
-- **Coverage** is collected via `npm test -- --coverage`. The `coverageThreshold` is **enforced** — 90% logic / 70% global; see [ADR 003](./decisions/003-coverage-threshold.md). Gated by the `test-mobile` job (R-1).
+- **Coverage** is collected via `pnpm test --coverage`. The `coverageThreshold` is **enforced** — 90% logic / 70% global; see [ADR 003](./decisions/003-coverage-threshold.md). In CI the `test-mobile` shards run with the threshold off and `test-mobile-coverage` applies it to their merged coverage through Jest's own threshold logic (`scripts/check-shard-coverage.js`) (R-1).
 - **`src/design/button/button.tsx` and `src/design/button/button-row.tsx` have their own 90%
   lines/branches keys** in `coverageThreshold`: `Button` carries every button's states and
   platform branches, and `ButtonRow` its two layouts (ADR [067](./decisions/067-button-family.md)).
@@ -219,14 +219,22 @@ The testing rules for `mobile/`. R-1 pointer convention: entries point at the li
   (`new Date(y, m, d, h)` when the preference is "system", `fromZonedTime` for a named zone), and
   expectations come from the same zone-aware helpers the code uses. A test never hard-codes a
   calendar day derived from a `Z` instant.
-- **CI runs the full suite under three zones.** `test-mobile-timezones` in `ci-mobile.yml` runs
-  `npm test` once per leg under `Pacific/Kiritimati` (+14), `Pacific/Pago_Pago` (−11) and
-  `America/St_Johns` (−03:30/−02:30, DST), with `fail-fast: false`, beside the `TZ: UTC` coverage
-  run in `test-mobile` (ADR [066](./decisions/066-device-local-date-picker-seam-and-timezone-ci.md)).
-- **`npm run test:timezones`** reproduces the matrix locally (`scripts/test-timezones.sh`), one
-  zone after the other, stopping at the first failing zone. Extra arguments go to Jest.
+- **CI runs the time-sensitive suites under three zones.** `test-mobile-timezones` in
+  `ci-mobile.yml` runs `pnpm run test:timezones` on one runner: the suites `scripts/timezone-tests.js`
+  selects, under `Pacific/Kiritimati` (+14), `Pacific/Pago_Pago` (−11) and `America/St_Johns`
+  (−03:30/−02:30, DST), one zone after the other, every zone even after a failure, beside the
+  `TZ: UTC` run of every suite in `test-mobile`. The selection is every suite under a
+  date-bearing feature (activity, calendar, event-checklists, hidden-events, home,
+  legacy-migration, notifications, personal-events, settings, `src/design/field/`) plus any suite
+  whose source touches dates or zones; source-reading `*.contract.test.*` suites are skipped,
+  except `ci-timezones.contract.test.ts`. A new date suite outside those features is picked up by
+  its source (ADR [066](./decisions/066-device-local-date-picker-seam-and-timezone-ci.md)).
+- **`pnpm run test:timezones`** is the same command CI runs (`scripts/test-timezones.sh`). Extra
+  arguments go to Jest.
 - **`mobile/ci-timezones.contract.test.ts`** pins the job, the three zones, the `TZ` envs, the
-  local script, and checks that the process zone reached the Jest worker.
+  local script, the selection (zone proof and date features kept, zone-free suites skipped), that
+  the UTC job's `shard` matrix matches its `--shard=<i>/<n>` count and that the coverage gate
+  merges every shard, and checks that the process zone reached the Jest worker.
 - **Device-local field math on an event instant is caught by this matrix, not by lint**
   (ADR [035](./decisions/035-display-timezone-preference.md)). The `toZonedTime` proxy pattern
   relies on device-local getters, so a syntactic ban would be noise. The one named trap,
@@ -267,13 +275,15 @@ offsets, preference memory, the Router native boundary, one lazy-list owner, and
 and notification resolver seams. The unchanged server validator has a representative compatibility
 table. Native sheet/search placement remains project-owner device evidence under D05.
 
-- `ci-mobile.yml` runs three independent jobs in parallel. `mobile-static` fetches full Git
+- `ci-mobile.yml` runs its jobs in parallel. `mobile-static` fetches full Git
   history, runs the deterministic E2E harness regression, installs the mobile lockfile, blocks new
-  React Doctor warnings/errors relative to `origin/main`, then runs gen-drift, tsc, lint and the
-  React Compiler check. `test-mobile` runs Jest under `TZ: UTC` with coverage.
-  `test-mobile-timezones` runs Jest without coverage under the three matrix zones (Time zones).
-  Both Jest jobs restore Jest's transform cache keyed on the lockfile and Jest/Babel config; only
-  pushes to `main` save it. The full React Doctor inventory remains the advisory command and
+  React Doctor warnings/errors relative to `origin/main`, then runs gen-drift, the TypeScript 7
+  typecheck (`pnpm run typecheck`, the `typescript7` alias; `typescript` 6 stays for the editor,
+  Expo and typescript-eslint), lint and the React Compiler check. `test-mobile` runs Jest under
+  `TZ: UTC` with coverage in 2 shards; `test-mobile-coverage` merges their coverage and applies
+  the threshold. `test-mobile-timezones` runs the time-sensitive suites without coverage under the
+  three zones on one runner (Time zones). Each Jest job restores its own transform cache keyed on
+  the lockfile and Jest/Babel config; only pushes to `main` save it. The full React Doctor inventory remains the advisory command and
   normalized report defined by ADR [053](./decisions/053-react-doctor-changed-code-gate.md).
   `e2e-mobile-android` (ubuntu, KVM emulator, reuses the `build-server` image artifact via
   `E2E_SERVER_IMAGE`) and `e2e-mobile-ios` (macOS runner, Postgres/Redis provisioned natively
@@ -289,7 +299,7 @@ table. Native sheet/search placement remains project-owner device evidence under
 Workflows are split by concern; native E2E is **not** run on every push (cold native build + device boot is ~20–30 min/platform — toolchain cost, not app size).
 
 - **`ci-build-deploy.yml`** — server/web images, server tests, chart and repository checks on every push. A `scope` job diffs against the previous `main` commit (or the merge base with `main` on a branch) and runs the server image + tests, the web image and the Helm chart only when their inputs changed; the disclosure scan and the other repository checks always run, and a manual dispatch runs everything.
-- **`ci-mobile.yml`** — `mobile-static` (gen-drift, tsc, lint, React Compiler), `test-mobile` (Jest under `TZ: UTC` with coverage) and `test-mobile-timezones` (Jest in three zones, see Time zones), all in parallel; a newer push to a branch cancels its running check; path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
+- **`ci-mobile.yml`** — `mobile-static` (gen-drift, TypeScript 7 typecheck, lint, React Compiler), `test-mobile` (every suite under `TZ: UTC` with coverage, 2 shards, gated by `test-mobile-coverage`) and `test-mobile-timezones` (the time-sensitive suites in three zones on one runner, see Time zones), all in parallel; a newer push to a branch cancels its running check; path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
 - **`ci-mobile-e2e.yml`** — one daily schedule on `main` plus required-ref manual dispatch. Every scheduled and manual run resolves one immutable target, builds the server image and runs Android and iOS against it. No job or step is skipped, so a run's conclusion is the lane's state: `test_ci_mobile_e2e.sh` rejects job conditions, step conditions other than `if: failure()`, `continue-on-error` and change-detection outputs, each with a mutation. Daily and manual invocations serialize without cancellation, and platform failures retain Maestro debug output plus server logs (ADR [071](./decisions/071-native-e2e-runs-every-scheduled-day.md), [055](./decisions/055-native-e2e-daily-health-signal.md)).
 - **`ci-flutter.yml`** — legacy `test-app` + Flutter `test-e2e`, demoted to main/production pushes touching `app/**` (R-5 bounded maintenance).
 - **Branch-protection caveat:** path-filtered jobs that are skipped don't report a status — if any of these become _required_ checks, a skip can block a PR. None are required today.

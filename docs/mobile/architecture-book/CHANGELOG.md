@@ -1,3 +1,19 @@
+## 2026-12-10 — Sharded mobile Jest CI, TypeScript 7 typecheck, local test guardrails
+
+- `ci-mobile.yml` runs every Jest suite under UTC in 2 coverage shards. The shards run with the
+  coverage threshold off; `test-mobile-coverage` merges their
+  `coverage-final.json` and applies `jest.config.js`'s `coverageThreshold` through Jest's own
+  threshold logic (`scripts/check-shard-coverage.js`) ([testing.md](./testing.md) → CI topology).
+- The three non-UTC zones run only the time-sensitive suites (`scripts/timezone-tests.js`: the
+  date-bearing features plus any suite whose source touches dates or zones), one zone after the
+  other in a single `test-mobile-timezones` job (`pnpm run test:timezones`)
+  ([testing.md](./testing.md) → Time zones).
+- `pnpm run typecheck` runs TypeScript 7 (`typescript7`, `npm:typescript@7.0.2`), like `server/`
+  and `web/`; `typescript` 6 stays for the editor, Expo and typescript-eslint
+  ([runtime.md](./runtime.md)).
+- Outside CI, `jest.config.js` caps Jest at 2 workers. `mobile/AGENTS.md` → Local testing rules:
+  explicit `.test.ts(x)` paths with `--runInBand` locally, the full suite in CI.
+
 ## 2026-12-10 — FCM token errors reject; the theme override reaches native (G3 audit)
 
 - `getFcmToken` now rejects on a `getToken` error instead of returning `null`; `null` means only

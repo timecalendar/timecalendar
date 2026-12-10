@@ -21,6 +21,10 @@ if (!presetNodeModulesPattern.includes("(?!(.pnpm|")) {
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  // Local runs never saturate the machine (mobile/AGENTS.md → Local testing
+  // rules); CI keeps Jest's default of one worker per spare runner core. Jest
+  // rejects `maxWorkers: undefined`, so the key is only set outside CI.
+  ...(process.env.CI ? {} : { maxWorkers: 2 }),
   transformIgnorePatterns: [
     presetNodeModulesPattern.replace(
       "(?!(.pnpm|",

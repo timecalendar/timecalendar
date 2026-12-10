@@ -254,7 +254,7 @@ describe("Maestro selector integrity", () => {
     expect(
       resolves("user-calendar-visibility-e2e0e2e0-0000-4000-8000-000000000001"),
     ).toBe(true)
-    expect(resolves("calendar-view-agenda")).toBe(false)
+    expect(resolves("undeclared-selector-e2e")).toBe(false)
   })
 
   it("uses no platform-asymmetric bare back or keyboard-hide command", () => {
