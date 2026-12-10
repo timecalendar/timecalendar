@@ -1,8 +1,6 @@
 # Activity capacity harness (TIM-394)
 
-The measurement behind
-[`docs/react-native-migration/05-tech-specs/activity-capacity-gate.md`](../../../../docs/react-native-migration/05-tech-specs/activity-capacity-gate.md).
-It seeds a representative local corpus, measures the shared Activity v1 SQL,
+The Activity v1 capacity gate measurement. It seeds a representative local corpus, measures the shared Activity v1 SQL,
 and can boot the real calendar-log Nest module to measure the shipped HTTP route.
 The two measurements stay separate: SQL owns planner diagnosis; HTTP owns the
 controller-to-serializer release proof.

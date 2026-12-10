@@ -1,142 +1,107 @@
-# Mobile releases & over-the-air updates (`@lyrolab/mobile-shared`)
+# Mobile releases and OTA updates
 
-TimeCalendar's React Native app builds, signs, submits, and ships OTA updates without `expo.dev` or EAS. Native store releases and OTA delivery are driven by [`@lyrolab/mobile-shared`](https://github.com/lyrolab/mobile-shared), Fastlane, and self-hosted `xprem` (`https://ota.timecalendar.app`).
+The React Native app is not in production yet: v4 replaces the live Flutter app as an update to the same store listing. Builds, signing, uploads and OTA updates run through `@lyrolab/mobile-shared` (Fastlane underneath) and self-hosted xprem at `ota.timecalendar.app`. No EAS, no `expo.dev`.
 
-For release readiness and historical checklists, see [`docs/mobile/releases/`](../docs/mobile/releases/README.md).
+Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastfile`, `.github/workflows/mobile-release.yaml`, `.github/workflows/mobile-ota.yaml`.
 
-## Lanes ↔ variants ↔ channels
+## Lanes
 
-Three build lanes exist, split along the `APP_VARIANT` identity boundary:
+| Lane          | Env                                        | Identity   | OTA        | Goes to                                  |
+| ------------- | ------------------------------------------ | ---------- | ---------- | ---------------------------------------- |
+| `development` | `APP_VARIANT=development`                  | `.dev` app | disabled   | Simulator, debug APK, CI E2E             |
+| `preview`     | `OTA_CHANNEL=preview`, no `APP_VARIANT`    | store app  | preview    | TestFlight internal, Play `internal`     |
+| `production`  | `OTA_CHANNEL=production`, no `APP_VARIANT` | store app  | production | TestFlight / Play `internal`, then store |
 
-| Lane          | `APP_VARIANT` | `OTA_CHANNEL` | `BACKEND_ENVIRONMENT_CAPABILITY` | Identity / Firebase                         | Artifacts                         | Audience                                             |
-| ------------- | ------------- | ------------- | -------------------------------- | ------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
-| `development` | `development` | _(disabled)_  | `development`                    | `…timecalendar.dev` / `timecalendar-dev`    | iOS simulator + Android debug APK | Local dev / CI E2E                                   |
-| `preview`     | _(unset)_     | `preview`     | `preview`                        | `…timecalendar` / `timecalendar-samuelprak` | store `.ipa` + Android `.aab`     | TestFlight (`The Team`) / Play `internal`            |
-| `production`  | _(unset)_     | `production`  | `production`                     | `…timecalendar` / `timecalendar-samuelprak` | store `.ipa` + Android `.aab`     | App Store Connect / Play `internal` → Play promotion |
+- `preview` and `production` share the store identity and Firebase project. A preview install replaces the public app on that phone.
+- A release config without `OTA_CHANNEL=preview|production` fails to resolve. `BACKEND_ENVIRONMENT_CAPABILITY` defaults to `production`; preview builds set `preview` (testers can switch backend).
+- Each channel has its own xprem app, signing certificate (`codesigning/certs/`) and CI token, so a preview publish cannot reach production devices.
 
-- Only `development` (and `perf`) set `APP_VARIANT`; `preview` and `production` omit it so they build the real production identity (`fr.samuelprak.timecalendar`) and Firebase project (`timecalendar-samuelprak`).
-- `app.config.ts` requires `OTA_CHANNEL=preview` or `OTA_CHANNEL=production` for release builds; an unset or unknown channel fails closed.
-- `BACKEND_ENVIRONMENT_CAPABILITY` is independent of identity and OTA channel, failing closed to `production` when unset or malformed. Preview builds explicitly set `BACKEND_ENVIRONMENT_CAPABILITY=preview` so testers can switch between preproduction and production backends.
-- Verify the variant diff anytime with:
-  ```bash
-  OTA_CHANNEL=production BACKEND_ENVIRONMENT_CAPABILITY=production pnpm exec expo config --json
-  APP_VARIANT=development BACKEND_ENVIRONMENT_CAPABILITY=development pnpm exec expo config --json
-  ```
+## Rules
 
-## Safety contracts
+1. **Never promote a build across channels.** The OTA channel is baked in at build time; a `preview` binary on a production track leaves store users on the preview channel. Play Console offers that promotion: never use it. The only promotion is inside the production lane (same production artifact from Play `internal` to production, or TestFlight to App Review). `release submit` refuses a manifest built for another channel.
+2. **Submit the exact verified artifact.** `release build` records each artifact's SHA-256 in `build/releases/<channel>/release-manifest.json`; `release submit` re-hashes and never rebuilds.
+3. **Release from `main`.** Store builds and production OTA reject refs not on `main`. Mark candidates with an annotated tag; there is no release branch.
+4. **Build numbers come from the stores** (latest TestFlight build, Play version codes) plus one. Never set them by hand.
+5. **Store submission, review and starting or widening a production rollout are human acts.**
+6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
 
-1. **Never promote a build across channels.** A binary bakes in its `OTA_CHANNEL` and `BACKEND_ENVIRONMENT_CAPABILITY` at build time. Never promote a `preview` build to a production track in Play Console or App Store Connect. A `production` Android `.aab` uploads to Play's `internal` track first, is verified on real devices, and only that same `production`-channel artifact is promoted in Play Console. `@lyrolab/mobile-shared` enforces this guard automatically (`release submit` refuses cross-channel manifests).
-2. **Exact-artifact verification (no rebuild between verification and upload).** `mobile-shared release build` writes `build/releases/<channel>/release-manifest.json` with each artifact's SHA-256 hash. `mobile-shared release submit` never runs `expo prebuild` or Fastlane build lanes and re-hashes every artifact before upload.
-3. **Monotonic store build numbers.** `mobile-shared release build` queries App Store Connect (`latest_testflight_build_number`) and Google Play (`google_play_track_version_codes`) and increments `+1`.
-4. **Clean git tree & tag-based releases.** Release candidates are annotated tags on commits reachable from `main`; `mobile/` keeps no long-lived release branch.
-5. **iPhone and iPad device contract.** Verify Expo's generated native projects without leaving `ios/` or `android/` behind:
-   ```bash
-   pnpm run verify:ios-device-contract
-   ```
-   Requires `TARGETED_DEVICE_FAMILY=1,2`, iOS 16.4, portrait plus both landscapes, resizable iPad windows, `FirebaseApp.configure()` in `AppDelegate.swift`, Android `minSdkVersion=24`, and unlocked Android orientation/resizing.
+## Fingerprint runtime policy
 
-## Native store releases (GitHub Actions & local parity)
-
-### GitHub Actions (`.github/workflows/mobile-release.yaml`)
-
-Trigger **Mobile release** (`workflow_dispatch`) manually with:
-
-- `profile`: `preview` or `production`
-- `platform`: `all`, `ios`, or `android`
-- `ref`: optional git ref (annotated tag, branch, or SHA) reachable from `main` (defaults to the dispatched ref, or the artifact run's commit when `artifact_run_id` is set)
-- `submit`: defaults to `false` (build-only; stages signed `.ipa`/`.aab` binaries and a portable `release-manifest.json` under `build/releases/<channel>/` and uploads one workflow artifact per platform for 7 days). Submit those exact verified artifacts without rebuilding either:
-  - in GitHub Actions by dispatching **Mobile release** again with `submit: true` and `artifact_run_id: <build-run-id>` (matching `profile` and `platform`), or
-  - locally per downloaded artifact:
-    ```bash
-    pnpm exec mobile-shared release submit --channel preview --platform android --manifest /path/to/preview/release-manifest.json
-    pnpm exec mobile-shared release submit --channel preview --platform ios --manifest /path/to/preview/release-manifest.json
-    ```
-  Opt into `submit: true` with no `artifact_run_id` only when approving build + SHA-256 verification + store upload in a single dispatch.
-- `artifact_run_id`: optional GitHub Actions run ID from a previous build-only run to download and submit its verified artifacts without rebuilding (requires `submit: true`)
-- `ios_runner`: optional macOS runner label or JSON array (defaults to `vars.MOBILE_IOS_RUNNER` or `xcode-27`)
-- `fingerprint`: optional native fingerprint label shown in the run name (set automatically by `mobile-ota.yaml` on fingerprint changes)
-
-Android builds run on `ubuntu-latest`; iOS builds run on GitHub-hosted `xcode-27` (macOS 27 / Xcode 27.1+, satisfying App Store Connect SDK requirements) or any configured macOS runner. Temporary keystores, `.p8` keys, SSH deploy keys, and CI keychains are always wiped in `if: always()` steps.
-
-### Automatic preview binaries on native fingerprint changes
-
-When `MOBILE_OTA_AUTO_PREVIEW=true`, every push to `main` touching `mobile/**` (ignoring `*.md`) runs both the preview OTA publish and a fingerprint check for **both iOS and Android** (`preview-binary` in `.github/workflows/mobile-ota.yaml`). If no non-failed, non-cancelled submitted `Mobile release: preview` run already carries a platform's fingerprint hash, it automatically dispatches `mobile-release.yaml` (`profile=preview`, `submit=true`) for the platform(s) that changed (`ios`, `android`, or `all`).
-
-- **TestFlight delivery:** internal group `The Team` uses automatic distribution (`Automatic for Xcode Builds`) in App Store Connect, so `mobile-release.config.json` intentionally omits `testflightGroups` and `waitForProcessing` (App Store Connect rejects explicit group assignment on auto-distributing internal groups).
-- **Play Internal delivery:** Android `.aab` builds upload directly to the Google Play `internal` track.
-- **Failed builds:** a failed or cancelled build does not count, so the next push to `main` touching `mobile/**` retries it (and if a `platform=all` run succeeded on one platform and failed on the other, only the failed platform is retried).
-
-### Local Mac / Linux commands
-
-The exact same CLI drives local builds and uploads using `mobile-release.config.json` and `fastlane/Fastfile`:
+`runtimeVersion: { policy: "fingerprint" }`: an OTA bundle only reaches binaries with a matching native fingerprint. Any native change (native dependency, config plugin, permission, entitlement, SDK bump, icon, name, OS floor) needs a new store build. An update nobody receives usually means the fingerprint moved. Batch native changes. Check from `mobile/`:
 
 ```bash
-# 1. Build signed artifacts locally and record SHA-256 in build/releases/<channel>/release-manifest.json
-pnpm exec mobile-shared release build --channel preview --platform ios
-pnpm exec mobile-shared release build --channel preview --platform android
+OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-updates fingerprint:generate --platform ios
+```
 
-# 2. Verify the exact artifacts on physical devices
+## Store builds
 
-# 3. Upload the exact verified artifacts (never rebuilds)
+**GitHub Actions: Mobile release** (`workflow_dispatch`). Inputs: `profile` (`preview` | `production`), `platform` (`all` | `ios` | `android`), `ref`, `submit` (default `false`), `artifact_run_id`, `ios_runner` (else `vars.MOBILE_IOS_RUNNER`, else `xcode-27`). Runs are serialized.
+
+1. Dispatch with `submit: false`: builds, signs, writes the manifest, keeps one artifact per platform for 7 days.
+2. Verify those artifacts on physical devices.
+3. Dispatch with `submit: true`, `artifact_run_id: <build run id>`, same `profile` and `platform`: uploads the exact artifacts.
+
+`submit: true` alone builds and uploads in one run.
+
+**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` touching `mobile/**` (not `*.md`) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
+
+**Local** (iOS needs macOS), from `mobile/`:
+
+```bash
+pnpm exec mobile-shared release build  --channel preview --platform ios
+# verify on devices, then upload the same artifact:
 pnpm exec mobile-shared release submit --channel preview --platform ios
-pnpm exec mobile-shared release submit --channel preview --platform android
+# a CI artifact you downloaded:
+pnpm exec mobile-shared release submit --channel preview --platform android --manifest <dir>/preview/release-manifest.json
 ```
 
-Android release signing and AGP 9 `versionCode` injection are wired into `expo prebuild` by [`./plugins/with-android-release-signing.js`](./plugins/with-android-release-signing.js), reading `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `MOBILE_RELEASE_BUILD_NUMBER` (plus the corresponding `android.injected.*` Gradle properties passed by Fastlane). Local dev/E2E builds without a release keystore keep falling back to the debug keystore.
+`release build` needs a clean tree and reads:
 
-iOS release signing uses Fastlane `match` (read-only in CI) against the private certificates repository referenced by `MATCH_GIT_URL` (never committed in this public repo), with `aps-environment: "production"` set automatically by `app.config.ts` on release builds.
+- iOS: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH` or `ASC_KEY_CONTENT`, `MATCH_GIT_URL`, `MATCH_PASSWORD`.
+- Android: `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_PLAY_JSON_KEY_PATH`.
 
-## Over-the-air updates (`expo-updates` + `xprem`)
+Without `ANDROID_KEYSTORE_PATH`, Gradle signs with the debug keystore (dev and E2E only; never upload it). `pnpm run verify:ios-device-contract` checks the generated native projects without leaving them behind.
 
-- `runtimeVersion: { policy: "fingerprint" }` ensures OTA updates only apply to binaries with a matching native runtime fingerprint. Any native dependency/plugin/config change changes the fingerprint and requires a fresh native build.
-- Updates are served by self-hosted `xprem` `v3.2.8` at `https://ota.timecalendar.app/manifest` using pinned `eoas@3.2.8` via `@lyrolab/mobile-shared` (`mobile-shared ota publish` / `rollback`), signed with `rsa-v1_5-sha256` (`keyid: "main"`).
-- **Preview OTA:** `.github/workflows/mobile-ota.yaml` publishes to the `preview` channel/branch on pushes to `main` touching `mobile/**` (ignoring `*.md`) when the repository variable `MOBILE_OTA_AUTO_PREVIEW` is set to `true`, injecting `OTA_CHANNEL=preview` and `BACKEND_ENVIRONMENT_CAPABILITY=preview`. You can also dispatch **Mobile updates** manually with `channel=preview` and any branch, tag, SHA, or non-fork `#PR` to test unmerged JS changes on a preview binary.
-- **Production OTA & rollback:** trigger **Mobile updates** (`workflow_dispatch`) with `channel=production`, `action` (`publish` or `rollback`), optional `ref` (must be on `main`; `publish` defaults to the last successful preview publish), and `rollout` (`1`–`100`, defaulting to `10`).
+## OTA updates
 
-### Dedicated `ota.timecalendar.app` Preview and Production apps
+The client checks on launch without blocking, downloads in the background and applies silently on the next return to foreground. On a device, background and reopen the app to pick an update up.
 
-`app.config.ts` maps each release channel (`preview`, `production`) through `XPREM_CHANNEL_APPS` to isolated xprem apps, signing keypairs, and API tokens (while keeping the shared `fr.samuelprak.timecalendar` store identity):
+**Preview.** Pushes to `main` touching `mobile/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
 
-- **Preview (`TimeCalendar Preview`):** app UUID `e89170b9-5b32-44f0-8f78-33eadb60ec28`, public signing certificate `mobile/codesigning/certs/preview.pem`, CI token `XPREM_TOKEN_PREVIEW`.
-- **Production (`TimeCalendar Production`):** app UUID `425e3a8d-f7a7-4b3d-9477-084d0cd106e1`, public signing certificate `mobile/codesigning/certs/production.pem`, CI token `XPREM_TOKEN_PRODUCTION`.
+**Production.** Dispatch **Mobile updates** with `channel=production` and either `action=publish` (`ref` on `main`, default the last successful preview publish; `rollout` 1 to 100, default 10) or `action=rollback`.
 
-## Required GitHub Actions Secrets (`timecalendar/timecalendar`)
+Procedure: run it on `preview` on a real device first, publish at a low rollout, watch Crashlytics and adoption, widen. If crashes rise, roll back first. Never use OTA for a native change or to undo a database migration.
 
-Configure these repository secrets in GitHub Settings → Secrets and variables → Actions (never commit secret values or private repository URLs):
-
-| Secret                                                | Workflow(s)           | Purpose                                                                         |
-| ----------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
-| `XPREM_TOKEN_PREVIEW`                                 | `mobile-ota.yaml`     | xprem CLI token for `preview` OTA publishes                                     |
-| `XPREM_TOKEN_PRODUCTION`                              | `mobile-ota.yaml`     | xprem CLI token for `production` OTA publishes and rollbacks                    |
-| `ANDROID_KEYSTORE_BASE64`                             | `mobile-release.yaml` | Base64-encoded Android upload keystore (`.jks` / `.keystore`)                   |
-| `ANDROID_KEYSTORE_PASSWORD`                           | `mobile-release.yaml` | Android keystore store password                                                 |
-| `ANDROID_KEY_ALIAS`                                   | `mobile-release.yaml` | Android upload key alias                                                        |
-| `ANDROID_KEY_PASSWORD`                                | `mobile-release.yaml` | Android upload key password                                                     |
-| `PLAY_SERVICE_ACCOUNT_JSON`                           | `mobile-release.yaml` | Google Play Developer API service account JSON (raw or base64)                  |
-| `MATCH_GIT_URL`                                       | `mobile-release.yaml` | Private git URL for Fastlane `match` certificates/profiles                      |
-| `MATCH_DEPLOY_KEY` or `MATCH_GIT_BASIC_AUTHORIZATION` | `mobile-release.yaml` | Read access to the private `match` repo (SSH deploy key or base64 `user:token`) |
-| `MATCH_PASSWORD`                                      | `mobile-release.yaml` | Passphrase to decrypt the `match` repository                                    |
-| `ASC_KEY_ID`                                          | `mobile-release.yaml` | App Store Connect API Key ID                                                    |
-| `ASC_ISSUER_ID`                                       | `mobile-release.yaml` | App Store Connect API Issuer ID                                                 |
-| `ASC_KEY_CONTENT`                                     | `mobile-release.yaml` | App Store Connect `.p8` private key (raw PEM or base64)                         |
-
-Repository variables:
-
-- `MOBILE_OTA_AUTO_PREVIEW` — set to `true` to enable automatic preview OTA publishes and fingerprint-triggered TestFlight / Play Internal builds on pushes to `main` touching `mobile/**`.
-- `MOBILE_IOS_RUNNER` — optional override for the default `xcode-27` iOS runner (for example, `'["self-hosted", "mac-mini-build"]'`).
-
-## Opening a development build on a fresh install
-
-A `development` build keeps no app code. After an install or `pm clear` it opens the dev launcher (server list), not the app. Point it at Metro:
+Local equivalent (CI is the normal path):
 
 ```bash
-pnpm start                                  # in mobile/, port 8081
-adb reverse tcp:8081 tcp:8081               # Android emulator or device
-adb shell am start -a android.intent.action.VIEW \
-  -d "timecalendar-dev://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081" \
-  fr.samuelprak.timecalendar.dev
-xcrun simctl openurl booted \
-  "timecalendar-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+XPREM_TOKEN=<token> pnpm exec mobile-shared ota publish --branch preview --channel preview \
+  --env OTA_CHANNEL=preview --env BACKEND_ENVIRONMENT_CAPABILITY=preview
 ```
 
-On iOS, the first `openurl` shows an "Open in TimeCalendar (Dev)?" prompt and the launcher drops the URL. Run `openurl` a second time once the launcher is open.
+**Update signing.** xprem signs with a per-app private key in its encrypted store; only public certificates are committed. Never run `expo-updates codesigning:generate`: it makes a trust root xprem does not use. Certificates are embedded in binaries, so replacing one (they expire in 2036) needs new store builds.
+
+## Signing and credential custody
+
+No code enforces this; keep it true.
+
+- **Android.** Play App Signing is on: Google holds the app-signing key. The owner holds the upload key (the one the Flutter app used) with backups. **Never request an upload-key reset**: nothing is lost and a reset voids the backups.
+- **iOS.** Fastlane `match` (`appstore`, read-only in CI) from a private certificates repository. The Flutter app's `app/ios/fastlane` uses the same Apple team: check it before revoking a distribution certificate.
+- **Never commit** keystores, `.p8`/`.p12` files, service-account JSON, the match URL or passphrase, or xprem tokens. A local Play key goes in the gitignored repo-root `ci/keys/`. Secret names are in the two workflow files.
+- **Recovery inventory**, in the owner's password manager with a recovery owner: App Store Connect API key, match repository and passphrase, upload key, Play service account, xprem tokens.
+
+## v4 cutover (owner-only)
+
+1. Capture and frame store screenshots, then enter the `store/` listings, privacy answers and graphics in both consoles (`store/README.md`).
+2. Set the EU Digital Services Act trader status in both consoles.
+3. Create the Play internal tester list and attach it to the `internal` track.
+4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`.
+5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity.
+6. Verify Crashlytics, Analytics and the migration report on that build; rehearse a production OTA publish and rollback.
+7. Send that exact build to App Review; promote that same Play release from `internal` to production. Start a small staged rollout, watch, widen.
+
+After release, rollback is containment: halt the staged rollout, roll back or fix by OTA for JS-only defects, or ship a higher-numbered native build. Keep the Flutter signing assets until v4 is stable.
+
+## Development build on a fresh install
+
+With `pnpm start` running: on Android, `adb reverse tcp:8081 tcp:8081` then open `timecalendar-dev://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081`; on iOS, `xcrun simctl openurl booted "timecalendar-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"` twice (the first only answers the "Open in" prompt).

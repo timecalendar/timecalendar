@@ -2,7 +2,7 @@
 
 The React Native rewrite of the TimeCalendar app (the Flutter app lives at `../app/`). Expo SDK 58, New Architecture + Hermes, dev-client builds.
 
-This app is a member of the repository's root **pnpm workspace** (`../pnpm-workspace.yaml`, one `../pnpm-lock.yaml` for web, server, mobile and the OpenAPI client). pnpm links each project's dependencies in isolation, so Expo's exact `react` pin and the web app's own `react` never share a hoisted tree (the reason the app was once a standalone project, design D7). The workspace uses the global virtual store (`virtualStoreType: global`); dependency settings (`allowBuilds`, `overrides`, `packageExtensions`) live in the root `pnpm-workspace.yaml`. See the Architecture Book at `../docs/mobile/architecture-book/`.
+This app is a member of the repository's root **pnpm workspace** (`../pnpm-workspace.yaml`, one `../pnpm-lock.yaml` for web, server, mobile and the OpenAPI client). pnpm links each project's dependencies in isolation, so Expo's exact `react` pin and the web app's own `react` never share a hoisted tree. The workspace uses the global virtual store (`virtualStoreType: global`); dependency settings (`allowBuilds`, `overrides`, `packageExtensions`) live in the root `pnpm-workspace.yaml`.
 
 ## Prerequisites
 
