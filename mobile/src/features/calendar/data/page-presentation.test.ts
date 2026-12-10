@@ -561,6 +561,26 @@ describe("buildPagePresentation all-day lane", () => {
     expect(holiday).toMatchObject({
       key: "synced:holiday",
       spanDays: 1,
+      // A one-day event names its day: the week's lane alone does not.
+      accessibilityLabel: `Course holiday, All day, ${columns[0]!.header.label} B12`,
+    })
+  })
+
+  it("leaves the day out of a one-day all-day label in Day, whose header already names it", () => {
+    const daySpace: PageSpace = { mode: "day", firstWeekday: 1 }
+    const presentation = buildPagePresentation({
+      space: daySpace,
+      index: pageIndexOfInstant(
+        daySpace,
+        new Date("2026-10-05T12:00:00.000Z"),
+        "UTC",
+      ),
+      status: "ready",
+      events: [dateOnly("holiday", "2026-10-05", "2026-10-06")],
+      checklist: new Map(),
+      environment: environment({ displayZone: "UTC" }),
+    })
+    expect(presentation.columns[0]!.allDayTiles[0]).toMatchObject({
       accessibilityLabel: "Course holiday, All day B12",
     })
   })

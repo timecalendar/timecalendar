@@ -76,20 +76,20 @@ export function CalendarScreenHeader({
   return (
     <Stack.Screen
       options={{
-        headerTitle:
-          view === "agenda"
-            ? title
-            : () => (
-                <CalendarHeaderTitle
-                  title={title}
-                  compactTitle={compactTitle}
-                  contextHeading={contextHeading}
-                  pageKey={pageKey}
-                  active={titleTargetActive}
-                  color={theme.text}
-                  onTitleTargetChange={onTitleTargetChange}
-                />
-              ),
+        // Agenda too: the compact month and the capped text size keep the
+        // title clear of the view menu and the actions at large text sizes.
+        // Only the timeline registers it as the page-title focus target.
+        headerTitle: () => (
+          <CalendarHeaderTitle
+            title={title}
+            compactTitle={compactTitle}
+            contextHeading={contextHeading}
+            pageKey={pageKey}
+            active={view !== "agenda" && titleTargetActive}
+            color={theme.text}
+            onTitleTargetChange={onTitleTargetChange}
+          />
+        ),
         headerTitleAlign: "center",
         // iOS 26 draws the bar's own Liquid Glass scroll-edge material; an
         // opaque fill would flatten it. Android keeps the themed M3 top bar.

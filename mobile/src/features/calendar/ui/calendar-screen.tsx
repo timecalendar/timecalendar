@@ -47,7 +47,10 @@ import {
 } from "@/test-support/owned-calendar/accessibility-probe"
 import { Spacing, useTheme } from "@/theme"
 
-import { CalendarAgendaPane } from "./calendar-agenda-pane"
+import {
+  CalendarAgendaPane,
+  type CalendarAgendaPaneHandle,
+} from "./calendar-agenda-pane"
 import { CalendarScreenHeader } from "./calendar-screen/calendar-screen-header"
 import {
   CalendarScreenStatus,
@@ -74,6 +77,7 @@ export function CalendarScreen() {
     now,
     timelineMode,
     selectedDate,
+    agendaFocusDay,
     firstWeekday,
     displayZone,
     canGoToToday,
@@ -83,10 +87,12 @@ export function CalendarScreen() {
     pixelsPerHour,
     settleVerticalOffset,
     settleZoom,
+    setAgendaAwayFromToday,
   } = useCalendarScreenController()
   const { showWeekends } = useShowWeekendsPreference()
   const timelineHeading = formatFullDay(selectedDate, locale, displayZone)
   const calendarShellRef = useRef<OwnedCalendarShellHandle>(null)
+  const agendaRef = useRef<CalendarAgendaPaneHandle>(null)
   const isFocused = useIsFocused()
 
   const space = { mode: timelineMode, firstWeekday }
@@ -132,10 +138,6 @@ export function CalendarScreen() {
     visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
       .length,
   })
-  // The Agenda opens on today when the selected period holds it, otherwise on
-  // the period the user navigated to.
-  const agendaFocusDay = canGoToToday ? selectedDate : now
-
   const onPressEvent = (uid: string) => {
     if (isAccessibilityProbe) {
       recordAccessibilityProbeDiagnostic({ kind: "route", uid })
@@ -185,6 +187,9 @@ export function CalendarScreen() {
             ? () => {
                 goToToday()
                 calendarShellRef.current?.scrollToNow()
+                // Already focused on today (only scrolled away): the pane keeps
+                // its key, so it is told to scroll back.
+                agendaRef.current?.scrollToToday()
               }
             : undefined
         }
@@ -210,9 +215,12 @@ export function CalendarScreen() {
           />
           {view === "agenda" ? (
             <CalendarAgendaPane
+              ref={agendaRef}
               key={dayKey(agendaFocusDay, displayZone)}
               focusDay={agendaFocusDay}
               now={now}
+              uses24HourClock={uses24HourClock}
+              onAwayFromTodayChange={setAgendaAwayFromToday}
               displayZone={displayZone}
               locale={locale}
               showEmpty={status === null}

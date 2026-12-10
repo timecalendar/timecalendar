@@ -15,6 +15,7 @@ import {
   AppState,
   Platform,
   type ScrollView,
+  SectionList,
   StyleSheet,
 } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
@@ -40,7 +41,7 @@ import {
   startOfWeekInZone,
   type TimedCalendarEventV1,
   useCalendarClock,
-  useCalendarEvents,
+  useCalendarEventsSnapshot,
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
@@ -79,7 +80,7 @@ jest.mock("@/features/calendar/data", () => {
   return {
     ...actual,
     useCalendarClock: jest.fn(),
-    useCalendarEvents: jest.fn(),
+    useCalendarEventsSnapshot: jest.fn(),
     useCalendarWindow: jest.fn(
       (environment: Parameters<typeof actual.useCalendarWindow>[0]) =>
         actual.useCalendarWindow({
@@ -193,7 +194,10 @@ const mockReadWindow = jest.fn<
     "invalid-date-range": 0,
   },
 }))
-const mockUseCalendarEvents = useCalendarEvents as jest.Mock
+const mockUseCalendarEventsSnapshot = jest.mocked(useCalendarEventsSnapshot)
+// The Agenda's read: the events for a range, and whether the read has settled.
+const mockUseCalendarEvents = jest.fn<CalendarEvent[], [unknown]>()
+let mockEventsReady = true
 const mockUseCalendarClock = useCalendarClock as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
@@ -307,6 +311,14 @@ beforeEach(() => {
   mockReadWindow.mockClear()
   mockUseCalendarEvents.mockReset()
   mockUseCalendarEvents.mockReturnValue([calendarEvent()])
+  mockEventsReady = true
+  mockUseCalendarEventsSnapshot.mockImplementation(
+    (range) =>
+      ({
+        events: mockUseCalendarEvents(range),
+        ready: mockEventsReady,
+      }) as unknown as ReturnType<typeof useCalendarEventsSnapshot>,
+  )
   mockUseCalendarClock.mockReturnValue(new Date())
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseChecklistProgress.mockReturnValue(new Map())
@@ -411,7 +423,9 @@ describe("CalendarScreen owned shell", () => {
 
     expect(screen.getByText("(No title)")).toBeOnTheScreen()
     expect(
-      screen.getByLabelText("(No title), 09:00 – 10:30 Room A1. View details"),
+      screen.getByLabelText(
+        "Up next, (No title), 09:00 – 10:30 Room A1. View details",
+      ),
     ).toBeOnTheScreen()
   })
 
@@ -625,7 +639,7 @@ describe("CalendarScreen owned shell", () => {
     expect(mockAnnounce).not.toHaveBeenCalled()
   })
 
-  it("switches Week to Monday Day and preserves the settled clock offset", async () => {
+  it("switches Week to the focused Day and preserves the settled clock offset", async () => {
     mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-16" })
     await render(<CalendarScreen />)
     await settleCalendarPager()
@@ -644,10 +658,11 @@ describe("CalendarScreen owned shell", () => {
     )
     mockAnnounce.mockClear()
 
+    // The deep link focused Wednesday: Day opens on it, not on Monday.
     await chooseCalendarView("day")
     expect(
       screen.getByRole("adjustable", {
-        name: formatFullDay(new Date(2026, 8, 14), "en", ZONE),
+        name: formatFullDay(new Date(2026, 8, 16), "en", ZONE),
       }),
     ).toBeOnTheScreen()
     expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
@@ -655,6 +670,56 @@ describe("CalendarScreen owned shell", () => {
       { x: 0, y: 540 },
     )
     expect(mockAnnounce).not.toHaveBeenCalled()
+  })
+
+  it("keeps a focused Thursday through Day → Week → Day", async () => {
+    setCalendarView("day")
+    mockUseCalendarClock.mockReturnValue(new Date(2026, 5, 16, 12))
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-06-25" })
+    await render(<CalendarScreen />)
+    const thursday = formatFullDay(new Date(2026, 5, 25), "en", ZONE)
+    expect(screen.getByRole("adjustable", { name: thursday })).toBeOnTheScreen()
+
+    await chooseCalendarView("week")
+    expect(
+      screen.getByRole("adjustable", {
+        name: formatFullDay(new Date(2026, 5, 22), "en", ZONE),
+      }),
+    ).toBeOnTheScreen()
+    await chooseCalendarView("day")
+    expect(screen.getByRole("adjustable", { name: thursday })).toBeOnTheScreen()
+  })
+
+  it("opens Day on today from the Week that holds it", async () => {
+    mockUseCalendarClock.mockReturnValue(new Date(2026, 5, 17, 12))
+    await render(<CalendarScreen />)
+    await chooseCalendarView("day")
+    expect(
+      screen.getByRole("adjustable", {
+        name: formatFullDay(new Date(2026, 5, 17), "en", ZONE),
+      }),
+    ).toBeOnTheScreen()
+  })
+
+  it("keeps the focused civil day when the display zone moves west", async () => {
+    setCalendarView("day")
+    setTimezonePreference("Asia/Tokyo")
+    mockUseCalendarClock.mockReturnValue(new Date("2026-06-16T03:00:00Z"))
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-06-22" })
+    await render(<CalendarScreen />)
+
+    await act(async () => {
+      setTimezonePreference("Pacific/Honolulu")
+    })
+    expect(
+      screen.getByRole("adjustable", {
+        name: formatFullDay(
+          new Date("2026-06-22T10:00:00Z"),
+          "en",
+          "Pacific/Honolulu",
+        ),
+      }),
+    ).toBeOnTheScreen()
   })
 
   it("pages Day across a weekend then switches to its containing Week", async () => {
@@ -896,6 +961,33 @@ describe("CalendarScreen owned shell", () => {
     } finally {
       refSpy.mockRestore()
     }
+  })
+
+  it("offers Today on today's page once the timeline scrolls far from now", async () => {
+    mockUseCalendarClock.mockReturnValue(new Date("2026-06-17T20:00:00"))
+    await render(<CalendarScreen />)
+    await settleCalendarPager()
+    expect(screen.queryByTestId("calendar-today")).toBeNull()
+
+    const settle = (y: number) =>
+      fireEvent(
+        screen.getByTestId("owned-calendar-canvas"),
+        "momentumScrollEnd",
+        {
+          nativeEvent: {
+            contentOffset: { x: 0, y },
+            contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+            contentSize: { width: 400, height: 1441 },
+            layoutMeasurement: { width: 400, height: 800 },
+          },
+        },
+      )
+    // Midnight to early morning: 20:00 is far below.
+    await settle(0)
+    expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+
+    await fireEvent.press(screen.getByTestId("calendar-today"))
+    expect(screen.queryByTestId("calendar-today")).toBeNull()
   })
 
   it("retains Today as an observable selected-date action", async () => {
@@ -1176,11 +1268,11 @@ describe("CalendarScreen owned shell", () => {
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
     expect(
       screen.getByRole("adjustable", {
-        name: formatFullDay(new Date(2026, 8, 14), "en", ZONE),
+        name: formatFullDay(new Date(2026, 8, 16), "en", ZONE),
       }),
     ).toBeOnTheScreen()
     expect(
-      screen.getByTestId("owned-calendar-date-2026-09-14"),
+      screen.getByTestId("owned-calendar-date-2026-09-16"),
     ).toBeOnTheScreen()
     expect(mockAnnounce).not.toHaveBeenCalled()
   })
@@ -1403,7 +1495,7 @@ describe("CalendarScreen retained Agenda", () => {
 
       await fireEvent.press(
         screen.getByLabelText(
-          "Algorithms, 09:00 – 10:30 Room A1. View details",
+          "Up next, Algorithms, 09:00 – 10:30 Room A1. View details",
         ),
       )
       expect(mockPush).toHaveBeenCalledWith(`/event-details/${id}`)
@@ -1424,7 +1516,7 @@ describe("CalendarScreen retained Agenda", () => {
     })
     const tile = screen.getByTestId("agenda-event-synced-1-progress-1-2")
     expect(tile.props.accessibilityRole).toBe("button")
-    expect(tile.props.accessibilityLabel).toMatch(/^Algorithms, /)
+    expect(tile.props.accessibilityLabel).toMatch(/^Up next, Algorithms, /)
     const style = StyleSheet.flatten(tile.props.style)
     expect(style.backgroundColor).toBe(appearance.surface)
     expect(style.backgroundColor).not.toBe(Colors.light.backgroundElement)
@@ -1505,6 +1597,99 @@ describe("CalendarScreen retained Agenda", () => {
       expect(mockSync).toHaveBeenCalledTimes(1)
     } finally {
       onlineManager.setOnline(true)
+    }
+  })
+
+  it("keeps the empty-period notice out until the Agenda read settles", async () => {
+    mockUseCalendarEvents.mockReturnValue([])
+    mockEventsReady = false
+    const view = await render(<CalendarScreen />)
+    await openAgenda()
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
+
+    mockEventsReady = true
+    await view.rerender(<CalendarScreen />)
+    expect(screen.getByTestId("calendar-empty")).toBeOnTheScreen()
+  })
+
+  it("opens a deep-linked day in Agenda on that exact day, not its Monday", async () => {
+    setCalendarView("agenda")
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-06-18" })
+    await render(<CalendarScreen />)
+
+    const thursday = startOfDayInZone(new Date(2026, 5, 18, 12), ZONE)
+    expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0]).toMatchObject({
+      from: addDaysInZone(thursday, -7, ZONE),
+    })
+    expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+  })
+
+  it("formats Agenda times on the device's 12-hour clock", async () => {
+    mockUseCalendars.mockReturnValue(deviceCalendars(false))
+    await render(<CalendarScreen />)
+    await openAgenda()
+
+    expect(
+      screen.getByLabelText(/^Up next, Algorithms, 9:00 AM – 10:30 AM/),
+    ).toBeOnTheScreen()
+  })
+
+  it("marks a multi-day event up next on one day only", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({
+        startsAt: new Date(2026, 5, 16, 9),
+        endsAt: new Date(2026, 5, 18, 10),
+      }),
+    ])
+    await render(<CalendarScreen />)
+    await openAgenda()
+
+    expect(screen.getAllByLabelText(/^Algorithms, /, HIDDEN)).toHaveLength(2)
+    expect(screen.getAllByLabelText(/^Up next, Algorithms, /)).toHaveLength(1)
+    expect(
+      screen.getAllByTestId("agenda-upcoming-indicator", HIDDEN),
+    ).toHaveLength(1)
+  })
+
+  it("offers Today once today's section scrolls out of view, and scrolls back to it", async () => {
+    const later = calendarEvent({
+      id: "later",
+      startsAt: new Date(2026, 6, 20, 9),
+      endsAt: new Date(2026, 6, 20, 10),
+    })
+    mockUseCalendarEvents.mockReturnValue([calendarEvent(), later])
+    const scrollToLocation = jest.spyOn(
+      SectionList.prototype,
+      "scrollToLocation",
+    )
+    try {
+      await render(<CalendarScreen />)
+      await openAgenda()
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+
+      // Only July 20's row is on screen: flat index 4 is its first item
+      // (each section flattens to header, rows, footer).
+      const list = screen.getByTestId("agenda-section-list")
+      await act(async () => {
+        list.props.onViewableItemsChanged({
+          viewableItems: [
+            { item: later, key: "synced:later", index: 4, isViewable: true },
+          ],
+          changed: [],
+        })
+      })
+      expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+
+      scrollToLocation.mockClear()
+      await fireEvent.press(screen.getByTestId("calendar-today"))
+      expect(scrollToLocation).toHaveBeenCalledWith({
+        sectionIndex: 0,
+        itemIndex: 0,
+        animated: false,
+      })
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+    } finally {
+      scrollToLocation.mockRestore()
     }
   })
 

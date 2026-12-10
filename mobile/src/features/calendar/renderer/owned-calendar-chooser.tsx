@@ -2,6 +2,7 @@ import { Fragment } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Modal,
+  type ModalProps,
   Platform,
   Pressable,
   ScrollView,
@@ -30,6 +31,14 @@ const SHEET_RADIUS = Platform.select({ ios: SheetCornerRadius, default: 28 })
 const CARD_RADIUS = Platform.select({ ios: 24, default: 16 })
 const ACCENT_WIDTH = 4
 const CLOSE_SIZE = 30
+
+const CHOOSER_ORIENTATIONS: ModalProps["supportedOrientations"] = [
+  "portrait",
+  "portrait-upside-down",
+  "landscape",
+  "landscape-left",
+  "landscape-right",
+]
 
 /** iOS dims a pressed option; Android shows the ripple instead. */
 export function chooserOptionStyle(pressed: boolean, ios: boolean) {
@@ -74,6 +83,10 @@ export function EventChooser({
       testID="owned-calendar-event-chooser-modal"
       visible={tiles !== null}
       transparent
+      // The calendar rotates; a portrait-only modal would force iOS back to
+      // portrait under the user. Edge to edge on Android, so the scrim covers
+      // the system bars like every other dialog.
+      supportedOrientations={CHOOSER_ORIENTATIONS}
       statusBarTranslucent
       navigationBarTranslucent
       animationType={reduceMotion ? "none" : "fade"}
