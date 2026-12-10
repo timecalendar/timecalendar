@@ -82,7 +82,7 @@ export function EventChooser({
       <PageSurfaceContext.Provider value="grouped">
         <ChooserSheet
           tiles={tiles ?? []}
-          reduceMotion={reduceMotion}
+          reduceMotion={reduceMotion === true}
           onChoose={onChoose}
           onClose={onClose}
         />
@@ -126,7 +126,7 @@ function ChooserSheet({
         style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]}
       />
       <Animated.View
-        entering={reduceMotion ? undefined : SlideInDown.duration(280)}
+        {...(reduceMotion ? {} : { entering: SlideInDown.duration(280) })}
         style={styles.sheetSlot}
       >
         <View

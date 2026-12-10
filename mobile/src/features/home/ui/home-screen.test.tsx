@@ -475,7 +475,7 @@ describe("HomeScreen", () => {
   it("offers open, share and hide on a synced tile's long-press menu", async () => {
     const share = jest
       .spyOn(Share, "share")
-      .mockResolvedValue({ action: "sharedAction" })
+      .mockResolvedValue({ action: "sharedAction", activityType: undefined })
     mockUseCalendarEvents.mockReturnValue([
       todayEvent({ id: "sync-1", userCalendarId: "cal-1" }),
     ])
