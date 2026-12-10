@@ -217,8 +217,20 @@ The registry lists, in this order (paths under `mobile/src/`):
   pill draws in the surface foreground; elsewhere (the week grid) the pills are `positive` when
   complete and `informational` otherwise. The `compact` variant fitted inside calendar grid tiles
   keeps its own drawing (`event-checklists/ui/checklist-progress-indicator.test.tsx`).
-- Home's brand lockup renders the app name as a one-line `title2` header capped at
-  `WordmarkMaxFontScale` (`ui/home-screen.test.tsx`).
+- Home has no in-content brand lockup: its nested Stack's native large title ("Home" /
+  "Accueil", `home.title`) names the page, and the welcome greeting is a `title` heading
+  (`ui/home-screen.test.tsx`).
+- Home's Up next shelf is a horizontal `FlatList` snapping one 200 pt card at a time
+  (`snapToInterval` card + gap, `decelerationRate="fast"`). "See all" and the next-day card are
+  pressable with the platform pressed state and, on iOS, a trailing `chevron.forward`.
+- Home's Up next cards and all-day items open a long-press `MenuView` (`home-event-menu.tsx`):
+  Open details, Edit (personal) or Hide this occurrence (synced, destructive, no confirmation —
+  reversible in Hidden events), and Share. iOS uses the SwiftUI context menu; Android opens the
+  M3 dropdown from the tile's `EventSurface onLongPress` with a selection haptic. Today-timeline
+  tiles keep tap only (their absolute geometry is not wrapped in a native host).
+- Home's times (welcome caption, next-day "First at", tile ranges, the timeline hour column)
+  follow the device 12/24-hour setting (`useUses24HourClock`); a midnight window end reads
+  "24:00" on a 24-hour clock (`ui/today-timeline.test.tsx`).
 - `onboarding/index` keeps its branded safe-area composition. Each welcome page wraps its content
   in a vertical ScrollView that centers when the content fits and scrolls when it does not; at
   accessibility text sizes the illustration takes half its height, page titles cap at
@@ -256,8 +268,9 @@ The registry lists, in this order (paths under `mobile/src/`):
   - Personal events: on iOS a right Add (`plus`, `personal-events-add`); Android adds through a
     `FloatingAction` with the same testID, and the list pads by `Layout.fabClearance`. Both are
     labelled "Add event".
-  - Home: an Android `FloatingAction` (`home-add-personal-event`) over the scroll, which pads by
-    `Layout.fabClearance`; iOS keeps its in-content glass "+" (5.9).
+  - Home: on iOS a right Add bar item (`plus`, `home-add-personal-event`) of the Home Stack;
+    Android adds through a `FloatingAction` with the same testID over the scroll, which pads by
+    `Layout.fabClearance`. Both are labelled "Add personal event".
   - Event details: a `HeaderToolbar` — Edit (`event-details-edit`) for a personal event, and a
     `•••` menu (`event-details-more`) with Share plus Delete Event or the hide/unhide commands.
   - Changelog sheet: the right text action Close with its hint (`changelog-close`).

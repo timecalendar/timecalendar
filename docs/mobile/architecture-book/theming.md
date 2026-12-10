@@ -112,7 +112,7 @@ surfaces and calendar content; native controls are tinted and composed rather th
   - `Spacing` carries `twoHalf` (12) and `fiveHalf` (48) between the existing steps.
   - `MinTouchTarget` is 44 on iOS and 48 elsewhere, resolved by `Platform.select` at module load like `Fonts`.
   - `IconSize` (`small` 14 / `medium` 17 / `large` 22 / `xlarge` 28).
-  - `WordmarkMaxFontScale` (1.5) is the `maxFontSizeMultiplier` of text that carries the one-word brand name (Home app name, onboarding page titles). See [Accessibility](./accessibility.md).
+  - `WordmarkMaxFontScale` (1.5) is the `maxFontSizeMultiplier` of text that carries the one-word brand name (onboarding page titles). See [Accessibility](./accessibility.md).
   - `ChevronMaxFontScale` (2) is the `maxFontSizeMultiplier` of a text-scaled row chevron (the school row), so the cue stays smaller than the row text at accessibility sizes.
 - **Text-scale seam (`src/theme/text-scale.ts`):** `AccessibilityFontScale` (1.786), `isAccessibilityTextSize(fontScale)` and `useIsAccessibilityTextSize()`, which reads `useWindowDimensions().fontScale` and follows a live change. Layouts that change shape at accessibility text sizes read it; `src/theme/text-scale.test.ts` pins the threshold.
   - `StateOpacity` (`pressed` 0.65, `disabled` 0.55). `pressed` is the iOS press feedback only; Android pressed state is the `ripple` color.
@@ -791,8 +791,8 @@ platform's own control. See ADR [075](./decisions/075-header-and-floating-action
   `formSheet`, grabber, `SheetCornerRadius` 24; `fullScreenModal` on Android when
   `android: "modal"`) and `modalRoute()`. Every preset keeps the header shown for the toolbar.
 - **Create action:** a trailing iOS header item and an Android `FloatingAction`, never both,
-  with one label (calendar, user calendars, personal events). Home's iOS add stays an in-content glass button,
-  since `(tabs)` has no header (5.9).
+  with one label (calendar, user calendars, personal events, Home). Home's iOS add is a bar item
+  of its own nested Stack (`home-add-personal-event`), resolving the 5.9 deferral.
 - **`FloatingAction({ icon, label, testID, onPress })`** (`chrome/floating-action.tsx`) is the
   Compose M3 `FloatingActionButton` in a `SeededComposeHost`, absolute at the 16 dp margin
   (`Spacing.three`) bottom right. Its icon carries `label` as content description. Its

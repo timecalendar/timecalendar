@@ -7,16 +7,28 @@ import {
   type ViewStyle,
 } from "react-native"
 
-import { StatusView, ThemedText } from "@/design"
+import { useListPalette } from "@/components/chrome"
+import { Icon, StatusView, ThemedText } from "@/design"
 import {
   type CalendarEvent,
+  formatClockTime,
   formatFullDay,
-  formatTime,
 } from "@/features/calendar/data"
 import { type ChecklistProgressMap } from "@/features/event-checklists"
 import { type NextActiveDay } from "@/features/home/data"
 import { UpcomingScroller } from "@/features/home/ui/upcoming-scroller"
-import { Radii, Spacing, useTheme } from "@/theme"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
+import {
+  ChevronMaxFontScale,
+  IconSize,
+  MinTouchTarget,
+  Radii,
+  Spacing,
+  StateOpacity,
+  useTheme,
+} from "@/theme"
+
+import { type HomeEventCommands } from "./home-event-menu"
 
 interface UpcomingSectionProps {
   laneStyle: ViewStyle
@@ -29,7 +41,7 @@ interface UpcomingSectionProps {
   todayEventCount: number
   nextDay: NextActiveDay | undefined
   onOpenCalendar: (day: Date) => void
-  onPressEvent: (event: CalendarEvent) => void
+  commands: HomeEventCommands
 }
 
 export function UpcomingSection({
@@ -43,7 +55,7 @@ export function UpcomingSection({
   todayEventCount,
   nextDay,
   onOpenCalendar,
-  onPressEvent,
+  commands,
 }: UpcomingSectionProps) {
   const { t } = useTranslation()
   const isEmpty =
@@ -66,16 +78,7 @@ export function UpcomingSection({
             {t("home.upcoming.title")}
           </ThemedText>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("home.upcoming.seeAll")}
-          onPress={() => onOpenCalendar(now)}
-          style={styles.textAction}
-        >
-          <ThemedText type="smallBold" themeColor="actionText">
-            {t("home.upcoming.seeAll")}
-          </ThemedText>
-        </Pressable>
+        <SeeAllAction onPress={() => onOpenCalendar(now)} />
       </View>
       {events.length > 0 ? (
         <UpcomingScroller
@@ -84,7 +87,7 @@ export function UpcomingSection({
           checklistProgress={checklistProgress}
           locale={locale}
           displayZone={displayZone}
-          onPressEvent={onPressEvent}
+          commands={commands}
         />
       ) : todayEventCount > 0 ? (
         <View style={laneStyle}>
@@ -108,6 +111,59 @@ export function UpcomingSection({
   )
 }
 
+// iOS draws the forward chevron on a disclosure (the ListRow convention);
+// Material has no list chevron, so Android keeps the label and its ripple.
+function DisclosureChevron() {
+  const theme = useTheme()
+  if (Platform.OS !== "ios") return null
+  return (
+    <Icon
+      ios="chevron.forward"
+      size={IconSize.small}
+      iosWeight="semibold"
+      color={theme.textTertiary}
+      scaling="text"
+      maxFontSizeMultiplier={ChevronMaxFontScale}
+    />
+  )
+}
+
+// "See all" opens the calendar on today: a text button with the system pressed
+// state (iOS dims, Android ripples) and, on iOS, the trailing chevron of a
+// "See All ›" shelf link.
+function SeeAllAction({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  return (
+    <Pressable
+      testID="home-see-all"
+      accessibilityRole="button"
+      accessibilityLabel={t("home.upcoming.seeAll")}
+      accessibilityHint={t("home.upcoming.seeAllHint")}
+      onPress={onPress}
+      android_ripple={{ color: theme.ripple, borderless: true }}
+      style={({ pressed }) => [
+        styles.textAction,
+        Platform.OS === "ios" && pressed && styles.iosPressed,
+      ]}
+    >
+      <ThemedText type="smallBold" themeColor="actionText">
+        {t("home.upcoming.seeAll")}
+      </ThemedText>
+      {Platform.OS === "ios" ? (
+        <Icon
+          ios="chevron.forward"
+          size={IconSize.small}
+          iosWeight="semibold"
+          color={theme.actionText}
+          scaling="text"
+          maxFontSizeMultiplier={ChevronMaxFontScale}
+        />
+      ) : null}
+    </Pressable>
+  )
+}
+
 function NextDayCard({
   day,
   count,
@@ -125,6 +181,8 @@ function NextDayCard({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const palette = useListPalette()
+  const uses24HourClock = useUses24HourClock()
   const date = formatFullDay(day, locale, displayZone)
   return (
     <Pressable
@@ -135,20 +193,30 @@ function NextDayCard({
       android_ripple={{ color: theme.ripple, foreground: true }}
       style={({ pressed }) => [
         styles.nextDayCard,
-        { backgroundColor: theme.backgroundElement },
+        // The grouped card fill: white on the iOS grouped canvas, the M3
+        // surfaceContainer on Android.
+        { backgroundColor: palette.surface },
         Platform.OS === "ios" && pressed && styles.iosPressed,
       ]}
     >
-      <ThemedText type="smallBold">
-        {t("home.nextDay.count", { date, count })}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {firstStart === undefined
-          ? t("home.nextDay.allDay")
-          : t("home.nextDay.first", {
-              time: formatTime(firstStart, locale, displayZone),
-            })}
-      </ThemedText>
+      <View style={styles.nextDayText}>
+        <ThemedText type="smallBold">
+          {t("home.nextDay.count", { date, count })}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {firstStart === undefined
+            ? t("home.nextDay.allDay")
+            : t("home.nextDay.first", {
+                time: formatClockTime(
+                  firstStart,
+                  locale,
+                  displayZone,
+                  uses24HourClock,
+                ),
+              })}
+        </ThemedText>
+      </View>
+      <DisclosureChevron />
     </Pressable>
   )
 }
@@ -156,23 +224,29 @@ function NextDayCard({
 const styles = StyleSheet.create({
   section: { gap: Spacing.one },
   sectionHeader: {
-    minHeight: Platform.OS === "android" ? 48 : 44,
+    minHeight: MinTouchTarget,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   emptyState: { flexShrink: 1 },
   textAction: {
-    minWidth: Platform.OS === "android" ? 48 : 44,
-    minHeight: Platform.OS === "android" ? 48 : 44,
-    alignItems: "flex-end",
-    justifyContent: "center",
+    minWidth: MinTouchTarget,
+    minHeight: MinTouchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: Spacing.one,
   },
   nextDayCard: {
     minHeight: 72,
     padding: Spacing.three,
     borderRadius: Radii.large,
-    gap: Spacing.one,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    overflow: "hidden",
   },
-  iosPressed: { opacity: 0.62 },
+  nextDayText: { flex: 1, gap: Spacing.one },
+  iosPressed: { opacity: StateOpacity.pressed },
 })

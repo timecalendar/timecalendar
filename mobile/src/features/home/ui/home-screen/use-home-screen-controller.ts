@@ -1,13 +1,17 @@
 import { router } from "expo-router"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import { Share } from "react-native"
 
+import { haptics } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   addDaysInZone,
   type CalendarEvent,
   dayKey,
+  displayEventTitle,
   eventRoute,
+  formatEventDateRange,
   personalEventFormRoute,
   resolveLocale,
   startOfDayInZone,
@@ -16,6 +20,7 @@ import {
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
+import { useHideActions } from "@/features/hidden-events/data"
 import {
   dayCaption,
   dynamicHourRange,
@@ -30,7 +35,7 @@ import { useDisplayZone } from "@/features/settings/prefs"
 const FUTURE_WINDOW_DAYS = 14
 
 export function useHomeScreenController() {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   // The calendar's minute-aligned clock (G3-M9): it also recomputes on every
@@ -81,9 +86,38 @@ export function useHomeScreenController() {
   const needsCalendar =
     userCalendars.ready && userCalendars.calendars.length === 0
 
+  const { hideByUid, failed: hideFailed } = useHideActions()
+
   const sync = () => void syncCalendars()
+  // Pull-to-refresh ticks like the system lists do when the spinner arms.
+  const refresh = () => {
+    haptics.selection()
+    sync()
+  }
   const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
+  // No haptic: Add only navigates (the haptics contract skips navigation).
   const addEvent = () => router.push(personalEventFormRoute())
+  // The tile context menu's commands (open, edit, share, hide) — the same
+  // actions event details offers, one long-press away.
+  const editEvent = (event: CalendarEvent) =>
+    router.push(personalEventFormRoute(event.id))
+  const shareEvent = (event: CalendarEvent) => {
+    const lines = [
+      displayEventTitle(event.title, t("calendar.event.noTitle")),
+      formatEventDateRange(
+        event.startsAt,
+        event.endsAt,
+        locale,
+        event.allDay,
+        displayZone,
+      ),
+      event.location,
+    ].filter((line): line is string => line !== undefined && line.length > 0)
+    void Share.share({ message: lines.join("\n") }).catch(() => undefined)
+  }
+  // Hide this occurrence, as event details does: a direct command, reversible
+  // from Settings → Hidden events, so no confirmation.
+  const hideEvent = (event: CalendarEvent) => void hideByUid(event.id)
   // Straight to the institution step, like calendar management's Add: the
   // welcome carousel is first-launch framing, not an import entry (G3-C1).
   const importCalendar = () =>
@@ -108,9 +142,17 @@ export function useHomeScreenController() {
     caption,
     greeting,
     sync,
+    refresh,
     isSyncing,
     isError,
     openEvent,
+    eventCommands: {
+      open: openEvent,
+      edit: editEvent,
+      share: shareEvent,
+      hide: hideEvent,
+    },
+    hideFailed,
     addEvent,
     openCalendar,
     needsCalendar,

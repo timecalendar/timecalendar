@@ -15,6 +15,7 @@ import {
   type CalendarEvent,
   displayEventTitle,
   eventHeight,
+  formatHourStartLabel,
   formatTimeRange,
   hourLabels,
   HOURS_COLUMN_WIDTH,
@@ -30,6 +31,7 @@ import {
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
 import { type HourRange } from "@/features/home/data"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { MinTouchTarget, Radii, Spacing, useTheme } from "@/theme"
 
 import { homeEventOpenLabel } from "./event-accessibility"
@@ -46,6 +48,18 @@ import { homeEventOpenLabel } from "./event-accessibility"
 // Flutter home zoom (`hourHeight = 70`) — a home concern passed as `pixelsPerHour`,
 // not a grid constant (the day/week DEFAULT_PIXELS_PER_HOUR = 60 stays).
 const HOME_PIXELS_PER_HOUR = 70
+
+// The hour column follows the device's 12/24-hour setting like the calendar
+// gutter. The window can close on midnight (end hour 24): a 24-hour clock reads
+// "24:00" there, a 12-hour one wraps to "12 AM".
+function homeHourLabel(
+  hour: number,
+  locale: AppLocale,
+  uses24HourClock: boolean | null,
+): string {
+  if (hour === 24 && uses24HourClock !== false) return "24:00"
+  return formatHourStartLabel(hour % 24, locale, uses24HourClock)
+}
 
 // Day bounds + minute positioning on the DISPLAY zone's wall clock (timezone
 // design D4) — instant arithmetic stays on real timestamps, only the
@@ -134,6 +148,7 @@ export function TodayTimeline({
   const { t } = useTranslation()
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
+  const uses24HourClock = useUses24HourClock()
 
   // Overlap columns are device-independent FRACTIONS (startX/endX); only the px
   // multiplier is dynamic. The tile area is flex:1, so its real width is measured
@@ -181,6 +196,7 @@ export function TodayTimeline({
           event.endsAt,
           locale,
           displayZone,
+          uses24HourClock,
         )
         const location = event.location ?? ""
         const progress = checklistProgress.get(event.id)
@@ -248,7 +264,7 @@ export function TodayTimeline({
                   themeColor="textSecondary"
                   accessibilityRole="text"
                 >
-                  {`${String(hour).padStart(2, "0")}:00`}
+                  {homeHourLabel(hour, locale, uses24HourClock)}
                 </ThemedText>
               </View>
             ))}
@@ -296,6 +312,7 @@ export function TodayTimeline({
                 event.endsAt,
                 locale,
                 displayZone,
+                uses24HourClock,
               )
               const location = event.location ?? ""
               const progress = checklistProgress.get(event.id)

@@ -7,7 +7,7 @@ export default function AppTabs() {
 
   return (
     <NativeTabs>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Label>
           {t("home.tab.label")}
         </NativeTabs.Trigger.Label>

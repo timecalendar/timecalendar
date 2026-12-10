@@ -52,9 +52,11 @@ measured lane.
 It never wraps a virtualized list in another scroller. `PageIntro` may be caption-only when the
 native header is the route heading.
 
-The Settings tab root is the one titled-tab exception: its nested Stack shows a native large title
-(`headerLargeTitle: true`) that collapses into the compact bar on scroll. Every Settings destination
-pushed on the root Stack stays compact.
+The Settings and Home tab roots are the titled-tab exceptions: their nested Stacks show a native
+large title (Settings `headerLargeTitle: true`, Home `pageRoute({ largeTitle: true })`, iOS only)
+that collapses into the compact bar on scroll; Android keeps the compact M3 top app bar. Home's
+scroll root sets `contentInsetAdjustmentBehavior="automatic"` under `RootPage surface="grouped"
+scrollsUnderHeader`. Every destination pushed on the root Stack stays compact.
 
 **Developer page.** `/developer` is a root Stack sibling with the compact header, reached from the
 Settings hub's Developer section (the hub's last section, rendered only when the backend capability
@@ -143,9 +145,11 @@ The layout is therefore:
 - Non-tab routes (deep-link / modal / onboarding targets) as `Stack` siblings of `(tabs)`.
 
 The stable tab hierarchy is Home · Calendar · Settings (ADR
-[034](./decisions/034-settings-third-tab-identity.md)). Calendar and Settings each own a
-nested native Stack while retaining `/calendar` and `/settings` as their canonical
-tab routes. `src/app/(tabs)/settings/index.tsx` is a thin export from
+[034](./decisions/034-settings-third-tab-identity.md)). Each tab owns a nested native Stack:
+Calendar and Settings retain `/calendar` and `/settings` as their canonical tab routes, and
+Home's Stack lives in the `(home)` group (`src/app/(tabs)/(home)/_layout.tsx` +
+`index.tsx`, NativeTabs trigger `name="(home)"`), so its URL stays `/` for the startup-tab
+gate, `dismissTo("/")` and cold-start links. `src/app/(tabs)/settings/index.tsx` is a thin export from
 `@/features/settings/ui`; derivation and tested presentation stay in the feature.
 The root `/profile` route is a compatibility redirect to `/settings` for one released
 React Native version, and is not an internal navigation target.
