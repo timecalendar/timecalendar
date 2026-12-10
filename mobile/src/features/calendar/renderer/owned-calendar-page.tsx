@@ -5,6 +5,7 @@ import {
   PixelRatio,
   Platform,
   Pressable,
+  type PressableStateCallbackType,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -30,7 +31,6 @@ import CalendarFocusObserverView from "./calendar-focus-observer"
 import {
   horizontalRectangleStyle,
   TILE_TRAILING_GAP,
-  useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
@@ -47,6 +47,10 @@ const TILE_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
+// A scalar, so worklets capture a number rather than the `StyleSheet` module.
+const HAIRLINE_WIDTH = StyleSheet.hairlineWidth
+/** Width of the increased-contrast tile outline; a 4pt point keeps 1pt. */
+const INCREASED_CONTRAST_BORDER = 2
 
 export type PageEventHandlers = {
   onEventPress: (uid: string) => void
@@ -72,15 +76,23 @@ function liveEventVisualGeometry(
 ) {
   "worklet"
   const top = minutePositionTop(startMinute, pixelsPerHour, PIXEL_RATIO)
-  return shape === "point"
-    ? {
-        top: roundToDevicePixel(top - POINT_MARKER_SIZE / 2, PIXEL_RATIO),
-        height: POINT_MARKER_SIZE,
-      }
-    : {
-        top,
-        height: ((endMinute - startMinute) / 60) * pixelsPerHour,
-      }
+  if (shape === "point") {
+    // A marker at 00:00 or 24:00 stays whole inside the day.
+    return {
+      top: Math.max(
+        0,
+        Math.min(
+          roundToDevicePixel(top - POINT_MARKER_SIZE / 2, PIXEL_RATIO),
+          24 * pixelsPerHour - POINT_MARKER_SIZE,
+        ),
+      ),
+      height: POINT_MARKER_SIZE,
+    }
+  }
+  // Both edges snap to the device grid, so back-to-back tiles meet with no
+  // gap or overlap and align with the hour lines.
+  const bottom = minutePositionTop(endMinute, pixelsPerHour, PIXEL_RATIO)
+  return { top, height: Math.max(bottom - top, HAIRLINE_WIDTH) }
 }
 
 function liveEventInteractionGeometry(
@@ -231,7 +243,6 @@ function TileColumn({
   handlers: PageEventHandlers
   t: TFunction
 }) {
-  pagingLog.render("column")
   // Settling on a page only adds its invisible targets: the painted tiles and
   // their text stay mounted, so a page crossing never re-lays out visible text.
   const conflicts = committed
@@ -241,6 +252,12 @@ function TileColumn({
         platform: PAGE_PLATFORM,
       })
     : []
+  // iOS tints the pressed overlap; Android draws its foreground ripple.
+  const theme = useTheme()
+  const conflictRipple =
+    PAGE_PLATFORM === "ios"
+      ? undefined
+      : { color: theme.ripple, foreground: true }
   return (
     <View
       pointerEvents={committed ? "box-none" : "none"}
@@ -273,13 +290,19 @@ function TileColumn({
               if (!handlers.isEventActivationBlocked())
                 handlers.onChooseConflict(component.items)
             }}
-            style={[
+            android_ripple={conflictRipple}
+            style={({ pressed }: PressableStateCallbackType) => [
               styles.conflictTarget,
               horizontalRectangleStyle(component.rectangle),
               {
                 top: component.rectangle.top,
                 height: component.rectangle.bottom - component.rectangle.top,
               },
+              PAGE_PLATFORM === "ios" &&
+                pressed && {
+                  backgroundColor: theme.backgroundSelected,
+                  opacity: 1 - StateOpacity.pressed,
+                },
             ]}
           />
         ) : null,
@@ -306,16 +329,23 @@ function probeTargetFrame(
 // The accent is a child stripe, not `borderLeftWidth`: a leading border on
 // rounded corners mitres into a bump where it meets the top edge. A segment
 // that continues past midnight squares off the edge it continues through.
+// Under increased contrast, an overnight segment drops the outline edge it
+// continues through, and a 4pt point marker keeps 1pt so its fill still shows.
 function tileSurfaceStyle(tile: PageTileV1) {
   return [
     {
       backgroundColor: tile.appearance.surface,
       borderColor: tile.appearance.outline,
-      borderWidth: tile.appearance.increasedContrast ? 2 : 0,
+      borderWidth: tileBorderWidth(tile),
     },
     tile.continuesBefore && styles.tileContinuesBefore,
     tile.continuesAfter && styles.tileContinuesAfter,
   ]
+}
+
+function tileBorderWidth(tile: PageTileV1) {
+  if (!tile.appearance.increasedContrast) return 0
+  return tile.shape === "point" ? 1 : INCREASED_CONTRAST_BORDER
 }
 
 /** The tile's width in points, as `horizontalRectangleStyle` lays it out. */
@@ -327,10 +357,17 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
 }
 
 /** How many text lines fit in the settled tile at the capped Dynamic Type size. */
-function tileLineCount(settledHeight: number, textLineHeight: number) {
+function tileLineCount(
+  tile: PageTileV1,
+  settledHeight: number,
+  textLineHeight: number,
+) {
+  const outline = 2 * tileBorderWidth(tile)
   return Math.max(
     1,
-    Math.floor((settledHeight - 2 * TILE_PADDING_VERTICAL) / textLineHeight),
+    Math.floor(
+      (settledHeight - 2 * TILE_PADDING_VERTICAL - outline) / textLineHeight,
+    ),
   )
 }
 
@@ -351,7 +388,21 @@ function TileContent({
   if (width < MIN_TILE_WIDTH) return null
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
-  const lines = tileLineCount(settledHeight, textLineHeight)
+  const allLines = tileLineCount(tile, settledHeight, textLineHeight)
+  // The checklist badge takes its own line, reserved before the text so the
+  // title never pushes it out of the tile's clipped bottom edge.
+  const showsChecklist =
+    tile.checklist !== undefined &&
+    tile.checklist.total > 0 &&
+    settledHeight >= 60
+  const lines = showsChecklist && allLines >= 2 ? allLines - 1 : allLines
+  const innerWidth = Math.max(
+    0,
+    width -
+      TILE_STRIPE_WIDTH -
+      2 * TILE_PADDING_HORIZONTAL -
+      2 * tileBorderWidth(tile),
+  )
   // Narrow overlapping tiles (~25pt in portrait Week) wrap into single-letter
   // columns if given the full vertical line budget; cap to 2 crisp title lines.
   const narrow = width < 36
@@ -386,11 +437,12 @@ function TileContent({
           {tile.location}
         </ThemedText>
       )}
-      {settledHeight >= 60 && (
+      {showsChecklist && (
         <EventSurfaceContext value={tile.appearance}>
           <ChecklistProgressIndicator
             progress={tile.checklist}
             variant="compact"
+            bounds={{ width: innerWidth, height: textLineHeight }}
           />
         </EventSurfaceContext>
       )}
@@ -428,6 +480,8 @@ function CalendarTile({
   t: TFunction
 }) {
   const [pressed, setPressed] = useState(false)
+  // A page that leaves the settled slot mid-press never gets `onPressOut`.
+  if (!committed && pressed) setPressed(false)
   const settledVisual = liveEventVisualGeometry(
     tile.shape,
     tile.startMinute,
@@ -529,17 +583,16 @@ function CalendarTileVisual({
   // Destructure scalars before the worklet so Reanimated never tries to copy
   // the full PageTileV1 object (which holds JS Date fields startsAt/endsAt).
   const { shape, startMinute, endMinute } = tile
+  // Off-screen pages capture no shared value, so a pinch never wakes them.
+  const liveScale = live ? pixelsPerHour : null
   const geometryStyle = useAnimatedStyle(() => {
     const visual = liveEventVisualGeometry(
       shape,
       startMinute,
       endMinute,
-      live ? pixelsPerHour.get() : settledPixelsPerHour,
+      liveScale !== null ? liveScale.get() : settledPixelsPerHour,
     )
-    return {
-      top: visual.top,
-      height: Math.max(visual.height, StyleSheet.hairlineWidth),
-    }
+    return { top: visual.top, height: visual.height }
   })
   return (
     <Animated.View
@@ -570,6 +623,22 @@ function CalendarTileVisual({
   )
 }
 
+function nowIndicatorTop(minuteOfDay: number, pixelsPerHour: number) {
+  "worklet"
+  return Math.max(
+    0,
+    Math.min(
+      minutePositionTop(
+        minuteOfDay,
+        pixelsPerHour,
+        PIXEL_RATIO,
+        -NOW_CAP_SIZE / 2,
+      ),
+      24 * pixelsPerHour - NOW_CAP_SIZE,
+    ),
+  )
+}
+
 // The current-time indicator. Its non-color cue is SHAPE: a filled cap at the
 // leading edge of the rule, legible in greyscale and without colour perception.
 // The visible cue uses UI-thread transforms; its semantic sibling uses settled
@@ -589,11 +658,13 @@ function NowIndicator({
   color: string
   accessibilityLabel: string | undefined
 }) {
-  const positionStyle = useMinutePositionStyle(
-    minuteOfDay,
-    pixelsPerHour,
-    -NOW_CAP_SIZE / 2,
-  )
+  // The cap stays whole at 00:00 and 24:00 instead of spilling past the day.
+  const positionStyle = useAnimatedStyle(() => {
+    const scale = pixelsPerHour.get()
+    return {
+      transform: [{ translateY: nowIndicatorTop(minuteOfDay, scale) }],
+    }
+  })
   return (
     <>
       <View
@@ -610,12 +681,7 @@ function NowIndicator({
         style={[
           styles.nowIndicator,
           {
-            top: minutePositionTop(
-              minuteOfDay,
-              settledPixelsPerHour,
-              PIXEL_RATIO,
-              -NOW_CAP_SIZE / 2,
-            ),
+            top: nowIndicatorTop(minuteOfDay, settledPixelsPerHour),
             height: NOW_CAP_SIZE,
           },
         ]}
@@ -645,7 +711,7 @@ const styles = StyleSheet.create({
     left: 0,
     flexDirection: "row",
   },
-  dayColumn: { flex: 1, borderRightWidth: StyleSheet.hairlineWidth },
+  dayColumn: { flex: 1, borderRightWidth: HAIRLINE_WIDTH },
   nowColumn: { flex: 1 },
   nowIndicator: {
     position: "absolute",
@@ -688,10 +754,15 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: TILE_STRIPE_WIDTH,
   },
-  tileContinuesBefore: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  tileContinuesBefore: {
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderTopWidth: 0,
+  },
   tileContinuesAfter: {
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
   },
   tilePressed: { opacity: StateOpacity.pressed },
   tileText: { includeFontPadding: false },

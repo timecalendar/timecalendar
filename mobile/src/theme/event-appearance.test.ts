@@ -71,6 +71,11 @@ function expectFloors(
     expect(
       contrastRatio(appearance.accent, Colors.dark.background),
     ).toBeGreaterThanOrEqual(3)
+  } else {
+    // Light tiles sit on the calendar's light grid surface, not pure white.
+    expect(
+      contrastRatio(appearance.accent, Colors.light.backgroundElement),
+    ).toBeGreaterThanOrEqual(3)
   }
 }
 
@@ -145,6 +150,22 @@ describe("event appearance", () => {
     expect(appearance.outline).toBe(appearance.foreground)
     expect(appearance.increasedContrast).toBe(true)
   })
+
+  it.each(["#03A9F4", "#4CAF50", "#FF9800"])(
+    "keeps the light %s stripe at 3:1 on the light grid surface",
+    (color) => {
+      for (const { increasedContrast } of POLICIES) {
+        const { accent } = resolveEventAppearance({
+          color,
+          scheme: "light",
+          increasedContrast,
+        })
+        expect(
+          contrastRatio(accent, Colors.light.backgroundElement),
+        ).toBeGreaterThanOrEqual(3)
+      }
+    },
+  )
 
   it("meets WCAG tile contrast floors across all palette presets", () => {
     for (const { color, scheme, increasedContrast } of cases(PALETTE)) {

@@ -50,6 +50,16 @@ const CANVAS_RGB: Record<EventAppearanceScheme, Rgb> = {
   dark: parseOpaqueHex(EventCanvas.dark)!,
 }
 
+/**
+ * Every surface a tile's stripe/outline must separate from (WCAG 1.4.11, 3:1):
+ * its compositing canvas, plus the light grid (`backgroundElement`, #F0F0F3)
+ * the calendar paints light tiles on and the pure-black dark list background.
+ */
+const ACCENT_BACKDROPS: Record<EventAppearanceScheme, readonly Rgb[]> = {
+  light: [CANVAS_RGB.light, parseOpaqueHex(Colors.light.backgroundElement)!],
+  dark: [CANVAS_RGB.dark, parseOpaqueHex(Colors.dark.background)!],
+}
+
 function rgbToHex(rgb: Rgb): string {
   return `#${rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`.toUpperCase()
 }
@@ -127,11 +137,11 @@ export function resolveEventAppearance(input: {
   )
   const foreground = contrastingEndpoint(surface)
   // The stripe/outline is the tile's boundary against the canvas: move the
-  // source toward whichever endpoint contrasts the canvas until it hits 3:1.
-  const accent = blendUntil(
-    source,
-    contrastingEndpoint(canvas),
-    (candidate) => rgbContrast(candidate, canvas) >= 3,
+  // source toward whichever endpoint contrasts the canvas until it clears 3:1
+  // against the canvas and every other backdrop the tile is shown on.
+  const backdrops = ACCENT_BACKDROPS[input.scheme]
+  const accent = blendUntil(source, contrastingEndpoint(canvas), (candidate) =>
+    backdrops.every((backdrop) => rgbContrast(candidate, backdrop) >= 3),
   )
   return Object.freeze({
     source: rgbToHex(source),
