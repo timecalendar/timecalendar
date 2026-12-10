@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react-native"
 import { TextInput } from "react-native"
 
+import { haptics } from "@/design"
 import {
   type ChecklistItem,
   useChecklist,
@@ -62,14 +63,15 @@ beforeEach(() => {
 })
 
 describe("EventChecklist", () => {
-  it("renders the section heading and the add control", async () => {
+  it("renders the section heading and the add row", async () => {
     await render(<EventChecklist eventUid="ev-1" />)
     expect(screen.getByRole("header", { name: "Checklist" })).toBeTruthy()
     expect(
       within(screen.getByLabelText("Add a checklist item")).getByText(
-        "Add note",
+        "Add item",
       ),
     ).toHaveStyle({ color: Colors.light.actionText })
+    expect(screen.queryByTestId("checklist-progress")).toBeNull()
   })
 
   it("shows the empty state when there are no items", async () => {
@@ -185,40 +187,142 @@ describe("EventChecklist", () => {
     expect(screen.getByDisplayValue("Gloves")).toBeTruthy()
   })
 
-  it("moves an item up / down via the reorder controls", async () => {
+  it("moves an item up / down via the row's native menu", async () => {
     mockUseChecklist.mockReturnValue([
       item({ uuid: "u-1", order: 1 }),
       item({ uuid: "u-2", order: 2 }),
     ])
     await render(<EventChecklist eventUid="ev-1" />)
     const user = userEvent.setup()
-    await user.press(screen.getByTestId("checklist-down-u-1"))
+    await user.press(screen.getByTestId("checklist-more-u-1"))
+    await user.press(screen.getByTestId("menu-action-move-down"))
     expect(actions.moveDown).toHaveBeenCalledWith("u-1")
-    await user.press(screen.getByTestId("checklist-up-u-2"))
+    await user.press(screen.getByTestId("checklist-more-u-2"))
+    await user.press(screen.getByTestId("menu-action-move-up"))
     expect(actions.moveUp).toHaveBeenCalledWith("u-2")
   })
 
-  it("disables move-up on the first item and move-down on the last", async () => {
+  it("disables Move up on the first item and Move down on the last", async () => {
     mockUseChecklist.mockReturnValue([
       item({ uuid: "u-1", order: 1 }),
       item({ uuid: "u-2", order: 2 }),
     ])
     await render(<EventChecklist eventUid="ev-1" />)
+    const user = userEvent.setup()
+    await user.press(screen.getByTestId("checklist-more-u-1"))
     expect(
-      screen.getByTestId("checklist-up-u-1").props.accessibilityState.disabled,
-    ).toBe(true)
-    expect(
-      screen.getByTestId("checklist-down-u-2").props.accessibilityState
+      screen.getByTestId("menu-action-move-up").props.accessibilityState
         .disabled,
     ).toBe(true)
+    await user.press(screen.getByTestId("menu-action-move-up"))
+    expect(actions.moveUp).not.toHaveBeenCalled()
+    // The disabled item left the first row's menu open; read the second row's.
+    await user.press(screen.getByTestId("checklist-more-u-2"))
+    const moveDown = screen.getAllByTestId("menu-action-move-down")
+    expect(moveDown.at(-1)?.props.accessibilityState.disabled).toBe(true)
   })
 
-  it("removes an item via the remove control", async () => {
+  it("deletes an item from the row menu with a commit haptic", async () => {
+    const impact = jest.spyOn(haptics, "impactMedium")
     mockUseChecklist.mockReturnValue([item({ uuid: "u-1" })])
     await render(<EventChecklist eventUid="ev-1" />)
     const user = userEvent.setup()
-    await user.press(screen.getByTestId("checklist-remove-u-1"))
+    await user.press(screen.getByTestId("checklist-more-u-1"))
+    await user.press(screen.getByTestId("menu-action-delete"))
     expect(actions.remove).toHaveBeenCalledWith("u-1")
+    expect(impact).toHaveBeenCalledTimes(1)
+    impact.mockRestore()
+  })
+
+  it("deletes an item from its red trailing swipe action", async () => {
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1" })])
+    await render(<EventChecklist eventUid="ev-1" />)
+    const user = userEvent.setup()
+    await user.press(
+      screen.getByTestId("checklist-swipe-u-1-delete", {
+        includeHiddenElements: true,
+      }),
+    )
+    expect(actions.remove).toHaveBeenCalledWith("u-1")
+  })
+
+  it("exposes reorder and delete as accessibility actions on the note", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "u-1", order: 1 }),
+      item({ uuid: "u-2", order: 2 }),
+    ])
+    await render(<EventChecklist eventUid="ev-1" />)
+    const first = screen.getByTestId("checklist-input-u-1")
+    expect(
+      first.props.accessibilityActions.map((a: { name: string }) => a.name),
+    ).toEqual(["move-down", "delete"])
+    await fireEvent(first, "accessibilityAction", {
+      nativeEvent: { actionName: "move-down" },
+    })
+    expect(actions.moveDown).toHaveBeenCalledWith("u-1")
+    await fireEvent(
+      screen.getByTestId("checklist-input-u-2"),
+      "accessibilityAction",
+      {
+        nativeEvent: { actionName: "delete" },
+      },
+    )
+    expect(actions.remove).toHaveBeenCalledWith("u-2")
+  })
+
+  it("removes an empty item on backspace, but not a non-empty one", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "u-1", content: "" }),
+      item({ uuid: "u-2", content: "Keep", order: 2 }),
+    ])
+    await render(<EventChecklist eventUid="ev-1" />)
+    await fireEvent(screen.getByTestId("checklist-input-u-2"), "keyPress", {
+      nativeEvent: { key: "Backspace" },
+    })
+    expect(actions.remove).not.toHaveBeenCalled()
+    await fireEvent(screen.getByTestId("checklist-input-u-1"), "keyPress", {
+      nativeEvent: { key: "Backspace" },
+    })
+    expect(actions.remove).toHaveBeenCalledWith("u-1")
+  })
+
+  it("draws a circular check, filled in the brand color with a struck-through note when done", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "u-1", isChecked: true }),
+      item({ uuid: "u-2", isChecked: false, order: 2 }),
+    ])
+    await render(<EventChecklist eventUid="ev-1" />)
+    expect(screen.getByTestId("checklist-input-u-1")).toHaveStyle({
+      textDecorationLine: "line-through",
+      color: Colors.light.textSecondary,
+    })
+    expect(screen.getByTestId("checklist-input-u-2")).not.toHaveStyle({
+      textDecorationLine: "line-through",
+    })
+  })
+
+  it("shows done / total progress beside the heading", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "u-1", isChecked: true }),
+      item({ uuid: "u-2", order: 2 }),
+      item({ uuid: "u-3", order: 3 }),
+    ])
+    await render(<EventChecklist eventUid="ev-1" />)
+    const progress = screen.getByTestId("checklist-progress")
+    expect(progress).toHaveTextContent("1/3")
+    expect(progress.props.accessibilityLabel).toBe(
+      "1 of 3 checklist items completed",
+    )
+  })
+
+  it("plays a selection haptic when an item is toggled", async () => {
+    const selection = jest.spyOn(haptics, "selection")
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1" })])
+    await render(<EventChecklist eventUid="ev-1" />)
+    const user = userEvent.setup()
+    await user.press(screen.getByTestId("checklist-check-u-1"))
+    expect(selection).toHaveBeenCalledTimes(1)
+    selection.mockRestore()
   })
 
   it("surfaces an accessible failure state when a write failed", async () => {

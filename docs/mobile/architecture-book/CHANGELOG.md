@@ -1,3 +1,15 @@
+## 2026-12-10 — Native UX wave 2B: event details and checklist
+
+- Event details move to the inset-grouped surface with a keyboard-aware scroll, an unboxed hero,
+  details / description cards and a synced-only "Updated …" footnote; the header becomes a
+  `HeaderToolbar` with Edit and a `•••` menu (Share, Delete Event, direct hide/unhide — the
+  three-button hide alert is gone) ([calendar.md](./calendar.md), [features.md](./features.md)).
+- The checklist becomes a grouped card of swipe-to-delete rows with circular checks and a row
+  `MenuView` for Move up / Move down / Delete, replacing the inline ↑ ↓ × buttons; the same
+  commands are accessibility actions on each note.
+- New Android header glyphs (`share`, `delete`, `edit`, `visibility`) and in-app Material glyphs
+  for the checklist and details rows.
+
 ## 2026-12-10 — Root pnpm 12 workspace with the global virtual store
 
 - `mobile/` joins one root pnpm workspace with `web`, `server`, `openapi/javascript` and

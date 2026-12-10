@@ -11,11 +11,13 @@ const materialSymbols = {
     require("@/assets/icons/material/calendar_month.xml") as ImageSourcePropType,
   check: require("@/assets/icons/material/check.xml") as ImageSourcePropType,
   close: require("@/assets/icons/material/close.xml") as ImageSourcePropType,
+  delete: require("@/assets/icons/material/delete.xml") as ImageSourcePropType,
   developer_mode:
     require("@/assets/icons/material/developer_mode.xml") as ImageSourcePropType,
   dns: require("@/assets/icons/material/dns.xml") as ImageSourcePropType,
   download:
     require("@/assets/icons/material/download.xml") as ImageSourcePropType,
+  edit: require("@/assets/icons/material/edit.xml") as ImageSourcePropType,
   event_note:
     require("@/assets/icons/material/event_note.xml") as ImageSourcePropType,
   feedback:
@@ -36,9 +38,12 @@ const materialSymbols = {
   privacy_tip:
     require("@/assets/icons/material/privacy_tip.xml") as ImageSourcePropType,
   public: require("@/assets/icons/material/public.xml") as ImageSourcePropType,
+  share: require("@/assets/icons/material/share.xml") as ImageSourcePropType,
   today: require("@/assets/icons/material/today.xml") as ImageSourcePropType,
   view_week:
     require("@/assets/icons/material/view_week.xml") as ImageSourcePropType,
+  visibility:
+    require("@/assets/icons/material/visibility.xml") as ImageSourcePropType,
   visibility_off:
     require("@/assets/icons/material/visibility_off.xml") as ImageSourcePropType,
 } as const

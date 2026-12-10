@@ -439,8 +439,23 @@ separate. The regression scenarios live in the server's `calendar-sync` module t
 - Event details are shared by personal and synced events and include the event checklist.
   The route-facing screen owns only route/read/locale inputs and explicit loading,
   not-found, and resolved outcomes. Feature-internal calendar UI modules own status
-  presentation, the single resolved-event hide/unhide-or-edit action boundary, and rich
-  content/checklist composition; they do not widen the calendar feature barrel.
+  presentation, the resolved-event `HeaderToolbar` boundary, and rich content/checklist
+  composition; they do not widen the calendar feature barrel.
+- Event details draw on `RootPage surface="grouped"` inside a `KeyboardAwareScrollView`
+  (interactive keyboard dismissal on iOS, on-drag on Android): an unboxed hero (accent bar in the
+  event color, selectable title, day line, then time range · duration), a details card
+  (location, calendar when 2+ calendars, teachers — omitted when empty), a description card with
+  links opening the brand-tinted in-app browser, the checklist card, and an "Updated …" footnote
+  for synced events only. The header is a `HeaderToolbar`: personal events get Edit plus a `•••`
+  menu with Share and a destructive Delete Event (alert-confirmed); synced events get Share plus
+  direct Hide this occurrence / Hide all with this title, or Unhide event when hidden. Success,
+  failure and warning haptics mark those commands; a failed hide or delete keeps the screen with an
+  `ErrorNotice`.
+- The event checklist is an inset-grouped card: each item is a `SwipeableRow` (trailing red
+  Delete) around a borderless `ListCell` with a circular check, a multi-line note (backspace in an
+  empty note deletes it) and a `•••` `MenuView` (Move up / Move down / Delete). Reorder and delete
+  are also custom accessibility actions on the note. The card ends with a "+ Add item" row; the
+  header shows done/total progress when items exist.
 - Home upcoming/all-day/timed summaries and Agenda rows
   hide zero-item progress and share the explicit completed/total indicator. The visual
   primitive is excluded from accessibility; each owning event label announces the

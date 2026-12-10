@@ -1,22 +1,112 @@
 import { Stack, useRouter } from "expo-router"
+import { useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert } from "react-native"
+import { Alert, Platform, Share } from "react-native"
 
-import { useHeaderActions } from "@/components/chrome"
 import {
+  type HeaderMenuAction,
+  type HeaderMenuSection,
+  HeaderToolbar,
+  type HeaderToolbarProps,
+} from "@/components/chrome"
+import { haptics } from "@/design"
+import {
+  displayEventTitle,
   type EventDetails,
+  formatEventDateRange,
   personalEventFormRoute,
+  resolveLocale,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
+import { useDeleteEvent } from "@/features/personal-events"
+import { useDisplayZone } from "@/features/settings/prefs"
 
-export interface EventDetailsAction {
-  accessibilityLabel: string
-  text: string
-  onPress: () => void
+export type EventDetailsFailure = "hide" | "delete"
+
+// The resolved event's header chrome (decision 3A): a personal event gets an
+// Edit button, and both kinds get the `•••` native menu — Share, then Hide /
+// Unhide for a synced event or a destructive Delete for a personal one. The
+// hide commands are direct menu items (no chooser alert); a delete still asks
+// for confirmation because it cannot be undone.
+export function useEventDetailsToolbar(event: EventDetails): {
+  toolbar: HeaderToolbarProps
+  failure: EventDetailsFailure | undefined
+} {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const share = useShareEvent(event)
+  const hide = useHideMenu(event)
+  const remove = useDeleteMenu(event)
+
+  const shareSection: HeaderMenuSection = {
+    id: "share",
+    actions: [
+      {
+        id: "share",
+        label: t("eventDetails.share.action"),
+        icon: { ios: "square.and.arrow.up", android: "share" },
+        onPress: share,
+      },
+    ],
+  }
+
+  const menu = {
+    accessibilityLabel: t("eventDetails.more.label"),
+    testID: "event-details-more",
+    sections: [
+      shareSection,
+      event.kind === "personal" ? remove.section : hide.section,
+    ],
+  }
+
+  if (event.kind !== "personal") {
+    return {
+      toolbar: { menu },
+      failure: hide.failed ? "hide" : undefined,
+    }
+  }
+
+  return {
+    toolbar: {
+      actions: [
+        {
+          icon: { ios: "pencil", android: "edit" },
+          accessibilityLabel: t("eventDetails.edit.actionLabel"),
+          testID: "event-details-edit",
+          onPress: () =>
+            router.push(
+              personalEventFormRoute(event.id, { origin: "event-details" }),
+            ),
+        },
+      ],
+      menu,
+    },
+    failure: remove.failed ? "delete" : undefined,
+  }
 }
 
-export function useEventDetailsAction(event: EventDetails): {
-  action: EventDetailsAction
+function useShareEvent(event: EventDetails) {
+  const { t, i18n } = useTranslation()
+  const zone = useDisplayZone()
+  return () => {
+    const lines = [
+      displayEventTitle(event.title, t("calendar.event.noTitle")),
+      formatEventDateRange(
+        event.startsAt,
+        event.endsAt,
+        resolveLocale(i18n.language),
+        event.allDay,
+        zone,
+      ),
+      event.location,
+    ].filter((line): line is string => line !== undefined && line.length > 0)
+    // The share sheet itself offers Copy, so there is no separate copy item.
+    void Share.share({ message: lines.join("\n") }).catch(() => undefined)
+  }
+}
+
+function useHideMenu(event: EventDetails): {
+  section: HeaderMenuSection
   failed: boolean
 } {
   const { t } = useTranslation()
@@ -25,89 +115,139 @@ export function useEventDetailsAction(event: EventDetails): {
   const { hideByUid, hideByName, unhideUid, unhideName, failed } =
     useHideActions()
 
-  if (event.kind === "personal") {
-    return {
-      action: {
-        accessibilityLabel: t("eventDetails.edit.actionLabel"),
-        text: t("eventDetails.edit.action"),
-        onPress: () =>
-          router.push(
-            personalEventFormRoute(event.id, { origin: "event-details" }),
-          ),
-      },
-      failed,
-    }
-  }
-
   const title = event.title
   const hiddenByUid = uidHiddenEvents.includes(event.id)
   const hiddenByName = title !== undefined && namedHiddenEvents.includes(title)
 
+  const leaveOn = (hidden: boolean) => {
+    if (!hidden) {
+      haptics.error()
+      return
+    }
+    haptics.success()
+    router.back()
+  }
+
   if (hiddenByUid || hiddenByName) {
     return {
-      action: {
-        accessibilityLabel: t("eventDetails.unhide.actionLabel"),
-        text: t("eventDetails.unhide.action"),
-        onPress: () => {
-          if (hiddenByUid) unhideUid(event.id)
-          if (title !== undefined && hiddenByName) unhideName(title)
-        },
+      section: {
+        id: "visibility",
+        actions: [
+          {
+            id: "unhide",
+            label: t("eventDetails.unhide.action"),
+            icon: { ios: "eye", android: "visibility" },
+            onPress: () => {
+              const shown = [
+                hiddenByUid ? unhideUid(event.id) : true,
+                title !== undefined && hiddenByName ? unhideName(title) : true,
+              ].every(Boolean)
+              if (shown) haptics.success()
+              else haptics.error()
+            },
+          },
+        ],
       },
       failed,
     }
   }
 
-  return {
-    action: {
-      accessibilityLabel: t("eventDetails.hide.actionLabel"),
-      text: t("eventDetails.hide.action"),
-      onPress: () => {
-        Alert.alert(t("eventDetails.hide.title"), undefined, [
-          {
-            text: t("eventDetails.hide.thisEvent"),
-            onPress: () => {
-              if (hideByUid(event.id)) router.back()
-            },
-          },
-          ...(title === undefined
-            ? []
-            : [
-                {
-                  text: t("eventDetails.hide.byName"),
-                  onPress: () => {
-                    if (hideByName(title)) router.back()
-                  },
-                },
-              ]),
-          { text: t("eventDetails.hide.cancel"), style: "cancel" },
-        ])
-      },
+  const actions: HeaderMenuAction[] = [
+    {
+      id: "hide",
+      label: t("eventDetails.hide.occurrence"),
+      icon: { ios: "eye.slash", android: "visibility_off" },
+      destructive: true,
+      onPress: () => leaveOn(hideByUid(event.id)),
     },
-    failed,
+  ]
+  if (title !== undefined) {
+    actions.push({
+      id: "hide-title",
+      label: t("eventDetails.hide.allWithTitle"),
+      icon: { ios: "eye.slash.fill", android: "visibility_off" },
+      destructive: true,
+      onPress: () => leaveOn(hideByName(title)),
+    })
+  }
+  return { section: { id: "visibility", actions }, failed }
+}
+
+function useDeleteMenu(event: EventDetails): {
+  section: HeaderMenuSection
+  failed: boolean
+} {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const deletion = useDeleteEvent()
+  // One prompt at a time: a second tap while the alert is up, or while the
+  // delete is in flight, does nothing.
+  const busy = useRef(false)
+
+  const confirmDelete = () => {
+    if (busy.current) return
+    busy.current = true
+    haptics.warning()
+    const release = () => {
+      busy.current = false
+    }
+    Alert.alert(
+      t("personalEvents.form.deleteConfirmation.title"),
+      t("personalEvents.form.deleteConfirmation.message"),
+      [
+        {
+          text: t("personalEvents.form.deleteConfirmation.cancel"),
+          style: "cancel",
+          onPress: release,
+        },
+        {
+          text: t("personalEvents.form.deleteConfirmation.confirm"),
+          style: "destructive",
+          onPress: async () => {
+            const removed = await deletion.remove(event.id)
+            release()
+            if (!removed) {
+              haptics.error()
+              return
+            }
+            haptics.success()
+            router.back()
+          },
+        },
+      ],
+      Platform.OS === "android"
+        ? { cancelable: true, onDismiss: release }
+        : undefined,
+    )
+  }
+
+  return {
+    section: {
+      id: "delete",
+      actions: [
+        {
+          id: "delete",
+          label: t("eventDetails.delete.action"),
+          icon: { ios: "trash", android: "delete" },
+          destructive: true,
+          onPress: confirmDelete,
+        },
+      ],
+    },
+    failed: deletion.failed,
   }
 }
 
 export function EventDetailsHeader({
-  action,
+  toolbar,
 }: {
-  action?: EventDetailsAction
+  toolbar?: HeaderToolbarProps
 }) {
   const { t } = useTranslation()
-  const headerActions = useHeaderActions({
-    right: action
-      ? [
-          {
-            label: action.text,
-            accessibilityLabel: action.accessibilityLabel,
-            testID: "event-details-action",
-            onPress: action.onPress,
-          },
-        ]
-      : [],
-  })
   return (
-    <Stack.Screen
-      options={{ title: t("eventDetails.title"), ...headerActions }}
-    />
+    <>
+      <Stack.Screen options={{ title: t("eventDetails.title") }} />
+      {toolbar ? <HeaderToolbar {...toolbar} /> : null}
+    </>
   )
 }

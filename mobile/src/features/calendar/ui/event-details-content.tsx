@@ -1,7 +1,16 @@
+import type { SFSymbol } from "expo-symbols"
+import * as WebBrowser from "expo-web-browser"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
-import { ThemedText } from "@/design"
+import {
+  Icon,
+  ListCell,
+  type MaterialGlyph,
+  ListSection,
+  ThemedText,
+} from "@/design"
 import {
   effectiveCalendarName,
   useUserCalendars,
@@ -13,12 +22,26 @@ import {
   type EventDetailsTag,
   formatEventDateRange,
   formatFullDateTime,
+  formatFullDay,
+  formatTimeRange,
 } from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
-import { Radii, resolveEventAppearance, Spacing } from "@/theme"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
+import {
+  IconSize,
+  ListGeometry,
+  Radii,
+  resolveEventAppearance,
+  Spacing,
+  useTheme,
+} from "@/theme"
 
+// The event-details canvas on the inset-grouped surface, Apple Calendar style:
+// an unboxed hero (accent bar, title, when, tags), then grouped cards for the
+// details (location, calendar, teachers), the notes, and the checklist, closed
+// by a quiet "Updated …" footnote for a synced event.
 export function EventDetailsContent({
   event,
   locale,
@@ -41,52 +64,123 @@ export function EventDetailsContent({
           heldCalendar.name,
           t("userCalendars.namePlaceholder"),
         )
+  const location =
+    event.location !== undefined && event.location.length > 0
+      ? event.location
+      : undefined
+  const description =
+    event.description !== undefined && event.description.length > 0
+      ? event.description
+      : undefined
 
   return (
     <>
-      <TitleBlock event={event} locale={locale} zone={displayZone} />
-      <EventTags tags={event.tags} />
-      <View style={styles.lines}>
-        {event.location !== undefined && event.location.length > 0 && (
-          <ContentLine
-            label={t("eventDetails.location")}
-            text={event.location}
-            selectable
-          />
-        )}
-        {calendarName !== undefined && (
-          <ContentLine
-            label={t("eventDetails.calendarName")}
-            text={calendarName}
-          />
-        )}
-        {event.teachers.length > 0 && (
-          <ContentLine
-            label={t("eventDetails.teachers")}
-            text={event.teachers.join("\n")}
-          />
-        )}
-        {event.description !== undefined && event.description.length > 0 && (
-          <ContentLine
-            label={t("eventDetails.description")}
-            text={event.description}
-            selectable
-          />
-        )}
-      </View>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.footer}>
-        {t("eventDetails.updated", {
-          date: formatFullDateTime(event.exportedAt, locale, displayZone),
-        })}
-      </ThemedText>
+      <Hero event={event} locale={locale} zone={displayZone} />
+      {(location !== undefined ||
+        calendarName !== undefined ||
+        event.teachers.length > 0) && (
+        <ListSection testID="event-details-info">
+          {location !== undefined && (
+            <DetailCell
+              key="location"
+              testID="event-details-location"
+              icon={{ ios: "mappin.and.ellipse", android: "location_on" }}
+              label={t("eventDetails.location")}
+              value={location}
+            />
+          )}
+          {calendarName !== undefined && (
+            <DetailCell
+              key="calendar"
+              testID="event-details-calendar"
+              icon={{ ios: "calendar", android: "calendar_today" }}
+              label={t("eventDetails.calendarName")}
+              value={calendarName}
+            />
+          )}
+          {event.teachers.length > 0 && (
+            <DetailCell
+              key="teachers"
+              testID="event-details-teachers"
+              icon={{ ios: "person.2", android: "group" }}
+              label={t("eventDetails.teachers")}
+              value={event.teachers.join("\n")}
+            />
+          )}
+        </ListSection>
+      )}
+      {description !== undefined && (
+        <ListSection
+          title={t("eventDetails.description")}
+          testID="event-details-notes"
+        >
+          <ListCell testID="event-details-notes-cell">
+            <LinkedText text={description} />
+          </ListCell>
+        </ListSection>
+      )}
       <EventChecklist eventUid={event.id} />
+      {event.kind !== "personal" && (
+        <ThemedText
+          type="footnote"
+          tone="secondary"
+          style={styles.footer}
+          testID="event-details-updated"
+        >
+          {t("eventDetails.updated", {
+            date: formatFullDateTime(event.exportedAt, locale, displayZone),
+          })}
+        </ThemedText>
+      )}
     </>
   )
 }
 
-const ZERO_WIDTH_SPACE = "\u200B"
+// Two "when" lines, as Apple Calendar draws them: the day on the first line,
+// the time range and its length muted on the second. An all-day event reads
+// "All day"; a timed event crossing midnight keeps its full range on line one.
+function eventWhenLines(
+  event: Pick<EventDetails, "startsAt" | "endsAt" | "allDay">,
+  locale: AppLocale,
+  zone: string,
+  uses24HourClock: boolean | null,
+  t: TFunction,
+): [string, string] {
+  const { startsAt, endsAt, allDay } = event
+  if (allDay) {
+    return [
+      formatEventDateRange(startsAt, endsAt, locale, true, zone),
+      t("eventDetails.allDay"),
+    ]
+  }
+  const duration = formatDuration(endsAt.getTime() - startsAt.getTime(), t)
+  const sameDay =
+    formatFullDay(startsAt, locale, zone) ===
+    formatFullDay(endsAt, locale, zone)
+  if (!sameDay) {
+    return [
+      formatEventDateRange(startsAt, endsAt, locale, false, zone),
+      duration,
+    ]
+  }
+  const range = formatTimeRange(startsAt, endsAt, locale, zone, uses24HourClock)
+  return [
+    formatFullDay(startsAt, locale, zone),
+    duration.length > 0 ? `${range} · ${duration}` : range,
+  ]
+}
 
-function TitleBlock({
+function formatDuration(milliseconds: number, t: TFunction): string {
+  const totalMinutes = Math.round(milliseconds / 60_000)
+  if (totalMinutes <= 0) return ""
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours === 0) return t("eventDetails.duration.minutes", { minutes })
+  if (minutes === 0) return t("eventDetails.duration.hours", { hours })
+  return t("eventDetails.duration.hoursMinutes", { hours, minutes })
+}
+
+function Hero({
   event,
   locale,
   zone,
@@ -96,37 +190,28 @@ function TitleBlock({
   zone: string
 }) {
   const { t } = useTranslation()
+  const uses24HourClock = useUses24HourClock()
+  const [day, time] = eventWhenLines(event, locale, zone, uses24HourClock, t)
 
   return (
-    <View style={styles.titleBlock}>
-      <View testID="event-details-title-row" style={styles.titleRow}>
-        {/* A hidden title-step line sizes the strut, so the dot centers on the
-            first title line at every scale and Dynamic Type curve. */}
-        <View
-          testID="event-details-color-strut"
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.strut}
-        >
-          <ThemedText type="title" style={styles.strutLine}>
-            {ZERO_WIDTH_SPACE}
-          </ThemedText>
-          <View style={[styles.swatch, { backgroundColor: event.color }]} />
-        </View>
-        <ThemedText type="title" style={styles.title}>
+    <View testID="event-details-hero" style={styles.hero}>
+      <View
+        testID="event-details-accent"
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.accent, { backgroundColor: event.color }]}
+      />
+      <View style={styles.heroText}>
+        <ThemedText type="title2" selectable>
           {displayEventTitle(event.title, t("calendar.event.noTitle"))}
         </ThemedText>
+        <View style={styles.when}>
+          <ThemedText type="headline">{day}</ThemedText>
+          <ThemedText tone="secondary">{time}</ThemedText>
+        </View>
+        <EventTags tags={event.tags} />
       </View>
-      <ThemedText themeColor="textSecondary">
-        {formatEventDateRange(
-          event.startsAt,
-          event.endsAt,
-          locale,
-          event.allDay,
-          zone,
-        )}
-      </ThemedText>
     </View>
   )
 }
@@ -143,16 +228,16 @@ function EventTags({ tags }: { tags: EventDetailsTag[] }) {
         const occurrence = occurrences.get(valueKey) ?? 0
         occurrences.set(valueKey, occurrence + 1)
 
-        return <TagBubble key={`${valueKey}\u0000${occurrence}`} tag={tag} />
+        return <TagPill key={`${valueKey}\u0000${occurrence}`} tag={tag} />
       })}
     </View>
   )
 }
 
-// The tag's own colour is arbitrary (feed-supplied), so the bubble takes the
-// same contrast-resolved surface/foreground pair as an event tile: legible in
-// both schemes and at 7:1 under increased contrast.
-function TagBubble({ tag }: { tag: EventDetailsTag }) {
+// The tag's own colour is arbitrary (feed-supplied), so the pill takes the same
+// contrast-resolved surface/foreground pair as an event tile: a soft tint,
+// legible in both schemes and at 7:1 under increased contrast. No outline.
+function TagPill({ tag }: { tag: EventDetailsTag }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const increasedContrast = useIncreasedContrast()
   const appearance = resolveEventAppearance({
@@ -163,82 +248,145 @@ function TagBubble({ tag }: { tag: EventDetailsTag }) {
   return (
     <View
       testID="event-details-tag"
-      style={[
-        styles.tag,
-        {
-          backgroundColor: appearance.surface,
-          borderColor: appearance.outline,
-        },
-      ]}
+      style={[styles.tag, { backgroundColor: appearance.surface }]}
     >
-      <ThemedText type="small" style={{ color: appearance.foreground }}>
+      <ThemedText type="footnote" style={{ color: appearance.foreground }}>
         {tag.name}
       </ThemedText>
     </View>
   )
 }
 
-// Students copy room numbers and Zoom/Teams/Moodle links out of the location
-// and description, so those lines opt into native text selection (G3-Mi4).
-function ContentLine({
+const DETAIL_ICON =
+  Platform.OS === "ios" ? IconSize.large : ListGeometry.android.leadingIcon
+
+// A details row: a leading glyph, the field name as a muted caption, and the
+// value. Students copy room numbers and teacher names out of these rows, so the
+// value opts into native text selection (G3-Mi4).
+function DetailCell({
+  testID,
+  icon,
   label,
-  text,
-  selectable = false,
+  value,
 }: {
+  testID: string
+  icon: { ios: SFSymbol; android: MaterialGlyph }
   label: string
-  text: string
-  selectable?: boolean
+  value: string
 }) {
+  const theme = useTheme()
   return (
-    <View style={styles.line}>
-      <ThemedText type="smallBold" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <ThemedText selectable={selectable}>{text}</ThemedText>
-    </View>
+    <ListCell testID={testID} leadingWidth={DETAIL_ICON}>
+      <View style={styles.detail}>
+        <View style={styles.detailIcon}>
+          <Icon
+            ios={icon.ios}
+            android={icon.android}
+            size={DETAIL_ICON}
+            color={theme.textSecondary}
+            scaling="fixed"
+          />
+        </View>
+        <View style={styles.detailText}>
+          <ThemedText type="footnote" tone="secondary">
+            {label}
+          </ThemedText>
+          <ThemedText selectable>{value}</ThemedText>
+        </View>
+      </View>
+    </ListCell>
+  )
+}
+
+// http(s) links in a description (Zoom, Teams, Moodle) open in the in-app
+// browser tinted with the brand; the rest of the text stays selectable.
+const URL_PATTERN = /https?:\/\/[^\s<>"]+/g
+const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/
+
+function splitLinks(
+  text: string,
+): { text: string; url: boolean; start: number }[] {
+  const parts: { text: string; url: boolean; start: number }[] = []
+  let cursor = 0
+  for (const match of text.matchAll(URL_PATTERN)) {
+    const url = match[0].replace(TRAILING_PUNCTUATION, "")
+    const start = match.index
+    if (start > cursor)
+      parts.push({ text: text.slice(cursor, start), url: false, start: cursor })
+    parts.push({ text: url, url: true, start })
+    cursor = start + url.length
+  }
+  if (cursor < text.length)
+    parts.push({ text: text.slice(cursor), url: false, start: cursor })
+  return parts
+}
+
+function LinkedText({ text }: { text: string }) {
+  const theme = useTheme()
+  return (
+    <ThemedText selectable testID="event-details-description">
+      {splitLinks(text).map((part) =>
+        part.url ? (
+          <ThemedText
+            key={part.start}
+            accessibilityRole="link"
+            tone="action"
+            style={styles.link}
+            onPress={() =>
+              void WebBrowser.openBrowserAsync(part.text, {
+                controlsColor: theme.primary,
+              }).catch(() => undefined)
+            }
+          >
+            {part.text}
+          </ThemedText>
+        ) : (
+          part.text
+        ),
+      )}
+    </ThemedText>
   )
 }
 
 const styles = StyleSheet.create({
-  titleBlock: {
-    gap: Spacing.two,
-  },
-  titleRow: {
+  hero: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: Spacing.two,
+    gap: Spacing.three,
+    marginBottom: Spacing.five,
+    paddingHorizontal: Spacing.one,
   },
-  strut: {
-    flexDirection: "row",
-    alignItems: "center",
+  accent: {
+    width: Spacing.one,
+    borderRadius: Radii.pill,
+    borderCurve: "continuous",
   },
-  strutLine: { width: 0 },
-  swatch: {
-    width: Spacing.four,
-    height: Spacing.four,
-    borderRadius: Radii.small,
-  },
-  title: {
+  heroText: {
     flex: 1,
+    gap: Spacing.two,
   },
+  when: { gap: Spacing.half },
   tagRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: Spacing.two,
+    marginTop: Spacing.one,
   },
   tag: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    paddingVertical: Spacing.half,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: "continuous",
   },
-  lines: {
-    gap: Spacing.three,
+  detail: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: ListGeometry.leadingGap,
   },
-  line: {
-    gap: Spacing.half,
-  },
+  detailIcon: { paddingTop: Spacing.half },
+  detailText: { flex: 1, gap: Spacing.half },
+  link: { textDecorationLine: "underline" },
   footer: {
-    marginTop: Spacing.two,
+    textAlign: "center",
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
   },
 })

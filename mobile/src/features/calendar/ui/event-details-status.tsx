@@ -42,7 +42,11 @@ function EventDetailsStatus({ children }: { children: React.ReactNode }) {
   return (
     <>
       <EventDetailsHeader />
-      <RootPage testID="event-details-status-responsive-owner" lane="readable">
+      <RootPage
+        testID="event-details-status-responsive-owner"
+        lane="readable"
+        surface="grouped"
+      >
         {(layout) => (
           <View
             testID="event-details-status-responsive-lane"
