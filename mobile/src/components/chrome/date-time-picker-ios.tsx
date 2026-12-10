@@ -33,7 +33,14 @@ function pickerStyle(display: DateTimePickerProps["display"]) {
   }
 }
 
-type ModifierProps = Pick<
+// Every field is passed explicitly (possibly undefined) from the caller's
+// destructured props, so the optional keys must accept `undefined` under
+// exactOptionalPropertyTypes.
+type ModifierProps = {
+  [K in keyof PickedModifierProps]?: PickedModifierProps[K] | undefined
+}
+
+type PickedModifierProps = Pick<
   DateTimePickerProps,
   | "display"
   | "accentColor"
