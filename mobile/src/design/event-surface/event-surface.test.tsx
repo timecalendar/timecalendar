@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native"
 import {
   type Pressable,
   type PressableProps,
+  type PressableStateCallbackType,
   StyleSheet,
   Text,
 } from "react-native"
@@ -74,8 +75,9 @@ function pressableProps(): PressableProps {
 function surfaceStyle(pressed = false) {
   const { style } = pressableProps()
   if (typeof style !== "function") throw new Error("expected a style callback")
-  return (StyleSheet.flatten(style({ pressed, hovered: false })) ??
-    {}) as Record<string, unknown>
+  return (StyleSheet.flatten(
+    style({ pressed } as PressableStateCallbackType),
+  ) ?? {}) as Record<string, unknown>
 }
 
 const stripeStyle = () =>

@@ -1,12 +1,89 @@
 name: CI build & deploy
 
-# Server + web images, server tests, and deploy. Runs on every push (the deploy
-# job self-gates to main/production). Mobile checks, mobile E2E, and Flutter
-# tests live in their own workflows (ci-mobile, ci-mobile-e2e, ci-flutter).
+# Server + web images, server tests, chart and repository checks. Runs on every
+# push; images are pushed to GHCR only from main. Mobile checks, mobile E2E, and
+# Flutter tests live in their own workflows (ci-mobile, ci-mobile-e2e, ci-flutter).
+#
+# The `scope` job decides which expensive jobs a push needs: the server image
+# and its tests, the web image and the Helm chart each run only when one of
+# their inputs changed. The cheap repository checks (disclosure scan, hooks,
+# GHCR retention, e2e lifecycle) run on every push. A manual dispatch runs
+# everything.
 on:
   push:
+  workflow_dispatch:
+
+# Branch pushes share one group per branch and cancel the superseded run: their
+# scope is diffed against the merge base with main, so the newest run covers
+# every commit of the branch. Pushes to main diff against the previous main
+# commit, so they never cancel each other (a replaced run would leave a commit
+# unchecked); each one gets its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+
+env:
+  # docker/build-push-action uploads a build record artifact per build by
+  # default; it counts against the Actions storage quota and nobody reads it.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
+  scope:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.scope.outputs.server }}
+      web: ${{ steps.scope.outputs.web }}
+      chart: ${{ steps.scope.outputs.chart }}
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v6
+      with:
+        # Full history without blobs: enough to find the base commit and diff
+        # file names, at a fraction of a full clone.
+        fetch-depth: 0
+        filter: blob:none
+
+    # Base: the previous main commit for a push to main, the merge base with
+    # origin/main for any other branch. No base (manual dispatch, tag push,
+    # new branch, force-push whose base left history) runs everything.
+    # --no-renames: a moved file counts in both its old and its new area.
+    - name: Diff against the base
+      id: scope
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BEFORE: ${{ github.event.before }}
+      run: |
+        set -euo pipefail
+        base=""
+        if [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" == refs/heads/* ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            base="$BEFORE"
+          else
+            base="$(git merge-base origin/main HEAD 2>/dev/null || true)"
+          fi
+        fi
+        if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          echo "No usable base ($EVENT_NAME $GITHUB_REF): running every job."
+          for area in server web chart; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
+          exit 0
+        fi
+        changed="$(git diff --no-renames --name-only "$base" HEAD)"
+        echo "Changed files since $base:"
+        echo "$changed" | sed 's/^/  /'
+        touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
+        shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|package-lock\.json|\.nvmrc|\.dockerignore)$'
+        server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|set-target-env\.sh|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
+        web="$(touches "^(web/|openapi/|Dockerfile\.web$|ci/set-target-env\.sh$)|$shared")"
+        chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
+        echo "server=$server web=$web chart=$chart"
+        {
+          echo "server=$server"
+          echo "web=$web"
+          echo "chart=$chart"
+        } >> "$GITHUB_OUTPUT"
+
   test-ghcr-retention:
     name: Test GHCR retention contract
     runs-on: ubuntu-latest
@@ -21,6 +98,8 @@ jobs:
 
   test-chart:
     name: Test Helm chart
+    needs: scope
+    if: needs.scope.outputs.chart == 'true'
     runs-on: ubuntu-latest
     steps:
 
@@ -121,6 +200,8 @@ jobs:
 
   build-server:
     name: Build server image
+    needs: scope
+    if: needs.scope.outputs.server == 'true'
     runs-on: ubuntu-latest
     env:
       IMAGE_NAME: ghcr.io/timecalendar/timecalendar
@@ -181,6 +262,8 @@ jobs:
 
   build-web:
     name: Build web image
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       IMAGE_NAME: ghcr.io/timecalendar/timecalendar-web
@@ -216,7 +299,8 @@ jobs:
   test:
     name: Run tests
     runs-on: ubuntu-latest
-    needs: build-server
+    needs: [scope, build-server]
+    if: needs.scope.outputs.server == 'true'
     steps:
 
     - name: Checkout main

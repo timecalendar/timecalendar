@@ -267,10 +267,13 @@ offsets, preference memory, the Router native boundary, one lazy-list owner, and
 and notification resolver seams. The unchanged server validator has a representative compatibility
 table. Native sheet/search placement remains project-owner device evidence under D05.
 
-- `test-mobile` fetches full Git history, runs the deterministic E2E harness regression, installs
-  the mobile lockfile, blocks new React Doctor warnings/errors relative to `origin/main`, then runs
-  gen-drift, tsc, lint, and Jest under `TZ: UTC` with coverage. `test-mobile-timezones` runs Jest
-  without coverage under the three matrix zones (Time zones). The full React Doctor inventory remains the advisory command and
+- `ci-mobile.yml` runs three independent jobs in parallel. `mobile-static` fetches full Git
+  history, runs the deterministic E2E harness regression, installs the mobile lockfile, blocks new
+  React Doctor warnings/errors relative to `origin/main`, then runs gen-drift, tsc, lint and the
+  React Compiler check. `test-mobile` runs Jest under `TZ: UTC` with coverage.
+  `test-mobile-timezones` runs Jest without coverage under the three matrix zones (Time zones).
+  Both Jest jobs restore Jest's transform cache keyed on the lockfile and Jest/Babel config; only
+  pushes to `main` save it. The full React Doctor inventory remains the advisory command and
   normalized report defined by ADR [053](./decisions/053-react-doctor-changed-code-gate.md).
   `e2e-mobile-android` (ubuntu, KVM emulator, reuses the `build-server` image artifact via
   `E2E_SERVER_IMAGE`) and `e2e-mobile-ios` (macOS runner, Postgres/Redis provisioned natively
@@ -285,8 +288,8 @@ table. Native sheet/search placement remains project-owner device evidence under
 
 Workflows are split by concern; native E2E is **not** run on every push (cold native build + device boot is ~20–30 min/platform — toolchain cost, not app size).
 
-- **`ci-build-deploy.yml`** — server/web images, server tests, deploy (every push; deploy self-gates to main/production).
-- **`ci-mobile.yml`** — `test-mobile` (gen-drift, tsc, lint, Jest under `TZ: UTC` with coverage) and `test-mobile-timezones` (Jest in three zones, see Time zones); path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
+- **`ci-build-deploy.yml`** — server/web images, server tests, chart and repository checks on every push. A `scope` job diffs against the previous `main` commit (or the merge base with `main` on a branch) and runs the server image + tests, the web image and the Helm chart only when their inputs changed; the disclosure scan and the other repository checks always run, and a manual dispatch runs everything.
+- **`ci-mobile.yml`** — `mobile-static` (gen-drift, tsc, lint, React Compiler), `test-mobile` (Jest under `TZ: UTC` with coverage) and `test-mobile-timezones` (Jest in three zones, see Time zones), all in parallel; a newer push to a branch cancels its running check; path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
 - **`ci-mobile-e2e.yml`** — one daily schedule on `main` plus required-ref manual dispatch. Every scheduled and manual run resolves one immutable target, builds the server image and runs Android and iOS against it. No job or step is skipped, so a run's conclusion is the lane's state: `test_ci_mobile_e2e.sh` rejects job conditions, step conditions other than `if: failure()`, `continue-on-error` and change-detection outputs, each with a mutation. Daily and manual invocations serialize without cancellation, and platform failures retain Maestro debug output plus server logs (ADR [071](./decisions/071-native-e2e-runs-every-scheduled-day.md), [055](./decisions/055-native-e2e-daily-health-signal.md)).
 - **`ci-flutter.yml`** — legacy `test-app` + Flutter `test-e2e`, demoted to main/production pushes touching `app/**` (R-5 bounded maintenance).
 - **Branch-protection caveat:** path-filtered jobs that are skipped don't report a status — if any of these become _required_ checks, a skip can block a PR. None are required today.
@@ -295,7 +298,7 @@ Workflows are split by concern; native E2E is **not** run on every push (cold na
 
 Native E2E runs cold every time in CI (local builds are fast only because Gradle/DerivedData/Pods caches persist on disk). Deferred speedups: ① **AVD snapshot caching** for the Android emulator (skip cold boot); ② **iOS DerivedData cache** keyed on the lockfile (point `xcodebuild -derivedDataPath` outside the `prebuild --clean` tree so it survives); ③ confirm the **Gradle build cache** (not just deps) is active. Realistic gain ~Android 28→18 min, iOS 18→10 min on warm caches. Orthogonal to the on-demand split above. **Trigger:** when E2E run time becomes a friction point. Roadmap mirror: `docs/react-native-migration/01-roadmap/01-foundation.md` step 5.
 
-Same class, the unit gate: **CI restores no Jest transform cache** — `ci-mobile.yml` caches npm only, so every `test-mobile` run pays the full cold transform, which is what put the harness's first-render cost against the per-test budget in the first place ([ADR 044](./decisions/044-jest-per-test-time-budget.md)). Caching Jest's `cacheDirectory` keyed on the lockfile would cut both the run time and the headroom problem at its source. Out of scope where it was found (TIM-273 excludes `.github/workflows/**`). **Trigger:** the next time the gate's wall clock or its timeout headroom becomes a problem.
+The unit gate's former debt, a cold Jest transform on every run, is paid: `ci-mobile.yml` restores Jest's cache directory keyed on the lockfile and Jest/Babel config (2026-12-10). A branch whose lockfile differs from `main`'s still runs cold, so the per-test budget ([ADR 044](./decisions/044-jest-per-test-time-budget.md)) keeps its cold-run headroom.
 
 ## Tiny and malformed Calendar event proof
 

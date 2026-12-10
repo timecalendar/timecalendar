@@ -1,3 +1,16 @@
+## 2026-12-10 — Parallel mobile CI and path-scoped build CI
+
+- `ci-mobile.yml` splits the sequential `test-mobile` job into `mobile-static` (contracts,
+  React Doctor, gen-drift, tsc, lint, React Compiler) and `test-mobile` (Jest under UTC with
+  coverage), parallel with `test-mobile-timezones`; both Jest jobs restore a Jest transform cache
+  saved from `main`, and a newer branch push cancels the running check
+  ([testing.md](./testing.md) → CI topology).
+- `ci-build-deploy.yml` gains a `scope` job: server image + tests, web image and the Helm chart run
+  only when their inputs changed; the disclosure scan and repository checks still run on every
+  push ([testing.md](./testing.md) → Workflow split).
+- `ci-timezones.contract.test.ts` checks the Test step alone, so steps after it (the cache save)
+  do not break the contract.
+
 ## 2026-12-10 — `compose-semantics` builds against `@expo/ui` 58
 
 - `@expo/ui` 58 passes modifier configs as `Map<String, Dynamic>`. `compose-semantics` now depends

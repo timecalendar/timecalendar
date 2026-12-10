@@ -3,6 +3,7 @@ import type { ComponentRef } from "react"
 import {
   type Pressable,
   type PressableProps,
+  type PressableStateCallbackType,
   type StyleProp,
   StyleSheet,
   type View,
@@ -70,7 +71,10 @@ const swatchProps = (color: string) => {
 const swatchStyle = (color: string, pressed = false) => {
   const { style } = swatchProps(color)
   if (typeof style !== "function") throw new Error("expected a style callback")
-  return style({ pressed, hovered: false }) as Record<string, unknown>
+  return style({ pressed } as PressableStateCallbackType) as Record<
+    string,
+    unknown
+  >
 }
 
 describe("on Android", () => {
