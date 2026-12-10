@@ -185,7 +185,7 @@ jobs:
 
   release:
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@9e5baf67ca421ee7e9c86d774355ea1501c754ee # v1.3.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@62abc8ef5b30e92cc15b268b1649de53c8ed950a # v1.3.3
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
@@ -195,7 +195,7 @@ jobs:
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'xcode-27' }}
       submit: ${{ inputs.submit }}
       artifact-run-id: ${{ inputs.artifact_run_id }}
-      mobile-shared-version: 1.3.2
+      mobile-shared-version: 1.3.3
     secrets:
       # iOS signing & App Store Connect
       match-git-url: ${{ secrets.MATCH_GIT_URL }}

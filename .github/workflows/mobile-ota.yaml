@@ -50,7 +50,7 @@ jobs:
     # Opt-in via repository variable MOBILE_OTA_AUTO_PREVIEW='true' once XPREM_TOKEN_PREVIEW
     # is configured and the mobile preview release gate is open.
     if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@9e5baf67ca421ee7e9c86d774355ea1501c754ee # v1.3.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@62abc8ef5b30e92cc15b268b1649de53c8ed950a # v1.3.3
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -59,7 +59,7 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: preview
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
-      mobile-shared-version: 1.3.2
+      mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
 
@@ -310,7 +310,7 @@ jobs:
     name: Publish to preview
     if: github.event_name == 'workflow_dispatch' && inputs.channel == 'preview'
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@9e5baf67ca421ee7e9c86d774355ea1501c754ee # v1.3.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@62abc8ef5b30e92cc15b268b1649de53c8ed950a # v1.3.3
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -321,7 +321,7 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: preview
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
-      mobile-shared-version: 1.3.2
+      mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
 
@@ -329,7 +329,7 @@ jobs:
     name: ${{ inputs.action == 'rollback' && 'Roll back production' || 'Publish to production' }}
     if: github.event_name == 'workflow_dispatch' && inputs.channel == 'production'
     needs: target
-    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@9e5baf67ca421ee7e9c86d774355ea1501c754ee # v1.3.2
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-ota.yaml@62abc8ef5b30e92cc15b268b1649de53c8ed950a # v1.3.3
     with:
       working-directory: mobile
       runner: ubuntu-latest
@@ -341,6 +341,6 @@ jobs:
       env-var-name: OTA_CHANNEL
       env-var-value: production
       extra-env: BACKEND_ENVIRONMENT_CAPABILITY=production
-      mobile-shared-version: 1.3.2
+      mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PRODUCTION }}
