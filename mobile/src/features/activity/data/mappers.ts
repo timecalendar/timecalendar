@@ -67,16 +67,35 @@ export function rowToActivityLog(row: ActivityLogRow): ActivityLog | null {
   }
 }
 
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0
+}
+
 /**
  * Server DTO → insert row. `null` when either timestamp cannot be parsed, so an
- * unorderable date never reaches the table (see `canonicalIso`). The caller
- * skips such rows exactly as the read skips undecodable ones.
+ * unorderable date never reaches the table (see `canonicalIso`), or when a NOT
+ * NULL column would be missing: the DTO is typed but unvalidated wire data, and
+ * one incomplete item must not abort the whole page's insert transaction
+ * (G3-Mo6). The caller skips such rows exactly as the read skips undecodable
+ * ones.
  */
 export function dtoToActivityRow(
   dto: ActivityLogDto,
 ): ActivityLogInsert | null {
-  const createdAt = canonicalIso(dto.createdAt)
-  const updatedAt = canonicalIso(dto.updatedAt)
+  const wire = dto as Partial<Record<keyof ActivityLogDto, unknown>>
+  if (
+    !nonEmptyString(wire.id) ||
+    !nonEmptyString(wire.calendarId) ||
+    typeof wire.calendarName !== "string" ||
+    typeof wire.calendarChange !== "object" ||
+    wire.calendarChange === null ||
+    typeof wire.createdAt !== "string" ||
+    typeof wire.updatedAt !== "string"
+  ) {
+    return null
+  }
+  const createdAt = canonicalIso(wire.createdAt)
+  const updatedAt = canonicalIso(wire.updatedAt)
   if (createdAt === null || updatedAt === null) return null
 
   return {

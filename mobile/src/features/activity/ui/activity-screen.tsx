@@ -54,6 +54,7 @@ export function ActivityScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [olderFailed, setOlderFailed] = useState(false)
   const olderInFlight = useRef(false)
+  const cursorResetRefreshed = useRef(false)
   const markedOnMount = useRef(false)
   const isFocused = useIsFocused()
 
@@ -87,8 +88,18 @@ export function ActivityScreen() {
     setLoadingOlder(true)
     try {
       const outcome = await loadOlderPage()
+      // A rejected cursor was cleared (D3); only a newest-page refresh stores a
+      // fresh one, so the chain restarts there. Once per visit: a second reset
+      // surfaces as the footer error rather than a refresh loop (G3-Mo6).
+      if (outcome.status === "cursor-reset" && !cursorResetRefreshed.current) {
+        cursorResetRefreshed.current = true
+        setOlderFailed(false)
+        refresh()
+        return
+      }
       setOlderFailed(
         outcome.status === "failed" ||
+          outcome.status === "cursor-reset" ||
           outcome.status === "no-calendars" ||
           outcome.status === "too-many-calendars",
       )
@@ -96,7 +107,7 @@ export function ActivityScreen() {
       olderInFlight.current = false
       setLoadingOlder(false)
     }
-  }, [olderPageComplete, sections.length])
+  }, [olderPageComplete, refresh, sections.length])
 
   const refreshControl = (
     <RefreshControl
@@ -153,7 +164,10 @@ export function ActivityScreen() {
               keyExtractor={(item) => item.key}
               stickySectionHeadersEnabled={false}
               refreshControl={refreshControl}
-              onEndReached={loadOlder}
+              // A failed older page retries only from the footer action:
+              // end-reached re-fires on every layout pass and would hammer a
+              // failing endpoint (G3-Mo6).
+              onEndReached={olderFailed ? undefined : loadOlder}
               ListHeaderComponent={
                 refreshFailed ? (
                   <ErrorNotice

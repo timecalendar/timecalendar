@@ -140,7 +140,7 @@ describe("TodayTimeline", () => {
       const tile = screen.getByTestId("today-tile-ev-1")
       expect(tile.props.accessibilityRole).toBe("button")
       expect(tile.props.accessibilityLabel).toMatch(/^Algorithms, .+ Room A1$/)
-      expect(tile.props.accessibilityHint).toBe("Edit this event")
+      expect(tile.props.accessibilityHint).toBe("View event details")
       const style = StyleSheet.flatten(tile.props.style)
       expect(style.backgroundColor).toBe(appearance.surface)
       expect(style.position).toBe(position)

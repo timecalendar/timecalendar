@@ -1,4 +1,14 @@
-import { and, db, eq, gt, gte, lt, or, personalEvents } from "@/db"
+import {
+  and,
+  checklistItems,
+  db,
+  eq,
+  gt,
+  gte,
+  lt,
+  or,
+  personalEvents,
+} from "@/db"
 
 import { eventToRow, type PersonalEvent, rowToEvent } from "./types"
 
@@ -33,8 +43,15 @@ export async function upsert(event: PersonalEvent): Promise<void> {
     .onConflictDoUpdate({ target: personalEvents.uid, set: row })
 }
 
+// A personal event's uid never comes back once deleted (unlike a synced uid a
+// later sync may restore), so its checklist items are purged with it — in ONE
+// synchronous transaction (`.run()` executors, as checklist reorder) so a crash
+// can never leave orphaned checklist_items behind (G3-Mi4).
 export async function remove(uid: string): Promise<void> {
-  await db.delete(personalEvents).where(eq(personalEvents.uid, uid))
+  db.transaction((tx) => {
+    tx.delete(checklistItems).where(eq(checklistItems.eventUid, uid)).run()
+    tx.delete(personalEvents).where(eq(personalEvents.uid, uid)).run()
+  })
 }
 
 // Half-open intersection with [from, to), plus point events starting inside it.

@@ -15,8 +15,14 @@ journeys, executed lexically from `mobile/.maestro/*.yaml`:
 
 Reusable YAML belongs under `.maestro/helpers/`. Helpers run only through
 `runFlow`; the harness never discovers them as business journeys. The exact
-three-file inventory is a baseline-CI invariant in both
-`maestro-selectors.test.ts` and `test_run_e2e.sh`.
+three-file inventory is a baseline-CI invariant in `test_run_e2e.sh`.
+
+Every journey reaches its first screen through `openLink` after `stopApp`
+(`timecalendar-dev://onboarding`, `…/calendar`, `…/dev-import`,
+`…/user-calendars`). The first-launch onboarding gate (G3-C1) pushes Welcome only
+on a cold start that lands on `/` with zero calendars, so a fresh `clearState`
+install never hijacks a deep-linked journey. A new journey that cold-starts on
+`/` with no calendar must expect Welcome first.
 
 This pack is a release-health smoke signal, not the complete release acceptance
 suite. Phase 10 release candidates still receive broader human exploratory
@@ -76,11 +82,9 @@ Maestro process.
 
 Baseline CI stays the primary feedback loop:
 
-- `maestro-selectors.test.ts` recursively scans journeys and helpers, resolves
-  every `id:` regex against shipped `testID`s, rejects bare `back` and
-  `hideKeyboard`, validates title selectors across Android/iOS accessibility
-  projections, and pins the three nominal journey sequences including positive
-  anchors before negative assertions.
+- Selector integrity has no static gate since `maestro-selectors.test.ts` was
+  pruned (#571). When a `testID`, accessibility label or route a journey uses
+  changes, grep `.maestro/` in the same PR; the daily native run is the proof.
 - `test_run_e2e.sh` proves the exact inventory, lexical process-per-flow
   execution, helper exclusion, terminal stop, teardown, `--keep-up`, and the
   mutation-backed retry-classifier branches without allocating a device.

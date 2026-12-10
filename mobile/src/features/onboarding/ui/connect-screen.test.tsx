@@ -142,11 +142,14 @@ describe("ConnectScreen", () => {
       }),
     )
 
-    const content = owner.children[0] as unknown as {
-      props: { style: StyleProp<ViewStyle> }
-    }
+    const scroll = getByTestId("onboarding-connect-scroll")
     const layout = resolveResponsiveLayout(1024, "readable")
-    expect(StyleSheet.flatten(content.props.style)).toMatchObject({
+    expect(
+      StyleSheet.flatten(
+        scroll.props.contentContainerStyle as StyleProp<ViewStyle>,
+      ),
+    ).toMatchObject({
+      flexGrow: 1,
       maxWidth: layout.contentWidth + 2 * layout.gutter,
       paddingHorizontal: layout.gutter,
     })

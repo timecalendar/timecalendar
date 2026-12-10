@@ -288,6 +288,41 @@ describe("ActivityScreen behavior", () => {
     expect(mockScreenRefresh).not.toHaveBeenCalled()
   })
 
+  it("does not re-fire end reached while the older page is failing", async () => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    mockLoadOlderPage.mockResolvedValue({ status: "failed", reason: "network" })
+    await render(<ActivityScreen />)
+    await fireEvent(screen.getByTestId("activity-section-list"), "endReached")
+    await waitFor(() =>
+      expect(screen.getByTestId("activity-older-retry")).toBeTruthy(),
+    )
+    expect(
+      screen.getByTestId("activity-section-list").props.onEndReached,
+    ).toBeUndefined()
+    expect(mockLoadOlderPage).toHaveBeenCalledTimes(1)
+  })
+
+  it("restarts a reset cursor chain with one refresh, then shows the footer error", async () => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    mockLoadOlderPage.mockResolvedValue({ status: "cursor-reset" })
+    await render(<ActivityScreen />)
+    await fireEvent(screen.getByTestId("activity-section-list"), "endReached")
+    await waitFor(() => expect(mockScreenRefresh).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId("activity-older-retry")).toBeNull()
+
+    await fireEvent(screen.getByTestId("activity-section-list"), "endReached")
+    await waitFor(() =>
+      expect(screen.getByTestId("activity-older-retry")).toBeTruthy(),
+    )
+    expect(mockScreenRefresh).toHaveBeenCalledTimes(1)
+  })
+
   it("does not load beyond a completed older-page chain", async () => {
     mockUseActivityLogs.mockReturnValue({
       logs: [populatedLog()],

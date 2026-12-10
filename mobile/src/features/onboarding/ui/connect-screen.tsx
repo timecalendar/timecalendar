@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
+import { ScrollView, StyleSheet } from "react-native"
 
 import { Button, ButtonRow, PageIntro, RootPage } from "@/design"
 import {
@@ -33,50 +33,63 @@ export default function ConnectScreen() {
     <>
       <Stack.Screen options={{ title: t("onboarding.connect.title") }} />
       <RootPage
+        scrollsUnderHeader
         testID="onboarding-connect-content"
         lane="readable"
-        contentContainerStyle={[stepStyles.content, styles.content]}
       >
-        <PageIntro caption={t("onboarding.connect.body")} />
+        {({ laneStyle }) => (
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            testID="onboarding-connect-scroll"
+            contentContainerStyle={[
+              laneStyle,
+              stepStyles.scroll,
+              stepStyles.content,
+              styles.content,
+            ]}
+          >
+            <PageIntro caption={t("onboarding.connect.body")} />
 
-        {school !== null && intranetUrl !== null && (
-          <Button
-            variant="outlined"
-            testID="onboarding-connect-intranet"
-            label={school.name}
-            accessibilityRole="link"
-            accessibilityLabel={t("onboarding.connect.intranetLabel", {
-              institution: school.name,
-            })}
-            icon={{ ios: "arrow.up.right", android: "open_in_new" }}
-            iconPosition="trailing"
-            onPress={() => void WebBrowser.openBrowserAsync(intranetUrl)}
-            style={styles.stretch}
-          />
+            {school !== null && intranetUrl !== null && (
+              <Button
+                variant="outlined"
+                testID="onboarding-connect-intranet"
+                label={school.name}
+                accessibilityRole="link"
+                accessibilityLabel={t("onboarding.connect.intranetLabel", {
+                  institution: school.name,
+                })}
+                icon={{ ios: "arrow.up.right", android: "open_in_new" }}
+                iconPosition="trailing"
+                onPress={() => void WebBrowser.openBrowserAsync(intranetUrl)}
+                style={styles.stretch}
+              />
+            )}
+
+            <ButtonRow
+              secondary={
+                <Button
+                  variant="outlined"
+                  testID="onboarding-connect-back"
+                  label={t("common.back")}
+                  onPress={() => router.back()}
+                />
+              }
+              primary={
+                <Button
+                  variant="filled"
+                  testID="onboarding-connect-continue"
+                  label={t("onboarding.connect.continue")}
+                  accessibilityLabel={t("onboarding.connect.continueLabel")}
+                  onPress={() => {
+                    dispatch({ type: "complete-connect" })
+                    router.push("/onboarding/export-guide/0")
+                  }}
+                />
+              }
+            />
+          </ScrollView>
         )}
-
-        <ButtonRow
-          secondary={
-            <Button
-              variant="outlined"
-              testID="onboarding-connect-back"
-              label={t("common.back")}
-              onPress={() => router.back()}
-            />
-          }
-          primary={
-            <Button
-              variant="filled"
-              testID="onboarding-connect-continue"
-              label={t("onboarding.connect.continue")}
-              accessibilityLabel={t("onboarding.connect.continueLabel")}
-              onPress={() => {
-                dispatch({ type: "complete-connect" })
-                router.push("/onboarding/export-guide/0")
-              }}
-            />
-          }
-        />
       </RootPage>
     </>
   )

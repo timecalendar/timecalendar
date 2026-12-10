@@ -203,9 +203,13 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
   return useMemo(() => {
     // useLiveQuery leaves updatedAt undefined until the first query resolves —
     // that is the loading window. A uid is loading until BOTH tables resolve. A
-    // missing uid is resolved (not-found), never loading.
+    // missing uid is resolved (not-found), never loading. A failed read never
+    // resolves updatedAt, so an error also ends the loading window: the screen
+    // falls back to not-found instead of spinning forever (G3-Mi4).
+    const failed = synced.error !== undefined || personal.error !== undefined
     const loading =
       uid !== undefined &&
+      !failed &&
       (synced.updatedAt === undefined || personal.updatedAt === undefined)
     const syncedRow = synced.data[0]
     if (syncedRow !== undefined) {
@@ -219,5 +223,13 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
           : personalRowToEventDetails(personalRow),
       loading,
     }
-  }, [synced.data, synced.updatedAt, personal.data, personal.updatedAt, uid])
+  }, [
+    synced.data,
+    synced.error,
+    synced.updatedAt,
+    personal.data,
+    personal.error,
+    personal.updatedAt,
+    uid,
+  ])
 }

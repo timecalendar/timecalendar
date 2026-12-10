@@ -73,8 +73,13 @@ export function UserCalendarsScreen() {
                   calendar.name,
                   t("userCalendars.namePlaceholder"),
                 )
+                // A blank stored school name reads as none, as on the detail
+                // page: never an empty subtitle or a dangling ", " (G3-Mi6).
+                const schoolName = calendar.schoolName?.trim()
                 const school =
-                  calendar.schoolName ?? t("userCalendars.personalSubtitle")
+                  schoolName === undefined || schoolName === ""
+                    ? t("userCalendars.personalSubtitle")
+                    : schoolName
                 return (
                   <NativeListRow
                     key={calendar.id}

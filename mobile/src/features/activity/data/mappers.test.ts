@@ -104,6 +104,20 @@ describe("rowToActivityLog", () => {
 })
 
 describe("dtoToActivityRow", () => {
+  it.each([
+    ["id", { id: undefined }],
+    ["empty id", { id: "" }],
+    ["calendarId", { calendarId: undefined }],
+    ["calendarName", { calendarName: undefined }],
+    ["calendarChange", { calendarChange: undefined }],
+    ["null calendarChange", { calendarChange: null }],
+    ["createdAt", { createdAt: undefined }],
+  ])("skips an incomplete DTO missing %s", (_label, overrides) => {
+    expect(
+      dtoToActivityRow(dto(overrides as unknown as Partial<ActivityLogDto>)),
+    ).toBeNull()
+  })
+
   it("encodes the change payload as JSON text, verbatim", () => {
     const written = dtoToActivityRow(dto())
 

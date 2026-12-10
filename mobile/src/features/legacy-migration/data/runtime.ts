@@ -71,7 +71,7 @@ export const runLegacyMigration = createLegacyImporter({
   },
 })
 
-export const deliverMigrationReports = createReportDelivery({
+const deliverReportOutbox = createReportDelivery({
   repository: legacyMigrationRepository,
   eligible: isLegacyMigrationEligible,
   now: () => new Date(),
@@ -87,3 +87,14 @@ export const deliverMigrationReports = createReportDelivery({
     }
   },
 })
+
+/**
+ * Deliver what the outbox owes. Resolves `true` when there is nothing left to
+ * wait for: the outbox is drained AND no migration run is still IN_PROGRESS
+ * (a retrying run enqueues its report when it settles). The report runtime
+ * stops its timer then, instead of waking SQLite every minute forever (G3-Mi7).
+ */
+export async function deliverMigrationReports(): Promise<boolean> {
+  const drained = await deliverReportOutbox()
+  return drained && !isLegacyMigrationPending()
+}

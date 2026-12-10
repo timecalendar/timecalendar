@@ -272,6 +272,21 @@ describe("five-minute freshness", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
+  it("refreshes a passive trigger when the clock moved behind the last success", async () => {
+    jest.useFakeTimers().setSystemTime(new Date(NOW))
+    await seedSuccess()
+
+    // A device clock set back an hour makes the stored stamp "future".
+    jest.setSystemTime(new Date("2026-06-16T11:00:00.000Z"))
+    mockFetch.mockResolvedValue(pageResponse())
+
+    await expect(coordinator.refreshNewestPage()).resolves.toEqual({
+      status: "updated",
+      asOf: AS_OF,
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
   it("issues a request for a forced trigger immediately after a success", async () => {
     jest.useFakeTimers().setSystemTime(new Date(NOW))
     await seedSuccess()

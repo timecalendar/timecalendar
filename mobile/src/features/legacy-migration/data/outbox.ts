@@ -7,14 +7,17 @@ export interface OutboxDependencies {
   send: (payload: string) => Promise<number>
 }
 
+// Resolves `true` once the outbox owes nothing: the install is not eligible, or
+// every report has been delivered. A report waiting out its backoff (or a daily
+// rejected-retry) still counts as owed, so the caller keeps polling for it.
 export function createReportDelivery(
   d: OutboxDependencies,
-): () => Promise<void> {
-  let active: Promise<void> | undefined
-  const drain = async () => {
-    if (!d.eligible()) return
+): () => Promise<boolean> {
+  let active: Promise<boolean> | undefined
+  const drain = async (): Promise<boolean> => {
+    if (!d.eligible()) return true
     for (const row of d.repository.pending(d.now().toISOString())) {
-      if (!d.eligible()) return
+      if (!d.eligible()) return true
       const delay = Math.min(
         24 * 60 * 60_000,
         30_000 * 2 ** Math.min(row.attempt_count, 12),
@@ -40,6 +43,7 @@ export function createReportDelivery(
         )
       }
     }
+    return !d.repository.hasUndelivered()
   }
   return () => {
     if (!active)

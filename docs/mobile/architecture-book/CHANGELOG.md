@@ -1,3 +1,22 @@
+## 2026-12-10 — Maestro audit after the G3 wave, G3 minor/medium polish
+
+- Maestro: the three journeys still match `main` (every `id:` and label resolves; each enters by
+  deep link, so the first-launch onboarding gate never presents over them). `testing.md` and
+  `mobile/e2e/README.md` no longer cite the pruned `maestro-selectors.test.ts`.
+- Event details: location and description are `selectable`; a failed live read ends the loading
+  state as not-found. Deleting a personal event purges its `checklist_items` in one transaction
+  ([storage.md](./storage.md) → Tables).
+- Activity: a `cursor-reset` triggers one newest-page refresh per visit; end-reached does not
+  re-fire while the older page is failing; a negative freshness age (clock moved back) refreshes;
+  a DTO missing a NOT NULL field is skipped, not inserted.
+- Timezone: under "system", any runtime-supported device zone is the display zone, catalogued or
+  not; Europe/Paris backstops only a missing or rejected zone.
+- Accessibility: Home events always hint "View event details" (`home.event.hint.edit` removed);
+  the school row hint describes the import it starts.
+- Connect and manual import scroll; a blank `schoolName` reads as a personal calendar.
+- The legacy-migration report runtime stops its 60 s timer once the outbox owes nothing and no
+  run is in progress; a foreground that finds work restarts it.
+
 ## 2026-12-10 — Oxlint + Oxfmt replace ESLint + Prettier
 
 - `mobile/oxlint.config.mts` replaces `eslint.config.js`: the same blocks as ordered overrides

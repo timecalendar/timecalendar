@@ -204,10 +204,12 @@ export async function refreshNewestPage({
     try {
       const state = await readActivityState()
       const lastSuccess = state.lastSuccessfulRefreshAt
-      if (
-        lastSuccess !== null &&
-        Date.now() - lastSuccess.getTime() < FRESHNESS_WINDOW_MS
-      ) {
+      // The stamp is device time: a clock moved backwards makes it "future",
+      // and a negative age must not read as fresh until the clock catches up
+      // (G3-Mo6). An unparseable stamp (NaN) fails both bounds and refreshes.
+      const elapsed =
+        lastSuccess === null ? Number.NaN : Date.now() - lastSuccess.getTime()
+      if (elapsed >= 0 && elapsed < FRESHNESS_WINDOW_MS) {
         return { status: "fresh" }
       }
     } catch {

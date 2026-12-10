@@ -12,14 +12,9 @@ import { rowToEventDetails, useEventDetails } from "./event-details"
 // useEventDetails runs TWO live queries (ADR 024) — calendar_events (synced) then
 // personal_events (personal). db.select().from(table) tags the built query with the
 // table's __token; useLiveQuery returns the per-table stubbed result.
-let mockSyncedLive: { data: unknown[]; updatedAt: Date | undefined } = {
-  data: [],
-  updatedAt: undefined,
-}
-let mockPersonalLive: { data: unknown[]; updatedAt: Date | undefined } = {
-  data: [],
-  updatedAt: undefined,
-}
+type MockLive = { data: unknown[]; updatedAt: Date | undefined; error?: Error }
+let mockSyncedLive: MockLive = { data: [], updatedAt: undefined }
+let mockPersonalLive: MockLive = { data: [], updatedAt: undefined }
 
 jest.mock("@/db", () => {
   const makeBuilder = (): Record<string, unknown> => {
@@ -195,6 +190,30 @@ describe("useEventDetails", () => {
     const { result } = await renderHook(() => useEventDetails("missing"))
     expect(result.current.loading).toBe(false)
     expect(result.current.event).toBeNull()
+  })
+
+  it("ends the loading window as not-found when a live read fails", async () => {
+    mockSyncedLive = { data: [], updatedAt: new Date() }
+    mockPersonalLive = {
+      data: [],
+      updatedAt: undefined,
+      error: new Error("SQLITE_IOERR"),
+    }
+    const { result } = await renderHook(() => useEventDetails("ev-1"))
+    expect(result.current.loading).toBe(false)
+    expect(result.current.event).toBeNull()
+  })
+
+  it("still renders the synced row when only the personal read fails", async () => {
+    mockSyncedLive = { data: [row()], updatedAt: new Date() }
+    mockPersonalLive = {
+      data: [],
+      updatedAt: undefined,
+      error: new Error("SQLITE_IOERR"),
+    }
+    const { result } = await renderHook(() => useEventDetails("ev-1"))
+    expect(result.current.loading).toBe(false)
+    expect(result.current.event?.kind).toBe("synced")
   })
 
   it("resolves not-found (never loading) for a missing uid", async () => {

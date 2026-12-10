@@ -214,6 +214,15 @@ export function createMigrationRepository(sqlite: MigrationSqlite) {
         at,
       )
     },
+    // Any report still owed to the server, whatever its backoff: the delivery
+    // runtime stops polling once this is false (G3-Mi7).
+    hasUndelivered(): boolean {
+      return (
+        sqlite.getFirstSync<{ one: number }>(
+          "SELECT 1 AS one FROM legacy_migration_report_outbox WHERE delivered_at IS NULL LIMIT 1",
+        ) !== null
+      )
+    },
     deliveryAttempt(id: string, nextAt: string): void {
       sqlite.runSync(
         "UPDATE legacy_migration_report_outbox SET attempt_count = MIN(attempt_count + 1,1000000), next_attempt_at = ? WHERE report_id = ? AND delivered_at IS NULL",

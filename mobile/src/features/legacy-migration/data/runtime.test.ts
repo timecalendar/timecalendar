@@ -116,7 +116,8 @@ it.each(["ios", "android"] as const)(
     mockBuild = null
     const app = runtime()
     await app.runLegacyMigration()
-    await app.deliverMigrationReports()
+    // Delivered and settled: nothing is owed, so the report timer may stop.
+    await expect(app.deliverMigrationReports()).resolves.toBe(true)
     expect(mockAccept).toHaveBeenCalledWith(
       expect.objectContaining({
         platform,
@@ -142,7 +143,7 @@ it.each(["schema", "offline"])(
         : new TypeError("offline"),
     )
     await app.runLegacyMigration()
-    await app.deliverMigrationReports()
+    await expect(app.deliverMigrationReports()).resolves.toBe(false)
     expect(mockDatabase.repository.getRun()?.state).toBe("SETTLED_SUCCESS")
     const row = mockDatabase.database
       .prepare("SELECT * FROM legacy_migration_report_outbox")

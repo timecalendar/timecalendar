@@ -111,11 +111,9 @@ function AllDayEvents({
                 t("home.today.allDay"),
                 progress,
               )}
-              accessibilityHint={
-                event.userCalendarId !== undefined
-                  ? t("home.event.hint.details")
-                  : t("home.event.hint.edit")
-              }
+              // Every Home event opens Event Details, personal ones included
+              // (Edit lives there), so one hint fits both kinds (G3-Mi5).
+              accessibilityHint={t("home.event.hint.details")}
               onPress={() => onPressEvent(event)}
             >
               <EventSurfaceText type="label" numberOfLines={2}>
