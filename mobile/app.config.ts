@@ -7,21 +7,21 @@ type ReleaseOtaChannel = "preview" | "production"
 
 const XPREM_UPDATE_URL = "https://ota.timecalendar.app/manifest"
 
-// Per-channel xprem app targets. Both lanes currently point at the original
-// TimeCalendar xprem app until ota.timecalendar.app is split into separate
-// TimeCalendar Preview and TimeCalendar Production apps with dedicated
-// ./codesigning/certs/preview.pem and ./codesigning/certs/production.pem certs.
+// Per-channel xprem app targets on ota.timecalendar.app. Preview and production
+// keep the same store bundle/package ID (fr.samuelprak.timecalendar) but use
+// isolated xprem apps, signing keypairs, and API tokens so a preview publish can
+// never target production devices.
 const XPREM_CHANNEL_APPS: Record<
   ReleaseOtaChannel,
   { appId: string; codeSigningCertificate: string }
 > = {
   preview: {
     appId: "e89170b9-5b32-44f0-8f78-33eadb60ec28",
-    codeSigningCertificate: "./codesigning/certs/certificate.pem",
+    codeSigningCertificate: "./codesigning/certs/preview.pem",
   },
   production: {
-    appId: "e89170b9-5b32-44f0-8f78-33eadb60ec28",
-    codeSigningCertificate: "./codesigning/certs/certificate.pem",
+    appId: "425e3a8d-f7a7-4b3d-9477-084d0cd106e1",
+    codeSigningCertificate: "./codesigning/certs/production.pem",
   },
 }
 

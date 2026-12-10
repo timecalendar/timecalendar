@@ -73,25 +73,23 @@ jobs:
       actions: write
     env:
       EXPO_NO_TELEMETRY: "1"
+      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          package_json_file: mobile/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        working-directory: mobile
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
 
       - name: Dispatch preview build(s) for any new iOS or Android fingerprint
         working-directory: mobile

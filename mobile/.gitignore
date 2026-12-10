@@ -33,7 +33,6 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
-!codesigning/certs/certificate.pem
 !codesigning/certs/preview.pem
 !codesigning/certs/production.pem
 codesigning/keys/
