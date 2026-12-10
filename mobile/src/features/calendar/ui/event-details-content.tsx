@@ -15,7 +15,9 @@ import {
   useUserCalendars,
 } from "@/features/calendar-sources"
 import { EventChecklist } from "@/features/event-checklists"
-import { Radii, Spacing } from "@/theme"
+import { useColorScheme } from "@/hooks/use-color-scheme"
+import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
+import { Radii, resolveEventAppearance, Spacing } from "@/theme"
 
 export function EventDetailsContent({
   event,
@@ -145,10 +147,29 @@ function EventTags({ tags }: { tags: EventDetailsTag[] }) {
   )
 }
 
+// The tag's own colour is arbitrary (feed-supplied), so the bubble takes the
+// same contrast-resolved surface/foreground pair as an event tile: legible in
+// both schemes and at 7:1 under increased contrast.
 function TagBubble({ tag }: { tag: EventDetailsTag }) {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
+  const increasedContrast = useIncreasedContrast()
+  const appearance = resolveEventAppearance({
+    color: tag.color,
+    scheme,
+    increasedContrast,
+  })
   return (
-    <View style={[styles.tag, { backgroundColor: tag.color }]}>
-      <ThemedText type="small" themeColor="background">
+    <View
+      testID="event-details-tag"
+      style={[
+        styles.tag,
+        {
+          backgroundColor: appearance.surface,
+          borderColor: appearance.outline,
+        },
+      ]}
+    >
+      <ThemedText type="small" style={{ color: appearance.foreground }}>
         {tag.name}
       </ThemedText>
     </View>
@@ -197,6 +218,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
     borderRadius: Radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   lines: {
     gap: Spacing.three,

@@ -13,6 +13,7 @@ import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { usePlatform } from "@/test-support/platform"
 import { resolveResponsiveLayout, Spacing, TypeRamp } from "@/theme"
+import { contrastRatio } from "@/theme/contrast"
 
 import { EventDetailsScreen } from "./event-details-screen"
 
@@ -53,6 +54,11 @@ jest.mock("@/features/event-checklists", () => ({
     const { Text } = jest.requireActual("react-native")
     return <Text>{`checklist:${eventUid}`}</Text>
   },
+}))
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
 }))
 
 jest.mock("expo-router", () => ({
@@ -111,6 +117,7 @@ const hideActions = {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockScheme = "light"
   mockUseLocalSearchParams.mockReturnValue({ uid: "ev-1" })
   mockUseUserCalendars.mockReturnValue([])
   mockUseRouter.mockReturnValue({ back: jest.fn(), push: jest.fn() })
@@ -248,6 +255,38 @@ describe("EventDetailsScreen", () => {
   it("renders the tag bubbles", async () => {
     await render(<EventDetailsScreen />)
     expect(screen.getByText("CM")).toBeTruthy()
+  })
+
+  it.each([
+    ["light", "#FFF9C4"],
+    ["light", "#FFFFFF"],
+    ["light", "#FF0000"],
+    ["dark", "#0D1B2A"],
+    ["dark", "#000000"],
+    ["dark", "#FFEB3B"],
+  ] as const)(
+    "keeps a %s-mode %s tag legible (text ≥ 4.5:1 on its bubble)",
+    async (scheme, color) => {
+      mockScheme = scheme
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ tags: [{ name: "TD", color, icon: "book" }] }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      const bubble = StyleSheet.flatten(
+        screen.getByTestId("event-details-tag").props.style,
+      )
+      const text = StyleSheet.flatten(screen.getByText("TD").props.style)
+      expect(
+        contrastRatio(text.color as string, bubble.backgroundColor as string),
+      ).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+
+  it("reads the already-decoded uid param without decoding it again", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ uid: "50%/a?b#c" })
+    await render(<EventDetailsScreen />)
+    expect(mockUseEventDetails).toHaveBeenCalledWith("50%/a?b#c")
   })
 
   it("preserves two identical tag occurrences", async () => {
@@ -561,7 +600,10 @@ describe.each(["ios", "android"] as const)(
       const edit = screen.getByLabelText("Edit this event")
       const user = userEvent.setup()
       await user.press(edit)
-      expect(push).toHaveBeenCalledWith("/personal-event-form?uid=pers-1")
+      expect(push).toHaveBeenCalledWith({
+        pathname: "/personal-event-form",
+        params: { uid: "pers-1", origin: "event-details" },
+      })
     })
 
     it("offers NO Edit action for a synced event (Edit is personal-only)", async () => {

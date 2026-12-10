@@ -12,7 +12,10 @@ export default function PersonalEventFormScreen() {
   const { i18n, t } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  const { uid } = useLocalSearchParams<{ uid?: string }>()
+  const { uid, origin } = useLocalSearchParams<{
+    uid?: string
+    origin?: string
+  }>()
   const loadedEvent = useEventToEdit(uid)
   const existing = loadedEvent?.uid === uid ? loadedEvent : undefined
   const editorKey =
@@ -37,6 +40,7 @@ export default function PersonalEventFormScreen() {
           <PersonalEventEditor
             key={editorKey}
             uid={uid}
+            openedFromEventDetails={origin === "event-details"}
             existing={existing}
             locale={locale}
             displayZone={displayZone}
