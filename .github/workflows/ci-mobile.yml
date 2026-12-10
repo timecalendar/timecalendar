@@ -71,6 +71,10 @@ jobs:
         working-directory: ./mobile
         run: pnpm run test:perf
 
+      - name: Test live playtest runner helpers
+        working-directory: ./mobile
+        run: pnpm run test:playtest
+
       - name: Check changed mobile code with React Doctor
         working-directory: ./mobile
         run: pnpm run react-doctor:changed

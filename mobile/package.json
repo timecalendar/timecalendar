@@ -93,6 +93,10 @@
     "start": "APP_VARIANT=development BACKEND_ENVIRONMENT_CAPABILITY=development expo start",
     "android": "APP_VARIANT=development BACKEND_ENVIRONMENT_CAPABILITY=development expo run:android",
     "ios": "APP_VARIANT=development BACKEND_ENVIRONMENT_CAPABILITY=development expo run:ios",
+    "playtest": "node ./scripts/playtest.mjs",
+    "playtest:android": "node ./scripts/playtest.mjs --target android",
+    "playtest:ios": "node ./scripts/playtest.mjs --target ios",
+    "playtest:metro": "node ./scripts/playtest.mjs --target metro",
     "generate": "orval",
     "generate:timezone-catalog": "node ./scripts/generate-timezone-catalog.mjs",
     "generate:migrations": "drizzle-kit generate",
@@ -102,6 +106,7 @@
     "react-doctor:changed": "react-doctor . --no-telemetry --no-score --no-supply-chain --verbose --no-cache --scope changed --base origin/main --blocking warning",
     "test": "jest --ci",
     "test:perf": "node --test perf/*.test.mjs",
+    "test:playtest": "node --test scripts/playtest.test.mjs",
     "test:timezones": "bash ./scripts/test-timezones.sh",
     "test:ios-device-contract": "node ./scripts/assert-ios-device-contract.mjs --self-test && node ./scripts/assert-android-device-contract.mjs --self-test",
     "verify:ios-device-contract": "bash ./scripts/verify-ios-device-contract.sh"
