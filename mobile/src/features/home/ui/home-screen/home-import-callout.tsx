@@ -19,7 +19,7 @@ export function HomeImportCallout({
       kind="empty"
       presentation="section"
       testID="home-import-callout"
-      symbol={{ ios: "calendar.badge.plus", android: "calendar_add_on" }}
+      symbol={{ ios: "calendar.badge.plus", android: "today" }}
       title={t("home.import.title")}
       caption={t("home.import.caption")}
       action={{

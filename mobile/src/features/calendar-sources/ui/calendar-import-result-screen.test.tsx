@@ -54,7 +54,7 @@ describe("CalendarImportResultScreen", () => {
   it.each(["loading", "failed", "success"] as const)(
     "maps Android Back to the finish action while %s, never back into onboarding (G3-C7)",
     async (phase) => {
-      const handlers: (() => boolean | null | undefined)[] = []
+      const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = []
       const remove = jest.fn()
       jest
         .spyOn(BackHandler, "addEventListener")
@@ -68,7 +68,7 @@ describe("CalendarImportResultScreen", () => {
       expect(handlers).toHaveLength(1)
       let handled: boolean | null | undefined
       await act(() => {
-        handled = handlers[0]!()
+        handled = handlers[0]!({} as never)
       })
       expect(handled).toBe(true)
       expect(mockDismissTo).toHaveBeenCalledWith("/calendar")

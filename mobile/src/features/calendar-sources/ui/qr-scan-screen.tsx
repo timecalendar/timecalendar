@@ -2,7 +2,7 @@ import { useCameraPermissions } from "expo-camera"
 import { router, Stack, useIsFocused } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppState, type AppStateStatus } from "react-native"
+import { AppState } from "react-native"
 
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import {
@@ -26,7 +26,7 @@ import { useQrImportController } from "./use-qr-import-controller"
 
 // Paused while iOS shows the app switcher / Control Center ("inactive") and in
 // the background; "unknown" (pre-first-event on some platforms) counts as live.
-const isLive = (state: AppStateStatus | null | undefined) =>
+const isLive = (state: string | null | undefined) =>
   state !== "background" && state !== "inactive"
 
 // The camera permission can change behind the screen's back: the student
