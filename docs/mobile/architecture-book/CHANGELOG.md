@@ -2,7 +2,7 @@
 
 - First launch: `FirstLaunchOnboardingGate` (tabs layout) pushes `/onboarding` on a fresh install
   once `user_calendars` has loaded, unless the new backend-bound `onboarding.firstLaunchHandled`
-  flag or the migration suppression is set ([storage.md](./storage.md)). Leaving the onboarding
+  flag, the migration suppression, or a Phase-09 run still retrying (`isLegacyMigrationPending`) is set ([storage.md](./storage.md)). Leaving the onboarding
   Stack sets the flag. Home shows an "Import my timetable" callout whenever no calendar is held.
   `isOnboardingComplete` (derived from the dormant school selection) is removed.
 - Import result: QR and iCal imports `replace` the journey with `/calendar-import-result`, which

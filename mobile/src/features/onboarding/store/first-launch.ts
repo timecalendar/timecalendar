@@ -33,8 +33,11 @@ export function decideFirstLaunchOnboarding(input: {
   pathname: string
   handled: boolean
   migrationSuppressed: boolean
+  /** A v3 migration still retrying: its calendars may land on a later launch. */
+  migrationPending: boolean
 }): FirstLaunchOnboardingDecision {
-  if (input.handled || input.migrationSuppressed) return "skip"
+  if (input.handled || input.migrationSuppressed || input.migrationPending)
+    return "skip"
   if (!input.calendarsReady) return "wait"
   if (input.calendarCount > 0) return "holds-calendars"
   // Only the default cold start lands on "/". A deep link (a personal-event

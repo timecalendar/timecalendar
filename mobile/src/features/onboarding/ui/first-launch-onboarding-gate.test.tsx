@@ -2,6 +2,7 @@ import { render, renderHook } from "@testing-library/react-native"
 import { router } from "expo-router"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import { isFirstLaunchOnboardingHandled } from "@/features/onboarding/store"
 import { getBoolean, remove, setBoolean, STORAGE_KEYS } from "@/storage"
 
@@ -18,6 +19,9 @@ jest.mock("expo-router", () => ({
 jest.mock("@/features/calendar-sources/data", () => ({
   useUserCalendarsSnapshot: jest.fn(),
 }))
+jest.mock("@/features/legacy-migration", () => ({
+  isLegacyMigrationPending: jest.fn(() => false),
+}))
 
 const mockSnapshot = useUserCalendarsSnapshot as jest.Mock
 const snapshot = (count: number, ready = true) => ({
@@ -32,6 +36,7 @@ beforeEach(() => {
   remove(STORAGE_KEYS.firstLaunchOnboardingHandled)
   remove(STORAGE_KEYS.migrationSuppressed)
   mockSnapshot.mockReturnValue(snapshot(0))
+  ;(isLegacyMigrationPending as jest.Mock).mockReturnValue(false)
 })
 
 describe("FirstLaunchOnboardingGate (G3-C1)", () => {
@@ -57,6 +62,13 @@ describe("FirstLaunchOnboardingGate (G3-C1)", () => {
     setBoolean(STORAGE_KEYS.migrationSuppressed, true)
     await render(<FirstLaunchOnboardingGate />)
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("waits out a v3 migration that is still retrying, without marking it handled", async () => {
+    ;(isLegacyMigrationPending as jest.Mock).mockReturnValue(true)
+    await render(<FirstLaunchOnboardingGate />)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(isFirstLaunchOnboardingHandled()).toBe(false)
   })
 
   it("records an existing student holding calendars as handled, without presenting", async () => {

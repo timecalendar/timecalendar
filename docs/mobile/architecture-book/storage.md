@@ -120,7 +120,8 @@ sources.
 The backend-bound boolean `onboarding.firstLaunchHandled` records that first-launch onboarding no
 longer applies on this installation: it is set when the student leaves the onboarding Stack by any
 path, or when the tabs gate sees a held calendar. Until then, a fresh install with zero
-`user_calendars`, no Phase-09 `onboarding.migrationSuppressed` and a cold start on `/` gets the
+`user_calendars`, no Phase-09 `onboarding.migrationSuppressed`, no Phase-09 run still
+`IN_PROGRESS` for a transient retry, and a cold start on `/` gets the
 welcome journey pushed over the tabs once per process. Missing or malformed values read as
 `false`; backend reset removes it. Onboarding completion is never derived from the dormant
 `schoolSelection.*` keys.

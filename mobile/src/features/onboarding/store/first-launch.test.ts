@@ -6,6 +6,7 @@ const base = {
   pathname: "/",
   handled: false,
   migrationSuppressed: false,
+  migrationPending: false,
 }
 
 describe("decideFirstLaunchOnboarding (G3-C1)", () => {
@@ -28,6 +29,7 @@ describe("decideFirstLaunchOnboarding (G3-C1)", () => {
   it.each([
     ["a handled flag", { handled: true }],
     ["a migrated student", { migrationSuppressed: true }],
+    ["a v3 migration still retrying", { migrationPending: true }],
     ["a deep link", { pathname: "/calendar" }],
   ])("skips for %s", (_, overrides) => {
     expect(decideFirstLaunchOnboarding({ ...base, ...overrides })).toBe("skip")

@@ -2,6 +2,7 @@ import { router, usePathname } from "expo-router"
 import { useEffect, useRef } from "react"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import {
   decideFirstLaunchOnboarding,
   markFirstLaunchOnboardingHandled,
@@ -26,6 +27,7 @@ export function FirstLaunchOnboardingGate() {
       calendarCount,
       pathname,
       ...readFirstLaunchFlags(),
+      migrationPending: isLegacyMigrationPending(),
     })
     if (decision === "wait") return
     decided.current = true
