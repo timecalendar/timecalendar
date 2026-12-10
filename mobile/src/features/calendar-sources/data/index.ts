@@ -32,4 +32,9 @@ export {
   useUserCalendarsLoaded,
   useUserCalendarsSnapshot,
 } from "./user-calendars"
-export { validateIcalUrl } from "./validate-url"
+export {
+  type CalendarUrlNormalization,
+  icalUrlErrorKey,
+  normalizeCalendarUrl,
+  validateIcalUrl,
+} from "./validate-url"

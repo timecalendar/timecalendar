@@ -1,25 +1,36 @@
-import { Stack, useLocalSearchParams } from "expo-router"
+import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
+import { StyleSheet, View } from "react-native"
 
-import { RootPage } from "@/design"
-import { resolveLocale } from "@/features/calendar/data"
-import { useEventToEdit } from "@/features/personal-events/form"
+import { RootPage, StatusView } from "@/design"
+import { eventUidFromParam, resolveLocale } from "@/features/calendar/data"
+import {
+  type EventToEdit,
+  useEventToEdit,
+} from "@/features/personal-events/form"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { Spacing } from "@/theme"
 
 import { PersonalEventEditor } from "./personal-event-editor"
+
+type FormParams = { uid?: string | string[]; origin?: string | string[] }
 
 export default function PersonalEventFormScreen() {
   const { i18n, t } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  const { uid, origin } = useLocalSearchParams<{
-    uid?: string
-    origin?: string
-  }>()
-  const loadedEvent = useEventToEdit(uid)
-  const existing = loadedEvent?.uid === uid ? loadedEvent : undefined
-  const editorKey =
-    uid === undefined ? "create" : `${uid}:${existing?.uid ?? "loading"}`
+  const params = useLocalSearchParams<FormParams>()
+  // The uid travels encoded (G3-C4 — RFC 5545 UIDs hold `/`, `?`, `#`, `%`);
+  // `origin=event-details` marks an edit opened from event details (G3-M10).
+  const uid = eventUidFromParam(params.uid)
+  const origin = Array.isArray(params.origin) ? params.origin[0] : params.origin
+  const toEdit = useEventToEdit(uid)
+  // The editor mounts only with what it edits (G3-M11): create mode, or the
+  // resolved event. Mounted while loading — or for a deleted uid — its Save
+  // would mint a NEW event (a silent duplicate) and the prefill would remount it.
+  const status = toEdit.status
+  const blocked = status === "idle" || status === "found" ? undefined : status
+  const editable = blocked === undefined
 
   return (
     <>
@@ -32,21 +43,86 @@ export default function PersonalEventFormScreen() {
         }}
       />
       <RootPage
-        scrollsUnderHeader
+        scrollsUnderHeader={editable}
         lane="readable"
         testID="personal-event-form-layout-owner"
       >
-        {() => (
-          <PersonalEventEditor
-            key={editorKey}
-            uid={uid}
-            openedFromEventDetails={origin === "event-details"}
-            existing={existing}
-            locale={locale}
-            displayZone={displayZone}
-          />
-        )}
+        {(layout) =>
+          blocked === undefined ? (
+            <PersonalEventEditor
+              key={uid ?? "create"}
+              uid={uid}
+              existing={toEdit.event}
+              openedFromEventDetails={origin === "event-details"}
+              locale={locale}
+              displayZone={displayZone}
+            />
+          ) : (
+            <View
+              testID="personal-event-form-status-lane"
+              style={[layout.laneStyle, styles.statusLane]}
+            >
+              <PersonalEventFormStatus status={blocked} />
+            </View>
+          )
+        }
       </RootPage>
     </>
   )
 }
+
+function PersonalEventFormStatus({
+  status,
+}: {
+  status: Exclude<EventToEdit["status"], "idle" | "found">
+}) {
+  const { t } = useTranslation()
+  const back = {
+    label: t("personalEvents.form.goBack"),
+    onPress: () => router.back(),
+    testID: "personal-event-form-go-back",
+  }
+
+  if (status === "loading") {
+    return (
+      <StatusView
+        kind="loading"
+        presentation="screen"
+        title={t("personalEvents.form.loading")}
+        testID="personal-event-form-loading"
+      />
+    )
+  }
+  if (status === "not-found") {
+    return (
+      <StatusView
+        kind="empty"
+        presentation="screen"
+        symbol={{
+          ios: "calendar.badge.exclamationmark",
+          android: "event_busy",
+        }}
+        title={t("personalEvents.form.notFound")}
+        action={back}
+        testID="personal-event-form-not-found"
+      />
+    )
+  }
+  return (
+    <StatusView
+      kind="error"
+      presentation="screen"
+      title={t("errors.loadTitle")}
+      caption={t("personalEvents.form.loadFailed")}
+      action={back}
+      testID="personal-event-form-load-error"
+    />
+  )
+}
+
+const styles = StyleSheet.create({
+  statusLane: {
+    flex: 1,
+    paddingTop: Spacing.four,
+  },
+})

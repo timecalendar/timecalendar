@@ -190,14 +190,15 @@ describe("firebase messaging wrapper", () => {
     expect(token).toBe("fcm-token")
   })
 
-  it("records a getToken error and returns null", async () => {
+  // Regression (G3-M15): a swallowed getToken error looked like "APNs not
+  // ready" and the subscription waited forever instead of retrying.
+  it("records a getToken error and rejects with it", async () => {
     Platform.OS = "android"
     const error = new Error("token boom")
     mockGetToken.mockRejectedValue(error)
 
-    const token = await getFcmToken()
+    await expect(getFcmToken()).rejects.toBe(error)
 
-    expect(token).toBeNull()
     expect(crashlyticsRecordError).toHaveBeenCalledWith(
       expect.anything(),
       error,

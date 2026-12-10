@@ -24,6 +24,20 @@ export function isLegacyMigrationEligible(): boolean {
   )
 }
 
+// A Phase-09 run left IN_PROGRESS to retry a transient failure on a later
+// launch (iOS data protection, a busy file): the student's v3 calendars have
+// not arrived yet, so first-launch onboarding must not treat them as a fresh
+// install (G3-C1). An unreadable journal reads as "not pending": the importer
+// itself reports it, and a gate must never wait on it forever.
+export function isLegacyMigrationPending(): boolean {
+  if (!isLegacyMigrationEligible()) return false
+  try {
+    return legacyMigrationRepository.getRun()?.state === "IN_PROGRESS"
+  } catch {
+    return false
+  }
+}
+
 /**
  * iOS can launch the app in the background (App Prewarming, a push wake-up)
  * before the first unlock, while `Documents/` and the user defaults are still

@@ -72,3 +72,17 @@ const readOnline = () => onlineManager.isOnline()
 export function useIsOnline(): boolean {
   return useSyncExternalStore(subscribeOnline, readOnline, readOnline)
 }
+
+/**
+ * Calls `listener` each time reachability goes from offline back to online,
+ * for work that waits on the network outside TanStack Query. Returns the
+ * unsubscribe.
+ */
+export function onOnlineRegained(listener: () => void): () => void {
+  let online = onlineManager.isOnline()
+  return onlineManager.subscribe((next) => {
+    const regained = next && !online
+    online = next
+    if (regained) listener()
+  })
+}

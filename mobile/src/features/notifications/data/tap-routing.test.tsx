@@ -25,7 +25,14 @@ import {
 // expo-router router (testing.md mock-at-mutator). @/firebase is mocked so
 // recordUnknownError is a spy and the entrypoints hand back driveable handlers.
 jest.mock("@/firebase")
-jest.mock("@/features/calendar/data")
+// The sync seam is mocked; the pure route builder stays real so the pushed href
+// is the actual encoded route (G3-C4).
+jest.mock("@/features/calendar/data", () => ({
+  useSyncCalendars: jest.fn(),
+  eventRoute: jest.requireActual<
+    typeof import("@/features/calendar/data/routes")
+  >("@/features/calendar/data/routes").eventRoute,
+}))
 // The second, INDEPENDENT cross-feature seam notification receipt now drives
 // (TIM-399 / ADR 049 D4), mocked at the feature barrel like the sync above it.
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
@@ -124,6 +131,21 @@ describe("parseNotificationRoute", () => {
     ).toBeNull()
   })
 
+  // Regression (G3-Mo4): valid JSON that is not an object threw on `.event`.
+  it.each([
+    ["null", "null"],
+    ["a number", "42"],
+    ["a string", '"text"'],
+    ["a null event", '{"type":"new","event":null}'],
+    ["a numeric uid", '{"type":"new","event":{"uid":42}}'],
+  ])("returns null without throwing for %s", (_label, payload) => {
+    const tap = {
+      data: { action: "calendar_changed", payload },
+    } as unknown as RemoteMessage
+    expect(() => parseNotificationRoute(tap)).not.toThrow()
+    expect(parseNotificationRoute(tap)).toBeNull()
+  })
+
   it("returns null when the event uid is blank", () => {
     expect(
       parseNotificationRoute(
@@ -131,6 +153,28 @@ describe("parseNotificationRoute", () => {
       ),
     ).toBeNull()
   })
+
+  it.each([["   "], [42], [null], [{ uid: "x" }]])(
+    "returns null when the event uid is not a non-blank string (%p)",
+    (uid) => {
+      expect(
+        parseNotificationRoute(
+          message("calendar_changed", { type: "new", event: { uid } }),
+        ),
+      ).toBeNull()
+    },
+  )
+
+  it.each([["null"], ["42"], ['{"type":"new","event":null}']])(
+    "returns null without crashing on a non-object payload (%s)",
+    (payload) => {
+      expect(
+        parseNotificationRoute({
+          data: { action: "calendar_changed", payload },
+        }),
+      ).toBeNull()
+    },
+  )
 })
 
 describe("useNotificationTapRouting", () => {
@@ -214,6 +258,23 @@ describe("useNotificationTapRouting", () => {
     expect(push).toHaveBeenCalledWith("/event-details/u-9")
   })
 
+  it.each([
+    ["event/12345@example.fr", "/event-details/event~2F12345@example.fr"],
+    ["..", "/event-details/~2E~2E"],
+    ["a?b#c", "/event-details/a~3Fb~23c"],
+  ])(
+    "opens a hostile uid %p through the encoded event route, never a raw path",
+    async (uid, href) => {
+      await mount()
+      await act(async () => {
+        tapHandler()(
+          message("calendar_changed", { type: "new", event: { uid } }),
+        )
+      })
+      expect(push).toHaveBeenCalledWith(href)
+    },
+  )
+
   it("claims the foreground from a queued OTA reload when a tap navigates", async () => {
     await mount()
     await act(async () => {
@@ -263,6 +324,30 @@ describe("useNotificationTapRouting", () => {
     await mount()
     expect(sync).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith("/event-details/u-cold")
+  })
+
+  it("swallows a rejected cold-start read", async () => {
+    mockGetInitialTap.mockRejectedValue(new Error("messaging unavailable"))
+    await mount()
+    expect(sync).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it("does not navigate when the cold-start read settles after unmount", async () => {
+    let settle: (value: RemoteMessage) => void = () => {}
+    mockGetInitialTap.mockReturnValue(
+      new Promise<RemoteMessage>((resolve) => {
+        settle = resolve
+      }),
+    )
+    const { unmount } = await mount()
+    await unmount()
+    await act(async () => {
+      settle(
+        message("calendar_changed", { type: "edit", event: { uid: "u-late" } }),
+      )
+    })
+    expect(push).not.toHaveBeenCalled()
   })
 
   it("does nothing when there is no cold-start initial notification", async () => {

@@ -5,11 +5,16 @@ import {
   resolveEventAppearance,
 } from "@/theme"
 
-import { dayKey, minuteOfDayInZone } from "./day-key"
+import { dayKey, minuteOfDayInZone, zoneOffsetMinutes } from "./day-key"
+import { epochDayKey, epochDayOfInstant, epochDayStart } from "./epoch-day"
 import { displayEventTitle } from "./event-title"
 import { layoutOverlaps, overlapIdentityKey } from "./overlap-layout"
 import { classifyTimedEventSupport } from "./timed-support"
-import type { CalendarEvent, CalendarEventIdentityV1 } from "./types"
+import type {
+  CalendarEvent,
+  CalendarEventIdentityV1,
+  TimedCalendarEventV1,
+} from "./types"
 
 export type TimelineChecklistProgressV1 = ChecklistProgress
 
@@ -25,6 +30,10 @@ export interface TimedTileV1 {
   endsAt: Date
   startMinute: number
   endMinute: number
+  /** The event started on an earlier display-zone day (an overnight segment). */
+  continuesBefore: boolean
+  /** The event goes on past this display-zone day (an overnight segment). */
+  continuesAfter: boolean
   checklist: TimelineChecklistProgressV1 | undefined
   column: number
   columns: number
@@ -55,19 +64,92 @@ function subMinuteMs(instant: Date): number {
   return ((instant.getTime() % MS_PER_MINUTE) + MS_PER_MINUTE) % MS_PER_MINUTE
 }
 
-// A supported interval has ONE display-zone offset over [startsAt, endsAt)
-// (timed-support rejects any other), so its wall-clock end is its wall-clock
-// start plus its real duration — clamped to the end of the day. Reading the end
-// off `endsAt`'s own wall clock is wrong when `endsAt` sits exactly on an
-// offset transition: on the autumn DST day in Paris, 00:30Z–01:00Z reads
-// 02:30 → 02:00 (a negative tile) and 00:00Z–01:00Z reads 02:00 → 02:00 (an
-// invisible one).
-function endMinute(startsAt: Date, endsAt: Date, startMinute: number): number {
-  const wallEndMs =
-    startMinute * MS_PER_MINUTE +
-    subMinuteMs(startsAt) +
-    (endsAt.getTime() - startsAt.getTime())
-  return Math.min(MINUTES_PER_DAY, Math.floor(wallEndMs / MS_PER_MINUTE))
+// The wall-clock end of a segment [segStart, segEnd) on its column, clamped to
+// the end of the day and never before `startMinute + 1` (no empty or negative
+// tile). With ONE display-zone offset over the segment, the wall-clock end is
+// the wall-clock start plus the real duration. Reading the end off `segEnd`'s
+// own wall clock is wrong when `segEnd` sits exactly on an offset transition:
+// on the autumn DST day in Paris, 00:30Z–01:00Z reads 02:30 → 02:00 (a
+// negative tile) and 00:00Z–01:00Z reads 02:00 → 02:00 (an invisible one).
+// Across a transition the segment is drawn on the wall clock it shows (01:30
+// CET → 04:30 CEST spans 01:30–04:30), unless the fold puts the wall end
+// before the start (02:45 CEST → 02:15 CET), where the real duration is drawn.
+function segmentEndMinute(
+  segStart: Date,
+  segEnd: Date,
+  startMinute: number,
+  zone: string,
+): number {
+  const durationEnd = Math.floor(
+    (startMinute * MS_PER_MINUTE +
+      subMinuteMs(segStart) +
+      (segEnd.getTime() - segStart.getTime())) /
+      MS_PER_MINUTE,
+  )
+  let end = durationEnd
+  if (
+    zoneOffsetMinutes(segStart, zone) !==
+    zoneOffsetMinutes(new Date(segEnd.getTime() - 1), zone)
+  ) {
+    const wallEnd = minuteOfDayInZone(segEnd, zone)
+    if (wallEnd > startMinute) end = wallEnd
+  }
+  return Math.max(startMinute + 1, Math.min(MINUTES_PER_DAY, end))
+}
+
+interface TimedSegment {
+  day: string
+  startMinute: number
+  endMinute: number
+  continuesBefore: boolean
+  continuesAfter: boolean
+}
+
+// One segment per display-zone day the event touches. A point, or an interval
+// within one day, is a single segment; an overnight interval is split at each
+// display-zone day start: [start, 24:00) on its first day, [00:00, end) on its
+// last, whole days in between.
+function timedSegments(
+  event: TimedCalendarEventV1,
+  shape: "point" | "interval",
+  zone: string,
+): TimedSegment[] {
+  if (shape === "point") {
+    const minute = minuteOfDayInZone(event.startsAt, zone)
+    return [
+      {
+        day: dayKey(event.startsAt, zone),
+        startMinute: minute,
+        endMinute: minute,
+        continuesBefore: false,
+        continuesAfter: false,
+      },
+    ]
+  }
+  const startsAt = event.startsAt.getTime()
+  const endsAt = event.endsAt.getTime()
+  const first = epochDayOfInstant(event.startsAt, zone)
+  const last = epochDayOfInstant(new Date(endsAt - 1), zone)
+  const segments: TimedSegment[] = []
+  for (let day = first; day <= last; day += 1) {
+    const dayStart = epochDayStart(day, zone).getTime()
+    const nextStart = epochDayStart(day + 1, zone).getTime()
+    const segStart = new Date(Math.max(startsAt, dayStart))
+    const segEnd = new Date(Math.min(endsAt, nextStart))
+    if (segEnd.getTime() <= segStart.getTime()) continue
+    const startMinute = minuteOfDayInZone(segStart, zone)
+    segments.push({
+      day: epochDayKey(day),
+      startMinute,
+      endMinute:
+        segEnd.getTime() === nextStart
+          ? MINUTES_PER_DAY
+          : segmentEndMinute(segStart, segEnd, startMinute, zone),
+      continuesBefore: startsAt < dayStart,
+      continuesAfter: endsAt > nextStart,
+    })
+  }
+  return segments
 }
 
 // The tile's interval on the column's WALL CLOCK (ms since the column's
@@ -75,13 +157,17 @@ function endMinute(startsAt: Date, endsAt: Date, startMinute: number): number {
 // on the autumn DST day 02:15 CEST and 02:15 CET are an hour apart as instants
 // but occupy the same pixels, so they must share the row in two columns.
 function projectedInterval(tile: TimedTileV1) {
-  const startsAt = tile.startMinute * MS_PER_MINUTE + subMinuteMs(tile.startsAt)
+  const startsAt =
+    tile.startMinute * MS_PER_MINUTE +
+    (tile.continuesBefore ? 0 : subMinuteMs(tile.startsAt))
+  const endsAt =
+    tile.endMinute >= MINUTES_PER_DAY
+      ? MINUTES_PER_DAY * MS_PER_MINUTE
+      : tile.endMinute * MS_PER_MINUTE + subMinuteMs(tile.endsAt)
   return {
     identity: tile.identity,
     startsAt: new Date(startsAt),
-    endsAt: new Date(
-      startsAt + (tile.endsAt.getTime() - tile.startsAt.getTime()),
-    ),
+    endsAt: new Date(Math.max(startsAt + 1, endsAt)),
   }
 }
 
@@ -134,7 +220,12 @@ export interface TimelineTileOptions {
   increasedContrast?: boolean
 }
 
-/** Supported timed events as unplaced tiles, keyed by display-zone day. */
+/**
+ * Timeline-placed timed events as unplaced tiles, keyed by display-zone day.
+ * An overnight event yields one tile per day it touches, keyed
+ * `source:uid:day`; a single-day event keeps the `source:uid` key. Date-only
+ * events and timed events of the all-day lane are not timeline tiles.
+ */
 export function bucketTimedTiles(
   events: readonly CalendarEvent[],
   options: TimelineTileOptions,
@@ -143,41 +234,44 @@ export function bucketTimedTiles(
   const displayZone = options.displayZone
   for (const event of events) {
     const support = classifyTimedEventSupport(event, displayZone)
-    if (!support.supported) continue
+    if (!support.supported || support.placement !== "timeline") continue
     const supported = support.event
-    const key = dayKey(supported.startsAt, displayZone)
-    const startMinute = minuteOfDayInZone(supported.startsAt, displayZone)
-    const tile: TimedTileV1 = {
-      version: 1,
-      identity: { ...supported.identity },
-      key: `${supported.identity.source}:${supported.identity.uid}`,
-      shape: support.shape,
-      title: displayEventTitle(
-        supported.title,
-        options.localizedNoTitle ?? "(No title)",
-      ),
-      location: supported.location,
-      appearance: resolveEventAppearance({
-        color: supported.color,
-        scheme: options.scheme ?? "light",
-        increasedContrast: options.increasedContrast ?? false,
-      }),
-      startsAt: new Date(supported.startsAt),
-      endsAt: new Date(supported.endsAt),
-      startMinute,
-      endMinute:
-        support.shape === "point"
-          ? startMinute
-          : endMinute(supported.startsAt, supported.endsAt, startMinute),
-      checklist: options.checklistProgress?.get(supported.identity.uid),
-      column: 0,
-      columns: 1,
-      startX: 0,
-      endX: 1,
+    const segments = timedSegments(supported, support.shape, displayZone)
+    const baseKey = `${supported.identity.source}:${supported.identity.uid}`
+    const title = displayEventTitle(
+      supported.title,
+      options.localizedNoTitle ?? "(No title)",
+    )
+    const appearance = resolveEventAppearance({
+      color: supported.color,
+      scheme: options.scheme ?? "light",
+      increasedContrast: options.increasedContrast ?? false,
+    })
+    for (const segment of segments) {
+      const tile: TimedTileV1 = {
+        version: 1,
+        identity: { ...supported.identity },
+        key: segments.length > 1 ? `${baseKey}:${segment.day}` : baseKey,
+        shape: support.shape,
+        title,
+        location: supported.location,
+        appearance,
+        startsAt: new Date(supported.startsAt),
+        endsAt: new Date(supported.endsAt),
+        startMinute: segment.startMinute,
+        endMinute: segment.endMinute,
+        continuesBefore: segment.continuesBefore,
+        continuesAfter: segment.continuesAfter,
+        checklist: options.checklistProgress?.get(supported.identity.uid),
+        column: 0,
+        columns: 1,
+        startX: 0,
+        endX: 1,
+      }
+      const current = tilesByDay.get(segment.day)
+      if (current === undefined) tilesByDay.set(segment.day, [tile])
+      else current.push(tile)
     }
-    const current = tilesByDay.get(key)
-    if (current === undefined) tilesByDay.set(key, [tile])
-    else current.push(tile)
   }
   return tilesByDay
 }

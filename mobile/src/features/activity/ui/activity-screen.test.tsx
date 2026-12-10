@@ -39,9 +39,12 @@ jest.mock("@/features/activity/data", () => {
   }
 })
 
+const mockIsFocused = jest.fn(() => true)
+
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: { Screen: () => null },
+  useIsFocused: () => mockIsFocused(),
 }))
 
 const event = (uid: string, overrides = {}) => ({
@@ -101,6 +104,8 @@ beforeEach(async () => {
   })
   mockLoadOlderPage.mockResolvedValue({ status: "loaded" })
   mockMarkActivityReadFromCache.mockResolvedValue(undefined)
+  mockMarkActivityRead.mockResolvedValue(undefined)
+  mockIsFocused.mockReturnValue(true)
   mockPush.mockReset()
 })
 
@@ -390,6 +395,36 @@ describe("ActivityScreen behavior", () => {
       expect(mockMarkActivityReadFromCache).toHaveBeenCalledTimes(2),
     )
     expect(mockMarkActivityRead).not.toHaveBeenCalled()
+  })
+
+  // Regression (G3-M14): markActivityRead(asOf) was never called, so the
+  // watermark never took the server's snapshot time.
+  it("marks the refreshed page read at its server asOf while focused", async () => {
+    mockUseActivityScreenRefresh.mockReturnValue({
+      outcome: { status: "updated", asOf: "2026-08-30T12:30:00.000Z" },
+      isRefreshing: false,
+      refresh: mockScreenRefresh,
+    })
+    await render(<ActivityScreen />)
+    await waitFor(() =>
+      expect(mockMarkActivityRead).toHaveBeenCalledWith(
+        "2026-08-30T12:30:00.000Z",
+      ),
+    )
+  })
+
+  it("does not mark a refreshed page read while the screen is unfocused", async () => {
+    mockIsFocused.mockReturnValue(false)
+    mockUseActivityScreenRefresh.mockReturnValue({
+      outcome: { status: "updated", asOf: "2026-08-30T12:30:00.000Z" },
+      isRefreshing: false,
+      refresh: mockScreenRefresh,
+    })
+    const { rerender } = await render(<ActivityScreen />)
+    expect(mockMarkActivityRead).not.toHaveBeenCalled()
+    mockIsFocused.mockReturnValue(true)
+    await rerender(<ActivityScreen />)
+    await waitFor(() => expect(mockMarkActivityRead).toHaveBeenCalledTimes(1))
   })
 
   it("exposes group headers as headings and errors as live alerts", async () => {

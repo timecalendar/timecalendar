@@ -1,6 +1,7 @@
 import { router } from "expo-router"
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { BackHandler, StyleSheet, View } from "react-native"
 
 import { Button, RootPage, StatusView, ThemedText } from "@/design"
 import { Spacing } from "@/theme"
@@ -12,6 +13,22 @@ export default function CalendarImportResultScreen() {
   const { t } = useTranslation()
   const { phase, retry } = useCalendarImportResult()
   const openCalendar = () => router.dismissTo("/calendar")
+
+  // The import is done and its journey was replaced away (showImportResult);
+  // Android's Back finishes like the primary action instead of leaving the
+  // student on whatever sat under the journey. iOS gets the same guarantee from
+  // the route's gestureEnabled: false (root layout) and a headerless screen
+  // (G3-C7).
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        router.dismissTo("/calendar")
+        return true
+      },
+    )
+    return () => subscription.remove()
+  }, [])
 
   if (phase === "loading") {
     return (

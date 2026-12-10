@@ -7,9 +7,15 @@ import {
   within,
 } from "@testing-library/react-native"
 import { router } from "expo-router"
-import { Platform, StyleSheet } from "react-native"
+import {
+  AppState,
+  type AppStateStatus,
+  Platform,
+  StyleSheet,
+} from "react-native"
 
 import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   Colors,
@@ -38,6 +44,11 @@ jest.mock("@/features/calendar/data", () => {
   }
 })
 
+jest.mock("@/features/calendar-sources/data", () => ({
+  ...jest.requireActual("@/features/calendar-sources/data"),
+  useUserCalendarsSnapshot: jest.fn(),
+}))
+
 jest.mock("@/features/event-checklists", () => {
   const actual = jest.requireActual("@/features/event-checklists")
   return { ...actual, useChecklistProgress: jest.fn() }
@@ -55,16 +66,28 @@ jest.mock("expo-router", () => ({
 const mockUseCalendarEvents = useCalendarEvents as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
+const mockUseUserCalendarsSnapshot = useUserCalendarsSnapshot as jest.Mock
+const heldCalendars = {
+  calendars: [{ id: "cal-1" }],
+  ready: true,
+  revision: "1",
+}
 const mockSync = jest.fn()
 const mockPush = router.push as jest.Mock
+
+// Home's clock (useCalendarClock) arms its minute tick only while the app is
+// foreground — the device state while Home is on screen.
+const initialAppState = AppState.currentState
 
 beforeAll(() => {
   jest.useFakeTimers()
   jest.setSystemTime(new Date(2026, 5, 16, 12, 0))
+  AppState.currentState = "active"
 })
 
 afterAll(() => {
   jest.useRealTimers()
+  AppState.currentState = initialAppState
 })
 
 function syncState(overrides = {}) {
@@ -131,6 +154,7 @@ beforeEach(() => {
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseCalendarEvents.mockReturnValue([])
   mockUseChecklistProgress.mockReturnValue(new Map())
+  mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
 })
 
 describe("HomeScreen", () => {
@@ -208,6 +232,30 @@ describe("HomeScreen", () => {
       ).toBe(200)
     },
   )
+
+  it("offers the import journey when no calendar is held (G3-C1)", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      calendars: [],
+      ready: true,
+      revision: "1",
+    })
+    await render(<HomeScreen />)
+    expect(screen.getByText("No timetable yet")).toBeTruthy()
+    await fireEvent.press(screen.getByTestId("home-import-calendar"))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/onboarding/school",
+      params: { source: "home" },
+    })
+  })
+
+  it.each([
+    ["before the first calendar read lands", { calendars: [], ready: false }],
+    ["once a calendar is held", heldCalendars],
+  ])("hides the import callout %s", async (_, snapshot) => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({ revision: "1", ...snapshot })
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-import-callout")).toBeNull()
+  })
 
   it("renders the app-name heading and the empty-day state when there are no events", async () => {
     await render(<HomeScreen />)
@@ -476,5 +524,36 @@ describe("HomeScreen", () => {
     expect(
       screen.getByText("Your schedule is finished for today."),
     ).toBeTruthy()
+  })
+  it("recomputes today on foreground resume after an overnight sleep (G3-M9)", async () => {
+    // JS timers are suspended while the app is backgrounded: the minute tick
+    // never fires overnight, so only the foreground transition can refresh now.
+    let appStateListener: ((state: AppStateStatus) => void) | undefined
+    const addListener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_type, listener) => {
+        appStateListener = listener
+        return { remove: jest.fn() }
+      })
+    try {
+      await render(<HomeScreen />)
+      const lastRange = () =>
+        mockUseCalendarEvents.mock.calls.at(-1)?.[0] as {
+          civilFromDay: string
+        }
+      expect(lastRange().civilFromDay).toBe("2026-06-16")
+
+      await act(async () => {
+        appStateListener?.("background")
+        jest.setSystemTime(new Date(2026, 5, 17, 8, 0))
+        appStateListener?.("active")
+        await Promise.resolve()
+      })
+
+      expect(lastRange().civilFromDay).toBe("2026-06-17")
+    } finally {
+      addListener.mockRestore()
+      jest.setSystemTime(new Date(2026, 5, 16, 12, 0))
+    }
   })
 })

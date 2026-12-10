@@ -1,9 +1,10 @@
-import { renderHook } from "@testing-library/react-native"
+import { act, renderHook } from "@testing-library/react-native"
+import * as SystemUI from "expo-system-ui"
 
 import { setThemePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 
-import { useColorScheme } from "./use-color-scheme"
+import { useColorScheme, useNativeColorSchemeSync } from "./use-color-scheme"
 
 // The C1 seam resolves the stored theme override against the device scheme:
 // a stored "light"/"dark" wins, "system" falls through to the device value.
@@ -20,10 +21,18 @@ jest.mock("react-native", () => {
   Object.defineProperty(RN, "useColorScheme", {
     value: () => mockDeviceScheme(),
   })
+  Object.defineProperty(RN, "Appearance", {
+    value: { setColorScheme: (scheme: unknown) => mockSetColorScheme(scheme) },
+  })
   return RN
 })
 
+jest.mock("expo-system-ui", () => ({
+  setBackgroundColorAsync: jest.fn(() => Promise.resolve()),
+}))
+
 const mockDeviceScheme = jest.fn()
+const mockSetColorScheme = jest.fn()
 
 describe("useColorScheme (C1 override seam)", () => {
   beforeEach(() => {
@@ -48,5 +57,46 @@ describe("useColorScheme (C1 override seam)", () => {
     const dark = await renderHook(() => useColorScheme())
     expect(dark.result.current).toBe("dark")
     await dark.unmount()
+  })
+})
+
+// Regression (G3-M13): the override stayed JS-only, so native chrome (tab bar,
+// alerts, keyboard, pickers, the Android window) kept the OS scheme.
+describe("useNativeColorSchemeSync", () => {
+  beforeEach(() => {
+    remove(SETTINGS_KEYS.theme)
+    mockSetColorScheme.mockClear()
+    jest.mocked(SystemUI.setBackgroundColorAsync).mockClear()
+  })
+
+  it("overrides the native scheme and hands it back to the OS on system", async () => {
+    setThemePreference("light")
+    const { rerender, unmount } = await renderHook(
+      (background: string) => useNativeColorSchemeSync(background),
+      { initialProps: "#ffffff" },
+    )
+    expect(mockSetColorScheme).toHaveBeenLastCalledWith("light")
+    expect(SystemUI.setBackgroundColorAsync).toHaveBeenLastCalledWith("#ffffff")
+
+    await act(async () => setThemePreference("dark"))
+    await rerender("#000000")
+    expect(mockSetColorScheme).toHaveBeenLastCalledWith("dark")
+    expect(SystemUI.setBackgroundColorAsync).toHaveBeenLastCalledWith("#000000")
+
+    await act(async () => setThemePreference("system"))
+    expect(mockSetColorScheme).toHaveBeenLastCalledWith("auto")
+    await unmount()
+  })
+
+  it("swallows a rejected window background update", async () => {
+    jest
+      .mocked(SystemUI.setBackgroundColorAsync)
+      .mockRejectedValueOnce(new Error("no activity"))
+    const { unmount } = await renderHook(() =>
+      useNativeColorSchemeSync("#ffffff"),
+    )
+    await act(async () => {})
+    expect(SystemUI.setBackgroundColorAsync).toHaveBeenCalledTimes(1)
+    await unmount()
   })
 })

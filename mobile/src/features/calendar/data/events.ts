@@ -10,6 +10,7 @@ import {
   decodePersonalEventRows,
   decodeSyncedEventRows,
 } from "./event-decoder"
+import { isHiddenByUser } from "./hidden-filter"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import { useSyncedEventRowsInRange } from "./sync/hooks"
 import { type CalendarEvent } from "./types"
@@ -118,8 +119,7 @@ export function useCalendarEventsSnapshot(
   const events = decoded.events.filter(
     (event) =>
       !event.canceled &&
-      !hiddenUids.has(event.identity.uid) &&
-      (event.title === undefined || !hiddenNames.has(event.title)) &&
+      !isHiddenByUser(event, { hiddenUids, hiddenNames }) &&
       (event.identity.source === "personal" ||
         (event.userCalendarId !== undefined &&
           visibleCalendarIds.has(event.userCalendarId))) &&

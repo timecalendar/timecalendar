@@ -201,6 +201,31 @@ it("prefills remembered e-mail and submits normalized values with route context"
   alert.mockRestore()
 })
 
+// Regression (G3-M7): a send settling after the user left alerted, then popped
+// a route, on whatever screen was showing.
+it("never alerts or navigates back once the screen has unmounted", async () => {
+  let settle: (sent: boolean) => void = () => {}
+  sendFeedback.mockReturnValue(
+    new Promise<boolean>((resolve) => {
+      settle = resolve
+    }),
+  )
+  const alert = jest.spyOn(Alert, "alert").mockImplementation()
+  const view = await render(<FeedbackScreen />)
+  await fireEvent.changeText(
+    view.getByTestId("feedback-email-input"),
+    "student@example.fr",
+  )
+  await fireEvent.changeText(view.getByTestId("feedback-message-input"), "Hi")
+  await fireEvent.press(view.getByTestId("feedback-submit"))
+  await waitFor(() => expect(sendFeedback).toHaveBeenCalled())
+  await view.unmount()
+  await act(async () => settle(true))
+  expect(alert).not.toHaveBeenCalled()
+  expect(router.back).not.toHaveBeenCalled()
+  alert.mockRestore()
+})
+
 it.each([
   ["en", "Your message was not sent. Please try again."],
   ["fr", "Votre message n’a pas été envoyé. Veuillez réessayer."],

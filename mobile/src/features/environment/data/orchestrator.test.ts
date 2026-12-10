@@ -146,16 +146,30 @@ it("recovers a retained journal idempotently without rewriting it", async () => 
   expect(dependencies.reload).toHaveBeenCalledTimes(1)
 })
 
-it("fails closed when a stale recovery target is no longer allowed", async () => {
-  const { dependencies } = createDependencies()
+// Regression (G3-M2): rejecting here blocked the app on Retry until uninstall.
+it("finishes an interrupted wipe toward the default when the journal target is no longer allowed", async () => {
+  const { dependencies, events } = createDependencies()
   dependencies.getCapability = () => "preview"
   const switcher = createBackendEnvironmentSwitcher(dependencies)
 
   await expect(
     switcher.recover({ version: 1, current: "preprod", target: "local" }),
-  ).rejects.toThrow("not allowed")
-  expect(dependencies.setRuntimeReady).toHaveBeenCalledWith(false)
-  expect(dependencies.resetDatabase).not.toHaveBeenCalled()
+  ).resolves.toBe("switched")
+  expect(dependencies.writeJournal).not.toHaveBeenCalled()
+  expect(events).toEqual([
+    "ready:false",
+    "quiesce",
+    "sessions",
+    "database",
+    "storage",
+    "queries",
+    "calendar",
+    "notifications",
+    "commit:preprod",
+    "clear-journal",
+    "telemetry",
+    "reload",
+  ])
 })
 
 it.each([

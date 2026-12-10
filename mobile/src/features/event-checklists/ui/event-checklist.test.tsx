@@ -5,6 +5,7 @@ import {
   userEvent,
   within,
 } from "@testing-library/react-native"
+import { TextInput } from "react-native"
 
 import {
   type ChecklistItem,
@@ -208,5 +209,37 @@ describe("EventChecklist", () => {
         "We couldn't save your checklist change. Please try again.",
       ),
     ).toBeTruthy()
+  })
+  it("focuses the added item exactly once — later re-renders never steal focus back (G3-C5)", async () => {
+    // The jest TextInput mock exposes `focus` as a shared prototype jest.fn.
+    const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus
+    focus.mockClear()
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "other", content: "Other", order: 1 }),
+      item({ uuid: "new-uuid", content: "", order: 2 }),
+    ])
+    const { rerender } = await render(<EventChecklist eventUid="ev-1" />)
+    expect(focus).not.toHaveBeenCalled()
+
+    const user = userEvent.setup()
+    await user.press(screen.getByLabelText("Add a checklist item"))
+    expect(focus).toHaveBeenCalledTimes(1)
+
+    // Typing in another row, toggling a checkbox and the live read re-emitting
+    // all re-render; the one-shot focus request was consumed, so the new row
+    // must not re-focus (the old callback ref re-focused on every render).
+    await fireEvent.changeText(
+      screen.getByTestId("checklist-input-other"),
+      "Ot",
+    )
+    await user.press(screen.getByTestId("checklist-check-other"))
+    // …and the live read re-emits (the toggle landed), re-rendering every row.
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "other", content: "Ot", isChecked: true, order: 1 }),
+      item({ uuid: "new-uuid", content: "", order: 2 }),
+    ])
+    await rerender(<EventChecklist eventUid="ev-1" />)
+    await rerender(<EventChecklist eventUid="ev-1" />)
+    expect(focus).toHaveBeenCalledTimes(1)
   })
 })

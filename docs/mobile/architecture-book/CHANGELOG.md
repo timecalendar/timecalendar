@@ -1,3 +1,70 @@
+## 2026-12-10 — FCM token errors reject; the theme override reaches native (G3 audit)
+
+- `getFcmToken` now rejects on a `getToken` error instead of returning `null`; `null` means only
+  "registration not ready". The sync runtime retries both on its bounded backoff and again when
+  the network returns ([firebase.md](./firebase.md)).
+- The C1 color-scheme seam also syncs the Settings override to `Appearance.setColorScheme` and the
+  `expo-system-ui` root background, and `DateTimeField` passes `themeVariant`
+  ([theming.md](./theming.md)).
+
+## 2026-12-10 — Event uid routing, event checklists, personal and hidden events, Home clock (G3)
+
+- Event uids are encoded in routes: `eventRoute`, `personalEventFormRoute` and `eventUidFromParam`
+  carry any RFC 5545 UID through Expo Router intact. The `%`-free `~XX` form replaces plain
+  `encodeURIComponent`, which Expo Router's double decode corrupted for UIDs that hold `%XX`
+  (`a%2Fb`) or `..`. Notification taps and Activity rows use them
+  too, and a notification uid must be a non-blank string
+  ([navigation.md](./navigation.md) → Event uids travel through routes encoded).
+- Event details scrolls with `KeyboardAwareScrollView` from react-native-keyboard-controller and
+  `keyboardShouldPersistTaps="handled"`, so checklist controls work while the keyboard is open.
+  A checklist auto-focus fires once and is then cleared.
+- The personal-event form mounts its editor only in create mode or once the event resolves.
+  `useEventToEdit` returns `idle | loading | found | not-found | error`.
+- Hiding by uid or by name applies only to synced events. Personal events are never hidden
+  (`isHiddenByUser`).
+- Home reads `useCalendarClock`, so "today" updates as soon as the app returns to the foreground.
+
+## 2026-12-10 — Onboarding, import and QR fixes from the pre-v4.0 audit (G3)
+
+- First launch: `FirstLaunchOnboardingGate` (tabs layout) pushes `/onboarding` on a fresh install
+  once `user_calendars` has loaded, unless the new backend-bound `onboarding.firstLaunchHandled`
+  flag, the migration suppression, or a Phase-09 run still retrying (`isLegacyMigrationPending`) is set ([storage.md](./storage.md)). Leaving the onboarding
+  Stack sets the flag. Home shows an "Import my timetable" callout whenever no calendar is held.
+  `isOnboardingComplete` (derived from the dormant school selection) is removed.
+- Import result: QR and iCal imports `replace` the journey with `/calendar-import-result`, which
+  disables the iOS swipe-back and maps Android Back to its finish action.
+- Export guide: leaving a guide page mid-resolution dispatches `cancel-resolution`, and Connect's
+  `complete-connect` resets `resolving`/`blocked` to `draft`, so re-entering the guide reloads.
+  Page-view telemetry and accessibility focus fire once per focused page.
+- Calendar URLs: one normalizer (`normalizeCalendarUrl`) for QR and manual entry: case-insensitive
+  `http(s)`/`webcal(s)`, `webcal(s)` posted as `https`, no internal whitespace or control
+  characters, and a non-empty host.
+- QR scanner: the camera permission is re-read on focus and on return to the foreground; the
+  preview is `active` only while focused and the app is active; the overlay is a sibling of
+  `CameraView`; permission buttons are single-flight.
+- School picker keeps "I can't find my school" under search results.
+- Production guards: `dev-import` and `onboarding/groups` leave for Home outside the development
+  variant (`useLeaveToHome`) instead of rendering.
+
+## 2026-12-10 — iOS pods link as dynamic frameworks (RNFB 27 SPM)
+
+- `expo-build-properties` `ios.useFrameworks` moves from `"static"` to `"dynamic"`.
+  `@react-native-firebase` 27.2 resolves Firebase through SPM only and fails `pod install` with
+  "SPM + static linkage is not supported" under static pod linkage, so `main` no longer installed
+  pods on iOS ([firebase.md](./firebase.md), [runtime.md](./runtime.md)).
+- The escape for a pod that breaks is now `ios.forceStaticLinking` for that non-Firebase pod; the
+  RNFB pods never go there. `app.config.test.ts` pins `useFrameworks: "dynamic"` for the
+  development, preview and production configs.
+
+## 2026-12-10 — Overnight timed events split per day; all-day lane projected on Day/Week pages
+
+- Timed events crossing display-zone midnight are no longer dropped: under 24 hours they split into
+  one timeline tile per day (`source:uid:day` keys, `continuesBefore`/`continuesAfter`); 24 hours or
+  more go to the all-day lane. Offset-transition intervals are drawn on the wall clock, never as an
+  empty or backwards tile ([calendar.md](./calendar.md)).
+- The calendar window reader reads date-only rows by civil day and every `PageColumnV1` carries an
+  `allDayTiles` lane (data only; the renderer strip lands separately).
+
 ## 2026-12-10 — Agenda window and civil days, shared calendar status, Week accessibility fixes
 
 - Agenda groups date-only events by civil `[startDay, endDay)` and projects multi-day events onto

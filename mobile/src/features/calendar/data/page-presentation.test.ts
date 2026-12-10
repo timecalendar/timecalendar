@@ -181,7 +181,9 @@ describe("buildPagePresentation matches the placed timeline tiles", () => {
       mode: "day",
       firstWeekday: 1,
       env: { displayZone: "UTC" },
-      pages: [[], ["a", "b", "d", "c"], []],
+      // 22:30–01:30 UTC: the overnight event's first segment (the second is
+      // on the next day, past this window).
+      pages: [[], ["a", "b", "d", "c"], ["overnight"]],
     },
   ]
 
@@ -457,5 +459,199 @@ describe("page presentation cache", () => {
     }
     expect(PAGE_PRESENTATION_CACHE_SIZE).toBe(16)
     expect(builds).toBeLessThan(1_100)
+  })
+})
+
+function dateOnly(
+  uid: string,
+  startDay: string,
+  endDay: string,
+  overrides: Partial<CalendarEvent> = {},
+): CalendarEvent {
+  return {
+    ...event(uid, `${startDay}T00:00:00.000Z`, 0),
+    kind: "date-only",
+    allDay: true,
+    startDay,
+    endDay,
+    endsAt: new Date(`${endDay}T00:00:00.000Z`),
+    ...overrides,
+  } as CalendarEvent
+}
+
+describe("buildPagePresentation all-day lane", () => {
+  // Week of Monday 2026-10-05.
+  const space: PageSpace = { mode: "week", firstWeekday: 1 }
+  const ALL_DAY_EVENTS: readonly CalendarEvent[] = [
+    dateOnly("holiday", "2026-10-05", "2026-10-06"),
+    dateOnly("exams", "2026-10-07", "2026-10-10"),
+    dateOnly("term", "2026-09-01", "2026-12-20"),
+    dateOnly("next-week", "2026-10-12", "2026-10-13"),
+    dateOnly("last-week", "2026-10-04", "2026-10-05"),
+  ]
+
+  function lane(zone: string) {
+    const env = environment({ displayZone: zone })
+    const index = pageIndexOfInstant(
+      space,
+      new Date("2026-10-07T12:00:00.000Z"),
+      zone,
+    )
+    return buildPagePresentation({
+      space,
+      index,
+      status: "ready",
+      events: ALL_DAY_EVENTS,
+      checklist: new Map(),
+      environment: env,
+    })
+  }
+
+  it.each(["America/New_York", "UTC", "Asia/Tokyo"])(
+    "puts date-only events on every civil day they cover in %s",
+    (zone) => {
+      const presentation = lane(zone)
+      expect(
+        presentation.columns.map((column) => [
+          column.key,
+          column.allDayTiles.map((tile) => tile.identity.uid),
+        ]),
+      ).toEqual([
+        ["2026-10-05", ["term", "holiday"]],
+        ["2026-10-06", ["term"]],
+        ["2026-10-07", ["term", "exams"]],
+        ["2026-10-08", ["term", "exams"]],
+        ["2026-10-09", ["term", "exams"]],
+        ["2026-10-10", ["term"]],
+        ["2026-10-11", ["term"]],
+      ])
+      expect(
+        presentation.columns.every((column) => column.tiles.length === 0),
+      ).toBe(true)
+    },
+  )
+
+  it("describes each day of a span and keys it per day", () => {
+    const columns = lane("UTC").columns
+    const exams = columns
+      .flatMap((column) => column.allDayTiles)
+      .filter((tile) => tile.identity.uid === "exams")
+    expect(
+      exams.map((tile) => [
+        tile.key,
+        tile.dayIndex,
+        tile.spanDays,
+        tile.continuesBefore,
+        tile.continuesAfter,
+      ]),
+    ).toEqual([
+      ["synced:exams:2026-10-07", 0, 3, false, true],
+      ["synced:exams:2026-10-08", 1, 3, true, true],
+      ["synced:exams:2026-10-09", 2, 3, true, false],
+    ])
+    expect(exams[0]).toMatchObject({
+      kind: "date-only",
+      firstDay: "2026-10-07",
+      lastDay: "2026-10-09",
+      accessibilityLabel: expect.stringContaining("All day"),
+    })
+    const holiday = columns[0]!.allDayTiles.find(
+      (tile) => tile.identity.uid === "holiday",
+    )
+    expect(holiday).toMatchObject({
+      key: "synced:holiday",
+      spanDays: 1,
+      accessibilityLabel: "Course holiday, All day B12",
+    })
+  })
+
+  it("puts timed events of 24 hours or more on the lane of each display day they touch", () => {
+    const presentation = buildPagePresentation({
+      space,
+      index: pageIndexOfInstant(
+        space,
+        new Date("2026-10-07T12:00:00.000Z"),
+        "Europe/Paris",
+      ),
+      status: "ready",
+      events: [
+        // Tue 10:00 → Thu 08:00 Paris.
+        event("trip", "2026-10-06T08:00:00.000Z", 46 * 60),
+        // Fri 22:00 → Sat 02:00 Paris: overnight, on the timeline.
+        event("party", "2026-10-09T20:00:00.000Z", 4 * 60),
+      ],
+      checklist: new Map(),
+      environment: environment(),
+    })
+    const byDay = presentation.columns.map((column) => [
+      column.key,
+      column.allDayTiles.map((tile) => `${tile.kind}:${tile.identity.uid}`),
+      column.tiles.map((tile) => [tile.key, tile.startMinute, tile.endMinute]),
+    ])
+    expect(byDay).toEqual([
+      ["2026-10-05", [], []],
+      ["2026-10-06", ["timed:trip"], []],
+      ["2026-10-07", ["timed:trip"], []],
+      ["2026-10-08", ["timed:trip"], []],
+      ["2026-10-09", [], [["synced:party:2026-10-09", 1320, 1440]]],
+      ["2026-10-10", [], [["synced:party:2026-10-10", 0, 120]]],
+      ["2026-10-11", [], []],
+    ])
+    expect(
+      presentation.accessibilityOrder.map((tile) => [
+        tile.key,
+        tile.accessibilityOrder,
+      ]),
+    ).toEqual([
+      ["synced:party:2026-10-09", 0],
+      ["synced:party:2026-10-10", 1],
+    ])
+  })
+
+  it("shows an overnight event that started on the previous page", () => {
+    // Sun 2026-10-04 23:00 → Mon 01:00 UTC; the Monday page starts after it.
+    const presentation = buildPagePresentation({
+      space: { mode: "day", firstWeekday: 1 },
+      index: pageIndexOfInstant(
+        { mode: "day", firstWeekday: 1 },
+        new Date("2026-10-05T12:00:00.000Z"),
+        "UTC",
+      ),
+      status: "ready",
+      events: [event("overnight", "2026-10-04T23:00:00.000Z", 120)],
+      checklist: new Map(),
+      environment: environment({ displayZone: "UTC" }),
+    })
+    expect(presentation.columns[0]!.tiles).toEqual([
+      expect.objectContaining({
+        key: "synced:overnight:2026-10-05",
+        startMinute: 0,
+        endMinute: 60,
+        continuesBefore: true,
+      }),
+    ])
+  })
+
+  it("defaults to an empty frozen lane and freezes its tiles", () => {
+    const empty = buildPagePresentation({
+      space,
+      index: 0,
+      status: "loading",
+      events: ALL_DAY_EVENTS,
+      checklist: new Map(),
+      environment: environment(),
+    })
+    for (const column of empty.columns) {
+      expect(column.allDayTiles).toEqual([])
+      expect(Object.isFrozen(column.allDayTiles)).toBe(true)
+    }
+    const tile = lane("UTC").columns[0]!.allDayTiles[0]!
+    for (const value of [tile, tile.identity, tile.appearance]) {
+      expect(Object.isFrozen(value)).toBe(true)
+    }
+  })
+
+  it("is deterministic for the same input", () => {
+    expect(lane("Asia/Tokyo")).toEqual(lane("Asia/Tokyo"))
   })
 })

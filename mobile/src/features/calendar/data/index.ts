@@ -107,6 +107,7 @@ export {
   createPagePresentationCache,
   type DayHeaderLabelsV1,
   PAGE_PRESENTATION_CACHE_SIZE,
+  type PageAllDayTileV1,
   type PageColumnV1,
   type PagePresentationCache,
   pagePresentationCacheKey,
@@ -134,7 +135,13 @@ export {
   pageWindowSlotCount,
   planPageRebase,
 } from "./page-window"
-export { eventRoute, eventUidFromParam } from "./routes"
+export {
+  decodeRouteUid,
+  encodeRouteUid,
+  eventRoute,
+  eventUidFromParam,
+  personalEventFormRoute,
+} from "./routes"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,
@@ -191,6 +198,7 @@ export {
 } from "./time-grid"
 export {
   classifyTimedEventSupport,
+  type TimedEventPlacement,
   type TimedEventSupport,
 } from "./timed-support"
 export {

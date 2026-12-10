@@ -1,4 +1,4 @@
-import { Stack } from "expo-router"
+import { Stack, useIsFocused } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
@@ -17,12 +17,14 @@ import {
 } from "@/design"
 import {
   loadOlderPage,
+  markActivityRead,
   markActivityReadFromCache,
   useActivityLogs,
   useActivityScreenRefresh,
   useActivityState,
 } from "@/features/activity/data"
 import {
+  eventRoute,
   formatEventDateRange,
   formatFullDateTime,
   resolveLocale,
@@ -53,6 +55,7 @@ export function ActivityScreen() {
   const [olderFailed, setOlderFailed] = useState(false)
   const olderInFlight = useRef(false)
   const markedOnMount = useRef(false)
+  const isFocused = useIsFocused()
 
   const sections = useMemo(() => buildActivitySections(logs), [logs])
   const hasItems = loaded && sections.length > 0
@@ -63,10 +66,18 @@ export function ActivityScreen() {
   useEffect(() => {
     if (markedOnMount.current && unreadCount === 0) return
     markedOnMount.current = true
-    // `markActivityRead(asOf)` is deliberately not called here and is not dead
-    // code: Ticket 6 first owns a visible refresh's server-issued `asOf` (D2).
-    void markActivityReadFromCache()
+    void markActivityReadFromCache().catch(() => {})
   }, [unreadCount])
+
+  // The page this screen's own refresh stored is now on screen: its
+  // server-issued `asOf` becomes the read watermark (D2), so later changes
+  // count as unread against the server's clock, never the device's.
+  const refreshedAsOf =
+    refreshOutcome?.status === "updated" ? refreshOutcome.asOf : undefined
+  useEffect(() => {
+    if (!isFocused || refreshedAsOf === undefined) return
+    void markActivityRead(refreshedAsOf).catch(() => {})
+  }, [isFocused, refreshedAsOf])
 
   const loadOlder = useCallback(async () => {
     if (olderPageComplete || olderInFlight.current || sections.length === 0) {
@@ -276,7 +287,7 @@ function ActivityItemRow({
   return (
     <ListRow
       {...row}
-      href={`/event-details/${event.uid}`}
+      href={eventRoute(event.uid)}
       hint={t("activity.item.hint")}
     />
   )

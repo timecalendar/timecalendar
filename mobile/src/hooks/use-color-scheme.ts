@@ -1,4 +1,9 @@
-import { useColorScheme as useDeviceColorScheme } from "react-native"
+import * as SystemUI from "expo-system-ui"
+import { useEffect } from "react"
+import {
+  Appearance,
+  useColorScheme as useDeviceColorScheme,
+} from "react-native"
 
 import { useThemePreference } from "@/features/settings/prefs"
 
@@ -19,4 +24,23 @@ export function useColorScheme() {
     return preference
   }
   return deviceScheme
+}
+
+// Pushes the Settings override down to the native layer (G3-M13). The JS
+// theme alone leaves every native surface on the OS scheme: the iOS tab bar,
+// header blurs, search bar, alerts, keyboard and date picker, and the Android
+// window behind the navigation bar. Appearance.setColorScheme overrides the
+// app's native interface style ("auto" hands it back to the OS); the root
+// window background follows the resolved theme so no OS-colored edge shows
+// through. Mounted once, by the root layout.
+export function useNativeColorSchemeSync(background: string): void {
+  const { preference } = useThemePreference()
+  useEffect(() => {
+    Appearance.setColorScheme(
+      preference === "light" || preference === "dark" ? preference : "auto",
+    )
+  }, [preference])
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(background).catch(() => {})
+  }, [background])
 }

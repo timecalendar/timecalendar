@@ -176,10 +176,10 @@ describe("single-flight", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
     // Every caller receives the outcome of the request that was actually issued.
     expect(outcomes).toEqual([
-      { status: "updated" },
-      { status: "updated" },
-      { status: "updated" },
-      { status: "updated" },
+      { status: "updated", asOf: AS_OF },
+      { status: "updated", asOf: AS_OF },
+      { status: "updated", asOf: AS_OF },
+      { status: "updated", asOf: AS_OF },
     ])
   })
 
@@ -231,7 +231,7 @@ describe("single-flight", () => {
     mockFetch.mockResolvedValueOnce(pageResponse())
     await expect(
       coordinator.refreshNewestPage({ force: true }),
-    ).resolves.toEqual({ status: "updated" })
+    ).resolves.toEqual({ status: "updated", asOf: AS_OF })
 
     olderInFlight.resolve(pageResponse({ items: [], nextCursor: null }))
     await expect(older).resolves.toEqual({ status: "loaded" })
@@ -269,6 +269,7 @@ describe("five-minute freshness", () => {
 
     await expect(coordinator.refreshNewestPage()).resolves.toEqual({
       status: "updated",
+      asOf: AS_OF,
     })
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
@@ -280,7 +281,7 @@ describe("five-minute freshness", () => {
 
     await expect(
       coordinator.refreshNewestPage({ force: true }),
-    ).resolves.toEqual({ status: "updated" })
+    ).resolves.toEqual({ status: "updated", asOf: AS_OF })
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
@@ -290,6 +291,7 @@ describe("five-minute freshness", () => {
 
     await expect(coordinator.refreshNewestPage()).resolves.toEqual({
       status: "updated",
+      asOf: AS_OF,
     })
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
@@ -465,6 +467,106 @@ describe("unread count (D4)", () => {
 })
 
 // --- 5.7 pagination and cursor recovery --------------------------------------
+
+// Regression (G3-M14): with no watermark, no refresh ever sent `unreadSince`,
+// so a student who never opened Activity never got an unread count.
+describe("initial read watermark", () => {
+  it("adopts the first page's asOf, then counts later changes against it", async () => {
+    mockFetch.mockResolvedValue(pageResponse())
+    await coordinator.refreshNewestPage({ force: true })
+    expect(
+      (await repository.readActivityState()).lastReadAt?.toISOString(),
+    ).toBe(AS_OF)
+
+    mockFetch.mockResolvedValue(pageResponse({ unreadCount: 2 }))
+    await coordinator.refreshNewestPage({ force: true })
+    expect(sentBodies()[1]?.unreadSince).toBe(AS_OF)
+    const state = await repository.readActivityState()
+    expect(state.unreadCount).toBe(2)
+    expect(state.lastReadAt?.toISOString()).toBe(AS_OF)
+  })
+
+  it("never moves an existing watermark", async () => {
+    await repository.markActivityRead("2026-06-16T08:00:00.000Z")
+    mockFetch.mockResolvedValue(pageResponse())
+    await coordinator.refreshNewestPage({ force: true })
+    expect(
+      (await repository.readActivityState()).lastReadAt?.toISOString(),
+    ).toBe("2026-06-16T08:00:00.000Z")
+  })
+})
+
+// Regression (G3-Mo5): the page was written with the calendars held BEFORE the
+// fetch, so a calendar deleted while it was in flight came back to life.
+describe("a calendar removed while the request is in flight", () => {
+  const held = [calendar("cal-1", "tok-1"), calendar("cal-2", "tok-2")]
+
+  it("never resurrects the removed calendar's rows or counts them unread", async () => {
+    await repository.markActivityRead("2026-06-16T08:00:00.000Z")
+    mockFindAll
+      .mockResolvedValueOnce(held)
+      .mockResolvedValue([calendar("cal-1", "tok-1")])
+    mockFetch.mockResolvedValue(
+      pageResponse({
+        items: [
+          item("log-kept", AS_OF, "cal-1"),
+          item("log-removed", AS_OF, "cal-2"),
+        ],
+        unreadCount: 2,
+      }),
+    )
+
+    await expect(
+      coordinator.refreshNewestPage({ force: true }),
+    ).resolves.toEqual({ status: "updated", asOf: AS_OF })
+
+    expect(await storedIds()).toEqual(["log-kept"])
+    // The server's count includes the removed calendar: the stored one stands.
+    expect((await repository.readActivityState()).unreadCount).toBe(0)
+  })
+
+  it("drops the page, deleting nothing, when no calendar is held any more", async () => {
+    mockFetch.mockResolvedValueOnce(
+      pageResponse({ items: [item("log-cached", AS_OF, "cal-1")] }),
+    )
+    await coordinator.refreshNewestPage({ force: true })
+    mockFindAll.mockResolvedValueOnce(held).mockResolvedValue([])
+    mockFetch.mockResolvedValue(
+      pageResponse({ items: [item("log-removed", AS_OF, "cal-2")] }),
+    )
+
+    await expect(
+      coordinator.refreshNewestPage({ force: true }),
+    ).resolves.toEqual({ status: "no-calendars" })
+    // An empty re-read is not trusted to clear history (NOTE D7).
+    expect(await storedIds()).toEqual(["log-cached"])
+  })
+
+  it("filters an older page the same way", async () => {
+    await repository.storeNewestPage({
+      rows: [],
+      asOf: AS_OF,
+      heldCalendarIds: ["cal-1", "cal-2"],
+      nextCursor: "cursor-1",
+    })
+    mockFindAll
+      .mockResolvedValueOnce(held)
+      .mockResolvedValue([calendar("cal-1", "tok-1")])
+    mockFetch.mockResolvedValue(
+      pageResponse({
+        items: [
+          item("log-kept", AS_OF, "cal-1"),
+          item("log-removed", AS_OF, "cal-2"),
+        ],
+      }),
+    )
+
+    await expect(coordinator.loadOlderPage()).resolves.toEqual({
+      status: "loaded",
+    })
+    expect(await storedIds()).toEqual(["log-kept"])
+  })
+})
 
 describe("older-page pagination and cursor recovery (D3)", () => {
   const seedChain = async (): Promise<void> => {

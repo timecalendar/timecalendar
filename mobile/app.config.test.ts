@@ -459,6 +459,31 @@ describe("Store compliance configuration", () => {
     })
   })
 
+  it.each(["development", "preview", "production"])(
+    "links iOS pods as dynamic frameworks for the %s build (RNFB 27 SPM)",
+    (channel) => {
+      const config = resolveConfig(
+        channel === "development"
+          ? {
+              APP_VARIANT: "development",
+              BACKEND_ENVIRONMENT_CAPABILITY: "development",
+            }
+          : { OTA_CHANNEL: channel },
+      )
+      const buildProperties = config.plugins?.find(
+        (plugin) =>
+          Array.isArray(plugin) && plugin[0] === "expo-build-properties",
+      )
+
+      // @react-native-firebase 27 resolves Firebase through SPM and fails
+      // `pod install` on static pod linkage ("SPM + static linkage is not
+      // supported"), so "static" is a broken build, not a style choice.
+      expect(buildProperties?.[1]).toMatchObject({
+        ios: { deploymentTarget: "16.4", useFrameworks: "dynamic" },
+      })
+    },
+  )
+
   it("wires the Android notification plugin and its monochrome icon", () => {
     const config = resolveConfig({ OTA_CHANNEL: "production" })
 

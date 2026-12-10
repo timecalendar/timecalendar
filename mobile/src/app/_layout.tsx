@@ -40,7 +40,10 @@ import {
 } from "@/features/notifications"
 import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
-import { useColorScheme } from "@/hooks/use-color-scheme"
+import {
+  useColorScheme,
+  useNativeColorSchemeSync,
+} from "@/hooks/use-color-scheme"
 import { LocaleSynchronizer } from "@/i18n/locale-synchronizer"
 import { buildNavTheme, Colors } from "@/theme"
 import { OtaUpdateRuntime } from "@/updates"
@@ -132,10 +135,12 @@ function NativeRoot({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   const { t } = useTranslation()
   const colorScheme = useColorScheme()
-  const navTheme = buildNavTheme(colorScheme === "dark" ? "dark" : "light")
+  const resolvedScheme = colorScheme === "dark" ? "dark" : "light"
+  const navTheme = buildNavTheme(resolvedScheme)
   const rootScreenOptions = buildCompactRootScreenOptions(
-    Colors[colorScheme === "dark" ? "dark" : "light"],
+    Colors[resolvedScheme],
   )
+  useNativeColorSchemeSync(Colors[resolvedScheme].background)
   return (
     <NativeRoot>
       <BootstrapGate initialize={initializeSchema}>
@@ -176,9 +181,11 @@ export default function RootLayout() {
                     name="onboarding"
                     options={{ headerShown: false }}
                   />
+                  {/* Replaces the spent onboarding journey (G3-C7): no swipe
+                back on iOS, and the screen maps Android Back to its finish. */}
                   <Stack.Screen
                     name="calendar-import-result"
-                    options={{ headerShown: false }}
+                    options={{ headerShown: false, gestureEnabled: false }}
                   />
                   <Stack.Screen name="appearance-settings" />
                   <Stack.Screen name="language-settings" />
@@ -258,9 +265,9 @@ export default function RootLayout() {
                   {/* The dev-only import deep-link target (ADR 030) — a Stack sibling
                 of (tabs), the E2E seam that makes the app durably hold a seeded
                 calendar token so real synced data renders. Headerless (it self-
-                routes to /calendar on success). The import ACTION is runtime-gated
-                on the app variant (inert in production); the route file still
-                ships in the prod bundle. Deep-linkable:
+                routes to /calendar on success). The screen is runtime-gated on
+                the app variant (it leaves for Home in production); the route
+                file still ships in the prod bundle. Deep-linkable:
                 timecalendar-dev://dev-import?token=<token>. */}
                   <Stack.Screen
                     name="dev-import"

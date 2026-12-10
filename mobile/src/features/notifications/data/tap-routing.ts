@@ -2,7 +2,7 @@ import { useRouter } from "expo-router"
 import { useEffect, useRef } from "react"
 
 import { refreshNewestPage } from "@/features/activity"
-import { useSyncCalendars } from "@/features/calendar/data"
+import { eventRoute, useSyncCalendars } from "@/features/calendar/data"
 import {
   getInitialTap,
   onForegroundMessage,
@@ -27,8 +27,8 @@ export type TapRoute = { kind: "event"; uid: string } | { kind: "calendar" }
 // The decoded `payload` shape we depend on — a minimal local type, NOT the server
 // types (the wire `event` dates are ISO strings; the parser only needs `uid`).
 interface DecodedPayload {
-  type: string
-  event: { uid?: string }
+  type?: string
+  event?: { uid?: unknown } | null
 }
 
 // The slice of the wire message the parser reads: the `data` map (absent in a
@@ -70,22 +70,28 @@ export function parseNotificationRoute(message: TapMessage): TapRoute | null {
     return null
   }
 
-  let decoded: DecodedPayload
+  let decoded: DecodedPayload | null
   try {
-    decoded = JSON.parse(String(data.payload)) as DecodedPayload
+    decoded = JSON.parse(String(data.payload)) as DecodedPayload | null
   } catch (error) {
     recordUnknownError(error, "notifications/tap-routing")
     return null
   }
 
-  const uid = decoded.event?.uid
-  if (uid == null || uid === "") {
+  // The payload is untrusted JSON: only a non-blank string is a uid. Anything
+  // else (a number, an object, "") must not reach the router. The uid itself is
+  // never interpolated raw — eventRoute escapes `/`, `?`, `#`, `%` and `..`, so a
+  // hostile uid cannot address another route (G3-C4).
+  const uid = decoded?.event?.uid
+  if (typeof uid !== "string" || uid.trim() === "") {
     return null
   }
 
   // cancel → the event no longer exists; route to the calendar. Any other type
   // carrying a uid (new / edit, defensively also unknown ones) → the event.
-  return decoded.type === CANCEL ? { kind: "calendar" } : { kind: "event", uid }
+  return decoded?.type === CANCEL
+    ? { kind: "calendar" }
+    : { kind: "event", uid }
 }
 
 /**
@@ -116,6 +122,14 @@ export function useNotificationTapRouting(): void {
   const { sync } = useSyncCalendars()
   const router = useRouter()
   const coldStartHandled = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     // A tap (background or cold-start): refetch, then navigate per the route.
@@ -134,7 +148,7 @@ export function useNotificationTapRouting(): void {
       // out from under the screen the tap opens (@/updates reload guard).
       markNotificationNavigation()
       if (route.kind === "event") {
-        router.push(`/event-details/${route.uid}`)
+        router.push(eventRoute(route.uid))
       } else {
         router.push("/calendar")
       }
@@ -150,9 +164,13 @@ export function useNotificationTapRouting(): void {
 
     if (!coldStartHandled.current) {
       coldStartHandled.current = true
-      void getInitialTap().then((message) => {
-        if (message != null) routeTap(message)
-      })
+      // A rejected read is a no-op launch, never an unhandled rejection; a
+      // read settling after unmount must not navigate.
+      void getInitialTap()
+        .then((message) => {
+          if (message != null && mountedRef.current) routeTap(message)
+        })
+        .catch(() => {})
     }
 
     return () => {

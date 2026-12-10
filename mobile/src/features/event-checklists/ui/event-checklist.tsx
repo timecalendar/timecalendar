@@ -48,6 +48,11 @@ export function EventChecklist({ eventUid }: { eventUid: string }) {
     if (uuid !== undefined) setFocusUuid(uuid)
   }, [add])
 
+  // Focus is a one-shot request: clear it once the new row consumed it, so no
+  // later re-render (typing elsewhere, a toggle, a reorder) steals focus back.
+  // The React Compiler keeps this stable (it only closes over a state setter).
+  const onAutoFocused = () => setFocusUuid(undefined)
+
   const inputStyle: StyleProp<TextStyle> = [
     styles.input,
     { color: theme.text, borderColor: theme.backgroundSelected },
@@ -78,6 +83,7 @@ export function EventChecklist({ eventUid }: { eventUid: string }) {
               isFirst={index === 0}
               isLast={index === items.length - 1}
               autoFocus={item.uuid === focusUuid}
+              onAutoFocused={onAutoFocused}
               inputStyle={inputStyle}
               onContentChange={(text) => setContent(item.uuid, text)}
               onToggle={() => {
@@ -113,6 +119,7 @@ function ChecklistRow({
   isFirst,
   isLast,
   autoFocus,
+  onAutoFocused,
   inputStyle,
   onContentChange,
   onToggle,
@@ -124,6 +131,7 @@ function ChecklistRow({
   isFirst: boolean
   isLast: boolean
   autoFocus: boolean
+  onAutoFocused: () => void
   inputStyle: StyleProp<TextStyle>
   onContentChange: (text: string) => void
   onToggle: () => void
@@ -137,12 +145,14 @@ function ChecklistRow({
   const [text, onType] = useDraftContent(item.content, onContentChange)
 
   // Auto-focus the newly-added item (D6) — focus once the live read renders the
-  // new row. lint can't know which input to focus; it is authorial intent
-  // (like the heading-role contract), so it lives in the component.
-  const setRef = (node: ComponentRef<typeof TextInput> | null) => {
-    inputRef.current = node
-    if (autoFocus && node !== null) node.focus()
-  }
+  // new row, then hand the one-shot request back so the parent clears it. A
+  // callback ref here re-focused on EVERY render while autoFocus stayed true,
+  // ripping focus back from any other row and reopening the keyboard (G3-C5).
+  useEffect(() => {
+    if (!autoFocus) return
+    inputRef.current?.focus()
+    onAutoFocused()
+  }, [autoFocus, onAutoFocused])
 
   return (
     <View style={styles.row} testID={`checklist-row-${item.uuid}`}>
@@ -172,7 +182,7 @@ function ChecklistRow({
       </Pressable>
 
       <TextInput
-        ref={setRef}
+        ref={inputRef}
         accessibilityLabel={t("eventChecklist.item.contentLabel")}
         value={text}
         onChangeText={onType}

@@ -2,8 +2,10 @@ import { act, fireEvent, render, within } from "@testing-library/react-native"
 import { router, useLocalSearchParams } from "expo-router"
 import { AccessibilityInfo, StyleSheet } from "react-native"
 
+import { isDevVariant } from "@/config/variant"
 import { useSchoolGroups } from "@/features/school-selection/data"
 import { selectGroup, selectSchool } from "@/features/school-selection/store"
+import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import { usePlatform } from "@/test-support/platform"
 import { resolveResponsiveLayout, Spacing } from "@/theme"
 
@@ -23,6 +25,9 @@ jest.mock("@/features/school-selection/store", () => ({
   selectSchool: jest.fn(),
   selectGroup: jest.fn(),
 }))
+
+jest.mock("@/config/variant", () => ({ isDevVariant: jest.fn(() => true) }))
+jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
@@ -45,10 +50,19 @@ const ready = (groups: unknown[], refetch = jest.fn()) => ({
 
 beforeEach(() => {
   jest.clearAllMocks()
+  ;(isDevVariant as jest.Mock).mockReturnValue(true)
   mockUseLocalSearchParams.mockReturnValue({ schoolId: "univeiffel" })
 })
 
 describe("SchoolGroupPickerScreen", () => {
+  it("never mounts in production: leaves for Home without fetching groups (G3-Mo2)", async () => {
+    ;(isDevVariant as jest.Mock).mockReturnValue(false)
+    const view = await render(<SchoolGroupPickerScreen />)
+    expect(useLeaveToHome).toHaveBeenCalled()
+    expect(mockUseSchoolGroups).not.toHaveBeenCalled()
+    expect(view.toJSON()).toBeNull()
+  })
+
   it("keeps the hierarchy in a measured standard tablet lane", async () => {
     mockUseSchoolGroups.mockReturnValue(ready([]))
     const { getByTestId } = await render(<SchoolGroupPickerScreen />)

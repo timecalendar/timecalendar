@@ -122,6 +122,46 @@ describe("notification sync runtime", () => {
     expect(noToken.transport).not.toHaveBeenCalled()
   })
 
+  // Regression (G3-M15): "waiting: registration" had no retry, so an APNs token
+  // that arrived later was never picked up until the next foreground.
+  it("polls for registration on the bounded backoff, then waits for a trigger", async () => {
+    const timers: { callback: () => void; delay: number }[] = []
+    const getToken = jest
+      .fn<Promise<string | null>, []>()
+      .mockResolvedValue(null)
+    const h = harness({
+      getToken,
+      setTimer: (callback, delay) => {
+        timers.push({ callback, delay })
+        return timers.length as unknown as ReturnType<typeof setTimeout>
+      },
+      clearTimer: () => {},
+    })
+    h.ready()
+    h.runtime.start()
+    await flush()
+    for (let index = 0; index < 3; index += 1) {
+      expect(timers[index]?.delay).toBe([1_000, 5_000, 30_000][index])
+      timers[index]!.callback()
+      await flush()
+    }
+    expect(getToken).toHaveBeenCalledTimes(4)
+    expect(timers).toHaveLength(3)
+    expect(h.runtime.getSnapshot()).toEqual({
+      state: "waiting",
+      reason: "registration",
+    })
+
+    getToken.mockResolvedValue("token-late")
+    h.runtime.retry()
+    await flush()
+    expect(h.transport).toHaveBeenCalledWith(
+      expect.objectContaining({ fcmToken: "token-late" }),
+      expect.anything(),
+    )
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
+  })
+
   it("records a sanitized current token-resolution failure", async () => {
     const h = harness({
       getToken: async () => {

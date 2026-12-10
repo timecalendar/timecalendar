@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from "expo-router"
-import { useCallback, useMemo, useState } from "react"
+import { router } from "expo-router"
+import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -7,11 +7,14 @@ import {
   type CalendarEvent,
   dayKey,
   eventRoute,
+  personalEventFormRoute,
   resolveLocale,
   startOfDayInZone,
+  useCalendarClock,
   useCalendarEvents,
   useSyncCalendars,
 } from "@/features/calendar/data"
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   dayCaption,
@@ -30,19 +33,11 @@ export function useHomeScreenController() {
   const { i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  const [now, setNow] = useState(() => new Date())
-
-  useFocusEffect(
-    useCallback(() => {
-      let timer: ReturnType<typeof setTimeout>
-      const refreshClock = () => {
-        setNow(new Date())
-        timer = setTimeout(refreshClock, 60_050 - (Date.now() % 60_000))
-      }
-      refreshClock()
-      return () => clearTimeout(timer)
-    }, []),
-  )
+  // The calendar's minute-aligned clock (G3-M9): it also recomputes on every
+  // return to the foreground, so Home is never a stale "today" after the phone
+  // slept overnight — iOS/Android suspend JS timers in the background, so the
+  // old focus-only timer kept yesterday's day until its next late tick.
+  const now = useCalendarClock()
 
   const from = startOfDayInZone(now, displayZone)
   const to = addDaysInZone(from, FUTURE_WINDOW_DAYS, displayZone)
@@ -81,10 +76,18 @@ export function useHomeScreenController() {
   )
   const greeting = useMemo(() => greetingSelection(now), [now])
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
+  const userCalendars = useUserCalendarsSnapshot()
+  // Gated on the first live read so the callout never flashes before it lands.
+  const needsCalendar =
+    userCalendars.ready && userCalendars.calendars.length === 0
 
   const sync = () => void syncCalendars()
   const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
-  const addEvent = () => router.push("/personal-event-form")
+  const addEvent = () => router.push(personalEventFormRoute())
+  // Straight to the institution step, like calendar management's Add: the
+  // welcome carousel is first-launch framing, not an import entry (G3-C1).
+  const importCalendar = () =>
+    router.push({ pathname: "/onboarding/school", params: { source: "home" } })
   const openCalendar = (day: Date) =>
     router.push({
       pathname: "/calendar",
@@ -110,5 +113,7 @@ export function useHomeScreenController() {
     openEvent,
     addEvent,
     openCalendar,
+    needsCalendar,
+    importCalendar,
   }
 }

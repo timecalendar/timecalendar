@@ -1,5 +1,8 @@
 import type { BackendEnvironment } from "@/config/backend-environment"
-import { isAllowedBackendEnvironment } from "@/config/backend-environment"
+import {
+  getDefaultBackendEnvironment,
+  isAllowedBackendEnvironment,
+} from "@/config/backend-environment"
 import type { BackendResetJournal } from "@/storage"
 
 export interface BackendSwitchDependencies {
@@ -86,14 +89,16 @@ export function createBackendEnvironmentSwitcher(
         dependencies.setRuntimeReady(true)
         return Promise.resolve("discarded" as const)
       }
-      if (!isAllowedBackendEnvironment(journal.target, capability)) {
-        dependencies.setRuntimeReady(false)
-        return Promise.reject(
-          new Error("Reset journal target is not allowed by this build"),
-        )
-      }
+      // A journal written by another build sharing this install (a switch
+      // interrupted on a dev build, then this build installed over it) can name
+      // a target this build refuses. Rejecting would block the app on Retry
+      // forever, and the half-finished wipe must still complete: finish it
+      // toward this build's default environment instead.
+      const target = isAllowedBackendEnvironment(journal.target, capability)
+        ? journal.target
+        : getDefaultBackendEnvironment(capability)
       return singleFlight(() =>
-        run(journal.current, journal.target, true),
+        run(journal.current, target, true),
       ) as Promise<"switched">
     },
     isSwitching() {

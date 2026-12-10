@@ -6,6 +6,7 @@ import {
   remove as removeEvent,
   upsert,
 } from "@/features/personal-events/data"
+import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 // The save/delete mutation hooks and the prefill loader (design D2/D6). Thin
@@ -53,28 +54,58 @@ export function useDeleteEvent(): DeleteEvent {
   return { remove, failed }
 }
 
-// Load an existing event for prefill (edit mode). Returns undefined while
-// loading and for create (no uid). The screen seeds its form state once the
-// event resolves. setState happens only inside the async resolution callback
-// (never synchronously in the effect body — react-hooks/set-state-in-effect),
-// guarded by `active` so a stale fetch (uid changed mid-flight) is dropped.
-export function useEventToEdit(uid?: string): PersonalEvent | undefined {
-  const [event, setEvent] = useState<PersonalEvent | undefined>(undefined)
+// Load an existing event for prefill (edit mode) as a discriminated state
+// (G3-M11). The screen mounts the editor only once the event is `found`: an
+// editor mounted with no `existing` in edit mode would save a brand-new event
+// (buildEventFromForm mints a fresh uid) — a silent duplicate of a deleted or
+// still-loading event — and remount jarringly when the prefill landed.
+//   idle      create mode (no uid) — nothing to load
+//   loading   the read for the CURRENT uid has not settled
+//   found     the event exists
+//   not-found the uid matches no event (deleted, or a stale link)
+//   error     the read rejected — recorded through @/firebase, never swallowed
+// The settled result is stored WITH its uid, so a uid change reads as `loading`
+// immediately (no frame of the previous event), and setState happens only inside
+// the async resolution (never synchronously in the effect body —
+// react-hooks/set-state-in-effect), guarded by `active` so a stale fetch is
+// dropped.
+export type EventToEdit =
+  | { status: "idle" | "loading" | "not-found" | "error"; event?: undefined }
+  | { status: "found"; event: PersonalEvent }
+
+type Settled =
+  | { uid: string; status: "not-found" | "error"; event?: undefined }
+  | { uid: string; status: "found"; event: PersonalEvent }
+
+export function useEventToEdit(uid?: string): EventToEdit {
+  const [settled, setSettled] = useState<Settled | undefined>(undefined)
 
   useEffect(() => {
     if (uid === undefined) {
       return
     }
     let active = true
-    void getById(uid).then((loaded) => {
-      if (active) {
-        setEvent(loaded)
-      }
-    })
+    getById(uid)
+      .then((loaded) => {
+        if (!active) return
+        setSettled(
+          loaded === undefined
+            ? { uid, status: "not-found" }
+            : { uid, status: "found", event: loaded },
+        )
+      })
+      .catch((error: unknown) => {
+        recordUnknownError(error, "personal-events/loadEventToEdit")
+        if (active) setSettled({ uid, status: "error" })
+      })
     return () => {
       active = false
     }
   }, [uid])
 
-  return event
+  if (uid === undefined) return { status: "idle" }
+  if (settled?.uid !== uid) return { status: "loading" }
+  return settled.status === "found"
+    ? { status: "found", event: settled.event }
+    : { status: settled.status }
 }

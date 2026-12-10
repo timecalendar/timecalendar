@@ -2,6 +2,7 @@ import "@/i18n"
 
 import { act, fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { BackHandler } from "react-native"
 
 import CalendarImportResultScreen from "./calendar-import-result-screen"
 import { useCalendarImportResult } from "./use-calendar-import-result"
@@ -49,4 +50,31 @@ describe("CalendarImportResultScreen", () => {
     expect(mockDismissTo).toHaveBeenCalledTimes(1)
     expect(mockDismissTo).toHaveBeenCalledWith("/calendar")
   })
+
+  it.each(["loading", "failed", "success"] as const)(
+    "maps Android Back to the finish action while %s, never back into onboarding (G3-C7)",
+    async (phase) => {
+      const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = []
+      const remove = jest.fn()
+      jest
+        .spyOn(BackHandler, "addEventListener")
+        .mockImplementation((_, handler) => {
+          handlers.push(handler)
+          return { remove }
+        })
+      mockController.mockReturnValue({ phase, retry: jest.fn() })
+      const view = await render(<CalendarImportResultScreen />)
+
+      expect(handlers).toHaveLength(1)
+      let handled: boolean | null | undefined
+      await act(() => {
+        handled = handlers[0]!({} as never)
+      })
+      expect(handled).toBe(true)
+      expect(mockDismissTo).toHaveBeenCalledWith("/calendar")
+
+      await view.unmount()
+      expect(remove).toHaveBeenCalledTimes(1)
+    },
+  )
 })
