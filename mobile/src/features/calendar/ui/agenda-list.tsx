@@ -17,7 +17,6 @@ import {
   StyleSheet,
   View,
   type ViewStyle,
-  type ViewToken,
 } from "react-native"
 
 import { type MenuComponentRef, MenuView } from "@/components/chrome"
@@ -143,7 +142,7 @@ export function AgendaList({
   onShowEarlier,
   onShowLater,
 }: {
-  ref?: Ref<AgendaListHandle>
+  ref?: Ref<AgendaListHandle> | undefined
   events: readonly CalendarEvent[]
   /** False until the local read settles: the opening scroll waits for it. */
   ready?: boolean
@@ -183,11 +182,15 @@ export function AgendaList({
   // callback once, so it only records which day sections are on screen.
   const [onViewableItemsChanged] = useState(
     () =>
-      ({ viewableItems }: { viewableItems: ViewToken<CalendarEvent>[] }) => {
+      ({
+        viewableItems,
+      }: {
+        viewableItems: readonly { section?: AgendaSection }[]
+      }) => {
         const keys = [
           ...new Set(
             viewableItems.flatMap((token) => {
-              const key = (token.section as AgendaSection | undefined)?.key
+              const key = token.section?.key
               return key === undefined ? [] : [key]
             }),
           ),

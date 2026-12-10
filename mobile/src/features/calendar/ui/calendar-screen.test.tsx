@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react-native"
 import * as Localization from "expo-localization"
 import { router, useIsFocused, useLocalSearchParams } from "expo-router"
+import { HeaderHeightContext } from "expo-router/react-navigation"
 import type { ComponentRef, ReactElement } from "react"
 import {
   AccessibilityInfo,
@@ -196,7 +197,10 @@ const mockReadWindow = jest.fn<
 }))
 const mockUseCalendarEventsSnapshot = jest.mocked(useCalendarEventsSnapshot)
 // The Agenda's read: the events for a range, and whether the read has settled.
-const mockUseCalendarEvents = jest.fn<CalendarEvent[], [unknown]>()
+const mockUseCalendarEvents = jest.fn<
+  CalendarEvent[],
+  [{ from: Date; to: Date }]
+>()
 let mockEventsReady = true
 const mockUseCalendarClock = useCalendarClock as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
@@ -657,19 +661,26 @@ describe("CalendarScreen owned shell", () => {
       },
     )
     mockAnnounce.mockClear()
+    mockScrollTo.mockClear()
 
-    // The deep link focused Wednesday: Day opens on it, not on Monday.
+    // The deep link focused Wednesday: Day opens on it, not on Monday. The
+    // mounted canvas keeps its mount-only contentOffset prop (never re-seeking
+    // iOS), and switching through Agenda remounts at the settled 540 offset.
     await chooseCalendarView("day")
     expect(
       screen.getByRole("adjustable", {
         name: formatFullDay(new Date(2026, 8, 16), "en", ZONE),
       }),
     ).toBeOnTheScreen()
+    expect(mockScrollTo).not.toHaveBeenCalled()
+    expect(mockAnnounce).not.toHaveBeenCalled()
+
+    await chooseCalendarView("agenda")
+    await chooseCalendarView("day")
     expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
       "contentOffset",
       { x: 0, y: 540 },
     )
-    expect(mockAnnounce).not.toHaveBeenCalled()
   })
 
   it("keeps a focused Thursday through Day → Week → Day", async () => {
@@ -835,8 +846,8 @@ describe("CalendarScreen owned shell", () => {
     await chooseCalendarView("agenda")
     const range = mockUseCalendarEvents.mock.calls.at(-1)?.[0]
     // The Agenda reads a week before the focused week through 45 days after.
-    expect(range.from).toEqual(new Date(2026, 8, 7))
-    expect(range.to).toEqual(new Date(2026, 9, 29))
+    expect(range?.from).toEqual(new Date(2026, 8, 7))
+    expect(range?.to).toEqual(new Date(2026, 9, 29))
     expect(screen.getByText("Algorithms")).toBeOnTheScreen()
   })
 
@@ -1759,13 +1770,14 @@ describe("CalendarScreen retained Agenda", () => {
     )
 
     const initial = mockUseCalendarEvents.mock.calls.at(-1)?.[0]
+    expect(initial).toBeDefined()
     await fireEvent.press(screen.getByTestId("agenda-show-earlier"))
     expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0].from).toEqual(
-      addDaysInZone(initial.from, -14, ZONE),
+      addDaysInZone(initial!.from, -14, ZONE),
     )
     await fireEvent.press(screen.getByTestId("agenda-show-later"))
     expect(mockUseCalendarEvents.mock.calls.at(-1)?.[0].to).toEqual(
-      addDaysInZone(initial.to, 30, ZONE),
+      addDaysInZone(initial!.to, 30, ZONE),
     )
   })
 
@@ -1789,52 +1801,94 @@ describe("CalendarScreen retained Agenda", () => {
 
 describe("CalendarScreen platform chrome", () => {
   it("offers inset-aware zoom commands and announces one settled percentage", async () => {
-    await render(<CalendarScreen />)
-    let canvas = screen.getByTestId("owned-calendar-canvas")
-    await fireEvent(canvas, "layout", {
-      nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 500 } },
-    })
-    canvas = screen.getByTestId("owned-calendar-canvas")
-    await fireEvent.scroll(canvas, {
-      nativeEvent: {
-        contentOffset: { x: 0, y: 480 },
-        contentInset: { top: 20, bottom: 80, left: 0, right: 0 },
-        contentSize: { width: 320, height: 1441 },
-        layoutMeasurement: { width: 320, height: 500 },
-      },
-    })
+    const reactions = new Map<
+      string,
+      {
+        prepare: () => unknown
+        react: (value: unknown, previous: unknown) => void
+        last: unknown
+      }
+    >()
+    const reactionSpy = jest
+      .spyOn(Reanimated, "useAnimatedReaction")
+      .mockImplementation((prepare, react) => {
+        const key = react.toString()
+        const site = reactions.get(key)
+        reactions.set(key, {
+          prepare,
+          react: react as (value: unknown, previous: unknown) => void,
+          last: site === undefined ? prepare() : site.last,
+        })
+      })
+    const flushReactions = () => {
+      for (const site of reactions.values()) {
+        const value = site.prepare()
+        if (value === site.last) continue
+        const previous = site.last
+        site.last = value
+        site.react(value, previous)
+      }
+    }
+    try {
+      await render(<CalendarScreen />)
+      let canvas = screen.getByTestId("owned-calendar-canvas")
+      await fireEvent(canvas, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 500 } },
+      })
+      canvas = screen.getByTestId("owned-calendar-canvas")
+      await fireEvent.scroll(canvas, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 480 },
+          contentInset: { top: 20, bottom: 80, left: 0, right: 0 },
+          contentSize: { width: 320, height: 1441 },
+          layoutMeasurement: { width: 320, height: 500 },
+        },
+      })
+      await act(async () => flushReactions())
+      mockScrollTo.mockClear()
 
-    await openCalendarMenu()
-    expect(
-      screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
-    ).toMatchObject({ disabled: true })
-    await fireEvent.press(screen.getByTestId("menu-action-zoom-in"))
+      await openCalendarMenu()
+      expect(
+        screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
+      ).toMatchObject({ disabled: true })
+      await fireEvent.press(screen.getByTestId("menu-action-zoom-in"))
+      await act(async () => flushReactions())
 
-    expect(getCalendarZoomPixelsPerHour()).toBe(70)
-    expect(mockAnnounce).toHaveBeenCalledTimes(1)
-    expect(mockAnnounce).toHaveBeenCalledWith("Calendar zoom 117%")
-    expect(
-      screen.getByTestId("owned-calendar-canvas").props.contentOffset.y,
-    ).toBeCloseTo(631.67, 2)
+      expect(getCalendarZoomPixelsPerHour()).toBe(70)
+      expect(mockAnnounce).toHaveBeenCalledTimes(1)
+      expect(mockAnnounce).toHaveBeenCalledWith("Calendar zoom 117%")
+      expect(mockScrollTo).toHaveBeenLastCalledWith(
+        expect.anything(),
+        0,
+        expect.closeTo(631.67, 2),
+        false,
+      )
 
-    await chooseCalendarView("day")
-    expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("owned-calendar-major-1440", HIDDEN).props.style,
-      ).transform,
-    ).toEqual([{ translateY: 1680 }])
+      await chooseCalendarView("day")
+      expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-major-1440", HIDDEN).props.style,
+        ).transform,
+      ).toEqual([{ translateY: 1680 }])
 
-    await openCalendarMenu()
-    expect(
-      screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
-    ).toMatchObject({ disabled: false })
-    await fireEvent.press(screen.getByTestId("menu-action-zoom-reset"))
-    expect(getCalendarZoomPixelsPerHour()).toBe(60)
-    expect(mockAnnounce).toHaveBeenNthCalledWith(2, "Calendar zoom 100%")
-    expect(
-      screen.getByTestId("owned-calendar-canvas").props.contentOffset.y,
-    ).toBeCloseTo(510, 2)
+      await openCalendarMenu()
+      expect(
+        screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
+      ).toMatchObject({ disabled: false })
+      await fireEvent.press(screen.getByTestId("menu-action-zoom-reset"))
+      await act(async () => flushReactions())
+      expect(getCalendarZoomPixelsPerHour()).toBe(60)
+      expect(mockAnnounce).toHaveBeenNthCalledWith(2, "Calendar zoom 100%")
+      expect(mockScrollTo).toHaveBeenLastCalledWith(
+        expect.anything(),
+        0,
+        expect.closeTo(510, 2),
+        false,
+      )
+    } finally {
+      reactionSpy.mockRestore()
+    }
   })
 
   it("disables and communicates the inclusive zoom limits", async () => {
@@ -1955,5 +2009,44 @@ describe("useCalendarTitleFocus", () => {
       expect(result.current.titleTargetActive).toBe(false)
       expect(result.current.pageTitleTarget).toBeNull()
     }
+  })
+})
+
+describe("CalendarScreen transparent header overlap inset", () => {
+  const originalOs = Platform.OS
+  afterEach(() => {
+    Object.defineProperty(Platform, "OS", {
+      value: originalOs,
+      configurable: true,
+    })
+  })
+
+  it("pads below the translucent iOS navigation bar so the date header never overlaps it", async () => {
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true })
+    await render(
+      <HeaderHeightContext.Provider value={106}>
+        <CalendarScreen />
+      </HeaderHeightContext.Provider>,
+    )
+    expect(
+      StyleSheet.flatten(screen.getByTestId("calendar-screen-root").props.style)
+        ?.paddingTop,
+    ).toBe(106)
+  })
+
+  it("adds no top padding on Android where the M3 header is opaque", async () => {
+    Object.defineProperty(Platform, "OS", {
+      value: "android",
+      configurable: true,
+    })
+    await render(
+      <HeaderHeightContext.Provider value={88}>
+        <CalendarScreen />
+      </HeaderHeightContext.Provider>,
+    )
+    expect(
+      StyleSheet.flatten(screen.getByTestId("calendar-screen-root").props.style)
+        ?.paddingTop,
+    ).toBeUndefined()
   })
 })

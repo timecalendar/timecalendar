@@ -37,7 +37,7 @@ export type OwnedCalendarCoordinatorProps = {
    * (Week/Day → Agenda → Week/Day): the first measurement keeps it instead of
    * seeking the current minute.
    */
-  preserveInitialVerticalOffset?: boolean
+  preserveInitialVerticalOffset?: boolean | undefined
   initialPixelsPerHour: number
   onVerticalOffsetSettled: (offset: number) => void
   onZoomSettled: (settlement: CalendarZoomSettlement) => void

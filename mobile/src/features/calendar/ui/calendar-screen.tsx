@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { useIsOnline } from "@/api/query-managers"
-import { FloatingAction } from "@/components/chrome"
+import { FloatingAction, useHeaderOverlapInset } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
 import {
@@ -71,6 +71,7 @@ export function CalendarScreen() {
   const theme = useTheme()
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
+  const headerInset = useHeaderOverlapInset()
   const {
     view,
     setView,
@@ -84,6 +85,7 @@ export function CalendarScreen() {
     goToToday,
     commitDate,
     verticalOffset,
+    hasSettledVerticalOffset,
     pixelsPerHour,
     settleVerticalOffset,
     settleZoom,
@@ -172,7 +174,11 @@ export function CalendarScreen() {
   )
 
   return (
-    <ThemedView collapsable={false} style={styles.container}>
+    <ThemedView
+      testID="calendar-screen-root"
+      collapsable={false}
+      style={[styles.container, headerInset > 0 && { paddingTop: headerInset }]}
+    >
       <CalendarScreenHeader
         title={formatMonthYear(selectedDate, locale, displayZone)}
         compactTitle={formatCompactMonthYear(selectedDate, locale, displayZone)}
@@ -247,6 +253,9 @@ export function CalendarScreen() {
                 isAccessibilityProbe
                   ? ACCESSIBILITY_PROBE_INITIAL_VERTICAL_OFFSET
                   : verticalOffset
+              }
+              preserveInitialVerticalOffset={
+                isAccessibilityProbe || hasSettledVerticalOffset
               }
               initialPixelsPerHour={pixelsPerHour}
               presentPage={presentPage}
