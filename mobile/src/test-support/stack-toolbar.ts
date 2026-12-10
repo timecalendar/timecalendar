@@ -25,6 +25,9 @@ type ItemProps = {
   inline?: boolean
 }
 
+// Native-only props the RN host views do not type, kept for assertions.
+const nativeProps = (props: Record<string, unknown>) => props
+
 const host = {
   toolbar: ({ placement, children }: ItemProps) =>
     createElement(
@@ -40,8 +43,7 @@ const host = {
       accessibilityState: { disabled: props.disabled === true },
       disabled: props.disabled,
       onPress: props.onPress,
-      variant: props.variant,
-      tintColor: props.tintColor,
+      ...nativeProps({ variant: props.variant, tintColor: props.tintColor }),
     }),
   menu: (props: ItemProps) =>
     createElement(
@@ -49,7 +51,7 @@ const host = {
       {
         testID: props.inline ? "toolbar-menu-inline" : "toolbar-menu",
         accessibilityLabel: props.accessibilityLabel,
-        icon: props.icon,
+        ...nativeProps({ icon: props.icon }),
       },
       props.children,
     ),
@@ -60,8 +62,7 @@ const host = {
         accessibilityRole: "menuitem",
         onPress: props.onPress,
         disabled: props.disabled,
-        destructive: props.destructive,
-        icon: props.icon,
+        ...nativeProps({ destructive: props.destructive, icon: props.icon }),
       },
       createElement(Text, null, props.children),
     ),

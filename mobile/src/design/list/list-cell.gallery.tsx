@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
 
 import {
   DateTimeField,
@@ -12,7 +11,6 @@ import {
   TextField,
 } from "@/design"
 import type { GalleryMeta, GalleryStory } from "@/design/gallery"
-import { Spacing } from "@/theme"
 
 type Story = GalleryStory<ListCellProps>
 
@@ -70,7 +68,6 @@ function FormFixture({ long = false }: { long?: boolean }) {
               value={notes}
               onChangeText={setNotes}
               testID="gallery-list-cell-notes-field"
-              style={styles.notes}
             />
           </ListCell>
         </ListSection>
@@ -78,10 +75,6 @@ function FormFixture({ long = false }: { long?: boolean }) {
     </RootPage>
   )
 }
-
-const styles = StyleSheet.create({
-  notes: { paddingBottom: Spacing.one },
-})
 
 const meta: GalleryMeta<ListCellProps> = {
   id: "list-cell",
