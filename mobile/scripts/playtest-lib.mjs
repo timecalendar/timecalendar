@@ -51,7 +51,8 @@ export function defaultTargetForPlatform(platform = process.platform) {
 }
 
 export function formatUsage() {
-  return `Usage: pnpm playtest -- [options]
+  return `Usage: npm run playtest -- [options]
+       pnpm --dir mobile playtest -- [options]
        node mobile/scripts/playtest.mjs [options]
 
 Auto-follows origin/<branch> and keeps an Android emulator/device, iOS Simulator,
@@ -539,16 +540,23 @@ export function evaluateGitState({
   ahead = 0,
   behind = 0,
 }) {
-  const dirtyFiles = (porcelain ?? "")
+  const allStatusLines = (porcelain ?? "")
     .split(/\r?\n/)
     .map((line) => line.trimEnd())
     .filter((line) => line.trim() !== "")
+
+  // Only tracked modifications/staged changes pause auto-pull; untracked files
+  // ("?? ") never get overwritten by `git pull --ff-only` (git aborts safely on
+  // collision).
+  const dirtyFiles = allStatusLines.filter((line) => !line.startsWith("?? "))
+  const untrackedCount = allStatusLines.length - dirtyFiles.length
 
   if (dirtyFiles.length > 0) {
     return {
       action: "pause-dirty",
       dirtyCount: dirtyFiles.length,
       dirtyFiles,
+      untrackedCount,
     }
   }
 
@@ -557,22 +565,37 @@ export function evaluateGitState({
       action: "pause-wrong-branch",
       currentBranch,
       targetBranch,
+      untrackedCount,
     }
   }
 
   if (localSha === remoteSha) {
-    return { action: "up-to-date", localSha, remoteSha }
+    return { action: "up-to-date", localSha, remoteSha, untrackedCount }
   }
 
   if (isAncestor) {
-    return { action: "pull-ff", localSha, remoteSha }
+    return { action: "pull-ff", localSha, remoteSha, untrackedCount }
   }
 
   if (ahead > 0 && behind === 0) {
-    return { action: "pause-ahead", ahead, behind, localSha, remoteSha }
+    return {
+      action: "pause-ahead",
+      ahead,
+      behind,
+      localSha,
+      remoteSha,
+      untrackedCount,
+    }
   }
 
-  return { action: "pause-diverged", ahead, behind, localSha, remoteSha }
+  return {
+    action: "pause-diverged",
+    ahead,
+    behind,
+    localSha,
+    remoteSha,
+    untrackedCount,
+  }
 }
 
 export function parseAdbDevices(output) {

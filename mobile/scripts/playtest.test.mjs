@@ -279,8 +279,8 @@ describe("classifyChanges & diffPackageJson", () => {
 })
 
 describe("evaluateGitState (dirty-tree & branch safety)", () => {
-  it("pauses when working tree is dirty regardless of incoming commits", () => {
-    const state = evaluateGitState({
+  it("pauses on tracked edits but does not block on untracked files alone", () => {
+    const dirtyTracked = evaluateGitState({
       porcelain: " M mobile/src/app/index.tsx\n?? notes.txt\n",
       currentBranch: "main",
       targetBranch: "main",
@@ -290,8 +290,22 @@ describe("evaluateGitState (dirty-tree & branch safety)", () => {
       ahead: 0,
       behind: 3,
     })
-    assert.equal(state.action, "pause-dirty")
-    assert.equal(state.dirtyCount, 2)
+    assert.equal(dirtyTracked.action, "pause-dirty")
+    assert.equal(dirtyTracked.dirtyCount, 1)
+    assert.equal(dirtyTracked.untrackedCount, 1)
+
+    const untrackedOnly = evaluateGitState({
+      porcelain: "?? docs/investigations/scratch/\n",
+      currentBranch: "main",
+      targetBranch: "main",
+      localSha: "aaaa111",
+      remoteSha: "bbbb222",
+      isAncestor: true,
+      ahead: 0,
+      behind: 1,
+    })
+    assert.equal(untrackedOnly.action, "pull-ff")
+    assert.equal(untrackedOnly.untrackedCount, 1)
   })
 
   it("pauses when checked out on a different branch", () => {
