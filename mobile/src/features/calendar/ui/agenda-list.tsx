@@ -640,5 +640,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   tile: { flex: 1 },
-  fill: { flexGrow: 1 },
+  // Android's native MenuView (FrameLayout) wraps EventSurface without
+  // stretching its width unless explicit 100% width is set.
+  fill: { flexGrow: 1, width: "100%" },
 })

@@ -3,6 +3,7 @@ import {
   AppState,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
 } from "react-native"
 import { Gesture } from "react-native-gesture-handler"
 
@@ -294,12 +295,27 @@ export function useOwnedCalendarCoordinator({
   const isVerticalMovementOwned = () =>
     movementOwnedRef.current || pinchActive.get()
 
-  // A resize blocks vertical callbacks until its scrollTo lands. Once React
-  // has committed the new revision, stale events are filtered by revision, so
-  // the block must not outlive it when no new touch arrives.
+  const applyAndroidGeometrySeek = useEffectEvent(() => {
+    if (pinchActive.get() || movementOwnedRef.current) return
+    if (resizeSnapshotRef.current !== null) {
+      scrollToOffset(resizeSnapshotRef.current.rawOffset)
+    }
+    verticalCallbacksBlocked.set(false)
+  })
+
+  // A resize blocks vertical callbacks until its scrollTo lands. On iOS, React
+  // commit is enough (scrollToOverflowEnabled avoids stale clamping). On
+  // Android, native ScrollView.scrollTo clamps against the pre-rotation height
+  // until the next animation frame commits the new bounds — re-seek there and
+  // keep callbacks blocked across intermediate orientation scroll events.
   useEffect(() => {
     if (geometryRevision === 0 || pinchActive.get()) return
-    verticalCallbacksBlocked.set(false)
+    if (Platform.OS !== "android") {
+      verticalCallbacksBlocked.set(false)
+      return
+    }
+    const frame = requestAnimationFrame(() => applyAndroidGeometrySeek())
+    return () => cancelAnimationFrame(frame)
   }, [geometryRevision, pinchActive, verticalCallbacksBlocked])
 
   const restoreVerticalOffset = useEffectEvent(() => {
