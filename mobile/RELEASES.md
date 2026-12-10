@@ -93,14 +93,12 @@ iOS release signing uses Fastlane `match` (read-only in CI) against the private 
 - **Preview OTA:** `.github/workflows/mobile-ota.yaml` publishes to the `preview` channel/branch on pushes to `main` touching `mobile/**` (ignoring `*.md`) when the repository variable `MOBILE_OTA_AUTO_PREVIEW` is set to `true`, injecting `OTA_CHANNEL=preview` and `BACKEND_ENVIRONMENT_CAPABILITY=preview`. You can also dispatch **Mobile updates** manually with `channel=preview` and any branch, tag, SHA, or non-fork `#PR` to test unmerged JS changes on a preview binary.
 - **Production OTA & rollback:** trigger **Mobile updates** (`workflow_dispatch`) with `channel=production`, `action` (`publish` or `rollback`), optional `ref` (must be on `main`; `publish` defaults to the last successful preview publish), and `rollout` (`1`–`100`, defaulting to `10`).
 
-### Splitting `ota.timecalendar.app` into Preview and Production apps
+### Dedicated `ota.timecalendar.app` Preview and Production apps
 
-`app.config.ts` maps each release channel (`preview`, `production`) through `XPREM_CHANNEL_APPS`. Both currently target the original `TimeCalendar` xprem app (`e89170b9-5b32-44f0-8f78-33eadb60ec28` + `./codesigning/certs/certificate.pem`). Once `ota.timecalendar.app` is split into dedicated `TimeCalendar Preview` and `TimeCalendar Production` xprem apps:
+`app.config.ts` maps each release channel (`preview`, `production`) through `XPREM_CHANNEL_APPS` to isolated xprem apps, signing keypairs, and API tokens (while keeping the shared `fr.samuelprak.timecalendar` store identity):
 
-1. Save their public signing certificates as `mobile/codesigning/certs/preview.pem` and `mobile/codesigning/certs/production.pem` (already allowlisted in `mobile/.gitignore`).
-2. Update `XPREM_CHANNEL_APPS` in `mobile/app.config.ts` with the two app UUIDs and certificate paths.
-3. Store each app's scoped xprem API token in `XPREM_TOKEN_PREVIEW` and `XPREM_TOKEN_PRODUCTION`.
-4. Cut fresh preview and production native builds so devices embed their respective app UUID and certificate.
+- **Preview (`TimeCalendar Preview`):** app UUID `e89170b9-5b32-44f0-8f78-33eadb60ec28`, public signing certificate `mobile/codesigning/certs/preview.pem`, CI token `XPREM_TOKEN_PREVIEW`.
+- **Production (`TimeCalendar Production`):** app UUID `425e3a8d-f7a7-4b3d-9477-084d0cd106e1`, public signing certificate `mobile/codesigning/certs/production.pem`, CI token `XPREM_TOKEN_PRODUCTION`.
 
 ## Required GitHub Actions Secrets (`timecalendar/timecalendar`)
 

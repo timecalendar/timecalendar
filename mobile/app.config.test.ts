@@ -125,9 +125,20 @@ describe("Expo distribution configuration", () => {
     )
   })
 
-  it.each(["preview", "production"] as const)(
-    "resolves the signed xprem contract and production APNs entitlement for %s",
-    (channel) => {
+  it.each([
+    {
+      channel: "preview" as const,
+      appId: "e89170b9-5b32-44f0-8f78-33eadb60ec28",
+      cert: "./codesigning/certs/preview.pem",
+    },
+    {
+      channel: "production" as const,
+      appId: "425e3a8d-f7a7-4b3d-9477-084d0cd106e1",
+      cert: "./codesigning/certs/production.pem",
+    },
+  ])(
+    "resolves the signed xprem contract and production APNs entitlement for $channel",
+    ({ channel, appId, cert }) => {
       const config = resolveConfig({
         OTA_CHANNEL: channel,
         BACKEND_ENVIRONMENT_CAPABILITY: channel,
@@ -153,17 +164,18 @@ describe("Expo distribution configuration", () => {
         enabled: true,
         url: "https://ota.timecalendar.app/manifest",
         fallbackToCacheTimeout: 0,
-        codeSigningCertificate: "./codesigning/certs/certificate.pem",
+        codeSigningCertificate: cert,
         codeSigningMetadata: {
           keyid: "main",
           alg: "rsa-v1_5-sha256",
         },
         requestHeaders: {
           "expo-channel-name": channel,
-          "expo-app-id": "e89170b9-5b32-44f0-8f78-33eadb60ec28",
+          "expo-app-id": appId,
           "xprem-branch": "",
         },
       })
+      expect(fs.existsSync(path.join(__dirname, cert))).toBe(true)
       expect(config.runtimeVersion).toEqual({ policy: "fingerprint" })
       expect(config.extra?.eas).toBeUndefined()
       expect(JSON.stringify(config)).not.toContain("expo.dev")
