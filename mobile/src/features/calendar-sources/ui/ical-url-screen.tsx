@@ -1,12 +1,15 @@
 import { router, Stack } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StyleSheet } from "react-native"
 
 import {
   Button,
   ErrorNotice,
+  haptics,
   KeyboardSafeActionLayout,
-  PageIntro,
+  ListCell,
+  ListSection,
   RootPage,
   TextField,
 } from "@/design"
@@ -20,8 +23,8 @@ import {
   useProtectedImportRoute,
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
+import { Spacing } from "@/theme"
 
-import { ImportProgressView } from "./import-progress-view"
 import { showImportResult } from "./show-import-result"
 
 // The support-report context for a failed attempt. Every field is optional and
@@ -40,6 +43,13 @@ interface FailedIcalAttempt {
 // recoverable and shown inline without being recorded, to keep the crash log
 // free of typos; a failure of the create / token-resolve / durable upsert chain
 // is recorded through @/firebase and surfaced with resubmission through Import.
+//
+// The form never unmounts while importing: Import turns busy in place, the
+// field locks and the swipe back is held, so there is no full-screen flash
+// between the form and the result. A server failure is an inline notice above
+// the field (not in the sticky tray), and both outcomes carry a haptic.
+// No Paste action: the app ships no clipboard module, and the system edit menu
+// already pastes into the field.
 export default function IcalUrlScreen() {
   const { t } = useTranslation()
   const { addCalendarFromUrl, isPending, isError } = useAddCalendar()
@@ -68,6 +78,8 @@ export default function IcalUrlScreen() {
 
   if (!legal) return null
 
+  const busy = submitting || isPending
+
   const report = () => {
     if (!failedAttempt) return
     router.push({
@@ -75,6 +87,17 @@ export default function IcalUrlScreen() {
       params: { ...failedAttempt },
     })
   }
+
+  const reportAction = failedAttempt
+    ? {
+        action: {
+          testID: "ical-url-report",
+          accessibilityRole: "link" as const,
+          label: t("calendarSources.icalUrl.report"),
+          onPress: report,
+        },
+      }
+    : {}
 
   const submit = () => {
     if (inFlightRef.current) return
@@ -84,6 +107,7 @@ export default function IcalUrlScreen() {
     if (normalized.kind !== "valid") {
       // Recoverable client pre-filter miss — inline, no submit, no recordError.
       setErrorKey(icalUrlErrorKey(normalized))
+      haptics.error()
       return
     }
     const calendarUrl = normalized.url
@@ -102,6 +126,7 @@ export default function IcalUrlScreen() {
     void addCalendarFromUrl(calendarUrl, importFields)
       .then(() => {
         if (!activeRef.current) return
+        haptics.success()
         showImportResult()
       })
       .catch((error: unknown) => {
@@ -111,6 +136,7 @@ export default function IcalUrlScreen() {
         // untouched so the student can retry or switch to the QR route without
         // re-entering their institution and programme (design D9).
         recordUnknownError(error, "calendar-sources/ical-import")
+        haptics.error()
         setFailedAttempt(attempt)
       })
       .finally(() => {
@@ -119,76 +145,91 @@ export default function IcalUrlScreen() {
       })
   }
 
-  if (submitting || isPending) {
-    return (
-      <>
-        <Stack.Screen options={{ title: t("calendarSources.icalUrl.title") }} />
-        <ImportProgressView message={t("calendarImport.source.importing")} />
-      </>
-    )
-  }
-
   return (
     <>
-      <Stack.Screen options={{ title: t("calendarSources.icalUrl.title") }} />
-      <RootPage testID="ical-url-content" lane="readable">
+      <Stack.Screen
+        options={{
+          title: t("calendarSources.icalUrl.title"),
+          gestureEnabled: !busy,
+        }}
+      />
+      <RootPage
+        scrollsUnderHeader
+        surface="grouped"
+        testID="ical-url-content"
+        lane="readable"
+      >
         {() => (
           <KeyboardSafeActionLayout
-            contentPlacement="center"
             testID="ical-url-keyboard-layout"
+            contentContainerStyle={styles.form}
             actions={
-              <>
-                {isError && (
-                  <ErrorNotice
-                    testID="ical-url-error"
-                    {...(failedAttempt
-                      ? {
-                          action: {
-                            testID: "ical-url-report",
-                            accessibilityRole: "link" as const,
-                            label: t("calendarSources.icalUrl.report"),
-                            onPress: report,
-                          },
-                        }
-                      : {})}
-                    message={t("calendarSources.icalUrl.serverError")}
-                  />
-                )}
-                <Button
-                  variant="filled"
-                  testID="ical-url-submit"
-                  accessibilityLabel={t("calendarSources.icalUrl.submitLabel")}
-                  label={t("calendarSources.icalUrl.submit")}
-                  onPress={submit}
-                  busy={isPending}
-                />
-              </>
+              <Button
+                variant="filled"
+                size="large"
+                testID="ical-url-submit"
+                accessibilityLabel={t("calendarSources.icalUrl.submitLabel")}
+                label={t("calendarSources.icalUrl.submit")}
+                onPress={submit}
+                busy={busy}
+              />
             }
           >
-            <PageIntro caption={t("calendarSources.icalUrl.helper")} />
+            {isError && !busy && (
+              <ErrorNotice
+                testID="ical-url-error"
+                compact
+                style={styles.notice}
+                {...reportAction}
+                message={t("calendarSources.icalUrl.serverError")}
+              />
+            )}
 
-            <TextField
-              testID="ical-url-input"
-              label={t("calendarSources.icalUrl.fieldLabel")}
-              error={errorKey && t(errorKey)}
-              placeholder={t("calendarSources.icalUrl.placeholder")}
-              value={url}
-              onChangeText={(next) => {
-                setUrl(next)
-                if (errorKey !== null) {
-                  setErrorKey(null)
-                }
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              inputMode="url"
-              textContentType="URL"
-              disabled={isPending}
-            />
+            <ListSection
+              testID="ical-url-section"
+              title={t("calendarSources.icalUrl.fieldLabel")}
+              footer={t("calendarSources.icalUrl.helper")}
+            >
+              <ListCell testID="ical-url-cell">
+                <TextField
+                  testID="ical-url-input"
+                  variant="grouped"
+                  label=""
+                  accessibilityLabel={t("calendarSources.icalUrl.fieldLabel")}
+                  error={errorKey && t(errorKey)}
+                  placeholder={t("calendarSources.icalUrl.placeholder")}
+                  value={url}
+                  onChangeText={(next) => {
+                    setUrl(next)
+                    if (errorKey !== null) {
+                      setErrorKey(null)
+                    }
+                  }}
+                  autoFocus
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  keyboardType="url"
+                  inputMode="url"
+                  textContentType="URL"
+                  returnKeyType="go"
+                  enablesReturnKeyAutomatically
+                  submitBehavior="submit"
+                  onSubmitEditing={submit}
+                  disabled={busy}
+                />
+              </ListCell>
+            </ListSection>
           </KeyboardSafeActionLayout>
         )}
       </RootPage>
     </>
   )
 }
+
+// The sections space themselves (ListSection's bottom margin), as in a
+// SwiftUI Form; the layout's field gap would double it.
+const styles = StyleSheet.create({
+  form: { gap: 0 },
+  notice: { marginBottom: Spacing.three },
+})

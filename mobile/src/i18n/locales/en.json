@@ -754,6 +754,8 @@
   "onboarding.import.url": "Paste an iCal link",
   "onboarding.import.urlLabel": "Paste an iCal link",
   "onboarding.import.urlHint": "Opens a field to paste your timetable's iCal URL",
+  "onboarding.import.qrSubtitle": "Shown next to your timetable on your institution's site",
+  "onboarding.import.urlSubtitle": "Copy the calendar address from your institution's site",
   "onboarding.group.title": "Choose groups",
   "onboarding.group.loading": "Loading groups…",
   "onboarding.group.error": "Could not load groups.",

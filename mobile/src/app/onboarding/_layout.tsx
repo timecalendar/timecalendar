@@ -1,6 +1,6 @@
 import { Stack } from "expo-router"
 
-import { buildCompactRootScreenOptions } from "@/components/chrome"
+import { buildCompactRootScreenOptions, pageRoute } from "@/components/chrome"
 import {
   ImportDraftProvider,
   useMarkFirstLaunchOnboardingHandledOnLeave,
@@ -22,22 +22,41 @@ import { Colors } from "@/theme"
 //
 // Leaving the Stack by any path also records first-launch onboarding as handled,
 // so the tabs gate never pushes it again (G3-C1).
+//
+// Every step is a pushed page (pageRoute) over the compact transparent chrome.
+// The two pickers — the school list and the export-guide providers — take the
+// iOS large title, as a native Settings-style list does; the form steps stay
+// compact so the keyboard never fights a collapsing title. Welcome keeps a
+// real, title-less native bar that carries only its Skip action, with no Back
+// glyph: it is the journey's first page. The school picker owns its own
+// dismiss affordance when the journey is opened straight from Calendar
+// management or Home (it is then the Stack's first screen).
+const largeTitlePicker = pageRoute({ largeTitle: true })
 export default function OnboardingLayout() {
   useMarkFirstLaunchOnboardingHandledOnLeave()
   const colorScheme = useColorScheme()
-  const screenOptions = buildCompactRootScreenOptions(
-    Colors[colorScheme === "dark" ? "dark" : "light"],
-  )
+  const screenOptions = {
+    ...pageRoute(),
+    ...buildCompactRootScreenOptions(
+      Colors[colorScheme === "dark" ? "dark" : "light"],
+    ),
+  }
 
   return (
     <ImportDraftProvider>
       <Stack screenOptions={screenOptions}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="school" />
+        <Stack.Screen
+          name="index"
+          options={{ title: "", headerBackVisible: false }}
+        />
+        <Stack.Screen name="school" options={largeTitlePicker} />
         <Stack.Screen name="institution-name" />
         <Stack.Screen name="programme" />
         <Stack.Screen name="connect" />
-        <Stack.Screen name="export-guide/providers" />
+        <Stack.Screen
+          name="export-guide/providers"
+          options={largeTitlePicker}
+        />
         <Stack.Screen name="export-guide/[pageIndex]" />
         <Stack.Screen name="import" />
         <Stack.Screen name="qr-scan" />

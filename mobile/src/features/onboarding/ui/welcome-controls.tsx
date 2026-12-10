@@ -2,35 +2,7 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet } from "react-native"
 
 import { AdaptiveContent, Button } from "@/design"
-import { MinTouchTarget, Spacing } from "@/theme"
-
-type WelcomeSkipProps = {
-  hidden: boolean
-  onPress: () => void
-}
-
-export function WelcomeSkip({ hidden, onPress }: WelcomeSkipProps) {
-  const { t } = useTranslation()
-
-  return (
-    <AdaptiveContent
-      testID="onboarding-top-bar"
-      lane="readable"
-      contentContainerStyle={styles.topBar}
-    >
-      {!hidden && (
-        <Button
-          variant="text"
-          size="small"
-          testID="onboarding-skip"
-          label={t("onboarding.skip")}
-          accessibilityLabel={t("onboarding.skipLabel")}
-          onPress={onPress}
-        />
-      )}
-    </AdaptiveContent>
-  )
-}
+import { Spacing } from "@/theme"
 
 type WelcomeFooterProps = {
   isLastPage: boolean
@@ -38,6 +10,9 @@ type WelcomeFooterProps = {
   onNext: () => void
 }
 
+// One full-width large button on every page: Next (tonal) until the last page,
+// then the filled call to action. Same size, same stretch, same slot, so the
+// footer's height never changes and the pager above it never jumps.
 export function WelcomeFooter({
   isLastPage,
   onFinish,
@@ -59,18 +34,19 @@ export function WelcomeFooter({
           label={t("onboarding.cta")}
           accessibilityLabel={t("onboarding.ctaLabel")}
           onPress={onFinish}
-          style={styles.cta}
+          style={styles.action}
         />
       ) : (
         <Button
-          variant="text"
-          size="small"
+          variant="tonal"
+          size="large"
           testID="onboarding-next"
           label={t("onboarding.next")}
           accessibilityLabel={t("onboarding.nextLabel")}
           icon={{ ios: "arrow.forward", android: "arrow_forward" }}
           iconPosition="trailing"
           onPress={onNext}
+          style={styles.action}
         />
       )}
     </AdaptiveContent>
@@ -78,15 +54,9 @@ export function WelcomeFooter({
 }
 
 const styles = StyleSheet.create({
-  topBar: {
-    minHeight: MinTouchTarget + Spacing.three,
-    justifyContent: "center",
-    alignItems: "flex-end",
-  },
   footer: {
-    justifyContent: "center",
-    alignItems: "flex-end",
+    paddingTop: Spacing.two,
     paddingBottom: Spacing.four,
   },
-  cta: { alignSelf: "stretch" },
+  action: { alignSelf: "stretch" },
 })

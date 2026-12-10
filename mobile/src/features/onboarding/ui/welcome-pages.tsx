@@ -3,23 +3,18 @@ import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AdaptiveContent, ThemedText } from "@/design"
-import { Radii, Spacing, WordmarkMaxFontScale } from "@/theme"
+import { Spacing, WordmarkMaxFontScale } from "@/theme"
 
 import { type WelcomePageDescriptor } from "./welcome-page-catalog"
 
 const ILLUSTRATION_MAX_WIDTH = 480
 
 type WelcomePageProps = {
-  illustrationBackgroundColor: string
   illustrationHeight: number
   page: WelcomePageDescriptor
 }
 
-export function WelcomePage({
-  illustrationBackgroundColor,
-  illustrationHeight,
-  page,
-}: WelcomePageProps) {
+export function WelcomePage({ illustrationHeight, page }: WelcomePageProps) {
   const { t } = useTranslation()
 
   return (
@@ -37,13 +32,7 @@ export function WelcomePage({
           <View
             accessible={false}
             importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.illustrationCard,
-              {
-                backgroundColor: illustrationBackgroundColor,
-                height: illustrationHeight,
-              },
-            ]}
+            style={[styles.illustrationFrame, { height: illustrationHeight }]}
           >
             <Image
               testID={`onboarding-illustration-${page.id}`}
@@ -84,13 +73,11 @@ const styles = StyleSheet.create({
   pageContent: {
     gap: Spacing.four,
   },
-  illustrationCard: {
+  // The artwork sits straight on the page canvas: no tinted card around it.
+  illustrationFrame: {
     width: "100%",
     maxWidth: ILLUSTRATION_MAX_WIDTH,
     alignSelf: "center",
-    borderRadius: Radii.large,
-    padding: Spacing.three,
-    overflow: "hidden",
   },
   illustration: {
     width: "100%",

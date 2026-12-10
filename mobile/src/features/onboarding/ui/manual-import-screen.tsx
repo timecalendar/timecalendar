@@ -2,17 +2,20 @@ import { router, Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet } from "react-native"
 
-import { Button, PageIntro, RootPage } from "@/design"
+import { ListRow, ListSection, RootPage } from "@/design"
 import {
   useImportDraft,
   useProtectedImportRoute,
 } from "@/features/onboarding/draft"
 import { Spacing } from "@/theme"
 
-import { stepStyles } from "./step-styles"
-
 // Only orchestrates: the QR and iCal-URL routes it pushes own camera permission,
 // URL validation, pending/error state and failure reporting.
+//
+// The two import methods are one inset-grouped list of navigation rows (a
+// leading symbol, a one-line explanation, a disclosure chevron), as a native
+// Settings screen offers a choice between destinations — not two stacked
+// buttons competing for primacy.
 export default function ManualImportScreen() {
   const { t } = useTranslation()
   const { dispatch } = useImportDraft()
@@ -25,6 +28,7 @@ export default function ManualImportScreen() {
       <Stack.Screen options={{ title: t("onboarding.import.title") }} />
       <RootPage
         scrollsUnderHeader
+        surface="grouped"
         testID="onboarding-import-content"
         lane="readable"
       >
@@ -32,42 +36,44 @@ export default function ManualImportScreen() {
           <ScrollView
             contentInsetAdjustmentBehavior="automatic"
             testID="onboarding-import-scroll"
-            contentContainerStyle={[
-              laneStyle,
-              stepStyles.scroll,
-              stepStyles.content,
-            ]}
+            contentContainerStyle={[laneStyle, styles.content]}
           >
-            <PageIntro
-              caption={t("onboarding.import.body")}
-              style={styles.intro}
-            />
-
-            <Button
-              variant="filled"
-              testID="onboarding-import-qr"
-              label={t("onboarding.import.qr")}
-              accessibilityLabel={t("onboarding.import.qrLabel")}
-              accessibilityHint={t("onboarding.import.qrHint")}
-              icon={{ ios: "qrcode.viewfinder", android: "qr_code_scanner" }}
-              onPress={() => {
-                dispatch({ type: "set-manual-handoff", target: "qr" })
-                router.push("/onboarding/qr-scan")
-              }}
-            />
-
-            <Button
-              variant="outlined"
-              testID="onboarding-import-url"
-              label={t("onboarding.import.url")}
-              accessibilityLabel={t("onboarding.import.urlLabel")}
-              accessibilityHint={t("onboarding.import.urlHint")}
-              icon={{ ios: "link", android: "link" }}
-              onPress={() => {
-                dispatch({ type: "set-manual-handoff", target: "ical" })
-                router.push("/onboarding/ical-url")
-              }}
-            />
+            <ListSection
+              testID="onboarding-import-methods"
+              footer={t("onboarding.import.body")}
+            >
+              <ListRow
+                testID="onboarding-import-qr"
+                label={t("onboarding.import.qr")}
+                subtitle={t("onboarding.import.qrSubtitle")}
+                accessibilityLabel={t("onboarding.import.qrLabel")}
+                hint={t("onboarding.import.qrHint")}
+                leading={{
+                  icon: {
+                    ios: "qrcode.viewfinder",
+                    android: "qr_code_scanner",
+                  },
+                }}
+                trailing="chevron"
+                onPress={() => {
+                  dispatch({ type: "set-manual-handoff", target: "qr" })
+                  router.push("/onboarding/qr-scan")
+                }}
+              />
+              <ListRow
+                testID="onboarding-import-url"
+                label={t("onboarding.import.url")}
+                subtitle={t("onboarding.import.urlSubtitle")}
+                accessibilityLabel={t("onboarding.import.urlLabel")}
+                hint={t("onboarding.import.urlHint")}
+                leading={{ icon: { ios: "link", android: "link" } }}
+                trailing="chevron"
+                onPress={() => {
+                  dispatch({ type: "set-manual-handoff", target: "ical" })
+                  router.push("/onboarding/ical-url")
+                }}
+              />
+            </ListSection>
           </ScrollView>
         )}
       </RootPage>
@@ -76,9 +82,8 @@ export default function ManualImportScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Extra breathing room under the intro so the two offers below read as a pair
-  // rather than as a third paragraph.
-  intro: {
-    marginBottom: Spacing.two,
+  content: {
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.four,
   },
 })

@@ -754,6 +754,8 @@
   "onboarding.import.url": "Coller un lien iCal",
   "onboarding.import.urlLabel": "Coller un lien iCal",
   "onboarding.import.urlHint": "Ouvre un champ pour coller l'URL iCal de votre emploi du temps",
+  "onboarding.import.qrSubtitle": "Affiché à côté de votre emploi du temps sur le site de votre établissement",
+  "onboarding.import.urlSubtitle": "Copiez l'adresse du calendrier depuis le site de votre établissement",
   "onboarding.group.title": "Choisir les groupes",
   "onboarding.group.loading": "Chargement des groupes…",
   "onboarding.group.error": "Impossible de charger les groupes.",

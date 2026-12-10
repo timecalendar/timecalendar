@@ -3,22 +3,30 @@ import * as WebBrowser from "expo-web-browser"
 import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet } from "react-native"
 
-import { Button, ButtonRow, PageIntro, RootPage } from "@/design"
+import { Button, PageIntro, RootPage } from "@/design"
 import {
   safeIntranetUrl,
   useImportDraft,
   useJourneyGateRoute,
 } from "@/features/onboarding/draft"
-import { Spacing } from "@/theme"
+import { Spacing, useTheme } from "@/theme"
 
 import { stepStyles } from "./step-styles"
 
 // The intranet link is gated on safeIntranetUrl: the URL is a server-owned
 // string reaching a browser opener, so only http(s) renders a button.
+// The browser opens as an in-app page sheet tinted with the brand's AA shade,
+// so the student signs in and swipes back to this step without leaving the app.
+//
+// Back is the native bar's alone: the body carries one primary action. The
+// page scrolls (contentInsetAdjustmentBehavior "automatic") so accessibility
+// text sizes and landscape never clip it.
+//
 // Continue is a plain push to the export guide with no state beyond the draft,
 // so a later assistant step can be inserted there without touching this screen.
 export default function ConnectScreen() {
   const { t } = useTranslation()
+  const theme = useTheme()
   const { state, draft, dispatch } = useImportDraft()
   const legal = useJourneyGateRoute(state, "connect")
 
@@ -53,6 +61,7 @@ export default function ConnectScreen() {
             {school !== null && intranetUrl !== null && (
               <Button
                 variant="outlined"
+                size="large"
                 testID="onboarding-connect-intranet"
                 label={school.name}
                 accessibilityRole="link"
@@ -61,32 +70,28 @@ export default function ConnectScreen() {
                 })}
                 icon={{ ios: "arrow.up.right", android: "open_in_new" }}
                 iconPosition="trailing"
-                onPress={() => void WebBrowser.openBrowserAsync(intranetUrl)}
+                onPress={() =>
+                  void WebBrowser.openBrowserAsync(intranetUrl, {
+                    controlsColor: theme.primaryStrong,
+                    presentationStyle:
+                      WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
+                  }).catch(() => undefined)
+                }
                 style={styles.stretch}
               />
             )}
 
-            <ButtonRow
-              secondary={
-                <Button
-                  variant="outlined"
-                  testID="onboarding-connect-back"
-                  label={t("common.back")}
-                  onPress={() => router.back()}
-                />
-              }
-              primary={
-                <Button
-                  variant="filled"
-                  testID="onboarding-connect-continue"
-                  label={t("onboarding.connect.continue")}
-                  accessibilityLabel={t("onboarding.connect.continueLabel")}
-                  onPress={() => {
-                    dispatch({ type: "complete-connect" })
-                    router.push("/onboarding/export-guide/0")
-                  }}
-                />
-              }
+            <Button
+              variant="filled"
+              size="large"
+              testID="onboarding-connect-continue"
+              label={t("onboarding.connect.continue")}
+              accessibilityLabel={t("onboarding.connect.continueLabel")}
+              onPress={() => {
+                dispatch({ type: "complete-connect" })
+                router.push("/onboarding/export-guide/0")
+              }}
+              style={styles.stretch}
             />
           </ScrollView>
         )}

@@ -1,17 +1,17 @@
-import { router } from "expo-router"
+import { router, Stack } from "expo-router"
 import { useRef, useState } from "react"
-import { StyleSheet, useWindowDimensions } from "react-native"
+import { useTranslation } from "react-i18next"
+import { StyleSheet, useWindowDimensions, View } from "react-native"
 import PagerView, {
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view"
-import { SafeAreaView } from "react-native-safe-area-context"
 
-import { ThemedView } from "@/design"
+import { useHeaderActions } from "@/components/chrome"
+import { haptics, RootPage } from "@/design"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useIsAccessibilityTextSize } from "@/theme"
 
-import { WelcomeFooter, WelcomeSkip } from "./welcome-controls"
-import { WelcomeEntrance } from "./welcome-entrance"
+import { WelcomeFooter } from "./welcome-controls"
 import { WELCOME_PAGES } from "./welcome-page-catalog"
 import { WelcomePageIndicator } from "./welcome-page-indicator"
 import { WelcomePager } from "./welcome-pager"
@@ -19,7 +19,14 @@ import { WelcomePager } from "./welcome-pager"
 const ILLUSTRATION_HEIGHT_RATIO = 0.25
 const MAX_ILLUSTRATION_HEIGHT = 260
 
+// The welcome carousel under a real native bar: the Stack draws a title-less
+// (transparent on iOS) header whose only item is Skip, so the action sits where
+// every platform puts a bar action instead of in a hand-drawn top row. The page
+// paints at first frame (no entrance fade) and the footer keeps one height on
+// every page, so the pager never jumps when the last page swaps Next for the
+// call to action.
 export default function WelcomeScreen() {
+  const { t } = useTranslation()
   const { height: windowHeight } = useWindowDimensions()
   const pagerRef = useRef<PagerView>(null)
   const [currentPage, setCurrentPage] = useState(0)
@@ -32,8 +39,26 @@ export default function WelcomeScreen() {
       MAX_ILLUSTRATION_HEIGHT,
     ) / (isAccessibilityTextSize ? 2 : 1)
 
+  const openSchoolSelection = () => router.push("/onboarding/school")
+
+  const headerActions = useHeaderActions({
+    right: isLastPage
+      ? []
+      : [
+          {
+            label: t("onboarding.skip"),
+            accessibilityLabel: t("onboarding.skipLabel"),
+            testID: "onboarding-skip",
+            onPress: openSchoolSelection,
+          },
+        ],
+  })
+
   const handlePageSelected = (event: PagerViewOnPageSelectedEvent) => {
-    setCurrentPage(event.nativeEvent.position)
+    const position = event.nativeEvent.position
+    if (position === currentPage) return
+    haptics.selection()
+    setCurrentPage(position)
   }
 
   const goToNextPage = () => {
@@ -45,30 +70,30 @@ export default function WelcomeScreen() {
     pagerRef.current?.setPage(nextPage)
   }
 
-  const openSchoolSelection = () => router.push("/onboarding/school")
-
   return (
-    <ThemedView style={styles.fill}>
-      <SafeAreaView style={styles.fill}>
-        <WelcomeEntrance reduceMotion={reduceMotion}>
-          <WelcomeSkip hidden={isLastPage} onPress={openSchoolSelection} />
-          <WelcomePager
-            ref={pagerRef}
-            illustrationHeight={illustrationHeight}
-            onPageSelected={handlePageSelected}
-          />
-          <WelcomePageIndicator
-            currentPage={currentPage}
-            reduceMotion={reduceMotion}
-          />
-          <WelcomeFooter
-            isLastPage={isLastPage}
-            onFinish={openSchoolSelection}
-            onNext={goToNextPage}
-          />
-        </WelcomeEntrance>
-      </SafeAreaView>
-    </ThemedView>
+    <>
+      <Stack.Screen options={headerActions} />
+      <RootPage testID="onboarding-welcome" lane="fullBleed">
+        {() => (
+          <View style={styles.fill}>
+            <WelcomePager
+              ref={pagerRef}
+              illustrationHeight={illustrationHeight}
+              onPageSelected={handlePageSelected}
+            />
+            <WelcomePageIndicator
+              currentPage={currentPage}
+              reduceMotion={reduceMotion}
+            />
+            <WelcomeFooter
+              isLastPage={isLastPage}
+              onFinish={openSchoolSelection}
+              onNext={goToNextPage}
+            />
+          </View>
+        )}
+      </RootPage>
+    </>
   )
 }
 
