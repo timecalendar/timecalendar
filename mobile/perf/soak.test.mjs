@@ -6,10 +6,12 @@ import {
   accountSettles,
   createLogCursor,
   evaluate,
+  frameWindowsOf,
   modeSwitchCoverage,
   parseMemory,
   parseMountedModes,
   parseProcessStart,
+  parseScreenSize,
   parseSettles,
   sameStateDiagnostic,
 } from "./lib/soak.mjs"
@@ -345,4 +347,45 @@ test("view budget and failed session reject; sustained native growth is diagnost
   )
   assert.equal(rising.checks.heapStability, "unknown")
   assert.equal(result({ mode: "stress", elapsedMs: 1799999 }).status, "fail")
+})
+
+test("a sample with no interaction since the previous one is not a frame window", () => {
+  const empty = {
+    histogram: { frames: 0, p99Ms: null },
+    reported: { jankyPct: null },
+  }
+  const samples = [
+    { name: "0000", interactions: 0, frames: empty },
+    // The soak's crossing-0 checkpoint follows the baseline sample directly.
+    { name: "return-0000", interactions: 0, frames: empty },
+    { name: "0002", interactions: 25, frames },
+    { name: "return-0500", interactions: 25, frames },
+    // The 500-crossing loop exit: a final sample right after the checkpoint.
+    { name: "final", interactions: 0, frames: empty },
+  ]
+  const windows = frameWindowsOf(samples)
+  assert.deepEqual(windows, [frames, frames])
+  assert.equal(
+    result({ frameWindows: windows }).checks.frameMetricsObserved,
+    true,
+  )
+  // Unfiltered, the trailing empty window would leave the metrics unknown.
+  assert.equal(
+    result({
+      frameWindows: samples.slice(1).map((sample) => sample.frames),
+    }).checks.frameMetricsObserved,
+    "unknown",
+  )
+})
+
+test("screen size prefers the wm override over the physical size", () => {
+  assert.deepEqual(
+    parseScreenSize("Physical size: 1080x2280\nOverride size: 720x1520\n"),
+    { width: 720, height: 1520 },
+  )
+  assert.deepEqual(parseScreenSize("Physical size: 1080x2280\n"), {
+    width: 1080,
+    height: 2280,
+  })
+  assert.equal(parseScreenSize("no size here"), null)
 })

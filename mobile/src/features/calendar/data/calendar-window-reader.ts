@@ -22,7 +22,7 @@ import {
   selectSyncedDateOnlyRowsInRange,
   selectSyncedTimedRowsInRange,
 } from "./sync/hooks"
-import { CHUNK_DAYS, type ChunkStart } from "./window-chunks"
+import { CHUNK_DAYS, type ChunkRange, type ChunkStart } from "./window-chunks"
 
 function addCounts(
   left: CalendarEventRejectionCounts,
@@ -36,32 +36,75 @@ function addCounts(
   ) as CalendarEventRejectionCounts
 }
 
+// The requested chunks as contiguous runs, in start order: each run is one
+// unbroken stretch of days, so its range scan never reaches the unrequested gap
+// between two runs (a jump across months must not read the months in between).
+function contiguousRuns(chunks: readonly ChunkRange[]): ChunkRange[][] {
+  const runs: ChunkRange[][] = []
+  for (const chunk of [...chunks].sort((a, b) => a.start - b.start)) {
+    const run = runs.at(-1)
+    const previous = run?.at(-1)
+    if (run !== undefined && previous?.start === chunk.start - CHUNK_DAYS) {
+      run.push(chunk)
+    } else if (previous?.start !== chunk.start) {
+      runs.push([chunk])
+    }
+  }
+  return runs
+}
+
+interface RunRows {
+  syncedTimedRows: Awaited<ReturnType<typeof selectSyncedTimedRowsInRange>>
+  syncedDateOnlyRows: Awaited<
+    ReturnType<typeof selectSyncedDateOnlyRowsInRange>
+  >
+  personalRows: Awaited<ReturnType<typeof selectPersonalEventRowsInRange>>
+}
+
+// One range scan per table over a contiguous run. Timed rows are read by
+// instant (an overnight event starting before a chunk still reaches it);
+// date-only rows by floating civil day, for the all-day lane.
+async function readRun(run: readonly ChunkRange[]): Promise<RunRows> {
+  const first = run[0]!
+  const last = run.at(-1)!
+  const range = { from: first.from, to: last.to }
+  const [syncedTimedRows, syncedDateOnlyRows, personalRows] = await Promise.all(
+    [
+      selectSyncedTimedRowsInRange(range),
+      selectSyncedDateOnlyRowsInRange({
+        fromDay: epochDayKey(first.start),
+        toDay: epochDayKey(last.start + CHUNK_DAYS),
+      }),
+      selectPersonalEventRowsInRange(range),
+    ],
+  )
+  return { syncedTimedRows, syncedDateOnlyRows, personalRows }
+}
+
+// An event spanning the gap between two runs is returned by both scans: keep
+// one row per uid (each table's primary key).
+function uniqueByUid<Row extends { uid: string }>(rows: readonly Row[]): Row[] {
+  const byUid = new Map<string, Row>()
+  for (const row of rows) if (!byUid.has(row.uid)) byUid.set(row.uid, row)
+  return [...byUid.values()]
+}
+
 /**
  * One batched read for every requested chunk: a single range scan per table
- * over the union of the chunks, then one checklist read for the events found.
- * Timed rows are read by instant (an overnight event starting before a chunk
- * still reaches it); date-only rows by floating civil day, for the all-day lane.
+ * over each contiguous run of chunks, then one checklist read for the events
+ * found.
  */
 export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
-  const from = new Date(
-    Math.min(...chunks.map((chunk) => chunk.from.getTime())),
-  )
-  const to = new Date(Math.max(...chunks.map((chunk) => chunk.to.getTime())))
-  const fromDay = epochDayKey(Math.min(...chunks.map((chunk) => chunk.start)))
-  const toDay = epochDayKey(
-    Math.max(...chunks.map((chunk) => chunk.start)) + CHUNK_DAYS,
-  )
-  const [syncedTimedRows, syncedDateOnlyRows, personalRows, calendars] =
-    await Promise.all([
-      selectSyncedTimedRowsInRange({ from, to }),
-      selectSyncedDateOnlyRowsInRange({ fromDay, toDay }),
-      selectPersonalEventRowsInRange({ from, to }),
-      findAllUserCalendars(),
-    ])
-  const synced = decodeSyncedEventRows([
-    ...syncedTimedRows,
-    ...syncedDateOnlyRows,
+  const [runRows, calendars] = await Promise.all([
+    Promise.all(contiguousRuns(chunks).map(readRun)),
+    findAllUserCalendars(),
   ])
+  const syncedTimedRows = runRows.flatMap((rows) => rows.syncedTimedRows)
+  const syncedDateOnlyRows = runRows.flatMap((rows) => rows.syncedDateOnlyRows)
+  const personalRows = uniqueByUid(runRows.flatMap((rows) => rows.personalRows))
+  const synced = decodeSyncedEventRows(
+    uniqueByUid([...syncedTimedRows, ...syncedDateOnlyRows]),
+  )
   const personal = decodePersonalEventRows(personalRows)
   const events = [...synced.accepted, ...personal.accepted]
   const progress = await readChecklistProgress(

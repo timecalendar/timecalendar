@@ -17,11 +17,23 @@ const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 // The instant a day-key's day BEGINS in the display zone — its midnight, or, in a
 // zone whose DST gap starts at midnight (America/Santiago, Africa/Cairo,
 // America/Havana), its 01:00: that day has no 00:00 and starts when the clock
-// jumps. A non-existent date (e.g. 2026-02-31) yields an Invalid Date, which is
+// jumps. A zone whose fall-back fold lands on midnight (Atlantic/Azores) starts
+// the day at the FIRST of its two midnights. A non-existent date (e.g. 2026-02-31) yields an Invalid Date, which is
 // how `parseFocusDate` rejects it.
 export function dayKeyToDate(key: string, zone: string): Date {
   const midnight = fromZonedTime(`${key}T00:00:00`, zone)
-  if (Number.isNaN(midnight.getTime()) || dayKey(midnight, zone) === key) {
+  if (Number.isNaN(midnight.getTime())) return midnight
+  if (dayKey(midnight, zone) === key) {
+    // A fall-back fold AT midnight (Atlantic/Azores, 2026-10-25: 01:00 → 00:00)
+    // shows 00:00 twice; `fromZonedTime` resolves the ambiguous wall time to the
+    // SECOND occurrence. The instant just before it still reads as this day, so
+    // step back by the offset delta to the first midnight — the day's true start.
+    const justBefore = new Date(midnight.getTime() - 1)
+    if (dayKey(justBefore, zone) === key) {
+      const foldMinutes =
+        zoneOffsetMinutes(justBefore, zone) - zoneOffsetMinutes(midnight, zone)
+      return new Date(midnight.getTime() - foldMinutes * 60_000)
+    }
     return midnight
   }
   return fromZonedTime(`${key}T01:00:00`, zone)

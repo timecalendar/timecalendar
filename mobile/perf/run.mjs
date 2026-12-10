@@ -4,6 +4,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import { parseUiNodes } from "./lib/calendar-ui.mjs"
 import {
   HID_OVERHEAD_MS,
   pinch,
@@ -146,13 +147,14 @@ const readProbe = () => {
   try {
     shell("uiautomator dump /data/local/tmp/perf-ui.xml >/dev/null")
     const xml = shell("cat /data/local/tmp/perf-ui.xml")
-    const node = xml
-      .split("<node ")
-      .find((entry) => entry.includes(`resource-id="${options.probe}"`))
+    // Exact resource-id match (bare testID or `package:id/testID`), with the
+    // XML entities decoded — never a substring of some other node's attributes.
+    const node = parseUiNodes(xml).find(
+      (entry) =>
+        (entry["resource-id"] ?? "").split("/").at(-1) === options.probe,
+    )
     if (!node) return null
-    const text = node.match(/ text="([^"]*)"/)?.[1]
-    const description = node.match(/content-desc="([^"]*)"/)?.[1]
-    return text || description || null
+    return node.text || node["content-desc"] || null
   } catch {
     return null
   }

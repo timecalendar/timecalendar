@@ -32,19 +32,13 @@ export function selectSyncedTimedRowsInRange(range: { from: Date; to: Date }) {
     .where(
       and(
         eq(calendarEvents.allDay, false),
+        // One range bound on `starts_at` so `calendar_events_range_idx`
+        // (all_day, starts_at, ends_at) serves the scan; the `gte` arm keeps a
+        // zero-duration point event starting exactly at `from`.
+        lt(calendarEvents.startsAt, toIso),
         or(
-          and(
-            lt(calendarEvents.startsAt, toIso),
-            gt(calendarEvents.endsAt, fromIso),
-          ),
-          and(
-            gte(calendarEvents.startsAt, fromIso),
-            lt(calendarEvents.startsAt, toIso),
-          ),
-          and(
-            gt(calendarEvents.endsAt, fromIso),
-            lt(calendarEvents.endsAt, toIso),
-          ),
+          gt(calendarEvents.endsAt, fromIso),
+          gte(calendarEvents.startsAt, fromIso),
         ),
       ),
     )
@@ -65,20 +59,9 @@ export function selectSyncedDateOnlyRowsInRange(range: {
     .where(
       and(
         eq(calendarEvents.allDay, true),
-        or(
-          and(
-            lt(calendarEvents.startsAt, toDayIso),
-            gt(calendarEvents.endsAt, fromDayIso),
-          ),
-          and(
-            gte(calendarEvents.startsAt, fromDayIso),
-            lt(calendarEvents.startsAt, toDayIso),
-          ),
-          and(
-            gt(calendarEvents.endsAt, fromDayIso),
-            lt(calendarEvents.endsAt, toDayIso),
-          ),
-        ),
+        // Half-open civil-day intersection, index-served like the timed read.
+        lt(calendarEvents.startsAt, toDayIso),
+        gt(calendarEvents.endsAt, fromDayIso),
       ),
     )
 }

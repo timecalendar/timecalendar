@@ -163,6 +163,42 @@ describe("midnight-DST-gap zones", () => {
   })
 })
 
+// Atlantic/Azores falls back at 01:00 → 00:00 on 2026-10-25 (+00 → −01), so the
+// day shows midnight TWICE. The day starts at the FIRST one (00:00Z); an event
+// at 00:15–00:45Z belongs to that day and sits inside its first hour.
+describe("midnight-DST-fold zones", () => {
+  const zone = "Atlantic/Azores"
+
+  it("starts the fold day at its FIRST midnight", () => {
+    const start = dayKeyToDate("2026-10-25", zone)
+    expect(start.toISOString()).toBe("2026-10-25T00:00:00.000Z")
+    expect(dayKey(start, zone)).toBe("2026-10-25")
+    expect(dayKey(new Date(start.getTime() - 1), zone)).toBe("2026-10-24")
+  })
+
+  it("keys a 00:15–00:45Z event onto the fold day after its start", () => {
+    const start = dayKeyToDate("2026-10-25", zone)
+    const eventStart = new Date("2026-10-25T00:15:00.000Z")
+    const eventEnd = new Date("2026-10-25T00:45:00.000Z")
+    expect(dayKey(eventStart, zone)).toBe("2026-10-25")
+    expect(eventStart.getTime()).toBeGreaterThanOrEqual(start.getTime())
+    expect(startOfDayInZone(eventEnd, zone)).toEqual(start)
+    expect(minuteOfDayInZone(eventStart, zone)).toBe(15)
+  })
+
+  it("leaves the neighbouring days on their single midnight", () => {
+    expect(dayKeyToDate("2026-10-24", zone).toISOString()).toBe(
+      "2026-10-24T00:00:00.000Z",
+    )
+    expect(dayKeyToDate("2026-10-26", zone).toISOString()).toBe(
+      "2026-10-26T01:00:00.000Z",
+    )
+    expect(
+      addDaysInZone(dayKeyToDate("2026-10-24", zone), 1, zone).toISOString(),
+    ).toBe("2026-10-25T00:00:00.000Z")
+  })
+})
+
 describe("minuteOfDayInZone across display-zone transitions", () => {
   it.each([
     // America/New_York and Europe/Paris switch on different dates: on March 8

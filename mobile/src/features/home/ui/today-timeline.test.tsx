@@ -365,4 +365,72 @@ describe("TodayTimeline", () => {
       }
     },
   )
+
+  it("packs fall-back repeated-hour events side by side on the wall clock", async () => {
+    // Paris falls back at 03:00 CEST → 02:00 CET on 2026-10-25: 00:00Z–01:00Z
+    // (02:00–03:00 CEST) and 01:00Z–02:00Z (02:00–03:00 CET) never overlap as
+    // instants, but occupy the same wall-clock hour, so they share the row.
+    const zone = "Europe/Paris"
+    const first = event({
+      startsAt: new Date("2026-10-25T00:00:00.000Z"),
+      endsAt: new Date("2026-10-25T01:00:00.000Z"),
+    })
+    const second = event({
+      identity: { source: "synced", uid: "ev-2" },
+      id: "ev-2",
+      title: "Databases",
+      startsAt: new Date("2026-10-25T01:00:00.000Z"),
+      endsAt: new Date("2026-10-25T02:00:00.000Z"),
+    })
+    await render(
+      <TodayTimeline
+        events={[first, second]}
+        range={{ startHour: 1, endHour: 4 }}
+        locale="en"
+        displayZone={zone}
+        isToday={false}
+        now={new Date("2026-10-25T10:00:00.000Z")}
+        checklistProgress={noChecklistProgress}
+        onPressEvent={jest.fn()}
+      />,
+    )
+    await reportTileAreaWidth(400)
+    const styles = ["today-tile-ev-1", "today-tile-ev-2"].map((id) =>
+      StyleSheet.flatten(screen.getByTestId(id).props.style),
+    )
+    // Both drawn 02:00–03:00: one hour below the 01:00 window start, 70px tall.
+    for (const style of styles) {
+      expect(style.top).toBe(70)
+      expect(style.height).toBe(70)
+      expect(style.width).toBe(200)
+    }
+    expect(styles.map((style) => style.left).sort()).toEqual([0, 200])
+  })
+
+  it("keys tiles by source and uid so equal uids of two sources both render", async () => {
+    const errors = jest.spyOn(console, "error").mockImplementation(() => {})
+    const personal = event({
+      identity: { source: "personal", uid: "ev-1" },
+      startsAt: new Date(2026, 5, 15, 12),
+      endsAt: new Date(2026, 5, 15, 13),
+    })
+    await render(
+      <TodayTimeline
+        events={[event(), personal]}
+        range={range}
+        locale="en"
+        displayZone={ZONE}
+        isToday={false}
+        now={new Date(2026, 5, 15, 9, 30)}
+        checklistProgress={noChecklistProgress}
+        onPressEvent={jest.fn()}
+      />,
+    )
+    await reportTileAreaWidth(400)
+    expect(screen.getAllByTestId("today-tile-ev-1")).toHaveLength(2)
+    expect(
+      errors.mock.calls.some((call) => String(call[0]).includes("same key")),
+    ).toBe(false)
+    errors.mockRestore()
+  })
 })

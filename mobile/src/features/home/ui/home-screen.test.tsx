@@ -141,7 +141,7 @@ function todayEvent(overrides = {}) {
   start.setHours(start.getHours() + 1)
   const end = new Date(start)
   end.setHours(end.getHours() + 1)
-  return {
+  const event = {
     id: "ev-1",
     title: "Algorithms",
     color: "#1E88E5",
@@ -153,9 +153,14 @@ function todayEvent(overrides = {}) {
     teachers: [],
     tags: [],
     canceled: false,
-    userCalendarId: undefined,
+    userCalendarId: undefined as string | undefined,
     identity: { source, uid: id },
     ...overrides,
+  }
+  return {
+    version: 1 as const,
+    kind: "timed" as const,
+    ...event,
   }
 }
 

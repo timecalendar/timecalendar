@@ -83,8 +83,13 @@ export function dtoToRow(
   dto: CalendarEventForPublic,
   userCalendarId: string,
 ): CalendarEventInsert {
+  // Trimmed exactly like `event-decoder.ts` reads it back, so the stored PK and
+  // the decoded identity never disagree (a padded uid would 404 on details, and
+  // two uids equal after trimming would collide in the decoder).
+  const uid = dto.uid.trim()
+  if (uid.length === 0) throw new TypeError("Calendar event uid is blank")
   return {
-    uid: dto.uid,
+    uid,
     title: dto.title,
     color: dto.color,
     groupColor: dto.groupColor,
@@ -118,7 +123,7 @@ export function tryDtoToRow(
 ): CalendarEventInsert | null {
   if (
     typeof dto.uid !== "string" ||
-    dto.uid.length === 0 ||
+    dto.uid.trim().length === 0 ||
     !isValidDate(dto.startsAt) ||
     !isValidDate(dto.endsAt) ||
     !isValidDate(dto.exportedAt)

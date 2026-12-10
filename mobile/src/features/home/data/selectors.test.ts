@@ -1,6 +1,8 @@
 import {
   type CalendarEvent,
   type DateOnlyCalendarEventV1,
+  dayKey,
+  dayKeyToDate,
   type TimedCalendarEventV1,
   utcDayKey,
 } from "@/features/calendar/data"
@@ -13,6 +15,7 @@ import {
   nextActiveDay,
   remainingEvents,
   splitDayEvents,
+  wallClockSpanInDay,
 } from "./selectors"
 
 function event(
@@ -142,7 +145,7 @@ describe("home selectors", () => {
     const allDay = event("all", new Date(2026, 5, 16), new Date(2026, 5, 17), {
       allDay: true,
     })
-    expect(splitDayEvents([timed, allDay])).toEqual({
+    expect(splitDayEvents([timed, allDay], ZONE)).toEqual({
       allDay: [allDay],
       timed: [timed],
     })
@@ -291,6 +294,10 @@ describe("home selectors", () => {
   })
 })
 
+function dayKeyOf(date: Date | undefined): string | undefined {
+  return date === undefined ? undefined : dayKey(date, "Pacific/Noumea")
+}
+
 // The non-device-zone proofs (spec: day bucketing follows the display zone;
 // greeting stays device-local). Fixtures are UTC instants; the zone is pinned
 // to Nouméa (UTC+11), never the machine TZ.
@@ -349,10 +356,169 @@ describe("home selectors under a non-device display zone", () => {
     })
   })
 
+  it("keeps an exact-midnight point event on the day it starts", () => {
+    // 13:00Z June 15 = 00:00 June 16 in Nouméa.
+    const point = event(
+      "point",
+      new Date("2026-06-15T13:00:00.000Z"),
+      new Date("2026-06-15T13:00:00.000Z"),
+    )
+    const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
+    expect(
+      eventsForDay([point], noumeaNow, NOUMEA).map((item) => item.id),
+    ).toEqual(["point"])
+    // …and not on the day before.
+    expect(
+      eventsForDay([point], new Date("2026-06-15T02:00:00.000Z"), NOUMEA),
+    ).toEqual([])
+  })
+
+  it("routes a ≥24h cross-midnight timed event to the all-day lane", () => {
+    const long = event(
+      "long",
+      new Date("2026-06-15T20:00:00.000Z"),
+      new Date("2026-06-16T22:00:00.000Z"),
+    )
+    const overnight = event(
+      "overnight",
+      new Date("2026-06-15T12:00:00.000Z"),
+      new Date("2026-06-15T14:00:00.000Z"),
+    )
+    expect(splitDayEvents([long, overnight], NOUMEA)).toEqual({
+      allDay: [long],
+      timed: [overnight],
+    })
+  })
+
+  it("makes tomorrow active for an event continuing from today", () => {
+    // 10:00 June 16 → 10:00 June 18 Nouméa; today is June 16.
+    const continuing = event(
+      "continuing",
+      new Date("2026-06-15T23:00:00.000Z"),
+      new Date("2026-06-17T23:00:00.000Z"),
+    )
+    const later = event(
+      "later",
+      new Date("2026-06-18T22:00:00.000Z"),
+      new Date("2026-06-18T23:00:00.000Z"),
+    )
+    const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
+    const result = nextActiveDay([later, continuing], noumeaNow, NOUMEA)
+    // June 17 Nouméa begins at 13:00Z June 16.
+    expect(result?.day.toISOString()).toBe("2026-06-16T13:00:00.000Z")
+    expect(result?.events.map((item) => item.id)).toEqual(["continuing"])
+    // ≥24h → all-day lane, so it is not a timed start.
+    expect(result?.firstTimedStart).toBeUndefined()
+  })
+
+  it("clamps a continuing overnight event's first start to the day start", () => {
+    // 22:00 June 16 → 02:00 June 17 Nouméa.
+    const overnight = event(
+      "overnight",
+      new Date("2026-06-16T11:00:00.000Z"),
+      new Date("2026-06-16T15:00:00.000Z"),
+    )
+    const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
+    const result = nextActiveDay([overnight], noumeaNow, NOUMEA)
+    expect(result?.day.toISOString()).toBe("2026-06-16T13:00:00.000Z")
+    expect(result?.firstTimedStart?.toISOString()).toBe(
+      "2026-06-16T13:00:00.000Z",
+    )
+  })
+
+  it("expands a multi-day all-day event across its covered days", () => {
+    const allDay = event(
+      "all",
+      new Date(Date.UTC(2026, 5, 15)),
+      new Date(Date.UTC(2026, 5, 19)),
+      { allDay: true },
+    )
+    const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
+    expect(dayKeyOf(nextActiveDay([allDay], noumeaNow, NOUMEA)?.day)).toBe(
+      "2026-06-17",
+    )
+    const ended = event(
+      "ended",
+      new Date(Date.UTC(2026, 5, 15)),
+      new Date(Date.UTC(2026, 5, 17)),
+      { allDay: true },
+    )
+    expect(nextActiveDay([ended], noumeaNow, NOUMEA)).toBeUndefined()
+  })
+
   it("greeting stays on the DEVICE clock regardless of the display zone", () => {
     // greetingSelection takes no zone: the device-local hour decides. 10:00
     // device-local is "morning" even though Nouméa's wall clock differs.
     const deviceMorning = new Date(2026, 5, 16, 10)
     expect(greetingSelection(deviceMorning).period).toBe("morning")
+  })
+})
+
+// Wall-clock day spans across DST transitions match the Calendar timeline.
+describe("home selectors across DST days", () => {
+  it("starts a midnight-gap day's range at its first real hour", () => {
+    // America/Santiago 2026-09-06 has no 00:00: the day begins at 01:00.
+    const zone = "America/Santiago"
+    const day = dayKeyToDate("2026-09-06", zone)
+    const fromYesterday = event(
+      "from-yesterday",
+      new Date("2026-09-06T02:00:00.000Z"),
+      new Date("2026-09-06T06:00:00.000Z"),
+    )
+    expect(dynamicHourRange([fromYesterday], day, zone)).toEqual({
+      startHour: 1,
+      endHour: 3,
+    })
+  })
+
+  it("projects fall-back repeated-hour events onto the same wall clock", () => {
+    const zone = "Europe/Paris"
+    const day = dayKeyToDate("2026-10-25", zone)
+    const dayEnd = dayKeyToDate("2026-10-26", zone)
+    const before = event(
+      "before",
+      new Date("2026-10-25T00:00:00.000Z"),
+      new Date("2026-10-25T01:00:00.000Z"),
+    )
+    const after = event(
+      "after",
+      new Date("2026-10-25T01:00:00.000Z"),
+      new Date("2026-10-25T02:00:00.000Z"),
+    )
+    expect(wallClockSpanInDay(before, day, dayEnd, zone)).toEqual({
+      startMinute: 120,
+      endMinute: 180,
+    })
+    expect(wallClockSpanInDay(after, day, dayEnd, zone)).toEqual({
+      startMinute: 120,
+      endMinute: 180,
+    })
+    // Across the fold: 02:30 CEST → 02:30 CET draws its real hour.
+    const across = event(
+      "across",
+      new Date("2026-10-25T00:30:00.000Z"),
+      new Date("2026-10-25T01:30:00.000Z"),
+    )
+    expect(wallClockSpanInDay(across, day, dayEnd, zone)).toEqual({
+      startMinute: 150,
+      endMinute: 210,
+    })
+  })
+
+  it("keeps an Azores midnight-fold event in the fold day's first hour", () => {
+    const zone = "Atlantic/Azores"
+    const day = dayKeyToDate("2026-10-25", zone)
+    const early = event(
+      "early",
+      new Date("2026-10-25T00:15:00.000Z"),
+      new Date("2026-10-25T00:45:00.000Z"),
+    )
+    expect(eventsForDay([early], day, zone).map((item) => item.id)).toEqual([
+      "early",
+    ])
+    expect(dynamicHourRange([early], day, zone)).toEqual({
+      startHour: 0,
+      endHour: 1,
+    })
   })
 })

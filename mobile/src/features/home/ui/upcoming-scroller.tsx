@@ -55,7 +55,7 @@ export function UpcomingScroller({
       testID="upcoming-scroller"
       horizontal
       data={events}
-      keyExtractor={(event) => event.id}
+      keyExtractor={(event) => `${event.identity.source}:${event.identity.uid}`}
       showsHorizontalScrollIndicator={false}
       snapToInterval={SNAP_INTERVAL}
       snapToAlignment="start"
