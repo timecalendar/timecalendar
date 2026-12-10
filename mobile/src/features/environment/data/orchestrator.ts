@@ -25,7 +25,7 @@ export interface BackendSwitchDependencies {
 
 export interface BackendEnvironmentSwitcher {
   switchTo(target: unknown): Promise<"noop" | "switched">
-  recover(journal: BackendResetJournal): Promise<"switched">
+  recover(journal: BackendResetJournal): Promise<"switched" | "discarded">
   isSwitching(): boolean
 }
 
@@ -79,6 +79,13 @@ export function createBackendEnvironmentSwitcher(
     },
     recover(journal: BackendResetJournal) {
       const capability = dependencies.getCapability()
+      // Production builds never switch, so any journal is residue: resetting
+      // would wipe every user's data for nothing.
+      if (capability === "production") {
+        dependencies.clearJournal()
+        dependencies.setRuntimeReady(true)
+        return Promise.resolve("discarded" as const)
+      }
       if (!isAllowedBackendEnvironment(journal.target, capability)) {
         dependencies.setRuntimeReady(false)
         return Promise.reject(

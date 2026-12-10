@@ -42,19 +42,27 @@ const expoDb = openDatabaseSync("timecalendar.db", {
   enableChangeListener: true,
 })
 
+// The migration engine, the sync and the live queries share this one file:
+// wait out a short lock instead of failing a write with SQLITE_BUSY.
+expoDb.execSync("PRAGMA busy_timeout = 5000;")
+
 export const db = drizzle(expoDb)
 export const legacyMigrationRepository = createMigrationRepository(expoDb)
 
 /* istanbul ignore next -- native singleton wiring; reset.ts owns the tested transaction */
 export function resetBackendDatabase(): void {
-  resetBackendDatabaseWith(db, {
-    checklistItems,
-    activityLogs,
-    activityState,
-    calendarEvents,
-    userCalendars,
-    personalEvents,
-  })
+  resetBackendDatabaseWith(
+    db,
+    {
+      checklistItems,
+      activityLogs,
+      activityState,
+      calendarEvents,
+      userCalendars,
+      personalEvents,
+    },
+    sql`1 = 1`,
+  )
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -68,7 +76,8 @@ export function resetBackendDatabase(): void {
 // `asc` for the event-checklists ordered read (ADR 024), `desc` for the Activity
 // newest-first read, `lt` for its one-year age cutoff, `notInArray` for its
 // ownership prune, `inArray` for the event-checklist progress UID-set read, and
-// `sql` for that read's unconditional always-false empty-set predicate.
+// `sql` for that read's unconditional always-false empty-set predicate and the
+// full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
 // owns its reads (the calendar window store) instead of one live query per range.
 export {

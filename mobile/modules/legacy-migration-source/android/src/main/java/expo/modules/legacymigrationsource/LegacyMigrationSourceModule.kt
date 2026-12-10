@@ -22,7 +22,7 @@ class LegacyMigrationSourceModule : Module() {
           val stat = Os.lstat(database.path)
           check(OsConstants.S_ISREG(stat.st_mode) && database.canonicalFile == File(root.canonicalFile, "app_flutter/simple_database.db"))
           check(database.canRead())
-          mapOf("uri" to database.toURI().toString(), "sizeBytes" to stat.st_size, "modifiedAtMs" to database.lastModified())
+          mapOf("uri" to android.net.Uri.fromFile(database).toString(), "sizeBytes" to stat.st_size, "modifiedAtMs" to database.lastModified())
         } catch (error: android.system.ErrnoException) {
           if (error.errno == OsConstants.ENOENT) null else throw error
         }

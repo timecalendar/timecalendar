@@ -4,11 +4,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native"
+import { hideAsync } from "expo-splash-screen"
 import { StyleSheet, Text } from "react-native"
 
-import { setBackendRuntimeReady } from "@/config/backend-runtime"
+import {
+  isBackendRuntimeReady,
+  setBackendRuntimeReady,
+} from "@/config/backend-runtime"
 import { setCrashlyticsAttributes } from "@/firebase"
-import { readBackendResetJournal } from "@/storage"
+import { clearBackendResetJournal, readBackendResetJournal } from "@/storage"
 
 import { EnvironmentRuntimeGate } from "./environment-runtime-gate"
 
@@ -19,6 +23,11 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 
 const mockEnvironment = "preprod"
 const mockRecover = jest.fn()
+let mockCapability = "development"
+
+jest.mock("@/features/environment/data/runtime", () => ({
+  getBackendEnvironmentCapability: () => mockCapability,
+}))
 
 jest.mock("@/features/environment/data/store", () => ({
   useEffectiveBackendEnvironment: () => mockEnvironment,
@@ -30,6 +39,7 @@ jest.mock("@/features/environment/data/switch", () => ({
 
 jest.mock("@/storage", () => ({
   readBackendResetJournal: jest.fn(),
+  clearBackendResetJournal: jest.fn(),
 }))
 
 jest.mock("@/firebase", () => ({
@@ -41,6 +51,9 @@ const mockAttributes = setCrashlyticsAttributes as jest.Mock
 
 beforeEach(() => {
   mockScheme = "light"
+  mockCapability = "development"
+  ;(clearBackendResetJournal as jest.Mock).mockReset()
+  ;(hideAsync as jest.Mock).mockClear()
   mockRecover.mockReset().mockResolvedValue("switched")
   mockReadJournal.mockReset().mockReturnValue({ state: "absent" })
   mockAttributes.mockReset().mockResolvedValue(undefined)
@@ -114,3 +127,55 @@ it("keeps progress neutral and renders dark recovery before navigation providers
   const owner = screen.getByTestId("backend-environment-recovery").parent!
   expect(StyleSheet.flatten(owner.props.style).backgroundColor).toBe("#000000")
 })
+
+it("releases the native splash so recovery and its retry are visible", async () => {
+  mockReadJournal.mockReturnValue({ state: "malformed" })
+  mockRecover.mockRejectedValueOnce(new Error("reset failed"))
+  await render(
+    <EnvironmentRuntimeGate>
+      <Text>normal routes</Text>
+    </EnvironmentRuntimeGate>,
+  )
+  await waitFor(() =>
+    expect(screen.getByTestId("backend-environment-retry")).toBeTruthy(),
+  )
+  expect(hideAsync).toHaveBeenCalled()
+})
+
+it("leaves the native splash to the app when no recovery is needed", async () => {
+  await render(
+    <EnvironmentRuntimeGate>
+      <Text>normal routes</Text>
+    </EnvironmentRuntimeGate>,
+  )
+  expect(hideAsync).not.toHaveBeenCalled()
+})
+
+it.each(["malformed", "valid"] as const)(
+  "drops a %s journal in production builds without any reset",
+  async (state) => {
+    mockCapability = "production"
+    setBackendRuntimeReady(false)
+    mockReadJournal.mockReturnValue(
+      state === "valid"
+        ? {
+            state,
+            journal: {
+              version: 1,
+              current: "production",
+              target: "production",
+            },
+          }
+        : { state },
+    )
+    await render(
+      <EnvironmentRuntimeGate>
+        <Text>normal routes</Text>
+      </EnvironmentRuntimeGate>,
+    )
+    expect(screen.getByText("normal routes")).toBeTruthy()
+    expect(clearBackendResetJournal).toHaveBeenCalledTimes(1)
+    expect(isBackendRuntimeReady()).toBe(true)
+    expect(mockRecover).not.toHaveBeenCalled()
+  },
+)

@@ -25,7 +25,10 @@ const loadRepository = (): Repository =>
   require("./repository") as Repository
 
 const mockFake = createFakeDb({
-  tables: { userCalendars: { columns: ["id", "token"], pk: "id" } },
+  tables: {
+    userCalendars: { columns: ["id", "token"], pk: "id" },
+    calendarEvents: { columns: ["uid", "userCalendarId"], pk: "uid" },
+  },
 })
 
 // The row↔domain mappers now live on the @/db seam — the fake stubs the query

@@ -47,6 +47,27 @@ function validUtf8(bytes: Uint8Array): boolean {
   return true
 }
 
+/**
+ * Flutter's 002_migrate_personal_events rewrote every v1 personal event under
+ * its uid but never deleted the v1 record. From v2 on, such a record (keyed by
+ * something other than its uid, still on start/end) is a superseded copy, and
+ * importing or counting it would resurrect events the user since deleted.
+ */
+function isV1PersonalEventResidue(
+  entry: { store: SourceStore; key: string | number; value: unknown },
+  version: number,
+): boolean {
+  if (entry.store !== "personal_events" || version < 2) return false
+  const value = entry.value
+  return (
+    isRecord(value) &&
+    entry.key !== value.uid &&
+    (Object.hasOwn(value, "start") || Object.hasOwn(value, "end")) &&
+    !Object.hasOwn(value, "startsAt") &&
+    !Object.hasOwn(value, "endsAt")
+  )
+}
+
 export interface ReplayResult extends ParsedSource {
   fingerprint: string
   sizeBytes: number
@@ -61,7 +82,7 @@ export async function parseSembast(
   const hash = sha256.create()
   const live = new Map<
     string,
-    { store: SourceStore; value: unknown; line: number }
+    { store: SourceStore; key: string | number; value: unknown; line: number }
   >()
   let sizeBytes = 0,
     line = 0,
@@ -115,16 +136,21 @@ export async function parseSembast(
       )
       return
     }
-    if (line === 1) {
-      if (
-        !isRecord(record) ||
-        record.sembast !== 1 ||
-        !Number.isInteger(record.version)
-      ) {
-        error("INVALID_METADATA", true)
-        return
-      }
-      result.version = record.version as number
+    const metadataVersion =
+      isRecord(record) &&
+      record.sembast === 1 &&
+      !Object.hasOwn(record, "store") &&
+      Number.isInteger(record.version)
+        ? (record.version as number)
+        : undefined
+    if (line === 1 && metadataVersion === undefined) {
+      error("INVALID_METADATA", true)
+      return
+    }
+    // Sembast appends a fresh metadata line whenever the app upgrades the
+    // database version, so the last one wins over the header.
+    if (metadataVersion !== undefined) {
+      result.version = metadataVersion
       if (result.version < 1 || result.version > 3)
         error("UNSUPPORTED_VERSION", true)
       return
@@ -154,7 +180,7 @@ export async function parseSembast(
       error("MALFORMED_JSON")
       return
     }
-    live.set(key, { store, value: record.value, line })
+    live.set(key, { store, key: record.key, value: record.value, line })
     if (live.size > limits.records) error("FILE_LIMIT", true)
   }
   for await (const chunk of chunks) {
@@ -191,6 +217,7 @@ export async function parseSembast(
     const candidates = new Map<string, EntityCandidate>()
     let hidden: { value: unknown; line: number } | undefined
     for (const entry of [...live.values()].sort((a, b) => a.line - b.line)) {
+      if (isV1PersonalEventResidue(entry, result.version!)) continue
       result.counters[entry.store].candidate++
       if (entry.store === "hidden_events") {
         if (hidden) {
@@ -211,6 +238,7 @@ export async function parseSembast(
         candidate = normalizeEntity(
           entry.store,
           entry.value,
+          entry.key,
           result.version!,
           startedAt,
           entry.line,

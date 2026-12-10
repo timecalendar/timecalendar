@@ -381,10 +381,13 @@ it.each([
   if (kind === "prefs_only") source = fixtureSource(false, true)
   if (kind === "invalid") input = ""
   if (kind === "unsupported") input = encodeLines([{ sembast: 1, version: 20 }])
-  if (kind === "unavailable")
+  if (kind === "unavailable") {
     dependencies.discover = async () => {
       throw new Error("PRIVATE")
     }
+    // The retry budget is covered separately; settle on the last attempt.
+    dependencies.maxTransientAttempts = 1
+  }
   if (kind === "limit")
     dependencies.limits = {
       fileBytes: 1,
@@ -431,6 +434,7 @@ it("leaves a failed terminal transaction retryable rather than falsely complete"
 })
 
 it("rolls back entity writes atomically and preserves independent preferences after handled SQLite failure", async () => {
+  dependencies.maxTransientAttempts = 1
   const apply = fixture.repository.applyEntity
   let count = 0
   fixture.repository.applyEntity = (candidate) => {
@@ -718,4 +722,79 @@ it("settles target verification read failures with a private bounded code", asyn
     count: 3,
   })
   expect(JSON.stringify(report())).not.toContain("PRIVATE")
+})
+
+it.each([
+  ["protected data", { code: "PROTECTED_DATA_UNAVAILABLE" }],
+  ["an unreadable source", new Error("SOURCE_OPEN_FAILED")],
+])(
+  "keeps the run open after %s until the retry budget runs out",
+  async (_, failure) => {
+    let fail = true
+    dependencies.discover = jest.fn(async () => {
+      if (fail) throw failure
+      return source
+    })
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const run = await restart()()
+      expect(run).toMatchObject({ state: "IN_PROGRESS", attemptCount: attempt })
+    }
+    expect(rows("legacy_migration_report_outbox")).toEqual([])
+    expect(getString(STORAGE_KEYS.theme)).toBeUndefined()
+    fail = false
+    const run = await restart()()
+    expect(run).toMatchObject({ state: "SETTLED_SUCCESS", attemptCount: 5 })
+    expect(rows("personal_events")).toHaveLength(1)
+    expect(getString(STORAGE_KEYS.theme)).toBe("dark")
+    expect(report()).toMatchObject({ attemptCount: 5, errors: [] })
+  },
+)
+
+it("settles as source_unavailable once every transient attempt failed", async () => {
+  dependencies.discover = async () => {
+    throw { code: "PROTECTED_DATA_UNAVAILABLE" }
+  }
+  dependencies.maxTransientAttempts = 3
+  expect((await restart()())?.state).toBe("IN_PROGRESS")
+  expect((await restart()())?.state).toBe("IN_PROGRESS")
+  const run = await restart()()
+  expect(run).toMatchObject({ state: "SETTLED_FAILED", attemptCount: 3 })
+  expect(report()).toMatchObject({
+    reason: "source_unavailable",
+    errors: [expect.objectContaining({ code: "SOURCE_OPEN_FAILED" })],
+  })
+})
+
+it("skips native writes and settlement after a transient SQLite failure, then imports everything", async () => {
+  const apply = fixture.repository.applyEntity
+  let failing = true
+  fixture.repository.applyEntity = (candidate) => {
+    if (failing) throw new Error("database is locked")
+    return apply(candidate)
+  }
+  const first = await createLegacyImporter(dependencies)()
+  expect(first).toMatchObject({ state: "IN_PROGRESS", sqliteCommitted: false })
+  expect(rows("user_calendars")).toEqual([])
+  expect(getString(STORAGE_KEYS.theme)).toBeUndefined()
+  expect(getBoolean(STORAGE_KEYS.migrationSuppressed)).toBeUndefined()
+  expect(rows("legacy_migration_report_outbox")).toEqual([])
+  failing = false
+  const second = await createLegacyImporter(dependencies)()
+  expect(second).toMatchObject({ state: "SETTLED_SUCCESS", attemptCount: 2 })
+  expect(rows("user_calendars")).toHaveLength(1)
+  expect(getString(STORAGE_KEYS.theme)).toBe("dark")
+})
+
+it("waits for the foreground before touching the source", async () => {
+  let enterForeground!: () => void
+  dependencies.whenForeground = () =>
+    new Promise<void>((resolve) => {
+      enterForeground = resolve
+    })
+  const pending = createLegacyImporter(dependencies)()
+  await Promise.resolve()
+  expect(dependencies.discover).not.toHaveBeenCalled()
+  expect(rows("legacy_migration_run")).toHaveLength(0)
+  enterForeground()
+  expect((await pending)?.state).toBe("SETTLED_SUCCESS")
 })

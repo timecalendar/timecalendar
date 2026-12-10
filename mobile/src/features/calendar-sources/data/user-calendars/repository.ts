@@ -1,4 +1,4 @@
-import { db, eq, userCalendars } from "@/db"
+import { calendarEvents, db, eq, userCalendars } from "@/db"
 
 import { calendarToRow, rowToCalendar, type UserCalendar } from "./types"
 
@@ -49,8 +49,14 @@ export async function upsert(calendar: UserCalendar): Promise<void> {
     .onConflictDoUpdate({ target: userCalendars.id, set: row })
 }
 
+// The calendar's synced events go in the same transaction: left behind, they
+// would still open in event details and the hidden-events list. One synchronous
+// transaction with `.run()` executors (the seam atomicity contract).
 export async function remove(id: string): Promise<void> {
-  await db.delete(userCalendars).where(eq(userCalendars.id, id))
+  db.transaction((tx) => {
+    tx.delete(calendarEvents).where(eq(calendarEvents.userCalendarId, id)).run()
+    tx.delete(userCalendars).where(eq(userCalendars.id, id)).run()
+  })
 }
 
 // Wire-fidelity (the `visible` field exists in the Flutter format; a toggle UI is

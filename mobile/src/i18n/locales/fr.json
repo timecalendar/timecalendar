@@ -937,6 +937,10 @@
   "errors.root.title": "Un problème est survenu",
   "errors.root.message": "TimeCalendar a rencontré une erreur inattendue. Réessayez ; si le problème persiste, redémarrez l’app.",
   "errors.root.retry": "Réessayer",
+  "startup.failure.title": "TimeCalendar n’a pas pu démarrer",
+  "startup.failure.message": "Vos données sont intactes. Réessayez ; si le problème persiste, redémarrez l’app.",
+  "startup.failure.retrying": "Démarrage de TimeCalendar…",
+  "startup.failure.retry": "Réessayer",
   "calendarSources.qrScan.failureTitle": "Impossible d’importer ce calendrier",
   "calendarSources.qrScan.changeMethod": "Changer de méthode"
 }
