@@ -20,8 +20,6 @@
     { "path": "app/ios/Runner/GoogleService-Info.plist", "id": "derived-identity", "count": 2 },
     { "path": "app/lib/firebase_options.dart", "id": "derived-identity", "count": 4 },
     { "path": "app/lib/modules/about/screens/about_screen.dart", "id": "derived-identity", "count": 6 },
-    { "path": "docs/mobile/architecture-book/eas.md", "id": "derived-identity", "count": 1 },
-    { "path": "docs/mobile/releases/02-signing-and-credentials.md", "id": "derived-identity", "count": 1 },
     { "path": "LICENSE", "id": "derived-identity", "count": 2 },
     { "path": "mobile/firebase/google-services.json", "id": "derived-identity", "count": 2 },
     { "path": "mobile/firebase/GoogleService-Info.plist", "id": "derived-identity", "count": 2 },
