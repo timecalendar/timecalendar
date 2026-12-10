@@ -50,11 +50,14 @@ function header({
   return (
     <OwnedCalendarDateHeader
       registerHeading={registerHeading}
-      pages={[{ presentation: presentation(INDEX), left: 0, committed }]}
-      pageWidth={pageWidth}
-      contentWidth={pageWidth}
-      scrollX={shared(0)}
-      positioned={shared(true)}
+      pages={[{ presentation: presentation(INDEX), index: INDEX, committed }]}
+      slotSource={{
+        livePage: shared(INDEX),
+        activeGeneration: shared(0),
+        generation: 0,
+        origin: INDEX,
+        pageWidth,
+      }}
       heading="Monday, June 15th, 2026"
       controlSymbol="‹ ›"
       previousPageLabel="Previous week"
