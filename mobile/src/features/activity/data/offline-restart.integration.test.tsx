@@ -44,6 +44,7 @@ jest.mock("@/api/mutator", () => ({
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: { Screen: () => null },
+  useIsFocused: () => true,
 }))
 
 beforeEach(() => {

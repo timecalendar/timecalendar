@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, StyleSheet, View } from "react-native"
 
@@ -60,6 +60,13 @@ export default function FeedbackScreen() {
   } = useSendFeedback()
   const messageRef = useRef<TextFieldRef>(null)
   const submitInFlightRef = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const [email, setEmail] = useState(getRememberedEmail)
   const [message, setMessage] = useState("")
   const [errors, setErrors] = useState<FeedbackFormErrors>({})
@@ -77,18 +84,28 @@ export default function FeedbackScreen() {
     setRememberedEmail(validation.values.email)
     submitInFlightRef.current = true
 
+    // try/catch, not try/finally: React Compiler cannot lower a try without a
+    // catch. `run` already records and reports failures, so a throw here is
+    // only ever "not sent".
+    let sent = false
     try {
-      const sent = await sendFeedback({ ...validation.values, ...context })
-      if (sent) {
-        Alert.alert(
-          t("feedback.success.title"),
-          t("feedback.success.message"),
-          [{ text: t("feedback.close"), onPress: () => router.back() }],
-        )
-      }
-    } finally {
-      submitInFlightRef.current = false
+      sent = await sendFeedback({ ...validation.values, ...context })
+    } catch {
+      sent = false
     }
+    submitInFlightRef.current = false
+
+    // A send that settles after the user left must not alert, or pop a
+    // route, on whatever screen is showing now.
+    if (!sent || !mountedRef.current) return
+    Alert.alert(t("feedback.success.title"), t("feedback.success.message"), [
+      {
+        text: t("feedback.close"),
+        onPress: () => {
+          if (mountedRef.current) router.back()
+        },
+      },
+    ])
   }
 
   return (

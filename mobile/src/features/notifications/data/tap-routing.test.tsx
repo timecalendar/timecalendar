@@ -131,6 +131,21 @@ describe("parseNotificationRoute", () => {
     ).toBeNull()
   })
 
+  // Regression (G3-Mo4): valid JSON that is not an object threw on `.event`.
+  it.each([
+    ["null", "null"],
+    ["a number", "42"],
+    ["a string", '"text"'],
+    ["a null event", '{"type":"new","event":null}'],
+    ["a numeric uid", '{"type":"new","event":{"uid":42}}'],
+  ])("returns null without throwing for %s", (_label, payload) => {
+    const tap = {
+      data: { action: "calendar_changed", payload },
+    } as unknown as RemoteMessage
+    expect(() => parseNotificationRoute(tap)).not.toThrow()
+    expect(parseNotificationRoute(tap)).toBeNull()
+  })
+
   it("returns null when the event uid is blank", () => {
     expect(
       parseNotificationRoute(
@@ -309,6 +324,30 @@ describe("useNotificationTapRouting", () => {
     await mount()
     expect(sync).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith("/event-details/u-cold")
+  })
+
+  it("swallows a rejected cold-start read", async () => {
+    mockGetInitialTap.mockRejectedValue(new Error("messaging unavailable"))
+    await mount()
+    expect(sync).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it("does not navigate when the cold-start read settles after unmount", async () => {
+    let settle: (value: RemoteMessage) => void = () => {}
+    mockGetInitialTap.mockReturnValue(
+      new Promise<RemoteMessage>((resolve) => {
+        settle = resolve
+      }),
+    )
+    const { unmount } = await mount()
+    await unmount()
+    await act(async () => {
+      settle(
+        message("calendar_changed", { type: "edit", event: { uid: "u-late" } }),
+      )
+    })
+    expect(push).not.toHaveBeenCalled()
   })
 
   it("does nothing when there is no cold-start initial notification", async () => {

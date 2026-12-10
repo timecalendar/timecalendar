@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { AppState } from "react-native"
 
+import { onOnlineRegained } from "@/api/query-managers"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { onFcmTokenRefresh } from "@/firebase"
@@ -54,7 +55,14 @@ export function useNotificationSyncRuntime(): void {
       },
     )
 
+    // A sync that failed or waited offline resumes as soon as the network is
+    // back, instead of at the next foreground.
+    const unsubscribeOnline = onOnlineRegained(() => {
+      notificationSyncRuntime.retry()
+    })
+
     return () => {
+      unsubscribeOnline()
       unsubscribeToken()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()

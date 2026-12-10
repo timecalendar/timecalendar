@@ -42,11 +42,9 @@ export function getTimezoneCityLabel(
   record: TimezoneCatalogRecord,
   locale: TimezoneCatalogLocale,
 ): string {
-  return (
-    record.labels[locale].exemplarCity ??
-    record.mainCities[0] ??
-    readableIdentifier(record.id)
-  )
+  // mainCities lists the country's largest cities, not the zone's own city
+  // (Europe/Amsterdam's first is Rotterdam), so it never names the zone.
+  return record.labels[locale].exemplarCity ?? readableIdentifier(record.id)
 }
 
 export function getTimezoneTerritoryLabel(

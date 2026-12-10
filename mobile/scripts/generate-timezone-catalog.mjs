@@ -6,6 +6,13 @@ import { rawTimeZones, timeZonesNames } from "@vvo/tzdb"
 import { format } from "prettier"
 
 const require = createRequire(import.meta.url)
+// IANA tzdata zone.tab (public domain), vendored so the catalog is reproducible.
+// It maps every canonical identifier to its own ISO 3166 country, which
+// @vvo/tzdb's offset groups cannot: a group mixes countries (Indian/Reunion
+// sits in Asia/Dubai's group, Europe/Amsterdam in Europe/Brussels').
+// Bump ZONE_TAB_VERSION whenever data/zone.tab is refreshed from a tzdata release.
+const zoneTabPath = fileURLToPath(new URL("./data/zone.tab", import.meta.url))
+const ZONE_TAB_VERSION = "2026f"
 const outputPath = fileURLToPath(
   new URL(
     "../src/features/settings/data/timezone-catalog.generated.ts",
@@ -45,12 +52,28 @@ function territory(locale, countryCode) {
   ])
 }
 
-const metadataByIdentifier = new Map()
-for (const zone of rawTimeZones) {
-  for (const identifier of new Set([zone.name, ...zone.group])) {
-    if (!metadataByIdentifier.has(identifier))
-      metadataByIdentifier.set(identifier, zone)
-  }
+// Metadata is resolved by exact identifier only. A @vvo/tzdb group leader's
+// country, cities and alternative name are never copied onto the other
+// identifiers of its group.
+const exactMetadata = new Map(rawTimeZones.map((zone) => [zone.name, zone]))
+
+const zoneTabCountries = new Map(
+  (await readFile(zoneTabPath, "utf8"))
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => {
+      const [countryCode, , identifier] = line.split("\t")
+      return [identifier, countryCode]
+    }),
+)
+
+function metadataFor(identifier) {
+  const exact = exactMetadata.get(identifier)
+  const countryCode = zoneTabCountries.get(identifier) ?? exact?.countryCode
+  if (exact && exact.countryCode === countryCode) return exact
+  return countryCode
+    ? { countryCode, countryName: territory("en", countryCode), mainCities: [] }
+    : undefined
 }
 
 const identifiers = [
@@ -62,7 +85,7 @@ const identifiers = [
 ].sort()
 
 const records = identifiers.map((id) => {
-  const metadata = metadataByIdentifier.get(id)
+  const metadata = metadataFor(id)
   const labels = Object.fromEntries(
     locales.map((locale) => [
       locale,
@@ -86,6 +109,7 @@ const provenance = {
   "@vvo/tzdb": packageVersion("@vvo/tzdb"),
   "cldr-dates-full": packageVersion("cldr-dates-full"),
   "cldr-localenames-full": packageVersion("cldr-localenames-full"),
+  "tzdata zone.tab": ZONE_TAB_VERSION,
 }
 
 const content = await format(

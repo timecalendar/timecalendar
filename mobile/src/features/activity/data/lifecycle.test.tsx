@@ -293,7 +293,7 @@ describe("the five-minute passive window", () => {
     await flush()
 
     expect(mockFetch).toHaveBeenCalledTimes(1)
-    expect(result.current.outcome).toEqual({ status: "updated" })
+    expect(result.current.outcome).toEqual({ status: "updated", asOf: AS_OF })
   })
 
   it("issues one request for a FORCED refresh inside the window", async () => {
@@ -310,7 +310,7 @@ describe("the five-minute passive window", () => {
     })
 
     expect(mockFetch).toHaveBeenCalledTimes(1)
-    expect(result.current.outcome).toEqual({ status: "updated" })
+    expect(result.current.outcome).toEqual({ status: "updated", asOf: AS_OF })
   })
 })
 
@@ -340,7 +340,7 @@ describe("useActivityScreenRefresh", () => {
       await new Promise((resolve) => setImmediate(resolve))
     })
 
-    expect(result.current.outcome).toEqual({ status: "updated" })
+    expect(result.current.outcome).toEqual({ status: "updated", asOf: AS_OF })
     expect(result.current.isRefreshing).toBe(false)
   })
 
@@ -494,7 +494,10 @@ describe("useActivityOwnershipReconciliation", () => {
       nextCursor: "cursor-expanded",
       asOf: AS_OF,
     })
-    await expect(syncTriggered).resolves.toEqual({ status: "updated" })
+    await expect(syncTriggered).resolves.toEqual({
+      status: "updated",
+      asOf: AS_OF,
+    })
     await flush()
 
     expect(mockFetch).toHaveBeenCalledTimes(1)

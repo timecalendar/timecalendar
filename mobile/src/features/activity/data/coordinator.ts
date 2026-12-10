@@ -12,6 +12,7 @@ import {
   ACTIVITY_PAGE_LIMIT,
   checkTokenPrecondition,
   fetchActivityPage,
+  type HeldCalendars,
   readHeldCalendars,
 } from "./request"
 import type {
@@ -139,6 +140,41 @@ function toRows(items: ActivityLogDto[]): ActivityLogInsert[] {
 }
 
 /**
+ * Re-read the held calendars once the response is in (G3-Mo5).
+ *
+ * The page was requested for the calendars held BEFORE the fetch. One deleted
+ * while the request was in flight has already been pruned by the ownership
+ * reconciliation, so writing the page with the pre-fetch ids would resurrect
+ * its history, and the server's unread count would still include it.
+ *
+ * Returns the ids held both before and after, or `null` when the device now
+ * holds nothing. An empty read is not believed here (NOTE D7 below): the page is
+ * dropped instead of clearing the table, and the reconciliation, which observes
+ * the removal itself, owns the prune.
+ */
+async function stillHeldAfterFetch(
+  before: HeldCalendars,
+): Promise<{ heldCalendarIds: string[]; lostCalendar: boolean } | null> {
+  const after = await storage(readHeldCalendars)
+  if (after.heldCalendarIds.length === 0) return null
+  const now = new Set(after.heldCalendarIds)
+  const heldCalendarIds = before.heldCalendarIds.filter((id) => now.has(id))
+  if (heldCalendarIds.length === 0) return null
+  return {
+    heldCalendarIds,
+    lostCalendar: heldCalendarIds.length < before.heldCalendarIds.length,
+  }
+}
+
+function rowsFor(
+  items: ActivityLogDto[],
+  heldCalendarIds: string[],
+): ActivityLogInsert[] {
+  const held = new Set(heldCalendarIds)
+  return toRows(items).filter((row) => held.has(row.calendarId))
+}
+
+/**
  * Refresh the newest page.
  *
  * ORDER IS THE CORRECTNESS ARGUMENT (D8), so it is spelled out rather than left
@@ -203,20 +239,30 @@ async function runNewestPage(): Promise<ActivityRefreshOutcome> {
     })
     if (response === null) return fail("malformed", REFRESH_CONTEXT)
 
+    const stillHeld = await stillHeldAfterFetch(held)
+    if (stillHeld === null) return { status: "no-calendars" }
+    // The server counted the lost calendar's rows too: keep the stored count
+    // rather than publish one that includes history the device no longer owns.
+    const countIsTrusted = unreadSince !== undefined && !stillHeld.lostCalendar
+
     await storage(() =>
       storeNewestPage({
-        rows: toRows(response.items),
+        rows: rowsFor(response.items, stillHeld.heldCalendarIds),
         asOf: response.asOf,
-        heldCalendarIds: held.heldCalendarIds,
+        heldCalendarIds: stillHeld.heldCalendarIds,
         nextCursor: response.nextCursor,
         // D4: branch on the REQUEST, never on `response.unreadCount !==
         // undefined`. A zero-token first page carries `unreadCount: 0` whether
         // or not `unreadSince` was sent, so field presence is not proof the
         // client asked for it — and an absent count must mean "leave the stored
         // one alone", never "zero", or every older page would clear the badge.
+        ...(countIsTrusted ? { unreadCount: response.unreadCount } : {}),
+        // No watermark yet: the first page becomes the baseline, so the NEXT
+        // refresh sends `unreadSince` and later changes count as unread.
+        // Without it a student who never opens Activity never gets a count.
         ...(unreadSince === undefined
-          ? {}
-          : { unreadCount: response.unreadCount }),
+          ? { initialLastReadAt: response.asOf }
+          : {}),
         // The ONLY place the freshness timestamp is written. It lives inside the
         // successful page-write transaction, so a failure structurally cannot
         // move it — which is what lets a later passive trigger retry.
@@ -224,7 +270,8 @@ async function runNewestPage(): Promise<ActivityRefreshOutcome> {
       }),
     )
 
-    return { status: "updated" }
+    // `asOf` lets the screen that asked for this page mark it read.
+    return { status: "updated", asOf: response.asOf }
   } catch (error) {
     // A 400 on THIS path is not cursor recovery — the newest-page request
     // carries no cursor. It means the contract was violated (a token count above
@@ -270,11 +317,14 @@ async function runOlderPage(): Promise<ActivityOlderPageOutcome> {
     })
     if (response === null) return fail("malformed", OLDER_PAGE_CONTEXT)
 
+    const stillHeld = await stillHeldAfterFetch(held)
+    if (stillHeld === null) return { status: "no-calendars" }
+
     await storage(() =>
       storeOlderPage({
-        rows: toRows(response.items),
+        rows: rowsFor(response.items, stillHeld.heldCalendarIds),
         asOf: response.asOf,
-        heldCalendarIds: held.heldCalendarIds,
+        heldCalendarIds: stillHeld.heldCalendarIds,
         // `nextCursor: null` is the FINAL-PAGE signal and is stored as such.
         // Suppressing it to avoid "losing" the chain would restart pagination
         // forever at the end of history — the exact bug D3 closes. Chain death
@@ -314,7 +364,8 @@ async function runOlderPage(): Promise<ActivityOlderPageOutcome> {
 // NOTE (D11): nothing in this module calls `markActivityRead` or
 // `markActivityReadFromCache`. The read watermark belongs to the read action,
 // which is the Activity screen (Ticket 5). A background refresh that advanced it
-// would mark unseen changes as read. The repository already enforces this at the
+// would mark unseen changes as read. The one exception is `initialLastReadAt`,
+// which only ever sets a watermark that does not exist yet. The repository already enforces this at the
 // storage layer; it is stated here so a later "just advance it while we're here"
 // does not look reasonable.
 
