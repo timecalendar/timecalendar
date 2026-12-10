@@ -4,7 +4,7 @@ import { setChangelogSeenVersion } from "@/features/changelog/store/seen-version
 import { hideByName } from "@/features/hidden-events/data/store"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
 import { setIsActive, useIsActive } from "@/features/notifications/data/prefs"
-import { isOnboardingComplete } from "@/features/school-selection/store/store"
+import { readFirstLaunchFlags } from "@/features/onboarding/store/first-launch"
 import {
   useShowWeekendsPreference,
   useThemePreference,
@@ -84,10 +84,10 @@ it("classifies startup intent and onboarding suppression during environment rese
   setString(STORAGE_KEYS.startupTab, "calendar")
   setBoolean(STORAGE_KEYS.showWeekends, false)
   setBoolean(STORAGE_KEYS.migrationSuppressed, true)
-  expect(isOnboardingComplete()).toBe(true)
+  expect(readFirstLaunchFlags().migrationSuppressed).toBe(true)
   expect(getString(STORAGE_KEYS.schoolId)).toBeUndefined()
   clearBackendBoundStorage()
   expect(getStartupTab()).toBe("calendar")
   expect(getBoolean(STORAGE_KEYS.showWeekends)).toBe(false)
-  expect(isOnboardingComplete()).toBe(false)
+  expect(readFirstLaunchFlags().migrationSuppressed).toBe(false)
 })

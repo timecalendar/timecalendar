@@ -399,6 +399,25 @@ describe("SchoolPickerScreen", () => {
     expect(queryByText("Beta College")).toBeTruthy()
   })
 
+  it("keeps the manual path under partial search results (G3-M16)", async () => {
+    mockUseSchools.mockReturnValue(
+      ready([
+        { id: "a", name: "Alpha University", imageUrl: "" },
+        { id: "b", name: "Beta College", imageUrl: "" },
+      ]),
+    )
+    const { getAllByTestId, getByTestId, queryByText } = await render(
+      <SchoolPickerScreen />,
+    )
+
+    await typeSearch("beta")
+    expect(queryByText("Beta College")).toBeTruthy()
+    expect(getAllByTestId("onboarding-school-missing")).toHaveLength(1)
+    expect(queryByText("Your timetable comes from your school.")).toBeNull()
+    fireEvent.press(getByTestId("onboarding-school-missing"))
+    expect(mockPush).toHaveBeenCalledWith("/onboarding/institution-name")
+  })
+
   it("filters accent-insensitively through the search helper", async () => {
     mockUseSchools.mockReturnValue(
       ready([

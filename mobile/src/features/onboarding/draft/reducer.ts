@@ -28,6 +28,11 @@ export type ImportJourneyAction =
       attempt: number
     }>
   | Readonly<{
+      type: "cancel-resolution"
+      attempt: number
+      draftRevision: number
+    }>
+  | Readonly<{
       type: "show-provider-selection"
       locale: ExportGuideLocale
       catalogue: ExportGuideCatalogue
@@ -101,6 +106,16 @@ export function importJourneyReducer(
       }
     case "complete-connect":
       if (state.phase === "empty") return state
+      // A resolution abandoned by Back (or a blocked one the student left) is
+      // not a live request any more: re-entering the guide must start a fresh
+      // load from "draft", which page 0 only does from that phase (G3-C6).
+      if (state.phase === "resolving" || state.phase === "blocked")
+        return {
+          phase: "draft",
+          draft: state.draft,
+          draftRevision: state.draftRevision,
+          gateProgress: "connect",
+        }
       return { ...state, gateProgress: "connect" }
     case "start-resolution":
       if (state.phase === "empty") return state
@@ -112,6 +127,21 @@ export function importJourneyReducer(
         locale: action.locale,
         selector: action.selector,
         attempt: action.attempt,
+      }
+    case "cancel-resolution":
+      // The loading screen unmounted (Back) with its request still in flight;
+      // the response is dropped, so the journey must not stay "resolving".
+      if (
+        state.phase !== "resolving" ||
+        state.attempt !== action.attempt ||
+        state.draftRevision !== action.draftRevision
+      )
+        return state
+      return {
+        phase: "draft",
+        draft: state.draft,
+        draftRevision: state.draftRevision,
+        gateProgress: state.gateProgress,
       }
     case "show-provider-selection":
       if (

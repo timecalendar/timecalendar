@@ -170,3 +170,26 @@ it("reads the protected legacy source only once a background launch is active", 
   expect(mockDiscover).toHaveBeenCalledTimes(1)
   expect(mockAppStateListeners.size).toBe(0)
 })
+
+it("reports a run left IN_PROGRESS for a transient retry as pending (G3-C1)", async () => {
+  const app = runtime()
+  expect(app.isLegacyMigrationPending()).toBe(false)
+  mockDiscover.mockRejectedValue(new Error("PROTECTED_DATA_UNAVAILABLE"))
+  await app.runLegacyMigration()
+  expect(mockDatabase.repository.getRun()?.state).toBe("IN_PROGRESS")
+  expect(app.isLegacyMigrationPending()).toBe(true)
+
+  mockDiscover.mockReset().mockResolvedValue(fixtureSource(false, false))
+  await app.runLegacyMigration()
+  expect(app.isLegacyMigrationPending()).toBe(false)
+})
+
+it("is never pending for an ineligible build or an unreadable journal", () => {
+  mockIdentity = "fr.samuelprak.timecalendar.dev"
+  expect(runtime().isLegacyMigrationPending()).toBe(false)
+  mockIdentity = "fr.samuelprak.timecalendar"
+  jest.spyOn(mockDatabase.repository, "getRun").mockImplementation(() => {
+    throw new Error("corrupt")
+  })
+  expect(runtime().isLegacyMigrationPending()).toBe(false)
+})

@@ -107,7 +107,6 @@ jest.mock("@/features/onboarding/draft/context", () => ({
 const mockBack = router.back as jest.Mock
 const mockCanDismiss = router.canDismiss as jest.Mock
 const mockDismissAll = router.dismissAll as jest.Mock
-const mockDismissTo = router.dismissTo as jest.Mock
 const mockReplace = router.replace as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
@@ -211,10 +210,13 @@ describe("IcalUrlScreen", () => {
 
     // No draft ⇒ the direct-route contract: name "" and schoolName "" (which the
     // server's @ValidateIf pair accepts), and no journey to dismiss.
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
-    expect(mockDismissTo).toHaveBeenCalledWith("/calendar-import-result")
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+    )
+    expect(mockReplace).toHaveBeenCalledTimes(1)
+    // Normalized before posting: the same rules the QR route applies (G3-M5).
     expect(mockAddCalendarFromUrl).toHaveBeenCalledWith(
-      "  https://example.com/cal.ics  ",
+      "https://example.com/cal.ics",
       { name: "", schoolName: "" },
     )
     expect(mockClearDraft).not.toHaveBeenCalled()
@@ -244,7 +246,9 @@ describe("IcalUrlScreen", () => {
     expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
 
     await act(async () => pending.resolve())
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+    )
   })
 
   it.each(["resolve", "reject"] as const)(
@@ -268,7 +272,7 @@ describe("IcalUrlScreen", () => {
         else pending.reject(new Error("late"))
       })
 
-      expect(mockDismissTo).not.toHaveBeenCalled()
+      expect(mockReplace).not.toHaveBeenCalled()
       expect(mockRecordUnknownError).not.toHaveBeenCalled()
     },
   )
@@ -351,10 +355,12 @@ describe("IcalUrlScreen", () => {
     await act(async () => {
       fireEvent.press(getByTestId("ical-url-submit"))
     })
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+    )
   })
 
-  it("uses root-targeted result dismissal on a direct legal route", async () => {
+  it("replaces a direct legal route with the result (G3-C7)", async () => {
     mockCanDismiss.mockReturnValue(false)
     mockAddCalendarFromUrl.mockResolvedValue(undefined)
     const { getByTestId } = await render(<IcalUrlScreen />)
@@ -367,7 +373,9 @@ describe("IcalUrlScreen", () => {
     })
     await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
 
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+    )
     expect(mockBack).not.toHaveBeenCalled()
     expect(mockDismissAll).not.toHaveBeenCalled()
   })

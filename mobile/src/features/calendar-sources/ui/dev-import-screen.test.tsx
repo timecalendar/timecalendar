@@ -6,6 +6,7 @@ import { isDevVariant } from "@/config/variant"
 import { useSyncCalendars } from "@/features/calendar/data"
 import { addCalendarFromToken } from "@/features/calendar-sources/data"
 import { recordUnknownError } from "@/firebase"
+import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 
 import { DevImportScreen } from "./dev-import-screen"
 
@@ -32,7 +33,10 @@ jest.mock("expo-router", () => ({
   useRouter: jest.fn(),
 }))
 
+jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
+
 const mockIsDevVariant = isDevVariant as jest.Mock
+const mockUseLeaveToHome = useLeaveToHome as jest.Mock
 const mockAddCalendarFromToken = addCalendarFromToken as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock
@@ -64,7 +68,7 @@ beforeEach(() => {
 
 describe("DevImportScreen", () => {
   it("keeps its transient state centered and non-stretched", async () => {
-    mockIsDevVariant.mockReturnValue(false)
+    mockIsDevVariant.mockReturnValue(true)
     const view = await renderScreen()
     const contentStyle = StyleSheet.flatten(
       view.getByTestId("dev-import-content").props.style,
@@ -143,15 +147,17 @@ describe("DevImportScreen", () => {
     expect(mockDismissTo).not.toHaveBeenCalled()
   })
 
-  it("production variant: performs NO import and shows the inert state (security boundary)", async () => {
+  it("production variant: performs NO import and leaves for Home instead of dead-ending (security boundary, G3-Mo2)", async () => {
     mockIsDevVariant.mockReturnValue(false)
 
-    await renderScreen()
+    const view = await renderScreen()
 
-    expect(screen.getByText("This screen is not available.")).toBeTruthy()
+    expect(mockUseLeaveToHome).toHaveBeenCalled()
+    expect(view.queryByTestId("dev-import-content")).toBeNull()
     // The security boundary: the action is inert regardless of the token param.
     expect(mockAddCalendarFromToken).not.toHaveBeenCalled()
     expect(mockSync).not.toHaveBeenCalled()
+    expect(mockUseSyncCalendars).not.toHaveBeenCalled()
     expect(mockReplace).not.toHaveBeenCalled()
   })
 

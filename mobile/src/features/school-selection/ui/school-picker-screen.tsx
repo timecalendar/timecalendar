@@ -47,7 +47,10 @@ export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
   const { source } = useLocalSearchParams<{ source?: string }>()
-  const fromCalendarManagement = source === "calendar-management"
+  // Opened as the first screen of the onboarding Stack from outside the
+  // welcome journey: calendar management's Add or Home's import callout.
+  const opensJourneyDirectly =
+    source === "calendar-management" || source === "home"
   const { height: windowHeight } = useWindowDimensions()
   const { schools, isLoading, isError, refetch } = useSchools()
   const [filter, setFilter] = useState("")
@@ -62,7 +65,7 @@ export default function SchoolPickerScreen() {
   // UIKit gives a nested stack's first screen no back button; Android's
   // native one already walks up to the parent stack.
   const headerActions = useHeaderActions({
-    left: fromCalendarManagement
+    left: opensJourneyDirectly
       ? [
           {
             icon: { ios: "chevron.backward", android: "arrow_back" },
@@ -143,8 +146,11 @@ export default function SchoolPickerScreen() {
                 ) : null}
               </>
             }
+            // Shown under any non-empty result, search included: a partial
+            // match ("Uni…" listing other universities) must still leave the
+            // student a way out when theirs is not among them (G3-M16).
             ListFooterComponent={
-              browsing ? (
+              !isLoading && visible.length > 0 ? (
                 <ThemedView style={styles.listFooter}>
                   <Button variant="text" size="small" {...missingSchool} />
                 </ThemedView>

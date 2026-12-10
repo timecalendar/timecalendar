@@ -19,12 +19,13 @@ interface ScannerProps {
 }
 
 export function QrScannerView({
+  active,
   onBarcodeScanned,
   invalidPayload,
-}: ScannerProps & { invalidPayload: boolean }) {
+}: ScannerProps & { active: boolean; invalidPayload: boolean }) {
   const { t } = useTranslation()
   return (
-    <QrCameraFrame onBarcodeScanned={onBarcodeScanned}>
+    <QrCameraFrame active={active} onBarcodeScanned={onBarcodeScanned}>
       {invalidPayload && (
         <ErrorNotice
           testID="qr-scan-invalid-payload"
@@ -72,10 +73,15 @@ export function QrImportFailureView({
   )
 }
 
+// The preview runs only while the screen is focused and the app active: a
+// pushed screen or a backgrounded app must not keep the camera (and its
+// barcode callback) live (G3-M4). The overlay is a SIBLING drawn over the
+// preview — CameraView does not take children.
 function QrCameraFrame({
+  active,
   onBarcodeScanned,
   children,
-}: ScannerProps & { children?: React.ReactNode }) {
+}: ScannerProps & { active: boolean; children?: React.ReactNode }) {
   const { t } = useTranslation()
   const theme = useTheme()
   return (
@@ -83,25 +89,29 @@ function QrCameraFrame({
       <CameraView
         testID="qr-scan-camera"
         style={styles.camera}
+        active={active}
         accessibilityLabel={t("calendarSources.qrScan.viewfinderLabel")}
         accessibilityHint={t("calendarSources.qrScan.viewfinderHint")}
         barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        onBarcodeScanned={onBarcodeScanned}
+        onBarcodeScanned={active ? onBarcodeScanned : undefined}
+      />
+      <SafeAreaView
+        testID="qr-scan-overlay"
+        style={[StyleSheet.absoluteFill, styles.overlay]}
+        pointerEvents="box-none"
       >
-        <SafeAreaView style={styles.overlay}>
-          <AdaptiveContent
-            testID="qr-overlay-content"
-            lane="readable"
-            contentContainerStyle={styles.overlayLane}
-          >
-            <View
-              style={[styles.viewfinder, { borderColor: theme.primary }]}
-              accessibilityElementsHidden
-            />
-            {children}
-          </AdaptiveContent>
-        </SafeAreaView>
-      </CameraView>
+        <AdaptiveContent
+          testID="qr-overlay-content"
+          lane="readable"
+          contentContainerStyle={styles.overlayLane}
+        >
+          <View
+            style={[styles.viewfinder, { borderColor: theme.primary }]}
+            accessibilityElementsHidden
+          />
+          {children}
+        </AdaptiveContent>
+      </SafeAreaView>
     </ThemedView>
   )
 }
@@ -110,7 +120,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   camera: { flex: 1 },
   overlay: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },

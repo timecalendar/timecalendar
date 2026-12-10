@@ -1,5 +1,4 @@
 import { getString, remove, setString } from "@/storage"
-import { isMigrationOnboardingSuppressed } from "@/storage/migration-participants"
 
 import {
   encodeGroupValues,
@@ -39,14 +38,10 @@ export function clearSelection(): void {
   remove(SELECTION_KEYS.groupValues)
 }
 
-// Onboarding-complete is DERIVED from the selection's existence — no separate
-// flag (D4). "Complete" = a school is selected. (Group requirement is a per-
-// school concern owned by the future calendar/home gate — D3 deferral; for the
-// read path, a selected school is the signal.)
+// Whether a school is selected (the dormant group-picker path, D3). This is NOT
+// "onboarding complete": real imports write user_calendars, never this
+// selection. First-launch onboarding is decided by the onboarding feature's
+// gate from user_calendars + its own handled flag (G3-C1).
 export function hasSelection(): boolean {
   return getSelection() !== undefined
-}
-
-export function isOnboardingComplete(): boolean {
-  return hasSelection() || isMigrationOnboardingSuppressed()
 }

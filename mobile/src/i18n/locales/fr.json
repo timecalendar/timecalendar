@@ -1,6 +1,10 @@
 {
   "app.name": "TimeCalendar",
   "home.tab.label": "Accueil",
+  "home.import.title": "Pas encore d’emploi du temps",
+  "home.import.caption": "Importez l’emploi du temps de votre établissement pour voir vos cours ici.",
+  "home.import.action": "Importer mon emploi du temps",
+  "home.import.hint": "Choisissez votre établissement et importez votre emploi du temps",
   "home.header.count_one": "{{count}} événement aujourd’hui",
   "home.header.count_other": "{{count}} événements aujourd’hui",
   "home.header.empty": "Aucun événement aujourd’hui",
@@ -898,7 +902,6 @@
   "activity.change.spoken": "{{field}} modifié de {{from}} à {{to}}",
   "devImport.importing": "Importation du calendrier…",
   "devImport.error": "Impossible d'importer le calendrier. Veuillez réessayer.",
-  "devImport.unavailable": "Cet écran n'est pas disponible.",
   "common.cancel": "Annuler",
   "common.back": "Retour",
   "userCalendars.title": "Calendriers",

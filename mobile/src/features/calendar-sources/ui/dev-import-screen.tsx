@@ -8,6 +8,7 @@ import { isDevVariant } from "@/config/variant"
 import { ErrorNotice, ThemedText, ThemedView } from "@/design"
 import { useSyncCalendars } from "@/features/calendar/data"
 import { addCalendarFromToken } from "@/features/calendar-sources/data"
+import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 import { Spacing } from "@/theme"
 
@@ -17,12 +18,14 @@ import { Spacing } from "@/theme"
 // app durably HOLD the seeded token so the startup sync's no-op-on-empty-table
 // path is bypassed and real synced data renders.
 //
-// The whole IMPORT ACTION is runtime-gated on isDevVariant() (NOT the scheme): the
+// The whole screen is runtime-gated on isDevVariant() (NOT the scheme): the
 // route file ships in the prod bundle and is reachable as `timecalendar://dev-
 // import?token=…`, so gating on the variant — not __DEV__ (false in the release-
 // config dev-variant e2e build) — is the security boundary. In production the
-// screen renders an inert "not available" state and performs NO import/network
-// call. A colocated test proves the production branch never imports.
+// route never mounts the importer: it leaves for Home at once, performing NO
+// import/network call — a headerless "not available" page would be a dead end
+// with no back affordance on iOS (G3-Mo2). A colocated test proves the
+// production branch never imports.
 //
 // Dev branch: once per mount, addCalendarFromToken(token) (resolve → durable
 // upsert) → useSyncCalendars().sync() (now sees the freshly-held token and
@@ -31,12 +34,20 @@ import { Spacing } from "@/theme"
 // (a11y alert live-region). Success leaves to the calendar unless the screen
 // has unmounted meanwhile.
 export function DevImportScreen() {
+  return isDevVariant() ? <DevImporter /> : <ProductionDevImportGuard />
+}
+
+function ProductionDevImportGuard() {
+  useLeaveToHome()
+  return null
+}
+
+function DevImporter() {
   const { t } = useTranslation()
   const router = useRouter()
   const { token } = useLocalSearchParams<{ token?: string }>()
   const { sync } = useSyncCalendars()
   const { run, failed } = useRecordedAction()
-  const isDev = isDevVariant()
 
   // Guard against the effect firing twice (React 18 double-invoke / a param
   // re-read): the import must run once per mount.
@@ -52,7 +63,7 @@ export function DevImportScreen() {
   }, [])
 
   useEffect(() => {
-    if (!isDev || token === undefined || startedRef.current) return
+    if (token === undefined || startedRef.current) return
     startedRef.current = true
 
     void run("dev-import", async () => {
@@ -66,22 +77,14 @@ export function DevImportScreen() {
       if (router.canDismiss()) router.dismissTo("/calendar")
       else router.replace("/calendar")
     })
-  }, [isDev, token, run, sync, router])
+  }, [token, run, sync, router])
 
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea}>
         <View testID="dev-import-content" style={styles.content}>
-          {!isDev ? (
-            <ThemedText
-              themeColor="textSecondary"
-              accessibilityRole="text"
-              testID="dev-import-unavailable"
-            >
-              {t("devImport.unavailable")}
-            </ThemedText>
-          ) : failed ? (
+          {failed ? (
             <ErrorNotice
               testID="dev-import-error"
               message={t("devImport.error")}

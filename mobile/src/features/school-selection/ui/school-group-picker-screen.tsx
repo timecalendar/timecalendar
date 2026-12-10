@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet, View } from "react-native"
 
+import { isDevVariant } from "@/config/variant"
 import {
   Button,
   ErrorNotice,
@@ -17,12 +18,25 @@ import {
   useSchoolGroups,
 } from "@/features/school-selection/data"
 import { selectGroup, selectSchool } from "@/features/school-selection/store"
+import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import { Spacing } from "@/theme"
+
+// The dormant group step is a development-only deep link: production never
+// mounts the picker (nor fetches groups or writes a selection) and leaves for
+// Home instead, so `timecalendar://onboarding/groups` cannot open it (G3-Mo2).
+export default function SchoolGroupPickerScreen() {
+  return isDevVariant() ? <SchoolGroupPicker /> : <ProductionGroupsGuard />
+}
+
+function ProductionGroupsGuard() {
+  useLeaveToHome()
+  return null
+}
 
 // Confirm dismisses the whole onboarding Stack, not router.back(), which would
 // strand the user on the school list. An empty confirm is refused: it would
 // persist "school, no group".
-export default function SchoolGroupPickerScreen() {
+function SchoolGroupPicker() {
   const { t } = useTranslation()
   const params = useLocalSearchParams<{ schoolId?: string }>()
   const schoolId = params.schoolId ?? ""

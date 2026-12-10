@@ -1,3 +1,4 @@
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Linking, StyleSheet } from "react-native"
 
@@ -21,12 +22,32 @@ export function QrPermissionLoadingView() {
   )
 }
 
+// One in-flight call at a time, and never an unhandled rejection: a double tap
+// must not stack two OS prompts or two Settings launches (G3-M3).
+function useSingleFlight(action: () => Promise<unknown>) {
+  const inFlight = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const run = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setBusy(true)
+    void action()
+      .catch(() => undefined)
+      .finally(() => {
+        inFlight.current = false
+        setBusy(false)
+      })
+  }
+  return { busy, run }
+}
+
 export function QrPermissionRequestView({
   requestPermission,
 }: {
   requestPermission: () => Promise<unknown>
 }) {
   const { t } = useTranslation()
+  const request = useSingleFlight(requestPermission)
   return (
     <PermissionFrame>
       <PageIntro caption={t("calendarSources.qrScan.explainer")} />
@@ -34,7 +55,8 @@ export function QrPermissionRequestView({
         testID="qr-scan-grant"
         label={t("calendarSources.qrScan.grantLabel")}
         text={t("calendarSources.qrScan.grant")}
-        onPress={() => void requestPermission()}
+        disabled={request.busy}
+        onPress={request.run}
       />
     </PermissionFrame>
   )
@@ -42,6 +64,7 @@ export function QrPermissionRequestView({
 
 export function QrPermissionSettingsView() {
   const { t } = useTranslation()
+  const openSettings = useSingleFlight(() => Linking.openSettings())
   return (
     <PermissionFrame>
       <ThemedText
@@ -55,7 +78,8 @@ export function QrPermissionSettingsView() {
         testID="qr-scan-open-settings"
         label={t("calendarSources.qrScan.openSettingsLabel")}
         text={t("calendarSources.qrScan.openSettings")}
-        onPress={() => void Linking.openSettings()}
+        disabled={openSettings.busy}
+        onPress={openSettings.run}
       />
     </PermissionFrame>
   )

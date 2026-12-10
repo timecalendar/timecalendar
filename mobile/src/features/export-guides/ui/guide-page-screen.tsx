@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from "expo-router"
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router"
 import { type ComponentRef, type RefObject, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -74,6 +74,8 @@ export default function GuidePageScreen() {
   const pageIndex = parsePageIndex(params.pageIndex)
   const { state, dispatch } = useImportDraft()
   const focusTarget = useRef<ComponentRef<typeof View>>(null)
+  const isFocused = useIsFocused()
+  const lastViewedKey = useRef<string | null>(null)
 
   const { selector, requestedProvider } = guideRequest(state)
   const loadsPageZero =
@@ -149,22 +151,49 @@ export default function GuidePageScreen() {
     }
   }, [loadsPageZero, onValidPage, pageIndex, state])
 
+  // Every guide page stays mounted under the ones pushed after it, and each
+  // visit-page dispatch hands them all a new journey state. Keying the view on
+  // stable primitives, gated on focus and deduplicated, keeps one view event and
+  // one accessibility-focus move per page shown instead of re-firing on every
+  // background page (G3-M17). Losing focus re-arms it: returning to a page is a
+  // new view.
+  const viewedProvider = validPage?.state.snapshot.providerSlug
+  const viewedVersion = validPage?.state.snapshot.catalogueVersion
+  const viewedPageCount = validPage?.state.snapshot.pages.length
+  const viewedPageIndex = validPage?.pageIndex
   useEffect(() => {
-    const viewed = validGuidePage(snapshotState, pageIndex)
-    if (viewed === null) return
-    const { snapshot } = viewed.state
+    if (!isFocused) {
+      lastViewedKey.current = null
+      return
+    }
+    if (
+      viewedProvider === undefined ||
+      viewedVersion === undefined ||
+      viewedPageCount === undefined ||
+      viewedPageIndex === undefined
+    )
+      return
+    const key = `${viewedProvider}:${viewedVersion}:${viewedPageIndex}`
+    if (lastViewedKey.current === key) return
+    lastViewedKey.current = key
     emitExportGuideEvent({
       name: "export_guide_page_viewed",
       params: {
-        provider_slug: snapshot.providerSlug,
-        page_index: viewed.pageIndex,
-        page_count: snapshot.pages.length,
-        catalogue_version: snapshot.catalogueVersion,
+        provider_slug: viewedProvider,
+        page_index: viewedPageIndex,
+        page_count: viewedPageCount,
+        catalogue_version: viewedVersion,
       },
     })
     const handle = findNodeHandle(focusTarget.current)
     if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
-  }, [pageIndex, snapshotState])
+  }, [
+    isFocused,
+    viewedPageCount,
+    viewedPageIndex,
+    viewedProvider,
+    viewedVersion,
+  ])
 
   const shownPage = state.phase === "blocked" ? null : validPage
 

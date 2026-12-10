@@ -1,6 +1,14 @@
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
-import { router } from "expo-router"
 import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react-native"
+import { router, useIsFocused } from "expo-router"
+import {
+  AppState,
+  type AppStateStatus,
   Linking,
   Platform,
   type StyleProp,
@@ -36,6 +44,7 @@ const cameraState: {
   nextScan: { data: "https://example.com/cal.ics", type: "qr" },
 }
 const mockRequestPermission = jest.fn(() => Promise.resolve(undefined))
+const mockGetPermission = jest.fn(() => Promise.resolve(undefined))
 
 jest.mock("expo-camera", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -45,6 +54,7 @@ jest.mock("expo-camera", () => {
 
   function CameraView(props: {
     testID?: string
+    active?: boolean
     onBarcodeScanned?: (result: { data: string; type: string }) => void
     children?: unknown
     style?: unknown
@@ -57,6 +67,7 @@ jest.mock("expo-camera", () => {
       View,
       {
         testID,
+        active: props.active,
         accessibilityLabel: props.accessibilityLabel,
         accessibilityHint: props.accessibilityHint,
         barcodeScannerSettings: props.barcodeScannerSettings,
@@ -77,11 +88,7 @@ jest.mock("expo-camera", () => {
   }
 
   function useCameraPermissions() {
-    return [
-      cameraState.permission,
-      mockRequestPermission,
-      mockRequestPermission,
-    ]
+    return [cameraState.permission, mockRequestPermission, mockGetPermission]
   }
 
   return { CameraView, useCameraPermissions }
@@ -92,6 +99,7 @@ jest.mock("expo-router", () => ({
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     require("react").useEffect(effect, [effect])
   },
+  useIsFocused: jest.fn(() => true),
   router: {
     back: jest.fn(),
     canDismiss: jest.fn(() => true),
@@ -174,6 +182,7 @@ const mockDismissAll = router.dismissAll as jest.Mock
 const mockDismissTo = router.dismissTo as jest.Mock
 const mockPush = router.push as jest.Mock
 const mockReplace = router.replace as jest.Mock
+const mockUseIsFocused = useIsFocused as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
 const mockAddCalendarFromUrl = jest.fn<Promise<void>, [string, unknown]>()
@@ -193,6 +202,7 @@ beforeEach(() => {
   mockGuardState = null
   mockImportFields = { name: "L3 Informatique", schoolId: "univeiffel" }
   mockCanDismiss.mockReturnValue(true)
+  mockUseIsFocused.mockReturnValue(true)
   mockAddCalendarFromUrl.mockResolvedValue(undefined)
   mockUseAddCalendar.mockReturnValue({
     addCalendarFromUrl: mockAddCalendarFromUrl,
@@ -322,6 +332,115 @@ describe("QrScanScreen", () => {
     ).toEqual({ flex: 1 })
   })
 
+  describe("camera permission and lifecycle (G3-M3 / G3-M4)", () => {
+    function captureAppState() {
+      const listeners: ((state: AppStateStatus) => void)[] = []
+      jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation((_, listener) => {
+          listeners.push(listener as (state: AppStateStatus) => void)
+          return { remove: jest.fn() } as never
+        })
+      return (state: AppStateStatus) =>
+        act(() => {
+          for (const listener of listeners) listener(state)
+        })
+    }
+
+    afterEach(() => jest.restoreAllMocks())
+
+    it("re-reads the permission on focus and on every return to the foreground", async () => {
+      const emit = captureAppState()
+      cameraState.permission = {
+        granted: false,
+        canAskAgain: false,
+        status: "denied",
+      }
+      const view = await render(<QrScanScreen />)
+      expect(mockGetPermission).toHaveBeenCalledTimes(1)
+
+      await emit("background")
+      expect(mockGetPermission).toHaveBeenCalledTimes(1)
+      // Back from Settings with the camera now allowed.
+      cameraState.permission = {
+        granted: true,
+        canAskAgain: true,
+        status: "granted",
+      }
+      await emit("active")
+      expect(mockGetPermission).toHaveBeenCalledTimes(2)
+      await view.rerender(<QrScanScreen />)
+      expect(view.getByTestId("qr-scan-camera")).toBeTruthy()
+    })
+
+    it("swallows a failed permission re-read", async () => {
+      mockGetPermission.mockRejectedValueOnce(new Error("native"))
+      const view = await render(<QrScanScreen />)
+      await act(async () => undefined)
+      expect(view.getByTestId("qr-scan-camera")).toBeTruthy()
+    })
+
+    it("pauses the camera and drops scans while backgrounded or unfocused", async () => {
+      const emit = captureAppState()
+      const view = await render(<QrScanScreen />)
+      expect(view.getByTestId("qr-scan-camera").props.active).toBe(true)
+
+      await emit("background")
+      expect(view.getByTestId("qr-scan-camera").props.active).toBe(false)
+      await act(async () => {
+        fireEvent.press(view.getByTestId("qr-scan-camera-simulate-scan"))
+      })
+      expect(mockAddCalendarFromUrl).not.toHaveBeenCalled()
+
+      await emit("active")
+      expect(view.getByTestId("qr-scan-camera").props.active).toBe(true)
+      mockUseIsFocused.mockReturnValue(false)
+      await view.rerender(<QrScanScreen />)
+      expect(view.getByTestId("qr-scan-camera").props.active).toBe(false)
+    })
+
+    it("draws the overlay beside the camera, never inside it", async () => {
+      const view = await render(<QrScanScreen />)
+      const camera = view.getByTestId("qr-scan-camera")
+      expect(within(camera).queryByTestId("qr-overlay-content")).toBeNull()
+      expect(view.getByTestId("qr-overlay-content")).toBeTruthy()
+    })
+
+    it("requests the permission once despite a double tap", async () => {
+      cameraState.permission = {
+        granted: false,
+        canAskAgain: true,
+        status: "undetermined",
+      }
+      const pending = deferred<undefined>()
+      mockRequestPermission.mockReturnValueOnce(pending.promise)
+      const view = await render(<QrScanScreen />)
+      const grant = view.getByTestId("qr-scan-grant")
+      await fireEvent.press(grant)
+      await fireEvent.press(grant)
+      expect(mockRequestPermission).toHaveBeenCalledTimes(1)
+      expect(view.getByTestId("qr-scan-grant")).toBeDisabled()
+      await act(async () => pending.reject(new Error("denied")))
+      expect(view.getByTestId("qr-scan-grant")).toBeEnabled()
+    })
+
+    it("tolerates Settings failing to open", async () => {
+      cameraState.permission = {
+        granted: false,
+        canAskAgain: false,
+        status: "denied",
+      }
+      const openSettings = jest
+        .spyOn(Linking, "openSettings")
+        .mockRejectedValue(new Error("no settings"))
+      const view = await render(<QrScanScreen />)
+      await fireEvent.press(view.getByTestId("qr-scan-open-settings"))
+      await act(async () => undefined)
+      expect(openSettings).toHaveBeenCalledTimes(1)
+      expect(view.getByTestId("qr-scan-open-settings")).toBeEnabled()
+    })
+  })
+
   it("persists a scanned URL through the durable seam and dismisses", async () => {
     cameraState.nextScan = { data: "webcal://example.com/cal.ics", type: "qr" }
     const { getByTestId, queryByTestId } = await render(<QrScanScreen />)
@@ -336,17 +455,18 @@ describe("QrScanScreen", () => {
       "https://example.com/cal.ics",
       { name: "L3 Informatique", schoolId: "univeiffel" },
     )
-    // Durable identity hands off to the root result. The onboarding provider
-    // clears the draft when root-targeted dismissal unmounts it.
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
-    expect(mockDismissTo).toHaveBeenCalledWith("/calendar-import-result")
+    // Durable identity hands off to the root result, REPLACING the journey so
+    // Back can never return to this scanner (G3-C7). The onboarding provider
+    // clears the draft when that unmounts it.
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
+    expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result")
     expect(queryByTestId("qr-scan-camera")).toBeNull()
     expect(mockClearDraft).not.toHaveBeenCalled()
     expect(mockBack).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
 
     expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
-    expect(mockDismissTo).toHaveBeenCalledTimes(1)
+    expect(mockReplace).toHaveBeenCalledTimes(1)
   })
 
   it("preserves the inert empty-field derivation in a seeded development journey", async () => {
@@ -363,8 +483,8 @@ describe("QrScanScreen", () => {
       "https://example.com/cal.ics",
       { name: "", schoolName: "" },
     )
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
-    expect(mockDismissTo).toHaveBeenCalledWith("/calendar-import-result")
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
+    expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result")
   })
 
   it("shows a recoverable message for a non-calendar QR without recording", async () => {
@@ -469,7 +589,7 @@ describe("QrScanScreen", () => {
     )
 
     await act(async () => retryAttempt.resolve())
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
     expect(mockClearDraft).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
   })

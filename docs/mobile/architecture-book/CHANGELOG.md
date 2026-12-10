@@ -1,3 +1,25 @@
+## 2026-12-10 — Onboarding, import and QR fixes from the pre-v4.0 audit (G3)
+
+- First launch: `FirstLaunchOnboardingGate` (tabs layout) pushes `/onboarding` on a fresh install
+  once `user_calendars` has loaded, unless the new backend-bound `onboarding.firstLaunchHandled`
+  flag, the migration suppression, or a Phase-09 run still retrying (`isLegacyMigrationPending`) is set ([storage.md](./storage.md)). Leaving the onboarding
+  Stack sets the flag. Home shows an "Import my timetable" callout whenever no calendar is held.
+  `isOnboardingComplete` (derived from the dormant school selection) is removed.
+- Import result: QR and iCal imports `replace` the journey with `/calendar-import-result`, which
+  disables the iOS swipe-back and maps Android Back to its finish action.
+- Export guide: leaving a guide page mid-resolution dispatches `cancel-resolution`, and Connect's
+  `complete-connect` resets `resolving`/`blocked` to `draft`, so re-entering the guide reloads.
+  Page-view telemetry and accessibility focus fire once per focused page.
+- Calendar URLs: one normalizer (`normalizeCalendarUrl`) for QR and manual entry: case-insensitive
+  `http(s)`/`webcal(s)`, `webcal(s)` posted as `https`, no internal whitespace or control
+  characters, and a non-empty host.
+- QR scanner: the camera permission is re-read on focus and on return to the foreground; the
+  preview is `active` only while focused and the app is active; the overlay is a sibling of
+  `CameraView`; permission buttons are single-flight.
+- School picker keeps "I can't find my school" under search results.
+- Production guards: `dev-import` and `onboarding/groups` leave for Home outside the development
+  variant (`useLeaveToHome`) instead of rendering.
+
 ## 2026-12-10 — iOS pods link as dynamic frameworks (RNFB 27 SPM)
 
 - `expo-build-properties` `ios.useFrameworks` moves from `"static"` to `"dynamic"`.

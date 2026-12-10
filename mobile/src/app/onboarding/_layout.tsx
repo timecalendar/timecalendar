@@ -1,7 +1,10 @@
 import { Stack } from "expo-router"
 
 import { buildCompactRootScreenOptions } from "@/components/chrome"
-import { ImportDraftProvider } from "@/features/onboarding"
+import {
+  ImportDraftProvider,
+  useMarkFirstLaunchOnboardingHandledOnLeave,
+} from "@/features/onboarding"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { Colors } from "@/theme"
 
@@ -16,7 +19,11 @@ import { Colors } from "@/theme"
 // student entered. Mounting it on the layout is also what gives the draft its
 // lifetime for free (ADR 047): the provider unmounts with the Stack, so leaving
 // the journey clears the draft and a restart cannot restore it.
+//
+// Leaving the Stack by any path also records first-launch onboarding as handled,
+// so the tabs gate never pushes it again (G3-C1).
 export default function OnboardingLayout() {
+  useMarkFirstLaunchOnboardingHandledOnLeave()
   const colorScheme = useColorScheme()
   const screenOptions = buildCompactRootScreenOptions(
     Colors[colorScheme === "dark" ? "dark" : "light"],

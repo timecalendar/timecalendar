@@ -1,5 +1,5 @@
 import { fireEvent, render, within } from "@testing-library/react-native"
-import { router, Stack, useLocalSearchParams } from "expo-router"
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router"
 import { AccessibilityInfo, StyleSheet } from "react-native"
 
 import type {
@@ -23,6 +23,7 @@ let mockFontScale = 1
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   Stack: { Screen: jest.fn(() => null) },
+  useIsFocused: jest.fn(() => true),
   useLocalSearchParams: jest.fn(() => ({ pageIndex: "0" })),
 }))
 jest.mock("@/hooks/use-color-scheme", () => ({
@@ -62,6 +63,7 @@ jest.mock("expo-image", () => {
 
 const mockUseImportDraft = useImportDraft as jest.Mock
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock
+const mockUseIsFocused = useIsFocused as jest.Mock
 const mockStackScreen = Stack.Screen as unknown as jest.Mock
 const dispatch = jest.fn()
 
@@ -95,6 +97,7 @@ beforeEach(async () => {
   mockScheme = "light"
   mockFontScale = 1
   mockUseLocalSearchParams.mockReturnValue({ pageIndex: "0" })
+  mockUseIsFocused.mockReturnValue(true)
   await i18n.changeLanguage("en")
   jest
     .spyOn(AccessibilityInfo, "setAccessibilityFocus")
@@ -139,6 +142,51 @@ describe("GuidePageScreen", () => {
     )
     expect(mockLoad).not.toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledWith("/onboarding/connect")
+  })
+
+  it("fires one view and one focus move per shown page, never from a background page (G3-M17)", async () => {
+    const guideState = (visitedThrough: number) => ({
+      state: {
+        phase: "guide",
+        draft: {
+          institution: { kind: "unlisted", schoolName: "School" },
+          calendarName: "",
+        },
+        draftRevision: 1,
+        gateProgress: "programme",
+        snapshot,
+        visitedThrough,
+      },
+      dispatch,
+    })
+    const viewed = () =>
+      (emitExportGuideEvent as jest.Mock).mock.calls.filter(
+        ([event]: [{ name: string }]) =>
+          event.name === "export_guide_page_viewed",
+      ).length
+    mockUseImportDraft.mockReturnValue(guideState(0))
+    const view = await render(<GuidePageScreen />)
+    expect(viewed()).toBe(1)
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
+
+    // A new journey state object for the same page re-renders, not re-views.
+    mockUseImportDraft.mockReturnValue(guideState(0))
+    await view.rerender(<GuidePageScreen />)
+    expect(viewed()).toBe(1)
+
+    // Page 1 pushed on top: page 0 is now a background page and its journey
+    // state changes, but it neither emits nor steals accessibility focus.
+    mockUseIsFocused.mockReturnValue(false)
+    mockUseImportDraft.mockReturnValue(guideState(1))
+    await view.rerender(<GuidePageScreen />)
+    expect(viewed()).toBe(1)
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
+
+    // Back to page 0: a genuine new view.
+    mockUseIsFocused.mockReturnValue(true)
+    await view.rerender(<GuidePageScreen />)
+    expect(viewed()).toBe(2)
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
   })
 
   it("renders server strings inertly with localized progress and advances by push", async () => {
