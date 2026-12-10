@@ -28,7 +28,9 @@ export default function PersonalEventFormScreen() {
   // The editor mounts only with what it edits (G3-M11): create mode, or the
   // resolved event. Mounted while loading — or for a deleted uid — its Save
   // would mint a NEW event (a silent duplicate) and the prefill would remount it.
-  const editable = toEdit.status === "idle" || toEdit.status === "found"
+  const status = toEdit.status
+  const blocked = status === "idle" || status === "found" ? undefined : status
+  const editable = blocked === undefined
 
   return (
     <>
@@ -46,7 +48,7 @@ export default function PersonalEventFormScreen() {
         testID="personal-event-form-layout-owner"
       >
         {(layout) =>
-          editable ? (
+          blocked === undefined ? (
             <PersonalEventEditor
               key={uid ?? "create"}
               uid={uid}
@@ -60,7 +62,7 @@ export default function PersonalEventFormScreen() {
               testID="personal-event-form-status-lane"
               style={[layout.laneStyle, styles.statusLane]}
             >
-              <PersonalEventFormStatus status={toEdit.status} />
+              <PersonalEventFormStatus status={blocked} />
             </View>
           )
         }
