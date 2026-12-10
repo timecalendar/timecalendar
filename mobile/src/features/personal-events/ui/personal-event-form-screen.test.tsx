@@ -76,7 +76,7 @@ jest.mock("@/features/personal-events/form", () => {
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), dismiss: jest.fn(), canDismiss: jest.fn() },
   Stack: { Screen: (props: unknown) => mockStackScreen(props) },
 }))
 
@@ -94,6 +94,8 @@ const mockUseSaveEvent = useSaveEvent as jest.Mock
 const mockUseDeleteEvent = useDeleteEvent as jest.Mock
 const mockUseEventToEdit = useEventToEdit as jest.Mock
 const mockBack = router.back as jest.Mock
+const mockDismiss = router.dismiss as jest.Mock
+const mockCanDismiss = router.canDismiss as jest.Mock
 let mockAlert: jest.SpiedFunction<typeof Alert.alert>
 
 const editEvent: PersonalEvent = {
@@ -131,6 +133,8 @@ function latestAlert() {
 beforeEach(() => {
   mockAlert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
   mockBack.mockReset()
+  mockDismiss.mockReset()
+  mockCanDismiss.mockReset().mockReturnValue(true)
   mockStackScreen.mockClear()
   mockSave.mockClear().mockResolvedValue(true)
   mockRemove.mockClear().mockResolvedValue(true)
@@ -769,6 +773,47 @@ describe("PersonalEventFormScreen", () => {
     await waitFor(() => expect(mockRemove).toHaveBeenCalledWith("u1"))
     expect(mockRemove).toHaveBeenCalledTimes(1)
     expect(mockBack).toHaveBeenCalledTimes(1)
+    expect(mockDismiss).not.toHaveBeenCalled()
+  })
+
+  // Edit is reached from /event-details/[uid]; a plain back would land on that
+  // screen showing "event not found" for the uid just deleted.
+  it("pops past the deleted event's details screen when opened from it", async () => {
+    mockUseLocalSearchParams.mockReturnValue({
+      uid: editEvent.uid,
+      origin: "event-details",
+    })
+    mockUseEventToEdit.mockReturnValue(editEvent)
+    const { getByTestId } = await render(<PersonalEventFormScreen />)
+    await fireEvent.press(getByTestId("personal-event-delete"))
+
+    await act(async () => {
+      latestAlert().buttons[1]?.onPress?.()
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(mockDismiss).toHaveBeenCalledWith(2))
+    expect(mockDismiss).toHaveBeenCalledTimes(1)
+    expect(mockBack).not.toHaveBeenCalled()
+  })
+
+  it("falls back to a single back when the stack cannot be dismissed", async () => {
+    mockCanDismiss.mockReturnValue(false)
+    mockUseLocalSearchParams.mockReturnValue({
+      uid: editEvent.uid,
+      origin: "event-details",
+    })
+    mockUseEventToEdit.mockReturnValue(editEvent)
+    const { getByTestId } = await render(<PersonalEventFormScreen />)
+    await fireEvent.press(getByTestId("personal-event-delete"))
+
+    await act(async () => {
+      latestAlert().buttons[1]?.onPress?.()
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1))
+    expect(mockDismiss).not.toHaveBeenCalled()
   })
 
   it("keeps populated values and the error visible after failure, then permits retry", async () => {

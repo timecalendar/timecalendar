@@ -479,6 +479,8 @@ describe("standalone ownership prune", () => {
     await pruneToHeldCalendars([])
 
     expect(await storedIds()).toEqual([])
+    // A WHERE-less DELETE would truncate past SQLite's update hook.
+    expect(mockFake.spies.where).toHaveBeenLastCalledWith({ op: "alwaysTrue" })
   })
 
   it("keeps every row when nothing was removed", async () => {

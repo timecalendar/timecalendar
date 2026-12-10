@@ -19,12 +19,12 @@ class CalendarFocusObserverModule : Module() {
         view.pageKey = pageKey
       }
       GroupView<CalendarFocusObserverView> {
+        // Fabric recycles and re-parents views, so a child may arrive while a
+        // stale one is still attached, or at a non-zero index. Never throw on
+        // the mounting path: insert where asked (clamped), and let Yoga own
+        // the frame — the view only observes focus on its one event target.
         AddChildView<android.view.View> { parent, child, index ->
-          require(parent.childCount == 0 && index == 0)
-          parent.addView(child, android.widget.LinearLayout.LayoutParams(
-            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-            android.widget.LinearLayout.LayoutParams.MATCH_PARENT
-          ))
+          parent.addView(child, index.coerceIn(0, parent.childCount))
         }
         GetChildCount { view -> view.childCount }
         GetChildViewAt<android.view.View> { view, index -> view.getChildAt(index) }

@@ -1,6 +1,6 @@
 import { groupEventsByDay } from "./agenda"
 import { dayKey, minuteOfDayInZone } from "./day-key"
-import { type CalendarEvent } from "./types"
+import { type CalendarEvent, type DateOnlyCalendarEventV1 } from "./types"
 
 function event(id: string, startsAt: Date, endsAt: Date): CalendarEvent {
   return {
@@ -14,6 +14,32 @@ function event(id: string, startsAt: Date, endsAt: Date): CalendarEvent {
     endsAt,
     location: undefined,
     allDay: false,
+    description: undefined,
+    teachers: [],
+    tags: [],
+    canceled: false,
+    userCalendarId: undefined,
+  }
+}
+
+function dateOnly(
+  id: string,
+  startDay: string,
+  endDay: string,
+): DateOnlyCalendarEventV1 {
+  return {
+    version: 1,
+    kind: "date-only",
+    identity: { source: "synced", uid: id },
+    id,
+    title: id,
+    color: "#1E88E5",
+    startDay,
+    endDay,
+    startsAt: new Date(`${startDay}T00:00:00Z`),
+    endsAt: new Date(`${endDay}T00:00:00Z`),
+    location: undefined,
+    allDay: true,
     description: undefined,
     teachers: [],
     tags: [],
@@ -144,5 +170,82 @@ describe("groupEventsByDay", () => {
     const result = groupEventsByDay(events, ZONE)
     expect(result).toHaveLength(1)
     expect(result[0]?.events).toHaveLength(2)
+  })
+
+  it("keeps a date-only event on its civil day in a negative-offset zone", () => {
+    // Stored as 2026-06-15T00:00Z, which Montréal (UTC-4) reads as June 14.
+    const zone = "America/Montreal"
+    const result = groupEventsByDay(
+      [dateOnly("holiday", "2026-06-15", "2026-06-16")],
+      zone,
+    )
+    expect(result.map((d) => d.key)).toEqual(["2026-06-15"])
+    expect(dayKey(result[0]!.day, zone)).toBe("2026-06-15")
+    expect(minuteOfDayInZone(result[0]!.day, zone)).toBe(0)
+  })
+
+  it("projects a multi-day date-only event onto every covered day, end exclusive", () => {
+    const result = groupEventsByDay(
+      [dateOnly("trip", "2026-06-15", "2026-06-18")],
+      "Pacific/Tahiti",
+    )
+    expect(result.map((d) => d.key)).toEqual([
+      "2026-06-15",
+      "2026-06-16",
+      "2026-06-17",
+    ])
+  })
+
+  it("projects a multi-day timed event onto each zone day it touches", () => {
+    const zone = "UTC"
+    const result = groupEventsByDay(
+      [
+        event(
+          "night",
+          new Date("2026-06-15T22:00:00Z"),
+          new Date("2026-06-17T02:00:00Z"),
+        ),
+        // Ending exactly at midnight stays on its own day.
+        event(
+          "evening",
+          new Date("2026-06-15T20:00:00Z"),
+          new Date("2026-06-16T00:00:00Z"),
+        ),
+      ],
+      zone,
+    )
+    expect(result.map((d) => [d.key, d.events.map((e) => e.id)])).toEqual([
+      ["2026-06-15", ["evening", "night"]],
+      ["2026-06-16", ["night"]],
+      ["2026-06-17", ["night"]],
+    ])
+  })
+
+  it("lists all-day events before timed events within a day", () => {
+    const result = groupEventsByDay(
+      [
+        event(
+          "class",
+          new Date("2026-06-15T08:00:00Z"),
+          new Date("2026-06-15T09:00:00Z"),
+        ),
+        dateOnly("holiday", "2026-06-15", "2026-06-16"),
+      ],
+      "UTC",
+    )
+    expect(result[0]?.events.map((e) => e.id)).toEqual(["holiday", "class"])
+  })
+
+  it("clips projected days to the agenda window", () => {
+    const result = groupEventsByDay(
+      [dateOnly("term", "2026-06-01", "2026-07-01")],
+      "UTC",
+      { fromDay: "2026-06-10", toDay: "2026-06-13" },
+    )
+    expect(result.map((d) => d.key)).toEqual([
+      "2026-06-10",
+      "2026-06-11",
+      "2026-06-12",
+    ])
   })
 })

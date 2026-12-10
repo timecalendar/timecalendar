@@ -16,10 +16,17 @@ export type CalendarZoomMenuState = {
   onResetZoom: () => void
 }
 
+/** The menu's Refresh command: the one sync entry point in Day and Week. */
+export type CalendarRefreshMenuState = {
+  isSyncing: boolean
+  onRefresh: () => void
+}
+
 type CalendarPlatformMenuProps = {
   view: CalendarView
   onChange: (view: CalendarView) => void
   zoom: CalendarZoomMenuState | null
+  refresh: CalendarRefreshMenuState
   minimumTarget: 44 | 48
 }
 
@@ -27,6 +34,7 @@ function CalendarPlatformMenu({
   view,
   onChange,
   zoom,
+  refresh,
   minimumTarget,
 }: CalendarPlatformMenuProps) {
   const { t } = useTranslation()
@@ -71,13 +79,24 @@ function CalendarPlatformMenu({
           },
         ]
       : []),
+    {
+      id: "refresh",
+      title: t(
+        refresh.isSyncing
+          ? "calendar.sync.refreshingLabel"
+          : "calendar.sync.refreshLabel",
+      ),
+      attributes: { disabled: refresh.isSyncing },
+    },
   ]
 
   const onPressAction = (action: string) => {
     if (action === "zoom-in") zoom?.onZoomIn()
     else if (action === "zoom-out") zoom?.onZoomOut()
     else if (action === "zoom-reset") zoom?.onResetZoom()
-    else onChange(action as CalendarView)
+    else if (action === "refresh") {
+      if (!refresh.isSyncing) refresh.onRefresh()
+    } else onChange(action as CalendarView)
   }
 
   return (

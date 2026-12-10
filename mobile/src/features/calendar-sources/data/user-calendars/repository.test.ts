@@ -12,7 +12,10 @@ import { createFakeDb } from "@/test-support/fake-db"
 import type { UserCalendar } from "./types"
 
 const mockFake = createFakeDb({
-  tables: { userCalendars: { columns: ["id", "token"], pk: "id" } },
+  tables: {
+    userCalendars: { columns: ["id", "token"], pk: "id" },
+    calendarEvents: { columns: ["uid", "userCalendarId"], pk: "uid" },
+  },
 })
 
 // The row↔domain mappers now live on the @/db seam — the fake stubs the query
@@ -26,8 +29,9 @@ jest.mock("@/db", () => ({
 // require() the SUT lazily (not a top-level import) so the eager `@/db` value
 // import inside repository.ts can't fire the hoisted jest.mock factory before
 // `mockFake` is assigned. The table token comes from the mocked module.
-const { userCalendars } = mockFake.module as {
+const { userCalendars, calendarEvents } = mockFake.module as {
   userCalendars: { id: string; token: string }
+  calendarEvents: { uid: string; userCalendarId: string }
 }
 const {
   findAll,
@@ -113,11 +117,31 @@ describe("user-calendars repository", () => {
     })
   })
 
-  it("remove deletes by id", async () => {
+  it("remove deletes the calendar and its synced events in one transaction", async () => {
+    mockFake.seed("userCalendars", [
+      calendarToRow(calendar),
+      calendarToRow({ ...calendar, id: "cal-2", token: "tok-2" }),
+    ])
+    mockFake.seed("calendarEvents", [
+      { uid: "e-1", userCalendarId: "cal-1" },
+      { uid: "e-2", userCalendarId: "cal-2" },
+    ])
     await remove("cal-1")
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
     expect(mockFake.spies.delete).toHaveBeenCalledWith(userCalendars)
+    expect(mockFake.spies.eq).toHaveBeenCalledWith(
+      calendarEvents.userCalendarId,
+      "cal-1",
+    )
     expect(mockFake.spies.eq).toHaveBeenCalledWith(userCalendars.id, "cal-1")
-    expect(mockFake.spies.where).toHaveBeenCalled()
+    expect((await findAll()).map((c) => c.id)).toEqual(["cal-2"])
+    const db = mockFake.module.db as {
+      select: () => { from: (t: unknown) => Promise<{ uid: string }[]> }
+    }
+    expect((await db.select().from(calendarEvents)).map((e) => e.uid)).toEqual([
+      "e-2",
+    ])
   })
 
   it("setVisible updates the visible column by id", async () => {

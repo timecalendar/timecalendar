@@ -4,7 +4,7 @@
 // here, mirroring setup-firebase; the migrate proof test asserts the runner
 // drives the mocked migrate() with the committed bundle.
 jest.mock("expo-sqlite", () => ({
-  openDatabaseSync: jest.fn(() => ({})),
+  openDatabaseSync: jest.fn(() => ({ execSync: jest.fn() })),
 }))
 
 jest.mock("drizzle-orm/expo-sqlite", () => ({

@@ -1,5 +1,6 @@
 import { focusManager, onlineManager } from "@tanstack/react-query"
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network"
+import { useSyncExternalStore } from "react"
 import { AppState } from "react-native"
 
 // TanStack Query's managers default to browser events (`online`, the
@@ -61,4 +62,13 @@ export function startQueryManagers(): void {
     addAppStateListener: (listener) =>
       AppState.addEventListener("change", listener),
   })
+}
+
+const subscribeOnline = (listener: () => void) =>
+  onlineManager.subscribe(listener)
+const readOnline = () => onlineManager.isOnline()
+
+/** The reachability TanStack Query pauses on, for UI that explains it. */
+export function useIsOnline(): boolean {
+  return useSyncExternalStore(subscribeOnline, readOnline, readOnline)
 }

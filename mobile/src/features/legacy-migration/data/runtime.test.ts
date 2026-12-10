@@ -7,10 +7,21 @@ let mockEnvironment = "production"
 let mockVersion: string | null = "4.0.0"
 let mockBuild: string | null = "200"
 let mockPlatform = "ios"
+let mockAppState = "active"
+const mockAppStateListeners = new Set<(state: string) => void>()
 let mockDatabase: ReturnType<typeof openMigrationTestDatabase>
 const mockAccept = jest.fn()
 const mockDiscover = jest.fn()
 jest.mock("react-native", () => ({
+  AppState: {
+    get currentState() {
+      return mockAppState
+    },
+    addEventListener: (_: string, listener: (state: string) => void) => {
+      mockAppStateListeners.add(listener)
+      return { remove: () => mockAppStateListeners.delete(listener) }
+    },
+  },
   Platform: {
     get OS() {
       return mockPlatform
@@ -63,6 +74,8 @@ beforeEach(() => {
   mockVersion = "4.0.0"
   mockBuild = "200"
   mockPlatform = "ios"
+  mockAppState = "active"
+  mockAppStateListeners.clear()
   mockAccept.mockReset().mockResolvedValue({ accepted: true })
   mockDiscover.mockReset().mockResolvedValue(fixtureSource(false, false))
 })
@@ -141,3 +154,19 @@ it.each(["schema", "offline"])(
     )
   },
 )
+
+it("reads the protected legacy source only once a background launch is active", async () => {
+  mockAppState = "background"
+  const app = runtime()
+  const pending = app.runLegacyMigration()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(mockDiscover).not.toHaveBeenCalled()
+  for (const listener of [...mockAppStateListeners]) listener("inactive")
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(mockDiscover).not.toHaveBeenCalled()
+  mockAppState = "active"
+  for (const listener of [...mockAppStateListeners]) listener("active")
+  expect((await pending)?.state).toBe("SETTLED_SUCCESS")
+  expect(mockDiscover).toHaveBeenCalledTimes(1)
+  expect(mockAppStateListeners.size).toBe(0)
+})

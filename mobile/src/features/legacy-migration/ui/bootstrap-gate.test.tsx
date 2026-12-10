@@ -1,4 +1,11 @@
-import { act, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native"
+import { hideAsync } from "expo-splash-screen"
 import { useEffect } from "react"
 import { Text } from "react-native"
 
@@ -97,4 +104,40 @@ it("shares schema work across concurrent callers and rejects failed prerequisite
     throw new Error("failed")
   })
   await expect(failure()).rejects.toThrow("failed")
+})
+
+it("runs a failed stage again on the next call instead of replaying the rejection", async () => {
+  const operation = jest
+    .fn<Promise<void>, []>()
+    .mockRejectedValueOnce(new Error("transient"))
+    .mockResolvedValueOnce(undefined)
+  const initialize = createBootstrapStage(operation)
+  await expect(initialize()).rejects.toThrow("transient")
+  await expect(initialize()).resolves.toBeUndefined()
+  await expect(initialize()).resolves.toBeUndefined()
+  expect(operation).toHaveBeenCalledTimes(2)
+})
+
+it("shows a bilingual retry above a released native splash and really retries", async () => {
+  ;(hideAsync as jest.Mock).mockClear()
+  const operation = jest
+    .fn<Promise<void>, []>()
+    .mockRejectedValueOnce(new Error("disk full"))
+    .mockResolvedValueOnce(undefined)
+  await render(
+    <BootstrapGate initialize={createBootstrapStage(operation)}>
+      <Text>App mounted</Text>
+    </BootstrapGate>,
+  )
+  await waitFor(() =>
+    expect(screen.getByText("TimeCalendar couldn’t start")).toBeTruthy(),
+  )
+  expect(hideAsync).toHaveBeenCalled()
+  expect(screen.queryByText("App mounted")).toBeNull()
+  expect(screen.getByTestId("bootstrap-retry").props.accessibilityRole).toBe(
+    "button",
+  )
+  fireEvent.press(screen.getByTestId("bootstrap-retry"))
+  await waitFor(() => expect(screen.getByText("App mounted")).toBeTruthy())
+  expect(operation).toHaveBeenCalledTimes(2)
 })

@@ -23,6 +23,8 @@ import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-
 
 type PersonalEventEditorProps = {
   uid: string | undefined
+  /** The form was pushed from the event's details screen (its Edit action). */
+  openedFromEventDetails?: boolean
   existing: PersonalEvent | undefined
   locale: AppLocale
   displayZone: string
@@ -52,6 +54,7 @@ function initialValues(existing?: PersonalEvent): EventFormValues {
 
 export function PersonalEventEditor({
   uid,
+  openedFromEventDetails = false,
   existing,
   locale,
   displayZone,
@@ -63,7 +66,9 @@ export function PersonalEventEditor({
   const [errors, setErrors] = useState<EventFormErrors>({})
   const [saving, setSaving] = useState(false)
   const save = useSaveEvent()
-  const deletion = usePersonalEventDeleteConfirmation(uid)
+  const deletion = usePersonalEventDeleteConfirmation(uid, {
+    openedFromEventDetails,
+  })
 
   const update: UpdateEventFormValue = (key, value) => {
     setValues((previous) => ({ ...previous, [key]: value }))

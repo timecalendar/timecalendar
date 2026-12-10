@@ -1313,15 +1313,17 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByRole("button", { name: /Today/ })).toBeNull()
   })
 
-  it("grows the header at the largest text scale while bounding the date badge and gutter icon", async () => {
+  it("bounds the header to its capped labels at the largest text scale, with the date badge and gutter icon", async () => {
     mockFontScale = 5
     await renderPlaced(shell())
 
+    // The weekday caps at 1.2× and the numeral at 1×, so the strip stops
+    // growing at 1.2× instead of reserving empty space at 5×.
     expect(
       StyleSheet.flatten(
         screen.getByTestId("owned-calendar-date-header").props.style,
       ).minHeight,
-    ).toBe(105)
+    ).toBe(56)
     const control = screen.getByTestId("owned-calendar-page-control")
     expect(StyleSheet.flatten(control.props.style).minHeight).toBe(56)
     expect(within(control).getByText("‹ ›")).toHaveProp(
@@ -2057,6 +2059,28 @@ describe("OwnedCalendarShell", () => {
       expect(
         onDateCommitted.mock.calls[0]?.[0].toISOString().slice(0, 10),
       ).toBe("2026-06-22")
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
+  it("lets the adjustable control page away from a page whose read failed", async () => {
+    const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+    const ready = presenter()
+    const failed: PagePresenter = (index) => ({
+      ...ready(index),
+      status: "error",
+    })
+    try {
+      const { pager } = await renderPlaced(shell({ presentPage: failed }))
+      scrollTo.mockClear()
+
+      await accessiblePage("increment")
+      await flushUiThread()
+
+      expect(scrollTo.mock.calls.map((call) => call.slice(1))).toEqual([
+        [pager.origin + pager.pageWidth, 0, true],
+      ])
     } finally {
       scrollTo.mockRestore()
     }

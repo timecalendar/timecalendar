@@ -164,17 +164,21 @@ export function OwnedCalendarShell({
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
   const committedKey = committed.pageKey
-  const contextReady =
-    committed.status === "ready" &&
+  // A committed page has settled once it stopped moving and its read finished,
+  // whether it succeeded or failed: an error page must not trap the adjustable
+  // control, or a VoiceOver user could never page away from it.
+  const pageSettled =
+    (committed.status === "ready" || committed.status === "error") &&
     !moving &&
     committedKey === pageKey(space, anchorIndex)
+  const contextReady = pageSettled && committed.status === "ready"
   const accessibleActionInFlight = useRef(false)
   useEffect(() => {
-    if (contextReady) accessibleActionInFlight.current = false
-  }, [contextReady])
+    if (pageSettled) accessibleActionInFlight.current = false
+  }, [pageSettled, committedKey])
 
   const [chooser, setChooser] = useState<readonly PageTileV1[] | null>(null)
-  const { registerTarget, rememberTarget, registerHeading } =
+  const { registerTarget, rememberTarget, registerHeading, forgetFocus } =
     useCalendarFocusRestoration({
       committedKey,
       currentColumns: committed.columns,
@@ -256,12 +260,15 @@ export function OwnedCalendarShell({
         onAccessiblePageRequest={(direction) => {
           if (
             accessibleActionInFlight.current ||
-            !contextReady ||
+            !pageSettled ||
             coordinator.scrollLocked.get() ||
             isMoving()
           )
             return
           accessibleActionInFlight.current = true
+          // The user is on the adjustable control: paging must leave focus
+          // there, not pull it back to an event or heading remembered earlier.
+          forgetFocus()
           step(direction, reduceMotion === false)
         }}
         todayKey={todayKey}

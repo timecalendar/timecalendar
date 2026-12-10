@@ -38,6 +38,7 @@ const header = (onToday: (() => void) | undefined) => (
     onToday={onToday}
     onAdd={jest.fn()}
     zoom={null}
+    refresh={{ isSyncing: false, onRefresh: jest.fn() }}
   />
 )
 
@@ -107,7 +108,12 @@ describe.each(["ios", "android"] as const)("Calendar view menu on %s", (os) => {
 
   it("tints the view menu chevron with the label color", async () => {
     await render(
-      <CalendarViewMenu view="week" onChange={jest.fn()} zoom={null} />,
+      <CalendarViewMenu
+        view="week"
+        onChange={jest.fn()}
+        zoom={null}
+        refresh={{ isSyncing: false, onRefresh: jest.fn() }}
+      />,
     )
     expect(
       StyleSheet.flatten(
@@ -120,7 +126,12 @@ describe.each(["ios", "android"] as const)("Calendar view menu on %s", (os) => {
   // intrinsic-width slot at the largest accessibility sizes.
   it("keeps the view label at a capped, non-shrinking size", async () => {
     await render(
-      <CalendarViewMenu view="agenda" onChange={jest.fn()} zoom={null} />,
+      <CalendarViewMenu
+        view="agenda"
+        onChange={jest.fn()}
+        zoom={null}
+        refresh={{ isSyncing: false, onRefresh: jest.fn() }}
+      />,
     )
     const label = screen.getByText("Agenda")
     expect(label.props.adjustsFontSizeToFit).toBeUndefined()

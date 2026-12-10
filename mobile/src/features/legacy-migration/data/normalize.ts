@@ -76,6 +76,7 @@ function boolean(value: unknown): number {
 export function normalizeEntity(
   store: Exclude<SourceStore, "hidden_events">,
   value: unknown,
+  key: string | number,
   version: number,
   startedAt: string,
   line: number,
@@ -122,7 +123,9 @@ export function normalizeEntity(
       description: optional(value.description, userText),
     }
   } else {
-    identity = id(value.uuid)
+    // checklist_item_repository.dart reads the uuid from the record key when
+    // the value does not carry one.
+    identity = id(value.uuid ?? key)
     if (typeof value.order !== "number" || !Number.isSafeInteger(value.order))
       throw new Error("INVALID_RECORD")
     row = {

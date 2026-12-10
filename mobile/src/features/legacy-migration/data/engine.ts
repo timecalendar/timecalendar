@@ -46,7 +46,20 @@ export interface EngineDependencies {
   release: ReleaseMetadata
   limits?: Limits
   checkpoint?: (boundary: CrashBoundary, participant?: string) => void
+  /** Resolves once the app is in the foreground, so protected files are readable. */
+  whenForeground?: () => Promise<void>
+  /** Launches that may retry a transient failure before the run settles. */
+  maxTransientAttempts?: number
 }
+
+/**
+ * Failures that say nothing about the legacy data itself: iOS data protection
+ * before first unlock (prewarm, background push), a locked or busy file, or a
+ * transient SQLite write error. Settling on one of these would discard every
+ * v3 record for good, so the run stays IN_PROGRESS for a bounded number of
+ * launches instead.
+ */
+export const DEFAULT_MAX_TRANSIENT_ATTEMPTS = 5
 
 function valueType(key: string): "string" | "number" | "boolean" {
   if (key === STORAGE_KEYS.changelogSeenVersion) return "number"
@@ -78,6 +91,9 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
     verifyTerminal(d, run)
     return run
   }
+  // A prewarmed or push-woken launch may run before first unlock, while the v3
+  // files are still encrypted: never touch the source outside the foreground.
+  await d.whenForeground?.()
   d.checkpoint?.("before_journal")
   if (!run)
     run = {
@@ -102,6 +118,7 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
   let source: LegacyMigrationSource | undefined
   let natives: NativeCandidate[] = []
   let reason: TerminalReason = "completed"
+  let transient = false
   const limits = d.limits ?? DEFAULT_LIMITS
   try {
     source = await d.discover()
@@ -134,8 +151,12 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
     if (!parsed.fatal) natives = preferenceCandidates(source, parsed)
   } catch (error) {
     if (error instanceof MigrationInterruption) throw error
+    // Every source failure, including the native PROTECTED_DATA_UNAVAILABLE
+    // (iOS before first unlock), is retried. It settles as SOURCE_OPEN_FAILED
+    // only once the budget runs out: the report contract has no other code.
     diagnose(parsed.diagnostics, "discovery", "SOURCE_OPEN_FAILED")
     parsed.fatal = true
+    transient = true
   }
   run.counters = parsed.counters
   run.diagnostics = parsed.diagnostics
@@ -180,9 +201,11 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
       calendarIds.length = 0
       diagnose(run.diagnostics, "apply_sqlite", "SQLITE_WRITE_FAILED")
       reason = "target_failure"
+      transient = true
       repo.saveRun(run)
     }
     d.checkpoint?.("after_sqlite")
+    if (transient && canRetry(d, run)) return run
     if (calendarIds.length > 0) {
       run.counters.onboarding.candidate++
       natives.push({
@@ -192,7 +215,7 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
       })
     }
     for (const candidate of natives) applyNative(d, run, candidate)
-  }
+  } else if (transient && canRetry(d, run)) return run
   d.checkpoint?.("before_terminal")
   repo.transaction(() => {
     for (const candidate of verified) {
@@ -273,6 +296,15 @@ async function runImport(d: EngineDependencies): Promise<MigrationRun | null> {
   })
   d.checkpoint?.("after_terminal")
   return run
+}
+
+// Leaves the run IN_PROGRESS (no native writes, no terminal report) so the next
+// foreground launch retries from the untouched source.
+function canRetry(d: EngineDependencies, run: MigrationRun): boolean {
+  return (
+    run.attemptCount <
+    (d.maxTransientAttempts ?? DEFAULT_MAX_TRANSIENT_ATTEMPTS)
+  )
 }
 
 function applyNative(

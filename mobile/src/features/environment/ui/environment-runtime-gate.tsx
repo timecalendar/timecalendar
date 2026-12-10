@@ -1,3 +1,4 @@
+import { hideAsync } from "expo-splash-screen"
 import type { PropsWithChildren } from "react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
@@ -10,10 +11,15 @@ import {
   subscribeBackendRuntimeReady,
 } from "@/config/backend-runtime"
 import { StatusView } from "@/design"
+import { getBackendEnvironmentCapability } from "@/features/environment/data/runtime"
 import { useEffectiveBackendEnvironment } from "@/features/environment/data/store"
 import { recoverBackendEnvironmentSwitch } from "@/features/environment/data/switch"
 import { setCrashlyticsAttributes } from "@/firebase"
-import { type BackendResetJournal, readBackendResetJournal } from "@/storage"
+import {
+  type BackendResetJournal,
+  clearBackendResetJournal,
+  readBackendResetJournal,
+} from "@/storage"
 import { Spacing, useTheme } from "@/theme"
 
 const productionRecoveryJournal: BackendResetJournal = {
@@ -24,6 +30,17 @@ const productionRecoveryJournal: BackendResetJournal = {
 
 function getInitialRecoveryJournal(): BackendResetJournal | undefined {
   const result = readBackendResetJournal()
+  // A production build can never have started a switch, so a journal here is
+  // residue (a v4 preview install, a corrupt MMKV value). Recovering it would
+  // wipe the user's calendars: drop it instead.
+  if (
+    result.state !== "absent" &&
+    getBackendEnvironmentCapability() === "production"
+  ) {
+    clearBackendResetJournal()
+    setBackendRuntimeReady(true)
+    return undefined
+  }
   if (result.state === "absent") {
     setBackendRuntimeReady(true)
     return undefined
@@ -36,11 +53,12 @@ export function EnvironmentRuntimeGate({ children }: PropsWithChildren) {
   const { t } = useTranslation()
   const theme = useTheme()
   const environment = useEffectiveBackendEnvironment()
+  // Before the runtime-ready read: this initializer settles that flag.
+  const [initialJournal] = useState(getInitialRecoveryJournal)
   const runtimeReady = useSyncExternalStore(
     subscribeBackendRuntimeReady,
     isBackendRuntimeReady,
   )
-  const [initialJournal] = useState(getInitialRecoveryJournal)
   const [failedJournal, setFailedJournal] = useState<
     BackendResetJournal | undefined
   >()
@@ -68,7 +86,14 @@ export function EnvironmentRuntimeGate({ children }: PropsWithChildren) {
     void setCrashlyticsAttributes({ backendEnvironment: environment })
   }, [blockingJournal, environment, runtimeReady])
 
-  if (blockingJournal !== undefined || !runtimeReady) {
+  const blocked = blockingJournal !== undefined || !runtimeReady
+  useEffect(() => {
+    // The JS splash overlay that releases the native splash mounts below this
+    // gate: release it here, or the native splash hides the retry for good.
+    if (blocked) void hideAsync().catch(() => undefined)
+  }, [blocked])
+
+  if (blocked) {
     const isRecovering = failedJournal === undefined
     return (
       <SafeAreaView

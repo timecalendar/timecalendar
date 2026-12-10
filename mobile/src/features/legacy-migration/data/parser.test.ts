@@ -300,3 +300,87 @@ it("counts physical blank lines and skips an oversized line without accumulating
     ).fatal,
   ).toBe(true)
 })
+
+it("follows a later Sembast metadata line and rejects an unsupported upgrade", async () => {
+  const upgraded = await parse([
+    { version: 1, sembast: 1 },
+    { version: 3, sembast: 1 },
+    legacyLine("personal_events", FIXTURE_EVENT.uid, {
+      ...FIXTURE_EVENT,
+      exportedAt: undefined,
+    }),
+  ])
+  expect(upgraded.version).toBe(3)
+  // v3 has no exportedAt default: the record is invalid, not silently v1.
+  expect(upgraded.counters.personal_events.skipped_invalid).toBe(1)
+
+  const unsupported = await parse([
+    { version: 3, sembast: 1 },
+    legacyLine("personal_events", FIXTURE_EVENT.uid, FIXTURE_EVENT),
+    { version: 4, sembast: 1 },
+  ])
+  expect(unsupported.fatal).toBe(true)
+  expect(unsupported.diagnostics.counts.map((entry) => entry.code)).toEqual([
+    "UNSUPPORTED_VERSION",
+  ])
+})
+
+it.each([2, 3])(
+  "skips v1 personal event residues left by the Flutter v2 migration at v%s",
+  async (version) => {
+    const residue = {
+      ...FIXTURE_EVENT,
+      startsAt: undefined,
+      endsAt: undefined,
+      start: FIXTURE_EVENT.startsAt,
+      end: FIXTURE_EVENT.endsAt,
+    }
+    const result = await parse([
+      { version: 1, sembast: 1 },
+      legacyLine("personal_events", 7, residue),
+      legacyLine("personal_events", 8, { ...residue, uid: "deleted-in-v3" }),
+      { version, sembast: 1 },
+      legacyLine("personal_events", FIXTURE_EVENT.uid, FIXTURE_EVENT),
+    ])
+    expect(result.entities.map((entity) => entity.id)).toEqual([
+      FIXTURE_EVENT.uid,
+    ])
+    expect(result.counters.personal_events).toMatchObject({
+      candidate: 1,
+      skipped_invalid: 0,
+    })
+    expect(result.diagnostics.counts).toEqual([])
+  },
+)
+
+it("still imports a v1 personal event keyed apart from its uid", async () => {
+  const result = await parse([
+    { version: 1, sembast: 1 },
+    legacyLine("personal_events", 7, {
+      ...FIXTURE_EVENT,
+      startsAt: undefined,
+      endsAt: undefined,
+      start: FIXTURE_EVENT.startsAt,
+      end: FIXTURE_EVENT.endsAt,
+    }),
+  ])
+  expect(result.entities.map((entity) => entity.id)).toEqual([
+    FIXTURE_EVENT.uid,
+  ])
+})
+
+it("takes a checklist item's uuid from its record key when the value has none", async () => {
+  const result = await parse([
+    metadata,
+    legacyLine("checklist_items", "key-uuid", {
+      ...FIXTURE_CHECKLIST,
+      uuid: undefined,
+    }),
+    legacyLine("checklist_items", "other-key", FIXTURE_CHECKLIST),
+  ])
+  expect(result.entities.map((entity) => entity.row.uuid)).toEqual([
+    "key-uuid",
+    FIXTURE_CHECKLIST.uuid,
+  ])
+  expect(result.diagnostics.counts).toEqual([])
+})
