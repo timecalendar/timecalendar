@@ -416,9 +416,7 @@ describe("PersonalEventFormScreen", () => {
       StyleSheet.flatten(scrollView.props.contentContainerStyle).paddingTop,
     ).toBe(Spacing.four)
 
-    const owner = view.getByTestId(
-      "personal-event-form-responsive-owner-window-owner",
-    )
+    const owner = view.getByTestId("personal-event-form-responsive-owner")
     for (const width of [390, 600, 768, 800, 834, 1024]) {
       await fireEvent(owner, "layout", {
         persist: jest.fn(),

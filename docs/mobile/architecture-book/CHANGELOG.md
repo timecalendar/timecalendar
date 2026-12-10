@@ -1,3 +1,15 @@
+## 2026-12-10 — Keyboard avoidance moves to `react-native-keyboard-controller`
+
+- `react-native-keyboard-controller` 1.22.7 joins the native deps; `<KeyboardProvider>` wraps the
+  root layout inside `GestureHandlerRootView` ([runtime.md](./runtime.md) → Native deps).
+- `KeyboardSafeActionLayout` is one code path on iOS and Android: the library's
+  `KeyboardAvoidingView` (`behavior="padding"`, `automaticOffset`) wraps the scroll body and the
+  sibling action region. The iOS `keyboardVerticalOffset` measurement and the Android
+  `keyboardDidShow` + `measureInWindow` + status-bar padding are gone, and so is the
+  `<testID>-window-owner` wrapper: the root `testID` now carries `onLayout`.
+- React Native's `KeyboardAvoidingView` is banned by `no-restricted-imports`. Jest loads the
+  library mock suite-wide (`jest/setup-keyboard-controller.ts`).
+
 ## 2026-12-10 — Calendar sync robustness, DST geometry, read-path indexes
 
 - Sync commits through `commitSync`: rows are deduplicated by `uid` (two calendars sharing an iCal

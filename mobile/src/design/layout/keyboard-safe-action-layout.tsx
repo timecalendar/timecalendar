@@ -1,23 +1,12 @@
+import type { ReactNode } from "react"
 import {
-  type ComponentRef,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  type LayoutChangeEvent,
-  Platform,
   ScrollView,
   type StyleProp,
   StyleSheet,
   View,
   type ViewStyle,
 } from "react-native"
-import { SafeAreaInsetsContext } from "react-native-safe-area-context"
+import { KeyboardAvoidingView } from "react-native-keyboard-controller"
 
 import { type ResponsiveLane, Spacing } from "@/theme"
 
@@ -38,6 +27,11 @@ type KeyboardSafeActionLayoutProps = {
   | { contentPlacement: "center"; scrollsUnderHeader?: never }
 )
 
+// Keyboard avoidance is react-native-keyboard-controller's (KeyboardProvider is
+// mounted in the root layout): `automaticOffset` reads the view's true window
+// position natively, so the same `padding` behavior keeps the sibling action
+// region right above the keyboard on iOS and on Android edge-to-edge, frame by
+// frame with the keyboard animation, with no measureInWindow arithmetic here.
 export function KeyboardSafeActionLayout({
   children,
   actions,
@@ -52,54 +46,15 @@ export function KeyboardSafeActionLayout({
 }: KeyboardSafeActionLayoutProps) {
   const centered = contentPlacement === "center"
   const { laneStyle, onLayout } = useAdaptiveLayout(lane)
-  const ownerRef = useRef<ComponentRef<typeof View>>(null)
-  const keyboardTopRef = useRef<number | null>(null)
-  const [keyboardVerticalOffset, setKeyboardVerticalOffset] = useState(0)
-  const [keyboardOverlap, setKeyboardOverlap] = useState<number | null>(null)
-  // Android measureInWindow starts below the status bar (the visible frame's
-  // top), while keyboardDidShow reports the keyboard top in screen coordinates;
-  // under edge-to-edge the safe-area top is that status bar.
-  const statusBar = useContext(SafeAreaInsetsContext)?.top ?? 0
-  const keyboardInset =
-    keyboardOverlap === null ? 0 : Math.max(0, keyboardOverlap + statusBar)
 
-  const measureKeyboardInset = () => {
-    ownerRef.current?.measureInWindow((_x, y, _width, height) => {
-      const keyboardTop = keyboardTopRef.current
-      if (keyboardTop === null || !Number.isFinite(y + height)) return
-      setKeyboardOverlap(y + height - keyboardTop)
-    })
-  }
-
-  useEffect(() => {
-    if (Platform.OS !== "android") return
-    const show = Keyboard.addListener("keyboardDidShow", (event) => {
-      keyboardTopRef.current = event.endCoordinates.screenY
-      measureKeyboardInset()
-    })
-    const hide = Keyboard.addListener("keyboardDidHide", () => {
-      keyboardTopRef.current = null
-      setKeyboardOverlap(null)
-    })
-    return () => {
-      show.remove()
-      hide.remove()
-    }
-  }, [])
-
-  const handleLayout = (event: LayoutChangeEvent) => {
-    onLayout(event)
-    if (Platform.OS === "android") {
-      if (keyboardTopRef.current !== null) measureKeyboardInset()
-      return
-    }
-    ownerRef.current?.measureInWindow((_x, y) => {
-      if (Number.isFinite(y) && y >= 0) setKeyboardVerticalOffset(y)
-    })
-  }
-
-  const body = (
-    <>
+  return (
+    <KeyboardAvoidingView
+      testID={testID}
+      behavior="padding"
+      automaticOffset
+      onLayout={onLayout}
+      style={styles.owner}
+    >
       <ScrollView
         {...headerScrollProps(centered ? false : (scrollsUnderHeader ?? true))}
         testID={
@@ -126,36 +81,7 @@ export function KeyboardSafeActionLayout({
       >
         {actions}
       </View>
-    </>
-  )
-
-  return (
-    <View
-      ref={ownerRef}
-      testID={testID === undefined ? undefined : `${testID}-window-owner`}
-      onLayout={handleLayout}
-      style={styles.owner}
-    >
-      {/* Not KeyboardAvoidingView on Android: its keyboardDidHide screenY is the
-          visible height, not a Y, so no static offset fits open and close. */}
-      {Platform.OS === "android" ? (
-        <View
-          testID={testID}
-          style={[styles.owner, { paddingBottom: keyboardInset }]}
-        >
-          {body}
-        </View>
-      ) : (
-        <KeyboardAvoidingView
-          testID={testID}
-          behavior="height"
-          keyboardVerticalOffset={keyboardVerticalOffset}
-          style={styles.owner}
-        >
-          {body}
-        </KeyboardAvoidingView>
-      )}
-    </View>
+    </KeyboardAvoidingView>
   )
 }
 

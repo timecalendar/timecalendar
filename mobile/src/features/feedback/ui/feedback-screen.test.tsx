@@ -48,14 +48,10 @@ it.each([390, 768, 800, 1024])(
   async (width) => {
     const view = await render(<FeedbackScreen />)
     await act(() =>
-      fireEvent(
-        view.getByTestId("feedback-keyboard-layout-window-owner"),
-        "layout",
-        {
-          nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
-          persist: jest.fn(),
-        },
-      ),
+      fireEvent(view.getByTestId("feedback-keyboard-layout"), "layout", {
+        nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
+        persist: jest.fn(),
+      }),
     )
     expect(
       StyleSheet.flatten(view.getByTestId("feedback-layout-owner").props.style)

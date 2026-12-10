@@ -162,7 +162,7 @@ describe("IcalUrlScreen", () => {
 
   it("keeps import fields and states in a measured readable tablet lane", async () => {
     const { getByTestId } = await render(<IcalUrlScreen />)
-    const owner = getByTestId("ical-url-keyboard-layout-window-owner")
+    const owner = getByTestId("ical-url-keyboard-layout")
 
     await act(() =>
       fireEvent(owner, "layout", {
