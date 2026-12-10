@@ -1,3 +1,19 @@
+## 2026-12-10 — Personal-event editor: native modal, inset-grouped form
+
+- The personal-event form opens with `sheetRoute({ detent: "large", android: "modal" })` under a
+  `SheetHeader` (Cancel, title, Save disabled on an empty title, a spinner while saving); the
+  sticky Save/Delete bar is gone (`personal-event-actions.tsx` deleted) and Delete is the last,
+  destructive row of an existing event ([features.md](./features.md) → `personal-events`).
+- A dirty form cannot be swiped away; Cancel and Android Back ask before discarding
+  (`useDiscardChangesGuard`).
+- New events start on the next half hour; moving the start keeps the duration
+  (`form/defaults.ts`).
+- `DateTimeField` grouped on Android takes `formatDate` / `formatTime` and draws independent date
+  and time pills; `ColorSwatchField` takes `variant` and draws 32 pt swatches with a check, a
+  tinted ring and a selection haptic.
+- Maestro `02-personal-event.yaml` saves through `helpers/save-personal-event.yaml` (iOS by the
+  "Save" label, Android by the Compose tag).
+
 ## 2026-12-10 — Native UX wave 2B: event details and checklist
 
 - Event details move to the inset-grouped surface with a keyboard-aware scroll, an unboxed hero,

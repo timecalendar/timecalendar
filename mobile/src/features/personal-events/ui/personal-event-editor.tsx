@@ -1,7 +1,9 @@
 import { router } from "expo-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StyleSheet } from "react-native"
 
+import { SheetHeader } from "@/components/chrome"
 import { haptics, KeyboardSafeActionLayout } from "@/design"
 import type { AppLocale } from "@/features/calendar/data"
 import type { PersonalEvent } from "@/features/personal-events/data"
@@ -9,16 +11,19 @@ import {
   buildEventFromForm,
   type EventFormErrors,
   type EventFormValues,
+  initialEventFormValues,
+  isEventFormDirty,
   useSaveEvent,
   validateEventForm,
+  withStart,
 } from "@/features/personal-events/form"
 
 import { DEFAULT_SWATCH } from "./color-swatch-presets"
-import { PersonalEventActions } from "./personal-event-actions"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
+import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-confirmation"
 
 type PersonalEventEditorProps = {
@@ -28,94 +33,124 @@ type PersonalEventEditorProps = {
   existing: PersonalEvent | undefined
   locale: AppLocale
   displayZone: string
+  /** The clock a new event's default start is rounded from (tests pin it). */
+  now?: () => Date
 }
 
-function initialValues(existing?: PersonalEvent): EventFormValues {
-  if (existing !== undefined) {
-    return {
-      title: existing.title,
-      startsAt: existing.startsAt,
-      endsAt: existing.endsAt,
-      color: existing.color,
-      location: existing.location ?? "",
-      description: existing.description ?? "",
-    }
-  }
-  const startsAt = new Date()
-  return {
-    title: "",
-    startsAt,
-    endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000),
-    color: DEFAULT_SWATCH,
-    location: "",
-    description: "",
-  }
-}
-
+// The modal editor (Apple Calendar's New Event sheet, the M3 full-screen
+// dialog): Cancel / title / Save live in the native header, the fields scroll
+// alone in an inset-grouped form so the focused one is kept above the keyboard,
+// and Delete is the calm last row of an existing event.
 export function PersonalEventEditor({
   uid,
   openedFromEventDetails = false,
   existing,
   locale,
   displayZone,
+  now = () => new Date(),
 }: PersonalEventEditorProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<EventFormValues>(() =>
-    initialValues(existing),
+  const [initial] = useState<EventFormValues>(() =>
+    initialEventFormValues(existing, {
+      now: now(),
+      zone: displayZone,
+      color: DEFAULT_SWATCH,
+    }),
   )
+  const [values, setValues] = useState<EventFormValues>(initial)
   const [errors, setErrors] = useState<EventFormErrors>({})
   const [saving, setSaving] = useState(false)
+  // A double tap lands both presses before `saving` re-renders.
+  const saveInFlight = useRef(false)
   const save = useSaveEvent()
   const deletion = usePersonalEventDeleteConfirmation(uid, {
     openedFromEventDetails,
+    // Called after the delete resolves, long after `guard` below exists.
+    beforeLeave: () => guard.allowLeave(),
   })
+  const busy = saving || deletion.isDeleting
+  const dirty = isEventFormDirty(values, initial)
+  const guard = useDiscardChangesGuard({ dirty, busy })
 
   const update: UpdateEventFormValue = (key, value) => {
-    setValues((previous) => ({ ...previous, [key]: value }))
+    setValues((previous) =>
+      key === "startsAt"
+        ? withStart(previous, value as Date)
+        : { ...previous, [key]: value },
+    )
   }
 
   async function onSave() {
-    if (saving) return
+    if (busy || saveInFlight.current) return
     const validation = validateEventForm(values)
     setErrors(validation.errors)
     if (!validation.valid) {
+      haptics.error()
       return
     }
+    saveInFlight.current = true
     setSaving(true)
     const saved = await save
       .save(buildEventFromForm(values, existing))
-      .finally(() => setSaving(false))
+      .finally(() => {
+        saveInFlight.current = false
+        setSaving(false)
+      })
     if (saved) {
       haptics.success()
+      guard.allowLeave()
       router.back()
+      return
     }
+    haptics.error()
   }
 
+  const failure = save.failed
+    ? t("personalEvents.form.error.saveFailed")
+    : deletion.deleteFailed
+      ? t("personalEvents.form.error.deleteFailed")
+      : undefined
+
   return (
-    <KeyboardSafeActionLayout
-      testID="personal-event-form-responsive-owner"
-      actions={
-        <PersonalEventActions
-          canDelete={uid !== undefined}
-          isSaving={saving}
-          isDeleting={deletion.isDeleting}
-          saveFailed={save.failed}
-          deleteFailed={deletion.deleteFailed}
-          onSave={onSave}
-          onDelete={deletion.requestDelete}
+    <>
+      <SheetHeader
+        testID="personal-event"
+        cancel={{
+          label: t("personalEvents.form.cancel"),
+          onPress: guard.requestClose,
+          disabled: busy,
+        }}
+        save={{
+          label: t("personalEvents.form.save"),
+          onPress: () => void onSave(),
+          disabled: values.title.trim().length === 0 || busy,
+        }}
+        loading={saving}
+        dismissDisabled={dirty || busy}
+      />
+      <KeyboardSafeActionLayout
+        testID="personal-event-form-responsive-owner"
+        contentContainerStyle={styles.form}
+      >
+        <PersonalEventFields
+          values={values}
+          errors={errors}
+          failure={failure}
+          autoFocusTitle={uid === undefined}
+          locale={locale}
+          displayZone={displayZone}
+          update={update}
+          onDelete={uid === undefined ? undefined : deletion.requestDelete}
+          busy={busy}
           t={t}
         />
-      }
-    >
-      <PersonalEventFields
-        values={values}
-        errors={errors}
-        locale={locale}
-        displayZone={displayZone}
-        update={update}
-        onSubmitTitle={onSave}
-        t={t}
-      />
-    </KeyboardSafeActionLayout>
+      </KeyboardSafeActionLayout>
+    </>
   )
 }
+
+// The sections space themselves (ListSection's bottom margin), as in a
+// SwiftUI Form; the layout's field gap would double it.
+const styles = StyleSheet.create({
+  form: { gap: 0 },
+})

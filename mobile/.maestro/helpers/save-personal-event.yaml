@@ -1,0 +1,16 @@
+# Taps the personal-event editor's header Save. iOS draws it as a native
+# toolbar checkmark, reachable only by its accessibility label; Android's M3
+# dialog bar carries the Compose test tag.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Save"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "personal-event-save"

@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
+import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
 import { eventUidFromParam, resolveLocale } from "@/features/calendar/data"
 import {
@@ -42,8 +43,20 @@ export default function PersonalEventFormScreen() {
               : t("personalEvents.form.editTitle"),
         }}
       />
+      {editable ? null : (
+        // The editor brings its own Cancel / Save; a status page still needs
+        // a way out of the modal.
+        <SheetHeader
+          testID="personal-event"
+          cancel={{
+            label: t("personalEvents.form.cancel"),
+            onPress: () => router.back(),
+          }}
+        />
+      )}
       <RootPage
         scrollsUnderHeader={editable}
+        surface="grouped"
         lane="readable"
         testID="personal-event-form-layout-owner"
       >

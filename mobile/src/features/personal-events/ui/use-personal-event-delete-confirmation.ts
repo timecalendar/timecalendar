@@ -21,7 +21,14 @@ export function leaveAfterDelete(openedFromEventDetails: boolean) {
 
 export function usePersonalEventDeleteConfirmation(
   uid?: string,
-  { openedFromEventDetails = false }: { openedFromEventDetails?: boolean } = {},
+  {
+    openedFromEventDetails = false,
+    beforeLeave,
+  }: {
+    openedFromEventDetails?: boolean
+    /** Runs just before the screen leaves after a delete (the discard guard). */
+    beforeLeave?: () => void
+  } = {},
 ) {
   const { t } = useTranslation()
   const deletion = useDeleteEvent()
@@ -67,14 +74,17 @@ export function usePersonalEventDeleteConfirmation(
             }
             promptGeneration.current += 1
             phase.current = "deleting"
+            haptics.warning()
             setIsDeleting(true)
 
             const removed = await deletion.remove(uid)
             if (removed) {
               haptics.success()
+              beforeLeave?.()
               leaveAfterDelete(openedFromEventDetails)
               return
             }
+            haptics.error()
             phase.current = "idle"
             setIsDeleting(false)
           },

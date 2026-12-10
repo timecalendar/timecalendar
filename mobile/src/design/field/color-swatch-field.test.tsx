@@ -10,13 +10,19 @@ import {
   type ViewStyle,
 } from "react-native"
 
+import { haptics } from "@/design/haptics"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, MinTouchTarget, Radii, StateOpacity } from "@/theme"
 
 import {
   ColorSwatchField,
   type ColorSwatchFieldProps,
+  SwatchSize,
 } from "./color-swatch-field"
+
+jest.mock("@/design/haptics", () => ({
+  haptics: { selection: jest.fn() },
+}))
 
 const mockPressableProps = jest.fn<void, [PressableProps]>()
 jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
@@ -36,7 +42,12 @@ jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
   }
 })
 
-beforeEach(() => mockPressableProps.mockClear())
+beforeEach(() => {
+  mockPressableProps.mockClear()
+  jest.mocked(haptics.selection).mockClear()
+})
+
+const hidden = { includeHiddenElements: true } as const
 
 const options = [
   { color: "#E91E63", label: "Pink" },
@@ -83,7 +94,8 @@ describe("on Android", () => {
   it("is a radio group of named radios with only the value checked", async () => {
     await renderField()
     expect(
-      screen.getByTestId("color-#E91E63").parent?.props.accessibilityRole,
+      screen.getByTestId("color-#E91E63").parent?.parent?.props
+        .accessibilityRole,
     ).toBe("radiogroup")
     for (const option of options) {
       const swatch = screen.getByTestId(`color-${option.color}`)
@@ -144,33 +156,36 @@ describe("on iOS", () => {
 describe.each(["ios", "android"] as const)("on %s", (platform) => {
   usePlatform(platform)
 
-  it("reports the pressed option's color verbatim", async () => {
+  it("reports the pressed option's color verbatim with a selection tick", async () => {
     const { onChange } = await renderField()
     await fireEvent.press(screen.getByTestId("color-#009688"))
     expect(onChange).toHaveBeenCalledWith("#009688")
+    expect(haptics.selection).toHaveBeenCalledTimes(1)
   })
 
-  it("sizes each swatch as a touch-target circle with no hit slop", async () => {
+  it("draws a compact circle padded to the touch target", async () => {
     await renderField()
     const style = swatchStyle("#E91E63")
+    expect(SwatchSize).toBe(32)
     expect(style).toMatchObject({
-      width: MinTouchTarget,
-      height: MinTouchTarget,
+      width: SwatchSize,
+      height: SwatchSize,
       borderRadius: Radii.pill,
     })
-    expect(swatchProps("#E91E63").hitSlop).toBeUndefined()
+    expect(SwatchSize + 2 * Number(swatchProps("#E91E63").hitSlop)).toBe(
+      MinTouchTarget,
+    )
   })
 
-  it("rings the selected swatch without shifting the unselected ones", async () => {
+  it("marks only the selected swatch with a white check and a tinted ring", async () => {
     await renderField()
-    expect(swatchStyle("#3F51B5")).toMatchObject({
-      borderColor: Colors.light.text,
-      borderWidth: 3,
-    })
-    expect(swatchStyle("#E91E63")).toMatchObject({
-      borderColor: "transparent",
-      borderWidth: 3,
-    })
+    expect(screen.getByTestId("color-#3F51B5-check", hidden)).toBeOnTheScreen()
+    expect(
+      StyleSheet.flatten(screen.getByTestId("color-#3F51B5-ring").props.style),
+    ).toMatchObject({ borderColor: "#3F51B5", position: "absolute", top: -4 })
+    expect(screen.queryByTestId("color-#E91E63-check", hidden)).toBeNull()
+    expect(screen.queryByTestId("color-#E91E63-ring")).toBeNull()
+    expect(swatchStyle("#E91E63")).not.toHaveProperty("borderWidth")
   })
 
   it("ignores presses and marks every swatch disabled", async () => {
@@ -181,6 +196,7 @@ describe.each(["ios", "android"] as const)("on %s", (platform) => {
       await fireEvent.press(swatch)
     }
     expect(onChange).not.toHaveBeenCalled()
+    expect(haptics.selection).not.toHaveBeenCalled()
     expect(
       StyleSheet.flatten(screen.getByTestId("color-label").props.style),
     ).toMatchObject({ opacity: StateOpacity.disabled })
