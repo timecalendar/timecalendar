@@ -47,7 +47,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         # Full history without blobs: enough to find the base commit and diff
         # file names, at a fraction of a full clone.
@@ -107,13 +107,13 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set up pnpm
       uses: pnpm/action-setup@v6
 
     - name: Set up Node
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
         cache: pnpm
@@ -140,13 +140,13 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set up pnpm
       uses: pnpm/action-setup@v6
 
     - name: Set up Node
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
         cache: pnpm
@@ -179,7 +179,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     # Pure Node configuration checks: no package credentials or GHCR access.
     - name: Test retention workflow contract
@@ -193,10 +193,10 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set up Helm
-      uses: azure/setup-helm@v4.3.1
+      uses: azure/setup-helm@v5.1.0
       with:
         version: v3.16.4
 
@@ -209,7 +209,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     # Pure git + shell, so no Node setup. The properties it asserts (the hook's
     # file mode, and its npx invocation) are each invisible under one of the two
@@ -223,7 +223,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     # A fake docker records ci/e2e-server.sh's compose calls; no Docker or Node
     # needed. Guards the seed-before-boot order on every push, not only nightly.
@@ -236,7 +236,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         # The scan derives its identity patterns from this repository's own
         # commit authors, and diffs against the merge base. A shallow clone has
@@ -244,7 +244,7 @@ jobs:
         fetch-depth: 0
 
     - name: Set up Node
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
 
@@ -297,7 +297,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set target environment
       run: ./ci/set-target-env.sh
@@ -365,7 +365,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set target environment
       run: ./ci/set-target-env.sh
@@ -399,7 +399,7 @@ jobs:
     steps:
 
     - name: Checkout main
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Download server image artifact
       uses: actions/download-artifact@v8
