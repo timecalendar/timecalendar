@@ -36,8 +36,12 @@ Most native deps **autolink with no `plugins` entry** (`react-native-mmkv` v4/Ni
   `timecalendarSemantics` modifier in Expo UI's `ModifierRegistry` (content description and
   `Role.Button` for `NativeListRow`, ADR [073](./decisions/073-list-row-family.md)). Its Gradle
   build applies the Kotlin Compose compiler plugin and depends on Expo UI at the installed
-  version (the `:expo-ui` project when it is built from source, else its published artifact) and
-  `androidx.compose.ui:ui-android` at Expo UI's Compose version. `ModifierRegistry` is not a
+  version (the `:expo-ui` project when it is built from source, else its published artifact),
+  `androidx.compose.ui:ui-android` at Expo UI's Compose version, and `react-android`: since
+  `@expo/ui` 58 a modifier config is a `Map<String, Dynamic>`, and Expo UI keeps `react-android`
+  as an `implementation` dependency, so the module declares it to see `Dynamic`. It reads a config
+  value only when its `ReadableType` is `String`; absent, null or other types mean "not set".
+  `ModifierRegistry` is not a
   documented public API: an `@expo/ui` bump re-checks the `register` signature, and the Android
   E2E build and flow 03's description assertion prove it.
 - **`expo-haptics`** (best-effort native feedback through the `haptics` helper in `@/design`) and **`expo-network`** (reachability for TanStack Query's `onlineManager`, [data.md](./data.md) → Query runtime) autolink with no `plugins` entry and need no permission string. Both are mocked per suite under Jest.

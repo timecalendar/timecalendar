@@ -38,10 +38,13 @@ android {
 }
 
 dependencies {
+  // @expo/ui 58 hands modifier configs over as Map<String, Dynamic>; Dynamic lives in
+  // react-android, which @expo/ui only exposes as an `implementation` dependency.
+  implementation 'com.facebook.react:react-android'
   if (expoUiProject != null) {
     implementation expoUiProject
   } else {
     implementation "expo.modules.ui:expo.modules.ui:${expoUiVersion}"
   }
-  implementation 'androidx.compose.ui:ui-android:1.10.6'
+  implementation 'androidx.compose.ui:ui-android:1.12.1'
 }
