@@ -169,7 +169,7 @@ describe("OwnedCalendarDateHeader", () => {
       ).toBe(56)
     })
 
-    it("shows each all-day event in its columns and opens it on press", async () => {
+    it("renders a multi-day all-day event as one spanning bar and opens it on press", async () => {
       const onAllDayPress = jest.fn()
       await render(
         header({
@@ -185,33 +185,93 @@ describe("OwnedCalendarDateHeader", () => {
       )
       expect(style.minHeight).toBeGreaterThan(56)
 
-      const first = screen.getByTestId(
-        "owned-calendar-all-day-2026-06-16-exams",
-      )
-      const second = screen.getByTestId(
-        "owned-calendar-all-day-2026-06-17-exams",
-      )
-      // The span reads as one bar: squared where it crosses the column edge.
-      expect(StyleSheet.flatten(first.props.style)).toMatchObject({
-        borderTopRightRadius: 0,
-        borderBottomRightRadius: 0,
-      })
-      expect(StyleSheet.flatten(second.props.style)).toMatchObject({
-        borderTopLeftRadius: 0,
-        borderBottomLeftRadius: 0,
-      })
+      const bar = screen.getByTestId("owned-calendar-all-day-2026-06-16-exams")
+      expect(
+        screen.queryByTestId("owned-calendar-all-day-2026-06-17-exams"),
+      ).toBeNull()
       expect(
         screen.queryByTestId("owned-calendar-all-day-2026-06-18-exams"),
       ).toBeNull()
 
       const pills = screen.getAllByRole("button", { name: /Event exams/ })
-      expect(pills).toHaveLength(2)
-      await fireEvent.press(pills[0]!)
+      expect(pills).toHaveLength(1)
+      await fireEvent.press(bar)
       expect(onAllDayPress).toHaveBeenCalledWith("exams")
-      expect(screen.getAllByText("Event exams")[0]).toHaveProp(
+      expect(screen.getByText("Event exams")).toHaveProp(
         "maxFontSizeMultiplier",
         1.25,
       )
+    })
+
+    it("collapses the all-day lane to zero height on an empty committed week even when an adjacent mounted week has all-day events", async () => {
+      const emptyWeek = presentation(INDEX + 1, [])
+      const busyWeek = presentation(INDEX, [
+        dateOnly("exams", "2026-06-16", "2026-06-18"),
+      ])
+      const view = await render(
+        <OwnedCalendarDateHeader
+          registerHeading={jest.fn()}
+          pages={[
+            { presentation: busyWeek, index: INDEX, committed: false },
+            { presentation: emptyWeek, index: INDEX + 1, committed: true },
+          ]}
+          moving={false}
+          slotSource={{
+            livePage: shared(INDEX + 1),
+            activeGeneration: shared(0),
+            generation: 0,
+            origin: INDEX + 1,
+            pageWidth: 350,
+          }}
+          heading="Monday, June 22nd, 2026"
+          controlSymbol="‹ ›"
+          previousPageLabel="Previous week"
+          nextPageLabel="Next week"
+          onAccessiblePageRequest={jest.fn()}
+          todayKey="2026-06-17"
+          todayLabel="Today"
+          onAllDayPress={jest.fn()}
+          onAllDayOverflow={jest.fn()}
+        />,
+      )
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).minHeight,
+      ).toBe(56)
+
+      // While panning/springing, mounted pages keep lane height so pills never clip.
+      await view.rerender(
+        <OwnedCalendarDateHeader
+          registerHeading={jest.fn()}
+          pages={[
+            { presentation: busyWeek, index: INDEX, committed: false },
+            { presentation: emptyWeek, index: INDEX + 1, committed: true },
+          ]}
+          moving
+          slotSource={{
+            livePage: shared(INDEX + 0.5),
+            activeGeneration: shared(0),
+            generation: 0,
+            origin: INDEX + 1,
+            pageWidth: 350,
+          }}
+          heading="Monday, June 22nd, 2026"
+          controlSymbol="‹ ›"
+          previousPageLabel="Previous week"
+          nextPageLabel="Next week"
+          onAccessiblePageRequest={jest.fn()}
+          todayKey="2026-06-17"
+          todayLabel="Today"
+          onAllDayPress={jest.fn()}
+          onAllDayOverflow={jest.fn()}
+        />,
+      )
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).minHeight,
+      ).toBeGreaterThan(56)
     })
 
     it("folds a crowded day into a +N pill that opens the chooser", async () => {

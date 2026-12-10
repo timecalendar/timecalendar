@@ -277,6 +277,23 @@ export function useOwnedCalendarZoom({
     })
   }
 
+  // Android Fabric's Animated.ScrollView can skip a secondary onLayout when an
+  // ancestor SafeAreaView removes landscape cutout insets after rotating back
+  // to portrait. Syncing from the plain outer shell View keeps pageWidth exact.
+  const onShellWidthChange = (nextWidth: number) => {
+    if (nextWidth <= 0) return
+    const currentHeight = viewportHeight.get()
+    if (Math.abs(nextWidth - viewportWidth.get()) <= GEOMETRY_EPSILON) return
+    viewportWidth.set(nextWidth)
+    if (currentHeight <= 0) return
+    onViewportGeometryChange({
+      width: nextWidth,
+      height: currentHeight,
+      topInset: topInset.get(),
+      bottomInset: bottomInset.get(),
+    })
+  }
+
   const invalidateForGeometry = (
     revision: number,
     nextRawOffset: number,
@@ -370,6 +387,7 @@ export function useOwnedCalendarZoom({
   return {
     geometryRevision,
     onScroll,
+    onShellWidthChange,
     onViewportLayout,
     invalidateForGeometry,
     pinchActive,

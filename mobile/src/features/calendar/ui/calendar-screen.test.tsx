@@ -1368,10 +1368,25 @@ describe("CalendarScreen retained Agenda", () => {
       paddingHorizontal: metrics.gutter,
     })
     expect(screen.getByText("1/2", HIDDEN)).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("agenda-section-list").props
+        .maintainVisibleContentPosition,
+    ).toEqual({ minIndexForVisible: 1 })
     screen
       .getByTestId("agenda-section-list")
       .props.refreshControl.props.onRefresh()
     expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it("disables maintainVisibleContentPosition while Agenda has no sections so newly added events are not clipped above the viewport", async () => {
+    mockUseCalendarEvents.mockReturnValue([])
+    await render(<CalendarScreen />)
+    await openAgenda()
+
+    expect(
+      screen.getByTestId("agenda-section-list").props
+        .maintainVisibleContentPosition,
+    ).toBeUndefined()
   })
 
   it.each([

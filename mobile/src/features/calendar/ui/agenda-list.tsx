@@ -153,7 +153,14 @@ export function AgendaList({
         Platform.OS === "android" && styles.fabClearance,
       ]}
       stickySectionHeadersEnabled
-      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+      // Only preserve scroll position once sections exist. VirtualizedList
+      // adds +1 for ListHeaderComponent ("Show earlier days"), so keeping MVCP
+      // enabled on an empty list sets minIndexForVisible=1 on RCTScrollView,
+      // anchoring onto the "Show more days" footer and scrolling newly added
+      // events off the top of the viewport on iOS.
+      maintainVisibleContentPosition={
+        sections.length > 0 ? { minIndexForVisible: 0 } : undefined
+      }
       refreshControl={refreshControl}
       onScrollToIndexFailed={(info) => {
         if (scrollRetries.current >= MAX_SCROLL_RETRIES) return

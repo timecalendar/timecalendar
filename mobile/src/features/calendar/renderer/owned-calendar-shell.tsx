@@ -245,11 +245,15 @@ export function OwnedCalendarShell({
     <View
       testID="owned-calendar-shell"
       collapsable={false}
+      onLayout={({ nativeEvent }) =>
+        coordinator.onShellWidthChange(nativeEvent.layout.width)
+      }
       style={[styles.shell, { backgroundColor: theme.background }]}
     >
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}
         pages={pages}
+        moving={moving}
         slotSource={slotSource}
         heading={heading}
         controlSymbol={t("calendar.pageControlSymbol")}

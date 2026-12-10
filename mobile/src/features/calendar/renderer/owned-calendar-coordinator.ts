@@ -292,6 +292,7 @@ export function useOwnedCalendarCoordinator({
     onScrollBeginDrag,
     onScrollEndDrag,
     onMomentumScrollBegin,
+    onShellWidthChange: zoom.onShellWidthChange,
     onViewportLayout: zoom.onViewportLayout,
     pinchGesture: zoom.pinchGesture,
     pixelsPerHour: zoom.pixelsPerHour,
