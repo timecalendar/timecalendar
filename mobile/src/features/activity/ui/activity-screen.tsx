@@ -23,6 +23,7 @@ import {
   useActivityState,
 } from "@/features/activity/data"
 import {
+  eventRoute,
   formatEventDateRange,
   formatFullDateTime,
   resolveLocale,
@@ -276,7 +277,7 @@ function ActivityItemRow({
   return (
     <ListRow
       {...row}
-      href={`/event-details/${event.uid}`}
+      href={eventRoute(event.uid)}
       hint={t("activity.item.hint")}
     />
   )

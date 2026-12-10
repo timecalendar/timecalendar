@@ -371,6 +371,27 @@ describe("EventDetailsScreen", () => {
     ).toBeTruthy()
   })
 
+  it("keeps checklist taps working while the keyboard is open (G3-M8)", async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByTestId("event-details-content").props
+        .keyboardShouldPersistTaps,
+    ).toBe("handled")
+  })
+
+  it.each([
+    ["event~2F12345@univ.fr", "event/12345@univ.fr"],
+    [["a~3Fb~23c", "ignored"], "a?b#c"],
+    ["~2E~2E", ".."],
+  ])(
+    "reads the encoded uid route param %p back as %p (G3-C4)",
+    async (param, uid) => {
+      mockUseLocalSearchParams.mockReturnValue({ uid: param })
+      await render(<EventDetailsScreen />)
+      expect(mockUseEventDetails).toHaveBeenCalledWith(uid)
+    },
+  )
+
   it("renders an accessible not-found message when the event is missing", async () => {
     mockUseEventDetails.mockReturnValue({ event: null, loading: false })
     await render(<EventDetailsScreen />)
@@ -600,10 +621,9 @@ describe.each(["ios", "android"] as const)(
       const edit = screen.getByLabelText("Edit this event")
       const user = userEvent.setup()
       await user.press(edit)
-      expect(push).toHaveBeenCalledWith({
-        pathname: "/personal-event-form",
-        params: { uid: "pers-1", origin: "event-details" },
-      })
+      expect(push).toHaveBeenCalledWith(
+        "/personal-event-form?uid=pers-1&origin=event-details",
+      )
     })
 
     it("offers NO Edit action for a synced event (Edit is personal-only)", async () => {

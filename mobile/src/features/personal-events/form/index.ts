@@ -1,5 +1,10 @@
 export { buildEventFromForm } from "./build"
-export { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
+export {
+  type EventToEdit,
+  useDeleteEvent,
+  useEventToEdit,
+  useSaveEvent,
+} from "./hooks"
 export type {
   EventFormErrors,
   EventFormValidation,

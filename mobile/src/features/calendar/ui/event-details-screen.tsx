@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { ScrollView, StyleSheet } from "react-native"
+import { StyleSheet } from "react-native"
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import { ErrorNotice, RootPage } from "@/design"
 import {
@@ -50,8 +51,15 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
         lane="readable"
       >
         {(layout) => (
-          <ScrollView
+          // The checklist is an inline form (G3-M8): react-native-keyboard-controller
+          // (KeyboardProvider in the root layout, runtime.md → Native deps)
+          // scrolls the focused note above the keyboard, and "handled" lets a tap
+          // on a checkbox / ↑ / ↓ / × land while the keyboard is open instead of
+          // only dismissing it.
+          <KeyboardAwareScrollView
             contentInsetAdjustmentBehavior="automatic"
+            keyboardShouldPersistTaps="handled"
+            bottomOffset={Spacing.four}
             testID="event-details-content"
             style={styles.scroll}
             contentContainerStyle={[layout.laneStyle, styles.content]}
@@ -62,7 +70,7 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
               locale={locale}
               displayZone={displayZone}
             />
-          </ScrollView>
+          </KeyboardAwareScrollView>
         )}
       </RootPage>
     </>

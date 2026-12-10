@@ -25,7 +25,14 @@ import {
 // expo-router router (testing.md mock-at-mutator). @/firebase is mocked so
 // recordUnknownError is a spy and the entrypoints hand back driveable handlers.
 jest.mock("@/firebase")
-jest.mock("@/features/calendar/data")
+// The sync seam is mocked; the pure route builder stays real so the pushed href
+// is the actual encoded route (G3-C4).
+jest.mock("@/features/calendar/data", () => ({
+  useSyncCalendars: jest.fn(),
+  eventRoute: jest.requireActual<
+    typeof import("@/features/calendar/data/routes")
+  >("@/features/calendar/data/routes").eventRoute,
+}))
 // The second, INDEPENDENT cross-feature seam notification receipt now drives
 // (TIM-399 / ADR 049 D4), mocked at the feature barrel like the sync above it.
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
@@ -131,6 +138,28 @@ describe("parseNotificationRoute", () => {
       ),
     ).toBeNull()
   })
+
+  it.each([["   "], [42], [null], [{ uid: "x" }]])(
+    "returns null when the event uid is not a non-blank string (%p)",
+    (uid) => {
+      expect(
+        parseNotificationRoute(
+          message("calendar_changed", { type: "new", event: { uid } }),
+        ),
+      ).toBeNull()
+    },
+  )
+
+  it.each([["null"], ["42"], ['{"type":"new","event":null}']])(
+    "returns null without crashing on a non-object payload (%s)",
+    (payload) => {
+      expect(
+        parseNotificationRoute({
+          data: { action: "calendar_changed", payload },
+        }),
+      ).toBeNull()
+    },
+  )
 })
 
 describe("useNotificationTapRouting", () => {
@@ -213,6 +242,23 @@ describe("useNotificationTapRouting", () => {
     expect(sync).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith("/event-details/u-9")
   })
+
+  it.each([
+    ["event/12345@univ.fr", "/event-details/event~2F12345@univ.fr"],
+    ["..", "/event-details/~2E~2E"],
+    ["a?b#c", "/event-details/a~3Fb~23c"],
+  ])(
+    "opens a hostile uid %p through the encoded event route, never a raw path",
+    async (uid, href) => {
+      await mount()
+      await act(async () => {
+        tapHandler()(
+          message("calendar_changed", { type: "new", event: { uid } }),
+        )
+      })
+      expect(push).toHaveBeenCalledWith(href)
+    },
+  )
 
   it("claims the foreground from a queued OTA reload when a tap navigates", async () => {
     await mount()

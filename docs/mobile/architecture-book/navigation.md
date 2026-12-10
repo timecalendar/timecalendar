@@ -186,3 +186,18 @@ Selecting iCal opens its input directly; source switching does not grow native h
 `onboarding/groups` (`…/onboarding/groups?schoolId=<id>`) is **off the normal path** — it persists a selection and dismisses without creating a calendar. It keeps its route and stays deep-linkable; deleting it is a separate cleanup.
 
 `src/app/onboarding/_layout.tsx` mounts `ImportDraftProvider` around the nested `Stack`, so one discriminated journey state wraps every route in the group. The state pins validated guide pages, locale, catalogue version, provider, draft revision, visited bound, completion, and guarded manual handoff only in branches where those values are legal. It survives backgrounding while the process and Stack stay mounted, but is never persisted. Completed guide pages remain navigable after Back; advancing them preserves completion and emits no duplicate completion event. Manual import requires current completion; QR and iCal additionally require the matching manual-selector handoff. Only the focused protected source route performs recovery. Completed journeys recover to their selected QR/iCal handoff (or the import chooser before selection), so changing source never restarts the guide. The chooser commits the selected handoff before opening the corresponding source. For incomplete journeys, illegal direct or restored routes replace themselves with provider selection for a complete unlisted draft, page 0 for a complete listed draft, or School otherwise. A recovery target equal to the current route renders closed recovery instead of replacing itself.
+
+## Event uids travel through routes encoded
+
+An iCal `UID` is arbitrary RFC 5545 text (`event/12345@univ.fr`, `a?b#c`, `100%`). Never
+interpolate one into an href. Build every event href with `eventRoute(uid)` and every
+personal-event form href with `personalEventFormRoute(uid?, { origin })`, both from
+`@/features/calendar/data`, and read the param back with `eventUidFromParam(param)`. That call also
+normalizes the `string | string[]` param shape.
+
+The encoding is `%`-free on purpose. Expo Router 58 decodes a param twice: once when it matches the
+path, and again in `useLocalSearchParams`. So `encodeURIComponent`, and Expo's own object hrefs,
+corrupt a UID that holds a literal escape such as `a%2Fb`. URL parsing also drops a `..` segment.
+`encodeRouteUid` writes every byte outside the unreserved set as `~XX`, keeping `@` literal and
+escaping `~` itself and all-dot UIDs. Plain UIDs stay byte-identical, so existing deep links keep
+working. `routes.router.test.tsx` pins the round trip through the real router.

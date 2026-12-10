@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next"
 import { Alert } from "react-native"
 
 import { useHeaderActions } from "@/components/chrome"
-import type { EventDetails } from "@/features/calendar/data"
+import {
+  type EventDetails,
+  personalEventFormRoute,
+} from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 
 export interface EventDetailsAction {
@@ -27,13 +30,10 @@ export function useEventDetailsAction(event: EventDetails): {
       action: {
         accessibilityLabel: t("eventDetails.edit.actionLabel"),
         text: t("eventDetails.edit.action"),
-        // origin=event-details: a delete from the form must also pop this
-        // details screen, whose event no longer exists.
         onPress: () =>
-          router.push({
-            pathname: "/personal-event-form",
-            params: { uid: event.id, origin: "event-details" },
-          }),
+          router.push(
+            personalEventFormRoute(event.id, { origin: "event-details" }),
+          ),
       },
       failed,
     }
