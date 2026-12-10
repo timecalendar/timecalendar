@@ -1,7 +1,8 @@
-import { fireEvent, render, within } from "@testing-library/react-native"
+import { act, fireEvent, render, within } from "@testing-library/react-native"
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router"
 import { AccessibilityInfo, StyleSheet } from "react-native"
 
+import { haptics } from "@/design"
 import type {
   ExportGuideCatalogue,
   ExportGuidePinnedSnapshot,
@@ -20,9 +21,15 @@ let mockBusy = false
 let mockScheme: "light" | "dark" = "light"
 let mockFontScale = 1
 
+const pagerMock = (
+  jest.requireMock("react-native-pager-view") as {
+    __pagerMock: { setPage: jest.Mock; setPageWithoutAnimation: jest.Mock }
+  }
+).__pagerMock
+
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  Stack: { Screen: jest.fn(() => null) },
+  Stack: { Screen: jest.fn(() => null), SearchBar: jest.fn(() => null) },
   useIsFocused: jest.fn(() => true),
   useLocalSearchParams: jest.fn(() => ({ pageIndex: "0" })),
 }))
@@ -189,7 +196,7 @@ describe("GuidePageScreen", () => {
     expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
   })
 
-  it("renders server strings inertly with localized progress and advances by push", async () => {
+  it("renders server strings inertly with localized progress and pages in place", async () => {
     mockUseImportDraft.mockReturnValue({
       state: {
         phase: "guide",
@@ -228,8 +235,86 @@ describe("GuidePageScreen", () => {
       StyleSheet.flatten(view.getByTestId("export-guide-next").props.style),
     ).toEqual(expect.objectContaining({ minHeight: expect.any(Number) }))
     await fireEvent.press(view.getByTestId("export-guide-next"))
+    // Next pages the pager in place: no screen is pushed per step.
+    expect(pagerMock.setPage).toHaveBeenCalledWith(1)
     expect(dispatch).toHaveBeenCalledWith({ type: "visit-page", pageIndex: 1 })
-    expect(router.push).toHaveBeenCalledWith("/onboarding/export-guide/1")
+    expect(router.push).not.toHaveBeenCalled()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 2 of 2",
+    )
+    expect(mockStackScreen).toHaveBeenLastCalledWith(
+      expect.objectContaining({ options: { title: "Second" } }),
+      undefined,
+    )
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
+    expect(view.getByText("Continue to import")).toBeTruthy()
+  })
+
+  it("treats a forward swipe as a visit and a backward swipe as a page change only", async () => {
+    mockUseImportDraft.mockReturnValue({
+      state: {
+        phase: "guide",
+        draft: {
+          institution: { kind: "unlisted", schoolName: "School" },
+          calendarName: "",
+        },
+        draftRevision: 1,
+        gateProgress: "programme",
+        snapshot,
+        visitedThrough: 0,
+      },
+      dispatch,
+    })
+    const view = await render(<GuidePageScreen />)
+
+    await fireEvent(view.getByTestId("export-guide-pager"), "pageSelected", {
+      nativeEvent: { position: 1 },
+    })
+    expect(dispatch).toHaveBeenCalledWith({ type: "visit-page", pageIndex: 1 })
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 2 of 2",
+    )
+
+    dispatch.mockClear()
+    await fireEvent(view.getByTestId("export-guide-pager"), "pageSelected", {
+      nativeEvent: { position: 0 },
+    })
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 1 of 2",
+    )
+  })
+
+  it("pins Next in a footer outside the page scroll with a step indicator", async () => {
+    mockUseImportDraft.mockReturnValue({
+      state: {
+        phase: "guide",
+        draft: {
+          institution: { kind: "unlisted", schoolName: "School" },
+          calendarName: "",
+        },
+        draftRevision: 1,
+        gateProgress: "programme",
+        snapshot,
+        visitedThrough: 0,
+      },
+      dispatch,
+    })
+    const view = await render(<GuidePageScreen />)
+
+    const footer = view.getByTestId("export-guide-footer")
+    expect(within(footer).getByTestId("export-guide-next")).toBeTruthy()
+    expect(
+      within(view.getByTestId("export-guide-page-scroll")).queryByTestId(
+        "export-guide-next",
+      ),
+    ).toBeNull()
+    expect(
+      within(footer).getByTestId("export-guide-page-dots", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+    expect(view.queryByTestId("export-guide-visible-back")).toBeNull()
   })
 
   it("renders the complete French shell for a French pinned page", async () => {
@@ -287,9 +372,11 @@ describe("GuidePageScreen", () => {
     )
     expect(
       StyleSheet.flatten(
-        view.getByTestId("export-guide-visible-back").props.style,
+        view.getByTestId("export-guide-page-dot-0", {
+          includeHiddenElements: true,
+        }).props.style,
       ),
-    ).toEqual(expect.objectContaining({ borderColor: Colors.dark.outline }))
+    ).toEqual(expect.objectContaining({ backgroundColor: Colors.dark.primary }))
     expect(mockStackScreen).toHaveBeenCalled()
   })
 
@@ -313,10 +400,9 @@ describe("GuidePageScreen", () => {
 
     expect(view.getByTestId("export-guide-page-scroll")).toBeTruthy()
     expect(view.getByTestId("export-guide-next")).toBeEnabled()
-    expect(view.getByTestId("export-guide-visible-back")).toBeEnabled()
   })
 
-  it("keeps native Stack Back enabled and makes visible Back pop once", async () => {
+  it("leaves Back to the native Stack header", async () => {
     mockUseImportDraft.mockReturnValue({
       state: {
         phase: "guide",
@@ -339,11 +425,7 @@ describe("GuidePageScreen", () => {
       }),
       undefined,
     )
-    expect(
-      within(view.getByTestId("export-guide-visible-back")).getByText("Back"),
-    ).toHaveStyle({ color: Colors.light.actionText })
-    await fireEvent.press(view.getByTestId("export-guide-visible-back"))
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(view.queryByText("Back")).toBeNull()
   })
 
   it("degrades a failed image to one accessible text-only meaning", async () => {
@@ -430,9 +512,12 @@ describe("GuidePageScreen", () => {
       expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
       expect(view.getByTestId("export-guide-next")).toBeEnabled()
       await fireEvent.press(view.getByTestId("export-guide-next"))
-      expect(router.push).toHaveBeenCalledWith(
-        pageIndex === 0 ? "/onboarding/export-guide/1" : "/onboarding/import",
-      )
+      if (pageIndex === 0) {
+        expect(pagerMock.setPage).toHaveBeenCalledWith(1)
+        expect(router.push).not.toHaveBeenCalled()
+      } else {
+        expect(router.push).toHaveBeenCalledWith("/onboarding/import")
+      }
       expect(dispatch).not.toHaveBeenCalled()
       expect(emitExportGuideEvent).not.toHaveBeenCalledWith(
         expect.objectContaining({ name: "export_guide_completed" }),
@@ -441,7 +526,7 @@ describe("GuidePageScreen", () => {
     },
   )
 
-  it("renders blocking recovery with single retry and ordinary Back", async () => {
+  it("renders blocking recovery with a single retry and leaves Back to the header", async () => {
     mockUseImportDraft.mockReturnValue({
       state: {
         phase: "blocked",
@@ -473,9 +558,8 @@ describe("GuidePageScreen", () => {
       undefined,
     )
     await fireEvent.press(view.getByTestId("export-guide-retry"))
-    await fireEvent.press(view.getByTestId("export-guide-back"))
     expect(mockRetry).toHaveBeenCalledTimes(1)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(view.queryByTestId("export-guide-back")).toBeNull()
   })
 
   it.each([
@@ -634,7 +718,7 @@ describe("ProviderSelectionScreen", () => {
     expect(router.push).toHaveBeenCalledWith("/onboarding/export-guide/0")
   })
 
-  it("leads a provider with its thumbnail and explains a failed one", async () => {
+  it("leads a provider with its thumbnail and falls back to its monogram", async () => {
     const provider = {
       slug: "future-provider",
       label: "Future Provider",
@@ -689,9 +773,74 @@ describe("ProviderSelectionScreen", () => {
       ),
     ).toBeNull()
     expect(
-      within(row).getByText(/^Instructional image unavailable/, {
+      within(row).getByText("F", { includeHiddenElements: true }),
+    ).toBeTruthy()
+    expect(
+      within(row).queryByText(/^Instructional image unavailable/, {
         includeHiddenElements: true,
       }),
-    ).toBeTruthy()
+    ).toBeNull()
+  })
+
+  const providerState = () => {
+    const provider = {
+      slug: "future-provider",
+      label: "Future Provider",
+      kind: "pages" as const,
+      selectable: true,
+      compatibility: { minClientSchema: 1, maxClientSchema: 1 },
+      pages: snapshot.pages,
+    }
+    const ecole = { ...provider, slug: "ecole", label: "École Directe" }
+    return {
+      phase: "selecting-provider",
+      draft: {
+        institution: { kind: "unlisted", schoolName: "School" },
+        calendarName: "",
+      },
+      draftRevision: 1,
+      gateProgress: "programme",
+      locale: "en",
+      catalogue: {
+        schemaVersion: 1,
+        catalogueVersion: "v1",
+        locale: "en",
+        providers: [provider, ecole],
+        rejectedProviders: {},
+      },
+      providers: [provider, ecole],
+    }
+  }
+
+  it("filters providers accent-insensitively from the native search bar", async () => {
+    mockUseImportDraft.mockReturnValue({ state: providerState(), dispatch })
+    const view = await render(<ProviderSelectionScreen />)
+    const searchBar = Stack.SearchBar as unknown as jest.Mock
+    const onChangeText = searchBar.mock.lastCall?.[0].onChangeText as (event: {
+      nativeEvent: { text: string }
+    }) => void
+
+    await act(async () => onChangeText({ nativeEvent: { text: "ecole" } }))
+    expect(view.getByTestId("export-guide-provider-ecole")).toBeTruthy()
+    expect(
+      view.queryByTestId("export-guide-provider-future-provider"),
+    ).toBeNull()
+
+    await act(async () => onChangeText({ nativeEvent: { text: "zzz" } }))
+    expect(view.getByTestId("export-guide-providers-no-results")).toBeTruthy()
+  })
+
+  it("reloads the catalogue on pull-to-refresh with a selection haptic", async () => {
+    mockUseImportDraft.mockReturnValue({ state: providerState(), dispatch })
+    mockLoad.mockReturnValue(Promise.resolve())
+    const selection = jest.spyOn(haptics, "selection")
+    const view = await render(<ProviderSelectionScreen />)
+    const list = view.getByLabelText(
+      "Choose the service your institution uses, then follow its export steps.",
+    )
+
+    await act(async () => list.props.refreshControl.props.onRefresh())
+    expect(mockLoad).toHaveBeenCalledTimes(1)
+    expect(selection).toHaveBeenCalledTimes(1)
   })
 })

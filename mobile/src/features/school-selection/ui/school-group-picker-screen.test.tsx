@@ -3,10 +3,13 @@ import { router, useLocalSearchParams } from "expo-router"
 import { AccessibilityInfo, StyleSheet } from "react-native"
 
 import { isDevVariant } from "@/config/variant"
+import { haptics } from "@/design"
 import { useSchoolGroups } from "@/features/school-selection/data"
 import { selectGroup, selectSchool } from "@/features/school-selection/store"
 import { useLeaveToHome } from "@/hooks/use-leave-to-home"
+import { headerBarItem } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { resolveResponsiveLayout, Spacing } from "@/theme"
 
 import SchoolGroupPickerScreen from "./school-group-picker-screen"
@@ -32,7 +35,7 @@ jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), dismissTo: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
 const mockUseSchoolGroups = useSchoolGroups as jest.Mock
@@ -48,8 +51,22 @@ const ready = (groups: unknown[], refetch = jest.fn()) => ({
   refetch,
 })
 
+// The header's prominent checkmark (a native bar item on iOS).
+const confirmItem = () =>
+  headerBarItem(
+    stackToolbarMock.screenOptions,
+    "right",
+    "onboarding-group-confirm",
+  )
+const confirm = async () => {
+  await act(async () => {
+    confirmItem()?.onPress()
+  })
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
+  stackToolbarMock.reset()
   ;(isDevVariant as jest.Mock).mockReturnValue(true)
   mockUseLocalSearchParams.mockReturnValue({ schoolId: "univeiffel" })
 })
@@ -95,10 +112,11 @@ describe("SchoolGroupPickerScreen", () => {
     const { getByTestId } = await render(<SchoolGroupPickerScreen />)
 
     expect(getByTestId("onboarding-group-leaf-a")).toBeTruthy()
-    const confirm = getByTestId("onboarding-group-confirm")
-    expect(confirm.props.accessibilityLabel).toBe(
-      "Confirm your group selection",
-    )
+    expect(confirmItem()).toMatchObject({
+      accessibilityLabel: "Confirm your group selection",
+      icon: { type: "sfSymbol", name: "checkmark" },
+      variant: "prominent",
+    })
   })
 
   it("toggles a leaf's selected state on tap and de-selects on second tap", async () => {
@@ -152,7 +170,7 @@ describe("SchoolGroupPickerScreen", () => {
     expect(mockSelectGroup).not.toHaveBeenCalled()
   })
 
-  it("announces a branch's expanded state and titles its section by the branch", async () => {
+  it("announces a branch's expanded state and expands it inline, indented", async () => {
     mockUseSchoolGroups.mockReturnValue(
       ready([
         {
@@ -178,11 +196,13 @@ describe("SchoolGroupPickerScreen", () => {
     await fireEvent.press(branch())
     expect(branch().props.accessibilityState).toMatchObject({ expanded: true })
 
-    const section = view.getByTestId("onboarding-group-section-l1")
-    expect(within(section).getByRole("header")).toHaveTextContent("L1")
+    expect(branch().props.accessibilityLabel).toBe("Collapse L1")
+    // The child opens in the same section, right under its parent.
+    const section = view.getByTestId("onboarding-group-section-root")
     expect(
       within(section).getByTestId("onboarding-group-branch-l2"),
     ).toBeTruthy()
+    expect(view.queryByTestId("onboarding-group-section-l1")).toBeNull()
 
     await fireEvent.press(view.getByTestId("onboarding-group-branch-l2"))
     expect(view.getByTestId("onboarding-group-leaf-a")).toBeTruthy()
@@ -209,9 +229,7 @@ describe("SchoolGroupPickerScreen", () => {
     await act(async () => {
       fireEvent.press(getByTestId("onboarding-group-leaf-b"))
     })
-    await act(async () => {
-      fireEvent.press(getByTestId("onboarding-group-confirm"))
-    })
+    await confirm()
 
     expect(mockSelectSchool).toHaveBeenCalledWith("univeiffel")
     expect(mockSelectGroup).toHaveBeenCalledWith(["a", "b"])
@@ -222,15 +240,33 @@ describe("SchoolGroupPickerScreen", () => {
     mockUseSchoolGroups.mockReturnValue(
       ready([{ text: "Group A", value: "a", children: [] }]),
     )
-    const { getByTestId, getByText } = await render(<SchoolGroupPickerScreen />)
+    const { getByText } = await render(<SchoolGroupPickerScreen />)
 
-    await act(async () => {
-      fireEvent.press(getByTestId("onboarding-group-confirm"))
-    })
+    await confirm()
 
     expect(getByText("Select at least one group.")).toBeTruthy()
     expect(mockSelectGroup).not.toHaveBeenCalled()
     expect(mockDismissTo).not.toHaveBeenCalled()
+  })
+
+  it("fires a selection haptic on every toggle", async () => {
+    const selection = jest.spyOn(haptics, "selection")
+    mockUseSchoolGroups.mockReturnValue(
+      ready([
+        {
+          text: "L1",
+          value: "l1",
+          children: [{ text: "Group A", value: "a", children: [] }],
+        },
+      ]),
+    )
+    const view = await render(<SchoolGroupPickerScreen />)
+
+    await fireEvent.press(view.getByTestId("onboarding-group-branch-l1"))
+    await fireEvent.press(view.getByTestId("onboarding-group-leaf-a"))
+    await fireEvent.press(view.getByTestId("onboarding-group-leaf-a"))
+    expect(selection).toHaveBeenCalledTimes(3)
+    selection.mockRestore()
   })
 
   it("shows the loading state", async () => {
@@ -292,6 +328,7 @@ describe("SchoolGroupPickerScreen", () => {
       <SchoolGroupPickerScreen />,
     )
 
+    expect(confirmItem()).toBeUndefined()
     expect(queryByTestId("onboarding-group-confirm")).toBeNull()
     expect(getByText("Could not load groups.")).toBeTruthy()
     fireEvent.press(getByTestId("onboarding-group-retry"))
@@ -338,7 +375,7 @@ describe("SchoolGroupPickerScreen", () => {
     ).toMatchObject({ selected: true })
     await fireEvent.press(view.getByTestId("onboarding-group-retry"))
     expect(refetch).toHaveBeenCalledTimes(1)
-    await fireEvent.press(view.getByTestId("onboarding-group-confirm"))
+    await confirm()
     expect(mockSelectGroup).toHaveBeenCalledWith(["a"])
   })
 })

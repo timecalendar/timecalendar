@@ -1,4 +1,3 @@
-import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 
 import { RootPage, StatusView } from "@/design"
@@ -16,6 +15,7 @@ export function GuideProgress() {
   )
 }
 
+// The native header's Back is the way out: the error offers only Retry.
 export function GuideBlockingError({
   retry,
   busy,
@@ -36,11 +36,6 @@ export function GuideBlockingError({
           label: t("exportGuide.retry"),
           busy,
           onPress: retry,
-        }}
-        secondaryAction={{
-          testID: "export-guide-back",
-          label: t("common.back"),
-          onPress: () => router.back(),
         }}
       />
     </RootPage>

@@ -16,6 +16,7 @@ import {
   type ViewStyle,
 } from "react-native"
 
+import { haptics } from "@/design"
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
@@ -61,6 +62,7 @@ jest.mock("expo-camera", () => {
     accessibilityLabel?: string
     accessibilityHint?: string
     barcodeScannerSettings?: { barcodeTypes: string[] }
+    enableTorch?: boolean
   }) {
     const { testID, onBarcodeScanned, children } = props
     return React.createElement(
@@ -71,6 +73,7 @@ jest.mock("expo-camera", () => {
         accessibilityLabel: props.accessibilityLabel,
         accessibilityHint: props.accessibilityHint,
         barcodeScannerSettings: props.barcodeScannerSettings,
+        enableTorch: props.enableTorch,
         style: props.style,
       },
       React.createElement(
@@ -254,11 +257,10 @@ describe("QrScanScreen", () => {
 
   it("announces camera preparation while permission is loading", async () => {
     cameraState.permission = null
-    const { getByText } = await render(<QrScanScreen />)
+    const { getByTestId, getByText } = await render(<QrScanScreen />)
 
-    const loading = getByText("Preparing the camera…")
-    expect(loading.props.accessibilityLiveRegion).toBe("polite")
-    expect(loading.props.accessibilityRole).toBe("text")
+    expect(getByTestId("qr-scan-permission-loading")).toBeTruthy()
+    expect(getByText("Preparing the camera…")).toBeTruthy()
   })
 
   it("shows the explainer and grant control when undetermined", async () => {
@@ -289,9 +291,10 @@ describe("QrScanScreen", () => {
       .mockResolvedValue(undefined)
     const { getByText, getByTestId } = await render(<QrScanScreen />)
 
+    expect(getByText("Camera access is off")).toBeTruthy()
     expect(
       getByText(
-        "Camera access is off. Open Settings to allow TimeCalendar to use the camera.",
+        "Open Settings to allow TimeCalendar to use the camera. It is only used to scan codes.",
       ),
     ).toBeTruthy()
     await fireEvent.press(getByTestId("qr-scan-open-settings"))
@@ -485,6 +488,63 @@ describe("QrScanScreen", () => {
     )
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
     expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result")
+  })
+
+  it("toggles the torch from the glass control with a selection haptic", async () => {
+    const selection = jest.spyOn(haptics, "selection")
+    const { getByTestId } = await render(<QrScanScreen />)
+    const torch = () => getByTestId("qr-scan-torch")
+
+    expect(getByTestId("qr-scan-camera").props.enableTorch).toBe(false)
+    expect(torch().props.accessibilityLabel).toBe("Turn on flashlight")
+    expect(torch().props.accessibilityState).toMatchObject({ checked: false })
+    await fireEvent.press(torch())
+    expect(selection).toHaveBeenCalledTimes(1)
+    expect(getByTestId("qr-scan-camera").props.enableTorch).toBe(true)
+    expect(torch().props.accessibilityLabel).toBe("Turn off flashlight")
+    expect(torch().props.accessibilityState).toMatchObject({ checked: true })
+    selection.mockRestore()
+  })
+
+  it("dims the feed around the viewfinder with an instruction caption", async () => {
+    const { getByTestId, getByText } = await render(<QrScanScreen />)
+    expect(
+      getByTestId("qr-scan-scrim", { includeHiddenElements: true }),
+    ).toBeTruthy()
+    expect(getByText("Center the QR code in the frame")).toBeTruthy()
+  })
+
+  it("floats an auto-dismissing warning pill for a non-calendar QR", async () => {
+    jest.useFakeTimers()
+    const warning = jest.spyOn(haptics, "warning")
+    cameraState.nextScan = { data: "BEGIN:VCARD", type: "qr" }
+    const { getByTestId, queryByTestId } = await render(<QrScanScreen />)
+
+    await act(async () => {
+      fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    })
+    expect(getByTestId("qr-scan-invalid-payload")).toBeTruthy()
+    expect(warning).toHaveBeenCalledTimes(1)
+
+    // The camera reads the same bad code again while the pill is up: no
+    // second buzz.
+    await act(async () => {
+      fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    })
+    expect(warning).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      jest.advanceTimersByTime(4000)
+    })
+    expect(queryByTestId("qr-scan-invalid-payload")).toBeNull()
+
+    await act(async () => {
+      fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    })
+    expect(getByTestId("qr-scan-invalid-payload")).toBeTruthy()
+    expect(warning).toHaveBeenCalledTimes(2)
+    warning.mockRestore()
+    jest.useRealTimers()
   })
 
   it("shows a recoverable message for a non-calendar QR without recording", async () => {

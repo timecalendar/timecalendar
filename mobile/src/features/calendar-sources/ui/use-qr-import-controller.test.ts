@@ -94,7 +94,12 @@ describe("useQrImportController", () => {
     expect(result.current).toMatchObject({
       phase: "scanning",
       invalidPayload: true,
+      invalidScans: 1,
     })
+    await act(async () => {
+      result.current.handleBarcode(scan("BEGIN:VCARD"))
+    })
+    expect(result.current).toMatchObject({ invalidScans: 2 })
     expect(addCalendarFromUrl).not.toHaveBeenCalled()
     expect(recordError).not.toHaveBeenCalled()
 

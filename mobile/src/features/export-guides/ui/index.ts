@@ -1,4 +1,5 @@
 export * from "./coordinator"
+export { default as ExportGuideImageViewerScreen } from "./export-guide-image-viewer-screen"
 export { default as GuidePageScreen } from "./guide-page-screen"
 export { default as ProviderSelectionScreen } from "./provider-selection-screen"
 export * from "./telemetry"

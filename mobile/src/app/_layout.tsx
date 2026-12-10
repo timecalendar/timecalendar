@@ -21,6 +21,7 @@ import { queryClient } from "@/api/query-client"
 import { startQueryManagers } from "@/api/query-managers"
 import {
   buildCompactRootScreenOptions,
+  modalRoute,
   pageRoute,
   sheetRoute,
 } from "@/components/chrome"
@@ -201,6 +202,12 @@ export default function RootLayout() {
                   <Stack.Screen name="developer/gallery/[story]" />
                   <Stack.Screen name="about" />
                   <Stack.Screen name="changelog" />
+                  {/* The full-screen export-guide image, opened by tapping a guide
+                page's image: a full-screen modal with the native Close. */}
+                  <Stack.Screen
+                    name="export-guide-image"
+                    options={modalRoute()}
+                  />
                   <Stack.Screen
                     name="changelog-sheet"
                     options={sheetRoute({ detent: "large", android: "modal" })}

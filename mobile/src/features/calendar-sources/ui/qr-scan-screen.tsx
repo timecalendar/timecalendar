@@ -86,7 +86,7 @@ export default function QrScanScreen() {
           <QrScannerView
             active={camera.active}
             onBarcodeScanned={controller.handleBarcode}
-            invalidPayload={controller.invalidPayload}
+            invalidScans={controller.invalidScans}
           />
         )
         break

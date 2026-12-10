@@ -1,17 +1,27 @@
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router"
-import { type ComponentRef, type RefObject, useEffect, useRef } from "react"
+import {
+  type ComponentRef,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   AccessibilityInfo,
   findNodeHandle,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   View,
+  type ViewStyle,
 } from "react-native"
+import PagerView from "react-native-pager-view"
 
-import { Button, RootPage, ThemedText } from "@/design"
+import { Button, haptics, RootPage, ThemedText } from "@/design"
 import {
   type ExportGuideLoadOutcome,
+  type ExportGuidePage,
   type ExportGuideSelector,
   resolveExportGuideProvider,
 } from "@/features/export-guides/data"
@@ -21,12 +31,15 @@ import {
   type ImportJourneyState,
   useImportDraft,
 } from "@/features/onboarding/draft"
-import { Spacing } from "@/theme"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
+import { Motion, Radii, Spacing, useTheme } from "@/theme"
 
 import { ExportGuideImage } from "./export-guide-image"
 import { GuideBlockingError, GuideProgress } from "./guide-status"
 import { emitExportGuideEvent } from "./telemetry"
 import { exportGuideLocale, useExportGuideLoad } from "./use-export-guide-load"
+
+type FocusTargets = (ComponentRef<typeof View> | null)[]
 
 const parsePageIndex = (
   value: string | string[] | undefined,
@@ -73,9 +86,12 @@ export default function GuidePageScreen() {
   const params = useLocalSearchParams<{ pageIndex?: string | string[] }>()
   const pageIndex = parsePageIndex(params.pageIndex)
   const { state, dispatch } = useImportDraft()
-  const focusTarget = useRef<ComponentRef<typeof View>>(null)
+  const focusTargets = useRef<FocusTargets>([])
   const isFocused = useIsFocused()
   const lastViewedKey = useRef<string | null>(null)
+  const [paged, setPaged] = useState<{ key: string; index: number } | null>(
+    null,
+  )
 
   const { selector, requestedProvider } = guideRequest(state)
   const loadsPageZero =
@@ -151,16 +167,55 @@ export default function GuidePageScreen() {
     }
   }, [loadsPageZero, onValidPage, pageIndex, state])
 
-  // Every guide page stays mounted under the ones pushed after it, and each
-  // visit-page dispatch hands them all a new journey state. Keying the view on
-  // stable primitives, gated on focus and deduplicated, keeps one view event and
-  // one accessibility-focus move per page shown instead of re-firing on every
-  // background page (G3-M17). Losing focus re-arms it: returning to a page is a
-  // new view.
-  const viewedProvider = validPage?.state.snapshot.providerSlug
-  const viewedVersion = validPage?.state.snapshot.catalogueVersion
-  const viewedPageCount = validPage?.state.snapshot.pages.length
-  const viewedPageIndex = validPage?.pageIndex
+  // One screen owns the whole guide: the route's `[pageIndex]` is only the
+  // entry page (a deep link or a restored stack still opens on it), and Next
+  // or a swipe pages the pager in place instead of pushing a screen per step.
+  // The paged position is keyed on the pinned snapshot, so a new snapshot
+  // (locale change, provider switch) starts again from the entry page.
+  const snapshotKey =
+    snapshotState === null
+      ? null
+      : `${snapshotState.snapshot.providerSlug}:${snapshotState.snapshot.catalogueVersion}`
+  const entryPage = state.phase === "blocked" ? null : validPage
+  const shownPage =
+    entryPage === null
+      ? null
+      : {
+          state: entryPage.state,
+          pageIndex:
+            paged !== null && paged.key === snapshotKey
+              ? Math.min(paged.index, entryPage.state.snapshot.pages.length - 1)
+              : entryPage.pageIndex,
+        }
+
+  const selectPage = (position: number) => {
+    if (shownPage === null || snapshotKey === null) return
+    if (position === shownPage.pageIndex) return
+    const current = shownPage.state
+    // A forward swipe is a visit, exactly like Next: the journey only unlocks
+    // the page after the furthest one seen, one page at a time.
+    if (current.phase === "guide") {
+      for (
+        let index = current.visitedThrough + 1;
+        index <= position;
+        index += 1
+      ) {
+        dispatch({ type: "visit-page", pageIndex: index })
+      }
+    }
+    haptics.selection()
+    setPaged({ key: snapshotKey, index: position })
+  }
+
+  // The view event and the accessibility-focus move are keyed on stable
+  // primitives, gated on focus and deduplicated: one of each per page shown,
+  // never re-fired by a journey-state change on the same page nor while a
+  // pushed screen (manual import) covers the guide (G3-M17). Losing focus
+  // re-arms it: returning to the guide is a new view.
+  const viewedProvider = shownPage?.state.snapshot.providerSlug
+  const viewedVersion = shownPage?.state.snapshot.catalogueVersion
+  const viewedPageCount = shownPage?.state.snapshot.pages.length
+  const viewedPageIndex = shownPage?.pageIndex
   useEffect(() => {
     if (!isFocused) {
       lastViewedKey.current = null
@@ -185,7 +240,7 @@ export default function GuidePageScreen() {
         catalogue_version: viewedVersion,
       },
     })
-    const handle = findNodeHandle(focusTarget.current)
+    const handle = findNodeHandle(focusTargets.current[viewedPageIndex] ?? null)
     if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
   }, [
     isFocused,
@@ -194,8 +249,6 @@ export default function GuidePageScreen() {
     viewedProvider,
     viewedVersion,
   ])
-
-  const shownPage = state.phase === "blocked" ? null : validPage
 
   return (
     <>
@@ -214,41 +267,49 @@ export default function GuidePageScreen() {
       ) : shownPage === null ? (
         <GuideProgress />
       ) : (
-        <GuidePageContent
+        <GuidePager
+          key={snapshotKey}
           state={shownPage.state}
           pageIndex={shownPage.pageIndex}
-          focusTarget={focusTarget}
+          focusTargets={focusTargets}
           dispatch={dispatch}
+          onPageSelected={selectPage}
         />
       )}
     </>
   )
 }
 
-function GuidePageContent({
+function GuidePager({
   state,
   pageIndex,
-  focusTarget,
+  focusTargets,
   dispatch,
+  onPageSelected,
 }: {
   state: ActiveGuideState
   pageIndex: number
-  focusTarget: RefObject<ComponentRef<typeof View> | null>
+  focusTargets: RefObject<FocusTargets>
   dispatch: (action: ImportJourneyAction) => void
+  onPageSelected: (position: number) => void
 }) {
   const { t } = useTranslation()
-  const page = state.snapshot.pages[pageIndex]!
-  const total = state.snapshot.pages.length
-  const progress = t("exportGuide.progress", {
-    current: pageIndex + 1,
-    total,
-  })
+  const pager = useRef<PagerView>(null)
+  const reduceMotion = useReducedMotion()
+  // The page the pager opened on: every later change moves the native pager
+  // itself (a swipe or setPage), so a new prop must not jump it back.
+  const [initialPage] = useState(pageIndex)
+  const { pages } = state.snapshot
+  const total = pages.length
+  const last = pageIndex === total - 1
+
   const next = () => {
-    if (pageIndex < total - 1) {
-      if (state.phase === "guide") {
-        dispatch({ type: "visit-page", pageIndex: pageIndex + 1 })
+    if (!last) {
+      if (reduceMotion === true) {
+        pager.current?.setPageWithoutAnimation(pageIndex + 1)
+      } else {
+        pager.current?.setPage(pageIndex + 1)
       }
-      router.push(`/onboarding/export-guide/${pageIndex + 1}`)
       return
     }
     if (state.phase === "guide") {
@@ -262,73 +323,168 @@ function GuidePageContent({
         },
       })
     }
+    haptics.success()
     router.push("/onboarding/import")
   }
 
   return (
-    <RootPage
-      scrollsUnderHeader
-      testID="export-guide-page"
-      lane="readable"
-      style={styles.fill}
-    >
+    <RootPage testID="export-guide-page" lane="readable" style={styles.fill}>
       {({ laneStyle }) => (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          testID="export-guide-page-scroll"
-          contentContainerStyle={[laneStyle, styles.content]}
-        >
-          <View
-            ref={focusTarget}
-            accessible
-            accessibilityLabel={`${page.title}, ${progress}`}
-          >
-            <ThemedText testID="export-guide-progress" tone="secondary">
-              {progress}
-            </ThemedText>
-          </View>
-          <ThemedText>{page.description}</ThemedText>
-          {page.image === undefined ? null : (
-            <ExportGuideImage
-              key={pageIndex}
-              image={page.image}
-              testID="export-guide-page-image"
-              onFailure={() => {
-                emitExportGuideEvent({
-                  name: "export_guide_image_failed",
-                  params: {
-                    provider_slug: state.snapshot.providerSlug,
-                    image_role: "page",
-                    page_index: pageIndex,
-                    failure: "load",
-                  },
-                })
-              }}
-            />
-          )}
-          <Button
-            variant="filled"
-            testID="export-guide-next"
-            label={
-              pageIndex === total - 1
-                ? t("exportGuide.finish")
-                : t("exportGuide.next")
+        <>
+          <PagerView
+            ref={pager}
+            testID="export-guide-pager"
+            style={styles.fill}
+            initialPage={initialPage}
+            offscreenPageLimit={1}
+            onPageSelected={(event) =>
+              onPageSelected(event.nativeEvent.position)
             }
-            onPress={next}
-          />
-          <Button
-            variant="outlined"
-            testID="export-guide-visible-back"
-            label={t("common.back")}
-            onPress={() => router.back()}
-          />
-        </ScrollView>
+          >
+            {pages.map((page, index) => (
+              <View
+                // Pages have no id; their own text names them within one
+                // pinned snapshot, which never reorders.
+                key={`${page.title}\n${page.description}`}
+                collapsable={false}
+                style={styles.fill}
+              >
+                <GuidePageBody
+                  state={state}
+                  page={page}
+                  index={index}
+                  current={index === pageIndex}
+                  laneStyle={laneStyle}
+                  focusTarget={(node) => {
+                    focusTargets.current[index] = node
+                  }}
+                />
+              </View>
+            ))}
+          </PagerView>
+          <View testID="export-guide-footer" style={[laneStyle, styles.footer]}>
+            {total > 1 ? <PageDots current={pageIndex} total={total} /> : null}
+            <Button
+              variant="filled"
+              size="large"
+              testID="export-guide-next"
+              label={last ? t("exportGuide.finish") : t("exportGuide.next")}
+              onPress={next}
+            />
+          </View>
+        </>
       )}
     </RootPage>
   )
 }
 
+// The canonical test IDs belong to the page on screen; the neighbours the
+// pager keeps mounted carry their index.
+const pageTestID = (name: string, index: number, current: boolean) =>
+  current ? `export-guide-${name}` : `export-guide-${name}-${index}`
+
+function GuidePageBody({
+  state,
+  page,
+  index,
+  current,
+  laneStyle,
+  focusTarget,
+}: {
+  state: ActiveGuideState
+  page: ExportGuidePage
+  index: number
+  current: boolean
+  laneStyle: StyleProp<ViewStyle>
+  focusTarget: (node: ComponentRef<typeof View> | null) => void
+}) {
+  const { t } = useTranslation()
+  const progress = t("exportGuide.progress", {
+    current: index + 1,
+    total: state.snapshot.pages.length,
+  })
+  return (
+    <ScrollView
+      testID={pageTestID("page-scroll", index, current)}
+      contentContainerStyle={[laneStyle, styles.content]}
+    >
+      <View
+        ref={focusTarget}
+        accessible
+        accessibilityLabel={`${page.title}, ${progress}`}
+      >
+        <ThemedText
+          testID={pageTestID("progress", index, current)}
+          type="footnote"
+          tone="secondary"
+        >
+          {progress}
+        </ThemedText>
+      </View>
+      <ThemedText>{page.description}</ThemedText>
+      {page.image === undefined ? null : (
+        <ExportGuideImage
+          image={page.image}
+          testID={pageTestID("page-image", index, current)}
+          onFailure={() => {
+            emitExportGuideEvent({
+              name: "export_guide_image_failed",
+              params: {
+                provider_slug: state.snapshot.providerSlug,
+                image_role: "page",
+                page_index: index,
+                failure: "load",
+              },
+            })
+          }}
+        />
+      )}
+    </ScrollView>
+  )
+}
+
+// The step indicator above the pinned CTA: a native page control's dots, the
+// current one stretched into a pill. Decorative: each page announces its own
+// "Page n of m" when it takes accessibility focus.
+function PageDots({ current, total }: { current: number; total: number }) {
+  const theme = useTheme()
+  return (
+    <View
+      testID="export-guide-page-dots"
+      style={styles.dots}
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {Array.from({ length: total }, (_, index) => (
+        <View
+          key={index}
+          testID={`export-guide-page-dot-${index}`}
+          style={[
+            styles.dot,
+            index === current
+              ? [styles.dotActive, { backgroundColor: theme.primary }]
+              : { backgroundColor: theme.separator },
+          ]}
+        />
+      ))}
+    </View>
+  )
+}
+
+const DOT = 8
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { gap: Spacing.four, paddingVertical: Spacing.four },
+  content: { gap: Spacing.three, paddingVertical: Spacing.four },
+  footer: { gap: Spacing.three, paddingVertical: Spacing.three },
+  dots: { flexDirection: "row", alignSelf: "center", gap: Spacing.two },
+  dot: {
+    width: DOT,
+    height: DOT,
+    borderRadius: Radii.pill,
+    transitionProperty: "width",
+    transitionDuration: Motion.fast,
+  },
+  dotActive: { width: DOT * 3 },
 })
