@@ -23,6 +23,7 @@ import {
   parseLanguagePreference,
   parseThemePreference,
   SETTINGS_KEYS,
+  type StartupTab,
   type ThemePreference,
   type TimezonePreference,
   type TimezonePreferenceRead,
@@ -161,6 +162,10 @@ export function getShowWeekends(): boolean {
 
 export function setShowWeekends(showWeekends: boolean): void {
   setBoolean(SETTINGS_KEYS.showWeekends, showWeekends)
+}
+
+export function setStartupTab(tab: StartupTab): void {
+  setString(SETTINGS_KEYS.startupTab, tab)
 }
 
 export function getCalendarView(): CalendarView {

@@ -12,8 +12,10 @@ import {
 } from "@/components/chrome"
 import {
   type LanguagePreference,
+  type StartupTab,
   type ThemePreference,
   useLanguagePreference,
+  useStartupTabPreference,
   useThemePreference,
 } from "@/features/settings/prefs"
 
@@ -23,6 +25,8 @@ export default function AppearanceSettingsScreen() {
   const language = useLanguagePreference()
   const [themeDialog, setThemeDialog] = useState(false)
   const [languageDialog, setLanguageDialog] = useState(false)
+  const { startupTab, setStartupTab } = useStartupTabPreference()
+  const [startupTabDialog, setStartupTabDialog] = useState(false)
   const themeOptions: readonly { label: string; value: ThemePreference }[] = [
     { label: t("settings.theme.system"), value: "system" },
     { label: t("settings.theme.light"), value: "light" },
@@ -35,6 +39,10 @@ export default function AppearanceSettingsScreen() {
     { label: t("settings.language.system"), value: "system" },
     { label: t("settings.language.fr"), value: "fr" },
     { label: t("settings.language.en"), value: "en" },
+  ]
+  const startupTabOptions: readonly { label: string; value: StartupTab }[] = [
+    { label: t("settings.startupTab.home"), value: "home" },
+    { label: t("settings.startupTab.calendar"), value: "calendar" },
   ]
 
   return (
@@ -62,6 +70,30 @@ export default function AppearanceSettingsScreen() {
               }
               testID="settings-theme-row"
               onPress={() => setThemeDialog(true)}
+            />
+          )}
+        </NativeListSection>
+        <NativeListSection title={t("settings.startupTab.label")}>
+          {Platform.OS === "ios" ? (
+            startupTabOptions.map((option) => (
+              <NativeListChoiceRow
+                key={option.value}
+                label={option.label}
+                selected={startupTab === option.value}
+                selectedAccessibilityLabel={t("settings.selected")}
+                testID={`settings-startup-tab-choice-${option.value}`}
+                onSelect={() => setStartupTab(option.value)}
+              />
+            ))
+          ) : (
+            <NativeListRow
+              kind="action"
+              label={t("settings.startupTab.label")}
+              value={
+                startupTabOptions.find((o) => o.value === startupTab)?.label
+              }
+              testID="settings-startup-tab-row"
+              onPress={() => setStartupTabDialog(true)}
             />
           )}
         </NativeListSection>
@@ -107,6 +139,19 @@ export default function AppearanceSettingsScreen() {
         onSelect={(value) => {
           language.setPreference(value)
           setLanguageDialog(false)
+        }}
+      />
+      <NativeListRadioDialog
+        visible={startupTabDialog}
+        title={t("settings.startupTab.label")}
+        cancelLabel={t("settings.cancel")}
+        value={startupTab}
+        options={startupTabOptions}
+        testID="settings-startup-tab-dialog"
+        onDismiss={() => setStartupTabDialog(false)}
+        onSelect={(value) => {
+          setStartupTab(value)
+          setStartupTabDialog(false)
         }}
       />
     </>

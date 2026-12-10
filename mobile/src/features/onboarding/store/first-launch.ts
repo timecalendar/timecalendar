@@ -27,6 +27,18 @@ export type FirstLaunchOnboardingDecision =
   | "holds-calendars" // record handled, never present
   | "skip"
 
+// Whether this launch may still push the first-launch journey, judged on the
+// persisted flags alone (the calendar count resolves later). The startup-tab
+// redirect reads it: landing a "calendar" startup preference off "/" before
+// the onboarding gate decides would make that gate skip (G7-#2).
+export function mayOfferFirstLaunchOnboarding(input: {
+  handled: boolean
+  migrationSuppressed: boolean
+  migrationPending: boolean
+}): boolean {
+  return !input.handled && !input.migrationSuppressed && !input.migrationPending
+}
+
 export function decideFirstLaunchOnboarding(input: {
   calendarsReady: boolean
   calendarCount: number
@@ -36,8 +48,7 @@ export function decideFirstLaunchOnboarding(input: {
   /** A v3 migration still retrying: its calendars may land on a later launch. */
   migrationPending: boolean
 }): FirstLaunchOnboardingDecision {
-  if (input.handled || input.migrationSuppressed || input.migrationPending)
-    return "skip"
+  if (!mayOfferFirstLaunchOnboarding(input)) return "skip"
   if (!input.calendarsReady) return "wait"
   if (input.calendarCount > 0) return "holds-calendars"
   // Only the default cold start lands on "/". A deep link (a personal-event

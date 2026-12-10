@@ -24,8 +24,16 @@ import { HiddenEventsScreen } from "./hidden-events-screen"
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data/event-title"),
   useSyncedEvents: jest.fn(),
-  formatTimeRange: () => "09:00 – 10:30",
+  formatEventDateRange: jest.requireActual("@/features/calendar/data/format")
+    .formatEventDateRange,
   resolveLocale: () => "en",
+}))
+
+// A fixed display zone keeps the date/time assertions stable across the CI
+// time-zone matrix.
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual("@/features/settings/prefs"),
+  useDisplayZone: () => "Europe/Paris",
 }))
 
 jest.mock("@/features/hidden-events/data", () => ({
@@ -54,8 +62,9 @@ function syncedEvent(id: string, title: string) {
     id,
     title,
     color: "#1E88E5",
-    startsAt: new Date(2026, 5, 16, 9, 0),
-    endsAt: new Date(2026, 5, 16, 10, 30),
+    // 09:00 – 10:30 in Europe/Paris (CEST).
+    startsAt: new Date("2026-06-16T07:00:00Z"),
+    endsAt: new Date("2026-06-16T08:30:00Z"),
     location: undefined,
     allDay: false,
     description: undefined,
@@ -172,7 +181,7 @@ describe("HiddenEventsScreen", () => {
     expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
   })
 
-  it("lists a resolving uid-hidden event with its title + time and un-hides it", async () => {
+  it("lists a resolving uid-hidden event with its title + date + time and un-hides it", async () => {
     mockUseHiddenEvents.mockReturnValue({
       uidHiddenEvents: ["ev-1"],
       namedHiddenEvents: [],
@@ -181,12 +190,71 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     expect(screen.getByRole("header", { name: "Hidden events" })).toBeTruthy()
     const row = screen.getByTestId("hidden-events-uid-ev-1")
-    expect(within(row).getByLabelText("Lecture, 09:00 – 10:30")).toBeTruthy()
-    expect(within(row).getByText("09:00 – 10:30")).toBeTruthy()
+    const when = "Tuesday, June 16th, 2026 · 09:00 – 10:30"
+    expect(within(row).getByLabelText(`Lecture, ${when}`)).toBeTruthy()
+    expect(within(row).getByText(when)).toBeTruthy()
 
     const user = userEvent.setup()
     await user.press(screen.getByLabelText("Un-hide Lecture"))
     expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+  })
+
+  // Regression (G7-#3): uid-hidden rows showed only "HH:mm – HH:mm", so the
+  // hidden occurrences of one recurring class were indistinguishable, and an
+  // all-day event read "00:00 – 00:00".
+  it("tells hidden occurrences apart by date and labels an all-day event", async () => {
+    mockUseHiddenEvents.mockReturnValue({
+      uidHiddenEvents: ["ev-1", "ev-2", "ev-3"],
+      namedHiddenEvents: [],
+    })
+    mockUseSyncedEvents.mockReturnValue([
+      syncedEvent("ev-1", "Lecture"),
+      {
+        ...syncedEvent("ev-2", "Lecture"),
+        startsAt: new Date("2026-06-23T07:00:00Z"),
+        endsAt: new Date("2026-06-23T08:30:00Z"),
+      },
+      {
+        ...syncedEvent("ev-3", "Open day"),
+        allDay: true,
+        startsAt: new Date("2026-06-18T00:00:00Z"),
+        endsAt: new Date("2026-06-19T00:00:00Z"),
+      },
+    ])
+    await render(<HiddenEventsScreen />)
+    expect(
+      within(screen.getByTestId("hidden-events-uid-ev-1")).getByText(
+        "Tuesday, June 16th, 2026 · 09:00 – 10:30",
+      ),
+    ).toBeTruthy()
+    expect(
+      within(screen.getByTestId("hidden-events-uid-ev-2")).getByText(
+        "Tuesday, June 23rd, 2026 · 09:00 – 10:30",
+      ),
+    ).toBeTruthy()
+    const allDay = screen.getByTestId("hidden-events-uid-ev-3")
+    expect(
+      within(allDay).getByText("Thursday, June 18th, 2026 · All day"),
+    ).toBeTruthy()
+    expect(within(allDay).queryByText(/00:00/)).toBeNull()
+  })
+
+  it("localizes the date and the all-day label in French", async () => {
+    await i18n.changeLanguage("fr")
+    mockUseHiddenEvents.mockReturnValue({
+      uidHiddenEvents: ["ev-3"],
+      namedHiddenEvents: [],
+    })
+    mockUseSyncedEvents.mockReturnValue([
+      {
+        ...syncedEvent("ev-3", "Journée portes ouvertes"),
+        allDay: true,
+        startsAt: new Date("2026-06-18T00:00:00Z"),
+        endsAt: new Date("2026-06-19T00:00:00Z"),
+      },
+    ])
+    await render(<HiddenEventsScreen />)
+    expect(screen.getByText(/· Toute la journée$/)).toBeTruthy()
   })
 
   it("does NOT list a uid-hidden event that no longer resolves (Flutter parity)", async () => {
