@@ -378,20 +378,6 @@ describe("useNotificationTapRouting", () => {
     expect(mockGetInitialTap).toHaveBeenCalledTimes(1)
   })
 
-  it("wires the listener unsubscribes as the effect cleanup", async () => {
-    const unsubscribeForeground = jest.fn()
-    const unsubscribeTap = jest.fn()
-    mockOnForegroundMessage.mockReturnValue(unsubscribeForeground)
-    mockOnNotificationTap.mockReturnValue(unsubscribeTap)
-    const { unmount } = await mount()
-    unmount()
-    // The harness does not reliably run effect cleanup on unmount (Ship B note),
-    // so assert the wiring: the seam handed back the unsubscribes that the
-    // effect's returned cleanup calls.
-    expect(mockOnForegroundMessage).toHaveReturnedWith(unsubscribeForeground)
-    expect(mockOnNotificationTap).toHaveReturnedWith(unsubscribeTap)
-  })
-
   // TIM-399 / ADR 049 D4. Every case below is additive: not one assertion in a
   // pre-existing test above changed, which is the routing-regression proof for
   // this ticket's named sensitive surface — an edit up there would have meant

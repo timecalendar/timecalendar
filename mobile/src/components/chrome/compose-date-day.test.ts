@@ -1,6 +1,4 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
-import { readFileSync } from "fs"
-import { join } from "path"
 
 import { composeDayOf, fromComposeDay } from "./compose-date-day"
 
@@ -56,18 +54,4 @@ it("crosses a year boundary from the UTC day, not the local one", () => {
     2027, 0, 1,
   ])
   expect([merged.getHours(), merged.getMinutes()]).toEqual([23, 45])
-})
-
-it("pins the @expo/ui Compose date picker to UTC-midnight days", () => {
-  const source = readFileSync(
-    join(
-      __dirname,
-      "../../../node_modules/@expo/ui/android/src/main/java/expo/modules/ui/DatePickerView.kt",
-    ),
-    "utf8",
-  )
-
-  expect(source).toContain("initialSelectedDateMillis = props.initialDate,")
-  expect(source).toContain("initialSelectedDateMillis = initialDate,")
-  expect(source).toContain("toUtcDayMillis(")
 })

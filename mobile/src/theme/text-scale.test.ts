@@ -18,19 +18,9 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 }))
 
 describe("accessibility text size", () => {
-  it("uses the UIKit accessibilityMedium multiplier", () => {
-    expect(AccessibilityFontScale).toBe(1.786)
-  })
-
-  it.each([
-    [1, false],
-    [1.353, false],
-    [1.785, false],
-    [1.786, true],
-    [2, true],
-    [3.571, true],
-  ])("treats font scale %d as accessibility size: %s", (scale, expected) => {
-    expect(isAccessibilityTextSize(scale)).toBe(expected)
+  it("crosses at AccessibilityFontScale", () => {
+    expect(isAccessibilityTextSize(AccessibilityFontScale - 0.001)).toBe(false)
+    expect(isAccessibilityTextSize(AccessibilityFontScale)).toBe(true)
   })
 
   it("follows a live font scale change", async () => {

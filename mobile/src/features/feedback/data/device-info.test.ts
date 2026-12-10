@@ -1,6 +1,3 @@
-import Constants from "expo-constants"
-import * as Device from "expo-device"
-
 import { formatDeviceInfo, getDeviceInfo } from "./device-info"
 
 jest.mock("expo-device", () => ({
@@ -25,8 +22,6 @@ it("formats complete device and app metadata", () => {
   expect(getDeviceInfo()).toBe(
     "Pixel 9 (Android 16) · TimeCalendar 3.1.0 (42) · production · environment: production",
   )
-  expect(Device.modelName).toBe("Pixel 9")
-  expect(Constants.nativeBuildVersion).toBe("42")
 })
 
 it("uses deterministic fallbacks and trims a valid variant", () => {

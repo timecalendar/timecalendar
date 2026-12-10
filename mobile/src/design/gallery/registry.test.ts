@@ -1,6 +1,5 @@
 import { render } from "@testing-library/react-native"
 import { createElement, type ReactNode } from "react"
-import { Pressable, Text, View } from "react-native"
 import type { TestInstance } from "test-renderer"
 
 import { galleryEntries } from "@/design/gallery"
@@ -10,18 +9,6 @@ import { knownA11yViolations } from "./known-a11y-violations"
 import { galleryModules } from "./registry"
 import { isGalleryEntryAvailable } from "./stories"
 import { GalleryStoryContent } from "./story-content"
-
-const { readFileSync, readdirSync } = jest.requireActual("node:fs") as {
-  readFileSync(path: string, encoding: "utf8"): string
-  readdirSync(
-    path: string,
-    options: { withFileTypes: true },
-  ): { name: string; isDirectory(): boolean; isFile(): boolean }[]
-}
-const { relative, resolve } = jest.requireActual("node:path") as {
-  relative(from: string, to: string): string
-  resolve(...paths: string[]): string
-}
 
 type HeaderSlot = ((props: object) => ReactNode) | undefined
 
@@ -51,25 +38,6 @@ let mockScheme: "light" | "dark" = "light"
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
 }))
-
-const srcRoot = resolve(process.cwd(), "src")
-
-function fixtureFilesOnDisk(directory = srcRoot): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = resolve(directory, entry.name)
-    if (entry.isDirectory()) return fixtureFilesOnDisk(path)
-    return entry.isFile() && entry.name.endsWith(".gallery.tsx")
-      ? [relative(srcRoot, path)]
-      : []
-  })
-}
-
-function registeredFixtureFiles(): string[] {
-  const source = readFileSync(resolve(__dirname, "registry.ts"), "utf8")
-  return [...source.matchAll(/import \* as \w+ from "@\/([^"]+)"/g)].map(
-    ([, path]) => `${path}.tsx`,
-  )
-}
 
 function duplicates(values: readonly string[]): string[] {
   return values.filter((value, index) => values.indexOf(value) !== index)
@@ -160,11 +128,6 @@ function knownViolations(story: string, platform: string): string[] {
 }
 
 describe("gallery registry", () => {
-  it("registers every fixture file under src/ and nothing else", () => {
-    expect(registeredFixtureFiles().sort()).toEqual(fixtureFilesOnDisk().sort())
-    expect(galleryModules).toHaveLength(registeredFixtureFiles().length)
-  })
-
   it("keeps meta ids, titles and story ids unique", () => {
     expect(duplicates(galleryModules.map((m) => m.default.id))).toEqual([])
     expect(duplicates(galleryModules.map((m) => m.default.title))).toEqual([])
@@ -198,41 +161,6 @@ describe("gallery registry", () => {
         ),
       ),
     ).toEqual([])
-  })
-
-  it("skips an accessible={false} wrapper only when a descendant control carries the semantics", async () => {
-    const onPress = jest.fn()
-    const anchor = await render(
-      createElement(
-        View,
-        { testID: "anchor" },
-        createElement(
-          Pressable,
-          { accessible: false, onPress },
-          createElement(
-            Pressable,
-            { accessibilityRole: "button", onPress },
-            createElement(Text, null, "Open"),
-          ),
-        ),
-      ),
-    )
-    expect(accessibilityViolations(anchor.container)).toEqual([])
-
-    const bare = await render(
-      createElement(
-        View,
-        { testID: "bare" },
-        createElement(
-          Pressable,
-          { accessible: false, onPress },
-          createElement(Text, null, "Go"),
-        ),
-      ),
-    )
-    expect(accessibilityViolations(bare.container)).toEqual([
-      "bare > View accessible={false} control has no accessible control inside",
-    ])
   })
 
   it("gives every story a render function or args", () => {

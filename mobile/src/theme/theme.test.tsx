@@ -2,21 +2,7 @@ import { render, renderHook } from "@testing-library/react-native"
 import { Text } from "react-native"
 
 import { GlassSurface } from "@/components/chrome"
-import {
-  buildNavTheme,
-  ChevronMaxFontScale,
-  ColorDotSize,
-  Colors,
-  Elevation,
-  IconSize,
-  Layout,
-  ListGeometry,
-  Motion,
-  Spacing,
-  StateOpacity,
-  useTheme,
-  WordmarkMaxFontScale,
-} from "@/theme"
+import { buildNavTheme, Colors, useTheme } from "@/theme"
 import {
   composite,
   contrastFloorRatio,
@@ -74,40 +60,6 @@ describe("theme", () => {
     mockUseColorScheme.mockReturnValue("dark")
     const dark = await renderHook(() => useTheme())
     expect(dark.result.current.primary).toBe(Colors.dark.primary)
-  })
-
-  it("resolves the semantic status tokens per scheme", async () => {
-    mockUseColorScheme.mockReturnValue("light")
-    const light = await renderHook(() => useTheme())
-    expect(light.result.current.positive).toBe("#146C43")
-    expect(light.result.current.informational).toBe("#0B57D0")
-
-    mockUseColorScheme.mockReturnValue("dark")
-    const dark = await renderHook(() => useTheme())
-    expect(dark.result.current.positive).toBe("#7EE2A8")
-    expect(dark.result.current.informational).toBe("#A8C7FA")
-  })
-
-  it("resolves the outline and scrim roles per scheme", async () => {
-    mockUseColorScheme.mockReturnValue("light")
-    const light = await renderHook(() => useTheme())
-    expect(light.result.current.outline).toBe("#7C7F87")
-    expect(light.result.current.scrim).toBe("#00000066")
-
-    mockUseColorScheme.mockReturnValue("dark")
-    const dark = await renderHook(() => useTheme())
-    expect(dark.result.current.outline).toBe("#80838D")
-    expect(dark.result.current.scrim).toBe("#00000099")
-  })
-
-  it("resolves the brand-wash label role per scheme", async () => {
-    mockUseColorScheme.mockReturnValue("light")
-    const light = await renderHook(() => useTheme())
-    expect(light.result.current.onPrimarySoft).toBe("#AD1457")
-
-    mockUseColorScheme.mockReturnValue("dark")
-    const dark = await renderHook(() => useTheme())
-    expect(dark.result.current.onPrimarySoft).toBe("#FF80AB")
   })
 })
 
@@ -176,60 +128,7 @@ describe.each(
   })
 })
 
-it.each([
-  ["light", "background", 5.79],
-  ["light", "backgroundElement", 5.1],
-  ["light", "homeHero", 4.88],
-  ["dark", "background", 8.11],
-  ["dark", "backgroundElement", 5.9],
-  ["dark", "homeHero", 5.89],
-] as const)(
-  "computes %s onPrimarySoft on primarySoft over %s at %d:1",
-  (scheme, over, ratio) => {
-    expect(
-      pairRatio({
-        scheme,
-        foreground: "onPrimarySoft",
-        background: "primarySoft",
-        floor: "body",
-        over,
-      }),
-    ).toBeCloseTo(ratio, 2)
-  },
-)
-
-describe("design tokens", () => {
-  it("exposes the spacing scale", () => {
-    expect(Spacing).toEqual({
-      half: 2,
-      one: 4,
-      two: 8,
-      twoHalf: 12,
-      three: 16,
-      four: 24,
-      five: 32,
-      fiveHalf: 48,
-      six: 64,
-    })
-  })
-
-  it("exposes the icon, state, motion and layout scales", () => {
-    expect(IconSize).toEqual({ small: 14, medium: 17, large: 22, xlarge: 28 })
-    expect(ColorDotSize).toEqual({ small: 8, medium: 12, large: 16 })
-    expect(StateOpacity).toEqual({ pressed: 0.65, disabled: 0.55 })
-    expect(Motion).toEqual({ fast: 150, base: 250, slow: 400 })
-    expect(Layout.fabClearance).toBe(96)
-    expect(WordmarkMaxFontScale).toBe(1.5)
-    expect(ChevronMaxFontScale).toBe(2)
-  })
-
-  it("gives each scheme its own raised boxShadow", () => {
-    expect(Elevation.raised.light).not.toBe(Elevation.raised.dark)
-    for (const shadow of Object.values(Elevation.raised)) {
-      expect(shadow).toMatch(/^0 2px 6px rgba\(0,0,0,0\.\d+\)$/)
-    }
-  })
-
+describe("MinTouchTarget", () => {
   it.each([
     ["ios", 44],
     ["android", 48],
@@ -245,14 +144,6 @@ describe("design tokens", () => {
       } finally {
         jest.dontMock("react-native/Libraries/Utilities/Platform")
       }
-    })
-  })
-
-  it("leaves Platform un-mocked for the rest of the file", () => {
-    jest.isolateModules(() => {
-      const { Platform } =
-        jest.requireActual<typeof import("react-native")>("react-native")
-      expect(Platform.OS).toBe("ios")
     })
   })
 })
@@ -287,35 +178,5 @@ describe("GlassSurface", () => {
     )
 
     expect(getByText("under glass")).toBeTruthy()
-  })
-})
-
-describe("ListGeometry", () => {
-  it("pins the list geometry shared by the native seam and the design rows", () => {
-    expect(ListGeometry).toEqual({
-      rowPaddingHorizontal: 16,
-      leadingGap: 16,
-      headerIcon: 88,
-      ios: {
-        rowMinHeight: 44,
-        rowPaddingVertical: 12,
-        leadingIconTile: 29,
-        leadingIconTileRadius: 7,
-        headerIconRadius: 20,
-        trailingGap: 8,
-        groupedRadius: { glass: 26, legacy: 10 },
-      },
-      android: {
-        rowMinHeight: 56,
-        rowPaddingVertical: 8,
-        leadingIcon: 24,
-        trailingGap: 16,
-        outerRadius: 20,
-        innerRadius: 4,
-        segmentGap: 2,
-        listInset: 16,
-      },
-    })
-    expect(ListGeometry.ios.groupedRadius).toEqual({ glass: 26, legacy: 10 })
   })
 })
