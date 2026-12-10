@@ -1,7 +1,7 @@
+import type { ExpoConfig } from "expo/config"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ExpoConfig } from "expo/config"
 
 type Manifest = {
   manifest: { application: { $: Record<string, string> }[] }

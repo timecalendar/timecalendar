@@ -2,6 +2,7 @@ import { router } from "expo-router"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   addDaysInZone,
   type CalendarEvent,
@@ -14,7 +15,6 @@ import {
   useCalendarEvents,
   useSyncCalendars,
 } from "@/features/calendar/data"
-import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   dayCaption,

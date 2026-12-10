@@ -29,7 +29,7 @@ function snapshot(pack = "SEED-A", phase = "baseline") {
     checklist.some(
       (row) => !/^migration-fixture-checklist-\d+$/.test(row.uuid),
     ) ||
-    cached.some((row) => !/^synthetic-/.test(row.uid))
+    cached.some((row) => !row.uid.startsWith("synthetic-"))
   )
     throw new Error("Non-synthetic device state refused")
   const hidden = JSON.parse(

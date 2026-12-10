@@ -14,8 +14,8 @@ import {
   StyleSheet,
 } from "react-native"
 
-import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
   Colors,

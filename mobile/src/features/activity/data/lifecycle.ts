@@ -174,7 +174,7 @@ export function useActivityScreenRefresh(): UseActivityScreenRefresh {
  * `@/features/calendar-sources/data`, so the reverse import would close a module
  * require cycle whose failure mode under Metro is a binding that is `undefined`
  * at module-init time — invisible to `tsc`, invisible to lint, dependent on
- * import order. `eslint.config.js`'s `calendar-sources-is-a-leaf` block is what
+ * import order. `oxlint.config.mts`'s `calendar-sources-is-a-leaf` block is what
  * keeps that edge from being added later.
  *
  * THE FIRST-OBSERVATION GUARD IS THE SAFETY ARGUMENT, and it is what makes these

@@ -16,7 +16,10 @@ export const parseMountedModes = (lines) =>
     return match ? [match[1]] : []
   })
 
-export const sameStateDiagnostic = (checkpoints = [], targetCrossings = SOAK_TARGET) => {
+export const sameStateDiagnostic = (
+  checkpoints = [],
+  targetCrossings = SOAK_TARGET,
+) => {
   const baseline = checkpoints[0]
   const expectedCrossings = Array.from(
     { length: targetCrossings / 100 + 1 },
@@ -24,7 +27,9 @@ export const sameStateDiagnostic = (checkpoints = [], targetCrossings = SOAK_TAR
   )
   if (
     checkpoints.length !== expectedCrossings.length ||
-    checkpoints.some((point, index) => point.crossings !== expectedCrossings[index]) ||
+    checkpoints.some(
+      (point, index) => point.crossings !== expectedCrossings[index],
+    ) ||
     baseline?.witness?.matched !== true ||
     !["day", "week"].includes(baseline.mode) ||
     !Number.isSafeInteger(baseline.modeEpoch) ||
@@ -50,10 +55,16 @@ export const sameStateDiagnostic = (checkpoints = [], targetCrossings = SOAK_TAR
     )
   )
     return { status: "unknown", reason: "state or UI witness changed" }
-  const deltas = checkpoints.slice(1).map((point) => point.views - baseline.views)
+  const deltas = checkpoints
+    .slice(1)
+    .map((point) => point.views - baseline.views)
   return {
     status: "measured",
-    baseline: { mode: baseline.mode, page: baseline.page, views: baseline.views },
+    baseline: {
+      mode: baseline.mode,
+      page: baseline.page,
+      views: baseline.views,
+    },
     returns: deltas.length,
     maxAbsoluteViewDelta: Math.max(...deltas.map(Math.abs)),
     finalViewDelta: deltas.at(-1),

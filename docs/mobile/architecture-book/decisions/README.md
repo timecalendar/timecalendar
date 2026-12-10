@@ -73,6 +73,7 @@ decision changes; use Git for its history.
 | [078](./078-color-swatch-field.md)                                   | `ColorSwatchField` is the single-color choice; hand-built radio groups are a lint error           |
 | [079](./079-thumbnail.md)                                            | `Thumbnail` leads image-led list rows: logo chip, monogram fallback, scheme-aware source          |
 | [080](./080-native-design-foundation.md)                           | Inset-grouped surfaces via `RootPage surface`, route presets, platform-split `SheetHeader` / `HeaderToolbar` |
+| [081](./081-oxlint-oxfmt.md)                                         | Oxlint + Oxfmt replace ESLint + Prettier; repo-local rules run as a JS plugin, boundaries by path |
 
 > `045` is intentionally left free: the open source-recovery PR carries an ADR
 > numbered `044` that collides with the merged one above and renumbers to `045`

@@ -1,7 +1,7 @@
 // Files that still write color, typography, legacy-shadow, spacing or radius
 // literals in styles, each with the categories it still violates and the
 // design-system slice that removes them (docs/mobile/design-system-audit/
-// migration-roadmap.md). eslint.config.js turns off only the listed categories
+// migration-roadmap.md). oxlint.config.mts turns off only the listed categories
 // for each file; style-literal-allowlist.test.js fails on a stale category and on
 // growth past the per-category ceilings. A migration slice deletes its files (or
 // the categories it cleans) here in the same PR.

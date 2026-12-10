@@ -21,6 +21,8 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query"
 
+import { customFetch } from "../../mutator"
+import type { ErrorType } from "../../mutator"
 import type {
   CalendarForPublic,
   CalendarWithContent,
@@ -29,9 +31,6 @@ import type {
   SyncCalendarsDto,
   UpdateCalendarDto,
 } from "../timeCalendar.schemas"
-
-import { customFetch } from "../../mutator"
-import type { ErrorType } from "../../mutator"
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
 

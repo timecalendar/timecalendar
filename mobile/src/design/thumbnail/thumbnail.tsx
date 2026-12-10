@@ -101,7 +101,7 @@ export function Thumbnail({
           type="headline"
           // The letter is an image stand-in in a fixed tile; the row's
           // label carries the scalable name.
-          // eslint-disable-next-line no-restricted-syntax
+          // oxlint-disable-next-line local/no-restricted-syntax
           allowFontScaling={false}
           style={{ color: theme.onPrimarySoft }}
         >

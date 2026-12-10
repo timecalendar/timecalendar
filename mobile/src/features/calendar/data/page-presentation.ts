@@ -285,22 +285,21 @@ export function buildPagePresentation(input: {
       header: formatters.header(column.date, column.key),
       tiles: Object.freeze(tiles),
       allDayTiles: Object.freeze(
-        (allDayByDay.get(column.key) ?? []).map(
-          (tile): PageAllDayTileV1 =>
-            Object.freeze({
-              ...tile,
-              identity: Object.freeze(tile.identity),
-              appearance: Object.freeze(tile.appearance),
-              checklist:
-                tile.checklist === undefined
-                  ? undefined
-                  : Object.freeze(tile.checklist),
-              accessibilityLabel: tileAccessibilityLabel(
-                tile,
-                allDayTime(tile, formatters, environment.t),
-                environment.t,
-              ),
-            }),
+        (allDayByDay.get(column.key) ?? []).map((tile): PageAllDayTileV1 =>
+          Object.freeze({
+            ...tile,
+            identity: Object.freeze(tile.identity),
+            appearance: Object.freeze(tile.appearance),
+            checklist:
+              tile.checklist === undefined
+                ? undefined
+                : Object.freeze(tile.checklist),
+            accessibilityLabel: tileAccessibilityLabel(
+              tile,
+              allDayTime(tile, formatters, environment.t),
+              environment.t,
+            ),
+          }),
         ),
       ),
     })

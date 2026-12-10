@@ -3,8 +3,8 @@ import { useLocalSearchParams, useRouter } from "expo-router"
 import { StyleSheet } from "react-native"
 
 import { isDevVariant } from "@/config/variant"
-import { useSyncCalendars } from "@/features/calendar/data"
 import { addCalendarFromToken } from "@/features/calendar-sources/data"
+import { useSyncCalendars } from "@/features/calendar/data"
 import { recordUnknownError } from "@/firebase"
 import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 

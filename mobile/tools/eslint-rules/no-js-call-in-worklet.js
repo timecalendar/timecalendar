@@ -153,7 +153,7 @@ module.exports = {
       localNotWorklet:
         '"{{name}}" runs on the UI thread here but is not a worklet — add the "worklet" directive to its body.',
       unsafeImport:
-        '"{{name}}" is imported from "{{source}}" and called on the UI thread — make it a worklet and add it to the safeImports allowlist in eslint.config.js.',
+        '"{{name}}" is imported from "{{source}}" and called on the UI thread — make it a worklet and add it to the safeImports allowlist in oxlint.config.mts.',
     },
   },
   create(context) {

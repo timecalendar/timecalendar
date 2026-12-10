@@ -1,14 +1,8 @@
-const { RuleTester } = require("eslint")
+const { createRuleTester } = require("./rule-tester")
 
 const rule = require("./no-swiftui-container-identifier")
 
-const ruleTester = new RuleTester({
-  languageOptions: {
-    ecmaVersion: 2022,
-    sourceType: "module",
-    parserOptions: { ecmaFeatures: { jsx: true } },
-  },
-})
+const ruleTester = createRuleTester("jsx")
 
 const imports = `
   import {

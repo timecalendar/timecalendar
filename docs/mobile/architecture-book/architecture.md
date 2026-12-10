@@ -31,7 +31,7 @@ these pages describe the system as it is now.
   shell (`app-tabs`) and the chrome seam only (`shell.contract.test.ts`).
 - Sublayers import sibling sublayer barrels, never their own feature barrel.
 - Cross-feature dependencies use public barrels and must keep the dependency graph
-  acyclic. ESLint enforces the detailed boundaries.
+  acyclic. Oxlint enforces the detailed boundaries.
 
 ## Reference
 

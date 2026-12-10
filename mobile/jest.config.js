@@ -36,8 +36,14 @@ module.exports = {
   // loads the JS/web-safe initializers instead of native-only entrypoints.
   resolver: "<rootDir>/jest/reanimated-resolver.js",
   // Jest 30's default testMatch includes .cjs/.mjs; those suites in perf/ and
-  // scripts/ run directly under `node --test`, not Jest.
-  testPathIgnorePatterns: ["/node_modules/", "\\.(c|m)js$"],
+  // scripts/ run directly under `node --test`, not Jest. So do the lint-rule
+  // suites (`pnpm run test:lint-rules`): Oxlint's RuleTester is ESM with a
+  // native parser binding.
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "\\.(c|m)js$",
+    "<rootDir>/tools/eslint-rules/",
+  ],
   moduleNameMapper: {
     "^@lyrolab/mobile-shared/runtime$":
       "<rootDir>/node_modules/@lyrolab/mobile-shared/dist/runtime/index.js",

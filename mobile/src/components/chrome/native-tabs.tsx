@@ -5,7 +5,7 @@ import { Platform } from "react-native"
 import { useTheme } from "@/theme"
 
 // The single import site for `expo-router/unstable-native-tabs` (alpha — "API is
-// subject to change"). The lint boundary (see eslint.config.js, chrome-boundary)
+// subject to change"). The lint boundary (see oxlint.config.mts, chrome-boundary)
 // forbids importing it anywhere outside src/components/chrome/, so when the alpha
 // API churns the blast radius is this file.
 //

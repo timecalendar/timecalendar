@@ -36,11 +36,12 @@ test("matches seeded IDs, hidden courses and school-linked checklist event", asy
   assert(events.some((event) => event.uid === "synthetic-cached-event"))
   assert(events.some((event) => event.uid === "synthetic-visible-course"))
   assert.equal(
-    events.filter((event) => /^synthetic-hidden-uid-/.test(event.uid)).length,
+    events.filter((event) => event.uid.startsWith("synthetic-hidden-uid-"))
+      .length,
     21,
   )
   assert.equal(
-    events.filter((event) => /^Synthetic hidden name /.test(event.title))
+    events.filter((event) => event.title.startsWith("Synthetic hidden name "))
       .length,
     6,
   )

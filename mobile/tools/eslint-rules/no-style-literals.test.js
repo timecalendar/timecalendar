@@ -1,16 +1,8 @@
-const { RuleTester } = require("eslint")
-const tsParser = require("@typescript-eslint/parser")
+const { createRuleTester } = require("./rule-tester")
 
 const rule = require("./no-style-literals")
 
-const ruleTester = new RuleTester({
-  languageOptions: {
-    parser: tsParser,
-    parserOptions: { ecmaFeatures: { jsx: true } },
-    ecmaVersion: 2022,
-    sourceType: "module",
-  },
-})
+const ruleTester = createRuleTester()
 
 const ALL = {
   colors: true,
@@ -81,7 +73,6 @@ ruleTester.run("no-style-literals", rule, {
     on(`const a = <View foo:color="#fff" />`),
     on(`const a = <Switch disabled />`),
     on(`const a = <Switch trackColor={{ ...colors }} />`),
-    on(`const a = <Text color={/* none */} />`),
     without("typography", `const a = { fontSize: 17 }`),
     without("spacing", `const a = { padding: 12 }`),
     without("radius", `const a = { borderRadius: 7 }`),
@@ -105,7 +96,6 @@ ruleTester.run("no-style-literals", rule, {
     {
       ...colorLiteral(`const a = { color: <ColorValue>"#000" }`),
       filename: "style.ts",
-      languageOptions: { parser: tsParser, parserOptions: {} },
     },
     colorLiteral(`const a = { color: cond ? "#000" : theme.text }`),
     colorLiteral(`const a = { color: x ?? "red" }`),

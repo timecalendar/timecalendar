@@ -1,6 +1,6 @@
 // Native-chrome wrapper seam. Each module under src/components/chrome/ is the
 // single import site for one alpha native-chrome API; the chrome-boundary lint
-// rule (eslint.config.js) forbids importing those APIs anywhere else. Feature
+// rule (oxlint.config.mts) forbids importing those APIs anywhere else. Feature
 // and route code imports `@/components/chrome`, never the alpha packages — when
 // they churn (they're all alpha), the blast radius is this directory. This is
 // the roadmap step-10 insurance against alpha churn.

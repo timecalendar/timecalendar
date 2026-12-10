@@ -4,7 +4,7 @@ import { type MenuComponentRef, MenuView } from "@expo/ui/community/menu"
 
 // The single import site for `@expo/ui` (SDK-56 native controls — SwiftUI on
 // iOS / Jetpack Compose on Android). The chrome-boundary lint rule
-// (eslint.config.js) forbids importing `@expo/ui` (+ subpaths) anywhere outside
+// (oxlint.config.mts) forbids importing `@expo/ui` (+ subpaths) anywhere outside
 // src/components/chrome/, so when this alpha API churns the blast radius is this
 // file. Feature/route code imports `@/components/chrome`, never `@expo/ui`
 // directly (ADR 010, design D4).

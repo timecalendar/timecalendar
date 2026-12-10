@@ -239,8 +239,8 @@ The testing rules for `mobile/`. R-1 pointer convention: entries point at the li
   (ADR [035](./decisions/035-display-timezone-preference.md)). The `toZonedTime` proxy pattern
   relies on device-local getters, so a syntactic ban would be noise. The one named trap,
   `date-fns-tz` `getTimezoneOffset`, is lint L11 ([lint-format.md](./lint-format.md)).
-  `mobile/eslint-l11.contract.test.ts` lints every static and dynamic import form through the real
-  ESLint config.
+  `mobile/lint-l11.contract.test.ts` lints every static and dynamic import form through the real
+  Oxlint config.
 
 ## E2E — Maestro, real round-trip
 
@@ -278,8 +278,9 @@ table. Native sheet/search placement remains project-owner device evidence under
 - `ci-mobile.yml` runs its jobs in parallel. `mobile-static` fetches full Git
   history, runs the deterministic E2E harness regression, installs the mobile lockfile, blocks new
   React Doctor warnings/errors relative to `origin/main`, then runs gen-drift, the TypeScript 7
-  typecheck (`pnpm run typecheck`, the `typescript7` alias; `typescript` 6 stays for the editor,
-  Expo and typescript-eslint), lint and the React Compiler check. `test-mobile` runs Jest under
+  typecheck (`pnpm run typecheck`, the `typescript7` alias; `typescript` 6 stays for the editor
+  and Expo), Oxlint (`lint:check`), Oxfmt (`format:check`), the lint-rule `RuleTester` suites
+  (`test:lint-rules`, under `node:test`) and the React Compiler check. `test-mobile` runs Jest under
   `TZ: UTC` with coverage in 2 shards; `test-mobile-coverage` merges their coverage and applies
   the threshold. `test-mobile-timezones` runs the time-sensitive suites without coverage under the
   three zones on one runner (Time zones). Each Jest job restores its own transform cache keyed on
@@ -291,7 +292,9 @@ table. Native sheet/search placement remains project-owner device evidence under
   output + server logs on failure (R-1).
 - The Jest run includes the native-contract mocks: the SwiftUI container mocks throw on an
   identifier (L12), the suite-wide Android date mock confirms 5 January with a Compose-shaped
-  event, the RuleTester suites under `tools/eslint-rules/`, and `eslint-l11.contract.test.ts`.
+  event, and `lint-l11.contract.test.ts`. The lint-rule `RuleTester` suites under
+  `tools/eslint-rules/` run under `node:test` in `mobile-static` instead (Oxlint's tester is ESM
+  with a native binding that jest-expo cannot load).
 - This development host has no KVM or iOS simulator, so local work proves server/Jest integration, TypeScript, lint, coverage, wrapper behavior, Maestro syntax, and workflow structure but never claims native execution. The next daily run or a deliberate manual ref/SHA dispatch supplies informational Android/iOS health evidence; physical-device checks remain separate non-blocking evidence.
 
 ### Workflow split + daily/manual E2E
@@ -299,7 +302,7 @@ table. Native sheet/search placement remains project-owner device evidence under
 Workflows are split by concern; native E2E is **not** run on every push (cold native build + device boot is ~20–30 min/platform — toolchain cost, not app size).
 
 - **`ci-build-deploy.yml`** — server/web images, server tests, chart and repository checks on every push. A `scope` job diffs against the previous `main` commit (or the merge base with `main` on a branch) and runs the server image + tests, the web image and the Helm chart only when their inputs changed; the disclosure scan and the other repository checks always run, and a manual dispatch runs everything.
-- **`ci-mobile.yml`** — `mobile-static` (gen-drift, TypeScript 7 typecheck, lint, React Compiler), `test-mobile` (every suite under `TZ: UTC` with coverage, 2 shards, gated by `test-mobile-coverage`) and `test-mobile-timezones` (the time-sensitive suites in three zones on one runner, see Time zones), all in parallel; a newer push to a branch cancels its running check; path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
+- **`ci-mobile.yml`** — `mobile-static` (gen-drift, TypeScript 7 typecheck, Oxlint, Oxfmt check, lint-rule tests, React Compiler), `test-mobile` (every suite under `TZ: UTC` with coverage, 2 shards, gated by `test-mobile-coverage`) and `test-mobile-timezones` (the time-sensitive suites in three zones on one runner, see Time zones), all in parallel; a newer push to a branch cancels its running check; path-filtered to `mobile/**` + `openapi/**` + **`.github/workflows/ci-mobile-e2e.yml`**. It also runs `test_run_e2e.sh`, mutation-backed `test_ci_mobile_e2e.sh` and `test_quiesce_ios_simulator.sh` — pure bash + node, no device. These are ordinary pull-request gates even though the native workflow itself has no pull-request trigger.
 - **`ci-mobile-e2e.yml`** — one daily schedule on `main` plus required-ref manual dispatch. Every scheduled and manual run resolves one immutable target, builds the server image and runs Android and iOS against it. No job or step is skipped, so a run's conclusion is the lane's state: `test_ci_mobile_e2e.sh` rejects job conditions, step conditions other than `if: failure()`, `continue-on-error` and change-detection outputs, each with a mutation. Daily and manual invocations serialize without cancellation, and platform failures retain Maestro debug output plus server logs (ADR [071](./decisions/071-native-e2e-runs-every-scheduled-day.md), [055](./decisions/055-native-e2e-daily-health-signal.md)).
 - **`ci-flutter.yml`** — legacy `test-app` + Flutter `test-e2e`, demoted to main/production pushes touching `app/**` (R-5 bounded maintenance).
 - **Branch-protection caveat:** path-filtered jobs that are skipped don't report a status — if any of these become _required_ checks, a skip can block a PR. None are required today.

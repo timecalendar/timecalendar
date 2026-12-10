@@ -1,7 +1,6 @@
+import type { ConfigContext, ExpoConfig } from "expo/config"
 import fs from "node:fs"
 import path from "node:path"
-
-import type { ConfigContext, ExpoConfig } from "expo/config"
 
 import configure, {
   BLOCKED_ANDROID_PERMISSIONS,

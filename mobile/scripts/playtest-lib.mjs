@@ -331,9 +331,9 @@ function isMobileTestOrMetaFile(relPath) {
     return true
   }
   return [
-    "mobile/eslint.config.js",
+    "mobile/oxlint.config.mts",
     "mobile/jest.config.js",
-    "mobile/.prettierrc",
+    "mobile/oxfmt.config.mts",
     "mobile/.gitignore",
     "mobile/eas.json",
     "mobile/orval.config.ts",

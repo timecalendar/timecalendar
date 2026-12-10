@@ -40,7 +40,7 @@ lint, tests or CI before they are documented). For a load-bearing decision, also
 | `navigation.md` | Expo Router route structure — thin routes over `ui/`, the `(tabs)` + `Stack`-sibling layout |
 | `data.md` | Committed OpenAPI spec seam, Orval client, the single `customFetch` mutator, query policy + offline persister |
 | `storage.md` | The `@/storage` (MMKV) + `@/db` (SQLite/Drizzle) seams, migration runner, every Drizzle table schema |
-| `lint-format.md` | ESLint/Prettier toolchain, rule inventory, feature-module boundaries B-1…B-4 |
+| `lint-format.md` | Oxlint/Oxfmt toolchain, rule inventory, feature-module boundaries B-1…B-7 |
 | `testing.md` | jest-expo harness, mock-at-mutator, coverage gate, Maestro E2E, CI topology |
 | `i18n.md` | i18next runtime, device-locale + EN fallback, flat typed keys, FR/EN parity |
 | `accessibility.md` | The `ThemedText` heading-role contract + what lint can/can't encode |

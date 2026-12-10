@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
-import { parseGfxinfo, hierarchyViewClasses } from "./lib/gfxinfo.mjs"
+
 import {
   boundsCenter,
   convertedPageIndex,
@@ -21,6 +21,7 @@ import {
   toHidScript,
   verticalScroll,
 } from "./lib/gestures.mjs"
+import { parseGfxinfo, hierarchyViewClasses } from "./lib/gfxinfo.mjs"
 import {
   accountSettles,
   createLogCursor,
@@ -82,7 +83,9 @@ if (
   modeSwitchInterval < 0 ||
   (modeSwitchInterval !== 0 && modeSwitchInterval % 6 !== 0)
 )
-  throw new Error("mode-switch-interval must be zero or a positive multiple of six")
+  throw new Error(
+    "mode-switch-interval must be zero or a positive multiple of six",
+  )
 if (options["dry-run"]) {
   process.stdout.write(
     JSON.stringify(
@@ -121,7 +124,8 @@ const rawDir = path.join(outDir, "raw")
 fs.mkdirSync(rawDir, { recursive: true })
 const localeDirectory = new URL("../src/i18n/locales/", import.meta.url)
 const viewLabels = Object.fromEntries(
-  fs.readdirSync(localeDirectory)
+  fs
+    .readdirSync(localeDirectory)
     .filter((name) => name.endsWith(".json"))
     .map((name) => {
       const messages = JSON.parse(
@@ -361,7 +365,11 @@ try {
     return settles
   }
   const initialSettles = readNewLogs()
-  const initialView = selectedCalendarView(uiDump("initial"), viewLabels, screen)
+  const initialView = selectedCalendarView(
+    uiDump("initial"),
+    viewLabels,
+    screen,
+  )
   if (initialView === null)
     throw new Error("Calendar mode control not observed after launch")
   if (observedMode !== null && observedMode !== initialView.mode)
@@ -377,7 +385,13 @@ try {
     if (observedMode === null && beforeSelection !== null)
       observedMode = beforeSelection.mode
     const mode = observedMode
-    const before = observeCalendarUi(beforeXml, mode, state.page, viewLabels, screen)
+    const before = observeCalendarUi(
+      beforeXml,
+      mode,
+      state.page,
+      viewLabels,
+      screen,
+    )
     const measured = sample(name, originalPid, originalStart)
     measured.crossings = state.crossings
     summary.samples.push(measured)
@@ -458,18 +472,17 @@ try {
     const beforeXml = uiDump(`${name}-before`)
     const selected = selectedCalendarView(beforeXml, viewLabels, screen)
     const target = selected?.mode === "week" ? "day" : "week"
-    const expectedTargetPage = selected && convertedPageIndex(
-      selected.mode,
-      state.page,
-      target,
-    )
-    const sourceWitness = selected && observeCalendarUi(
-      beforeXml,
-      selected.mode,
-      state.page,
-      viewLabels,
-      screen,
-    )
+    const expectedTargetPage =
+      selected && convertedPageIndex(selected.mode, state.page, target)
+    const sourceWitness =
+      selected &&
+      observeCalendarUi(
+        beforeXml,
+        selected.mode,
+        state.page,
+        viewLabels,
+        screen,
+      )
     const sourcePage = state.page
     const failSwitch = (reason) => {
       summary.modeSwitches.push({
