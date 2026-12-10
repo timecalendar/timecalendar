@@ -2,7 +2,6 @@ import {
   AlertDialog,
   CircularProgressIndicator,
   Column,
-  Host,
   OutlinedTextField,
   Text,
   TextButton,
@@ -14,6 +13,8 @@ import {
   testID,
 } from "@expo/ui/jetpack-compose/modifiers"
 import { StyleSheet } from "react-native"
+
+import { SeededComposeHost } from "@/components/chrome/compose-host"
 
 import { NativeErrorNotice } from "./native-error-notice"
 import type { NativeTextEntryDialogProps } from "./native-text-entry-dialog"
@@ -41,7 +42,7 @@ export function NativeTextEntryDialogAndroid({
   const saveDisabled = pending || submitDisabled
 
   return (
-    <Host
+    <SeededComposeHost
       useViewportSizeMeasurement
       ignoreSafeAreaKeyboardInsets={false}
       modifiers={[testID("native-text-entry-dialog-android-host")]}
@@ -50,9 +51,10 @@ export function NativeTextEntryDialogAndroid({
       <AlertDialog
         modifiers={[testID(ids.dialog)]}
         // Compose routes enabled hardware Back through onDismissRequest; the
-        // disabled outside-click path therefore cannot silently cancel.
+        // disabled outside-click path therefore cannot silently cancel, and
+        // Back is disabled while the mutation is in flight.
         properties={{
-          dismissOnBackPress: true,
+          dismissOnBackPress: !pending,
           dismissOnClickOutside: false,
           usePlatformDefaultWidth: true,
           decorFitsSystemWindows: true,
@@ -125,7 +127,7 @@ export function NativeTextEntryDialogAndroid({
           </TextButton>
         </AlertDialog.ConfirmButton>
       </AlertDialog>
-    </Host>
+    </SeededComposeHost>
   )
 }
 

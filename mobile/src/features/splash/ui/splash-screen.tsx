@@ -1,129 +1,46 @@
-import { hideAsync, preventAutoHideAsync } from "expo-splash-screen"
-import { useEffect, useState } from "react"
-import { useTranslation } from "react-i18next"
-import { AccessibilityInfo, Animated, StyleSheet } from "react-native"
-
-import { ThemedText } from "@/design"
-import { Spacing, useTheme } from "@/theme"
+import { hideAsync, preventAutoHideAsync, setOptions } from "expo-splash-screen"
+import { useEffect } from "react"
+import { AccessibilityInfo } from "react-native"
 
 import { useAppReady } from "./use-app-ready"
 
-// Keep the native static splash up until JS is ready (design D1). Called in the
-// global scope without awaiting per the SDK guidance — calling it inside the
-// component/effect can run too late, after the native splash already hid.
+// Keep the native splash (brand background + icon, app.config.ts) up until the
+// startup gates settle. Called in the global scope without awaiting per the SDK
+// guidance — inside a component/effect it can run after the native splash hid.
 void preventAutoHideAsync()
 
-// Fade-out duration when motion is allowed. Skipped entirely under reduced
-// motion (design D2) — the final frame is identical, only the motion is lost.
-const FADE_OUT_MS = 300
+// Native fade-out when motion is allowed (iOS honors `fade`; Android ignores it
+// and uses the system exit). Reduced motion drops the animation entirely.
+export const SPLASH_FADE_MS = 250
 
-/**
- * JS splash overlay that visually continues the native static splash: same
- * brand on a themed background, mounted by the root layout above the navigation
- * Stack so it covers the whole app during startup. It hides the native splash
- * once it has mounted (native→JS handoff, no flash — D1), then fades itself out
- * when `useAppReady()` resolves. Reduced motion is honored in the component
- * (R-1: lint can't know which view animates), as the app's first animation.
- */
-export function SplashScreen() {
-  const { t } = useTranslation()
-  const theme = useTheme()
-  const ready = useAppReady()
-
-  // Reduced-motion state, read async on mount and kept current via the event
-  // subscription so a mid-splash toggle is respected (the splash is
-  // short-lived, but correct). `null` until the async read resolves — dismissal
-  // waits for it so the fade is never scheduled before we know motion is off
-  // (readiness can resolve first, the read is async — D2). The test mocks
-  // `isReduceMotionEnabled` to drive both branches.
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null)
-  const [hidden, setHidden] = useState(false)
-  // Lazy state (not useRef): a stable Animated.Value the compiler doesn't flag
-  // as a render-time ref read; never reassigned, only driven by Animated.timing.
-  const [opacity] = useState(() => new Animated.Value(1))
-
-  useEffect(() => {
-    let active = true
-    // A rejected read must still settle: `null` would hold the overlay over the
-    // app forever. Unknown means no animation, the safe default.
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) setReduceMotion(enabled)
-      })
-      .catch(() => {
-        if (active) setReduceMotion(true)
-      })
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotion,
-    )
-    return () => {
-      active = false
-      sub.remove()
-    }
-  }, [])
-
-  // Native→JS handoff: the overlay is mounted and painted, so release the
-  // native splash. The JS overlay is already covering the screen, so there is
-  // no flash of empty content (D1).
-  useEffect(() => {
-    void hideAsync()
-  }, [])
-
-  useEffect(() => {
-    // Wait for both readiness and the reduced-motion read before dismissing, so
-    // the fade is never scheduled in the window before motion preference is known.
-    if (!ready || reduceMotion === null) return
-
-    if (reduceMotion) {
-      // No animation: drop the final frame immediately (D2). Deferred to a
-      // microtask so the dismissal isn't a synchronous setState in the effect
-      // body (cascading renders) while staying instant and motionless.
-      let active = true
-      queueMicrotask(() => {
-        if (active) setHidden(true)
-      })
-      return () => {
-        active = false
-      }
-    }
-
-    const animation = Animated.timing(opacity, {
-      toValue: 0,
-      duration: FADE_OUT_MS,
-      useNativeDriver: true,
-    })
-    animation.start(({ finished }) => {
-      if (finished) setHidden(true)
-    })
-    return () => animation.stop()
-  }, [ready, reduceMotion, opacity])
-
-  if (hidden) return null
-
-  return (
-    <Animated.View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={t("splash.status.loading")}
-      accessibilityLiveRegion="polite"
-      style={[
-        StyleSheet.absoluteFill,
-        styles.overlay,
-        { backgroundColor: theme.background, opacity },
-      ]}
-    >
-      <ThemedText type="title">{t("app.name")}</ThemedText>
-    </Animated.View>
+async function hideNativeSplash(): Promise<void> {
+  // A rejected read must still release the splash; unknown means no motion.
+  const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled().catch(
+    () => true,
   )
+  setOptions(
+    reduceMotion
+      ? { duration: 0, fade: false }
+      : { duration: SPLASH_FADE_MS, fade: true },
+  )
+  await hideAsync().catch(() => undefined)
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.four,
-    // Cover the navigation Stack while startup completes.
-    zIndex: 1,
-  },
-})
+/**
+ * Releases the native splash once startup is ready. The root layout mounts it
+ * below the bootstrap gates (schema, environment recovery, legacy migration),
+ * so mounting already means those prerequisites settled. It renders nothing:
+ * the native splash hands off straight to the app, with no JS overlay to flash
+ * or swallow touches.
+ */
+export function SplashScreen() {
+  const ready = useAppReady()
+
+  useEffect(() => {
+    // Not cancelled on unmount: hiding is global and idempotent, and an
+    // abandoned read would otherwise hold the native splash forever.
+    if (ready) void hideNativeSplash()
+  }, [ready])
+
+  return null
+}

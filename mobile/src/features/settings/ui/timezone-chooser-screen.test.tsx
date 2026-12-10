@@ -117,6 +117,29 @@ afterEach(async () => {
 })
 
 describe("TimezoneChooserScreen", () => {
+  // Regression (P0): an inline useFocusEffect callback changed identity on
+  // every render, so expo-router re-ran it, setNow re-rendered, and the
+  // screen looped forever. Emulate the real hook (re-run on identity change)
+  // and prove the focus refresh settles after one run.
+  it("does not re-run the focus refresh across renders", async () => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react")
+    let runs = 0
+    mockFocusEffect.mockImplementation((callback) => {
+      useEffect(() => {
+        runs += 1
+        if (runs > 20) throw new Error("focus effect loops")
+        return callback()
+      }, [callback])
+    })
+
+    const view = await render(<TimezoneChooserScreen />)
+    await view.rerender(<TimezoneChooserScreen />)
+
+    expect(runs).toBe(1)
+    const callbacks = new Set(mockFocusEffect.mock.calls.map(([cb]) => cb))
+    expect(callbacks.size).toBe(1)
+  })
+
   it("refreshes current offsets when the app returns to the foreground", async () => {
     let listener: ((state: AppStateStatus) => void) | undefined
     const subscription = { remove: jest.fn() }

@@ -9,6 +9,7 @@ import {
 import { getShowWeekends, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
+import { IconTileTones } from "@/theme"
 
 import { SettingsScreen } from "./settings-screen"
 
@@ -61,6 +62,35 @@ describe.each(["ios", "android"] as const)(
       ]) {
         expect(view.getByTestId(id)).toBeOnTheScreen()
       }
+    })
+
+    it("groups About with Feedback and tones iOS tiles semantically", async () => {
+      const view = await render(<SettingsScreen />)
+      expect(view.getByTestId("settings-about")).toBeOnTheScreen()
+      if (platform === "android") {
+        expect(
+          view
+            .getAllByTestId(/^settings-section-/)
+            .map((node) => node.props.testID),
+        ).toEqual([
+          "settings-section-events",
+          "settings-section-preferences",
+          "settings-section-appSupport",
+        ])
+        return
+      }
+      const toneOf = (symbol: string) =>
+        JSON.stringify(
+          (
+            view.getByTestId(`swiftui-image-${symbol}`).props.modifiers as {
+              $type: string
+            }[]
+          ).find((modifier) => modifier.$type === "background"),
+        )
+      expect(toneOf("calendar")).toContain(IconTileTones.light.brand)
+      expect(toneOf("bubble.left.and.text.bubble.right")).toContain(
+        IconTileTones.light.green,
+      )
     })
 
     it("routes whole rows and toggles weekends once", async () => {

@@ -1,6 +1,8 @@
 import type { SFSymbol } from "expo-symbols"
 import type { ImageSourcePropType } from "react-native"
 
+import type { IconTileTone } from "@/theme"
+
 const materialSymbols = {
   add: require("@/assets/icons/material/add.xml") as ImageSourcePropType,
   arrow_back:
@@ -46,6 +48,8 @@ export type NativeMaterialSymbol = keyof typeof materialSymbols
 export type NativeIcon = {
   ios: SFSymbol
   android: NativeMaterialSymbol
+  /** iOS icon-tile tone (Settings-style); defaults to brand. Android ignores it. */
+  tone?: IconTileTone
 }
 
 export function materialSymbolSource(

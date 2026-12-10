@@ -1,5 +1,5 @@
 import { router, Stack, useFocusEffect } from "expo-router"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState, FlatList, Keyboard, Platform } from "react-native"
 
@@ -61,10 +61,14 @@ export default function TimezoneChooserScreen() {
         ],
   })
 
-  useFocusEffect(() => {
-    navigating.current = false
-    setNow(new Date())
-  })
+  // Stable callback: useFocusEffect re-runs whenever its callback identity
+  // changes, and setNow re-renders — an inline arrow loops forever.
+  useFocusEffect(
+    useCallback(() => {
+      navigating.current = false
+      setNow(new Date())
+    }, []),
+  )
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

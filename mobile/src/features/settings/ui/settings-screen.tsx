@@ -15,7 +15,13 @@ import { isDeveloperSurfaceEnabled } from "@/features/developer"
 import { deriveCalendarSummary } from "@/features/settings/data"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
 
-const calendarsIcon = { ios: "calendar", android: "calendar_month" } as const
+// iOS tiles carry semantic Settings-style tones (decision 4B); Android ignores
+// them and keeps unboxed Material 3 symbols.
+const calendarsIcon = {
+  ios: "calendar",
+  android: "calendar_month",
+  tone: "brand",
+} as const
 
 const destinations = [
   {
@@ -24,7 +30,7 @@ const destinations = [
     label: "settingsHub.activity.label" as const,
     hint: "settingsHub.activity.hint" as const,
     testID: "settings-activity",
-    icon: { ios: "clock.arrow.circlepath", android: "history" },
+    icon: { ios: "clock.arrow.circlepath", android: "history", tone: "indigo" },
     unreadBadge: true,
   },
   {
@@ -33,7 +39,7 @@ const destinations = [
     label: "settingsHub.personalEvents.label" as const,
     hint: "settingsHub.personalEvents.hint" as const,
     testID: "settings-personal-events",
-    icon: { ios: "calendar.badge.plus", android: "event_note" },
+    icon: { ios: "calendar.badge.plus", android: "event_note", tone: "teal" },
   },
   {
     section: "events" as const,
@@ -41,7 +47,7 @@ const destinations = [
     label: "settingsHub.hiddenEvents.label" as const,
     hint: "settingsHub.hiddenEvents.hint" as const,
     testID: "settings-hidden-events",
-    icon: { ios: "eye.slash", android: "visibility_off" },
+    icon: { ios: "eye.slash", android: "visibility_off", tone: "gray" },
   },
   {
     section: "preferences" as const,
@@ -49,7 +55,7 @@ const destinations = [
     label: "settingsHub.appearance.label" as const,
     hint: "settingsHub.appearance.hint" as const,
     testID: "settings-appearance",
-    icon: { ios: "paintpalette", android: "palette" },
+    icon: { ios: "paintpalette", android: "palette", tone: "purple" },
   },
   {
     section: "preferences" as const,
@@ -57,7 +63,7 @@ const destinations = [
     label: "settingsHub.timezone.label" as const,
     hint: "settingsHub.timezone.hint" as const,
     testID: "settings-timezone",
-    icon: { ios: "globe", android: "public" },
+    icon: { ios: "globe", android: "public", tone: "blue" },
   },
   {
     section: "preferences" as const,
@@ -65,27 +71,31 @@ const destinations = [
     label: "settingsHub.notifications.label" as const,
     hint: "settingsHub.notifications.hint" as const,
     testID: "settings-notifications",
-    icon: { ios: "bell", android: "notifications" },
+    icon: { ios: "bell", android: "notifications", tone: "red" },
   },
   {
-    section: "app" as const,
+    section: "appSupport" as const,
     href: "/about" as const,
     label: "settingsHub.about.label" as const,
     hint: "settingsHub.about.hint" as const,
     testID: "settings-about",
-    icon: { ios: "info.circle", android: "info" },
+    icon: { ios: "info.circle", android: "info", tone: "gray" },
   },
   {
-    section: "support" as const,
+    section: "appSupport" as const,
     href: "/feedback" as const,
     label: "settingsHub.feedback.label" as const,
     hint: "settingsHub.feedback.hint" as const,
     testID: "settings-feedback",
-    icon: { ios: "bubble.left.and.text.bubble.right", android: "feedback" },
+    icon: {
+      ios: "bubble.left.and.text.bubble.right",
+      android: "feedback",
+      tone: "green",
+    },
   },
 ] as const
 
-const sections = ["events", "preferences", "app", "support"] as const
+const sections = ["events", "preferences", "appSupport"] as const
 
 export function SettingsScreen() {
   const { t } = useTranslation()
@@ -128,7 +138,11 @@ export function SettingsScreen() {
         )}
         <NativeListSwitchRow
           label={t("settingsHub.summary.showWeekends")}
-          icon={{ ios: "calendar.day.timeline.leading", android: "view_week" }}
+          icon={{
+            ios: "calendar.day.timeline.leading",
+            android: "view_week",
+            tone: "orange",
+          }}
           value={showWeekends}
           onValueChange={setShowWeekends}
           testID="settings-show-weekends-row"
@@ -173,7 +187,7 @@ export function SettingsScreen() {
             kind="navigation"
             href="/developer"
             label={t("settingsHub.developer.label")}
-            icon={{ ios: "hammer", android: "developer_mode" }}
+            icon={{ ios: "hammer", android: "developer_mode", tone: "gray" }}
             hint={t("settingsHub.developer.hint")}
             testID="settings-developer"
           />

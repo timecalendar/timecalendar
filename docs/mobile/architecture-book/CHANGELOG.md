@@ -1,3 +1,16 @@
+## 2026-12-10 — Native splash fade, Android edge-to-edge, Settings tile tones (Native UX W1A)
+
+- Splash: the JS overlay is gone. `SplashScreen` renders nothing; once the bootstrap gates settle
+  it calls `setOptions({ duration: 250, fade: true })` (or `{ duration: 0, fade: false }` under
+  reduced motion or a failed read) and `hideAsync()`. The `splash.status.loading` key is removed.
+- Android edge-to-edge: `useBottomSystemInset` (`compose-host.tsx`) adds the gesture-bar inset to
+  the `NativeList` `LazyColumn` bottom padding and the `FloatingAction` offset. `@expo/ui` has no
+  `navigationBarsPadding` modifier. The text-entry dialog uses `SeededComposeHost` and turns off
+  hardware Back while `pending`.
+- iOS Settings tiles: `NativeIcon.tone` selects an `IconTileTones` color (`src/theme/icon-tiles.ts`);
+  untoned tiles stay brand. Row count badges use `CountBadgeColors` (destructive token + AA
+  on-color) in place of literal red/white. Android ignores tones.
+- Settings hub: About and Send Feedback share one `appSupport` section.
 ## 2026-12-10 — Native design foundation: grouped surfaces, sheet headers, route presets (W1B)
 
 - `RootPage surface="grouped"` paints the iOS grouped canvas (`backgroundGrouped`) and turns

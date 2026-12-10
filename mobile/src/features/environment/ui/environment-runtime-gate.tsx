@@ -88,7 +88,7 @@ export function EnvironmentRuntimeGate({ children }: PropsWithChildren) {
 
   const blocked = blockingJournal !== undefined || !runtimeReady
   useEffect(() => {
-    // The JS splash overlay that releases the native splash mounts below this
+    // The SplashScreen releaser that hides the native splash mounts below this
     // gate: release it here, or the native splash hides the retry for good.
     if (blocked) void hideAsync().catch(() => undefined)
   }, [blocked])

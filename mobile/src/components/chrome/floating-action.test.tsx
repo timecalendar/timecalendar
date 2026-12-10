@@ -1,7 +1,9 @@
 import { fireEvent, render } from "@testing-library/react-native"
+import { StyleSheet } from "react-native"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { usePlatform } from "@/test-support/platform"
-import { Colors } from "@/theme"
+import { Colors, Spacing } from "@/theme"
 
 import { FloatingAction } from "./floating-action"
 
@@ -55,4 +57,22 @@ describe("FloatingAction on android", () => {
       expect(host.props.matchContents).toBe(true)
     },
   )
+
+  it("lifts above the edge-to-edge gesture bar", async () => {
+    const view = await render(
+      <SafeAreaInsetsContext.Provider
+        value={{ top: 0, right: 0, bottom: 48, left: 0 }}
+      >
+        <FloatingAction
+          icon={{ ios: "plus", android: "add" }}
+          label="Add an event"
+          testID="fab"
+          onPress={jest.fn()}
+        />
+      </SafeAreaInsetsContext.Provider>,
+    )
+    expect(
+      StyleSheet.flatten(view.getByTestId("compose-host").props.style),
+    ).toMatchObject({ position: "absolute", bottom: Spacing.three + 48 })
+  })
 })
