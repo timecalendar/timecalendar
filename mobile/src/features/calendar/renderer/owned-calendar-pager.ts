@@ -80,8 +80,22 @@ export function useOwnedCalendarPager({
   })
   const reported = useRef({ spaceKey, index: anchorIndex })
   const appliedJump = useRef<Jump | null>(null)
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+      const retire = () => {
+        "worklet"
+        cancelAnimation(livePage)
+        activeGeneration.set(-1)
+      }
+      scheduleOnUI(retire)
+    },
+    [activeGeneration, livePage],
+  )
 
   const onTarget = (index: PageIndex) => {
+    if (!mounted.current) return
     setState((c) =>
       c.generation !== generation || c.center === index
         ? c
@@ -90,6 +104,7 @@ export function useOwnedCalendarPager({
     listeners.current.onCenterChange(index)
   }
   const onSettle = (index: PageIndex) => {
+    if (!mounted.current) return
     reported.current = { spaceKey, index }
     pagingLog.settle(index)
     setState((c) =>

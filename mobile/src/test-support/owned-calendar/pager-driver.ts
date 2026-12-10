@@ -106,7 +106,7 @@ export function firePagerPan(samples: readonly PanSample[]): void {
     velocityY: 0,
     numberOfPointers: 1,
   })
-  const last = samples[samples.length - 1]
+  const last = samples[samples.length - 1] ?? { translationX: 0 }
   fireGestureHandler(getByGestureTestId(PAGER_PAN_TEST_ID), [
     { state: State.BEGAN, ...event({ translationX: 0 }) },
     ...samples.map((sample) => ({ state: State.ACTIVE, ...event(sample) })),

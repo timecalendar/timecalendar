@@ -201,7 +201,9 @@ export function OwnedCalendarShell({
   }
   const handlers: PageEventHandlers = {
     onEventPress,
-    onEventFocused: rememberTarget,
+    onEventFocused: (key, dateKey, targetPageKey) => {
+      if (!isMoving()) rememberTarget(key, dateKey, targetPageKey)
+    },
     onChooseConflict: setChooser,
     registerTarget,
     isEventActivationBlocked,

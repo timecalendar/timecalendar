@@ -59,6 +59,8 @@ import {
 } from "@/test-support/owned-calendar/accessibility-probe"
 import {
   flushUiThread,
+  holdPagerSprings,
+  pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
 import {
@@ -288,31 +290,15 @@ async function chooseCalendarView(view: "day" | "week" | "agenda") {
   await fireEvent.press(screen.getByTestId(`menu-action-${view}`))
 }
 
-/**
- * Lays the pager out and lands the scroll where the screen placed it, the way
- * the native view reports its offset after a programmatic `scrollTo`.
- */
+/** Lays the pager viewport out so pan swipes can drive it. */
 async function settleCalendarPager() {
   const pager = await placeCalendarPager()
-  const position = await landWherePlaced(pager)
+  const position = { current: 0 }
   const swipe = async (pages: number) => {
     await pager.swipe(position.current, position.current + pages)
     position.current += pages
   }
   return { ...pager, position, swipe }
-}
-
-async function landWherePlaced(
-  pager: Awaited<ReturnType<typeof placeCalendarPager>>,
-  position = { current: 0 },
-) {
-  await flushUiThread()
-  const x = mockScrollTo.mock.calls.at(-1)?.[1] ?? pager.origin
-  position.current = (x - pager.origin) / pager.pageWidth
-  await act(async () => {
-    pager.send(position.current)
-  })
-  return position
 }
 
 beforeEach(() => {
@@ -868,13 +854,6 @@ describe("CalendarScreen owned shell", () => {
     await fireEvent.press(screen.getByTestId("calendar-today"))
     await flushUiThread()
 
-    expect(mockScrollTo).toHaveBeenCalledTimes(1)
-    expect(mockScrollTo.mock.calls[0]?.slice(1)).toEqual([
-      pager.origin + (pager.position.current - 1) * pager.pageWidth,
-      0,
-      true,
-    ])
-    await landWherePlaced(pager, pager.position)
     expect(
       screen.getByTestId("owned-calendar-date-2026-06-17"),
     ).toBeOnTheScreen()
@@ -991,7 +970,7 @@ describe("CalendarScreen owned shell", () => {
     const focus = jest.spyOn(AccessibilityInfo, "setAccessibilityFocus")
     try {
       await render(<CalendarScreen />)
-      const pager = await settleCalendarPager()
+      await settleCalendarPager()
       const observer = await screen.findByTestId(
         "owned-calendar-focus-observer-old-week",
       )
@@ -1032,7 +1011,7 @@ describe("CalendarScreen owned shell", () => {
     const focus = jest.spyOn(AccessibilityInfo, "setAccessibilityFocus")
     try {
       await render(<CalendarScreen />)
-      const pager = await settleCalendarPager()
+      await settleCalendarPager()
       const observer = await screen.findByTestId(
         "owned-calendar-focus-observer-old-week",
       )
@@ -1051,7 +1030,6 @@ describe("CalendarScreen owned shell", () => {
         { nativeEvent: { actionName: "increment" } },
       )
       await flushUiThread()
-      await landWherePlaced(pager, pager.position)
 
       const destination = new Date(2026, 8, 7)
       await waitFor(() =>
@@ -1174,10 +1152,12 @@ describe("CalendarScreen owned shell", () => {
     mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-16" })
     await render(<CalendarScreen />)
     const pager = await settleCalendarPager()
-    const staleScroll = screen.getByTestId("owned-calendar-pager").props
-      .onScroll as (event: unknown) => void
-    await pager.send(pager.position.current, "onScrollBeginDrag")
-    await pager.send(pager.position.current + 0.45)
+    const stalePan = pagerPanHandlers()
+    await act(async () => {
+      stalePan.onBegin({ translationX: 0 })
+      stalePan.onStart({ translationX: -12 })
+      stalePan.onUpdate({ translationX: -0.45 * pager.pageWidth })
+    })
     await waitFor(() =>
       expect(mockAnnounce).toHaveBeenCalledWith(
         formatFullDay(new Date(2026, 8, 14), "en", ZONE),
@@ -1186,20 +1166,12 @@ describe("CalendarScreen owned shell", () => {
     mockAnnounce.mockClear()
 
     await chooseCalendarView("day")
+    await flushUiThread()
     await act(async () => {
-      staleScroll({
-        nativeEvent: {
-          eventName: "onMomentumScrollEnd",
-          contentOffset: {
-            x: pager.origin + (pager.position.current + 1) * pager.pageWidth,
-            y: 0,
-          },
-          layoutMeasurement: { width: pager.pageWidth, height: 1000 },
-          contentSize: { width: pager.contentWidth, height: 1000 },
-        },
-      })
+      stalePan.onEnd({ velocityX: -pager.pageWidth * 2 }, true)
+      stalePan.onFinalize({}, true)
     })
-    await settleCalendarPager()
+    await flushUiThread()
 
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
     expect(
@@ -1214,33 +1186,39 @@ describe("CalendarScreen owned shell", () => {
   })
 
   it("commits an accessibility step only once the pager lands, after the screen rerenders", async () => {
-    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-07" })
-    await render(<CalendarScreen />)
-    const pager = await settleCalendarPager()
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-07" })
+      await render(<CalendarScreen />)
+      await settleCalendarPager()
 
-    await fireEvent(
-      screen.getByTestId("owned-calendar-page-control"),
-      "accessibilityAction",
-      { nativeEvent: { actionName: "increment" } },
-    )
-    await flushUiThread()
-    expect(
-      screen.getByRole("adjustable", {
-        name: formatFullDay(new Date(2026, 8, 7), "en", ZONE),
-      }),
-    ).toBeOnTheScreen()
+      await fireEvent(
+        screen.getByTestId("owned-calendar-page-control"),
+        "accessibilityAction",
+        { nativeEvent: { actionName: "increment" } },
+      )
+      await flushUiThread()
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(new Date(2026, 8, 7), "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
 
-    await landWherePlaced(pager, pager.position)
+      await springs.land()
 
-    expect(
-      screen.getByRole("adjustable", {
-        name: formatFullDay(new Date(2026, 8, 14), "en", ZONE),
-      }),
-    ).toBeOnTheScreen()
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(new Date(2026, 8, 14), "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
+    } finally {
+      springs.restore()
+    }
   })
 
   it("commits the week a swipe lands on after iOS inactivity interrupts it", async () => {
     const addListener = jest.mocked(AppState.addEventListener)
+    const springs = holdPagerSprings()
     try {
       mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-09-07" })
       await render(<CalendarScreen />)
@@ -1251,12 +1229,7 @@ describe("CalendarScreen owned shell", () => {
         ),
       )
       mockAnnounce.mockClear()
-      const from = pager.position.current
-      await pager.send(from, "onScrollBeginDrag")
-      await pager.send(from + 0.6)
-      await pager.send(from + 0.6, "onScrollEndDrag")
-      await pager.send(from + 0.6, "onMomentumScrollBegin")
-      await pager.send(from + 1)
+      await pager.swipe(1)
       const onAppState = addListener.mock.calls.findLast(
         ([type]) => type === "change",
       )?.[1]
@@ -1272,7 +1245,7 @@ describe("CalendarScreen owned shell", () => {
           name: formatFullDay(new Date(2026, 8, 7), "en", ZONE),
         }),
       ).toBeOnTheScreen()
-      await pager.send(from + 1, "onMomentumScrollEnd")
+      await springs.land()
 
       const destination = new Date(2026, 8, 14)
       expect(
@@ -1285,60 +1258,40 @@ describe("CalendarScreen owned shell", () => {
         formatFullDay(destination, "en", ZONE),
       )
     } finally {
+      springs.restore()
       addListener.mockClear()
     }
   })
 
-  /** Flings toward the next week, then presses Today before it lands. */
-  async function pressTodayDuringFling() {
-    mockUseCalendarClock.mockReturnValue(new Date("2026-06-17T12:00:00"))
-    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-31" })
-    await render(<CalendarScreen />)
-    const pager = await settleCalendarPager()
-    const from = pager.position.current
-    await pager.send(from, "onScrollBeginDrag")
-    await pager.send(from + 0.6)
-    await pager.send(from + 0.6, "onScrollEndDrag")
-    await pager.send(from + 0.6, "onMomentumScrollBegin")
-    await pager.send(from + 0.9)
-    await fireEvent.press(screen.getByTestId("calendar-today"))
-    await flushUiThread()
-    const placed = mockScrollTo.mock.calls.at(-1)?.[1] ?? pager.origin
-    pager.position.current = (placed - pager.origin) / pager.pageWidth
-    return pager
-  }
+  it("lets Today supersede an in-flight fling spring", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseCalendarClock.mockReturnValue(new Date("2026-06-17T12:00:00"))
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-31" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+      await fireEvent.press(screen.getByTestId("calendar-today"))
+      await flushUiThread()
 
-  function expectTodayCommitted() {
-    const todayWeek = new Date(2026, 5, 15)
-    expect(
-      screen.getByRole("adjustable", {
-        name: formatFullDay(todayWeek, "en", ZONE),
-      }),
-    ).toBeOnTheScreen()
-    expect(screen.getByTestId(weekPageId(todayWeek))).toHaveProp(
-      "importantForAccessibility",
-      "yes",
-    )
-    expect(mockAnnounce).not.toHaveBeenCalledWith(
-      formatFullDay(new Date(2026, 8, 7), "en", ZONE),
-    )
-  }
+      await springs.land()
 
-  it("lets Today supersede a fling whose momentum ends at the placed week", async () => {
-    const pager = await pressTodayDuringFling()
-
-    await pager.send(pager.position.current)
-    await pager.send(pager.position.current, "onMomentumScrollEnd")
-
-    expectTodayCommitted()
-  })
-
-  it("lets Today supersede a fling stopped by the placement without a momentum end", async () => {
-    const pager = await pressTodayDuringFling()
-
-    await pager.send(pager.position.current)
-
-    expectTodayCommitted()
+      const todayWeek = new Date(2026, 5, 15)
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(todayWeek, "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
+      expect(screen.getByTestId(weekPageId(todayWeek))).toHaveProp(
+        "importantForAccessibility",
+        "yes",
+      )
+      expect(mockAnnounce).not.toHaveBeenCalledWith(
+        formatFullDay(new Date(2026, 8, 7), "en", ZONE),
+      )
+    } finally {
+      springs.restore()
+    }
   })
 })
 

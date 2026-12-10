@@ -569,13 +569,19 @@ describe("OwnedCalendarShell", () => {
       height: 60,
       overflow: "hidden",
       borderRadius: 2,
-      borderLeftWidth: 3,
       paddingHorizontal: 4,
+      paddingStart: 7,
       paddingVertical: 2,
       left: "0%",
       right: 2,
     })
     expect(visualStyle.transform).toBeUndefined()
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-long-content-stripe", HIDDEN)
+          .props.style,
+      ),
+    ).toMatchObject({ width: 3 })
 
     const titleText = screen.getByText(title, HIDDEN)
     const locationText = screen.getByText(location, HIDDEN)
@@ -625,7 +631,7 @@ describe("OwnedCalendarShell", () => {
     const style = StyleSheet.flatten(visual.props.style)
     expect(style).toMatchObject({ top: 1200, height: 2 })
     expect(style.transform).toBeUndefined()
-    expect(visual.children).toHaveLength(1)
+    expect(visual.children).toHaveLength(2)
   })
 
   it("outlines the whole tile once in increased contrast", async () => {
@@ -649,7 +655,7 @@ describe("OwnedCalendarShell", () => {
         screen.getByTestId("owned-calendar-visual-contrast", HIDDEN).props
           .style,
       ),
-    ).toMatchObject({ borderWidth: 2, borderLeftWidth: 3 })
+    ).toMatchObject({ borderWidth: 2 })
   })
 
   it("dims the settled tile while it is pressed", async () => {
@@ -2105,22 +2111,21 @@ describe("OwnedCalendarShell", () => {
     expect(onVerticalOffsetSettled).toHaveBeenCalledWith(902)
   })
 
-  // Known gap in the UI-thread pager: nothing retires its generation on
-  // unmount, so a jump (or a spring) that lands after the shell is gone still
-  // reaches `onSettled`. Flip back to `it` once owned-calendar-pager.ts
-  // invalidates `activeGeneration` in an unmount cleanup.
-  it.failing(
-    "commits nothing when unmounted during a pinch and a pending accessibility step",
-    async () => {
+  it("commits nothing when unmounted during a pinch and a pending accessibility step", async () => {
+    const springs = holdPagerSprings()
+    try {
       const { view } = await renderPlaced(shell())
       await accessiblePage("increment")
       await holdPinch()
 
       await act(async () => view.unmount())
+      await springs.land()
       await flushUiThread()
 
       expect(onDateCommitted).not.toHaveBeenCalled()
       expect(onZoomSettled).not.toHaveBeenCalled()
-    },
-  )
+    } finally {
+      springs.restore()
+    }
+  })
 })
