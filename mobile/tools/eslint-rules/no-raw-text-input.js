@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Fields) and ADR 070.
-//
 // A text field is the shared `TextField` from `@/design`, which owns the visible
 // label, the platform box, font scaling and the error wiring. The rule reports a
 // value import of `TextInput` from React Native, aliases included. A type-only
@@ -14,8 +12,7 @@ module.exports = {
     },
     schema: [],
     messages: {
-      rawTextInput:
-        "Text fields use TextField from @/design (ADR 070, lint-format.md → Fields).",
+      rawTextInput: "Text fields use TextField from @/design.",
     },
   },
 

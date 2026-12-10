@@ -1,6 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Radio groups)
-// and ADR 078.
-//
 // A single choice among options is `ColorSwatchField` from `@/design` or a
 // `NativeList` choice row from `@/components/chrome`, which own the platform
 // roles, touch targets and press feedback. A hand-built choice control has no

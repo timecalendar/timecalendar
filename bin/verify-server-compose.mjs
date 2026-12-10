@@ -9,37 +9,9 @@ import { readFileSync, realpathSync } from "node:fs";
 const scriptRoot = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const wrapper = join(scriptRoot, "bin", "server-compose.sh");
 const setup = join(scriptRoot, "bin", "setup-dev.sh");
-const handbook = join(scriptRoot, "docs", "agent-dev-environment.md");
-
-function section(source, start, end) {
-  const startIndex = source.indexOf(start);
-  assert.notEqual(startIndex, -1, `missing contract section: ${start}`);
-  const endIndex = source.indexOf(end, startIndex + start.length);
-  assert.notEqual(endIndex, -1, `missing contract section boundary: ${end}`);
-  return source.slice(startIndex, endIndex);
-}
 
 function assertDiagnosticContract() {
   const wrapperSource = readFileSync(wrapper, "utf8");
-  const handbookSource = readFileSync(handbook, "utf8");
-
-  const devSetup = section(
-    handbookSource,
-    "## 4. Dev-environment setup",
-    "### Firebase",
-  );
-
-  assert.match(devSetup, /create, start, stop, restart,\s+remove/);
-  assert.match(devSetup, /Docker\s+resource/);
-  assert.match(devSetup, /provision or renew/);
-  assert.match(devSetup, /checkout-local/);
-  assert.match(devSetup, /project-name/);
-  assert.match(devSetup, /--compose-config|configuration-only output/);
-  assert.match(devSetup, /write(?:s)?\s+no(?:thing|\s+file)/);
-  assert.match(devSetup, /contact(?:s)? no service/);
-  assert.match(devSetup, /gitignored and untracked/);
-  assert.match(devSetup, /ci\/certificates\/cert\.pem/);
-  assert.match(devSetup, /key\.pem/);
 
   const projectNameExit = wrapperSource.indexOf('if [ "${1:-}" = "project-name" ]');
   const certificateGuard = wrapperSource.indexOf(

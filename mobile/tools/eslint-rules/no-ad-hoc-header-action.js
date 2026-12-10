@@ -1,6 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Header actions)
-// and ADR 075.
-//
 // Navigation-bar actions are declared through `useHeaderActions` from
 // `@/components/chrome`, which renders native bar button items on iOS and
 // Material 3 actions on Android with the label tint, the platform targets and a
@@ -54,7 +51,7 @@ module.exports = {
     schema: [],
     messages: {
       adHocHeaderAction:
-        "Header actions are declared through useHeaderActions from @/components/chrome (ADR 075, lint-format.md → Header actions).",
+        "Header actions are declared through useHeaderActions from @/components/chrome.",
     },
   },
 

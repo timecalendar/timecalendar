@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Buttons) and ADR 067.
-//
 // A text button is the shared `Button` from `@/design`, which owns
 // fill, label tone, touch target, press feedback and busy/disabled semantics. The
 // rule reports a React Native `Pressable` that declares a `button` or `link` role
@@ -76,8 +74,7 @@ module.exports = {
       },
     ],
     messages: {
-      rawButton:
-        "Text buttons use Button from @/design (ADR 067, lint-format.md → Buttons).",
+      rawButton: "Text buttons use Button from @/design.",
     },
   },
 

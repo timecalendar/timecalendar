@@ -11,8 +11,8 @@
 #   4. the API is actually reachable through nginx with a valid cert, and the
 #      backend answers on :3005
 #
-# The dev cert is generated on demand and is not committed — see
-# docs/agent-dev-environment.md §4 for the mechanism.
+# The dev cert is generated on demand and is not committed (see
+# ci/certificates/ensure-certificates.sh).
 #
 # Each of these, when missing, surfaces as the SAME opaque "Network Error" in
 # the app's import webview. This script tells you exactly which one is broken.

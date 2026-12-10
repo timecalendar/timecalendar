@@ -1,8 +1,6 @@
 const path = require("node:path")
 
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (feature-module
-// boundaries, ADR 014 / golden-path.md "Seam conventions" + "Barrel
-// discipline"). Replaces eslint-plugin-boundaries, which needed the TypeScript
+// Feature-module boundaries. Replaces eslint-plugin-boundaries, which needed the TypeScript
 // import resolver to classify an `@/` import and silently passed without it.
 //
 // This rule classifies by path, no resolver: `@/x` is `src/x`, and `./x` is
@@ -30,10 +28,10 @@ const path = require("node:path")
 const ROOT = path.resolve(__dirname, "..", "..")
 
 const MESSAGES = {
-  b1: "B-1: only a feature's data/ sublayer may import @/api/generated or @/db — wrap the seam in data/ and re-export (golden-path.md → Seam conventions).",
-  b2: "B-2: a feature sublayer must not import its own feature barrel (cycle) — import the sibling sub-barrel directly (golden-path.md → Barrel discipline).",
-  b3: "B-3: screens/routes must consume a feature through its barrel, not @/api/generated or @/db directly (golden-path.md → Seam conventions).",
-  b7: "B-7: src/design/ may not import features, routes, @/api/generated or @/db — it consumes shared seams such as @/theme, @/components/chrome, @/i18n and @/hooks (lint-format.md → Design layer).",
+  b1: "B-1: only a feature's data/ sublayer may import @/api/generated or @/db — wrap the seam in data/ and re-export.",
+  b2: "B-2: a feature sublayer must not import its own feature barrel (cycle) — import the sibling sub-barrel directly.",
+  b3: "B-3: screens/routes must consume a feature through its barrel, not @/api/generated or @/db directly.",
+  b7: "B-7: src/design/ may not import features, routes, @/api/generated or @/db — it consumes shared seams such as @/theme, @/components/chrome, @/i18n and @/hooks.",
 }
 
 const stripExtension = (file) => file.replace(/\.[cm]?[jt]sx?$/, "")

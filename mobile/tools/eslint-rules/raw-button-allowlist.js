@@ -1,6 +1,5 @@
 // Files that still build a text button from a raw Pressable, each with the
-// design-system slice that removes it (docs/mobile/design-system-audit/
-// migration-roadmap.md). raw-button-allowlist.test.js fails on a stale entry and
+// design-system slice that removes it. raw-button-allowlist.test.js fails on a stale entry and
 // on growth past its ceiling: remove an entry when its file is migrated.
 const rawButtonAllowlist = [
   "src/features/calendar/ui/calendar-screen/calendar-screen-status.tsx", // 5.10 calendar refresh

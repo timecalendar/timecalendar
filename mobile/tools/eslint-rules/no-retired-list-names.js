@@ -1,6 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Native list
-// names) and ADR 072.
-//
 // The native grouped list seam is `NativeList*` from `@/components/chrome`, and
 // features render it directly with no feature-owned row or section wrapper. The
 // rule bans the settings-era names so the seam keeps one vocabulary: identifiers
@@ -40,11 +37,11 @@ module.exports = {
     schema: [],
     messages: {
       retiredIdentifier:
-        "`{{name}}` is retired; use NativeList* from @/components/chrome (ADR 072).",
+        "`{{name}}` is retired; use NativeList* from @/components/chrome.",
       retiredString:
-        "This string names the retired native settings seam; use the native-list / nativeList form of NativeList* from @/components/chrome (ADR 072).",
+        "This string names the retired native settings seam; use the native-list / nativeList form of NativeList* from @/components/chrome.",
       retiredFile:
-        "This file name is retired; the seam is NativeList* in @/components/chrome (ADR 072).",
+        "This file name is retired; the seam is NativeList* in @/components/chrome.",
     },
   },
 

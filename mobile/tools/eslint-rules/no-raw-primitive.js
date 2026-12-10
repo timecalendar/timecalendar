@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Raw primitives) and ADR 077.
-//
 // Feature screens render text through `ThemedText` and present sheets through a
 // Router route or the native menu. The rule reports a value import or re-export
 // of `Text` or `Modal` from React Native, aliases included; a type-only import
@@ -33,10 +31,9 @@ module.exports = {
       },
     ],
     messages: {
-      rawText:
-        "Render text with ThemedText from @/design (ADR 077, lint-format.md → Raw primitives).",
+      rawText: "Render text with ThemedText from @/design.",
       rawModal:
-        "Present a Router route with a sheet or modal presentation, or MenuView from @/components/chrome (ADR 077, lint-format.md → Raw primitives).",
+        "Present a Router route with a sheet or modal presentation, or MenuView from @/components/chrome.",
     },
   },
 

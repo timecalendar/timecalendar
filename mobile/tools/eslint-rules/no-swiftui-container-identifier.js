@@ -1,7 +1,5 @@
 const { findVariable } = require("./scope")
 
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (L12)
-//
 // SwiftUI applies an accessibility identifier set on a container to every
 // child and replaces the children's own identifiers, so a row inside a
 // `Section` with an identifier reads as the section. Nothing but a device shows
@@ -65,7 +63,7 @@ module.exports = {
     schema: [],
     messages: {
       containerIdentifier:
-        "SwiftUI {{name}} applies its accessibility identifier to every child, replacing theirs; put the identifier on a leaf (lint-format.md → L12).",
+        "SwiftUI {{name}} applies its accessibility identifier to every child, replacing theirs; put the identifier on a leaf.",
     },
   },
   create(context) {
