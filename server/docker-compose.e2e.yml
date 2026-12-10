@@ -9,7 +9,9 @@ services:
     # to the already-loaded `build-server` artifact image, so compose reuses it
     # without rebuilding (ci/e2e-server.sh omits --build when the var is set).
     build:
-      context: .
+      # The repository root is the pnpm workspace the server installs from.
+      context: ..
+      dockerfile: server/Dockerfile
     image: ${E2E_SERVER_IMAGE:-timecalendar-server-e2e}
     restart: "no"
     environment:

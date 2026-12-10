@@ -1,3 +1,15 @@
+## 2026-12-10 — Root pnpm 12 workspace with the global virtual store
+
+- `mobile/` joins one root pnpm workspace with `web`, `server`, `openapi/javascript` and
+  `openapi/scripts`: one `pnpm-lock.yaml`, `virtualStoreType: global`, and the former
+  `mobile/pnpm-workspace.yaml` settings moved to the root `pnpm-workspace.yaml`
+  ([runtime.md](./runtime.md) → Project placement, ADR
+  [082](./decisions/082-root-pnpm-workspace.md)).
+- `packageExtensions` declares `promise` for `@react-native-firebase/crashlytics`, which the global
+  store otherwise leaves unresolvable for Metro.
+- CI mobile jobs install from the root lockfile with `--filter mobile`; the playtest treats a
+  root `pnpm-lock.yaml` / `pnpm-workspace.yaml` change as a dependency change.
+
 ## 2026-12-10 — Maestro audit after the G3 wave, G3 minor/medium polish
 
 - Maestro: the three journeys still match `main` (every `id:` and label resolves; each enters by

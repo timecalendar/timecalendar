@@ -11,8 +11,9 @@
 
 ## Project placement
 
-- `mobile/` is a **standalone npm project** with its own lockfile, a sibling of `server/` and `app/` — **not** a root-workspace member. Expo pins `react` exactly per SDK while Next floats it, and npm workspaces can't isolate the two (overrides don't apply to workspace direct deps; duplicates break expo-doctor). The root workspace remains "web + its generated client."
-- **Revisit if:** real package-level sharing between web and mobile emerges (beyond codegen), or the repo moves to pnpm.
+- `mobile/` is a member of the **root pnpm 12 workspace** (`pnpm-workspace.yaml`: `web`, `server`, `mobile`, `openapi/javascript`, `openapi/scripts`) with one root `pnpm-lock.yaml` and `virtualStoreType: global` (ADR [082](./decisions/082-root-pnpm-workspace.md)). pnpm links each project in isolation, so Expo's exact `react` pin never shares a hoisted tree with Next's. This closes the earlier standalone-npm-project placement, whose revisit trigger was the move to pnpm.
+- Dependency settings live in the root `pnpm-workspace.yaml`, not in `mobile/`: `allowBuilds`, `minimumReleaseAgeExclude`, `overrides`, and `packageExtensions` for imports a package leaves undeclared (the global store resolves only declared dependencies; Metro fails on the rest). _Gate:_ `pnpm install --frozen-lockfile` and the Metro bundle in CI.
+- Install from the repository root (`pnpm install`); CI installs with `--filter mobile`.
 
 ## TypeScript
 
@@ -21,7 +22,7 @@
 ## Native projects: CNG
 
 - `mobile/ios/` and `mobile/android/` are **generated, gitignored, never hand-edited**. All native config flows through `app.config.ts` + config plugins; `npx expo prebuild --clean` is the only way native projects change.
-- **iPhone + iPad, portrait + landscape + resized windows** is the native platform contract (ADR [042](./decisions/042-iphone-ipad-portrait-contract.md)). `mobile/app.config.ts` owns orientation, families, full-screen policy, and the iOS 16.4/Android API 24 floors. Source tests cover every variant; `cd mobile && npm run verify:ios-device-contract` proves disposable iOS/Android output has families `1,2`, portrait plus both landscapes, no effective iPad full-screen requirement, and no Android portrait/resize lock.
+- **iPhone + iPad, portrait + landscape + resized windows** is the native platform contract (ADR [042](./decisions/042-iphone-ipad-portrait-contract.md)). `mobile/app.config.ts` owns orientation, families, full-screen policy, and the iOS 16.4/Android API 24 floors. Source tests cover every variant; `cd mobile && pnpm run verify:ios-device-contract` proves disposable iOS/Android output has families `1,2`, portrait plus both landscapes, no effective iPad full-screen requirement, and no Android portrait/resize lock.
 
 ## Native deps & permission config
 

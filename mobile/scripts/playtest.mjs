@@ -403,9 +403,11 @@ function computeNativeFingerprint(platform, options, extraEnv = {}) {
 async function ensureDependenciesInstalled(options, { force = false } = {}) {
   const expoBin = join(mobileDir, "node_modules", ".bin", "expo")
   if (!force && existsSync(expoBin)) return
-  logInfo("Installing mobile dependencies (pnpm install --frozen-lockfile)...")
+  logInfo(
+    "Installing workspace dependencies (pnpm install --frozen-lockfile)...",
+  )
   await runStreaming("pnpm", ["install", "--frozen-lockfile"], {
-    cwd: mobileDir,
+    cwd: repoRoot,
     env: buildExpoEnv(options),
   })
 }

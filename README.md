@@ -41,18 +41,25 @@ TIMECALENDAR_POSTGRES_PORT=47291 TIMECALENDAR_REDIS_PORT=47292 \
   bin/server-compose.sh up -d postgres redis
 cd server
 DATABASE_URL=postgres://postgres@localhost:47291/timecalendar_test \
-  REDIS_URL=redis://127.0.0.1:47292 npm run generate:openapi
+  REDIS_URL=redis://127.0.0.1:47292 pnpm run generate:openapi
 ```
 
 ### Node.js
 
 TimeCalendar is written in TypeScript and runs with Node.js. [Install Node.js](https://nodejs.org/en/) on your environment.
 
-Once Node.js is installed, install npm dependencies:
+The repository is one [pnpm](https://pnpm.io/) workspace (`web`, `server`,
+`mobile`, `openapi/javascript`, `openapi/scripts`) with a single root
+`pnpm-lock.yaml`. Enable the pinned pnpm with Corepack (`corepack enable`), then
+install every app's dependencies from the repository root:
 
 ```bash
-npm install
+pnpm install
 ```
+
+The workspace uses pnpm's global virtual store (`virtualStoreType: global`), so
+`node_modules` links into one machine-wide store and a new worktree installs in
+seconds.
 
 ### Init your environment
 
@@ -71,7 +78,7 @@ new worktree to symlink the shared secrets from your main checkout and install
 dependencies:
 
 ```bash
-npm run setup:worktree
+pnpm run setup:worktree
 ```
 
 It is idempotent and a no-op in the main checkout.
@@ -91,7 +98,7 @@ You also need to create a Firestore Database. In the left bar, click on Firestor
 To start the server, run the following command:
 
 ```bash
-cd server && npm run dev
+cd server && pnpm run dev
 ```
 
 ## Mobile app
@@ -99,12 +106,12 @@ cd server && npm run dev
 The React Native (Expo) app lives in [`mobile/`](./mobile) — see the
 [mobile README](./mobile/README.md) for the toolchain (Node 24, JDK 17, Android
 SDK, Xcode), the dev-client build, and how to point a physical device at the
-server started above on `:3005`. It is a standalone npm project with its own
-`npm install`; the Architecture Book is at
+server started above on `:3005`. It installs with the rest of the workspace
+(`pnpm install` at the root); the Architecture Book is at
 [`docs/mobile/architecture-book/`](./docs/mobile/architecture-book/).
 
 The legacy Flutter app lives in [`app/`](./app). To run it against this local
-dev env (e.g. on an iOS simulator), first run `npm run setup` to wire up the
+dev env (e.g. on an iOS simulator), first run `pnpm run setup` to wire up the
 `/etc/hosts` entries, `web/.env.local`, and the simulator's trusted dev cert
 (the cert step is macOS-only; the hosts step needs sudo — a physical Android
 device needs neither, it reaches the server over `adb reverse`), then follow the
@@ -115,7 +122,7 @@ device needs neither, it reaches the server over `adb reverse`), then follow the
 To run tests:
 
 ```bash
-npm run test
+cd server && pnpm run test
 ```
 
 ## Migrations
@@ -128,13 +135,13 @@ run them manually after starting the Docker stack and before starting the server
 **Create a migration**
 
 ```
-npm run db:generate
+pnpm run db:generate
 ```
 
 **Run migrations**
 
 ```
-npm run db:migrate
+pnpm run db:migrate
 ```
 
 ## Seed data
@@ -143,8 +150,8 @@ The dev database starts empty (the schools list is empty until seeded). Load the
 fixture data (schools, school groups) from the `server` folder:
 
 ```
-npm run db:seed
+pnpm run db:seed
 ```
 
-Use `npm run db:init` to drop the database, re-run migrations, and reseed from
+Use `pnpm run db:init` to drop the database, re-run migrations, and reseed from
 scratch.

@@ -75,7 +75,7 @@ jobs:
         echo "Changed files since $base:"
         echo "$changed" | sed 's/^/  /'
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
-        shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|package-lock\.json|\.nvmrc|\.dockerignore)$'
+        shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|set-target-env\.sh|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         web="$(touches "^(web/|openapi/|Dockerfile\.web$|ci/set-target-env\.sh$)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
@@ -87,7 +87,7 @@ jobs:
         } >> "$GITHUB_OUTPUT"
 
   # Oxfmt, Oxlint and TypeScript 7 against a plain install, no image or
-  # services. --ignore-scripts skips postinstall downloads the checks never use
+  # services. --ignore-scripts skips install scripts the checks never use
   # (the native linter, formatter and tsc ship as optional dependencies).
   server-static:
     name: Server static checks
@@ -102,24 +102,28 @@ jobs:
     - name: Checkout main
       uses: actions/checkout@v6
 
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
     - name: Set up Node
       uses: actions/setup-node@v6
       with:
         node-version-file: .nvmrc
-        cache: npm
-        cache-dependency-path: server/package-lock.json
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
 
+    # The root workspace lockfile, filtered to the server and its dependencies.
     - name: Install dependencies
-      run: npm ci --ignore-scripts --no-audit --no-fund
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/timecalendar
 
     - name: Check formatting
-      run: npm run format:check
+      run: pnpm run format:check
 
     - name: Lint
-      run: npm run lint:check
+      run: pnpm run lint:check
 
     - name: Typecheck
-      run: npm run typecheck
+      run: pnpm run typecheck
 
   web-static:
     name: Web static checks
@@ -131,33 +135,36 @@ jobs:
     - name: Checkout main
       uses: actions/checkout@v6
 
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
     - name: Set up Node
       uses: actions/setup-node@v6
       with:
         node-version-file: .nvmrc
-        cache: npm
-        cache-dependency-path: package-lock.json
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
 
-    # web/ and openapi/javascript are workspaces of the root lockfile.
+    # web and its workspace:* dependency openapi/javascript, from the root lockfile.
     - name: Install dependencies
-      run: npm ci --ignore-scripts --no-audit --no-fund
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
 
     # web imports the generated @timecalendar/api-client, whose types live in
     # its gitignored dist/. Compile it from the committed sources.
     - name: Build the API client types
-      run: npm run tsc -w openapi/javascript
+      run: pnpm --filter @timecalendar/api-client run tsc
 
     - name: Check formatting
       working-directory: ./web
-      run: npm run format:check
+      run: pnpm run format:check
 
     - name: Lint
       working-directory: ./web
-      run: npm run lint:check
+      run: pnpm run lint:check
 
     - name: Typecheck
       working-directory: ./web
-      run: npm run typecheck
+      run: pnpm run typecheck
 
   test-ghcr-retention:
     name: Test GHCR retention contract
@@ -301,7 +308,10 @@ jobs:
     - name: Build server image
       uses: docker/build-push-action@v7
       with:
-        context: ./server
+        # The repository root is the pnpm workspace the server installs from;
+        # server/Dockerfile.dockerignore narrows the context to what it needs.
+        context: .
+        file: ./server/Dockerfile
         tags: ghcr.io/timecalendar/timecalendar:${{ github.sha }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
@@ -329,7 +339,10 @@ jobs:
       if: github.ref == 'refs/heads/main'
       uses: docker/build-push-action@v7
       with:
-        context: ./server
+        # The repository root is the pnpm workspace the server installs from;
+        # server/Dockerfile.dockerignore narrows the context to what it needs.
+        context: .
+        file: ./server/Dockerfile
         tags: ${{ env.SERVER_IMAGES_WITH_TAG_TO_PUSH }}
         cache-from: type=gha
         push: true
@@ -411,7 +424,7 @@ jobs:
       run: ./ci/test-server-runtime.sh ghcr.io/timecalendar/timecalendar:${{ github.sha }} /tmp/serviceAccountKey.json
 
     # The image's dist/ was built from this same commit (with the swagger CLI
-    # plugin applied), so emitting from it reproduces `npm run generate:openapi`.
+    # plugin applied), so emitting from it reproduces `pnpm run generate:openapi`.
     - name: Check committed OpenAPI spec matches the server code
       run: |
         docker run --env-file="./ci/.env.test" --network host \
@@ -422,6 +435,6 @@ jobs:
           ghcr.io/timecalendar/timecalendar:${{ github.sha }} \
           node dist/generate-openapi.js
         git diff --exit-code openapi/openapi.json || {
-          echo "::error::openapi/openapi.json is out of date with the server code — run 'npm run generate:openapi' in server/ and commit the result"
+          echo "::error::openapi/openapi.json is out of date with the server code — run 'pnpm run generate:openapi' in server/ and commit the result"
           exit 1
         }

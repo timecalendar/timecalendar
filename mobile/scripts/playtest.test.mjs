@@ -15,6 +15,7 @@ import {
   DEFAULT_PORT,
   diffPackageJson,
   evaluateGitState,
+  formatUsage,
   isLikelyNativePackage,
   parseAdbDevices,
   parseArgs,
@@ -154,7 +155,7 @@ describe("classifyChanges & diffPackageJson", () => {
 
   it("classifies Tier 2 deps, lockfile, and bundler config changes", () => {
     const lockOnly = classifyChanges([
-      "mobile/pnpm-lock.yaml",
+      "pnpm-lock.yaml",
       "mobile/src/features/settings/ui/screen.tsx",
     ])
     assert.equal(lockOnly.tier, "deps")
@@ -165,6 +166,24 @@ describe("classifyChanges & diffPackageJson", () => {
     assert.equal(metroConfig.tier, "deps")
     assert.equal(metroConfig.needsInstall, false)
     assert.equal(metroConfig.needsMetroRestart, true)
+
+    // The lockfile and workspace settings live at the repository root.
+    const workspaceSettings = classifyChanges(["pnpm-workspace.yaml"])
+    assert.equal(workspaceSettings.tier, "deps")
+    assert.equal(workspaceSettings.needsInstall, true)
+    assert.equal(workspaceSettings.needsMetroRestart, true)
+
+    const serverOnly = classifyChanges([
+      "server/src/main.ts",
+      "web/package.json",
+    ])
+    assert.equal(serverOnly.tier, "none")
+    assert.equal(serverOnly.needsInstall, false)
+  })
+
+  it("documents the root pnpm playtest command", () => {
+    assert.match(formatUsage(), /^Usage: pnpm playtest \[options\]/)
+    assert.doesNotMatch(formatUsage(), /npm run playtest/)
   })
 
   it("distinguishes JS-only package.json updates from native package updates", () => {
@@ -196,7 +215,7 @@ describe("classifyChanges & diffPackageJson", () => {
     assert.equal(jsDiff.reanimatedConfigChanged, false)
 
     const jsClass = classifyChanges(
-      ["mobile/package.json", "mobile/pnpm-lock.yaml"],
+      ["mobile/package.json", "pnpm-lock.yaml"],
       jsDiff,
     )
     assert.equal(jsClass.tier, "deps")
@@ -216,7 +235,7 @@ describe("classifyChanges & diffPackageJson", () => {
     const nativeDiff = diffPackageJson(basePkg, nativePkg)
     assert.deepEqual(nativeDiff.nativeDepChanges, ["expo-camera"])
     const nativeClass = classifyChanges(
-      ["mobile/package.json", "mobile/pnpm-lock.yaml"],
+      ["mobile/package.json", "pnpm-lock.yaml"],
       nativeDiff,
     )
     assert.equal(nativeClass.tier, "native")

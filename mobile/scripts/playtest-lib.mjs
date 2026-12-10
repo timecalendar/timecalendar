@@ -51,8 +51,8 @@ export function defaultTargetForPlatform(platform = process.platform) {
 }
 
 export function formatUsage() {
-  return `Usage: npm run playtest -- [options]
-       pnpm --dir mobile playtest -- [options]
+  return `Usage: pnpm playtest [options]
+       pnpm --dir mobile playtest [options]
        node mobile/scripts/playtest.mjs [options]
 
 Auto-follows origin/<branch> and keeps an Android emulator/device, iOS Simulator,
@@ -379,9 +379,16 @@ function isNativeAffectingFile(relPath) {
   return false
 }
 
+// The repository is one pnpm workspace: the lockfile and the workspace settings
+// (overrides, packageExtensions, allowBuilds) live at the root, not in mobile/.
+const WORKSPACE_INSTALL_FILES = new Set([
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+])
+
 function isDepsOrBundlerConfigFile(relPath) {
   return (
-    relPath === "mobile/pnpm-lock.yaml" ||
+    WORKSPACE_INSTALL_FILES.has(relPath) ||
     relPath === "mobile/package.json" ||
     relPath === "mobile/metro.config.js" ||
     relPath === "mobile/metro.config.cjs" ||
@@ -417,7 +424,9 @@ export function classifyChanges(changedFiles, packageJsonDiff = null) {
     .map((file) => file.trim().replaceAll("\\", "/"))
     .filter(Boolean)
 
-  const mobileFiles = normalized.filter((file) => file.startsWith("mobile/"))
+  const mobileFiles = normalized.filter(
+    (file) => file.startsWith("mobile/") || WORKSPACE_INSTALL_FILES.has(file),
+  )
   if (mobileFiles.length === 0) {
     return {
       tier: "none",
@@ -469,7 +478,7 @@ export function classifyChanges(changedFiles, packageJsonDiff = null) {
 
     if (isDepsOrBundlerConfigFile(file)) {
       depsTriggers.push(file)
-      if (file === "mobile/pnpm-lock.yaml") needsInstall = true
+      if (WORKSPACE_INSTALL_FILES.has(file)) needsInstall = true
       needsMetroRestart = true
       continue
     }

@@ -1,33 +1,24 @@
-# ── Build the generated TypeScript API client ────────────────────────────────
-# openapi/javascript has a self-contained package.json, so it builds standalone
-# without the npm workspace.
-FROM node:24.22.1 AS openapi
-WORKDIR /app
-COPY openapi ./openapi/
-WORKDIR /app/openapi/javascript
-RUN npm run build
+# Build context: the repository root, which is the pnpm workspace. web depends on
+# the generated @timecalendar/api-client (openapi/javascript) through workspace:*.
+#
+# The global virtual store links node_modules into the build user's home
+# directory, and a fresh build has no warm store to reuse, so the image installs
+# into a project-local store (node_modules/.pnpm) instead.
 
-# ── Install workspace dependencies ───────────────────────────────────────────
-# web and openapi/javascript are npm workspace members of the repo-root
-# package.json, so dependencies install from the single root lockfile.
-FROM node:24.22.1-alpine AS deps
+# ── Install workspace dependencies and build ─────────────────────────────────
+FROM node:24.22.1-alpine AS builder
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HUSKY=0 PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json ./web/
 COPY openapi/javascript/package.json ./openapi/javascript/
-RUN npm ci --legacy-peer-deps
-
-# ── Build the Next.js app ────────────────────────────────────────────────────
-FROM node:24.22.1-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/ ./
-COPY web/ ./web/
-COPY openapi/ ./openapi/
-# The freshly built api-client dist is authoritative — copy it last.
-COPY --from=openapi /app/openapi/javascript/dist ./openapi/javascript/dist
-WORKDIR /app/web
-RUN npm run build
+RUN corepack enable && pnpm install --frozen-lockfile --filter @timecalendar/web...
+COPY openapi/javascript ./openapi/javascript
+COPY web ./web
+# The api-client's dist/ is gitignored: compile it from the committed sources.
+RUN pnpm --filter @timecalendar/api-client run tsc
+RUN pnpm --filter @timecalendar/web run build
 
 # ── Runtime image ────────────────────────────────────────────────────────────
 FROM node:24.22.1-alpine AS runner
@@ -36,8 +27,8 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 # With the workspace root as the Turbopack root, Next's standalone bundle spans
-# web/ (server.js + its node_modules) and a root-level node_modules/ for
-# workspace-hoisted runtime deps (sharp, client-only, …). Copy the whole tree.
+# web/ (server.js + its node_modules) and a root-level node_modules/ holding the
+# pnpm store entries the server traces into. Copy the whole tree.
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/web/public ./web/public
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./web/.next/static

@@ -1,0 +1,12 @@
+# Used by BuildKit for server/Dockerfile, whose context is the repository root.
+# Everything is excluded except the workspace manifests and server/.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!server
+server/node_modules
+server/dist
+server/npm-debug.log
+server/volumes
+server/Dockerfile*
