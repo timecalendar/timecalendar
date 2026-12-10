@@ -15,3 +15,11 @@ Consequences for every decision:
 - Store, TestFlight and Play internal uploads are previews for the team, not releases.
 - Production users, crash rates and live data belong to the Flutter app. Parity with Flutter is
   the bar; Flutter's behavior is the reference, not a legacy to preserve.
+
+## Local testing rules
+
+- NEVER run bare `pnpm test`, `pnpm run test:timezones` or a directory scope (`src/`) locally:
+  always pass explicit `.test.ts(x)` file paths with `--runInBand`, e.g.
+  `pnpm test src/features/foo/foo.test.ts --runInBand`.
+- Let GitHub CI (`CI mobile checks`) run the full suite, the time-zone matrix, the coverage gate
+  and `pnpm run typecheck`. Outside CI, `jest.config.js` caps Jest at 2 workers.

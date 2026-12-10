@@ -20,6 +20,7 @@ let mockDrizzle: unknown
 jest.mock("@/db", () => ({
   ...jest.requireActual<object>("@/db/schema"),
   ...jest.requireActual<object>("@/db/mappers"),
+  sql: jest.requireActual<typeof import("drizzle-orm")>("drizzle-orm").sql,
   get db() {
     return mockDrizzle
   },

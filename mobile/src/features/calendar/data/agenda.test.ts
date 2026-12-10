@@ -236,6 +236,38 @@ describe("groupEventsByDay", () => {
     expect(result[0]?.events.map((e) => e.id)).toEqual(["holiday", "class"])
   })
 
+  it("keeps a zero-length timed event on its start day", () => {
+    const at = new Date("2026-06-15T23:59:00Z")
+    const result = groupEventsByDay([event("deadline", at, at)], "UTC")
+    expect(result.map((d) => d.key)).toEqual(["2026-06-15"])
+  })
+
+  it("orders same-day all-day events by id, ahead of timed ones in any input order", () => {
+    const result = groupEventsByDay(
+      [
+        event(
+          "class",
+          new Date("2026-06-15T08:00:00Z"),
+          new Date("2026-06-15T09:00:00Z"),
+        ),
+        dateOnly("holiday-b", "2026-06-15", "2026-06-16"),
+        event(
+          "lab",
+          new Date("2026-06-15T10:00:00Z"),
+          new Date("2026-06-15T11:00:00Z"),
+        ),
+        dateOnly("holiday-a", "2026-06-15", "2026-06-16"),
+      ],
+      "UTC",
+    )
+    expect(result[0]?.events.map((e) => e.id)).toEqual([
+      "holiday-a",
+      "holiday-b",
+      "class",
+      "lab",
+    ])
+  })
+
   it("clips projected days to the agenda window", () => {
     const result = groupEventsByDay(
       [dateOnly("term", "2026-06-01", "2026-07-01")],

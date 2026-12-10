@@ -61,6 +61,7 @@
     "@babel/preset-typescript": "^7.29.16",
     "@eslint/compat": "^2.1.0",
     "@expo/plist": "^0.10.2",
+    "@jest/reporters": "~30.5.2",
     "@testing-library/react-native": "^14.0.0",
     "@types/jest": "30.0.0",
     "@types/node": "^26.6.11",
@@ -80,6 +81,7 @@
     "eslint-plugin-prettier": "^5.5.6",
     "eslint-plugin-react-native-a11y": "^3.5.1",
     "eslint-plugin-simple-import-sort": "^13.0.0",
+    "istanbul-lib-coverage": "^3.2.2",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
     "orval": "8.17.0",
@@ -87,6 +89,7 @@
     "react-doctor": "0.9.13",
     "test-renderer": "^1.3.0",
     "typescript": "~6.0.3",
+    "typescript7": "npm:typescript@7.0.2",
     "xcode": "^4.0.0"
   },
   "scripts": {
@@ -107,6 +110,7 @@
     "test": "jest --ci",
     "test:perf": "node --test perf/*.test.mjs",
     "test:playtest": "node --test scripts/playtest.test.mjs",
+    "typecheck": "node node_modules/typescript7/bin/tsc --noEmit",
     "test:timezones": "bash ./scripts/test-timezones.sh",
     "test:ios-device-contract": "node ./scripts/assert-ios-device-contract.mjs --self-test && node ./scripts/assert-android-device-contract.mjs --self-test",
     "verify:ios-device-contract": "bash ./scripts/verify-ios-device-contract.sh"

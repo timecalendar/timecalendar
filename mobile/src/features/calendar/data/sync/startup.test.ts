@@ -6,6 +6,7 @@
 // ended offline is retried passively on a background → active return, at most
 // once per cooldown.
 import { act, renderHook } from "@testing-library/react-native"
+import { StrictMode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
 import { FOREGROUND_RETRY_COOLDOWN_MS, useStartupSync } from "./startup"
@@ -53,6 +54,11 @@ async function returnToForeground(): Promise<void> {
 describe("useStartupSync", () => {
   it("fires the sync exactly once on mount", async () => {
     await renderHook(() => useStartupSync())
+    expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it("fires once under StrictMode's mount → unmount → mount effect replay", async () => {
+    await renderHook(() => useStartupSync(), { wrapper: StrictMode })
     expect(mockSync).toHaveBeenCalledTimes(1)
   })
 
@@ -115,6 +121,33 @@ describe("useStartupSync", () => {
     now.mockReturnValue(start + 3 * FOREGROUND_RETRY_COOLDOWN_MS)
     await returnToForeground()
     expect(mockSync).toHaveBeenCalledTimes(2)
+  })
+
+  it("treats a rejected startup sync as failed and retries it on foreground", async () => {
+    const start = 1_800_000_000_000
+    const now = jest.spyOn(Date, "now").mockReturnValue(start)
+    mockSync.mockRejectedValueOnce(new Error("offline"))
+    await renderHook(() => useStartupSync())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(mockSync).toHaveBeenCalledTimes(1)
+
+    now.mockReturnValue(start + FOREGROUND_RETRY_COOLDOWN_MS)
+    await returnToForeground()
+    expect(mockSync).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not start a foreground retry while a sync is still in flight", async () => {
+    const start = 1_800_000_000_000
+    const now = jest.spyOn(Date, "now").mockReturnValue(start)
+    mockSync.mockReturnValue(new Promise(() => {}))
+    await renderHook(() => useStartupSync())
+    expect(mockSync).toHaveBeenCalledTimes(1)
+
+    now.mockReturnValue(start + FOREGROUND_RETRY_COOLDOWN_MS)
+    await returnToForeground()
+    expect(mockSync).toHaveBeenCalledTimes(1)
   })
 
   it("removes the AppState subscription on unmount", async () => {

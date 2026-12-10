@@ -6,10 +6,10 @@ const {
 
 // Raising this needs a reason in review: the allowlist only shrinks.
 const STYLE_LITERAL_ALLOWLIST_CEILING = {
-  colorLiteral: 1,
+  colorLiteral: 0,
   typographyLiteral: 5,
   legacyShadow: 0,
-  spacingLiteral: 4,
+  spacingLiteral: 3,
   radiusLiteral: 3,
 }
 

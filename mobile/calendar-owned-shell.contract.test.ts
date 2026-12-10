@@ -159,6 +159,7 @@ describe("owned Calendar paging repository contract", () => {
       "calendar-focus-observer.types.ts",
       "index.ts",
       "owned-calendar-canvas.tsx",
+      "owned-calendar-chooser.test.tsx",
       "owned-calendar-chooser.tsx",
       "owned-calendar-coordinator.ts",
       "owned-calendar-focus.ts",
@@ -395,7 +396,8 @@ describe("owned Calendar paging repository contract", () => {
     expect(page).toContain("export function CalendarPage(")
     expect(canvas).toContain("removeClippedSubviews={false}")
     expect(page.match(/<Pressable\b/g)?.length).toBe(2)
-    expect(chooser.match(/<Pressable\b/g)?.length).toBe(2)
+    // The dismissing backdrop, the mapped event option and Cancel.
+    expect(chooser.match(/<Pressable\b/g)?.length).toBe(3)
     expect(chooser.match(/<Modal\b/g)?.length).toBe(1)
     expect(shell).toContain("<EventChooser")
     expect(focus).toContain(

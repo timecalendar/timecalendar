@@ -16,7 +16,7 @@ const styleLiteralCategoryOption = {
 const styleLiteralAllowlist = [
   {
     path: "src/features/calendar/renderer/owned-calendar-chooser.tsx",
-    categories: ["colorLiteral", "radiusLiteral", "spacingLiteral"],
+    categories: ["radiusLiteral"],
   }, // 5.10 chooser modal → native menu/sheet
   {
     path: "src/features/calendar/renderer/owned-calendar-header.tsx",
