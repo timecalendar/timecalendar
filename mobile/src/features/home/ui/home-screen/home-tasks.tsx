@@ -17,7 +17,7 @@ import {
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
 import { ListGeometry, Spacing } from "@/theme"
 
-import { HomeSectionHeader } from "./home-section"
+import { homeCanvasBleed, HomeSectionHeader } from "./home-section"
 
 // How many open tasks Home lists before "See all" takes over.
 const MAX_HOME_TASKS = 3
@@ -107,7 +107,7 @@ export function HomeTasks({
   const quiet = exam === undefined && tasks.length === 0
 
   return (
-    <View testID="home-tasks">
+    <View testID="home-tasks" style={homeCanvasBleed}>
       <HomeSectionHeader
         testID="home-tasks-title"
         title={t("home.tasks.title")}

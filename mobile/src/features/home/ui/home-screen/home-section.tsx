@@ -55,6 +55,15 @@ export function HomeDayCard({
   )
 }
 
+/**
+ * Sections on the canvas bleed out by the rows' own padding, so their text
+ * lines up with the page margin (the summary line, the card's edge) instead of
+ * sitting a second 16 in.
+ */
+export const homeCanvasBleed = {
+  marginHorizontal: -ListGeometry.rowPaddingHorizontal,
+} as const
+
 export type HomeSectionAction = {
   label: string
   accessibilityLabel: string

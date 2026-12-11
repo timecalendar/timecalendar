@@ -29,7 +29,7 @@ import {
 } from "./home-screen/agenda-columns"
 import { HomeAgenda } from "./home-screen/home-agenda"
 import { HomeNextDay } from "./home-screen/home-next-day"
-import { HomeDayCard } from "./home-screen/home-section"
+import { HomeDayCard, homeCanvasBleed } from "./home-screen/home-section"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
 import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
@@ -281,7 +281,7 @@ function HomeAgendaPage({
           {nextDay}
           {tasks}
           {hasTodayRows ? (
-            <View style={styles.later}>
+            <View style={[styles.later, homeCanvasBleed]}>
               <HomeAgenda {...agendaProps} title={t("home.today.title")} />
             </View>
           ) : null}

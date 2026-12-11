@@ -15,7 +15,11 @@ import {
 } from "./agenda-columns"
 import { HomeAgendaRow } from "./home-agenda-row"
 import type { HomeEventCommands } from "./home-event-menu"
-import { HomeDayCard, HomeSectionHeader } from "./home-section"
+import {
+  HomeDayCard,
+  homeCanvasBleed,
+  HomeSectionHeader,
+} from "./home-section"
 import { nextDayLabels } from "./next-day-labels"
 
 export type HomeNextDayProps = {
@@ -100,7 +104,10 @@ export function HomeNextDay({
   )
 
   return (
-    <View testID="home-next-day-agenda">
+    <View
+      testID="home-next-day-agenda"
+      style={primary ? undefined : homeCanvasBleed}
+    >
       <HomeSectionHeader
         testID="home-next-day-title"
         flush={primary}
