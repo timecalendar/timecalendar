@@ -682,6 +682,7 @@
   "classReminders.notification.untitled": "Cours",
   "classReminders.briefing.title_one": "Demain · Début à {{time}} ({{count}} cours)",
   "classReminders.briefing.title_other": "Demain · Début à {{time}} ({{count}} cours)",
+  "classReminders.briefing.allDay": "Toute la journée",
   "classReminders.briefing.allDayTitle": "Demain · {{title}}",
   "classReminders.briefing.endsAt": "Fin à {{time}}",
   "classReminders.briefing.exam": "⚠ Examen : {{title}}",

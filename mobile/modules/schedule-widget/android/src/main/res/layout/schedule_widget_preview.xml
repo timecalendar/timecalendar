@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget picker's preview (Android 12+, `android:previewLayout`): a
+     static, localized rendition of the Glance schedule list, so the picker
+     shows a TimeCalendar day instead of Glance's loading layout. RemoteViews
+     only: no plain View, so the accent bars are empty FrameLayouts. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/schedule_widget_preview_background"
+  android:orientation="vertical"
+  android:paddingHorizontal="14dp"
+  android:paddingVertical="12dp">
+
+  <TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
+    android:maxLines="1"
+    android:text="@string/schedule_widget_preview_header"
+    android:textColor="@color/schedule_widget_preview_primary"
+    android:textSize="15sp"
+    android:textStyle="bold" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/schedule_widget_preview_highlight"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="4dp">
+
+    <LinearLayout
+      android:layout_width="46dp"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_start_1"
+        android:textColor="@color/schedule_widget_preview_on_surface"
+        android:textSize="13sp" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_end_1"
+        android:textColor="@color/schedule_widget_preview_on_surface_variant"
+        android:textSize="11sp" />
+    </LinearLayout>
+
+    <FrameLayout
+      android:layout_width="4dp"
+      android:layout_height="34dp"
+      android:layout_marginEnd="8dp"
+      android:background="@drawable/schedule_widget_preview_bar_rose" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_class_1"
+        android:textColor="@color/schedule_widget_preview_on_surface"
+        android:textSize="14sp" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_room_1"
+        android:textColor="@color/schedule_widget_preview_on_surface_variant"
+        android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="6dp"
+      android:maxLines="1"
+      android:text="@string/schedule_widget_preview_now"
+      android:textColor="@color/schedule_widget_preview_on_highlight"
+      android:textSize="12sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="4dp">
+
+    <LinearLayout
+      android:layout_width="46dp"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_start_2"
+        android:textColor="@color/schedule_widget_preview_on_surface"
+        android:textSize="13sp" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_end_2"
+        android:textColor="@color/schedule_widget_preview_on_surface_variant"
+        android:textSize="11sp" />
+    </LinearLayout>
+
+    <FrameLayout
+      android:layout_width="4dp"
+      android:layout_height="34dp"
+      android:layout_marginEnd="8dp"
+      android:background="@drawable/schedule_widget_preview_bar_blue" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_class_2"
+        android:textColor="@color/schedule_widget_preview_on_surface"
+        android:textSize="14sp" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/schedule_widget_preview_room_2"
+        android:textColor="@color/schedule_widget_preview_on_surface_variant"
+        android:textSize="12sp" />
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

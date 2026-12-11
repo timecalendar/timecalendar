@@ -36,6 +36,7 @@ jest.mock("@/storage", () => ({
 }))
 jest.mock("./participants", () => ({
   resetCalendarRuntimeState: jest.fn(),
+  resetDeviceScheduleSurfaces: jest.fn(),
   resetNotificationRuntimeState: jest.fn(),
 }))
 jest.mock("./runtime", () => ({

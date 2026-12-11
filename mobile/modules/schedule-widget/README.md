@@ -60,13 +60,26 @@ without JavaScript running. There are no Live Activities.
   It then bumps a revision in each widget's Glance state and calls `updateAll`. Composition reads
   the snapshot and the clock keyed on that revision, so a live Glance session never redraws stale
   values.
-- Redraws happen at class boundaries through an inexact, non-waking `AlarmManager.set`. The
-  exact-alarm permission stays blocked. `updatePeriodMillis` (30 min) is the backstop, and time,
-  time zone and locale broadcasts also trigger a redraw. Because content only changes at those
-  points, Android shows the absolute start time, never a minute countdown.
+- Redraws happen at class boundaries and midnight through an inexact, non-waking
+  `AlarmManager.set`. The exact-alarm permission stays blocked. Every `provideGlance` re-arms the
+  alarm, so the `APPWIDGET_UPDATE` sent after a reboot or an app update restores it.
+  `updatePeriodMillis` is a 4-hour backstop for a lost alarm; each period wakes the device, so it
+  stays well above the 30-minute floor. Time, time zone and locale broadcasts also trigger a
+  redraw. Because content only changes at those points, Android shows the absolute start time,
+  never a minute countdown.
+- On Android 12+ the widget picker shows `res/layout/schedule_widget_preview.xml`
+  (`previewLayout`): a static, localized (EN/FR) day drawn in the wallpaper palette, instead of
+  Glance's loading layout. The picker description is localized in `values` / `values-fr`.
 - Color is dynamic on Android 12+, with a seeded rose Material 3 palette below that. Corners are
   26 dp. Below 115 dp of height the widget is a compact "next class" strip; above, it is a list.
 - The plugin only writes the variant's URL scheme into `schedule_widget_url_scheme`.
+
+### Reset
+
+A backend environment switch calls `clearSnapshot()` (through `clearWidgetSnapshot` in
+`src/features/widgets/data`) after wiping SQLite and before the reload, so no widget keeps
+drawing the previous backend's classes. Both platforms then show their "open TimeCalendar"
+empty state until the app publishes a snapshot from the new backend.
 
 ## Store signing (owner action before enabling iOS in store lanes)
 

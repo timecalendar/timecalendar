@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picker preview's palette. Only Android 12+ reads previewLayout, where
+     values-v31 / values-night-v31 follow the wallpaper like the live widget;
+     these rose defaults (the widget's pre-12 palette) keep the base set whole. -->
+<resources>
+  <color name="schedule_widget_preview_background">#FFFFF8F8</color>
+  <color name="schedule_widget_preview_primary">#FFB8155A</color>
+  <color name="schedule_widget_preview_on_surface">#FF22191B</color>
+  <color name="schedule_widget_preview_on_surface_variant">#FF524346</color>
+  <color name="schedule_widget_preview_highlight">#FFFFD9E1</color>
+  <color name="schedule_widget_preview_on_highlight">#FF2B151B</color>
+</resources>

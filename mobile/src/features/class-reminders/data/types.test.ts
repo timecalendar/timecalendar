@@ -56,4 +56,55 @@ describe("parseClassReminderPrefs", () => {
       postGapEnabled: false,
     })
   })
+
+  // Opt-in is the one invariant a corrupt MMKV value must never break: no
+  // shape of stored garbage may switch reminders on.
+  it.each([
+    ['{"enabled":1}', "a truthy number"],
+    ['{"enabled":"true"}', "a string"],
+    ['{"enabled":[true]}', "an array"],
+    ['{"__proto__":{"enabled":true}}', "a prototype-polluting record"],
+    ['{"enabled":null}', "null"],
+    ['{"enabled":true', "truncated JSON"],
+  ])("stays off for %s (%s)", (raw) => {
+    expect(parseClassReminderPrefs(raw).enabled).toBe(false)
+  })
+
+  it("never yields an hour, minute or lead the planner cannot schedule", () => {
+    const parsed = parseClassReminderPrefs(
+      // 1e309 is Infinity once parsed; -1 is out of range; "90" is a string.
+      '{"enabled":true,"eveningBriefingHour":1e309,"eveningBriefingMinute":-1,' +
+        '"firstClassLeadMinutes":"90"}',
+    )
+    expect(parsed).toMatchObject({
+      enabled: true,
+      eveningBriefingHour: CLASS_REMINDER_DEFAULTS.eveningBriefingHour,
+      eveningBriefingMinute: CLASS_REMINDER_DEFAULTS.eveningBriefingMinute,
+      firstClassLeadMinutes: CLASS_REMINDER_DEFAULTS.firstClassLeadMinutes,
+    })
+    expect(
+      parseClassReminderPrefs('{"eveningBriefingHour":"20"}')
+        .eveningBriefingHour,
+    ).toBe(CLASS_REMINDER_DEFAULTS.eveningBriefingHour)
+    // The boundaries themselves are valid.
+    expect(
+      parseClassReminderPrefs(
+        '{"eveningBriefingHour":0,"eveningBriefingMinute":59,"firstClassLeadMinutes":15}',
+      ),
+    ).toMatchObject({
+      eveningBriefingHour: 0,
+      eveningBriefingMinute: 59,
+      firstClassLeadMinutes: 15,
+    })
+  })
+
+  it("drops unknown and legacy keys instead of writing them back", () => {
+    const parsed = parseClassReminderPrefs(
+      '{"enabled":true,"legacyLeadMinutes":5,"debug":{"x":1}}',
+    )
+    expect(Object.keys(parsed).sort()).toEqual(
+      Object.keys(CLASS_REMINDER_DEFAULTS).sort(),
+    )
+    expect(encodeClassReminderPrefs(parsed)).not.toContain("legacy")
+  })
 })

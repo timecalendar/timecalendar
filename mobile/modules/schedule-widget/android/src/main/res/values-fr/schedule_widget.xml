@@ -2,4 +2,14 @@
 <resources>
   <string name="schedule_widget_name">Emploi du temps</string>
   <string name="schedule_widget_description">Votre prochain cours et la suite de votre journée.</string>
+  <string name="schedule_widget_preview_header">Aujourd’hui · 2 cours</string>
+  <string name="schedule_widget_preview_now">En cours</string>
+  <string name="schedule_widget_preview_start_1">10:00</string>
+  <string name="schedule_widget_preview_end_1">12:00</string>
+  <string name="schedule_widget_preview_class_1">Algorithmique</string>
+  <string name="schedule_widget_preview_room_1">Amphi A</string>
+  <string name="schedule_widget_preview_start_2">14:00</string>
+  <string name="schedule_widget_preview_end_2">16:00</string>
+  <string name="schedule_widget_preview_class_2">Réseaux</string>
+  <string name="schedule_widget_preview_room_2">Salle B204 · 1 tâche</string>
 </resources>

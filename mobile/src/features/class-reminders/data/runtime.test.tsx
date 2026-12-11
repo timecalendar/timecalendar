@@ -9,9 +9,11 @@ import {
 } from "@/features/calendar/data"
 import { useNotificationPermissionStatus } from "@/features/notifications/data"
 import { recordUnknownError } from "@/firebase"
+import i18n from "@/i18n"
 
 import {
   cancelClassReminder,
+  ensureClassReminderChannel,
   getInitialClassReminderResponse,
   listScheduledClassReminderIds,
   type NotificationResponse,
@@ -20,6 +22,7 @@ import {
 } from "./native"
 import { updateClassReminderPrefs } from "./prefs"
 import {
+  cancelAllClassReminders,
   resetClassReminderRuntimeState,
   settleClassReminderRuntime,
   useClassReminderTapRouting,
@@ -119,8 +122,9 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => {
+afterEach(async () => {
   jest.useRealTimers()
+  await i18n.changeLanguage("en")
 })
 
 describe("useClassRemindersSync", () => {
@@ -195,6 +199,87 @@ describe("useClassRemindersSync", () => {
     })
     await flushApply()
     expect(mockList).toHaveBeenCalledTimes(1)
+  })
+
+  it("re-localizes the Android channel when the language changes", async () => {
+    const mockChannel = jest.mocked(ensureClassReminderChannel)
+    await renderHook(() => useClassRemindersSync())
+    expect(mockChannel).toHaveBeenLastCalledWith({
+      name: "Class reminders",
+      description: expect.any(String),
+    })
+
+    await act(() => i18n.changeLanguage("fr"))
+    expect(mockChannel).toHaveBeenLastCalledWith({
+      name: "Rappels de cours",
+      description: expect.stringContaining("avant vos cours"),
+    })
+    // A language change re-plans the same reminders: only the channel moved.
+    expect(mockChannel).toHaveBeenCalledTimes(2)
+  })
+
+  it("creates no notification channel before the opt-in", async () => {
+    updateClassReminderPrefs({ enabled: false })
+    await renderHook(() => useClassRemindersSync())
+    await act(() => i18n.changeLanguage("fr"))
+    await flushApply()
+    expect(ensureClassReminderChannel).not.toHaveBeenCalled()
+  })
+})
+
+describe("cancelAllClassReminders", () => {
+  it("runs after an in-flight reconcile, so nothing it scheduled survives the reset", async () => {
+    let releaseSchedule: () => void = () => undefined
+    mockSchedule.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSchedule = resolve
+        }),
+    )
+    const hook = await renderHook(() => useClassRemindersSync())
+    // The debounce fires: the reconcile is now blocked inside schedule().
+    await act(async () => {
+      jest.advanceTimersByTime(1_000)
+    })
+    expect(mockSchedule).toHaveBeenCalledTimes(1)
+    const scheduledId = mockSchedule.mock.calls[0]![0].id
+
+    // The environment reset unmounts the runtime, then cancels.
+    await hook.unmount()
+    const cancelled = cancelAllClassReminders()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(mockCancel).not.toHaveBeenCalled()
+
+    mockList.mockResolvedValue([scheduledId])
+    releaseSchedule()
+    await cancelled
+    expect(mockCancel).toHaveBeenCalledWith(scheduledId)
+  })
+
+  it("re-applies the full plan on the next trigger after a cancel-all", async () => {
+    await renderHook(() => useClassRemindersSync())
+    await flushApply()
+    expect(mockSchedule).toHaveBeenCalledTimes(1)
+
+    await cancelAllClassReminders()
+    jest.setSystemTime(new Date("2026-12-14T07:05:00+01:00"))
+    await act(async () => {
+      appStateListener?.("active")
+    })
+    await flushApply()
+    // Unchanged plan content, but the OS no longer holds it.
+    expect(mockSchedule).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects when the OS list fails, without wedging later applies", async () => {
+    mockList.mockRejectedValueOnce(new Error("native failure"))
+    await expect(cancelAllClassReminders()).rejects.toThrow("native failure")
+
+    await renderHook(() => useClassRemindersSync())
+    await flushApply()
+    expect(mockSchedule).toHaveBeenCalledTimes(1)
   })
 })
 

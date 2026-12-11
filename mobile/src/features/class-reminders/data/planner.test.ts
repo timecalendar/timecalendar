@@ -517,7 +517,7 @@ describe("planClassReminders", () => {
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-15T20:30:00"))
     })
 
-    it("mentions an all-day exam", () => {
+    it("mentions an all-day exam and never posts an empty body", () => {
       const result = plan({
         events: [allDay("x", "Examen blanc", "2026-12-16", "2026-12-17")],
         prefs: { ...briefingOnly, examsAndChecklistsEnabled: true },
@@ -527,8 +527,28 @@ describe("planClassReminders", () => {
         expect.objectContaining({
           // The title names the exam: no duplicate callout in the body.
           title: "Demain · Examen blanc",
-          body: "",
+          body: "Toute la journée",
           fireAt: new Date(at("2026-12-15T20:30:00")),
+        }),
+      ])
+    })
+
+    it("gives a lone all-day exam its room, and lists the other exams after it (EN)", () => {
+      const result = plan({
+        events: [
+          {
+            ...allDay("x", "Mock exam", "2026-12-16", "2026-12-17"),
+            location: "  Gymnase  ",
+          },
+          allDay("y", "Oral", "2026-12-16", "2026-12-17"),
+        ],
+        examUids: new Set(["x", "y"]),
+        prefs: { ...briefingOnly, examsAndChecklistsEnabled: true },
+      })
+      expect(result).toEqual([
+        expect.objectContaining({
+          title: "Tomorrow · Mock exam",
+          body: "All day · Gymnase · ⚠ Exam: Oral",
         }),
       ])
     })
@@ -563,6 +583,51 @@ describe("planClassReminders", () => {
       const times = result.map((r) => r.fireAt.getTime())
       expect(times).toEqual([...times].sort((a, b) => a - b))
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-14T07:30:00"))
+    })
+
+    it("stays within 48 notifications for a 500-event semester, fast", () => {
+      // Five months of a dense timetable, with overlaps, exams and checklists:
+      // everything that can trigger is switched on.
+      const events: CalendarEvent[] = []
+      const checklists = new Map<string, ChecklistItemSummary[]>()
+      const examUids = new Set<string>()
+      for (let index = 0; index < 500; index += 1) {
+        const day = new Date(Date.UTC(2026, 11, 14 + Math.floor(index / 5)))
+        const ymd = day.toISOString().slice(0, 10)
+        const hour = 8 + (index % 5) * 2
+        const hh = String(hour).padStart(2, "0")
+        const uid = `sem-${index}`
+        events.push(
+          timed(
+            uid,
+            `UE ${index % 17}`,
+            `${ymd}T${hh}:00:00`,
+            `${ymd}T${hh}:45:00`,
+          ),
+        )
+        if (index % 7 === 0) examUids.add(uid)
+        if (index % 3 === 0)
+          checklists.set(uid, [{ content: "Calculatrice", isChecked: false }])
+      }
+      const started = performance.now()
+      const result = plan({
+        events,
+        examUids,
+        checklistsByEventUid: checklists,
+        prefs: { ...ON, everyClassEnabled: true, silentWhenNoClasses: false },
+      })
+      const elapsed = performance.now() - started
+
+      expect(result).toHaveLength(CLASS_REMINDER_MAX_NOTIFICATIONS)
+      expect(new Set(result.map((r) => r.id)).size).toBe(result.length)
+      for (const reminder of result) {
+        expect(reminder.fireAt.getTime()).toBeGreaterThan(NOW.getTime())
+        expect(reminder.fireAt.getTime()).toBeLessThanOrEqual(
+          NOW.getTime() + 10 * 24 * 3_600_000,
+        )
+      }
+      // Generous for a slow CI runner; a quadratic regression blows past it.
+      expect(elapsed).toBeLessThan(500)
     })
 
     it("is deterministic and namespaces every id", () => {
@@ -662,6 +727,92 @@ describe("planClassReminders", () => {
         instant("2027-10-30T18:30:00Z"), // 20:30 CEST
         instant("2027-10-31T19:30:00Z"), // 20:30 CET
       ])
+    })
+
+    it("keeps two classes that both read 02:15 in the repeated hour apart (Paris, 31 Oct 2027)", () => {
+      const result = plan({
+        now: new Date("2027-10-30T22:00:00Z"),
+        events: [
+          at2(
+            "second",
+            "2027-10-31T02:15:00+01:00",
+            "2027-10-31T02:45:00+01:00",
+          ),
+          at2(
+            "first",
+            "2027-10-31T02:15:00+02:00",
+            "2027-10-31T02:45:00+02:00",
+          ),
+        ],
+        prefs: { ...ONLY, everyClassEnabled: true },
+      })
+      expect(
+        result.map((r) => [r.target, r.fireAt.toISOString(), r.body]),
+      ).toEqual([
+        [
+          { kind: "event", uid: "first" },
+          "2027-10-31T00:00:00.000Z",
+          "02:15–02:45",
+        ],
+        [
+          { kind: "event", uid: "second" },
+          "2027-10-31T01:00:00.000Z",
+          "02:15–02:45",
+        ],
+      ])
+      expect(result[0]!.id).not.toBe(result[1]!.id)
+    })
+
+    it("measures a break across the repeated hour in real time, not wall clock", () => {
+      const result = plan({
+        now: new Date("2027-10-30T22:00:00Z"),
+        events: [
+          at2(
+            "early",
+            "2027-10-31T00:30:00+02:00",
+            "2027-10-31T01:30:00+02:00",
+          ),
+          // 01:30 CEST → 03:15 CET: 105 wall-clock minutes, 165 real ones.
+          at2("late", "2027-10-31T03:15:00+01:00", "2027-10-31T04:00:00+01:00"),
+        ],
+        prefs: { ...ONLY, postGapEnabled: true },
+      })
+      expect(result.map((r) => [r.kind, r.fireAt.toISOString()])).toEqual([
+        ["post-gap", "2027-10-31T02:00:00.000Z"],
+      ])
+    })
+
+    it("files a class that runs past midnight under the day it starts", () => {
+      const result = plan({
+        events: [
+          at2(
+            "night",
+            "2026-12-14T23:00:00+01:00",
+            "2026-12-15T01:00:00+01:00",
+          ),
+          at2(
+            "morning",
+            "2026-12-15T08:00:00+01:00",
+            "2026-12-15T10:00:00+01:00",
+          ),
+        ],
+        prefs: {
+          ...ONLY,
+          firstClassEnabled: true,
+          postGapEnabled: true,
+          eveningBriefingEnabled: true,
+        },
+      })
+      expect(result.map((r) => [r.kind, r.target])).toEqual([
+        // Monday 20:30 briefing for Tuesday, then Monday night's class.
+        ["evening-briefing", { kind: "home" }],
+        ["first-class", { kind: "event", uid: "night" }],
+        // Tuesday's first class: the night class neither steals the slot nor
+        // turns it into a post-gap class.
+        ["first-class", { kind: "event", uid: "morning" }],
+      ])
+      // Tuesday's briefing counts only Tuesday's class.
+      expect(result[0]!.title).toBe("Tomorrow · Starts at 08:00 (1 class)")
     })
 
     it("plans in the display zone, not the device zone", () => {

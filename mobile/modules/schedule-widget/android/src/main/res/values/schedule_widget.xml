@@ -4,4 +4,15 @@
   <string name="schedule_widget_description">Your next class and the rest of your day.</string>
   <!-- Overridden per APP_VARIANT by the app's strings.xml (app.plugin.js). -->
   <string name="schedule_widget_url_scheme" translatable="false">timecalendar</string>
+  <!-- The widget picker's static preview (layout/schedule_widget_preview.xml). -->
+  <string name="schedule_widget_preview_header">Today · 2 classes</string>
+  <string name="schedule_widget_preview_now">Now</string>
+  <string name="schedule_widget_preview_start_1">10 AM</string>
+  <string name="schedule_widget_preview_end_1">12 PM</string>
+  <string name="schedule_widget_preview_class_1">Algorithms</string>
+  <string name="schedule_widget_preview_room_1">Lecture hall A</string>
+  <string name="schedule_widget_preview_start_2">2 PM</string>
+  <string name="schedule_widget_preview_end_2">4 PM</string>
+  <string name="schedule_widget_preview_class_2">Computer networks</string>
+  <string name="schedule_widget_preview_room_2">Room B204 · 1 task</string>
 </resources>

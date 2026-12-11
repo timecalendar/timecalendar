@@ -1,5 +1,10 @@
 import type { CalendarEvent } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
+import {
+  buildSubjectOverride,
+  toSubjectOverrideMap,
+  withSubjectOverrides,
+} from "@/features/subject-customization/data"
 
 import {
   buildWidgetSnapshot,
@@ -186,6 +191,134 @@ describe("buildWidgetSnapshot", () => {
     const snapshot = build([timed("event/12345@example.fr", 1, 2)])
     expect(snapshot.events[0]?.path).toBe(
       "event-details/event~2F12345@example.fr",
+    )
+  })
+})
+
+describe("buildWidgetSnapshot edge cases", () => {
+  const instant = (iso: string) => new Date(iso)
+
+  it("keeps a class that started yesterday and runs past midnight as the ongoing one", () => {
+    // 00:30 in Paris on 12 December; the night lab began at 23:00 the day before.
+    const now = instant("2026-12-11T23:30:00Z")
+    const nightLab = timed("night-lab", 0, 0, {
+      startsAt: instant("2026-12-11T22:00:00Z"),
+      endsAt: instant("2026-12-12T00:00:00Z"),
+    })
+    const morning = timed("morning", 0, 0, {
+      startsAt: instant("2026-12-12T07:00:00Z"),
+      endsAt: instant("2026-12-12T09:00:00Z"),
+    })
+    const snapshot = build([morning, nightLab], { now })
+    expect(snapshot.events.map((e) => [e.uid, e.startsAt, e.endsAt])).toEqual([
+      [
+        "night-lab",
+        instant("2026-12-11T22:00:00Z").getTime(),
+        instant("2026-12-12T00:00:00Z").getTime(),
+      ],
+      [
+        "morning",
+        instant("2026-12-12T07:00:00Z").getTime(),
+        instant("2026-12-12T09:00:00Z").getTime(),
+      ],
+    ])
+  })
+
+  it("orders the repeated fall-back hour by instant, not by wall clock (Paris, 31 Oct 2027)", () => {
+    // 02:40 CEST happens BEFORE 02:10 CET; both read "02:xx" on a clock.
+    const now = instant("2027-10-30T22:00:00Z")
+    const second = timed("second-pass-0210", 0, 0, {
+      startsAt: instant("2027-10-31T02:10:00+01:00"),
+      endsAt: instant("2027-10-31T02:50:00+01:00"),
+    })
+    const first = timed("first-pass-0240", 0, 0, {
+      startsAt: instant("2027-10-31T02:40:00+02:00"),
+      endsAt: instant("2027-10-31T02:55:00+02:00"),
+    })
+    const snapshot = build([second, first], { now })
+    expect(snapshot.events.map((e) => e.uid)).toEqual([
+      "first-pass-0240",
+      "second-pass-0210",
+    ])
+    // Epoch instants pass through untouched: the native side owns the zone.
+    expect(snapshot.events[1]?.startsAt).toBe(
+      instant("2027-10-31T01:10:00Z").getTime(),
+    )
+  })
+
+  it("keeps a class spanning the spring-forward gap at its true one-hour length", () => {
+    // 01:30 CET → 03:30 CEST on 28 March 2027 is one hour, not two.
+    const now = instant("2027-03-27T23:00:00Z")
+    const snapshot = build(
+      [
+        timed("gap", 0, 0, {
+          startsAt: instant("2027-03-28T01:30:00+01:00"),
+          endsAt: instant("2027-03-28T03:30:00+02:00"),
+        }),
+      ],
+      { now },
+    )
+    const [event] = snapshot.events
+    expect((event?.endsAt ?? 0) - (event?.startsAt ?? 0)).toBe(HOUR)
+  })
+
+  it("selects the 16 soonest from a 1,000-event semester, fast", () => {
+    // A semester-sized, unsorted read: past, ongoing and far-future events mixed.
+    const semester = Array.from({ length: 1_000 }, (_, index) => {
+      const slot = (index * 7919) % 1_000 // deterministic shuffle
+      return timed(`s${String(slot).padStart(4, "0")}`, slot - 100, slot - 99.5)
+    })
+    const started = performance.now()
+    const snapshot = build(semester)
+    const elapsed = performance.now() - started
+
+    expect(snapshot.events).toHaveLength(WIDGET_SNAPSHOT_EVENT_LIMIT)
+    // Slots 0–99 ended; slot 100 starts now; the next 16 follow in order.
+    expect(snapshot.events.map((e) => e.uid)).toEqual(
+      Array.from(
+        { length: WIDGET_SNAPSHOT_EVENT_LIMIT },
+        (_, index) => `s${String(100 + index).padStart(4, "0")}`,
+      ),
+    )
+    expect(JSON.stringify(snapshot).length).toBeLessThan(8_000)
+    // Generous for a slow CI runner; a quadratic regression blows well past it.
+    expect(elapsed).toBeLessThan(250)
+  })
+
+  it("carries the student's subject name, emoji and color into the widget", () => {
+    const override = buildSubjectOverride(
+      {
+        rawTitle: "CHIM101 - Chimie organique",
+        customTitle: "Chimie",
+        customColor: "#00897b",
+        emoji: "🧪",
+        note: undefined,
+      },
+      NOW,
+    )
+    if (override === null) throw new Error("override expected")
+    const feed = [
+      timed("chem", 1, 2, { title: "CHIM101 - Chimie organique" }),
+      timed("math", 2, 3, { title: "Analyse", color: "#3949AB" }),
+      timed("mine", 3, 4, {
+        identity: { source: "personal", uid: "mine" },
+        title: "CHIM101 - Chimie organique",
+        color: "#F4511E",
+      }),
+    ]
+    // The events seam applies overrides before the widget ever sees an event.
+    const seen = withSubjectOverrides(feed, toSubjectOverrideMap([override]))
+    const snapshot = build([...seen])
+
+    expect(snapshot.events.map((e) => [e.uid, e.title, e.color])).toEqual([
+      ["chem", "🧪 Chimie", "#00897B"],
+      ["math", "Analyse", "#3949AB"],
+      // A personal event titled like the course keeps its own look.
+      ["mine", "CHIM101 - Chimie organique", "#F4511E"],
+    ])
+    // A subject edit must republish: it changes the content key.
+    expect(widgetSnapshotContentKey(snapshot)).not.toBe(
+      widgetSnapshotContentKey(build(feed)),
     )
   })
 })
