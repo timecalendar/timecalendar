@@ -47,13 +47,6 @@ run-name: "Mobile release: ${{ inputs.profile }} (${{ inputs.platform }}${{ inpu
         type: string
         default: ""
 
-concurrency:
-  # Preview and production share the same store bundle/package ID and monotonic
-  # build numbers, and platform=all overlaps with ios/android, so serialize all
-  # native store releases under one group.
-  group: mobile-release
-  cancel-in-progress: false
-
 permissions:
   contents: read
   actions: read
@@ -183,15 +176,20 @@ jobs:
 
           echo "ref=$sha" >> "$GITHUB_OUTPUT"
 
-  release:
+  release-ios:
+    if: inputs.platform == 'all' || inputs.platform == 'ios'
     needs: target
+    concurrency:
+      # Preview and production share the same bundle ID and monotonic build
+      # numbers, so serialize iOS releases independently from Android.
+      group: mobile-release-ios
+      cancel-in-progress: false
     uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@26ff2262a4c88d6f1030ff5c19ec28dd2c0f7623 # v1.4.0
     with:
       working-directory: mobile
       profile: ${{ inputs.profile }}
-      platform: ${{ inputs.platform }}
+      platform: ios
       ref: ${{ needs.target.outputs.ref }}
-      android-runner: ubuntu-latest
       ios-runner: ${{ inputs.ios_runner || vars.MOBILE_IOS_RUNNER || 'xcode-27' }}
       submit: ${{ inputs.submit }}
       artifact-run-id: ${{ inputs.artifact_run_id }}
@@ -205,6 +203,26 @@ jobs:
       asc-key-id: ${{ secrets.ASC_KEY_ID }}
       asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
       asc-key-content: ${{ secrets.ASC_KEY_CONTENT }}
+
+  release-android:
+    if: inputs.platform == 'all' || inputs.platform == 'android'
+    needs: target
+    concurrency:
+      # Preview and production share the same package ID and monotonic version
+      # codes, so serialize Android releases independently from iOS.
+      group: mobile-release-android
+      cancel-in-progress: false
+    uses: lyrolab/mobile-shared/.github/workflows/reusable-mobile-release.yaml@26ff2262a4c88d6f1030ff5c19ec28dd2c0f7623 # v1.4.0
+    with:
+      working-directory: mobile
+      profile: ${{ inputs.profile }}
+      platform: android
+      ref: ${{ needs.target.outputs.ref }}
+      android-runner: ubuntu-latest
+      submit: ${{ inputs.submit }}
+      artifact-run-id: ${{ inputs.artifact_run_id }}
+      mobile-shared-version: 1.4.0
+    secrets:
       # Android signing & Google Play
       android-keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       android-keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

@@ -149,19 +149,6 @@ jobs:
             need_android=true
           fi
 
-          dispatch_platform=""
-          fingerprint_label=""
-          if [[ "$need_ios" == true && "$need_android" == true ]]; then
-            dispatch_platform="all"
-            fingerprint_label="ios:${ios_fp} android:${android_fp}"
-          elif [[ "$need_ios" == true ]]; then
-            dispatch_platform="ios"
-            fingerprint_label="ios:${ios_fp}"
-          elif [[ "$need_android" == true ]]; then
-            dispatch_platform="android"
-            fingerprint_label="android:${android_fp}"
-          fi
-
           {
             echo "### Preview native fingerprint check"
             echo ""
@@ -171,18 +158,32 @@ jobs:
             echo "| Android | \`$android_fp\` | $([[ "$need_android" == true ]] && echo "Dispatch Play Internal build" || echo "Already built") |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [[ -z "$dispatch_platform" ]]; then
+          if [[ "$need_ios" != true && "$need_android" != true ]]; then
             echo "Preview builds already exist for iOS ($ios_fp) and Android ($android_fp)."
             exit 0
           fi
 
-          gh workflow run mobile-release.yaml --ref main \
-            -f profile=preview \
-            -f platform="$dispatch_platform" \
-            -f ref="$GITHUB_SHA" \
-            -f submit=true \
-            -f fingerprint="$fingerprint_label"
-          echo "Dispatched preview release (platform=$dispatch_platform, fingerprint=$fingerprint_label)."
+          # Dispatch each platform independently so iOS and Android queue in
+          # separate concurrency groups without blocking or cancelling each other.
+          if [[ "$need_ios" == true ]]; then
+            gh workflow run mobile-release.yaml --ref main \
+              -f profile=preview \
+              -f platform=ios \
+              -f ref="$GITHUB_SHA" \
+              -f submit=true \
+              -f fingerprint="ios:${ios_fp}"
+            echo "Dispatched preview release (platform=ios, fingerprint=ios:${ios_fp})."
+          fi
+
+          if [[ "$need_android" == true ]]; then
+            gh workflow run mobile-release.yaml --ref main \
+              -f profile=preview \
+              -f platform=android \
+              -f ref="$GITHUB_SHA" \
+              -f submit=true \
+              -f fingerprint="android:${android_fp}"
+            echo "Dispatched preview release (platform=android, fingerprint=android:${android_fp})."
+          fi
 
   target:
     name: Resolve target ref
