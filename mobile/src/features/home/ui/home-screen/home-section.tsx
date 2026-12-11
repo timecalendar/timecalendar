@@ -2,11 +2,17 @@ import type { ReactNode } from "react"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 
 import { useListPalette } from "@/components/chrome"
-import { groupedRadius, joinRowName, ThemedText } from "@/design"
+import {
+  EventRowRadiusContext,
+  groupedRadius,
+  joinRowName,
+  ThemedText,
+} from "@/design"
 import {
   ListGeometry,
   MinTouchTarget,
   PageRhythm,
+  Radii,
   Spacing,
   StateOpacity,
   useTheme,
@@ -15,6 +21,10 @@ import {
 // Home's hierarchy: today (or, once today is done, the next active day) sits
 // in the screen's one card; what comes after sits on the canvas under quiet
 // headers, so it never outweighs the day in hand.
+
+// The card's inset on every side; rows inside it round to the card's radius
+// less this, so Android's 28 card holds 20 rows and iOS 26's 24 holds 16.
+const CARD_INSET = Spacing.two
 
 /** The screen's one card, holding the day in hand. */
 export function HomeDayCard({
@@ -25,15 +35,22 @@ export function HomeDayCard({
   children: ReactNode
 }) {
   const palette = useListPalette()
+  const radius = groupedRadius()
   return (
     <View
       testID={testID}
       style={[
         styles.card,
-        { backgroundColor: palette.surface, borderRadius: groupedRadius() },
+        { backgroundColor: palette.surface, borderRadius: radius },
       ]}
     >
-      {children}
+      {/* The focus tint sits concentric inside the card: its radius is the
+          card's less the inset, and the inset is the same on all four sides. */}
+      <EventRowRadiusContext.Provider
+        value={Math.max(radius - CARD_INSET, Radii.small)}
+      >
+        {children}
+      </EventRowRadiusContext.Provider>
     </View>
   )
 }
@@ -129,7 +146,11 @@ export function HomeSectionHeader({
 }
 
 const styles = StyleSheet.create({
-  card: { padding: Spacing.one, overflow: "hidden" },
+  card: {
+    padding: CARD_INSET,
+    overflow: "hidden",
+    ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : {}),
+  },
   header: {
     flexDirection: "row",
     alignItems: "flex-end",

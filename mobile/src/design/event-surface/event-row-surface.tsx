@@ -22,6 +22,15 @@ const MUTED_BAR_OPACITY = 0.3
 // A hollow bar's stroke: a third of the bar, so its empty core still shows.
 const OUTLINE_BAR_BORDER = 1
 
+/**
+ * The corner radius a row takes inside a padded card: the card's radius less
+ * its padding, so the focus tint's corners run concentric with the card's.
+ * Unset, rows keep `Radii.large`.
+ */
+export const EventRowRadiusContext = createContext<number | undefined>(
+  undefined,
+)
+
 const AccentContext = createContext<Readonly<EventAppearance> | undefined>(
   undefined,
 )
@@ -66,6 +75,7 @@ export function EventRowSurface({
 }: EventRowSurfaceProps) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const increasedContrast = useIncreasedContrast()
+  const radius = useContext(EventRowRadiusContext)
   const appearance = resolveEventAppearance({
     color: eventColor,
     scheme,
@@ -79,6 +89,7 @@ export function EventRowSurface({
           style={[
             styles.row,
             style,
+            radius === undefined ? null : { borderRadius: radius },
             tinted ? { backgroundColor: appearance.surface } : null,
           ]}
         >
