@@ -5,6 +5,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@lyrolab/worker-env": "^2.0.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0"
   },
@@ -31,7 +32,8 @@
     "typecheck": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run typecheck",
     "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run lint:check",
     "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run format:check",
-    "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run test"
+    "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run test",
+    "worker": "worker"
   },
   "lint-staged": {
     "*.dart": [

@@ -4,3 +4,6 @@ lerna-debug.log
 ci/keys/
 ci/certificates/cert.pem
 ci/certificates/key.pem
+
+# Per-checkout dev envs (pnpm worker up)
+.worker/

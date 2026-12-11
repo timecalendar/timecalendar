@@ -55,8 +55,13 @@ export class JobEventsListenerService implements OnModuleInit, OnModuleDestroy {
         this.moduleRef.get<Queue>(getQueueToken(queueName), { strict: false }),
       )
 
+      // Same key prefix as the queues (REDIS_KEY_PREFIX, set only by
+      // per-worktree dev envs), so events come from this env's queues.
       const queueEvents = new QueueEvents(queueName, {
         connection: { url: this.redisConfig.url },
+        ...(this.redisConfig.keyPrefix && {
+          prefix: this.redisConfig.keyPrefix,
+        }),
       })
       // Handler rejections must never escape: an unhandled rejection would
       // terminate the process; a Redis blip here only costs a metric sample.
