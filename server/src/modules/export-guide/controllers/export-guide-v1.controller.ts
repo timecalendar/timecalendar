@@ -46,12 +46,12 @@ export class ExportGuideV1Controller {
   @ApiBadRequestResponse({ type: ExportGuideErrorDto })
   @ApiNotFoundResponse({ type: ExportGuideErrorDto })
   @ApiServiceUnavailableResponse({ type: ExportGuideErrorDto })
-  async findCatalogue(
+  findCatalogue(
     @Query() query: ExportGuideQueryDto,
     @Headers("if-none-match") ifNoneMatch: string | undefined,
     @Res() response: Response,
-  ): Promise<void> {
-    const representation = await this.service.get(
+  ): void {
+    const representation = this.service.get(
       query.locale,
       query.clientSchema,
       query.catalogueVersion,

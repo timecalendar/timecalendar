@@ -14,7 +14,7 @@ const settings = {
 
 const KNOWN_FLAGS: ReadonlySet<string> = new Set([
   "cotto-feedback",
-  "export-guides-v1",
+  "demo-flag",
   "onboarding-copy",
   "unknown",
 ])
@@ -130,27 +130,24 @@ describe("createFliptProvider", () => {
   it("serves the last known value through a Flipt outage", async () => {
     jest.useFakeTimers({ now: new Date("2026-12-11T08:00:00Z") })
     fetchMock
-      .mockResolvedValueOnce(evaluated("export-guides-v1", true))
+      .mockResolvedValueOnce(evaluated("demo-flag", true))
       .mockResolvedValueOnce(json(503, { message: "unavailable" }))
       .mockResolvedValueOnce(
         // An OFREP-shaped 500, which OFREP itself would return as an answer.
-        json(500, { key: "export-guides-v1", errorCode: "PARSE_ERROR" }),
+        json(500, { key: "demo-flag", errorCode: "PARSE_ERROR" }),
       )
     const client = await useFlipt()
 
-    expect(await client.getBooleanValue("export-guides-v1", false)).toBe(true)
+    expect(await client.getBooleanValue("demo-flag", false)).toBe(true)
     jest.setSystemTime(Date.now() + FLIPT_CACHE_TTL_MS)
-    const details = await client.getBooleanDetails("export-guides-v1", false)
+    const details = await client.getBooleanDetails("demo-flag", false)
 
     expect(details.value).toBe(true)
     expect(details.reason).toBe(StandardResolutionReasons.STALE)
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
     jest.setSystemTime(Date.now() + FLIPT_CACHE_TTL_MS)
-    const afterServerError = await client.getBooleanDetails(
-      "export-guides-v1",
-      false,
-    )
+    const afterServerError = await client.getBooleanDetails("demo-flag", false)
     expect(afterServerError.value).toBe(true)
     expect(afterServerError.reason).toBe(StandardResolutionReasons.STALE)
     expect(fetchMock).toHaveBeenCalledTimes(3)
@@ -210,7 +207,7 @@ describe("createFliptProvider", () => {
     )
     const client = await useFlipt()
 
-    const pending = client.getBooleanDetails("export-guides-v1", true)
+    const pending = client.getBooleanDetails("demo-flag", true)
     await jest.advanceTimersByTimeAsync(FLIPT_TIMEOUT_MS - 1)
     let settled = false
     void pending.then(() => (settled = true))
@@ -238,7 +235,7 @@ describe("createFliptProvider", () => {
     )
     const client = await useFlipt()
 
-    const pending = client.getBooleanDetails("export-guides-v1", true)
+    const pending = client.getBooleanDetails("demo-flag", true)
     await jest.advanceTimersByTimeAsync(FLIPT_TIMEOUT_MS)
     const details = await pending
 

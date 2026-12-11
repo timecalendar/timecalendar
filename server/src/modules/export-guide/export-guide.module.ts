@@ -23,11 +23,10 @@ import {
 import { ExportGuideService } from "modules/export-guide/services/export-guide.service"
 import { ExportGuideCatalogueValidator } from "modules/export-guide/validation/export-guide-catalogue.validator"
 import { ExportGuideUrlPolicy } from "modules/export-guide/validation/export-guide-url-policy"
-import { FeatureFlagModule } from "modules/feature-flag/feature-flag.module"
 import { School } from "modules/school/models/school.entity"
 
 @Module({
-  imports: [FeatureFlagModule, TypeOrmModule.forFeature([School])],
+  imports: [TypeOrmModule.forFeature([School])],
   controllers: [ExportGuideV1Controller],
   providers: [
     ExportGuideCatalogueValidator,

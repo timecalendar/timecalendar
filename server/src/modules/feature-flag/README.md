@@ -9,7 +9,6 @@ Declare the flag and its fallback value in `feature-flags.ts`, then inject `Feat
 ```ts
 // feature-flags.ts
 export const FEATURE_FLAGS = {
-  exportGuidesV1: { key: "export-guides-v1", defaultValue: false },
   cottoFeedback: { key: "cotto-feedback", defaultValue: false },
 }
 
@@ -34,14 +33,14 @@ The provider is chosen once, when the server starts:
 | FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN | Source |
 |---|---|
 | all three set | Flipt, the only source of truth. A flag missing in the Flipt environment evaluates to its default, whatever the `feature_flag` table says. |
-| any of them unset, empty or invalid | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from `fixtures/feature-flag.fixtures.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
+| any of them unset, empty or invalid | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from any `fixtures/*.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
 
 With Flipt:
 
 - Requests go to `FLIPT_URL/ofrep/v1/evaluate/flags/<key>` with `Authorization: Bearer FLIPT_TOKEN` and `X-Flipt-Environment: FLIPT_ENVIRONMENT`, and give up after 2 s, body included.
 - Answers are cached for 5 s per flag and context (Flipt itself picks up changes to the flag-state repository within 5 s), so a flag change reaches every pod within about 10 s.
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
-- Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define export-guides-v1 ...`).
+- Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define cotto-feedback ...`).
 
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
@@ -49,7 +48,7 @@ The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for 
 
 1. Add it to `FEATURE_FLAGS` with a safe default.
 2. Create it in every Flipt environment, in the UI or with a commit to the flag-state repository (`timecalendar/<stage>/default/features.yaml`, see below).
-3. For local runs on the table, add it to `fixtures/feature-flag.fixtures.yml` if dev and e2e need it on.
+3. For local runs on the table, add a `fixtures/feature-flag.fixtures.yml` row (`entity: FeatureFlag`) if dev and e2e need it on.
 
 ## Enabling Flipt for an environment
 
@@ -65,9 +64,9 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
        key: default
        name: Default
    flags:
-       - key: export-guides-v1
-         name: Export guides v1
-         description: Serves the per-school calendar export guides (GET /v1/export-guides).
+       - key: cotto-feedback
+         name: Cotto feedback
+         description: Sends in-app feedback to Cotto instead of Crisp.
          type: BOOLEAN_FLAG_TYPE
          enabled: true # the value of the environment's feature_flag row
    ```
@@ -81,7 +80,7 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
 
    The chart then renders `FLIPT_URL` (its in-cluster Flipt default, `featureFlags.url`) and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, set in both environments' values) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup. A change to `FLIPT_TOKEN` alone, such as a rotation, leaves the ConfigMap unchanged and always needs that restart. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
 
-4. **Check** the new pods log `Feature flags served by Flipt at ..., environment timecalendar-<stage>`, then neither `does not define` nor `cannot evaluate flags`, and that `GET /v1/export-guides?locale=fr&clientSchema=1` still answers as before.
+4. **Check** the new pods log `Feature flags served by Flipt at ..., environment timecalendar-<stage>`, then neither `does not define` nor `cannot evaluate flags`, and that `GET /feature-flags/evaluate?keys=<key>` answers as it did on the table.
 
 Do preprod first. To roll back, set `featureFlags.enabled: false` (and restart the pods if the checksum is off): the server returns to the table.
 

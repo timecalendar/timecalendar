@@ -3,8 +3,8 @@ import { TypeOrmModule } from "@nestjs/typeorm"
 import { OpenFeatureModule } from "@openfeature/nestjs-sdk"
 import { OpenFeature } from "@openfeature/server-sdk"
 import {
-  FEATURE_FLAGS,
   REGISTERED_FLAG_KEYS,
+  REGISTERED_FLAGS,
 } from "modules/feature-flag/feature-flags"
 import {
   FLIPT_CONFIG,
@@ -93,7 +93,7 @@ export class FeatureFlagModule implements OnModuleInit {
   private async warmUp(): Promise<void> {
     const client = OpenFeature.getClient()
     await Promise.all(
-      Object.values(FEATURE_FLAGS).map((flag) =>
+      REGISTERED_FLAGS.map((flag) =>
         typeof flag.defaultValue === "boolean"
           ? client.getBooleanValue(flag.key, flag.defaultValue)
           : client.getStringValue(flag.key, flag.defaultValue),

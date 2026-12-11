@@ -321,12 +321,6 @@ export const seedPerfFixtures = async (
        ON CONFLICT DO NOTHING`,
       [scale.featureFlags, `${PERF_NAMESPACE}:flag:`, PERF_FLAG_PREFIX],
     )
-    await client.query(
-      `INSERT INTO "feature_flag" ("id", "key", "name", "description", "enabled")
-       VALUES ($1, 'export-guides-v1', 'Export Guides V1', 'Enabled for perf benchmark', true)
-       ON CONFLICT ("key") DO UPDATE SET "enabled" = true`,
-      [perfUuid("flag:export-guides-v1")],
-    )
 
     // 3. Background calendars + background calendar_logs for realistic planner scale
     if (scale.backgroundCalendars > 0) {
