@@ -5,6 +5,7 @@ import Typography from "@mui/material/Typography"
 import { BrandGlyph } from "@timecalendar/design/components"
 import { useTranslation } from "react-i18next"
 import { ButtonLink, TextLink } from "@/components/RouterLink"
+import enHomeDarkShot from "@/modules/home/assets/screenshots/en-home-dark.png"
 import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
 import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
 import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
@@ -15,6 +16,7 @@ export function AboutHeroUI() {
   const { t, i18n } = useTranslation("about")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const homeSrc = isEn ? enHomeShot : frHomeShot
+  const homeDarkSrc = isEn ? enHomeDarkShot : frHomeDarkShot
 
   return (
     <Box
@@ -108,12 +110,12 @@ export function AboutHeroUI() {
             <ScreenshotCrop
               eager
               src={homeSrc}
-              darkSrc={frHomeDarkShot}
+              darkSrc={homeDarkSrc}
               alt={t("hero.visualAlt")}
-              x={32}
-              y={330}
-              w={1016}
-              h={920}
+              x={24}
+              y={485}
+              w={1158}
+              h={1035}
               radius={22}
               sx={{ width: "100%", transform: "rotate(-1deg)" }}
             />

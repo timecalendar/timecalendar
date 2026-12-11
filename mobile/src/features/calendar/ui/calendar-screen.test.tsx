@@ -2441,9 +2441,13 @@ describe("CalendarScreen transparent header overlap inset", () => {
 })
 
 describe("CalendarScreen workspace and pane composability", () => {
-  it("falls back from Week to Day below the compact floor without overwriting the Week preference", async () => {
+  it("falls back from Week to Day below the compact floor inside a multi-pane split without overwriting the Week preference", async () => {
     setCalendarView("week")
-    await render(<CalendarScreen />)
+    await render(
+      <PaneProvider presentation="pane" role="main">
+        <CalendarScreen />
+      </PaneProvider>,
+    )
     const owner = screen.getByTestId("calendar-full-bleed-owner")
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
 
@@ -2455,6 +2459,18 @@ describe("CalendarScreen workspace and pane composability", () => {
 
     await fireEvent(owner, "layout", {
       nativeEvent: { layout: { width: 700, height: 820 } },
+    })
+    expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
+    expect(getCalendarView()).toBe("week")
+  })
+
+  it("keeps Week view on standalone phones narrower than the multi-pane compact floor", async () => {
+    setCalendarView("week")
+    await render(<CalendarScreen />)
+    const owner = screen.getByTestId("calendar-full-bleed-owner")
+
+    await fireEvent(owner, "layout", {
+      nativeEvent: { layout: { width: 402, height: 874 } },
     })
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
     expect(getCalendarView()).toBe("week")

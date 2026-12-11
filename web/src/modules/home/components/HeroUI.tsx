@@ -2,35 +2,14 @@ import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { keyframes } from "@mui/material/styles"
 import { useTranslation } from "react-i18next"
 import { ButtonLink, TextLink } from "@/components/RouterLink"
-import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.png"
-import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
-import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.png"
-import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
-import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
-import { ScreenshotCrop } from "@/modules/home/components/ScreenshotCrop"
-
-const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)"
-
-const settle = (rotate: string) => keyframes`
-  from { opacity: 0; transform: translateY(28px) rotate(0deg); }
-  to { opacity: 1; transform: translateY(0) rotate(${rotate}); }
-`
-
-const settleSx = (rotate: string, delay: number) => ({
-  transform: `rotate(${rotate})`,
-  animation: `${settle(rotate)} 780ms ${EASE} ${delay}ms backwards`,
-  "@media (prefers-reduced-motion: reduce)": { animation: "none" },
-})
+import { HeroVisualsUI } from "@/modules/home/components/HeroVisualsUI"
 
 export function HeroUI() {
   const { t, i18n } = useTranslation("home")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
-  const calendarSrc = isEn ? enCalendarShot : frCalendarShot
-  const homeSrc = isEn ? enHomeShot : frHomeShot
 
   return (
     <Box
@@ -120,61 +99,7 @@ export function HeroUI() {
           </Stack>
 
           {/* Two cropped prints of the real app on a punchy crimson-rose sheet */}
-          <Box
-            sx={{
-              position: "relative",
-              width: "100%",
-              maxWidth: 500,
-              mx: "auto",
-              aspectRatio: "1 / 1.05",
-            }}
-          >
-            <Box
-              aria-hidden
-              sx={(theme) => ({
-                position: "absolute",
-                inset: "6% 0 4% 12%",
-                borderRadius: "34px",
-                backgroundColor: "#F0365A",
-                ...theme.applyStyles("dark", {
-                  backgroundColor: "#B81D3E",
-                }),
-                ...settleSx("-3deg", 0),
-              })}
-            />
-            <ScreenshotCrop
-              eager
-              src={calendarSrc}
-              alt={t("hero.calendarAlt")}
-              y={290}
-              h={1500}
-              sx={{
-                position: "absolute",
-                top: 0,
-                right: "4%",
-                width: "60%",
-                ...settleSx("3.5deg", 100),
-              }}
-            />
-            <ScreenshotCrop
-              eager
-              src={homeSrc}
-              darkSrc={frHomeDarkShot}
-              alt={t("hero.homeAlt")}
-              x={40}
-              y={425}
-              w={1000}
-              h={690}
-              radius={22}
-              sx={{
-                position: "absolute",
-                left: 0,
-                bottom: "5%",
-                width: "78%",
-                ...settleSx("-4deg", 220),
-              }}
-            />
-          </Box>
+          <HeroVisualsUI isEn={isEn} />
         </Box>
       </Container>
     </Box>

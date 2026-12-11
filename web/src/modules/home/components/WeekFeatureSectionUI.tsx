@@ -5,7 +5,9 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import enCalendarDarkShot from "@/modules/home/assets/screenshots/en-calendar-dark.png"
 import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.png"
+import frCalendarDarkShot from "@/modules/home/assets/screenshots/fr-calendar-dark.png"
 import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.png"
 import { ScreenshotCrop } from "@/modules/home/components/ScreenshotCrop"
 
@@ -14,6 +16,7 @@ export function WeekFeatureSectionUI() {
   const { t, i18n } = useTranslation("home")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const calendarSrc = isEn ? enCalendarShot : frCalendarShot
+  const calendarDarkSrc = isEn ? enCalendarDarkShot : frCalendarDarkShot
 
   return (
     <Box
@@ -72,9 +75,10 @@ export function WeekFeatureSectionUI() {
         >
           <ScreenshotCrop
             src={calendarSrc}
+            darkSrc={calendarDarkSrc}
             alt={t("features.week.alt")}
-            y={290}
-            h={1350}
+            y={330}
+            h={1650}
             radius={22}
             sx={{
               width: { xs: "94%", sm: "54%" },

@@ -6,6 +6,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import enHomeDarkShot from "@/modules/home/assets/screenshots/en-home-dark.png"
 import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
 import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
 import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
@@ -17,6 +18,7 @@ export function TodayAndAlertsSectionUI() {
   const { t, i18n } = useTranslation("home")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const homeSrc = isEn ? enHomeShot : frHomeShot
+  const homeDarkSrc = isEn ? enHomeDarkShot : frHomeDarkShot
 
   return (
     <Box
@@ -78,12 +80,12 @@ export function TodayAndAlertsSectionUI() {
             >
               <ScreenshotCrop
                 src={homeSrc}
-                darkSrc={frHomeDarkShot}
+                darkSrc={homeDarkSrc}
                 alt={t("features.today.alt")}
-                x={40}
-                y={425}
-                w={1000}
-                h={820}
+                x={24}
+                y={485}
+                w={1158}
+                h={975}
                 radius={20}
                 sx={{ width: "100%", transform: "rotate(-1deg)" }}
               />

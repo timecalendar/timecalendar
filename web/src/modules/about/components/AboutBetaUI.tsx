@@ -8,7 +8,9 @@ import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { DarkCtaBandUI } from "@/components/ui/DarkCtaBandUI"
 import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import enCalendarDarkShot from "@/modules/home/assets/screenshots/en-calendar-dark.png"
 import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.png"
+import frCalendarDarkShot from "@/modules/home/assets/screenshots/fr-calendar-dark.png"
 import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.png"
 import { ScreenshotCrop } from "@/modules/home/components/ScreenshotCrop"
 
@@ -31,6 +33,7 @@ export function AboutBetaUI() {
   const openSourceId = useId()
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const calendarSrc = isEn ? enCalendarShot : frCalendarShot
+  const calendarDarkSrc = isEn ? enCalendarDarkShot : frCalendarDarkShot
 
   return (
     <>
@@ -117,9 +120,10 @@ export function AboutBetaUI() {
           >
             <ScreenshotCrop
               src={calendarSrc}
+              darkSrc={calendarDarkSrc}
               alt={t("openSource.visualAlt")}
-              y={290}
-              h={1280}
+              y={330}
+              h={1540}
               radius={22}
               sx={{
                 width: { xs: "94%", sm: "52%" },

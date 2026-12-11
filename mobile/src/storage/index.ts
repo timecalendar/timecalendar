@@ -63,6 +63,7 @@ export const STORAGE_KEYS = {
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
   recentSearches: "search.recentQueries",
   classReminderPrefs: "classReminders.prefs.v1",
+  devScreenshotNowIso: "dev.screenshotNowIso",
 } as const
 
 export type KnownStorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
@@ -111,6 +112,7 @@ export const STORAGE_KEY_CLASSIFICATION = {
   // Device-local opt-in reminders: the student's choice survives a backend
   // switch (the reminders re-plan from whatever events the new backend syncs).
   [STORAGE_KEYS.classReminderPrefs]: "environment-independent",
+  [STORAGE_KEYS.devScreenshotNowIso]: "environment-independent",
 } as const satisfies Record<KnownStorageKey, StorageKeyClassification>
 
 export interface BackendResetJournal {

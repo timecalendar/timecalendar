@@ -103,7 +103,7 @@ export function LockScreenNotificationItemUI({
       sx={{
         display: "flex",
         alignItems: "center",
-        gap: 2,
+        gap: 1.5,
         borderRadius: "20px",
         backgroundColor: "rgba(255, 255, 255, 0.94)",
         color: "#1C1B19",
@@ -113,8 +113,8 @@ export function LockScreenNotificationItemUI({
         ...animSx,
       }}
     >
-      <Box sx={{ flexShrink: 0, borderRadius: "9px", overflow: "hidden" }}>
-        <BrandGlyph size={38} />
+      <Box sx={{ flexShrink: 0, borderRadius: "7px", overflow: "hidden" }}>
+        <BrandGlyph size={28} />
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack

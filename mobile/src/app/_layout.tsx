@@ -308,7 +308,10 @@ export default function RootLayout() {
                 sheet — Stack siblings of (tabs), reached from Settings (and the
                 reusable TasksHubSummaryCard). Deep-linkable:
                 timecalendar-dev://tasks. */}
-                    <Stack.Screen name="tasks" />
+                    <Stack.Screen
+                      name="tasks"
+                      options={pageRoute({ largeTitle: true })}
+                    />
                     <Stack.Screen
                       name="task-add"
                       options={sheetRoute({
@@ -372,6 +375,14 @@ export default function RootLayout() {
                 timecalendar-dev://dev-import?token=<token>. */}
                     <Stack.Screen
                       name="dev-import"
+                      options={{ headerShown: false }}
+                    />
+                    {/* Dev-only deterministic screenshot showcase seeder. Always
+                runtime-gated on isDevVariant() so it leaves for Home in
+                production builds. Deep-linkable:
+                timecalendar-dev://dev-screenshot?locale=fr&theme=light&screen=home. */}
+                    <Stack.Screen
+                      name="dev-screenshot"
                       options={{ headerShown: false }}
                     />
                   </Stack>

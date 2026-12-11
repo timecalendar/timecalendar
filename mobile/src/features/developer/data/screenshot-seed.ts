@@ -1,0 +1,103 @@
+import { setScreenshotClockOverride } from "@/config/screenshot-mode"
+import { isDevVariant } from "@/config/variant"
+import {
+  calendarEvents,
+  checklistItems,
+  db,
+  personalEvents,
+  resetBackendDatabase,
+  userCalendars,
+} from "@/db"
+import {
+  CHANGELOG_VERSION,
+  setChangelogSeenVersion,
+} from "@/features/changelog"
+import {
+  setCalendarView,
+  setCalendarZoomPixelsPerHour,
+  setLanguagePreference,
+  setShowWeekends,
+  setThemePreference,
+  setTimezonePreference,
+} from "@/features/settings/prefs"
+import i18n from "@/i18n"
+import { remove, setBoolean, STORAGE_KEYS } from "@/storage"
+
+import {
+  buildScreenshotDataset,
+  SCREENSHOT_NOW_ISO,
+  SCREENSHOT_TIMEZONE,
+  type ScreenshotLocale,
+  type ScreenshotTheme,
+} from "./screenshot-fixture"
+
+const DEFAULT_SCREENSHOT_ZOOM = 74
+
+export interface SeedScreenshotOptions {
+  locale: ScreenshotLocale
+  theme: ScreenshotTheme
+}
+
+/**
+ * Replaces local timetable data and preferences with the deterministic,
+ * localized Computer Science student dataset used for website/store captures.
+ * Strictly inert outside the development variant.
+ */
+export async function seedScreenshotShowcase({
+  locale,
+  theme,
+}: SeedScreenshotOptions): Promise<boolean> {
+  if (!isDevVariant()) return false
+
+  const dataset = buildScreenshotDataset(locale)
+
+  resetBackendDatabase()
+  db.transaction((tx) => {
+    if (dataset.calendars.length > 0) {
+      tx.insert(userCalendars)
+        .values([...dataset.calendars])
+        .run()
+    }
+    if (dataset.events.length > 0) {
+      tx.insert(calendarEvents)
+        .values([...dataset.events])
+        .run()
+    }
+    if (dataset.personalEvents.length > 0) {
+      tx.insert(personalEvents)
+        .values([...dataset.personalEvents])
+        .run()
+    }
+    if (dataset.checklistItems.length > 0) {
+      tx.insert(checklistItems)
+        .values([...dataset.checklistItems])
+        .run()
+    }
+  })
+
+  remove(STORAGE_KEYS.hiddenEvents)
+  remove(STORAGE_KEYS.examOverrides)
+  setBoolean(STORAGE_KEYS.firstLaunchOnboardingHandled, true)
+  setChangelogSeenVersion(CHANGELOG_VERSION)
+  setTimezonePreference(SCREENSHOT_TIMEZONE)
+  setCalendarView("week")
+  setShowWeekends(false)
+  setCalendarZoomPixelsPerHour(DEFAULT_SCREENSHOT_ZOOM)
+  setThemePreference(theme)
+  setLanguagePreference(locale)
+  setScreenshotClockOverride(SCREENSHOT_NOW_ISO)
+  await i18n.changeLanguage(locale)
+
+  return true
+}
+
+/** Clears the frozen screenshot clock and seeded demo dataset. */
+export function resetScreenshotShowcase(): boolean {
+  if (!isDevVariant()) return false
+
+  setScreenshotClockOverride(null)
+  resetBackendDatabase()
+  remove(STORAGE_KEYS.hiddenEvents)
+  remove(STORAGE_KEYS.examOverrides)
+  return true
+}

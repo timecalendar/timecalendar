@@ -5,7 +5,9 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import enTasksDarkShot from "@/modules/home/assets/screenshots/en-tasks-dark.png"
 import enTasksShot from "@/modules/home/assets/screenshots/en-tasks.png"
+import frTasksDarkShot from "@/modules/home/assets/screenshots/fr-tasks-dark.png"
 import frTasksShot from "@/modules/home/assets/screenshots/fr-tasks.png"
 import { PhoneFrame } from "@/modules/home/components/PhoneFrame"
 import { TasksInteractiveCards } from "@/modules/home/components/TasksInteractiveCards"
@@ -15,6 +17,7 @@ export function TasksAndExamsSectionUI() {
   const { t, i18n } = useTranslation("home")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const tasksShot = isEn ? enTasksShot : frTasksShot
+  const tasksDarkShot = isEn ? enTasksDarkShot : frTasksDarkShot
 
   return (
     <Box
@@ -77,6 +80,7 @@ export function TasksAndExamsSectionUI() {
           <Box sx={{ display: "flex", justifyContent: "center" }}>
             <PhoneFrame
               lightSrc={tasksShot}
+              darkSrc={tasksDarkShot}
               alt={t("features.tasks.screenshotAlt")}
               sx={{
                 width: { xs: "78%", sm: 280, md: "100%" },

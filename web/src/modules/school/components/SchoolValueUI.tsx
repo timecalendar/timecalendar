@@ -8,6 +8,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { PageSection } from "@/components/ui/PageSection"
+import enHomeDarkShot from "@/modules/home/assets/screenshots/en-home-dark.png"
 import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
 import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
 import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
@@ -77,7 +78,7 @@ export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
           >
             <PhoneFrame
               lightSrc={isEn ? enHomeShot : frHomeShot}
-              darkSrc={frHomeDarkShot}
+              darkSrc={isEn ? enHomeDarkShot : frHomeDarkShot}
               alt={t("value.mockupAlt")}
               sx={{ width: { xs: "78%", sm: 260 } }}
             />
