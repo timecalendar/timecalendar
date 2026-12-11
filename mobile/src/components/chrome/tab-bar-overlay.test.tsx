@@ -52,9 +52,9 @@ describe("TabBarOverlay on ios", () => {
     const stack = lane.children[0] as unknown as {
       props: { style: StyleProp<ViewStyle> }
     }
-    expect(StyleSheet.flatten(stack.props.style).paddingBottom).toBe(
-      Spacing.two,
-    )
+    expect(StyleSheet.flatten(stack.props.style)).toMatchObject({
+      paddingBottom: Spacing.two,
+    })
 
     await fireEvent.press(view.getByRole("button", { name: "Import" }))
     expect(onPress).toHaveBeenCalledTimes(1)
