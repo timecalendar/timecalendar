@@ -2,6 +2,7 @@ import {
   checklistRow,
   personalRow,
   sources,
+  subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
 
@@ -592,5 +593,117 @@ describe("snippetAround — character boundaries", () => {
     const snippet = snippetAround(text, [{ start: 0, end: 5 }])
     const body = snippet.text.slice(0, -1)
     expect(body.endsWith(emoji)).toBe(true)
+  })
+})
+
+describe("a full-year timetable", () => {
+  // 40 courses × 50 weeks: a heavy but real student year, with rooms, two
+  // teachers, tags, a description, a checklist on every 10th event, a few
+  // renamed subjects, and corrupt JSON in every 25th row's teachers, tags and
+  // fields columns (a half-written sync, a schema drift).
+  const COURSES = 40
+  const WEEKS = 50
+
+  function timetable(weeks: number) {
+    const syncedRows = []
+    const checklistRows = []
+    for (let week = 0; week < weeks; week += 1) {
+      for (let course = 0; course < COURSES; course += 1) {
+        const index = week * COURSES + course
+        const uid = `ev-${index}`
+        const start = new Date(
+          Date.UTC(2026, 8, 7 + week * 7 + (course % 5), 7 + (course % 9)),
+        )
+        const corrupt = index % 25 === 0
+        syncedRows.push(
+          syncedRow({
+            uid,
+            title: `INF${3000 + course}_GR${course % 3}_TD_S${(week % 2) + 1}`,
+            startsAt: start.toISOString(),
+            endsAt: new Date(start.getTime() + 90 * 60_000).toISOString(),
+            location: `Bâtiment ${course % 6} – Salle ${100 + course}`,
+            teachers: corrupt
+              ? '["Mme Dupré", '
+              : `["Mme Lefèvre ${course}", "M. Martin ${course % 7}"]`,
+            tags: corrupt
+              ? "not json"
+              : `[{"name":"Groupe ${course % 3}","color":"#000000"}]`,
+            fields: corrupt ? "{canceled:" : null,
+            description: `Séance ${week + 1} : chapitre ${course}, exercices et corrections.`,
+          }),
+        )
+        if (index % 10 === 0) {
+          checklistRows.push(
+            checklistRow({ eventUid: uid, content: `Rendre le TP ${index}` }),
+          )
+        }
+      }
+    }
+    return {
+      syncedRows,
+      checklistRows,
+      personalRows: [personalRow()],
+      subjects: subjectOverrides(
+        { rawTitle: "INF3007_GR1_TD_S1", customTitle: "Algorithmique" },
+        { rawTitle: "INF3012_GR0_TD_S1", customTitle: "Réseaux", emoji: "💻" },
+      ),
+    }
+  }
+
+  function fastest(run: () => void): number {
+    let best = Number.POSITIVE_INFINITY
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const started = performance.now()
+      run()
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+
+  it("indexes every row, degrading corrupt JSON to empty fields", () => {
+    const documents = buildSearchDocuments(sources(timetable(WEEKS)))
+    expect(documents).toHaveLength(COURSES * WEEKS + 1)
+    const corrupt = documents.find((document) => document.uid === "ev-0")
+    // A broken `fields` column is not read as a cancellation.
+    expect(corrupt?.fields.teachers).toBeUndefined()
+    expect(corrupt?.fields.tags).toBeUndefined()
+    expect(corrupt?.fields.title).toBe("INF3000_GR0_TD_S1")
+  })
+
+  it("finds renamed subjects by name and code among 2,000 events", () => {
+    const documents = buildSearchDocuments(sources(timetable(WEEKS)))
+    const request = { filters: NO_SEARCH_FILTERS, now: NOW }
+    const byName = searchDocuments(documents, { ...request, query: "algo" })
+    const byCode = searchDocuments(documents, { ...request, query: "inf3007" })
+    // Course 7 is titled "…_S1" on the 25 even weeks only.
+    expect(byName.total).toBe(25)
+    expect(byCode.total).toBe(WEEKS)
+    expect(byName.sections[0]?.hits[0]?.document.title).toBe("Algorithmique")
+  })
+
+  it("builds and answers each keystroke fast, scaling linearly", () => {
+    const year = sources(timetable(WEEKS))
+    const twoYears = sources(timetable(WEEKS * 2))
+    const build = fastest(() => buildSearchDocuments(year))
+    const buildDouble = fastest(() => buildSearchDocuments(twoYears))
+
+    const documents = buildSearchDocuments(year)
+    const keystrokes = ["s", "sa", "sal", "salle", "salle 1", "salle 12"]
+    const typing = fastest(() => {
+      for (const query of keystrokes) {
+        searchDocuments(documents, {
+          query,
+          filters: DEFAULT_SEARCH_FILTERS,
+          now: NOW,
+        })
+      }
+    })
+
+    // Generous ceilings (CI machines are slow); a quadratic join or a refold
+    // per keystroke would blow through them by an order of magnitude.
+    expect(build).toBeLessThan(1500)
+    expect(typing / keystrokes.length).toBeLessThan(100)
+    // Twice the rows, about twice the time: far from the ×4 of a quadratic.
+    expect(buildDouble / build).toBeLessThan(3.2)
   })
 })

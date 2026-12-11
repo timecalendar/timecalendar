@@ -1,28 +1,41 @@
-import { and, calendarEvents, db, eq, inArray, sql, useLiveQuery } from "@/db"
+import { calendarEvents, db, inArray, sql, useLiveQuery } from "@/db"
+import {
+  decodeSyncedEventRows,
+  isExamCalendarEvent,
+  isExamType,
+} from "@/features/calendar/data"
 
-// The calendar domain event does not carry the server `type`; the widget's exam
-// badge reads it straight from the synced cache for the few uids it shows.
-const EXAM_TYPE = "exam"
+// The calendar domain event does not carry the server `type`, so the widget's
+// exam badge reads the few rows it shows straight from the synced cache and
+// runs the canonical detector on them (server type first, then the feed title
+// and tags), so the badge agrees with Search, the Tasks hub and reminders.
 
-function selectExamUids(uids: readonly string[]) {
+type ExamRow = typeof calendarEvents.$inferSelect
+
+function selectRows(uids: readonly string[]) {
   return db
-    .select({ uid: calendarEvents.uid })
+    .select()
     .from(calendarEvents)
-    .where(
-      uids.length === 0
-        ? sql`0`
-        : and(
-            eq(calendarEvents.type, EXAM_TYPE),
-            inArray(calendarEvents.uid, [...uids]),
-          ),
-    )
+    .where(uids.length === 0 ? sql`0` : inArray(calendarEvents.uid, [...uids]))
 }
 
-/** The subset of `uids` whose synced row is typed `exam`, live. */
+/** The uids of the rows the canonical detector reads as exams. */
+export function examUidsOf(rows: readonly ExamRow[]): ReadonlySet<string> {
+  const typed = new Set(
+    rows.flatMap((row) => (isExamType(row.type) ? [row.uid] : [])),
+  )
+  return new Set(
+    decodeSyncedEventRows(rows).accepted.flatMap((event) =>
+      isExamCalendarEvent(event, typed) ? [event.identity.uid] : [],
+    ),
+  )
+}
+
+/** The subset of `uids` whose synced row reads as an exam, live. */
 export function useExamEventUids(uids: readonly string[]): ReadonlySet<string> {
   const normalized = [...new Set(uids)].sort()
-  const { data } = useLiveQuery(selectExamUids(normalized), [
+  const { data } = useLiveQuery(selectRows(normalized), [
     normalized.join("\u0000"),
   ])
-  return new Set((data ?? []).map((row: { uid: string }) => row.uid))
+  return examUidsOf(data ?? [])
 }

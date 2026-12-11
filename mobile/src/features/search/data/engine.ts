@@ -9,7 +9,8 @@ import {
 
 // The pure offline query + ranking engine. Every token of the query must be
 // found somewhere in the event (AND), accent- and case-insensitively, in its
-// title, room, teachers, tags, description or checklist items. A hit's score
+// title (the custom name of a renamed subject, or its feed title), room,
+// teachers, tags, description, subject note or checklist items. A hit's score
 // sums each token's best field weight, so a title hit outranks a room hit,
 // which outranks a description hit; equal scores keep calendar order.
 
@@ -108,19 +109,24 @@ type FieldWeights = { start: number; word: number; inside: number }
 
 const WEIGHTS: Readonly<Record<SearchField | "checklist", FieldWeights>> = {
   title: { start: 100, word: 80, inside: 60 },
+  // A renamed subject's feed title: the course code a student still types.
+  originalTitle: { start: 90, word: 70, inside: 50 },
   location: { start: 45, word: 45, inside: 40 },
   teachers: { start: 45, word: 45, inside: 40 },
   tags: { start: 30, word: 30, inside: 25 },
   description: { start: 20, word: 20, inside: 15 },
+  note: { start: 20, word: 20, inside: 15 },
   checklist: { start: 15, word: 15, inside: 10 },
 }
 
 const FIELDS: readonly SearchField[] = [
   "title",
+  "originalTitle",
   "location",
   "teachers",
   "tags",
   "description",
+  "note",
 ]
 
 const WORD_CHAR = /[a-z0-9]/

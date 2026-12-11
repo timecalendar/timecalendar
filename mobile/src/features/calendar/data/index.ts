@@ -61,10 +61,22 @@ export {
 export { displayEventTitle } from "./event-title"
 export {
   type CalendarEventsSnapshot,
+  type CalendarVisibilityFilter,
   type DateRange,
+  isShownByUser,
+  isVisibleCalendarEvent,
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
+export {
+  EXAM_EVENT_TYPE,
+  type ExamSignals,
+  foldExamText,
+  hasExamKeyword,
+  isExamCalendarEvent,
+  isExamEvent,
+  isExamType,
+} from "./exam-detection"
 export {
   type AppLocale,
   formatClockTime,
@@ -82,6 +94,7 @@ export {
   formatTimeRange,
   resolveLocale,
 } from "./format"
+export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 export {
   type Interval,
   layoutOverlaps,

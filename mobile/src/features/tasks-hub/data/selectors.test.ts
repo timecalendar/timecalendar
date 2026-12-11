@@ -1,3 +1,6 @@
+import { isVisibleCalendarEvent } from "@/features/calendar/data"
+import { withSubjectOverride } from "@/features/subject-customization/data"
+import { subjectOverrides } from "@/test-support/search-fixtures"
 import {
   checklistItem,
   dateOnlyEvent,
@@ -96,6 +99,39 @@ describe("isVisibleOwner", () => {
       },
     )
     expect(isVisibleOwner(personal, filter)).toBe(true)
+  })
+
+  it("keeps hiding an owner by its feed title after the subject is renamed", () => {
+    const feed = timedEvent(
+      "e",
+      "2026-12-14T08:00:00Z",
+      "2026-12-14T09:00:00Z",
+      {
+        title: "Hidden title",
+      },
+    )
+    const renamed = withSubjectOverride(
+      feed,
+      subjectOverrides({ rawTitle: "Hidden title", customTitle: "Physique" }),
+    )
+    expect(renamed.title).toBe("Physique")
+    // The hub (like Search and the calendar) filters the FEED event, and the
+    // custom name is never what the user hid.
+    expect(isVisibleOwner(feed, filter)).toBe(false)
+    expect(
+      isVisibleOwner(feed, { ...filter, hiddenNames: new Set(["Physique"]) }),
+    ).toBe(true)
+  })
+
+  it("keeps the tasks of a cancelled class the calendar no longer shows", () => {
+    const cancelled = timedEvent(
+      "f",
+      "2026-12-14T08:00:00Z",
+      "2026-12-14T09:00:00Z",
+      { canceled: true },
+    )
+    expect(isVisibleCalendarEvent(cancelled, filter)).toBe(false)
+    expect(isVisibleOwner(cancelled, filter)).toBe(true)
   })
 })
 

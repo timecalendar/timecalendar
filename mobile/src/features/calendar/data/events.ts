@@ -14,7 +14,7 @@ import {
   decodePersonalEventRows,
   decodeSyncedEventRows,
 } from "./event-decoder"
-import { isHiddenByUser } from "./hidden-filter"
+import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import { useSyncedEventRowsInRange } from "./sync/hooks"
 import { type CalendarEvent } from "./types"
@@ -39,6 +39,45 @@ export interface CalendarEventsSnapshot {
     accepted: number
     filtered: number
   }
+}
+
+export interface CalendarVisibilityFilter extends HiddenEventFilter {
+  /** `user_calendars.id` of every calendar the user keeps visible. */
+  visibleCalendarIds: ReadonlySet<string>
+}
+
+/**
+ * Whether the user keeps this event's source on screen: not hidden (by uid, or
+ * by its FEED title) and on a visible calendar. A personal event is always
+ * shown. Evaluate it on the decoded feed event, BEFORE any subject override
+ * renames it: hide-by-name matches the title the feed sent, so renaming a
+ * hidden course must not bring it back.
+ */
+export function isShownByUser(
+  event: Pick<CalendarEvent, "identity" | "title" | "userCalendarId">,
+  filter: CalendarVisibilityFilter,
+): boolean {
+  if (event.identity.source === "personal") return true
+  if (isHiddenByUser(event, filter)) return false
+  return (
+    event.userCalendarId !== undefined &&
+    filter.visibleCalendarIds.has(event.userCalendarId)
+  )
+}
+
+/**
+ * The calendar's visibility rule, shared by every surface that lists events
+ * (the range read below, Search, the Tasks hub): not cancelled, and shown by
+ * the user (see isShownByUser).
+ */
+export function isVisibleCalendarEvent(
+  event: Pick<
+    CalendarEvent,
+    "identity" | "title" | "userCalendarId" | "canceled"
+  >,
+  filter: CalendarVisibilityFilter,
+): boolean {
+  return !event.canceled && isShownByUser(event, filter)
 }
 
 function addCounts(
@@ -121,13 +160,10 @@ export function useCalendarEventsSnapshot(
   for (const calendar of calendarSources.calendars) {
     if (calendar.visible) visibleCalendarIds.add(calendar.id)
   }
+  const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
   const visibleEvents = decoded.events.filter(
     (event) =>
-      !event.canceled &&
-      !isHiddenByUser(event, { hiddenUids, hiddenNames }) &&
-      (event.identity.source === "personal" ||
-        (event.userCalendarId !== undefined &&
-          visibleCalendarIds.has(event.userCalendarId))) &&
+      isVisibleCalendarEvent(event, visibility) &&
       eventIntersectsRange(event, range, civil),
   )
   // Subject overrides apply AFTER the filter (hide-by-name matches the feed

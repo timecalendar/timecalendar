@@ -10,6 +10,7 @@ import {
   dayLabel,
   type HighlightedText,
   type SearchHit,
+  snippetAround,
   type TextRange,
 } from "@/features/search/data"
 
@@ -70,7 +71,7 @@ function embed(template: string, inner: HighlightedText): HighlightedText {
 
 function field(
   hit: SearchHit,
-  name: "location" | "teachers" | "tags",
+  name: "originalTitle" | "location" | "teachers" | "tags" | "note",
 ): HighlightedText | undefined {
   const text = hit.document.fields[name]
   return text === undefined
@@ -109,6 +110,10 @@ export function resultRowModel(
       )
 
   const lines: HighlightedText[] = []
+  // A renamed subject found by its feed title ("INF3042") shows that title, so
+  // the match is visible under the custom name.
+  const original = field(hit, "originalTitle")
+  if (original !== undefined && original.ranges.length > 0) lines.push(original)
   const meta = [field(hit, "location"), field(hit, "teachers")].filter(
     (part): part is HighlightedText => part !== undefined,
   )
@@ -116,6 +121,10 @@ export function resultRowModel(
   const tags = field(hit, "tags")
   if (tags !== undefined && tags.ranges.length > 0) lines.push(tags)
   if (hit.descriptionSnippet !== undefined) lines.push(hit.descriptionSnippet)
+  const note = field(hit, "note")
+  if (note !== undefined && note.ranges.length > 0) {
+    lines.push(snippetAround(note.text, note.ranges))
+  }
   for (const match of hit.checklistMatches) {
     const key = match.checked
       ? "search.result.taskDone"

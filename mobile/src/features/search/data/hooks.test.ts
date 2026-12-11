@@ -5,6 +5,7 @@ import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   checklistRow,
   personalRow,
+  subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
 
@@ -42,6 +43,16 @@ jest.mock("@/features/hidden-events/data", () => ({
 jest.mock("@/features/calendar-sources/data", () => ({
   useUserCalendarsSnapshot: jest.fn(),
 }))
+// The real pure override wiring with a controllable subject_overrides read.
+let mockSubjects: {
+  map: ReturnType<typeof subjectOverrides>
+  ready: boolean
+  signature: string
+} = { map: new Map(), ready: true, signature: "" }
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data"),
+  useSubjectOverrideSnapshot: () => mockSubjects,
+}))
 
 const mockTables =
   jest.requireMock<
@@ -52,6 +63,7 @@ const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 
 beforeEach(() => {
   mockReads.clear()
+  mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
   mockCalendars.mockReturnValue({
     calendars: [
@@ -117,5 +129,47 @@ describe("useSearchIndex", () => {
 
     expect(result.current.documents).toEqual([])
     expect(result.current.error).toBe(error)
+  })
+
+  it("is not ready until the subject overrides are read", async () => {
+    mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockReads.set(mockTables.checklistItems, { data: [] })
+    mockSubjects = { map: new Map(), ready: false, signature: "" }
+
+    const { result } = await renderHook(() => useSearchIndex())
+
+    expect(result.current.ready).toBe(false)
+  })
+
+  it("applies a subject rename and reverts it as soon as it is deleted", async () => {
+    mockReads.set(mockTables.calendarEvents, {
+      data: [syncedRow({ title: "INF3042_GR2_TD_S1", color: "#112233" })],
+    })
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockReads.set(mockTables.checklistItems, { data: [] })
+    mockSubjects = {
+      map: subjectOverrides({
+        rawTitle: "INF3042_GR2_TD_S1",
+        customTitle: "Algorithmique",
+        customColor: "#AA00FF",
+      }),
+      ready: true,
+      signature: "inf3042_gr2_td_s1@0",
+    }
+
+    const { result, rerender } = await renderHook(() => useSearchIndex())
+    expect(result.current.documents[0]).toMatchObject({
+      title: "Algorithmique",
+      color: "#AA00FF",
+    })
+
+    mockSubjects = { map: new Map(), ready: true, signature: "" }
+    await rerender({})
+
+    expect(result.current.documents[0]).toMatchObject({
+      title: "INF3042_GR2_TD_S1",
+      color: "#112233",
+    })
   })
 })
