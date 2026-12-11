@@ -374,6 +374,21 @@ describe("PersonalEventsList", () => {
     describe("on iOS", () => {
       usePlatform("ios")
 
+      it("gives the context menu and row explicit full width so SwiftUI does not collapse rows", async () => {
+        await render(<PersonalEventsList />)
+        expect(
+          StyleSheet.flatten(
+            screen.getByTestId("personal-event-menu-past-old").props.style,
+          ),
+        ).toMatchObject({ width: "100%" })
+        expect(
+          StyleSheet.flatten(
+            screen.getByTestId("personal-event-row-past-old").parent?.props
+              .style,
+          ),
+        ).toMatchObject({ width: "100%" })
+      })
+
       it("offers Edit and Delete from the long-press context menu", async () => {
         await render(<PersonalEventsList />)
         await fireEvent(

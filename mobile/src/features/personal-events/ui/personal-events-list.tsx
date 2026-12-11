@@ -317,6 +317,7 @@ function RowContextMenu({
   return (
     <MenuView
       shouldOpenOnLongPress
+      style={styles.menu}
       testID={testID}
       actions={actions.map((action) => ({
         id: action.id,
@@ -342,4 +343,5 @@ const styles = StyleSheet.create({
   },
   notice: { marginBottom: Spacing.three },
   fabClearance: { paddingBottom: Layout.fabClearance },
+  menu: { width: "100%" },
 })

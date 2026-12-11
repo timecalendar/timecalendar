@@ -1,15 +1,31 @@
 import type { SFSymbol } from "expo-symbols"
-import { type ReactNode, useEffect, useRef } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
+import { type ReactNode, useContext, useEffect, useRef } from "react"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable"
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+} from "react-native-reanimated"
 
+import { useListPalette } from "@/components/chrome"
 import { haptics } from "@/design/haptics"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
+import { groupedShape } from "@/design/list/grouped-shape"
+import {
+  type ListRowPosition,
+  ListRowPositionContext,
+} from "@/design/list/list-row-position"
 import { SwipeActionsContext } from "@/design/swipe/swipe-actions-context"
 import { ThemedText } from "@/design/text/themed-text"
-import { IconSize, Radii, Spacing, type ThemeColor, useTheme } from "@/theme"
+import {
+  IconSize,
+  Spacing,
+  StateOpacity,
+  type ThemeColor,
+  useTheme,
+} from "@/theme"
 
 export type SwipeActionTone = "destructive" | "brand" | "neutral"
 
@@ -32,19 +48,19 @@ export type SwipeableRowProps = {
   testID: string
 }
 
-const ACTION_WIDTH = 76
-const CIRCLE = 44
+const ACTION_WIDTH = 72
 const DRAG_OFFSET = 10
+const MIN_LABEL_SCALE = 0.8
 
-// Each circle pairs a glyph with a verified fill: the error wash, the brand
-// wash, the selected neutral. The visible label under it carries the name.
+// Solid full-height tiles paired with WCAG-AA foreground tokens in both light
+// and dark schemes (verified in src/theme/contrast.ts).
 const toneColors: Record<
   SwipeActionTone,
-  { fill: ThemeColor; glyph: ThemeColor }
+  { fill: ThemeColor; foreground: ThemeColor }
 > = {
-  destructive: { fill: "errorSurface", glyph: "error" },
-  brand: { fill: "primarySoft", glyph: "onPrimarySoft" },
-  neutral: { fill: "backgroundSelected", glyph: "text" },
+  destructive: { fill: "destructiveStrong", foreground: "onDestructive" },
+  brand: { fill: "primaryStrong", foreground: "onPrimary" },
+  neutral: { fill: "backgroundSelected", foreground: "text" },
 }
 
 // One row open at a time: opening a row closes the one that was open.
@@ -61,6 +77,7 @@ function ActionButton({
 }) {
   const theme = useTheme()
   const colors = toneColors[action.tone]
+  const ios = Platform.OS === "ios"
   return (
     <Pressable
       accessibilityRole="button"
@@ -70,19 +87,31 @@ function ActionButton({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       onPress={onPress}
-      style={styles.action}
+      android_ripple={
+        ios ? undefined : { color: theme.ripple, foreground: true }
+      }
+      style={({ pressed }) => [
+        styles.action,
+        { backgroundColor: theme[colors.fill] },
+        ios && pressed ? styles.pressed : null,
+      ]}
     >
-      <View style={[styles.circle, { backgroundColor: theme[colors.fill] }]}>
-        <Icon
-          ios={action.icon.ios}
-          android={action.icon.android}
-          size={IconSize.large}
-          color={theme[colors.glyph]}
-          scaling="fixed"
-        />
-      </View>
-      <View>
-        <ThemedText type="small" tone="secondary" numberOfLines={1}>
+      <Icon
+        ios={action.icon.ios}
+        android={action.icon.android}
+        size={IconSize.medium}
+        color={theme[colors.foreground]}
+        scaling="fixed"
+      />
+      <View style={styles.labelContainer}>
+        <ThemedText
+          type="caption"
+          themeColor={colors.foreground}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={MIN_LABEL_SCALE}
+          style={styles.label}
+        >
           {action.label}
         </ThemedText>
       </View>
@@ -90,11 +119,56 @@ function ActionButton({
   )
 }
 
-// A list row with swipe actions (the iOS swipe actions / Android swipe-to-
-// reveal pattern) on ReanimatedSwipeable. A light haptic marks the row
-// opening; pressing an action runs it and closes the row. Every action is also
-// a custom accessibility action of the wrapped ListRow (accessibilityActions
-// parity), since VoiceOver and TalkBack users cannot swipe a row open.
+function ActionGroup({
+  actions,
+  side,
+  progress,
+  position,
+  testID,
+  methods,
+}: {
+  actions: readonly SwipeAction[]
+  side: "leading" | "trailing"
+  progress: SharedValue<number>
+  position: ListRowPosition | null
+  testID: string
+  methods: SwipeableMethods
+}) {
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, progress.value * 2)),
+  }))
+
+  return (
+    <Animated.View
+      testID={`${testID}-${side}-actions`}
+      style={[
+        styles.actions,
+        side === "trailing" ? styles.trailingGap : styles.leadingGap,
+        groupedShape(position ?? "single"),
+        animatedStyle,
+      ]}
+    >
+      {actions.map((action) => (
+        <ActionButton
+          key={action.id}
+          action={action}
+          testID={`${testID}-${action.id}`}
+          onPress={() => {
+            methods.close()
+            action.onPress()
+          }}
+        />
+      ))}
+    </Animated.View>
+  )
+}
+
+// A list row with swipe actions (the iOS flush full-height rounded tiles /
+// Android swipe-to-reveal pattern) on ReanimatedSwipeable. A light haptic
+// marks the row opening; pressing an action runs it and closes the row. Every
+// action is also a custom accessibility action of the wrapped ListRow
+// (accessibilityActions parity), since VoiceOver and TalkBack users cannot
+// swipe a row open.
 export function SwipeableRow({
   children,
   leadingActions = [],
@@ -103,6 +177,8 @@ export function SwipeableRow({
   testID,
 }: SwipeableRowProps) {
   const swipeable = useRef<SwipeableMethods>(null)
+  const palette = useListPalette()
+  const position = useContext(ListRowPositionContext)
 
   useEffect(() => {
     swipeable.current?.reset()
@@ -116,31 +192,29 @@ export function SwipeableRow({
     }),
   )
 
-  const renderActions = (actions: readonly SwipeAction[]) =>
+  const renderActions = (
+    actions: readonly SwipeAction[],
+    side: "leading" | "trailing",
+  ) =>
     actions.length === 0
       ? undefined
       : (
-          _progress: unknown,
-          _translation: unknown,
+          progress: SharedValue<number>,
+          _translation: SharedValue<number>,
           methods: SwipeableMethods,
         ) => (
-          <View style={styles.actions}>
-            {actions.map((action) => (
-              <ActionButton
-                key={action.id}
-                action={action}
-                testID={`${testID}-${action.id}`}
-                onPress={() => {
-                  methods.close()
-                  action.onPress()
-                }}
-              />
-            ))}
-          </View>
+          <ActionGroup
+            actions={actions}
+            side={side}
+            progress={progress}
+            position={position}
+            testID={testID}
+            methods={methods}
+          />
         )
 
-  const leading = renderActions(leadingActions)
-  const trailing = renderActions(trailingActions)
+  const leading = renderActions(leadingActions, "leading")
+  const trailing = renderActions(trailingActions, "trailing")
 
   return (
     <SwipeActionsContext.Provider value={accessibilityActions}>
@@ -167,26 +241,35 @@ export function SwipeableRow({
         {...(leading ? { renderLeftActions: leading } : {})}
         {...(trailing ? { renderRightActions: trailing } : {})}
       >
-        {children}
+        <View
+          testID={`${testID}-content`}
+          style={[styles.content, { backgroundColor: palette.canvas }]}
+        >
+          {children}
+        </View>
       </ReanimatedSwipeable>
     </SwipeActionsContext.Provider>
   )
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: "row", alignItems: "center" },
+  content: { width: "100%" },
+  actions: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    overflow: "hidden",
+  },
+  leadingGap: { marginEnd: Spacing.two },
+  trailingGap: { marginStart: Spacing.two },
   action: {
+    alignSelf: "stretch",
     width: ACTION_WIDTH,
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.one,
-    paddingVertical: Spacing.one,
+    gap: Spacing.half,
+    paddingHorizontal: Spacing.one,
   },
-  circle: {
-    width: CIRCLE,
-    height: CIRCLE,
-    borderRadius: Radii.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  labelContainer: { maxWidth: "100%" },
+  label: { textAlign: "center" },
+  pressed: { opacity: StateOpacity.pressed },
 })

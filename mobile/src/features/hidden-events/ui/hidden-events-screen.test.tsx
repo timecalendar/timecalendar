@@ -359,8 +359,18 @@ describe("HiddenEventsScreen", () => {
       expect(screen.queryByTestId("hidden-events-undo")).toBeNull()
     })
 
-    it("un-hides from the iOS long-press row menu", async () => {
+    it("un-hides from the iOS long-press row menu and stretches the menu full width", async () => {
       await render(<HiddenEventsScreen />)
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("hidden-events-uid-ev-1-menu").props.style,
+        ),
+      ).toMatchObject({ width: "100%" })
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("hidden-events-uid-ev-1").parent?.props.style,
+        ),
+      ).toMatchObject({ width: "100%" })
       await fireEvent(screen.getByText("Lecture"), "longPress")
       await fireEvent.press(screen.getByTestId("menu-action-unhide"))
       expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")

@@ -19,6 +19,8 @@ export const Colors = {
     positive: "#146C43",
     informational: "#0B57D0",
     destructive: "#B3261E",
+    destructiveStrong: "#D32F2F",
+    onDestructive: "#ffffff",
     error: "#B3261E",
     errorSurface: "#FF3B301F",
     onErrorSurface: "#8C1D18",
@@ -48,6 +50,8 @@ export const Colors = {
     positive: "#7EE2A8",
     informational: "#A8C7FA",
     destructive: "#FFB4AB",
+    destructiveStrong: "#D32F2F",
+    onDestructive: "#ffffff",
     error: "#FFB4AB",
     errorSurface: "#FF453A33",
     onErrorSurface: "#FFDAD6",
@@ -163,6 +167,10 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - destructive dark #FFB4AB on background #000 → 12.37:1 (body AAA)
  *   - destructive light #B3261E on backgroundElement #F0F0F3 → 5.75:1 (body ✅)
  *   - destructive dark #FFB4AB on backgroundElement #212225 → 9.37:1 (body AAA)
+ *   - Solid destructive fill (swipe actions) mirrors `primaryStrong`/`onPrimary`:
+ *     `onDestructive` (#fff) on `destructiveStrong` (#D32F2F) → 4.98:1 (body ✅, both schemes);
+ *     `destructiveStrong` on `background` → 4.98:1 light / 4.22:1 dark (UI ✅);
+ *     `destructiveStrong` on `backgroundGrouped` → 4.46:1 light / 4.22:1 dark (UI ✅).
  *
  *   OUTLINE — the input / control boundary stroke (WCAG 1.4.11, 3:1 UI bar):
  *   - outline light #7C7F87 on background #fff → 4.01:1 (UI ✅)

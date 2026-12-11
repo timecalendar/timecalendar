@@ -34,6 +34,7 @@ describe.each(["ios", "android"] as const)("ListCell on %s", (platform) => {
         ? ListGeometry.ios.groupedRadius.glass
         : ListGeometry.ios.groupedRadius.legacy
       : ListGeometry.android.groupedRadius
+    expect(flat(view.getByTestId("a")).width).toBe("100%")
     expect(flat(view.getByTestId("a")).borderTopLeftRadius).toBe(radius)
     expect(flat(view.getByTestId("a")).borderBottomLeftRadius).toBe(0)
     expect(flat(view.getByTestId("c")).borderBottomRightRadius).toBe(radius)

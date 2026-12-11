@@ -72,6 +72,6 @@ export function ListCell({
 }
 
 const styles = StyleSheet.create({
-  container: { overflow: "hidden" },
+  container: { width: "100%", overflow: "hidden" },
   content: { justifyContent: "center" },
 })

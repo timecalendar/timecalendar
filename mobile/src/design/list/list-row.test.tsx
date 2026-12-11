@@ -95,6 +95,7 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
       <ListRow label="Plain" subtitle="Sub" onPress={jest.fn()} testID="row" />,
     )
     const container = view.getByTestId("row").parent!
+    expect(flat(container).width).toBe("100%")
     expect(flat(container).backgroundColor).toBeUndefined()
     expect(flat(view.getByText("Plain")).color).toBe(theme.text)
     expect(flat(view.getByText("Sub")).color).toBe(theme.textSecondary)
