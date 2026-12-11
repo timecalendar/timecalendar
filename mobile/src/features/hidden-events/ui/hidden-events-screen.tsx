@@ -330,6 +330,7 @@ function RowContextMenu({
   return (
     <MenuView
       shouldOpenOnLongPress
+      style={styles.menu}
       testID={testID}
       actions={[
         { id: action.id, title: accessibilityLabel, image: action.icon.ios },
@@ -350,5 +351,8 @@ const styles = StyleSheet.create({
   },
   error: {
     marginBottom: Spacing.three,
+  },
+  menu: {
+    width: "100%",
   },
 })

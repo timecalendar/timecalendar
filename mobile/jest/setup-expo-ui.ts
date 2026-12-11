@@ -161,6 +161,8 @@ jest.mock("@expo/ui/community/menu", () => {
     props: {
       actions: MockMenuAction[]
       shouldOpenOnLongPress?: boolean
+      style?: unknown
+      testID?: string
       children?: unknown
       onPressAction?: (event: { nativeEvent: { event: string } }) => void
     },
@@ -192,7 +194,7 @@ jest.mock("@expo/ui/community/menu", () => {
     )
     return React.createElement(
       View,
-      null,
+      { testID: props.testID, style: props.style },
       trigger,
       expanded &&
         leaves(props.actions).map((action) =>

@@ -599,7 +599,7 @@ export function ListRowSeparator({
 }
 
 const styles = StyleSheet.create({
-  container: { overflow: "hidden" },
+  container: { width: "100%", overflow: "hidden" },
   content: { flexDirection: "row", alignItems: "center" },
   leading: { marginEnd: ListGeometry.leadingGap, alignItems: "center" },
   iconTile: {
