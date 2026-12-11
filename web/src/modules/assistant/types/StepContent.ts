@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
 
+/** A step-by-step assistant for one timetable software. */
 export type AssistantStepContent = {
   name: string
-  steps?: StepContent[]
-  render?: () => ReactNode
+  steps: StepContent[]
 }
 
 export type StepContent = {

@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { getSchool } from "@/modules/school/data/requests/schools"
+import { getSchool } from "@/modules/school/data/queries/schools"
 import { SchoolPage } from "@/modules/school/pages/SchoolPage"
 import { schoolHead } from "@/modules/school/pages/schoolHead"
 import { HomeLayout } from "@/modules/shared/components/layouts/HomeLayout"
