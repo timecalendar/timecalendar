@@ -43,6 +43,19 @@ jest.mock("@/features/activity/data", () => {
 
 const mockIsFocused = jest.fn(() => true)
 
+// The device's 12/24-hour preference; 24-hour unless a case flips it.
+const mockUses24HourClock = jest.fn<boolean | null, []>(() => true)
+jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
+  useUses24HourClock: () => mockUses24HourClock(),
+}))
+
+// A fixed display zone keeps the 12-hour clock assertions stable across the
+// CI time-zone matrix.
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual("@/features/settings/prefs"),
+  useDisplayZone: () => "UTC",
+}))
+
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
@@ -108,6 +121,7 @@ beforeEach(async () => {
   mockMarkActivityReadFromCache.mockResolvedValue(undefined)
   mockMarkActivityRead.mockResolvedValue(undefined)
   mockIsFocused.mockReturnValue(true)
+  mockUses24HourClock.mockReturnValue(true)
   mockPush.mockReset()
 })
 
@@ -257,6 +271,30 @@ describe("ActivityScreen behavior", () => {
       })
     },
   )
+
+  it("formats the group and item times on a 12-hour device clock", async () => {
+    mockUses24HourClock.mockReturnValue(false)
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    const view = await render(<ActivityScreen />)
+    expect(
+      view.getByText(/^Sunday, August 30th, 2026 · 12:00\sPM$/),
+    ).toBeTruthy()
+    expect(view.getAllByText(/10:00\sAM – 11:00\sAM/).length).toBeGreaterThan(0)
+    expect(view.queryByText(/\b10:00 – 11:00\b/)).toBeNull()
+  })
+
+  it("keeps 24-hour times when the device clock is 24-hour", async () => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    const view = await render(<ActivityScreen />)
+    expect(view.getByText("Sunday, August 30th, 2026 · 12:00")).toBeTruthy()
+    expect(view.queryByText(/\sAM|\sPM/)).toBeNull()
+  })
 
   it("composes the screen refresh hook into pull-to-refresh", async () => {
     mockUseActivityScreenRefresh.mockReturnValue({

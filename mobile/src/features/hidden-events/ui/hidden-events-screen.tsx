@@ -25,6 +25,7 @@ import {
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Spacing } from "@/theme"
 
 import { matchesHiddenQuery, UNDO_TIMEOUT_MS } from "./hidden-events-query"
@@ -53,6 +54,7 @@ export function HiddenEventsScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
+  const uses24HourClock = useUses24HourClock()
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const { unhideUid, unhideName, hideByUid, hideByName, failed } =
     useHideActions()
@@ -80,6 +82,7 @@ export function HiddenEventsScreen() {
       locale,
       event.allDay,
       displayZone,
+      uses24HourClock,
     )
     return event.allDay ? `${date} · ${t("calendar.allDay")}` : date
   }

@@ -147,6 +147,22 @@ describe("reads", () => {
     )
   })
 
+  it("resolves the snapshot ready and empty when the overrides read failed", async () => {
+    mockReady = { subject_overrides: false }
+    mockErrors = { subject_overrides: new Error("no such table") }
+    mockRows.subject_overrides = []
+    const { result } = await renderHook(() => useSubjectOverrideSnapshot())
+    expect(result.current.ready).toBe(true)
+    expect(result.current.map.size).toBe(0)
+    expect(result.current.signature).toBe("")
+  })
+
+  it("holds the snapshot not ready while the overrides are loading", async () => {
+    mockReady = { subject_overrides: false }
+    const { result } = await renderHook(() => useSubjectOverrideSnapshot())
+    expect(result.current.ready).toBe(false)
+  })
+
   const feedRow = { title: "INF3042", color: "#222222" }
 
   it("applies the overrides to the event row the caller already loaded", async () => {

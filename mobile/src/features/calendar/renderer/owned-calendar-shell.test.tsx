@@ -71,6 +71,21 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   }),
 }))
 
+// Every render's canvas props, passed through to the real canvas.
+const mockCanvasProps: Record<string, unknown>[] = []
+jest.mock("./owned-calendar-canvas", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createElement } = require("react") as typeof import("react")
+  const actual = jest.requireActual("./owned-calendar-canvas")
+  return {
+    ...actual,
+    OwnedCalendarCanvas: (props: Record<string, unknown>) => {
+      mockCanvasProps.push(props)
+      return createElement(actual.OwnedCalendarCanvas, props)
+    },
+  }
+})
+
 const mockUseColorScheme = useColorScheme as jest.Mock
 
 type ShellProps = ComponentProps<typeof OwnedCalendarShell>
@@ -2385,6 +2400,30 @@ describe("OwnedCalendarShell", () => {
       expect(onEventPress).not.toHaveBeenCalled()
       return { onEventPress, press, shellRef, canvas }
     }
+
+    it("keeps the canvas's props across settled offsets it only reads on mount", async () => {
+      const { view } = await renderPlaced(shell())
+      const before = mockCanvasProps.at(-1)!
+      // A zoom or scroll settle (or Day ↔ Week) hands back a new offset.
+      await view.rerender(shell({ initialVerticalOffset: 360 }))
+      const after = mockCanvasProps.at(-1)!
+
+      expect(after).not.toBe(before)
+      expect(after.initialVerticalOffset).toBe(0)
+      expect(after.pager).toBe(before.pager)
+      // Jest's Reanimated mock rebuilds animated props, animated refs and
+      // scroll handlers on every render; native keeps them for the mount.
+      const MOCK_UNSTABLE = new Set([
+        "verticalScrollProps",
+        "scrollRef",
+        "onScroll",
+      ])
+      const changed = Object.keys(before).filter(
+        (name) =>
+          !MOCK_UNSTABLE.has(name) && !Object.is(after[name], before[name]),
+      )
+      expect(changed).toEqual([])
+    })
 
     it("releases a drag's movement claim when a resize interrupts it", async () => {
       const { onEventPress, press, canvas } = await movementFixture()

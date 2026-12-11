@@ -145,6 +145,9 @@ export function OwnedCalendarShell({
   const rightInset = safeInsets?.right ?? 0
   const space = { mode, firstWeekday }
   const anchorIndex = pageIndexOfInstant(space, anchor, displayZone)
+  // The canvas reads its initial offset once, on mount: passing every settle's
+  // offset would re-render it (and its gesture detector) for nothing.
+  const [mountVerticalOffset] = useState(initialVerticalOffset)
   const coordinator = useOwnedCalendarCoordinator({
     anchor,
     mode,
@@ -186,7 +189,11 @@ export function OwnedCalendarShell({
     },
   })
   const { pageWidth } = slotSource
-  const pager = { panGesture, pageWidth }
+  // Memoized for the canvas's `memo`, even without the React Compiler.
+  const pager = useMemo(
+    () => ({ panGesture, pageWidth }),
+    [panGesture, pageWidth],
+  )
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
   const committedKey = committed.pageKey
@@ -389,7 +396,7 @@ export function OwnedCalendarShell({
           <OwnedCalendarCanvas
             locale={locale}
             uses24HourClock={uses24HourClock}
-            initialVerticalOffset={initialVerticalOffset}
+            initialVerticalOffset={mountVerticalOffset}
             scrollRef={coordinator.scrollRef}
             verticalScrollProps={verticalScrollProps}
             nativeScrollGesture={coordinator.nativeScrollGesture}

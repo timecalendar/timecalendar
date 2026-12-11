@@ -26,9 +26,19 @@ import {
 // Run as the CLI only when executed directly: importing the module (the unit
 // tests do, for `withTraceSession`) parses no argv, touches no device and
 // writes no files.
-const isCli =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+// Paths are compared after resolving symlinks: `node /proc/self/cwd/perf/run.mjs`
+// or a script under macOS `/tmp` (→ `/private/tmp`) must still run as the CLI.
+export const isDirectExecution = (argv1, moduleUrl) => {
+  if (argv1 === undefined) return false
+  const modulePath = fileURLToPath(moduleUrl)
+  try {
+    return fs.realpathSync(argv1) === fs.realpathSync(modulePath)
+  } catch {
+    return path.resolve(argv1) === modulePath
+  }
+}
+
+const isCli = isDirectExecution(process.argv[1], import.meta.url)
 
 const { values: options } = parseArgs({
   args: isCli ? process.argv.slice(2) : [],
