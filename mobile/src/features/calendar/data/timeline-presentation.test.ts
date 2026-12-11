@@ -1,3 +1,5 @@
+import { resolveEventAppearance } from "@/theme"
+
 import {
   bucketTimedTiles,
   timelineColumnTiles,
@@ -77,14 +79,11 @@ describe("timed tiles", () => {
         title: "Maths",
         location: "B12",
         shape: "interval",
-        appearance: {
-          source: "#112233",
-          surface: "#ACB2B8",
-          foreground: "#000000",
-          accent: "#112233",
-          outline: "#112233",
+        appearance: resolveEventAppearance({
+          color: "#112233",
+          scheme: "light",
           increasedContrast: false,
-        },
+        }),
         startMinute: 600,
         endMinute: 660,
         checklist: { completed: 1, total: 2, isComplete: false },

@@ -129,8 +129,8 @@ export function OwnedCalendarCanvas({
           />
           <HourLines
             pixelsPerHour={pixelsPerHour}
-            background={theme.backgroundElement}
-            color={theme.separator}
+            background={theme.calendarCanvas}
+            color={theme.calendarGridLine}
           />
           {pager.pageWidth > 0 && (
             <PagerSlotsContext value={children}>
@@ -152,15 +152,15 @@ export function OwnedCalendarCanvas({
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.fabClearanceRow,
-              { backgroundColor: theme.backgroundElement },
+              { backgroundColor: theme.calendarCanvas },
             ]}
           >
             <View
               style={[
                 styles.fabClearanceGutter,
                 {
-                  backgroundColor: theme.background,
-                  borderColor: theme.separator,
+                  backgroundColor: theme.calendarChrome,
+                  borderColor: theme.calendarGridLine,
                 },
               ]}
             />
@@ -217,7 +217,13 @@ function HourGutter({
   return (
     <View
       testID="owned-calendar-hour-gutter"
-      style={[styles.gutter, { borderColor: theme.separator }]}
+      style={[
+        styles.gutter,
+        {
+          backgroundColor: theme.calendarChrome,
+          borderColor: theme.calendarGridLine,
+        },
+      ]}
       pointerEvents="none"
     >
       <View
@@ -254,7 +260,7 @@ function HourLabel({
     <Animated.View style={[styles.hourLabel, positionStyle]}>
       <ThemedText
         type="captionSmall"
-        themeColor="textSecondary"
+        themeColor="calendarWeekday"
         testID={`owned-calendar-hour-label-${hour}`}
         accessible={false}
         numberOfLines={1}

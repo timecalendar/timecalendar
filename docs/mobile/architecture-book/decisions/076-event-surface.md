@@ -83,3 +83,13 @@ Rejected:
 - 5.11 moves grid tiles onto `EventSurface`.
 - A cancelled or past event state is specified.
 - iOS gains a supported increased-contrast signal.
+
+## Update (2026-12-11)
+
+Replaced the sRGB alpha-composite / white-lift palette in `resolveEventAppearance` with an OKLCH
+chroma-preserving Notion / Cron editorial palette and added `secondaryForeground` (hue-tinted
+metadata ink, guaranteed ≥ 4.5:1 / ≥ 7:1) and `border` (1px hue-tinted inner stroke painted via a
+non-layout overlay on `EventSurface`, timed interval tiles and all-day bars, replaced by the
+foreground `outline` under increased contrast — 2px on `EventSurface` and timed tiles, 1px on
+all-day bars). Light surfaces enforce a 1.15 separation floor against
+`backgroundGrouped` (`#F2F2F7`) so grouped tiles and unboxed `TagPill` chips stay distinct.

@@ -136,6 +136,13 @@ export function EventSurface({
           style,
         ]}
       >
+        {!appearance.increasedContrast && (
+          <View
+            testID={testID === undefined ? undefined : `${testID}-border`}
+            pointerEvents="none"
+            style={[styles.border, { borderColor: appearance.border }]}
+          />
+        )}
         {/* A child, not borderLeftWidth: a leading border on rounded corners tapers into a curved rail. */}
         <View
           testID={testID === undefined ? undefined : `${testID}-stripe`}
@@ -187,6 +194,16 @@ const styles = StyleSheet.create({
   },
   absolute: {
     position: "absolute",
+  },
+  border: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: Radii.medium,
+    borderWidth: 1,
+    borderStartWidth: 0,
   },
   stripe: {
     position: "absolute",

@@ -143,6 +143,15 @@ describe.each(["ios", "android"] as const)("EventSurface on %s", (platform) => {
         width: EVENT_STRIPE_WIDTH,
         backgroundColor: expected.accent,
       })
+      expect(
+        StyleSheet.flatten(screen.getByTestId("tile-border").props.style),
+      ).toMatchObject({
+        position: "absolute",
+        borderRadius: Radii.medium,
+        borderWidth: 1,
+        borderStartWidth: 0,
+        borderColor: expected.border,
+      })
       expect(EVENT_STRIPE_WIDTH).toBe(3)
     })
 
@@ -167,6 +176,7 @@ describe.each(["ios", "android"] as const)("EventSurface on %s", (platform) => {
       expect(root.backgroundColor).toBe(contrast.surface)
       expect(root.borderWidth).toBe(2)
       expect(root.borderColor).toBe(contrast.outline)
+      expect(screen.queryByTestId("tile-border")).toBeNull()
       expect(stripeStyle().backgroundColor).toBe(contrast.accent)
     })
   })

@@ -46,7 +46,7 @@ import {
   pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
-import { Colors } from "@/theme"
+import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
   OwnedCalendarShell,
@@ -568,7 +568,8 @@ describe("OwnedCalendarShell", () => {
       top: 600,
       height: 60,
       overflow: "hidden",
-      borderRadius: 2,
+      borderRadius: 5,
+      borderWidth: 0,
       paddingHorizontal: 4,
       paddingStart: 7,
       paddingVertical: 2,
@@ -585,17 +586,37 @@ describe("OwnedCalendarShell", () => {
 
     const titleText = screen.getByText(title, HIDDEN)
     const locationText = screen.getByText(location, HIDDEN)
+    const expectedAppearance = resolveEventAppearance({
+      color: "#112233",
+      scheme: "light",
+      increasedContrast: false,
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-long-content-border", HIDDEN)
+          .props.style,
+      ),
+    ).toMatchObject({
+      position: "absolute",
+      borderColor: expectedAppearance.border,
+      borderWidth: 1,
+      borderStartWidth: 0,
+    })
+    expect(StyleSheet.flatten(titleText.props.style)).toMatchObject({
+      color: expectedAppearance.foreground,
+      fontSize: 11,
+      lineHeight: 13,
+      fontWeight: 600,
+      includeFontPadding: false,
+    })
+    expect(StyleSheet.flatten(locationText.props.style)).toMatchObject({
+      color: expectedAppearance.secondaryForeground,
+    })
     expect(titleText.props).toMatchObject({
       accessible: false,
       numberOfLines: 3,
       ellipsizeMode: "tail",
       maxFontSizeMultiplier: 1.25,
-    })
-    expect(StyleSheet.flatten(titleText.props.style)).toMatchObject({
-      fontSize: 11,
-      lineHeight: 13,
-      fontWeight: 600,
-      includeFontPadding: false,
     })
     expect(locationText.props).toMatchObject({
       accessible: false,
@@ -629,9 +650,11 @@ describe("OwnedCalendarShell", () => {
 
     const visual = screen.getByTestId("owned-calendar-visual-tiny", HIDDEN)
     const style = StyleSheet.flatten(visual.props.style)
-    expect(style).toMatchObject({ top: 1200, height: 2 })
+    expect(style).toMatchObject({ top: 1200, height: 2, borderWidth: 0 })
     expect(style.transform).toBeUndefined()
-    expect(visual.children).toHaveLength(2)
+    // Border overlay + stripe + one-line title; location is omitted.
+    expect(visual.children).toHaveLength(3)
+    expect(screen.queryByText("B12", HIDDEN)).toBeNull()
   })
 
   it("outlines the whole tile once in increased contrast", async () => {
@@ -656,6 +679,41 @@ describe("OwnedCalendarShell", () => {
           .style,
       ),
     ).toMatchObject({ borderWidth: 2 })
+    expect(
+      screen.queryByTestId("owned-calendar-visual-contrast-border", HIDDEN),
+    ).toBeNull()
+  })
+
+  it("leaves continuation edges open on the tile border overlay across midnight", async () => {
+    await renderPlaced(
+      shell({
+        presentPage: presenter({
+          events: [
+            timedEvent(
+              "overnight",
+              "2026-06-15T23:00:00.000Z",
+              "2026-06-16T01:00:00.000Z",
+            ),
+          ],
+        }),
+      }),
+    )
+
+    const borders = screen.getAllByTestId(
+      "owned-calendar-visual-overnight-border",
+      HIDDEN,
+    )
+    expect(borders).toHaveLength(2)
+    expect(StyleSheet.flatten(borders[0]!.props.style)).toMatchObject({
+      borderBottomWidth: 0,
+      borderBottomLeftRadius: 0,
+      borderBottomRightRadius: 0,
+    })
+    expect(StyleSheet.flatten(borders[1]!.props.style)).toMatchObject({
+      borderTopWidth: 0,
+      borderTopLeftRadius: 0,
+      borderTopRightRadius: 0,
+    })
   })
 
   it("dims the settled tile while it is pressed", async () => {
@@ -1080,7 +1138,13 @@ describe("OwnedCalendarShell", () => {
       HIDDEN,
     )
     expect(renderedTop(pointVisual.props.style)).toBe(718)
-    expect(StyleSheet.flatten(pointVisual.props.style).height).toBe(4)
+    expect(StyleSheet.flatten(pointVisual.props.style)).toMatchObject({
+      height: 4,
+      borderWidth: 0,
+    })
+    expect(
+      screen.queryByTestId("owned-calendar-visual-noon-point-border", HIDDEN),
+    ).toBeNull()
     expect(screen.queryByText("(No title)")).toBeNull()
     const pointButton = screen.getByRole("button", {
       name: "(No title), 12:00 – 12:00 B12",
@@ -1310,13 +1374,13 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getByLabelText("WED 17, Today")).toBeOnTheScreen()
     const monday = within(screen.getByTestId("owned-calendar-date-2026-06-15"))
     expect(monday.getByText("M")).toHaveStyle({
-      color: Colors.light.text,
+      color: Colors.light.calendarWeekday,
       fontSize: 11,
       lineHeight: 13,
       fontWeight: 500,
     })
     expect(monday.getByText("15")).toHaveStyle({
-      color: Colors.light.text,
+      color: Colors.light.calendarDate,
       width: "100%",
       height: "100%",
       fontSize: 20,
@@ -1382,16 +1446,16 @@ describe("OwnedCalendarShell", () => {
     ).toBeLessThanOrEqual(32)
   })
 
-  it("uses gray dates and the filled Today treatment in dark mode", async () => {
+  it("uses editorial dark date tokens and the filled Today treatment in dark mode", async () => {
     mockUseColorScheme.mockReturnValue("dark")
     await renderPlaced(shell())
 
     const monday = within(screen.getByTestId("owned-calendar-date-2026-06-15"))
     expect(monday.getByText("M")).toHaveStyle({
-      color: Colors.dark.textSecondary,
+      color: Colors.dark.calendarWeekday,
     })
     expect(monday.getByText("15")).toHaveStyle({
-      color: Colors.dark.textSecondary,
+      color: Colors.dark.calendarDate,
     })
 
     const today = within(screen.getByTestId("owned-calendar-date-2026-06-17"))
@@ -1405,6 +1469,15 @@ describe("OwnedCalendarShell", () => {
     expect(today.getByText("17")).toHaveStyle({
       color: Colors.dark.background,
     })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-column-2026-06-17", HIDDEN).props
+          .style,
+      ),
+    ).toMatchObject({
+      borderColor: Colors.dark.calendarGridLine,
+      backgroundColor: Colors.dark.calendarTodayColumn,
+    })
   })
 
   it("omits midnight and uses smaller secondary hour labels", async () => {
@@ -1417,7 +1490,7 @@ describe("OwnedCalendarShell", () => {
     const one = screen.getByTestId("owned-calendar-hour-label-1", HIDDEN)
     expect(one).toHaveTextContent("01:00")
     expect(one).toHaveStyle({
-      color: Colors.light.textSecondary,
+      color: Colors.light.calendarWeekday,
       fontSize: 11,
       lineHeight: 13,
       fontWeight: 400,
@@ -1583,23 +1656,33 @@ describe("OwnedCalendarShell", () => {
       top: 0,
       transform: [{ translateY: 1440 }],
       height: StyleSheet.hairlineWidth,
-      backgroundColor: Colors.light.separator,
+      backgroundColor: Colors.light.calendarGridLine,
     })
     expect(style).not.toHaveProperty("borderTopWidth")
     expect(
-      screen.getByTestId("owned-calendar-column-2026-06-15", HIDDEN).props
-        .style,
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ borderColor: Colors.light.separator }),
-      ]),
-    )
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-column-2026-06-15", HIDDEN).props
+          .style,
+      ),
+    ).toMatchObject({
+      borderColor: Colors.light.calendarGridLine,
+      backgroundColor: undefined,
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-column-2026-06-17", HIDDEN).props
+          .style,
+      ),
+    ).toMatchObject({
+      borderColor: Colors.light.calendarGridLine,
+      backgroundColor: Colors.light.calendarTodayColumn,
+    })
     expect(
       StyleSheet.flatten(
         screen.getByTestId("owned-calendar-minor-30", HIDDEN).props.style,
       ),
     ).toMatchObject({
-      backgroundColor: Colors.light.separator,
+      backgroundColor: Colors.light.calendarGridLine,
       opacity: 0.5,
     })
   })
@@ -2051,7 +2134,7 @@ describe("OwnedCalendarShell", () => {
       StyleSheet.flatten(
         screen.getByTestId("owned-calendar-hour-lines", HIDDEN).props.style,
       ).backgroundColor,
-    ).toBe(Colors.light.backgroundElement)
+    ).toBe(Colors.light.calendarCanvas)
   })
 
   it.each([true, false])(

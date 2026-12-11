@@ -7,6 +7,7 @@ import {
   type EventAppearanceScheme,
   EventCanvas,
   EventFallbackColor,
+  LIGHT_SURFACE_SEPARATION,
   resolveEventAppearance,
 } from "./event-appearance"
 
@@ -51,7 +52,9 @@ function expectFloors(
     appearance.source,
     appearance.surface,
     appearance.foreground,
+    appearance.secondaryForeground,
     appearance.accent,
+    appearance.border,
     appearance.outline,
   ]) {
     expect(value).toMatch(OPAQUE_HEX)
@@ -60,21 +63,35 @@ function expectFloors(
     contrastRatio(appearance.foreground, appearance.surface),
   ).toBeGreaterThanOrEqual(increasedContrast ? 7 : 4.5)
   expect(
+    contrastRatio(appearance.secondaryForeground, appearance.surface),
+  ).toBeGreaterThanOrEqual(increasedContrast ? 7 : 4.5)
+  expect(
     contrastRatio(appearance.accent, CANVAS[scheme]),
-  ).toBeGreaterThanOrEqual(3)
+  ).toBeGreaterThanOrEqual(increasedContrast ? 4.5 : 3)
   if (scheme === "dark") {
     // The tile reads as a plate on the dark grid, and its stripe still
-    // separates on the pure-black list background (agenda, home).
+    // separates on pure-black and grouped dark surfaces (agenda, home).
     expect(
       contrastRatio(appearance.surface, CANVAS.dark),
     ).toBeGreaterThanOrEqual(DARK_SURFACE_SEPARATION)
     expect(
       contrastRatio(appearance.accent, Colors.dark.background),
     ).toBeGreaterThanOrEqual(3)
+    expect(
+      contrastRatio(appearance.accent, Colors.dark.surfaceGrouped),
+    ).toBeGreaterThanOrEqual(3)
   } else {
-    // Light tiles sit on the calendar's light grid surface, not pure white.
+    // Light tiles and unboxed tag pills stay distinct on the iOS grouped
+    // canvas (#F2F2F7) as well as white calendars and agenda screens, and
+    // their stripe clears 3:1 against light element/grouped surfaces.
+    expect(
+      contrastRatio(appearance.surface, Colors.light.backgroundGrouped),
+    ).toBeGreaterThanOrEqual(LIGHT_SURFACE_SEPARATION)
     expect(
       contrastRatio(appearance.accent, Colors.light.backgroundElement),
+    ).toBeGreaterThanOrEqual(3)
+    expect(
+      contrastRatio(appearance.accent, Colors.light.backgroundGrouped),
     ).toBeGreaterThanOrEqual(3)
   }
 }
@@ -91,8 +108,8 @@ describe("event appearance", () => {
     expectFloors("#1e88e5", "light", false)
   })
 
-  it("composites dark tiles over the dark grid surface, not pure black", () => {
-    expect(EventCanvas.dark).toBe(Colors.dark.backgroundElement.toUpperCase())
+  it("separates dark tiles cleanly above the obsidian calendar canvas", () => {
+    expect(EventCanvas.dark).toBe(Colors.dark.calendarCanvas.toUpperCase())
     for (const color of [EventFallbackColor, "#1E3A8A", "#000000"]) {
       const appearance = resolveEventAppearance({
         color,
@@ -104,6 +121,37 @@ describe("event appearance", () => {
         contrastRatio(EventCanvas.dark, "#000000"),
       )
     }
+  })
+
+  it("preserves vivid hue chroma in dark mode while keeping neutral slate muted", () => {
+    const channelSpread = (hex: string) => {
+      const channels = [1, 3, 5].map((i) =>
+        Number.parseInt(hex.slice(i, i + 2), 16),
+      )
+      return Math.max(...channels) - Math.min(...channels)
+    }
+    const vivid = resolveEventAppearance({
+      color: "#E91E63",
+      scheme: "dark",
+      increasedContrast: false,
+    })
+    const slate = resolveEventAppearance({
+      color: EventFallbackColor,
+      scheme: "dark",
+      increasedContrast: false,
+    })
+    const white = resolveEventAppearance({
+      color: "#FFFFFF",
+      scheme: "dark",
+      increasedContrast: false,
+    })
+    // Vivid rose keeps strong chroma on its surface and stripe rather than washing out to grey.
+    expect(channelSpread(vivid.surface)).toBeGreaterThanOrEqual(32)
+    expect(channelSpread(vivid.accent)).toBeGreaterThanOrEqual(80)
+    // Neutral white stays strictly achromatic; slate stays subtly tinted, never neon blue.
+    expect(channelSpread(white.surface)).toBe(0)
+    expect(channelSpread(slate.surface)).toBeLessThan(24)
+    expect(channelSpread(slate.accent)).toBeLessThan(48)
   })
 
   it.each([
@@ -141,13 +189,22 @@ describe("event appearance", () => {
     },
   )
 
-  it("outlines in the foreground under increased contrast", () => {
+  it("outlines in the foreground under increased contrast and uses a hue-tinted border otherwise", () => {
+    const normal = resolveEventAppearance({
+      color: "#E91E63",
+      scheme: "dark",
+      increasedContrast: false,
+    })
+    expect(normal.border).not.toBe(normal.foreground)
+    expect(normal.border).not.toBe(normal.surface)
+
     const appearance = resolveEventAppearance({
       color: "#E91E63",
       scheme: "dark",
       increasedContrast: true,
     })
     expect(appearance.outline).toBe(appearance.foreground)
+    expect(appearance.border).toBe(appearance.foreground)
     expect(appearance.increasedContrast).toBe(true)
   })
 

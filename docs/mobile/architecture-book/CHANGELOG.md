@@ -1,3 +1,18 @@
+## 2026-12-11 — Notion / Cron calendar palette and OKLCH event appearance
+
+- Added semantic calendar surface tokens (`calendarCanvas`, `calendarChrome`, `calendarGridLine`,
+  `calendarTodayColumn`, `calendarDate`, `calendarWeekday`) in `src/theme/tokens.ts` and verified
+  all new contrast pairings in `src/theme/contrast.ts` ([theming.md](./theming.md),
+  [calendar.md](./calendar.md)).
+- Replaced sRGB white-lift tile compositing in `resolveEventAppearance` with an OKLCH
+  chroma-preserving editorial palette that adds `secondaryForeground` (hue-tinted metadata ink,
+  ≥ 4.5:1 / ≥ 7:1) and `border` (1px non-layout inner stroke overlay on calendar tiles, all-day
+  bars and `EventSurface`, with continuation edges left open; replaced under increased contrast by
+  the foreground `outline` — 2px on timed tiles and `EventSurface`, 1px on all-day bars), while
+  enforcing `DARK_SURFACE_SEPARATION` (1.35 vs `#0B0C0F`) and
+  `LIGHT_SURFACE_SEPARATION` (1.15 vs `#F2F2F7`) (ADR [076](./decisions/076-event-surface.md) →
+  Update, [accessibility.md](./accessibility.md)).
+
 ## 2026-12-11 — Type-aware Oxlint on server/ and web/
 
 - `server/` and `web/` lint with `oxlint-tsgolint` (ADR

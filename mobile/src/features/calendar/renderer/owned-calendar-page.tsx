@@ -167,7 +167,16 @@ export function CalendarPage({
             testID={`owned-calendar-column-${column.key}`}
             accessible={false}
             importantForAccessibility="no-hide-descendants"
-            style={[styles.dayColumn, { borderColor: theme.separator }]}
+            style={[
+              styles.dayColumn,
+              {
+                borderColor: theme.calendarGridLine,
+                backgroundColor:
+                  column.key === nowDateKey
+                    ? theme.calendarTodayColumn
+                    : undefined,
+              },
+            ]}
           />
         ))}
       </View>
@@ -412,7 +421,8 @@ function TileContent({
     : showsLocation
       ? lines - 1
       : lines
-  const textStyle = { color: tile.appearance.foreground }
+  const titleStyle = { color: tile.appearance.foreground }
+  const secondaryTextStyle = { color: tile.appearance.secondaryForeground }
   return (
     <>
       <ThemedText
@@ -421,7 +431,7 @@ function TileContent({
         numberOfLines={titleLines}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-        style={[styles.tileText, styles.tileTitle, textStyle]}
+        style={[styles.tileText, styles.tileTitle, titleStyle]}
       >
         {tile.title}
       </ThemedText>
@@ -432,7 +442,7 @@ function TileContent({
           numberOfLines={1}
           ellipsizeMode="tail"
           maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-          style={[styles.tileText, textStyle]}
+          style={[styles.tileText, secondaryTextStyle]}
         >
           {tile.location}
         </ThemedText>
@@ -609,6 +619,18 @@ function CalendarTileVisual({
         geometryStyle,
       ]}
     >
+      {tile.shape === "interval" && !tile.appearance.increasedContrast && (
+        <View
+          testID={`owned-calendar-visual-${tile.identity.uid}-border`}
+          pointerEvents="none"
+          style={[
+            styles.tileBorder,
+            { borderColor: tile.appearance.border },
+            tile.continuesBefore && styles.tileBorderContinuesBefore,
+            tile.continuesAfter && styles.tileBorderContinuesAfter,
+          ]}
+        />
+      )}
       <View
         testID={`owned-calendar-visual-${tile.identity.uid}-stripe`}
         style={[styles.tileStripe, { backgroundColor: tile.appearance.accent }]}
@@ -742,10 +764,32 @@ const styles = StyleSheet.create({
   tile: {
     position: "absolute",
     overflow: "hidden",
-    borderRadius: 2,
+    borderRadius: 5,
+    borderCurve: "continuous",
     paddingHorizontal: TILE_PADDING_HORIZONTAL,
     paddingStart: TILE_PADDING_HORIZONTAL + TILE_STRIPE_WIDTH,
     paddingVertical: TILE_PADDING_VERTICAL,
+  },
+  tileBorder: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 5,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderStartWidth: 0,
+  },
+  tileBorderContinuesBefore: {
+    borderTopWidth: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+  },
+  tileBorderContinuesAfter: {
+    borderBottomWidth: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   tileStripe: {
     position: "absolute",

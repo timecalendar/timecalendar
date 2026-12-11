@@ -16,7 +16,6 @@ import {
   type PageIndex,
   type PagePresentationV1,
 } from "@/features/calendar/data"
-import { useColorScheme } from "@/hooks/use-color-scheme"
 import { StateOpacity, useTheme } from "@/theme"
 
 import { PagerSlot, type PagerSlotSource } from "./owned-calendar-pager-slot"
@@ -283,8 +282,8 @@ export function OwnedCalendarDateHeader({
       style={[
         styles.dateHeader,
         {
-          backgroundColor: theme.backgroundElement,
-          borderColor: theme.separator,
+          backgroundColor: theme.calendarChrome,
+          borderColor: theme.calendarGridLine,
           // The weekday label caps at 1.2× (maxFontSizeMultiplier), so the
           // strip never grows past what its text can actually use.
           minHeight:
@@ -306,7 +305,10 @@ export function OwnedCalendarDateHeader({
           if (nativeEvent.actionName === "decrement")
             onAccessiblePageRequest(-1)
         }}
-        style={[styles.dateHeaderGutter, { borderColor: theme.separator }]}
+        style={[
+          styles.dateHeaderGutter,
+          { borderColor: theme.calendarGridLine },
+        ]}
       >
         <ThemedText
           accessible={false}
@@ -380,9 +382,7 @@ function HeaderSlot({
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
 }) {
   const theme = useTheme()
-  const colorScheme = useColorScheme()
   pagingLog.render("slot")
-  const dateColor = colorScheme === "dark" ? theme.textSecondary : theme.text
   const weekdayFontSize = Math.min(
     11,
     Math.max(8, (width / presentation.columns.length - 8) * 0.75),
@@ -427,7 +427,7 @@ function HeaderSlot({
                 style={[
                   styles.weekdayLabel,
                   {
-                    color: isToday ? theme.actionText : dateColor,
+                    color: isToday ? theme.actionText : theme.calendarWeekday,
                     fontSize: weekdayFontSize,
                     lineHeight: weekdayFontSize + 2,
                   },
@@ -454,7 +454,7 @@ function HeaderSlot({
                   style={[
                     styles.dayNumber,
                     {
-                      color: isToday ? theme.background : dateColor,
+                      color: isToday ? theme.background : theme.calendarDate,
                       // 20pt in the full 32pt badge; a split-screen week shrinks
                       // the badge, and the numeral shrinks with it.
                       fontSize: Math.round(badgeSize * DAY_NUMBER_RATIO),
@@ -589,6 +589,19 @@ function AllDayLane({
                   ios && pressed && { opacity: StateOpacity.pressed },
                 ]}
               >
+                {!span.tile.appearance.increasedContrast && (
+                  <View
+                    testID={`owned-calendar-all-day-${span.startDayKey}-${span.tile.identity.uid}-border`}
+                    pointerEvents="none"
+                    style={[
+                      styles.allDayBorder,
+                      { borderColor: span.tile.appearance.border },
+                      span.continuesBefore &&
+                        styles.allDayBorderContinuesBefore,
+                      span.continuesAfter && styles.allDayBorderContinuesAfter,
+                    ]}
+                  />
+                )}
                 {!span.continuesBefore && (
                   <View
                     style={[
@@ -712,7 +725,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     overflow: "hidden",
-    borderRadius: 3,
+    borderRadius: 4,
+    borderCurve: "continuous",
     paddingHorizontal: 4,
     paddingStart: 4 + ALL_DAY_STRIPE_WIDTH,
   },
@@ -726,6 +740,26 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
     marginEnd: -1,
+  },
+  allDayBorder: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 4,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderStartWidth: 0,
+  },
+  allDayBorderContinuesBefore: {
+    borderTopLeftRadius: 0,
+    borderBottomLeftRadius: 0,
+  },
+  allDayBorderContinuesAfter: {
+    borderEndWidth: 0,
+    borderTopRightRadius: 0,
+    borderBottomRightRadius: 0,
   },
   allDayStripe: {
     position: "absolute",
