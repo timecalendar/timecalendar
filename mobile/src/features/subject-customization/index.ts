@@ -11,6 +11,7 @@
 export {
   applySubjectOverride,
   type EffectiveSubject,
+  type EventSubjectState,
   normalizeSubjectKey,
   subjectDisplayTitle,
   type SubjectOverride,

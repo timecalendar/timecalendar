@@ -1,5 +1,5 @@
 import { normalizeSubjectKey } from "./normalize"
-import type { SubjectOverride } from "./types"
+import { hasCustomization, type SubjectOverride } from "./types"
 
 // The read-side of subject customization: given any event-shaped value and the
 // current overrides, what should the student SEE. Pure, so Home, the Calendar
@@ -30,12 +30,20 @@ export interface EffectiveSubject {
   key: string
 }
 
+/**
+ * Keyed by normalized title. A stored row whose every field degraded on read
+ * (a malformed color, an emoji outside the set) customizes nothing, so it is
+ * left out: the course keeps its feed title and color and does not read as
+ * "customized".
+ */
 export function toSubjectOverrideMap(
   overrides: readonly SubjectOverride[],
 ): SubjectOverrideMap {
-  return new Map(
-    overrides.map((override) => [override.normalizedKey, override]),
-  )
+  const map = new Map<string, SubjectOverride>()
+  for (const override of overrides) {
+    if (hasCustomization(override)) map.set(override.normalizedKey, override)
+  }
+  return map
 }
 
 /** A stable string that changes iff any override was added, removed or edited. */

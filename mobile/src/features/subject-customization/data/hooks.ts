@@ -1,10 +1,11 @@
-import { calendarEvents, db, eq, subjectOverrides, useLiveQuery } from "@/db"
+import { db, subjectOverrides, useLiveQuery } from "@/db"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
   applySubjectOverride,
   type EffectiveSubject,
   subjectOverrideSignature,
+  type SubjectSource,
   type SubjectOverrideMap,
   toSubjectOverrideMap,
 } from "./apply"
@@ -91,26 +92,32 @@ export function useDistinctSubjects(): {
   }
 }
 
+export interface EventSubjectState {
+  /** The effective subject, or undefined for no event / a blank title. */
+  subject: EffectiveSubject | undefined
+  /**
+   * False only while the overrides of an event are still loading: a screen
+   * holds its loading state until then, so the feed title and color never
+   * paint first and then swap (the cold-open flash). A failed overrides read
+   * is ready too — the feed title shows instead of an endless spinner.
+   */
+  ready: boolean
+}
+
 /**
- * The effective subject of one SYNCED event, by uid — undefined for a personal
- * event (not in calendar_events), an unknown uid, a blank title, or while the
- * overrides are still loading (so the feed title never flashes in first).
+ * The effective subject of one SYNCED event the caller already loaded (its
+ * feed title and color) — pass undefined for a personal event. Reads only the
+ * overrides, so a screen can call it beside its own event read and both
+ * resolve in the same pass.
  */
 export function useEventSubject(
-  uid: string | undefined,
-): EffectiveSubject | undefined {
-  const { data } = useLiveQuery(
-    db
-      .select({ title: calendarEvents.title, color: calendarEvents.color })
-      .from(calendarEvents)
-      .where(eq(calendarEvents.uid, uid ?? "")),
-    [uid],
-  )
-  const { map, ready } = useSubjectOverrideSnapshot()
-  const row = data[0]
-  if (row === undefined || !ready) return undefined
-  const subject = applySubjectOverride(row, map)
-  return subject.key === "" ? undefined : subject
+  event: SubjectSource | undefined,
+): EventSubjectState {
+  const { overrides, ready, error } = useSubjectOverrides()
+  if (event === undefined) return { subject: undefined, ready: true }
+  if (!ready && error === undefined) return { subject: undefined, ready: false }
+  const subject = applySubjectOverride(event, toSubjectOverrideMap(overrides))
+  return { subject: subject.key === "" ? undefined : subject, ready: true }
 }
 
 export interface SubjectActions {

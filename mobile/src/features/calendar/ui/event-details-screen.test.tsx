@@ -200,7 +200,7 @@ beforeEach(() => {
   })
   mockUseHideActions.mockReturnValue({ ...hideActions, failed: false })
   mockUseDisplayZone.mockReturnValue("Etc/UTC")
-  mockUseEventSubject.mockReturnValue(undefined)
+  mockUseEventSubject.mockReturnValue({ subject: undefined, ready: true })
   mockUseEventDetails.mockReturnValue({
     event: eventDetails(),
     loading: false,
@@ -861,9 +861,11 @@ describe.each(["ios", "android"] as const)(
       originalTitle: "Algorithms",
     }
 
-    it("asks the subject only for a synced event", async () => {
+    it("asks the subject only for a synced event, from the loaded feed row", async () => {
       await render(<EventDetailsScreen />)
-      expect(mockUseEventSubject).toHaveBeenLastCalledWith("ev-1")
+      expect(mockUseEventSubject).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: "Algorithms", color: "#1E88E5" }),
+      )
       expect(screen.queryByTestId("event-subject-section")).toBeNull()
 
       mockUseEventDetails.mockReturnValue({
@@ -874,14 +876,35 @@ describe.each(["ios", "android"] as const)(
       expect(mockUseEventSubject).toHaveBeenLastCalledWith(undefined)
     })
 
+    // The cold-open flash: the event row resolved but the overrides have not.
+    // The feed title and color must never paint, then swap to the custom ones.
+    it("holds the loading state until the overrides resolve, then paints the custom name first", async () => {
+      mockUseEventSubject.mockReturnValue({ subject: undefined, ready: false })
+      await render(<EventDetailsScreen />)
+      expect(
+        screen.getByRole("progressbar", { name: "Loading event…" }),
+      ).toBeOnTheScreen()
+      expect(screen.queryByText("Algorithms")).toBeNull()
+
+      mockUseEventSubject.mockReturnValue({ subject: customized, ready: true })
+      await screen.rerender(<EventDetailsScreen />)
+      expect(
+        screen.getByRole("header", { name: "💻 Algorithmique" }),
+      ).toBeOnTheScreen()
+      expect(screen.queryByRole("header", { name: "Algorithms" })).toBeNull()
+    })
+
     it("invites to customize an untouched course", async () => {
       mockUseEventSubject.mockReturnValue({
-        ...customized,
-        title: "Algorithms",
-        color: "#1E88E5",
-        emoji: undefined,
-        note: undefined,
-        isCustomized: false,
+        subject: {
+          ...customized,
+          title: "Algorithms",
+          color: "#1E88E5",
+          emoji: undefined,
+          note: undefined,
+          isCustomized: false,
+        },
+        ready: true,
       })
       await render(<EventDetailsScreen />)
       expect(screen.getByTestId("event-subject-section")).toBeOnTheScreen()
@@ -889,7 +912,7 @@ describe.each(["ios", "android"] as const)(
     })
 
     it("shows the effective name and color, keeping hide-by-name on the feed title", async () => {
-      mockUseEventSubject.mockReturnValue(customized)
+      mockUseEventSubject.mockReturnValue({ subject: customized, ready: true })
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
       await render(<EventDetailsScreen />)
@@ -908,7 +931,7 @@ describe.each(["ios", "android"] as const)(
     })
 
     it("shares the name the student sees", async () => {
-      mockUseEventSubject.mockReturnValue(customized)
+      mockUseEventSubject.mockReturnValue({ subject: customized, ready: true })
       const share = jest
         .spyOn(Share, "share")
         .mockResolvedValue({ action: "sharedAction", activityType: undefined })

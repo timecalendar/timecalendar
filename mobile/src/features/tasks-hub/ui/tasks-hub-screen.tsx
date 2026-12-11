@@ -24,11 +24,14 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout, Spacing } from "@/theme"
 
 import { ExamStrip } from "./exam-strip"
+import { overdueWindow } from "./overdue-window"
 import { TaskRow } from "./task-row"
 
 // The Tasks & exams hub: the exam countdown strip on top, then every open
 // checklist item across the user's classes grouped by when the class happens
 // (Overdue / Today / This week / Later), then a collapsible Completed card.
+// Overdue reads most recent first and shows only its latest few tasks, so a
+// backlog from past semesters never pushes Today off screen.
 // Ticking a task moves it to Completed and offers Undo for a few seconds.
 
 export const UNDO_TIMEOUT_MS = 5000
@@ -42,6 +45,7 @@ export function TasksHubScreen() {
   const hub = useTasksHub()
   const { setChecked, failed } = useTaskActions()
   const [showCompleted, setShowCompleted] = useState(false)
+  const [showAllOverdue, setShowAllOverdue] = useState(false)
   const [justCompleted, setJustCompleted] = useState<string | null>(null)
 
   useEffect(() => {
@@ -169,15 +173,51 @@ export function TasksHubScreen() {
                       testID="tasks-hub-all-done"
                     />
                   ) : (
-                    groups.open.map((bucket) => (
-                      <ListSection
-                        key={bucket.key}
-                        title={t(`tasksHub.bucket.${bucket.key}`)}
-                        testID={`tasks-hub-bucket-${bucket.key}`}
-                      >
-                        {bucket.tasks.map(renderTask)}
-                      </ListSection>
-                    ))
+                    groups.open.map((bucket) => {
+                      if (bucket.key !== "overdue") {
+                        return (
+                          <ListSection
+                            key={bucket.key}
+                            title={t(`tasksHub.bucket.${bucket.key}`)}
+                            testID={`tasks-hub-bucket-${bucket.key}`}
+                          >
+                            {bucket.tasks.map(renderTask)}
+                          </ListSection>
+                        )
+                      }
+                      const overdue = overdueWindow(
+                        bucket.tasks,
+                        showAllOverdue,
+                      )
+                      return (
+                        <ListSection
+                          key={bucket.key}
+                          title={t("tasksHub.bucket.overdue")}
+                          testID="tasks-hub-bucket-overdue"
+                        >
+                          {overdue.shown.map(renderTask)}
+                          {overdue.collapsible ? (
+                            <ListRow
+                              key="overdue-toggle"
+                              label={
+                                showAllOverdue
+                                  ? t("tasksHub.overdue.showFewer")
+                                  : t("tasksHub.overdue.showMore", {
+                                      count: overdue.hiddenCount,
+                                    })
+                              }
+                              expanded={showAllOverdue}
+                              hint={t("tasksHub.overdue.hint")}
+                              onPress={() => {
+                                haptics.selection()
+                                setShowAllOverdue((shown) => !shown)
+                              }}
+                              testID="tasks-hub-overdue-toggle"
+                            />
+                          ) : null}
+                        </ListSection>
+                      )
+                    })
                   )}
 
                   {groups.completed.length > 0 ? (

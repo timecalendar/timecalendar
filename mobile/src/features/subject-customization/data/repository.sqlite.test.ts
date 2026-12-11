@@ -265,3 +265,267 @@ describe("survival across a calendar_events drop+replace sync", () => {
     })
   })
 })
+
+// The raw row as a hand-edit, a future app version or a corrupt write could
+// leave it — bypassing the repository's own normalization on purpose.
+function insertRawOverride(row: {
+  key: string
+  rawTitle: string
+  customTitle?: string | null
+  customColor?: string | null
+  emoji?: string | null
+  note?: string | null
+  updatedAt?: string
+}): void {
+  mockSqlite.database
+    .prepare(
+      `INSERT INTO subject_overrides (normalized_key, raw_title, custom_title, custom_color, emoji, note, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      row.key,
+      row.rawTitle,
+      row.customTitle ?? null,
+      row.customColor ?? null,
+      row.emoji ?? null,
+      row.note ?? null,
+      row.updatedAt ?? "2026-12-11T08:00:00.000Z",
+    )
+}
+
+describe("a semester-sized feed (real SQLite)", () => {
+  // 80 courses × 7 occurrences = 560 rows. Every course arrives under its
+  // canonical code AND drifted spellings a real export produces (lower case,
+  // a trailing space, a no-break space), plus one recolored session.
+  const SUBJECTS = 80
+  const OCCURRENCES = 7
+  const code = (n: number) => `UE${n}_TD GR1`
+
+  function seedSemester(order: "forward" | "reverse"): void {
+    const rows: { uid: string; title: string; color: string }[] = []
+    for (let n = 1; n <= SUBJECTS; n += 1) {
+      const spellings = [
+        code(n),
+        code(n),
+        code(n),
+        code(n).toLowerCase(),
+        `${code(n)} `,
+        code(n).replace(" ", " "),
+        code(n),
+      ]
+      spellings.forEach((title, i) =>
+        rows.push({
+          uid: `ev-${n}-${i}`,
+          title,
+          color: i === 6 ? "#E53935" : "#1E88E5",
+        }),
+      )
+    }
+    replaceCalendarEvents(order === "forward" ? rows : rows.reverse())
+  }
+
+  it("folds 560 drifted occurrences into exactly 80 subjects, in a stable order", async () => {
+    seedSemester("forward")
+    await saveSubjectOverride(
+      { rawTitle: code(42), customTitle: "Zoologie" },
+      NOW,
+    )
+    await saveSubjectOverride(
+      { rawTitle: code(7), customColor: "#2E7D32" },
+      NOW,
+    )
+
+    const started = performance.now()
+    const occurrences = await listSubjectOccurrences()
+    const subjects = buildSubjectList(occurrences, await listSubjectOverrides())
+    const elapsedMs = performance.now() - started
+
+    // The GROUP BY returns one row per (title, color) pair, not per event.
+    expect(occurrences.length).toBeLessThan(SUBJECTS * OCCURRENCES)
+    expect(subjects).toHaveLength(SUBJECTS)
+    expect(new Set(subjects.map((s) => s.key)).size).toBe(SUBJECTS)
+    for (const subject of subjects) {
+      expect(subject.occurrences).toBe(OCCURRENCES)
+      // The majority spelling and color win over the drift.
+      expect(subject.rawTitle).toMatch(/^UE\d+_TD GR1$/u)
+      expect(subject.feedColor).toBe("#1E88E5")
+    }
+
+    // Customized first (by effective name), then the rest in NUMERIC order:
+    // UE2 sorts before UE10, as a student reads the codes.
+    expect(subjects.slice(0, 2).map((s) => s.title)).toEqual([
+      code(7),
+      "Zoologie",
+    ])
+    const rest = subjects.slice(2).map((s) => s.rawTitle)
+    expect(rest.slice(0, 3)).toEqual([code(1), code(2), code(3)])
+    expect(rest.indexOf(code(9))).toBeLessThan(rest.indexOf(code(10)))
+    expect(rest.at(-1)).toBe(code(80))
+
+    // A tripwire for an accidental O(n²) fold, far above the expected ~ms.
+    expect(elapsedMs).toBeLessThan(1000)
+  })
+
+  it("lists the same subjects whatever order the sync wrote and the read returned", async () => {
+    seedSemester("forward")
+    const forward = buildSubjectList(await listSubjectOccurrences(), [])
+    seedSemester("reverse")
+    const occurrences = await listSubjectOccurrences()
+    expect(buildSubjectList(occurrences, [])).toEqual(forward)
+    expect(buildSubjectList([...occurrences].reverse(), [])).toEqual(forward)
+  })
+})
+
+describe("corrupt stored overrides (real SQLite)", () => {
+  it("reads every malformed row without throwing, degrading field by field", async () => {
+    insertRawOverride({
+      key: "bad_color",
+      rawTitle: "BAD_COLOR",
+      customColor: "#GGGGGG",
+      note: "  ",
+      updatedAt: "yesterday",
+    })
+    insertRawOverride({
+      key: "long",
+      rawTitle: "LONG",
+      note: `${"a".repeat(499)}👨‍💻 et la suite`,
+    })
+    // A lone high surrogate (a half-cut emoji) in the custom name.
+    insertRawOverride({
+      key: "split",
+      rawTitle: "SPLIT",
+      customTitle: "Algo \uD83D",
+    })
+    insertRawOverride({
+      key: "zwj",
+      rawTitle: "ZWJ",
+      customTitle: "Dev 👨‍💻",
+      emoji: "👨‍💻",
+    })
+    insertRawOverride({ key: "rtl", rawTitle: "RTL", customTitle: "رياضيات ١" })
+    insertRawOverride({
+      key: "invisible",
+      rawTitle: "INVISIBLE",
+      customTitle: "​  Réseaux ",
+    })
+
+    const overrides = await listSubjectOverrides()
+    const byKey = new Map(overrides.map((o) => [o.normalizedKey, o]))
+    expect(byKey.size).toBe(6)
+
+    expect(byKey.get("bad_color")).toMatchObject({
+      customColor: undefined,
+      note: undefined,
+      updatedAt: new Date(0),
+    })
+    // Capped at 500 code points, backed off to before the ZWJ emoji the cap
+    // landed in: no "👨" followed by a dangling joiner.
+    expect(byKey.get("long")?.note).toBe("a".repeat(499))
+    // Whatever the driver made of the lone surrogate, the read is a string.
+    expect(byKey.get("split")?.customTitle).toMatch(/^Algo /u)
+    // A ZWJ sequence in a name is kept whole; outside the curated set as an
+    // emoji, it is dropped rather than half-rendered.
+    expect(byKey.get("zwj")).toMatchObject({
+      customTitle: "Dev 👨‍💻",
+      emoji: undefined,
+    })
+    expect(byKey.get("rtl")?.customTitle).toBe("رياضيات ١")
+    // `trim` strips the NBSP but not U+200B, which is not whitespace.
+    expect(byKey.get("invisible")?.customTitle).toBe("​  Réseaux")
+  })
+
+  it("treats a row that degraded to nothing as no customization", async () => {
+    insertEvent("a", "BAD_COLOR", "#1E88E5")
+    insertRawOverride({
+      key: "bad_color",
+      rawTitle: "BAD_COLOR",
+      customColor: "blue",
+      emoji: "🦄",
+    })
+
+    const overrides = await listSubjectOverrides()
+    expect(
+      applySubjectOverride(
+        { title: "BAD_COLOR", color: "#1E88E5" },
+        toSubjectOverrideMap(overrides),
+      ),
+    ).toMatchObject({
+      title: "BAD_COLOR",
+      color: "#1E88E5",
+      isCustomized: false,
+    })
+    const [entry] = buildSubjectList(await listSubjectOccurrences(), overrides)
+    expect(entry).toMatchObject({
+      key: "bad_color",
+      customized: false,
+      override: undefined,
+    })
+  })
+})
+
+describe("the full lifecycle of one customization", () => {
+  const FEED = { title: "INF3042_GR2_TD_S1", color: "#1E88E5" }
+
+  async function effectiveOf(uid: string) {
+    const row = mockSqlite.database
+      .prepare("SELECT title, color FROM calendar_events WHERE uid = ?")
+      .get(uid) as { title: string; color: string }
+    return applySubjectOverride(
+      row,
+      toSubjectOverrideMap(await listSubjectOverrides()),
+    )
+  }
+
+  it("creates, survives a sync, updates, then deletes back to the exact feed values", async () => {
+    insertEvent("sync1", FEED.title, FEED.color)
+    await saveSubjectOverride(
+      { rawTitle: FEED.title, customTitle: "Algorithmique", emoji: "💻" },
+      NOW,
+    )
+    expect(await effectiveOf("sync1")).toMatchObject({
+      title: "Algorithmique",
+      color: FEED.color,
+      emoji: "💻",
+      isCustomized: true,
+    })
+
+    replaceCalendarEvents([{ uid: "sync2", ...FEED }])
+    expect(await effectiveOf("sync2")).toMatchObject({
+      title: "Algorithmique",
+      emoji: "💻",
+    })
+
+    // An edit from the editor replaces every field (the emoji is cleared).
+    await saveSubjectOverride(
+      {
+        rawTitle: FEED.title,
+        customTitle: "Algo avancée",
+        customColor: "#6a1b9a",
+      },
+      new Date("2026-12-12T08:00:00.000Z"),
+    )
+    expect(await listSubjectOverrides()).toHaveLength(1)
+    expect(await effectiveOf("sync2")).toMatchObject({
+      title: "Algo avancée",
+      color: "#6A1B9A",
+      emoji: undefined,
+      isCustomized: true,
+    })
+
+    await deleteSubjectOverride("inf3042_gr2_td_s1")
+    expect(await effectiveOf("sync2")).toEqual({
+      title: FEED.title,
+      color: FEED.color,
+      emoji: undefined,
+      note: undefined,
+      isCustomized: false,
+      originalTitle: FEED.title,
+      key: "inf3042_gr2_td_s1",
+    })
+    expect(
+      mockSqlite.database
+        .prepare("SELECT COUNT(*) AS n FROM subject_overrides")
+        .get(),
+    ).toEqual({ n: 0 })
+  })
+})

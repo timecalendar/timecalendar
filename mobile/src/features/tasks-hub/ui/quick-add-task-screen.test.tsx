@@ -93,11 +93,19 @@ afterEach(async () => {
 })
 
 describe("QuickAddTaskScreen", () => {
-  it("lists the upcoming classes with their time and room", async () => {
+  it("lists the upcoming classes under their day, with time and room", async () => {
     const view = await render(<QuickAddTaskScreen />)
+    expect(
+      view
+        .getAllByTestId(/^task-add-day-/u)
+        .map((h) => [h.props.testID, h.props.children]),
+    ).toEqual([
+      ["task-add-day-2026-12-14", "Today"],
+      ["task-add-day-2026-12-15", "Tomorrow"],
+    ])
     expect(view.getByText("TD Bases de données")).toBeTruthy()
-    expect(view.getByText("Today · 13:30 · Salle 204")).toBeTruthy()
-    expect(view.getByText("Tue 15 · 08:00")).toBeTruthy()
+    expect(view.getByText("13:30 · Salle 204")).toBeTruthy()
+    expect(view.getByText("08:00")).toBeTruthy()
     expect(addButton(view).props.accessibilityState).toMatchObject({
       disabled: true,
     })
@@ -172,9 +180,59 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).not.toHaveBeenCalled()
   })
 
-  it("explains when there is no upcoming class", async () => {
+  it("explains when there is no upcoming class, keeping the task field", async () => {
     mockUseTasksHub.mockReturnValue(hub([]))
     const view = await render(<QuickAddTaskScreen />)
     expect(view.getByText("No upcoming classes")).toBeTruthy()
+    expect(view.queryByTestId("task-add-picker")).toBeNull()
+    expect(view.queryAllByTestId(/^task-add-day-/u)).toEqual([])
+    expect(view.getByTestId("task-add-content-input")).toBeTruthy()
+  })
+
+  // Opened from a class 3½ weeks out: the hub appends it past the picker's
+  // cap; it must show under its own dated header, already selected, and be
+  // the class the task attaches to.
+  it("shows a pinned far-away class under its date, preselected", async () => {
+    const far = timedEvent(
+      "cm-far",
+      "2027-01-08T09:00:00Z",
+      "2027-01-08T11:00:00Z",
+      { title: "CM Compilation" },
+    )
+    mockParams.mockReturnValue({ eventUid: "cm-far" })
+    mockUseTasksHub.mockReturnValue(hub([bdd, reseaux, far]))
+    const view = await render(<QuickAddTaskScreen />)
+    expect(view.getByTestId("task-add-day-2027-01-08")).toHaveTextContent(
+      "Fri 8 Jan",
+    )
+    expect(
+      view.getByTestId("task-add-event-cm-far").props.accessibilityState,
+    ).toMatchObject({ selected: true })
+    expect(
+      view.getByTestId("task-add-event-td-bdd").props.accessibilityState,
+    ).toMatchObject({ selected: false })
+
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      "Préparer le TP",
+    )
+    await act(async () => {
+      fireEvent.press(addButton(view))
+    })
+    expect(addTask).toHaveBeenCalledWith("cm-far", "Préparer le TP")
+  })
+
+  it("titles the days in French", async () => {
+    await i18n.changeLanguage("fr")
+    const monday = timedEvent(
+      "td-lun",
+      "2026-12-21T08:00:00Z",
+      "2026-12-21T10:00:00Z",
+    )
+    mockUseTasksHub.mockReturnValue(hub([bdd, reseaux, monday]))
+    const view = await render(<QuickAddTaskScreen />)
+    expect(
+      view.getAllByTestId(/^task-add-day-/u).map((h) => h.props.children),
+    ).toEqual(["Aujourd’hui", "Demain", "Lun. 21 déc."])
   })
 })

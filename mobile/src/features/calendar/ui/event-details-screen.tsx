@@ -12,6 +12,7 @@ import {
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
+  type EffectiveSubject,
   subjectDisplayTitle,
   useEventSubject,
 } from "@/features/subject-customization"
@@ -33,23 +34,32 @@ import {
 export function EventDetailsScreen() {
   const { uid: param } = useLocalSearchParams<{ uid?: string | string[] }>()
   const { event, loading } = useEventDetails(eventUidFromParam(param))
+  // A synced course the student customized reads under its own name, emoji
+  // and color. The overrides are read HERE, beside the event read, and the
+  // loading state holds until both resolved: resolving them only once the
+  // details mounted painted the feed title and color for a frame first.
+  const { subject, ready } = useEventSubject(
+    event?.kind === "synced" ? event : undefined,
+  )
 
-  if (loading) return <EventDetailsLoading />
+  if (loading || !ready) return <EventDetailsLoading />
   if (event === null) return <EventDetailsNotFound />
 
-  return <ResolvedEventDetails event={event} />
+  return <ResolvedEventDetails event={event} subject={subject} />
 }
 
-function ResolvedEventDetails({ event }: { event: EventDetails }) {
+function ResolvedEventDetails({
+  event,
+  subject,
+}: {
+  event: EventDetails
+  subject: EffectiveSubject | undefined
+}) {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  // A synced course the student customized reads under its own name, emoji
-  // and color (subject customization). The toolbar keeps the feed event for
-  // hide-by-name, which matches the feed title; Share sends what is shown.
-  const subject = useEventSubject(
-    event.kind === "synced" ? event.id : undefined,
-  )
+  // The toolbar keeps the feed event for hide-by-name, which matches the feed
+  // title; Share sends what is shown.
   const shown: EventDetails =
     subject?.isCustomized === true
       ? {
