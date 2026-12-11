@@ -72,17 +72,7 @@ export function Hero() {
                   position: "relative",
                   borderRadius: `${theme.design.radius.xl * 1.5}px`,
                   p: { xs: 6, md: 10 },
-                  background: `linear-gradient(145deg, ${palette.accent.brand} 0%, ${palette.accent.active} 100%)`,
-                  boxShadow: palette.elevation.lg,
-                  "&::after": {
-                    content: '""',
-                    position: "absolute",
-                    inset: 0,
-                    borderRadius: "inherit",
-                    background:
-                      "radial-gradient(120% 80% at 100% 0%, rgba(255,255,255,0.22), transparent 60%)",
-                    pointerEvents: "none",
-                  },
+                  backgroundColor: palette.accent.default,
                 }
               }}
             >

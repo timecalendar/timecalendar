@@ -51,11 +51,19 @@ export function AgendaView({
         description={
           target
             ? target < anchorDate
-              ? "Profitez-en, ou allez directement à la dernière semaine de cours."
-              : "Profitez-en, ou allez directement à la prochaine semaine de cours."
+              ? "Aucune séance après cette date."
+              : "Rien de prévu d’ici la prochaine semaine de cours."
             : "Aucun cours dans vos calendriers visibles."
         }
-        action={target && <WeekJumpButton target={target} onJump={onJumpTo} />}
+        action={
+          target && (
+            <WeekJumpButton
+              target={target}
+              anchorDate={anchorDate}
+              onJump={onJumpTo}
+            />
+          )
+        }
       />
     )
   }

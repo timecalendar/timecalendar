@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs"
 import { expect, test } from "@playwright/test"
 
 const SHARED_TOKEN = "shared-e2e-token-2026"
@@ -23,7 +22,7 @@ test.describe("Public shareable timetable (/c/$token)", () => {
     expect(html).not.toContain('property="og:url"')
   })
 
-  test("loads shared timetable, exports token-free .ics, supports Ctrl+K search, and imports into /app", async ({
+  test("loads shared timetable, supports Ctrl+K search, and imports into /app", async ({
     page,
   }) => {
     const errors: string[] = []
@@ -40,17 +39,6 @@ test.describe("Public shareable timetable (/c/$token)", () => {
     await expect(
       page.getByText("Université Claude Bernard Lyon 1"),
     ).toBeVisible()
-
-    // Full-calendar .ics export never leaks the bearer token
-    const downloadPromise = page.waitForEvent("download")
-    await page.getByRole("button", { name: /Télécharger \.ics/i }).click()
-    const download = await downloadPromise
-    const filePath = await download.path()
-    expect(filePath).toBeTruthy()
-    const ics = readFileSync(filePath, "utf8")
-    expect(ics).toContain("BEGIN:VCALENDAR")
-    expect(ics).toContain("Algorithmique")
-    expect(ics).not.toContain(SHARED_TOKEN)
 
     // Ctrl+K quick search works on public viewer too
     await page.keyboard.press("Control+k")

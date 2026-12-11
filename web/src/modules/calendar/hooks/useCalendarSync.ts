@@ -7,7 +7,7 @@ import type { WorkspaceStore } from "../store/calendarStore"
 const FIVE_MINUTES = 5 * 60_000
 
 /**
- * Refreshes every saved (non-demo) calendar in the background and writes the
+ * Refreshes every saved calendar in the background and writes the
  * results to the store; the page keeps painting from the cache meanwhile.
  */
 export function useCalendarSync(
@@ -15,10 +15,7 @@ export function useCalendarSync(
   store: WorkspaceStore,
 ) {
   const tokens = useMemo(
-    () =>
-      [
-        ...new Set(calendars.filter((c) => !c.isDemo).map((c) => c.token)),
-      ].sort(),
+    () => [...new Set(calendars.map((c) => c.token))].sort(),
     [calendars],
   )
 

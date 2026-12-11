@@ -1,24 +1,28 @@
 import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
-import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded"
 import EventRounded from "@mui/icons-material/EventRounded"
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded"
 import NotesRounded from "@mui/icons-material/NotesRounded"
 import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
+import RestartAltRounded from "@mui/icons-material/RestartAltRounded"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import IconButton from "@mui/material/IconButton"
+import ListItemIcon from "@mui/material/ListItemIcon"
+import ListItemText from "@mui/material/ListItemText"
+import Menu from "@mui/material/Menu"
+import MenuItem from "@mui/material/MenuItem"
 import Stack from "@mui/material/Stack"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
-import { useId, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
-  AppButton,
   EventColorChip,
   ResponsiveSheet,
   StatusBadge,
@@ -35,7 +39,6 @@ import {
   eventColorVars,
   eventVarsSx,
 } from "../helpers/eventStyle"
-import { exportIcs } from "../helpers/exportIcs"
 import type { WorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import { LinkifiedText } from "./LinkifiedText"
@@ -88,6 +91,223 @@ async function copyToClipboard(value: string, label: string) {
   }
 }
 
+function EventExamMenu({
+  event,
+  store,
+  examOverrides,
+  occurrenceCount,
+}: {
+  event: WorkspaceEvent
+  store: WorkspaceStore
+  examOverrides?: ExamOverrides
+  occurrenceCount: number
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const resolution = event.examResolution
+  if (!resolution) return null
+
+  const rawTitle = event.originalTitle ?? event.title
+  const close = () => setAnchor(null)
+
+  const dismissAuto = (scope: "occurrence" | "subject") => {
+    const snapshot = examOverrides
+    if (scope === "subject") store.dismissExamBySubject(rawTitle, event.uid)
+    else store.dismissExamByUid(event.uid)
+    close()
+    toast("Retiré des examens", {
+      action: snapshot
+        ? {
+            label: "Annuler",
+            onClick: () => store.restoreExamOverrides(snapshot),
+          }
+        : undefined,
+    })
+  }
+
+  return (
+    <>
+      <Tooltip title="Options du cours">
+        <IconButton
+          size="small"
+          aria-label="Options du cours"
+          aria-haspopup="menu"
+          aria-expanded={anchor !== null}
+          onClick={(e) => setAnchor(e.currentTarget)}
+        >
+          <MoreHorizRounded fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={close}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {!resolution.isExam && !resolution.isOverridden && (
+          <MenuItem
+            onClick={() => {
+              store.markExamByUid(event.uid)
+              toast.success("Marqué comme examen")
+              close()
+            }}
+          >
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Marquer comme examen</ListItemText>
+          </MenuItem>
+        )}
+        {!resolution.isExam &&
+          !resolution.isOverridden &&
+          rawTitle.trim() &&
+          occurrenceCount > 1 && (
+            <MenuItem
+              onClick={() => {
+                store.markExamBySubject(rawTitle, event.uid)
+                toast.success("Toutes les séances marquées comme examens")
+                close()
+              }}
+            >
+              <ListItemIcon>
+                <SchoolRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Toujours marquer cette matière</ListItemText>
+            </MenuItem>
+          )}
+
+        {!resolution.isExam && resolution.isOverridden && (
+          <MenuItem
+            onClick={() => {
+              if (resolution.source === "dismissed-subject") {
+                store.markExamByUid(event.uid)
+                toast.success("Séance marquée comme examen")
+              } else {
+                store.clearExamByUid(event.uid)
+                toast.success("Statut d’examen rétabli")
+              }
+              close()
+            }}
+          >
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {resolution.source === "dismissed-subject"
+                ? "Marquer cette séance comme examen"
+                : "Rétablir le statut d’examen"}
+            </ListItemText>
+          </MenuItem>
+        )}
+        {!resolution.isExam &&
+          resolution.isOverridden &&
+          resolution.source === "dismissed-subject" &&
+          rawTitle.trim() && (
+            <MenuItem
+              onClick={() => {
+                store.clearExamBySubject(rawTitle, event.uid)
+                toast.success("Règle de matière rétablie")
+                close()
+              }}
+            >
+              <ListItemIcon>
+                <RestartAltRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Rétablir pour toute la matière</ListItemText>
+            </MenuItem>
+          )}
+
+        {resolution.isExam && resolution.source === "manual-occurrence" && (
+          <MenuItem
+            onClick={() => {
+              if (resolution.autoDetected) store.dismissExamByUid(event.uid)
+              else store.clearExamByUid(event.uid)
+              toast("Retiré des examens")
+              close()
+            }}
+          >
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Retirer des examens</ListItemText>
+          </MenuItem>
+        )}
+        {resolution.isExam &&
+          resolution.source === "manual-occurrence" &&
+          rawTitle.trim() && (
+            <MenuItem
+              onClick={() => {
+                store.markExamBySubject(rawTitle, event.uid)
+                toast.success("Toutes les séances marquées comme examens")
+                close()
+              }}
+            >
+              <ListItemIcon>
+                <SchoolRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Toujours pour cette matière</ListItemText>
+            </MenuItem>
+          )}
+
+        {resolution.isExam && resolution.source === "manual-subject" && (
+          <MenuItem
+            onClick={() => {
+              store.dismissExamByUid(event.uid)
+              toast("Retiré des examens pour cette séance")
+              close()
+            }}
+          >
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Pas un examen (cette séance)</ListItemText>
+          </MenuItem>
+        )}
+        {resolution.isExam &&
+          resolution.source === "manual-subject" &&
+          rawTitle.trim() && (
+            <MenuItem
+              onClick={() => {
+                store.clearExamBySubject(rawTitle, event.uid)
+                toast("Règle d’examen réinitialisée pour la matière")
+                close()
+              }}
+            >
+              <ListItemIcon>
+                <RestartAltRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Réinitialiser pour toute la matière</ListItemText>
+            </MenuItem>
+          )}
+
+        {resolution.isExam && !resolution.isOverridden && (
+          <MenuItem onClick={() => dismissAuto("occurrence")}>
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {occurrenceCount > 1
+                ? "Pas un examen (cette séance)"
+                : "Pas un examen"}
+            </ListItemText>
+          </MenuItem>
+        )}
+        {resolution.isExam &&
+          !resolution.isOverridden &&
+          occurrenceCount > 1 &&
+          rawTitle.trim() && (
+            <MenuItem onClick={() => dismissAuto("subject")}>
+              <ListItemIcon>
+                <RestartAltRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Jamais un examen pour cette matière</ListItemText>
+            </MenuItem>
+          )}
+      </Menu>
+    </>
+  )
+}
+
 /** The details of one course, a dialog on desktop and a bottom sheet on phones. */
 export function EventDetailSheet({
   event,
@@ -103,20 +323,14 @@ export function EventDetailSheet({
       open={open && event !== null}
       onClose={onClose}
       width={460}
-      actions={
-        event ? (
-          <AppButton
-            variant="soft"
-            startIcon={<CalendarMonthRounded />}
-            onClick={() =>
-              exportIcs([event], {
-                name: event.calendarName,
-                filename: event.title,
-              })
-            }
-          >
-            Ajouter au calendrier (.ics)
-          </AppButton>
+      headerActions={
+        event && store && event.examResolution ? (
+          <EventExamMenu
+            event={event}
+            store={store}
+            examOverrides={examOverrides}
+            occurrenceCount={occurrenceCount}
+          />
         ) : undefined
       }
       title={
@@ -172,9 +386,6 @@ export function EventDetailSheet({
         <EventDetailBody
           key={event.key}
           event={event}
-          store={store}
-          examOverrides={examOverrides}
-          occurrenceCount={occurrenceCount}
           onCustomizeSubject={onCustomizeSubject}
         />
       )}
@@ -184,40 +395,14 @@ export function EventDetailSheet({
 
 function EventDetailBody({
   event,
-  store,
-  examOverrides,
-  occurrenceCount,
   onCustomizeSubject,
 }: {
   event: WorkspaceEvent
-  store?: WorkspaceStore
-  examOverrides?: ExamOverrides
-  occurrenceCount: number
   onCustomizeSubject?: (event: WorkspaceEvent) => void
 }) {
-  const [dismissScopeOpen, setDismissScopeOpen] = useState(false)
-  const scopePanelId = useId()
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
   const multiDay = start.toDateString() !== lastDay.toDateString()
-  const rawTitle = event.originalTitle ?? event.title
-  const resolution = event.examResolution
-
-  const dismissAuto = (scope: "occurrence" | "subject") => {
-    if (!store) return
-    const snapshot = examOverrides
-    if (scope === "subject") store.dismissExamBySubject(rawTitle, event.uid)
-    else store.dismissExamByUid(event.uid)
-    setDismissScopeOpen(false)
-    toast("Retiré des examens", {
-      action: snapshot
-        ? {
-            label: "Annuler",
-            onClick: () => store.restoreExamOverrides(snapshot),
-          }
-        : undefined,
-    })
-  }
 
   return (
     <Stack spacing={4} sx={{ pb: 2 }}>
@@ -227,9 +412,6 @@ function EventDetailBody({
           color={event.color}
         />
         {event.canceled && <StatusBadge label="Annulé" tone="danger" />}
-        {resolution?.isOverridden && resolution.isExam && (
-          <StatusBadge label="Examen · Par toi" tone="info" />
-        )}
         {event.tags.map((tag, index) => (
           <EventColorChip
             key={`${tag.name}-${index}`}
@@ -238,226 +420,6 @@ function EventDetailBody({
           />
         ))}
       </Stack>
-
-      {store && resolution && (
-        <Box
-          sx={(theme) => {
-            const { palette } = theme.vars ?? theme
-            return {
-              p: 2.5,
-              borderRadius: `${theme.design.radius.md}px`,
-              border: `1px solid ${palette.border.default}`,
-              bgcolor: palette.bg.sunken,
-            }
-          }}
-        >
-          {!resolution.isExam && !resolution.isOverridden && (
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "center", justifyContent: "space-between" }}
-            >
-              <Stack
-                direction="row"
-                spacing={1.5}
-                sx={{ alignItems: "center" }}
-              >
-                <SchoolRounded
-                  aria-hidden
-                  sx={{ fontSize: 18, color: "text.secondary" }}
-                />
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  Évaluation ou partiel ?
-                </Typography>
-              </Stack>
-              <AppButton
-                size="small"
-                variant="soft"
-                onClick={() => {
-                  store.markExamByUid(event.uid)
-                  toast.success("Marqué comme examen")
-                }}
-              >
-                Marquer examen
-              </AppButton>
-            </Stack>
-          )}
-
-          {!resolution.isExam && resolution.isOverridden && (
-            <Stack spacing={1.5}>
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                  {resolution.source === "dismissed-subject"
-                    ? "Jamais compté comme examen (par toi)"
-                    : "Retiré des examens (par toi)"}
-                </Typography>
-                <AppButton
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    if (resolution.source === "dismissed-subject") {
-                      store.markExamByUid(event.uid)
-                      toast.success("Séance marquée comme examen")
-                    } else {
-                      store.clearExamByUid(event.uid)
-                      toast.success("Statut d’examen rétabli")
-                    }
-                  }}
-                >
-                  {resolution.source === "dismissed-subject"
-                    ? "Juste cette séance"
-                    : "Rétablir"}
-                </AppButton>
-              </Stack>
-              {resolution.source === "dismissed-subject" && rawTitle.trim() && (
-                <AppButton
-                  size="small"
-                  variant="soft"
-                  onClick={() => {
-                    store.clearExamBySubject(rawTitle, event.uid)
-                    toast.success("Règle de matière rétablie")
-                  }}
-                >
-                  Rétablir toute la matière
-                </AppButton>
-              )}
-            </Stack>
-          )}
-
-          {resolution.isExam && resolution.source === "manual-occurrence" && (
-            <Stack spacing={1.5}>
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Marqué comme examen (cette séance)
-                </Typography>
-                <AppButton
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    if (resolution.autoDetected) {
-                      store.dismissExamByUid(event.uid)
-                    } else {
-                      store.clearExamByUid(event.uid)
-                    }
-                    toast("Retiré des examens")
-                  }}
-                >
-                  Pas un examen
-                </AppButton>
-              </Stack>
-              {rawTitle.trim() && (
-                <AppButton
-                  size="small"
-                  variant="soft"
-                  onClick={() => {
-                    store.markExamBySubject(rawTitle, event.uid)
-                    toast.success("Toutes les séances comptées comme examens")
-                  }}
-                >
-                  Toujours pour cette matière
-                </AppButton>
-              )}
-            </Stack>
-          )}
-
-          {resolution.isExam && resolution.source === "manual-subject" && (
-            <Stack spacing={1.5}>
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Toujours compté comme examen (par toi)
-                </Typography>
-                <AppButton
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    store.dismissExamByUid(event.uid)
-                    toast("Retiré des examens pour cette séance")
-                  }}
-                >
-                  Pas cette séance
-                </AppButton>
-              </Stack>
-              {rawTitle.trim() && (
-                <AppButton
-                  size="small"
-                  variant="soft"
-                  onClick={() => {
-                    store.clearExamBySubject(rawTitle, event.uid)
-                    toast("Règle d’examen réinitialisée pour la matière")
-                  }}
-                >
-                  Réinitialiser pour toute la matière
-                </AppButton>
-              )}
-            </Stack>
-          )}
-
-          {resolution.isExam && !resolution.isOverridden && (
-            <Stack spacing={1.5}>
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                  {resolution.source === "keyword" && resolution.matchedKeyword
-                    ? `Détecté via « ${resolution.matchedKeyword} »`
-                    : "Détecté automatiquement comme examen"}
-                </Typography>
-                <AppButton
-                  size="small"
-                  variant="text"
-                  aria-expanded={
-                    occurrenceCount > 1 ? dismissScopeOpen : undefined
-                  }
-                  aria-controls={occurrenceCount > 1 ? scopePanelId : undefined}
-                  onClick={() => {
-                    if (occurrenceCount > 1) {
-                      setDismissScopeOpen((open) => !open)
-                    } else {
-                      dismissAuto("occurrence")
-                    }
-                  }}
-                >
-                  Pas un examen
-                </AppButton>
-              </Stack>
-              {dismissScopeOpen && (
-                <Stack id={scopePanelId} spacing={1}>
-                  <AppButton
-                    size="small"
-                    variant="soft"
-                    fullWidth
-                    onClick={() => dismissAuto("occurrence")}
-                  >
-                    Juste cette séance
-                  </AppButton>
-                  <AppButton
-                    size="small"
-                    variant="soft"
-                    fullWidth
-                    onClick={() => dismissAuto("subject")}
-                  >
-                    Toutes les {occurrenceCount} séances « {event.title} »
-                  </AppButton>
-                </Stack>
-              )}
-            </Stack>
-          )}
-        </Box>
-      )}
 
       <DetailRow icon={<AccessTimeRounded />}>
         <Typography sx={{ fontWeight: 600 }}>
@@ -468,7 +430,7 @@ function EventDetailBody({
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
           {event.allDay
             ? "Toute la journée"
-            : `${formatTimeRange(start, end)} · ${formatDuration(start, end)}`}
+            : `${formatTimeRange(start, end)} (${formatDuration(start, end)})`}
         </Typography>
       </DetailRow>
 
@@ -505,7 +467,7 @@ function EventDetailBody({
             variant="caption"
             sx={{ color: "text.secondary", display: "block", mb: 0.25 }}
           >
-            Note de la matière (locale)
+            Note de la matière
           </Typography>
           <Typography
             variant="body2"
@@ -575,7 +537,7 @@ function EventDetailBody({
                 whiteSpace: "nowrap",
               }}
             >
-              Couleur, nom, emoji et note · toutes les séances
+              Couleur, nom, emoji et note
             </Typography>
           </Box>
           <ChevronRightRounded

@@ -16,7 +16,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Room (copyable), teachers, tags, a linkified description and the .ics button. */
+/** Room (copyable), teachers, tags and a linkified description. */
 export const RichCourse: Story = {}
 
 export const CanceledCourse: Story = {

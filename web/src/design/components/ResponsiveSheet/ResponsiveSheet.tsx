@@ -15,6 +15,8 @@ export type ResponsiveSheetProps = {
   onClose: () => void
   title: ReactNode
   children: ReactNode
+  /** Optional controls placed in the header next to the close button. */
+  headerActions?: ReactNode
   /** Stays visible under the scrolling body, e.g. Cancel / Confirm. */
   actions?: ReactNode
   closeLabel?: string
@@ -30,6 +32,7 @@ export const ResponsiveSheet = ({
   onClose,
   title,
   children,
+  headerActions,
   actions,
   closeLabel = "Fermer",
   width = 480,
@@ -61,6 +64,7 @@ export const ResponsiveSheet = ({
         <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
           {title}
         </Box>
+        {headerActions}
         {!dismissDisabled && (
           <IconButton
             aria-label={closeLabel}

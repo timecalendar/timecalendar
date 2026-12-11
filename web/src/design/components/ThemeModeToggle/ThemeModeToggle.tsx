@@ -1,57 +1,148 @@
+import CheckRounded from "@mui/icons-material/CheckRounded"
 import DarkModeRounded from "@mui/icons-material/DarkModeRounded"
 import LightModeRounded from "@mui/icons-material/LightModeRounded"
 import SettingsBrightnessRounded from "@mui/icons-material/SettingsBrightnessRounded"
 import IconButton from "@mui/material/IconButton"
+import ListItemIcon from "@mui/material/ListItemIcon"
+import ListItemText from "@mui/material/ListItemText"
+import ListSubheader from "@mui/material/ListSubheader"
+import Menu from "@mui/material/Menu"
+import MenuItem from "@mui/material/MenuItem"
 import { useColorScheme } from "@mui/material/styles"
 import Tooltip from "@mui/material/Tooltip"
+import { useState, type ReactNode } from "react"
 
-type Mode = "light" | "dark" | "system"
+export type ThemeMode = "light" | "dark" | "system"
 
-export type ThemeModeToggleLabels = Record<Mode, string>
+export type ThemeModeToggleLabels = Record<ThemeMode, string>
 
 const defaultLabels: ThemeModeToggleLabels = {
-  light: "Thème clair",
-  dark: "Thème sombre",
-  system: "Thème du système",
+  light: "Clair",
+  dark: "Sombre",
+  system: "Système",
 }
 
-const ICONS = {
+const ICONS: Record<ThemeMode, ReactNode> = {
   light: <LightModeRounded fontSize="small" />,
   dark: <DarkModeRounded fontSize="small" />,
   system: <SettingsBrightnessRounded fontSize="small" />,
-} as const
+}
+
+const MODES: readonly ThemeMode[] = ["light", "dark", "system"]
 
 /**
- * Toggles directly between light and dark with MUI's `useColorScheme` so every
- * click immediately changes the visible theme (even when starting in `system`
- * mode). The colours themselves come from CSS variables and never flash.
+ * Renders the Light / Dark / System theme choices inside an existing MUI Menu.
+ * Returns an array of Menu elements so MUI MenuList keyboard navigation works
+ * natively without an intermediate wrapper.
+ */
+export function useThemeModeMenuItems({
+  labels = defaultLabels,
+  heading = "Thème",
+  onSelect,
+}: {
+  labels?: ThemeModeToggleLabels
+  heading?: string | null
+  onSelect?: () => void
+} = {}): ReactNode[] {
+  const { mode, setMode } = useColorScheme()
+  const active: ThemeMode = mode ?? "system"
+
+  const items: ReactNode[] = []
+  if (heading) {
+    items.push(
+      <ListSubheader
+        key="theme-heading"
+        component="li"
+        disableSticky
+        sx={{
+          bgcolor: "transparent",
+          lineHeight: "28px",
+          fontSize: "0.75rem",
+          fontWeight: 700,
+          color: "text.secondary",
+        }}
+      >
+        {heading}
+      </ListSubheader>,
+    )
+  }
+
+  for (const option of MODES) {
+    const selected = active === option
+    items.push(
+      <MenuItem
+        key={`theme-${option}`}
+        role="menuitemradio"
+        aria-checked={selected}
+        selected={selected}
+        disabled={!mode}
+        onClick={() => {
+          setMode(option)
+          onSelect?.()
+        }}
+      >
+        <ListItemIcon>{ICONS[option]}</ListItemIcon>
+        <ListItemText>{labels[option]}</ListItemText>
+        {selected && (
+          <CheckRounded
+            fontSize="small"
+            aria-hidden
+            sx={{ ml: 2, color: "primary.main" }}
+          />
+        )}
+      </MenuItem>,
+    )
+  }
+
+  return items
+}
+
+/**
+ * Opens a menu to choose between Light, Dark, and System theme modes using
+ * MUI's `useColorScheme` (CSS variables, no flash).
  */
 export const ThemeModeToggle = ({
   labels = defaultLabels,
 }: {
   labels?: ThemeModeToggleLabels
 }) => {
-  const { mode, systemMode, setMode } = useColorScheme()
+  const { mode, systemMode } = useColorScheme()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const resolved: "light" | "dark" =
     mode === "dark" || (mode === "system" && systemMode === "dark")
       ? "dark"
       : "light"
-  const next: "light" | "dark" = resolved === "dark" ? "light" : "dark"
-  const current: Mode = mode ?? "system"
-  const label = !mode
-    ? labels.system
-    : `${labels[resolved]} (changer pour : ${labels[next].toLowerCase()})`
+  const current: ThemeMode = mode ?? "system"
+  const menuItems = useThemeModeMenuItems({
+    labels,
+    heading: null,
+    onSelect: () => setAnchor(null),
+  })
+
   return (
-    <Tooltip title={!mode ? labels.system : labels[next]}>
-      <IconButton
-        aria-label={label}
-        onClick={() => setMode(next)}
-        disabled={!mode}
+    <>
+      <Tooltip title="Thème">
+        <IconButton
+          aria-label={`Thème : ${labels[current]}`}
+          aria-haspopup="menu"
+          aria-expanded={anchor !== null}
+          onClick={(event) => setAnchor(event.currentTarget)}
+          disabled={!mode}
+        >
+          {!mode
+            ? ICONS.system
+            : ICONS[current === "system" ? resolved : current]}
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        {!mode
-          ? ICONS.system
-          : ICONS[current === "system" ? resolved : current]}
-      </IconButton>
-    </Tooltip>
+        {menuItems}
+      </Menu>
+    </>
   )
 }

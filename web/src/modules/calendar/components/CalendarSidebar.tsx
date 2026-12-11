@@ -3,7 +3,7 @@ import Box from "@mui/material/Box"
 import Divider from "@mui/material/Divider"
 import Drawer from "@mui/material/Drawer"
 import { startOfMonth } from "date-fns"
-import { AppButton, ThemeModeToggle } from "@/design/components"
+import { AppButton } from "@/design/components"
 import type { ExamOverrides } from "../helpers/examDetection"
 import type { WorkspaceStore } from "../store/calendarStore"
 import type { SavedCalendar, WorkspaceEvent } from "../types"
@@ -31,7 +31,6 @@ export type CalendarSidebarProps = {
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
   onOpenSubjects: () => void
-  onExportCalendar: (calendar: SavedCalendar) => void
 }
 
 /** Mini month, "Mes calendriers" and the next course. */
@@ -51,7 +50,6 @@ export function CalendarSidebar({
   onOpenEvent,
   onAddCalendar,
   onOpenSubjects,
-  onExportCalendar,
 }: CalendarSidebarProps) {
   const content = (
     <Box
@@ -84,7 +82,6 @@ export function CalendarSidebar({
           if (mobile) onClose()
           onAddCalendar()
         }}
-        onExport={onExportCalendar}
       />
       <AppButton
         variant="soft"
@@ -121,11 +118,6 @@ export function CalendarSidebar({
             onOpenEvent(event)
           }}
         />
-      )}
-      {mobile && (
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <ThemeModeToggle />
-        </Box>
       )}
     </Box>
   )

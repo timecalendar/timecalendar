@@ -1,14 +1,15 @@
-import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded"
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
+import KeyboardRounded from "@mui/icons-material/KeyboardRounded"
 import LinkRounded from "@mui/icons-material/LinkRounded"
-import MoreVertRounded from "@mui/icons-material/MoreVertRounded"
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded"
 import OpenInNewRounded from "@mui/icons-material/OpenInNewRounded"
 import PrintRounded from "@mui/icons-material/PrintRounded"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import TodayRounded from "@mui/icons-material/TodayRounded"
 import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
+import Divider from "@mui/material/Divider"
 import IconButton from "@mui/material/IconButton"
 import ListItemIcon from "@mui/material/ListItemIcon"
 import ListItemText from "@mui/material/ListItemText"
@@ -25,7 +26,7 @@ import {
   AppButton,
   BrandMark,
   StatusBadge,
-  ThemeModeToggle,
+  useThemeModeMenuItems,
 } from "@/design/components"
 import { SearchButton } from "@/modules/calendar/components/SearchButton"
 import { ViewSwitcher } from "@/modules/calendar/components/ViewSwitcher"
@@ -47,7 +48,7 @@ export type PublicTimetableHeaderProps = {
   onToday: () => void
   onOpenInWebApp: () => void
   onSearch: () => void
-  onDownload: () => void
+  onShowShortcuts: () => void
   onPrint: () => void
   onCopyLink: () => void
 }
@@ -92,13 +93,14 @@ export function PublicTimetableHeader({
   onToday,
   onOpenInWebApp,
   onSearch,
-  onDownload,
+  onShowShortcuts,
   onPrint,
   onCopyLink,
 }: PublicTimetableHeaderProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const updated = updatedAt ? formatUpdatedAt(updatedAt, now) : null
   const closeMenu = () => setMenuAnchor(null)
+  const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMenu })
   const menuAction = (action: () => void) => () => {
     closeMenu()
     action()
@@ -200,9 +202,6 @@ export function PublicTimetableHeader({
         <SearchButton compact={mobile} onClick={onSearch} />
         {!mobile && (
           <>
-            <ActionIcon label="Télécharger .ics" onClick={onDownload}>
-              <CalendarMonthRounded />
-            </ActionIcon>
             <ActionIcon label="Imprimer" onClick={onPrint}>
               <PrintRounded />
             </ActionIcon>
@@ -211,53 +210,60 @@ export function PublicTimetableHeader({
             </ActionIcon>
           </>
         )}
-        <ThemeModeToggle />
-        {mobile ? (
-          <>
-            <Tooltip title="Plus d’actions">
-              <IconButton
-                aria-label="Plus d’actions"
-                aria-haspopup="menu"
-                aria-expanded={menuAnchor !== null}
-                onClick={(event) => setMenuAnchor(event.currentTarget)}
-              >
-                <MoreVertRounded />
-              </IconButton>
-            </Tooltip>
-            <Menu
-              anchorEl={menuAnchor}
-              open={menuAnchor !== null}
-              onClose={closeMenu}
-              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-              transformOrigin={{ vertical: "top", horizontal: "right" }}
-            >
-              <MenuItem onClick={menuAction(onOpenInWebApp)}>
-                <ListItemIcon>
-                  <OpenInNewRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Ouvrir dans l’app web</ListItemText>
-              </MenuItem>
-              <MenuItem onClick={menuAction(onDownload)}>
-                <ListItemIcon>
-                  <CalendarMonthRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Télécharger .ics</ListItemText>
-              </MenuItem>
-              <MenuItem onClick={menuAction(onPrint)}>
-                <ListItemIcon>
-                  <PrintRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Imprimer</ListItemText>
-              </MenuItem>
-              <MenuItem onClick={menuAction(onCopyLink)}>
-                <ListItemIcon>
-                  <LinkRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Copier le lien</ListItemText>
-              </MenuItem>
-            </Menu>
-          </>
-        ) : (
+        <Tooltip title="Menu">
+          <IconButton
+            aria-label="Menu"
+            aria-haspopup="menu"
+            aria-expanded={menuAnchor !== null}
+            onClick={(event) => setMenuAnchor(event.currentTarget)}
+          >
+            <MoreHorizRounded />
+          </IconButton>
+        </Tooltip>
+        <Menu
+          anchorEl={menuAnchor}
+          open={menuAnchor !== null}
+          onClose={closeMenu}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{ paper: { sx: { minWidth: 210 } } }}
+        >
+          {mobile && (
+            <MenuItem onClick={menuAction(onOpenInWebApp)}>
+              <ListItemIcon>
+                <OpenInNewRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Ouvrir dans l’app web</ListItemText>
+            </MenuItem>
+          )}
+          {mobile && (
+            <MenuItem onClick={menuAction(onPrint)}>
+              <ListItemIcon>
+                <PrintRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Imprimer</ListItemText>
+            </MenuItem>
+          )}
+          {mobile && (
+            <MenuItem onClick={menuAction(onCopyLink)}>
+              <ListItemIcon>
+                <LinkRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Copier le lien</ListItemText>
+            </MenuItem>
+          )}
+          {!mobile && (
+            <MenuItem onClick={menuAction(onShowShortcuts)}>
+              <ListItemIcon>
+                <KeyboardRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Raccourcis clavier</ListItemText>
+            </MenuItem>
+          )}
+          <Divider sx={{ my: 0.5 }} />
+          {themeMenuItems}
+        </Menu>
+        {!mobile && (
           <AppButton
             size="small"
             startIcon={<OpenInNewRounded />}

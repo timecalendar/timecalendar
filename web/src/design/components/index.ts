@@ -22,5 +22,10 @@ export {
   type StatusBadgeProps,
 } from "./StatusBadge/StatusBadge"
 export { SurfaceCard, type SurfaceCardProps } from "./SurfaceCard/SurfaceCard"
-export { ThemeModeToggle } from "./ThemeModeToggle/ThemeModeToggle"
+export {
+  ThemeModeToggle,
+  useThemeModeMenuItems,
+  type ThemeMode,
+  type ThemeModeToggleLabels,
+} from "./ThemeModeToggle/ThemeModeToggle"
 export { Toaster, type ToasterProps } from "./Toaster/Toaster"

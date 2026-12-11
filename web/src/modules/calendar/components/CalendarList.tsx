@@ -1,5 +1,4 @@
 import AddRounded from "@mui/icons-material/AddRounded"
-import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import DriveFileRenameOutlineRounded from "@mui/icons-material/DriveFileRenameOutlineRounded"
 import LinkRounded from "@mui/icons-material/LinkRounded"
@@ -26,8 +25,6 @@ export type CalendarListProps = {
   calendars: readonly SavedCalendar[]
   store: WorkspaceStore
   onAdd: () => void
-  /** Downloads one calendar's courses as a `.ics` file. */
-  onExport: (calendar: SavedCalendar) => void
 }
 
 type PendingAction =
@@ -35,12 +32,7 @@ type PendingAction =
   | { type: "remove"; calendar: SavedCalendar }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
-export function CalendarList({
-  calendars,
-  store,
-  onAdd,
-  onExport,
-}: CalendarListProps) {
+export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
   const [menu, setMenu] = useState<{
     anchor: HTMLElement
     calendar: SavedCalendar
@@ -119,7 +111,7 @@ export function CalendarList({
               >
                 {calendar.name}
               </Typography>
-              {(calendar.schoolName || calendar.isDemo) && (
+              {calendar.schoolName && (
                 <Typography
                   variant="caption"
                   component="p"
@@ -130,7 +122,7 @@ export function CalendarList({
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {calendar.schoolName ?? "Démo"}
+                  {calendar.schoolName}
                 </Typography>
               )}
             </Box>
@@ -173,7 +165,7 @@ export function CalendarList({
           </ListItemIcon>
           <ListItemText>Renommer</ListItemText>
         </MenuItem>
-        {menu && !menu.calendar.isDemo && (
+        {menu && (
           <MenuItem onClick={() => void copyShareLink(menu.calendar)}>
             <ListItemIcon>
               <LinkRounded fontSize="small" />
@@ -181,17 +173,6 @@ export function CalendarList({
             <ListItemText>Copier le lien de partage</ListItemText>
           </MenuItem>
         )}
-        <MenuItem
-          onClick={() => {
-            if (menu) onExport(menu.calendar)
-            closeMenu()
-          }}
-        >
-          <ListItemIcon>
-            <CalendarMonthRounded fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>Exporter en .ics</ListItemText>
-        </MenuItem>
         <MenuItem
           onClick={() => {
             if (menu) {

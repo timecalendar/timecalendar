@@ -117,7 +117,7 @@ export function OpenInAppBar() {
           >
             App Store
           </Link>
-          {" · "}
+          {" et "}
           <Link
             href={GOOGLE_PLAY_URL}
             target="_blank"

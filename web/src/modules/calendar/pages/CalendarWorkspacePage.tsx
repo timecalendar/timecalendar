@@ -22,18 +22,12 @@ import { SubjectEditorSheet } from "../components/SubjectEditorSheet"
 import { SubjectsManagerSheet } from "../components/SubjectsManagerSheet"
 import { WelcomeEmptyState } from "../components/WelcomeEmptyState"
 import {
-  DEMO_CALENDAR_NAME,
-  DEMO_SCHOOL_NAME,
-  generateDemoEvents,
-} from "../data/demoCalendar"
-import {
   eventInterval,
   findWeekWithEvents,
   formatToolbarTitle,
   shiftAnchor,
   startOfCalendarWeek,
 } from "../helpers/dateHelpers"
-import { exportIcs } from "../helpers/exportIcs"
 import {
   normalizeSubjectKey,
   type DistinctSubject,
@@ -45,7 +39,6 @@ import { useWorkspace, WorkspaceProvider } from "../hooks/useWorkspace"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,
-  DEMO_TOKEN,
   extractCalendarToken,
   mergeVisibleEvents,
 } from "../store/calendarStore"
@@ -119,15 +112,13 @@ function CalendarWorkspace() {
 
   const sync = useCalendarSync(calendars, store)
 
-  const [demoEvents] = useState(() => generateDemoEvents(new Date()))
   const rawEvents = useMemo(
     () =>
-      mergeVisibleEvents(calendars, (calendar) =>
-        calendar.isDemo
-          ? demoEvents
-          : (eventCache[calendar.token]?.events ?? []),
+      mergeVisibleEvents(
+        calendars,
+        (calendar) => eventCache[calendar.token]?.events ?? [],
       ),
-    [calendars, eventCache, demoEvents],
+    [calendars, eventCache],
   )
   const events = useMemo(
     () => applyWorkspaceOverrides(rawEvents, subjects, examOverrides),
@@ -196,17 +187,6 @@ function CalendarWorkspace() {
       session: current.session + 1,
     }))
 
-  const tryDemo = () => {
-    store.addCalendar({
-      token: DEMO_TOKEN,
-      name: DEMO_CALENDAR_NAME,
-      schoolName: DEMO_SCHOOL_NAME,
-      color: "#E91E63",
-      isDemo: true,
-    })
-    goTo(new Date())
-  }
-
   const onAdded = (_calendar: SavedCalendar, synced: SyncedCalendar | null) => {
     if (!synced || synced.events.length === 0) return
     // Land on the new calendar's courses when this week has none.
@@ -246,25 +226,6 @@ function CalendarWorkspace() {
   )
 
   const visibleCalendars = calendars.filter((calendar) => calendar.visible)
-  const exportVisible = () =>
-    exportIcs(events, {
-      name:
-        visibleCalendars.length === 1
-          ? visibleCalendars[0]!.name
-          : "Mon emploi du temps",
-    })
-  const exportCalendar = (calendar: SavedCalendar) => {
-    const raw = calendar.isDemo
-      ? demoEvents
-      : (eventCache[calendar.token]?.events ?? [])
-    const merged = mergeVisibleEvents(
-      [{ ...calendar, visible: true }],
-      () => raw,
-    )
-    exportIcs(applyWorkspaceOverrides(merged, subjects, examOverrides), {
-      name: calendar.name,
-    })
-  }
 
   const content = hasCalendars ? (
     <CalendarViewport
@@ -278,7 +239,7 @@ function CalendarWorkspace() {
       onJumpTo={goTo}
     />
   ) : (
-    <WelcomeEmptyState onAdd={(tab) => openDialog(tab)} onTryDemo={tryDemo} />
+    <WelcomeEmptyState onAdd={(tab) => openDialog(tab)} />
   )
 
   return (
@@ -308,10 +269,8 @@ function CalendarWorkspace() {
           }
           onToday={() => goTo(new Date())}
           onChangeView={setView}
-          onAddCalendar={() => openDialog("school")}
           onShowShortcuts={() => setShortcutsOpen(true)}
           onSearch={() => setSearchOpen(true)}
-          onExport={exportVisible}
           onPrint={() => window.print()}
           sync={{
             visible: sync.hasRemoteCalendars,
@@ -339,7 +298,6 @@ function CalendarWorkspace() {
               onOpenEvent={revealEvent}
               onAddCalendar={() => openDialog("school")}
               onOpenSubjects={() => setSubjectsManagerOpen(true)}
-              onExportCalendar={exportCalendar}
             />
           )}
           <Box component="main" sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>

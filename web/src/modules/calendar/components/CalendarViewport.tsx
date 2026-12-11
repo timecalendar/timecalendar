@@ -127,7 +127,11 @@ export function CalendarViewport({
           {jumpTarget &&
             jumpTarget.getTime() !==
               startOfCalendarWeek(anchorDate).getTime() && (
-              <WeekJumpButton target={jumpTarget} onJump={onJumpTo} />
+              <WeekJumpButton
+                target={jumpTarget}
+                anchorDate={anchorDate}
+                onJump={onJumpTo}
+              />
             )}
         </Box>
       )}

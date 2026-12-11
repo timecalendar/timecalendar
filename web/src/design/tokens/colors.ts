@@ -143,9 +143,9 @@ export const darkColors: SchemeColors = {
   },
   elevation: {
     none: "none",
-    sm: "inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 22px -10px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0, 0, 0, 0.45)",
-    md: "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.5)",
-    lg: "0 12px 32px rgba(0, 0, 0, 0.55)",
-    overlay: "0 24px 64px rgba(0, 0, 0, 0.6), 0 0 0 1px #2D2D32",
+    sm: "0 1px 3px rgba(0, 0, 0, 0.45)",
+    md: "0 4px 12px rgba(0, 0, 0, 0.55)",
+    lg: "0 12px 28px rgba(0, 0, 0, 0.55)",
+    overlay: "0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px #2D2D32",
   },
 }

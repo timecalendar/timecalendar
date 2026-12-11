@@ -193,7 +193,7 @@ function SubjectEditorForm({
           component="p"
           sx={{ mb: 1.5, color: "text.secondary" }}
         >
-          Couleur (contraste AA automatique)
+          Couleur
         </Typography>
         <Box
           role="group"
@@ -341,7 +341,7 @@ function SubjectEditorForm({
         value={note}
         onChange={(event) => setNote(event.target.value)}
         slotProps={{ htmlInput: { maxLength: SUBJECT_NOTE_MAX_LENGTH } }}
-        helperText="Affichée sur chaque cours de cette matière · stockée uniquement sur cet appareil."
+        helperText="Affichée sur chaque cours de cette matière."
       />
 
       <Stack

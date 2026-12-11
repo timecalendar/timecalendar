@@ -1,5 +1,3 @@
-import AddRounded from "@mui/icons-material/AddRounded"
-import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded"
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import KeyboardRounded from "@mui/icons-material/KeyboardRounded"
@@ -11,6 +9,7 @@ import TodayRounded from "@mui/icons-material/TodayRounded"
 import Badge from "@mui/material/Badge"
 import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
+import Divider from "@mui/material/Divider"
 import IconButton from "@mui/material/IconButton"
 import ListItemIcon from "@mui/material/ListItemIcon"
 import ListItemText from "@mui/material/ListItemText"
@@ -23,7 +22,7 @@ import { Link } from "@tanstack/react-router"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { useState } from "react"
-import { AppButton, BrandMark, ThemeModeToggle } from "@/design/components"
+import { BrandMark, useThemeModeMenuItems } from "@/design/components"
 import type { CalendarViewMode } from "../types"
 import { SearchButton } from "./SearchButton"
 import { ViewSwitcher } from "./ViewSwitcher"
@@ -40,12 +39,9 @@ export type CalendarToolbarProps = {
   onNext: () => void
   onToday: () => void
   onChangeView: (view: CalendarViewMode) => void
-  onAddCalendar: () => void
   onShowShortcuts: () => void
   /** Opens the course search (⌘K). */
   onSearch: () => void
-  /** Downloads the visible calendars as one `.ics` file. */
-  onExport: () => void
   onPrint: () => void
   sync: {
     visible: boolean
@@ -68,15 +64,14 @@ export function CalendarToolbar({
   onNext,
   onToday,
   onChangeView,
-  onAddCalendar,
   onShowShortcuts,
   onSearch,
-  onExport,
   onPrint,
   sync,
 }: CalendarToolbarProps) {
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
   const closeMore = () => setMoreAnchor(null)
+  const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMore })
   const syncLabel = sync.fetching
     ? "Synchronisation…"
     : sync.error
@@ -214,122 +209,81 @@ export function CalendarToolbar({
       {!hasCalendars && <Box sx={{ flex: 1 }} />}
 
       {hasCalendars && <SearchButton compact={mobile} onClick={onSearch} />}
-      {hasCalendars && !mobile && (
-        <AppButton
-          size="small"
-          startIcon={<AddRounded />}
-          onClick={onAddCalendar}
+
+      <Tooltip title="Menu">
+        <IconButton
+          aria-label={
+            hasCalendars && mobile && sync.visible && sync.error
+              ? "Menu (synchronisation échouée)"
+              : "Menu"
+          }
+          aria-haspopup="menu"
+          aria-expanded={moreAnchor !== null}
+          onClick={(event) => setMoreAnchor(event.currentTarget)}
         >
-          Ajouter
-        </AppButton>
-      )}
-      {hasCalendars && (
-        <>
-          <Tooltip title="Plus d’actions">
-            <IconButton
-              aria-label={
-                mobile && sync.visible && sync.error
-                  ? "Plus d’actions (synchronisation échouée)"
-                  : "Plus d’actions"
-              }
-              aria-haspopup="menu"
-              aria-expanded={moreAnchor !== null}
-              onClick={(event) => setMoreAnchor(event.currentTarget)}
-            >
-              <Badge
-                variant="dot"
-                color="error"
-                invisible={!(mobile && sync.visible && sync.error)}
-              >
-                <MoreHorizRounded />
-              </Badge>
-            </IconButton>
-          </Tooltip>
-          <Menu
-            anchorEl={moreAnchor}
-            open={moreAnchor !== null}
-            onClose={closeMore}
-            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-            transformOrigin={{ vertical: "top", horizontal: "right" }}
+          <Badge
+            variant="dot"
+            color="error"
+            invisible={!(hasCalendars && mobile && sync.visible && sync.error)}
           >
-            {mobile && (
-              <MenuItem
-                onClick={() => {
-                  closeMore()
-                  onAddCalendar()
-                }}
-              >
-                <ListItemIcon>
-                  <AddRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Ajouter un calendrier</ListItemText>
-              </MenuItem>
-            )}
-            {mobile && sync.visible && (
-              <MenuItem
-                disabled={sync.fetching}
-                onClick={() => {
-                  closeMore()
-                  sync.onRefresh()
-                }}
-              >
-                <ListItemIcon
-                  sx={{ color: sync.error ? "error.main" : undefined }}
-                >
-                  <SyncRounded fontSize="small" />
-                </ListItemIcon>
-                <ListItemText
-                  primary="Synchroniser"
-                  secondary={
-                    sync.error ? "Échec de la synchronisation" : syncLabel
-                  }
-                />
-              </MenuItem>
-            )}
-            <MenuItem
-              onClick={() => {
-                closeMore()
-                onExport()
-              }}
-            >
-              <ListItemIcon>
-                <CalendarMonthRounded fontSize="small" />
-              </ListItemIcon>
-              <ListItemText
-                primary="Exporter (.ics)"
-                secondary="Calendriers affichés"
-              />
-            </MenuItem>
-            <MenuItem
-              onClick={() => {
-                closeMore()
-                onPrint()
-              }}
-            >
-              <ListItemIcon>
-                <PrintRounded fontSize="small" />
-              </ListItemIcon>
-              <ListItemText>Imprimer</ListItemText>
-            </MenuItem>
-          </Menu>
-        </>
-      )}
-      {!mobile && (
-        <>
-          {hasCalendars && (
-            <Tooltip title="Raccourcis clavier (?)">
-              <IconButton
-                aria-label="Raccourcis clavier"
-                onClick={onShowShortcuts}
-              >
-                <KeyboardRounded />
-              </IconButton>
-            </Tooltip>
-          )}
-          <ThemeModeToggle />
-        </>
-      )}
-      {mobile && !hasCalendars && <ThemeModeToggle />}
+            <MoreHorizRounded />
+          </Badge>
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={moreAnchor}
+        open={moreAnchor !== null}
+        onClose={closeMore}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        slotProps={{ paper: { sx: { minWidth: 210 } } }}
+      >
+        {hasCalendars && mobile && sync.visible && (
+          <MenuItem
+            disabled={sync.fetching}
+            onClick={() => {
+              closeMore()
+              sync.onRefresh()
+            }}
+          >
+            <ListItemIcon sx={{ color: sync.error ? "error.main" : undefined }}>
+              <SyncRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText
+              primary="Synchroniser"
+              secondary={sync.error ? "Échec de la synchronisation" : syncLabel}
+            />
+          </MenuItem>
+        )}
+        {hasCalendars && (
+          <MenuItem
+            onClick={() => {
+              closeMore()
+              onPrint()
+            }}
+          >
+            <ListItemIcon>
+              <PrintRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Imprimer</ListItemText>
+          </MenuItem>
+        )}
+        {hasCalendars && !mobile && (
+          <MenuItem
+            onClick={() => {
+              closeMore()
+              onShowShortcuts()
+            }}
+          >
+            <ListItemIcon>
+              <KeyboardRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Raccourcis clavier</ListItemText>
+          </MenuItem>
+        )}
+        {hasCalendars && <Divider sx={{ my: 0.5 }} />}
+        {themeMenuItems}
+      </Menu>
     </Box>
   )
 }

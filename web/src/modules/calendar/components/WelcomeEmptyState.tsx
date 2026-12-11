@@ -1,4 +1,3 @@
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded"
 import LinkRounded from "@mui/icons-material/LinkRounded"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import ShareRounded from "@mui/icons-material/ShareRounded"
@@ -12,7 +11,6 @@ import type { AddCalendarTab } from "./AddCalendarDialog"
 
 export type WelcomeEmptyStateProps = {
   onAdd: (tab: AddCalendarTab) => void
-  onTryDemo: () => void
 }
 
 function ActionCard({
@@ -93,11 +91,8 @@ function ActionCard({
   )
 }
 
-/** The first visit: how to bring a timetable in, or try the demo in one click. */
-export function WelcomeEmptyState({
-  onAdd,
-  onTryDemo,
-}: WelcomeEmptyStateProps) {
+/** The first visit: how to bring a timetable in. */
+export function WelcomeEmptyState({ onAdd }: WelcomeEmptyStateProps) {
   return (
     <Box sx={{ height: "100%", overflowY: "auto" }}>
       <Box
@@ -122,20 +117,14 @@ export function WelcomeEmptyState({
               component="h1"
               sx={{ fontSize: { xs: "2rem", md: "2.5rem" } }}
             >
-              Votre emploi du temps, enfin lisible.
+              Ajoutez votre emploi du temps
             </Typography>
             <Typography sx={{ color: "text.secondary", maxWidth: 520 }}>
-              Ajoutez le calendrier de votre formation : il reste dans ce
-              navigateur, s’ouvre instantanément et se met à jour tout seul.
+              Choisissez votre établissement ou importez le lien de votre
+              calendrier.
             </Typography>
           </Stack>
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-              gap: 3,
-            }}
-          >
+          <Stack spacing={2.5}>
             <ActionCard
               primary
               icon={<SchoolRounded />}
@@ -155,13 +144,7 @@ export function WelcomeEmptyState({
               description="Un camarade vous a envoyé son calendrier."
               onClick={() => onAdd("shared")}
             />
-            <ActionCard
-              icon={<AutoAwesomeRounded />}
-              title="Essayer la démo"
-              description="Une semaine de licence, prête en un clic."
-              onClick={onTryDemo}
-            />
-          </Box>
+          </Stack>
         </Stack>
         <Box
           aria-hidden
@@ -187,14 +170,14 @@ export function WelcomeEmptyState({
             height={84}
           />
           <EventTilePreview
-            title="Bases de données · TD"
+            title="Bases de données (TD)"
             time="10:45 – 12:15"
             location="Salle B204"
             color="#10B981"
             height={72}
           />
           <EventTilePreview
-            title="Développement web · TP"
+            title="Développement web (TP)"
             time="14:00 – 17:00"
             location="Labo info 3"
             color="#F59E0B"

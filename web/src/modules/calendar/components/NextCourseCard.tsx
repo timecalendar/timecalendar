@@ -96,17 +96,22 @@ export function NextCourseCard({
               color: "text.secondary",
               display: "flex",
               alignItems: "center",
-              gap: 0.5,
-              "& > svg": { fontSize: 13 },
+              flexWrap: "wrap",
+              columnGap: 1.5,
+              "& > span": {
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 0.5,
+                "& > svg": { fontSize: 13 },
+              },
             }}
           >
-            {formatTimeRange(start, new Date(event.end))}
+            <span>{formatTimeRange(start, new Date(event.end))}</span>
             {event.location && (
-              <>
-                {" · "}
+              <span>
                 <PlaceOutlined aria-hidden />
                 {event.location}
-              </>
+              </span>
             )}
           </Typography>
         </Box>

@@ -78,9 +78,7 @@ export function SubjectsManagerSheet({
     >
       <Stack spacing={3} sx={{ pb: 2 }}>
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          Renommez un cours, choisissez sa couleur ou ajoutez un emoji. Vos
-          modifications restent dans ce navigateur et survivent à chaque
-          synchronisation.
+          Renommez un cours, changez sa couleur ou ajoutez un emoji.
         </Typography>
 
         {subjects.length > 5 && (
@@ -175,12 +173,15 @@ export function SubjectsManagerSheet({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {subject.displayTitle !== subject.rawTitle
-                      ? `${subject.rawTitle} · `
-                      : ""}
-                    {subject.occurrences > 0
-                      ? `${subject.occurrences} séance${subject.occurrences > 1 ? "s" : ""}`
-                      : "Absent du calendrier actuel"}
+                    {(() => {
+                      const count =
+                        subject.occurrences > 0
+                          ? `${subject.occurrences} séance${subject.occurrences > 1 ? "s" : ""}`
+                          : "Absent du calendrier actuel"
+                      return subject.displayTitle !== subject.rawTitle
+                        ? `${subject.rawTitle} (${count})`
+                        : count
+                    })()}
                   </Typography>
                 </Box>
                 {subject.examRule === "forced" && (

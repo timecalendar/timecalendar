@@ -79,7 +79,6 @@ export type SavedCalendar = {
   /** An opaque `#RRGGBB` hex: checkbox, badges and the fallback event colour. */
   color: string
   visible: boolean
-  isDemo?: boolean
   /** ISO 8601 instant of the last successful sync. */
   lastSyncedAt?: string
 }

@@ -1,7 +1,20 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
+
+const SHARED_TOKEN = "shared-e2e-token-2026"
+
+async function importSharedCalendar(page: Page) {
+  await page.getByRole("button", { name: /Ouvrir un lien partagé/i }).click()
+  const addDialog = page.getByRole("dialog", { name: /Ajouter un calendrier/i })
+  await expect(addDialog).toBeVisible()
+  await addDialog.getByLabel(/Lien partagé ou code/i).fill(SHARED_TOKEN)
+  await addDialog
+    .getByRole("button", { name: /Ajouter ce calendrier/i })
+    .click()
+  await expect(addDialog).toBeHidden()
+}
 
 test.describe("Interactive student web calendar (/app)", () => {
-  test("redirects /calendar to /app and supports demo onboarding, views, detail sheet, Ctrl+K search, and .ics export", async ({
+  test("redirects /calendar to /app and supports shared import, views, detail sheet, Ctrl+K search, and menu", async ({
     page,
   }) => {
     const errors: string[] = []
@@ -13,18 +26,18 @@ test.describe("Interactive student web calendar (/app)", () => {
     await page.goto("/calendar")
     await expect(page).toHaveURL(/\/app$/)
 
-    // Welcome empty state -> 1-click demo
+    // Welcome empty state -> import shared calendar
     await expect(
-      page.getByRole("heading", { name: /Votre emploi du temps/i }),
+      page.getByRole("heading", { name: /Ajoutez votre emploi du temps/i }),
     ).toBeVisible()
-    await page.getByRole("button", { name: /Essayer la démo/i }).click()
+    await importSharedCalendar(page)
 
     // Desktop timed grid loads
     await expect(page.locator(".tc-day-header").first()).toBeVisible()
     await expect(
       page
         .getByRole("complementary", { name: "Calendriers et navigation" })
-        .getByText("L3 Informatique · Démo"),
+        .getByText("L3 Informatique · Lyon 1"),
     ).toBeVisible()
 
     // Switch views via keyboard shortcuts (a -> Agenda, 5 -> 5 jours)
@@ -38,20 +51,14 @@ test.describe("Interactive student web calendar (/app)", () => {
     ).toBeVisible()
     await expect(page.locator(".tc-day-header").first()).toBeVisible()
 
-    // Open Event Detail Sheet & trigger single-event .ics download
+    // Open Event Detail Sheet
     await page
       .locator("main")
-      .getByText("Algorithmique avancée")
+      .getByText("Algorithmique & Structures de données")
       .first()
       .click()
     const detailDialog = page.getByRole("dialog")
     await expect(detailDialog).toBeVisible()
-    const downloadPromise = page.waitForEvent("download")
-    await detailDialog
-      .getByRole("button", { name: /Ajouter au calendrier \(\.ics\)/i })
-      .click()
-    const download = await downloadPromise
-    expect(download.suggestedFilename()).toMatch(/\.ics$/)
     await page.keyboard.press("Escape")
     await expect(detailDialog).toBeHidden()
 
@@ -96,7 +103,7 @@ test.describe("Interactive student web calendar (/app)", () => {
     })
     const page = await context.newPage()
     await page.goto("/app")
-    await page.getByRole("button", { name: /Essayer la démo/i }).click()
+    await importSharedCalendar(page)
     await expect(
       page.getByRole("group", { name: /Jours de la semaine/i }),
     ).toBeVisible()
@@ -119,19 +126,22 @@ test.describe("Interactive student web calendar (/app)", () => {
     })
 
     await page.goto("/app")
-    await page.getByRole("button", { name: /Essayer la démo/i }).click()
+    await importSharedCalendar(page)
     await expect(page.locator(".tc-day-header").first()).toBeVisible()
 
-    // Open a regular course and mark it as an exam in 1 click (no modal)
+    // Open a regular course and mark it as an exam from the overflow menu
     await page
       .locator("main")
-      .getByText("Algorithmique avancée")
+      .getByText("Algorithmique & Structures de données")
       .first()
       .click()
     const detailDialog = page.getByRole("dialog")
     await expect(detailDialog).toBeVisible()
-    await detailDialog.getByRole("button", { name: "Marquer examen" }).click()
-    await expect(detailDialog.getByText("Examen · Par toi")).toBeVisible()
+    await detailDialog
+      .getByRole("button", { name: /Options du cours/i })
+      .click()
+    await page.getByRole("menuitem", { name: /Marquer comme examen/i }).click()
+    await expect(detailDialog.getByText("Examen")).toBeVisible()
 
     // Customize the subject right from the detail sheet
     await detailDialog

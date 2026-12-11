@@ -30,9 +30,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
       sx={[
         {
           top: 0,
-          backdropFilter: "saturate(180%) blur(12px)",
-          backgroundColor: (theme) =>
-            `color-mix(in srgb, ${(theme.vars ?? theme).palette.background.default} 86%, transparent)`,
+          backgroundColor: "background.default",
         },
         transparent && { borderBottomColor: "transparent" },
       ]}

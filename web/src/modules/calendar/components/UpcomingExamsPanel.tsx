@@ -262,7 +262,7 @@ export function UpcomingExamsPanel({
                       width: "100%",
                     }}
                   >
-                    {format(start, "EEE d MMM · HH:mm", { locale: fr })}
+                    {format(start, "EEE d MMM 'à' HH:mm", { locale: fr })}
                   </Typography>
                 </ButtonBase>
                 <Tooltip title="Ce n’est pas un examen">

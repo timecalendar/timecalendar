@@ -20,7 +20,6 @@ import {
   shiftAnchor,
   startOfCalendarWeek,
 } from "@/modules/calendar/helpers/dateHelpers"
-import { exportIcs } from "@/modules/calendar/helpers/exportIcs"
 import { useKeyboardShortcuts } from "@/modules/calendar/hooks/useKeyboardShortcuts"
 import { useNow } from "@/modules/calendar/hooks/useNow"
 import {
@@ -212,7 +211,7 @@ function PublicTimetable({
           onToday={() => goTo(new Date())}
           onOpenInWebApp={openInWebApp}
           onSearch={() => setSearchOpen(true)}
-          onDownload={() => exportIcs(synced.events, { name: calendar.name })}
+          onShowShortcuts={() => setShortcutsOpen(true)}
           onPrint={() => window.print()}
           onCopyLink={() => void copyLink()}
         />

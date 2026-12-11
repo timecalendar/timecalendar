@@ -338,10 +338,10 @@ function SearchResult({
   onPick: () => void
 }) {
   const { start, end } = eventInterval(event)
-  const when = `${capitalize(format(start, "EEE d MMM", { locale: fr }))} · ${
-    event.allDay ? "Journée" : formatTimeRange(start, end)
+  const when = `${capitalize(format(start, "EEE d MMM", { locale: fr }))}, ${
+    event.allDay ? "journée" : formatTimeRange(start, end)
   }`
-  const details = [event.location, event.teachers.join(", ")].filter(Boolean)
+  const teacherText = event.teachers.join(", ")
   return (
     <Box
       component="li"
@@ -401,19 +401,18 @@ function SearchResult({
           }}
         >
           {when}
-          {details.length > 0 && (
+          {event.location && (
             <>
-              {" · "}
-              {event.location && (
-                <PlaceOutlined
-                  aria-hidden
-                  sx={{ fontSize: 12, verticalAlign: "-2px", mr: 0.5 }}
-                />
-              )}
-              {details.join(" · ")}
+              {", "}
+              <PlaceOutlined
+                aria-hidden
+                sx={{ fontSize: 12, verticalAlign: "-2px", mr: 0.5 }}
+              />
+              {event.location}
             </>
           )}
-          {event.canceled && " · Annulé"}
+          {teacherText && `, ${teacherText}`}
+          {event.canceled && " (Annulé)"}
         </Typography>
       </Box>
       {showCalendar ? (

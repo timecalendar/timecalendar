@@ -142,7 +142,7 @@ describe("workspace reducers", () => {
     expect(b.calendar.color).not.toBe(a.calendar.color)
   })
 
-  it("enforces MAX_CALENDARS for remote calendars while still allowing demo and existing tokens", () => {
+  it("enforces MAX_CALENDARS while still allowing re-adding existing tokens", () => {
     let state = EMPTY_WORKSPACE
     for (let i = 0; i < 12; i += 1) {
       state = addCalendar(state, {
@@ -153,14 +153,10 @@ describe("workspace reducers", () => {
     expect(() =>
       addCalendar(state, { token: "token-extra-13", name: "Cal 13" }),
     ).toThrow(/12/)
-    // Re-adding an existing token and adding the demo calendar still succeed.
+    // Re-adding an existing token still succeeds.
     expect(
       addCalendar(state, { token: "token-0000", name: "Cal 0" }).calendar.token,
     ).toBe("token-0000")
-    expect(
-      addCalendar(state, { token: "demo", name: "Démo", isDemo: true }).calendar
-        .isDemo,
-    ).toBe(true)
   })
 })
 
@@ -221,7 +217,7 @@ describe("parseWorkspace", () => {
           },
           { id: "2", token: "token-one", name: "Duplicate" },
           { id: "3", token: "bad token!", name: "Invalid" },
-          { id: "4", token: "demo", name: "Démo", isDemo: true },
+          { id: "4", token: "demo", name: "Démo" },
           "garbage",
         ],
         preferences: { view: "month", sidebarOpen: false },
@@ -237,7 +233,7 @@ describe("parseWorkspace", () => {
         },
       }),
     )
-    expect(state.calendars.map((c) => c.id)).toEqual(["1", "4"])
+    expect(state.calendars.map((c) => c.id)).toEqual(["1"])
     expect(state.calendars[0]).toMatchObject({
       color: "#E91E63",
       visible: false,
@@ -247,23 +243,14 @@ describe("parseWorkspace", () => {
     expect(state.eventCache["token-one"]?.events).toEqual([event()])
   })
 
-  it("enforces token === demo <-> isDemo and keeps demo outside the remote cap", () => {
+  it("caps parsed calendars at MAX_CALENDARS", () => {
     const rawCalendars = Array.from({ length: 13 }, (_, i) => ({
       id: `r-${i}`,
       token: `token-${String(i).padStart(4, "0")}`,
       name: `Remote ${i}`,
-      isDemo: i === 0, // tampered flag on a real token
     }))
-    rawCalendars.push({
-      id: "d-1",
-      token: "demo",
-      name: "Démo",
-      isDemo: false, // tampered missing flag on demo token
-    })
     const parsed = parseWorkspace(JSON.stringify({ calendars: rawCalendars }))
-    expect(parsed.calendars.filter((c) => !c.isDemo)).toHaveLength(12)
-    expect(parsed.calendars.find((c) => c.id === "r-0")?.isDemo).toBeUndefined()
-    expect(parsed.calendars.find((c) => c.id === "d-1")?.isDemo).toBe(true)
+    expect(parsed.calendars).toHaveLength(12)
   })
 })
 

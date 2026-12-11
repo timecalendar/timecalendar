@@ -249,7 +249,11 @@ export function MobileDayView({
               action={
                 jumpTarget &&
                 !isSameDay(jumpTarget, week.start) && (
-                  <WeekJumpButton target={jumpTarget} onJump={onSelectDate} />
+                  <WeekJumpButton
+                    target={jumpTarget}
+                    anchorDate={anchorDate}
+                    onJump={onSelectDate}
+                  />
                 )
               }
             />

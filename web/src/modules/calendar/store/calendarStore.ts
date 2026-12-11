@@ -35,7 +35,6 @@ import {
 // recovers from a missing, blocked or corrupted entry with an empty workspace.
 
 export const WORKSPACE_STORAGE_KEY = "tc_web_workspace_v1"
-export const DEMO_TOKEN = "demo"
 export const MAX_CALENDARS = 12
 
 export type WorkspacePreferences = {
@@ -131,12 +130,11 @@ export type NewCalendarInput = {
   schoolId?: string | null
   schoolName?: string | null
   color?: string
-  isDemo?: boolean
 }
 
-/** Number of synced (non-demo) calendars currently saved. */
+/** Number of synced calendars currently saved. */
 export const countRemoteCalendars = (calendars: readonly SavedCalendar[]) =>
-  calendars.filter((calendar) => !calendar.isDemo).length
+  calendars.length
 
 export const isCalendarLimitReached = (state: WorkspaceState) =>
   countRemoteCalendars(state.calendars) >= MAX_CALENDARS
@@ -150,7 +148,6 @@ export function addCalendar(
   state: WorkspaceState,
   input: NewCalendarInput,
 ): { state: WorkspaceState; calendar: SavedCalendar } {
-  const isDemo = input.isDemo === true || input.token === DEMO_TOKEN
   const existing = state.calendars.find((c) => c.token === input.token)
   if (existing) {
     const calendar = { ...existing, visible: true }
@@ -164,7 +161,7 @@ export function addCalendar(
       calendar,
     }
   }
-  if (!isDemo && countRemoteCalendars(state.calendars) >= MAX_CALENDARS) {
+  if (countRemoteCalendars(state.calendars) >= MAX_CALENDARS) {
     throw new Error(
       `Limite de ${MAX_CALENDARS} calendriers atteinte. Supprimez-en un pour en ajouter un autre.`,
     )
@@ -177,7 +174,6 @@ export function addCalendar(
     visible: true,
     ...(input.schoolId ? { schoolId: input.schoolId } : {}),
     ...(input.schoolName ? { schoolName: input.schoolName } : {}),
-    ...(isDemo ? { isDemo: true } : {}),
   }
   return {
     state: { ...state, calendars: [...state.calendars, calendar] },
@@ -606,11 +602,10 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
   const id = optionalString(raw.id, 100)
   const token = optionalString(raw.token, 128)
   if (!id || !token) return null
-  if (token !== DEMO_TOKEN && !isValidCalendarToken(token)) return null
+  if (!isValidCalendarToken(token)) return null
   const schoolId = optionalString(raw.schoolId, 100)
   const schoolName = optionalString(raw.schoolName)
   const lastSyncedAt = parseInstant(raw.lastSyncedAt)
-  const isDemo = token === DEMO_TOKEN
   return {
     id,
     token,
@@ -619,7 +614,6 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
     visible: raw.visible !== false,
     ...(schoolId ? { schoolId } : {}),
     ...(schoolName ? { schoolName } : {}),
-    ...(isDemo ? { isDemo: true } : {}),
     ...(lastSyncedAt ? { lastSyncedAt } : {}),
   }
 }
@@ -715,10 +709,8 @@ export function parseWorkspace(raw: string | null): WorkspaceState {
     .map(parseSavedCalendar)
     .filter((calendar): calendar is SavedCalendar => {
       if (!calendar || seenTokens.has(calendar.token)) return false
-      if (!calendar.isDemo) {
-        if (remoteCount >= MAX_CALENDARS) return false
-        remoteCount += 1
-      }
+      if (remoteCount >= MAX_CALENDARS) return false
+      remoteCount += 1
       seenTokens.add(calendar.token)
       return true
     })

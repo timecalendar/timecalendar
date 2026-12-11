@@ -9,15 +9,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Click to toggle directly between light and dark; the Storybook toolbar sets the starting scheme. */
+/** Click to pick between Light, Dark, and System theme modes. */
 export const Default: Story = {}
 
 export const EnglishLabels: Story = {
   args: {
     labels: {
-      light: "Light theme",
-      dark: "Dark theme",
-      system: "System theme",
+      light: "Light",
+      dark: "Dark",
+      system: "System",
     },
   },
 }
