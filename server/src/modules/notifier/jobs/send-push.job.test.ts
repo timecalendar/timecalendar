@@ -104,6 +104,17 @@ describe("SendPushJob", () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it("skips sending when a queued job lacks source calendarIds (fail closed)", async () => {
+    const { subscription } = await createSubscription()
+    const token = subscription.fcmNotificationChannel.token
+
+    await expect(
+      job.process(buildJob(subscription.id, token)),
+    ).resolves.toBeUndefined()
+
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it("hard-deletes the subscription and its FCM channel on an invalid token without throwing", async () => {
     notify.mockResolvedValue(null)
     const { calendar, subscription } = await createSubscription()

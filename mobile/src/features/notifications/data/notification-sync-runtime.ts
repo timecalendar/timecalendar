@@ -182,17 +182,29 @@ export function createNotificationSyncRuntime(
       // Persist pendingNativeDelete BEFORE removing each token so a crash or
       // offline deleteToken() failure never strands local cleanup.
       if (registeredTokens.length > 0) {
-        await Promise.all(
+        // Wait for EVERY unsubscribe request to settle before returning or
+        // throwing so a still-in-flight unsubscribe can never remove a token
+        // newly registered by a later generation.
+        const results = await Promise.allSettled(
           registeredTokens.map(async (registeredToken) => {
             await dependencies.unsubscribeTransport?.(
               registeredToken,
               requestController.signal,
               generation,
             )
-            dependencies.setPendingNativeDelete?.(true)
-            dependencies.removeRegisteredToken?.(registeredToken)
+            if (identitiesMatch(generation, capturedEpoch)) {
+              dependencies.setPendingNativeDelete?.(true)
+              dependencies.removeRegisteredToken?.(registeredToken)
+            }
           }),
         )
+        const firstFailure = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
+        )
+        if (firstFailure !== undefined) {
+          throw firstFailure.reason
+        }
         token = undefined
         needsNativeDelete = true
       }
@@ -366,7 +378,9 @@ export function createNotificationSyncRuntime(
             generation,
           )
           .then(() => {
-            dependencies.removeRegisteredToken?.(staleToken)
+            if (identitiesMatch(generation, capturedEpoch)) {
+              dependencies.removeRegisteredToken?.(staleToken)
+            }
           })
           .catch(() => {})
       }

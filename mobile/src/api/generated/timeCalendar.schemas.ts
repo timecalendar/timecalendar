@@ -43,6 +43,7 @@ export interface NotificationSubscriptionCreate {
    * Monotonic client intent generation used as an ordering fence so a delayed
    * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
    * @minimum 0
+   * @maximum 9007199254740991
    */
   clientGeneration?: number
 }
@@ -53,6 +54,7 @@ export interface NotificationSubscriptionUnsubscribe {
    * Monotonic client intent generation paired with PUT so an older in-flight
    * registration cannot resurrect a subscription after revocation.
    * @minimum 0
+   * @maximum 9007199254740991
    */
   clientGeneration?: number
 }

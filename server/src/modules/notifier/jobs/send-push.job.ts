@@ -20,6 +20,10 @@ export class SendPushJob implements JobProcessorInterface {
   async process(job: Job<SendPushJobData>) {
     const { subscriptionId, token, calendarIds, push } = job.data
 
+    // Fail closed if source calendar IDs are missing so even a pre-deploy
+    // queued job cannot disclose timetable details for a deleted calendar.
+    if (!calendarIds || calendarIds.length === 0) return
+
     // Revalidate right before sending so a queued or retried job never delivers
     // timetable details after the user unsubscribed, rotated their token, or
     // deleted one of the source calendars.

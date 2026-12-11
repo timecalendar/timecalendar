@@ -78,13 +78,37 @@ export class NotificationSubscriptionRepository {
 
   async deleteByFcmToken(
     fcmToken: string,
-    clientGeneration?: number,
+    clientGeneration?: number | null,
   ): Promise<boolean> {
     const tokenHash = hashFcmToken(fcmToken)
+    const normalizedGen = clientGeneration ?? undefined
     return this.dataSource.transaction(async (manager) => {
       await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
         tokenHash,
       ])
+
+      if (normalizedGen !== undefined) {
+        const existingRows: { lastClientGeneration: string | null }[] =
+          await manager.query(
+            `SELECT ns."lastClientGeneration"
+             FROM "notification_subscription" ns
+             JOIN "fcm_notification_channel" fcm
+               ON fcm."notificationSubscriptionId" = ns."id"
+             WHERE fcm."token" = $1
+             LIMIT 1`,
+            [fcmToken],
+          )
+        const existingGen = existingRows[0]?.lastClientGeneration ?? null
+        if (
+          existingGen !== null &&
+          BigInt(normalizedGen) < BigInt(existingGen)
+        ) {
+          // Stale unsubscribe from an earlier generation than the active
+          // subscription: ignore so a delayed revoke cannot delete a newer
+          // re-subscription.
+          return false
+        }
+      }
 
       const deleted: { id: string }[] = await manager.query(
         `WITH deleted AS (
@@ -111,7 +135,7 @@ export class NotificationSubscriptionRepository {
                  ELSE GREATEST("revoked_fcm_token"."revokedGeneration", EXCLUDED."revokedGeneration")
                END,
                "revokedAt" = now()`,
-        [tokenHash, clientGeneration ?? null],
+        [tokenHash, normalizedGen ?? null],
       )
 
       return deleted.length > 0
@@ -128,39 +152,52 @@ export class NotificationSubscriptionRepository {
     },
     calendars: Calendar[],
     fcmToken: string,
-    clientGeneration?: number,
+    clientGeneration?: number | null,
   ): Promise<NotificationSubscription | null> {
     const calendarIds = Array.from(new Set(calendars.map((c) => c.id)))
     const tokenHash = hashFcmToken(fcmToken)
+    const normalizedGen = clientGeneration ?? undefined
 
     return this.dataSource.transaction(async (manager) => {
       await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
         tokenHash,
       ])
 
-      const revokedRows: { revokedGeneration: string | null }[] =
-        await manager.query(
-          `SELECT "revokedGeneration"
-           FROM "revoked_fcm_token"
-           WHERE "tokenHash" = $1`,
-          [tokenHash],
-        )
-
-      if (revokedRows.length > 0) {
-        const revokedGen = revokedRows[0].revokedGeneration
+      // Keep the revocation fence intact across newer PUTs so an even older
+      // delayed PUT still hits the fence and cannot overwrite or resurrect.
+      if (normalizedGen !== undefined) {
+        const revokedRows: { revokedGeneration: string | null }[] =
+          await manager.query(
+            `SELECT "revokedGeneration"
+             FROM "revoked_fcm_token"
+             WHERE "tokenHash" = $1`,
+            [tokenHash],
+          )
+        const revokedGen = revokedRows[0]?.revokedGeneration ?? null
         if (
-          clientGeneration !== undefined &&
           revokedGen !== null &&
-          BigInt(clientGeneration) <= BigInt(revokedGen)
+          BigInt(normalizedGen) <= BigInt(revokedGen)
         ) {
-          // Stale PUT from before or at the revocation generation: ignore so it
-          // cannot recreate a revoked subscription.
           return null
         }
-        await manager.query(
-          `DELETE FROM "revoked_fcm_token" WHERE "tokenHash" = $1`,
-          [tokenHash],
-        )
+
+        const existingRows: { lastClientGeneration: string | null }[] =
+          await manager.query(
+            `SELECT ns."lastClientGeneration"
+             FROM "notification_subscription" ns
+             JOIN "fcm_notification_channel" fcm
+               ON fcm."notificationSubscriptionId" = ns."id"
+             WHERE fcm."token" = $1
+             LIMIT 1`,
+            [fcmToken],
+          )
+        const existingGen = existingRows[0]?.lastClientGeneration ?? null
+        if (
+          existingGen !== null &&
+          BigInt(normalizedGen) < BigInt(existingGen)
+        ) {
+          return null
+        }
       }
 
       // Fast single-statement atomic CTE update for existing subscriptions (the
@@ -179,6 +216,11 @@ export class NotificationSubscriptionRepository {
                "isActive" = $4,
                "locale" = $5,
                "timezone" = $6,
+               "lastClientGeneration" = CASE
+                 WHEN $8::bigint IS NULL THEN ns."lastClientGeneration"
+                 WHEN ns."lastClientGeneration" IS NULL THEN $8::bigint
+                 ELSE GREATEST(ns."lastClientGeneration", $8::bigint)
+               END,
                "updatedAt" = now()
            FROM target t
            WHERE ns."id" = t.id
@@ -206,6 +248,7 @@ export class NotificationSubscriptionRepository {
           subscriptionData.locale,
           subscriptionData.timezone,
           calendarIds,
+          normalizedGen ?? null,
         ],
       )
 
@@ -218,8 +261,8 @@ export class NotificationSubscriptionRepository {
       // Create path (new device token)
       const [inserted]: NotificationSubscription[] = await manager.query(
         `INSERT INTO "notification_subscription"
-           ("frequency", "nbDaysAhead", "isActive", "locale", "timezone")
-         VALUES ($1, $2, $3, $4, $5)
+           ("frequency", "nbDaysAhead", "isActive", "locale", "timezone", "lastClientGeneration")
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING *`,
         [
           subscriptionData.frequency,
@@ -227,6 +270,7 @@ export class NotificationSubscriptionRepository {
           subscriptionData.isActive,
           subscriptionData.locale,
           subscriptionData.timezone,
+          normalizedGen ?? null,
         ],
       )
 

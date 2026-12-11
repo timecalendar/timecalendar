@@ -792,4 +792,49 @@ describe("notification sync runtime", () => {
     expect(h.isLegacyCleanupDone()).toBe(true)
     expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
   })
+
+  it("never lets a late unsubscribe response erase a token re-registered by a newer generation", async () => {
+    let isActive = true
+    const slowUnsubA = deferred<void>()
+    const failUnsubB = deferred<void>()
+    const h = harness({
+      getPreferences: () => ({
+        frequency: "immediately",
+        nbDaysAhead: 7,
+        isActive,
+      }),
+    })
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    // Rotate to token-b with a failing PUT so both token-a and token-b are in the journal
+    h.transport.mockRejectedValueOnce(new Error("offline"))
+    h.runtime.updateToken("token-b")
+    await flush()
+    expect(h.getRegisteredTokens()).toEqual(["token-a", "token-b"])
+
+    // User opts out: token-b unsubscribe rejects fast while token-a stays in flight
+    h.unsubscribeTransport
+      .mockImplementationOnce(() => slowUnsubA.promise)
+      .mockImplementationOnce(() => failUnsubB.promise)
+    isActive = false
+    h.runtime.invalidate()
+    await flush()
+
+    failUnsubB.reject(new Error("timeout"))
+    await flush()
+
+    // User re-enables notifications and re-registers token-a before slowUnsubA settles
+    isActive = true
+    h.runtime.updateToken("token-a")
+    h.runtime.invalidate()
+    await flush()
+
+    // Now the stale unsubscribe for token-a finally resolves: it must NOT remove token-a
+    slowUnsubA.resolve(undefined)
+    await flush()
+
+    expect(h.getRegisteredTokens()).toContain("token-a")
+  })
 })

@@ -37,6 +37,9 @@ export class NotificationSubscription {
   @Column({ type: "varchar", default: "Europe/Paris" })
   timezone: string
 
+  @Column({ type: "bigint", nullable: true })
+  lastClientGeneration: string | null
+
   @CreateDateColumn()
   createdAt: Date
 

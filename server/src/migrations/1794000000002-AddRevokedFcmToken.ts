@@ -16,9 +16,17 @@ export class AddRevokedFcmToken1794000000002 implements MigrationInterface {
       CREATE INDEX IF NOT EXISTS "IDX_revoked_fcm_token_revokedAt"
       ON "revoked_fcm_token" ("revokedAt")
     `)
+    await queryRunner.query(`
+      ALTER TABLE "notification_subscription"
+      ADD COLUMN IF NOT EXISTS "lastClientGeneration" bigint
+    `)
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      ALTER TABLE "notification_subscription"
+      DROP COLUMN IF EXISTS "lastClientGeneration"
+    `)
     await queryRunner.query(
       `DROP INDEX IF EXISTS "public"."IDX_revoked_fcm_token_revokedAt"`,
     )

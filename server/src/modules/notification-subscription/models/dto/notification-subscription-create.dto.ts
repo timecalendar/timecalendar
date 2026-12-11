@@ -51,5 +51,6 @@ export class NotificationSubscriptionCreate {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
   clientGeneration?: number
 }

@@ -65,28 +65,55 @@ export function useNotificationSyncRuntime(): void {
     }
     i18n.on("languageChanged", onLanguageChanged)
     let disposed = false
+    let isActiveAppState = AppState.currentState === "active"
+    let foregroundRetryTimer: ReturnType<typeof setTimeout> | undefined
+    const clearForegroundRetry = () => {
+      if (foregroundRetryTimer === undefined) return
+      clearTimeout(foregroundRetryTimer)
+      foregroundRetryTimer = undefined
+    }
+    const refreshAndResumeForeground = (allowRetry: boolean) => {
+      // Refresh OS permission BEFORE resuming foreground drain so a user
+      // returning from system settings after revoking notifications never
+      // triggers a getToken()/PUT under the stale `authorized` state.
+      void refreshNotificationPermission()
+        .then((freshPermission) => {
+          if (disposed || !isActiveAppState) return
+          clearForegroundRetry()
+          notificationSyncRuntime.updatePermission(freshPermission)
+          notificationSyncRuntime.foreground()
+          const { mayPrompt: canPrompt } = promptContextRef.current
+          if (canPrompt && freshPermission !== "authorized") {
+            void ensureNotificationPermission(true).catch(() => {})
+          }
+        })
+        .catch(() => {
+          if (disposed || !isActiveAppState) return
+          // Never resume a subscribe path under a potentially stale
+          // `authorized` state, but allow pending revocation/cleanup to run and
+          // retry the OS permission lookup once while still active.
+          if (promptContextRef.current.permission !== "authorized") {
+            notificationSyncRuntime.foreground()
+            return
+          }
+          if (allowRetry) {
+            clearForegroundRetry()
+            foregroundRetryTimer = setTimeout(() => {
+              foregroundRetryTimer = undefined
+              refreshAndResumeForeground(false)
+            }, 1_000)
+          }
+        })
+    }
     const appStateSubscription = AppState.addEventListener(
       "change",
       (state) => {
         if (state === "active") {
-          // Refresh OS permission BEFORE resuming foreground drain so a user
-          // returning from system settings after revoking notifications never
-          // triggers a getToken()/PUT under the stale `authorized` state.
-          void refreshNotificationPermission()
-            .then((freshPermission) => {
-              if (disposed) return
-              notificationSyncRuntime.updatePermission(freshPermission)
-              notificationSyncRuntime.foreground()
-              const { mayPrompt: canPrompt } = promptContextRef.current
-              if (canPrompt && freshPermission !== "authorized") {
-                void ensureNotificationPermission(true).catch(() => {})
-              }
-            })
-            .catch(() => {
-              // Do not resume foreground drain with a potentially stale
-              // `authorized` state when OS permission lookup itself failed.
-            })
+          isActiveAppState = true
+          refreshAndResumeForeground(true)
         } else {
+          isActiveAppState = false
+          clearForegroundRetry()
           notificationSyncRuntime.setActive(false)
         }
       },
@@ -100,6 +127,7 @@ export function useNotificationSyncRuntime(): void {
 
     return () => {
       disposed = true
+      clearForegroundRetry()
       unsubscribeOnline()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()

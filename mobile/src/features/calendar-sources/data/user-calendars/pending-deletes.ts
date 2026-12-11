@@ -151,20 +151,21 @@ export function drainPendingServerCalendarDeletes(): Promise<void> {
     drainAgain = true
     return inFlightDrain
   }
+  const initialSnapshot = readPendingTokens()
+  if (initialSnapshot.length === 0) {
+    return Promise.resolve()
+  }
   const runGeneration = generation
-  const promise = (async () => {
-    try {
+  const promise = Promise.resolve()
+    .then(async () => {
       drainAgain = false
-      const snapshot = readPendingTokens()
-      if (snapshot.length > 0) {
-        await flushPendingPass(runGeneration, snapshot, 0)
-      }
-    } finally {
-      if (runGeneration === generation) {
+      await flushPendingPass(runGeneration, initialSnapshot, 0)
+    })
+    .finally(() => {
+      if (runGeneration === generation && inFlightDrain === promise) {
         inFlightDrain = null
       }
-    }
-  })()
+    })
   inFlightDrain = promise
   return promise
 }

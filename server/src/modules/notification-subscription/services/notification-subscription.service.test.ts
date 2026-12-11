@@ -266,6 +266,22 @@ describe("NotificationSubscriptionService", () => {
         clientGeneration: 6,
       })
 
+      // Delayed PUT (gen 4) and delayed unsubscribe (gen 5) after gen 6 PUT are both ignored
+      await service.createOrUpdateSubscription({
+        frequency: NotificationFrequency.DAILY,
+        nbDaysAhead: 30,
+        isActive: false,
+        locale: "en",
+        timezone: "UTC",
+        calendarIds: [],
+        fcmToken,
+        clientGeneration: 4,
+      })
+      const delayedUnsubDeleted =
+        await notificationSubscriptionRepository.deleteByFcmToken(fcmToken, 5)
+      expect(delayedUnsubDeleted).toBe(false)
+
+      // Active subscription at gen 6 is intact and deleted by gen 7 unsubscribe
       const deletedFresh =
         await notificationSubscriptionRepository.deleteByFcmToken(fcmToken, 7)
       expect(deletedFresh).toBe(true)

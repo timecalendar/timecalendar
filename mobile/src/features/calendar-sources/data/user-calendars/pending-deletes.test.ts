@@ -46,6 +46,20 @@ describe("pending server calendar deletes queue", () => {
     expect(getPendingServerCalendarDeletes()).toEqual([])
   })
 
+  it("still processes later deletes after an empty startup drain", async () => {
+    await drainPendingServerCalendarDeletes()
+    mockDeleteCalendar.mockResolvedValueOnce(undefined)
+
+    enqueueServerCalendarDelete("tok-after-empty")
+    await drainPendingServerCalendarDeletes()
+
+    expect(mockDeleteCalendar).toHaveBeenCalledTimes(1)
+    expect(mockDeleteCalendar).toHaveBeenCalledWith({
+      token: "tok-after-empty",
+    })
+    expect(getPendingServerCalendarDeletes()).toEqual([])
+  })
+
   it("drops a write-ahead record without calling the server if the calendar is still in SQLite", async () => {
     mockGetByToken.mockResolvedValueOnce({
       id: "cal-1",
