@@ -886,7 +886,7 @@ describe("calendar zoom settlement", () => {
         const cancel = jest
           .spyOn(global, "cancelAnimationFrame")
           .mockImplementation((id) => {
-            frames[id - 1] = () => undefined
+            if (id != null) frames[id - 1] = () => undefined
           })
         try {
           const { result } = await renderHook(useOwnedCalendarZoom, {
