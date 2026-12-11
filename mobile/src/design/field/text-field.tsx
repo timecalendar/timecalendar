@@ -120,7 +120,17 @@ export function FieldChrome({
           {label}
         </ThemedText>
       ) : null}
-      <View style={dimmed}>{children}</View>
+      {/* collapsable={false}: without it this wrapper is a style-less View
+          that Fabric flattens away while enabled, and turning `disabled` on
+          gives it opacity, which forces Fabric to create it natively and move
+          the field box into it. On Android that flatten/unflatten move
+          crashed the iCal Import tap (busy → disabled) with "addViewAt:
+          failed to insert view … The specified child already has a parent".
+          Keeping the wrapper native in both states makes the toggle a plain
+          prop update with no re-parenting. */}
+      <View collapsable={false} style={dimmed}>
+        {children}
+      </View>
       {helper ? (
         <ThemedText
           type="small"
