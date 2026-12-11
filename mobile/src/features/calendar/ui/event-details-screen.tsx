@@ -32,10 +32,11 @@ import {
   EventDetailsHeader,
   useEventDetailsToolbar,
 } from "./event-details-actions"
+import { EventDetailsContent } from "./event-details-content"
 import {
-  EventDetailsContent,
   type EventExamControl,
-} from "./event-details-content"
+  examMenuSection,
+} from "./event-details-exam-menu"
 import {
   EventDetailsLoading,
   EventDetailsNotFound,
@@ -93,7 +94,6 @@ function ResolvedEventDetails({
           color: subject.color,
         }
       : event
-  const { toolbar, failure } = useEventDetailsToolbar(event, shown)
   const examOverrides = useExamOverrides()
   const examActions = useExamOverrideActions()
   const rawTitle = event.kind === "synced" ? event.title : undefined
@@ -118,6 +118,7 @@ function ResolvedEventDetails({
   const examControl: EventExamControl = {
     resolution: examResolution,
     rawTitle,
+    displayTitle: shown.title,
     occurrenceCount,
     onMarkOccurrence: () => feedback(examActions.markByUid(event.id)),
     onMarkSubject: () => {
@@ -138,6 +139,12 @@ function ResolvedEventDetails({
       }
     },
   }
+
+  const { toolbar, failure } = useEventDetailsToolbar(
+    event,
+    shown,
+    examMenuSection(examControl, t),
+  )
 
   const errorMessage =
     failure !== undefined
@@ -191,7 +198,7 @@ function ResolvedEventDetails({
             <EventDetailsContent
               event={shown}
               subject={subject}
-              examControl={examControl}
+              isExam={examResolution.isExam}
               locale={locale}
               displayZone={displayZone}
               onChecklistReorderActiveChange={setReordering}

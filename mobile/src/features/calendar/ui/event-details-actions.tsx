@@ -26,7 +26,8 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 export type EventDetailsFailure = "hide" | "delete"
 
 // The resolved event's header chrome (decision 3A): a personal event gets an
-// Edit button, and both kinds get the `•••` native menu — Share, then Hide /
+// Edit button, and both kinds get the `•••` native menu — Share, the exam
+// overrides, then Hide /
 // Unhide for a synced event or a destructive Delete for a personal one. The
 // hide commands are direct menu items (no chooser alert); a delete still asks
 // for confirmation because it cannot be undone.
@@ -34,6 +35,8 @@ export function useEventDetailsToolbar(
   event: EventDetails,
   /** What Share sends — the event as displayed (a customized subject's name). */
   shown: EventDetails = event,
+  /** The exam override commands, between Share and Hide / Delete. */
+  examSection?: HeaderMenuSection | undefined,
 ): {
   toolbar: HeaderToolbarProps
   failure: EventDetailsFailure | undefined
@@ -61,6 +64,9 @@ export function useEventDetailsToolbar(
     testID: "event-details-more",
     sections: [
       shareSection,
+      ...(examSection !== undefined && examSection.actions.length > 0
+        ? [examSection]
+        : []),
       event.kind === "personal" ? remove.section : hide.section,
     ],
   }

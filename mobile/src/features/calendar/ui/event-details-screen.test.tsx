@@ -654,6 +654,7 @@ describe.each(["ios", "android"] as const)(
       expect(await hasEdit()).toBe(false)
       expect(await menuItems()).toEqual([
         "Share",
+        "Mark as exam",
         "Hide this occurrence",
         "Hide all with this title",
       ])
@@ -720,7 +721,11 @@ describe.each(["ios", "android"] as const)(
       })
       await render(<EventDetailsScreen />)
       expect(screen.getByRole("header", { name: "(No title)" })).toBeTruthy()
-      expect(await menuItems()).toEqual(["Share", "Hide this occurrence"])
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Mark as exam",
+        "Hide this occurrence",
+      ])
     })
 
     it("offers Unhide for a hidden event and un-hides uid and name entries", async () => {
@@ -745,7 +750,11 @@ describe.each(["ios", "android"] as const)(
         namedHiddenEvents: ["Algorithms"],
       })
       await render(<EventDetailsScreen />)
-      expect(await menuItems()).toEqual(["Share", "Unhide event"])
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Mark as exam",
+        "Unhide event",
+      ])
       await pressMenuItem("unhide", "Unhide event")
       expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
       expect(hideActions.unhideUid).not.toHaveBeenCalled()
@@ -831,7 +840,11 @@ describe.each(["ios", "android"] as const)(
 
     it("offers Share and Delete, never hide", async () => {
       await render(<EventDetailsScreen />)
-      expect(await menuItems()).toEqual(["Share", "Delete Event"])
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Mark as exam",
+        "Delete Event",
+      ])
     })
 
     it("confirms Delete, then deletes with haptics and pops back", async () => {
@@ -991,56 +1004,114 @@ describe.each(["ios", "android"] as const)(
   },
 )
 
-describe("EventDetailsScreen manual exam overrides", () => {
-  it("marks a regular class as an exam in one tap, upgrades to subject, and resets", async () => {
-    await render(<EventDetailsScreen />)
-    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
+describe.each(["ios", "android"] as const)(
+  "EventDetailsScreen exam overrides in the header menu on %s",
+  (platform) => {
+    usePlatform(platform)
 
-    await fireEvent.press(screen.getByTestId("event-details-exam-mark"))
-    expect(getExamOverrides().forcedUids).toEqual(["ev-1"])
-    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
-    expect(screen.getByText("Marked as exam · By you")).toBeOnTheScreen()
-
-    await fireEvent.press(
-      screen.getByTestId("event-details-exam-always-subject"),
-    )
-    expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
-    expect(getExamOverrides().forcedUids).toEqual([])
-    expect(
-      screen.getByText("Always counted as exam · By you"),
-    ).toBeOnTheScreen()
-
-    await fireEvent.press(screen.getByTestId("event-details-exam-reset"))
-    expect(getExamOverrides().forcedSubjects).toEqual([])
-    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
-  })
-
-  it("prompts for occurrence vs all sessions when dismissing a recurring auto-detected exam", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
-    mockUseEventDetails.mockReturnValue({
-      event: eventDetails({ title: "Partiel Réseaux" }),
-      loading: false,
-      subjectOccurrenceCount: 3,
+    it("keeps exam controls and attribution out of the page", async () => {
+      const view = await render(<EventDetailsScreen />)
+      expect(view.queryByTestId("event-details-exam-section")).toBeNull()
+      await pressMenuItem("exam-mark", "Mark as exam")
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+      expect(view.queryByTestId("event-details-exam-section")).toBeNull()
+      expect(view.queryByText(/by you/i)).toBeNull()
     })
 
-    await render(<EventDetailsScreen />)
-    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
-    expect(screen.getByText("Detected via “partiel”")).toBeOnTheScreen()
+    it("marks a class as an exam, upgrades to the subject, and resets", async () => {
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails(),
+        loading: false,
+        subjectOccurrenceCount: 3,
+      })
+      const view = await render(<EventDetailsScreen />)
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Mark as exam",
+        "Mark all sessions as exams",
+        "Hide this occurrence",
+        "Hide all with this title",
+      ])
 
-    await fireEvent.press(screen.getByTestId("event-details-exam-dismiss"))
-    expect(alert).toHaveBeenCalledTimes(1)
-    const buttons = alert.mock.lastCall?.[2]
-    await act(async () => {
-      buttons?.[1]?.onPress?.()
+      await pressMenuItem("exam-mark", "Mark as exam")
+      expect(getExamOverrides().forcedUids).toEqual(["ev-1"])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Not an exam",
+        "Mark all sessions as exams",
+        "Hide this occurrence",
+        "Hide all with this title",
+      ])
+
+      await pressMenuItem("exam-mark-subject", "Mark all sessions as exams")
+      expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
+      expect(getExamOverrides().forcedUids).toEqual([])
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Not an exam (this session)",
+        "Reset for this subject",
+        "Hide this occurrence",
+        "Hide all with this title",
+      ])
+
+      await pressMenuItem("exam-reset-subject", "Reset for this subject")
+      expect(getExamOverrides().forcedSubjects).toEqual([])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
     })
 
-    expect(getExamOverrides().dismissedSubjects).toEqual(["partiel réseaux"])
-    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
-    expect(screen.getByTestId("event-details-exam-restore")).toBeOnTheScreen()
+    it("asks this session or all sessions when dismissing a recurring auto-detected exam", async () => {
+      const alert = jest
+        .spyOn(Alert, "alert")
+        .mockImplementation(() => undefined)
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ title: "Partiel Réseaux" }),
+        loading: false,
+        subjectOccurrenceCount: 3,
+      })
 
-    await fireEvent.press(screen.getByTestId("event-details-exam-restore"))
-    expect(getExamOverrides().dismissedSubjects).toEqual([])
-    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
-    alert.mockRestore()
-  })
-})
+      const view = await render(<EventDetailsScreen />)
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      expect(alert).toHaveBeenCalledTimes(1)
+      const buttons = alert.mock.lastCall?.[2]
+      await act(async () => {
+        buttons?.[1]?.onPress?.()
+      })
+
+      expect(getExamOverrides().dismissedSubjects).toEqual(["partiel réseaux"])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Mark this session as exam",
+        "Reset for this subject",
+        "Hide this occurrence",
+        "Hide all with this title",
+      ])
+
+      await pressMenuItem("exam-reset-subject", "Reset for this subject")
+      expect(getExamOverrides().dismissedSubjects).toEqual([])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+    })
+
+    it("dismisses a one-off auto-detected exam directly, then restores it", async () => {
+      const alert = jest.spyOn(Alert, "alert")
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ title: "Partiel Réseaux" }),
+        loading: false,
+        subjectOccurrenceCount: 1,
+      })
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      expect(alert).not.toHaveBeenCalled()
+      expect(getExamOverrides().dismissedUids).toEqual(["ev-1"])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+
+      await pressMenuItem("exam-restore", "Restore as exam")
+      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+    })
+  },
+)
