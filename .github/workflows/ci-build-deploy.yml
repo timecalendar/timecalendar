@@ -6,12 +6,13 @@ name: CI build & deploy
 # ci-mobile-e2e, ci-flutter).
 #
 # The `scope` job decides which expensive jobs a run needs: the server image
-# and its tests, the web image and its E2E, and the Helm chart each run only
-# when one of their inputs changed. The cheap repository checks (disclosure
-# scan, hooks, GHCR retention, e2e lifecycle) always run. The nightly schedule
-# and a manual dispatch run everything. The server and web static checks
-# (format, lint, typecheck: native Oxfmt, Oxlint and TypeScript 7, a few seconds
-# after install) follow the same server/web scope and need no image or services.
+# and its tests, the web image, its E2E and its Storybook tests, and the Helm
+# chart each run only when one of their inputs changed. The cheap repository
+# checks (disclosure scan, hooks, GHCR retention, e2e lifecycle) always run.
+# The nightly schedule and a manual dispatch run everything. The server and
+# web static checks (format, lint, typecheck: native Oxfmt, Oxlint and
+# TypeScript 7, a few seconds after install) follow the same server/web scope
+# and need no image or services.
 #
 # Preprod deploys are never blocked by CI/tests: on main, build-server and
 # build-web push main-<sha> (the tag argocd-image-updater watches), sha-<sha>
@@ -202,10 +203,6 @@ jobs:
       working-directory: ./web
       run: pnpm run test
 
-    - name: Build Storybook
-      working-directory: ./web
-      run: pnpm run build-storybook
-
     # Scoped to web and the API client: the server and mobile dependency trees
     # carry known high advisories in transitive dependencies that have no
     # patched release in range yet, which would fail every web change.
@@ -267,6 +264,72 @@ jobs:
         path: web/test-results
         retention-days: 7
         if-no-files-found: ignore
+
+  # Storybook test-runner against the static Storybook build: every story must
+  # render, pass its play function, and pass its axe checks (preview.tsx sets
+  # `a11y: { test: "error" }`), so an accessibility regression such as a
+  # contrast failure fails CI. Runs beside web-static and web-e2e.
+  web-storybook:
+    name: Web Storybook tests
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
+
+    - name: Build the API client types
+      run: pnpm --filter @timecalendar/api-client run tsc
+
+    - name: Build Storybook
+      run: pnpm --filter @timecalendar/web run build-storybook
+
+    - name: Read Playwright version
+      id: playwright
+      run: echo "version=$(pnpm --filter @timecalendar/web exec playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+    # The test-runner launches headless Chromium, which only needs the
+    # headless shell; its own key keeps it apart from web-e2e's full Chromium.
+    - name: Cache Playwright browsers
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
+
+    - name: Install Playwright Chromium headless shell
+      run: pnpm --filter @timecalendar/web exec playwright install --with-deps --only-shell chromium
+
+    - name: Run Storybook tests
+      run: |
+        set -euo pipefail
+        python3 -m http.server 6006 --bind 127.0.0.1 --directory web/storybook-static > /tmp/storybook-http.log 2>&1 &
+        server_pid=$!
+        trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+        for _ in $(seq 1 30); do
+          curl -sf -o /dev/null http://127.0.0.1:6006/index.json && break
+          sleep 1
+        done
+        if ! curl -sf -o /dev/null http://127.0.0.1:6006/index.json; then
+          echo "::error::The static Storybook server did not come up on port 6006"
+          cat /tmp/storybook-http.log
+          exit 1
+        fi
+        pnpm --filter @timecalendar/web run test-storybook --url http://127.0.0.1:6006
 
   test-ghcr-retention:
     name: Test GHCR retention contract
@@ -565,6 +628,7 @@ jobs:
       - server-static
       - web-static
       - web-e2e
+      - web-storybook
       - test-ghcr-retention
       - test-chart
       - test-hooks
