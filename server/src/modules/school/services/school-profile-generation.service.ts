@@ -68,8 +68,6 @@ export class SchoolProfileGenerationService {
   ) {}
 
   async generateSchoolProfile(schoolId: string): Promise<SchoolProfile> {
-    this.logger.log(`Generating profile for school ID: ${schoolId}`)
-
     // Fetch the school entity
     const school = await this.schoolRepository.findOneOrFail(schoolId)
 
@@ -105,8 +103,6 @@ export class SchoolProfileGenerationService {
         toolChoice: { type: "tool", toolName: "web_search_preview" },
       })
 
-      this.logger.log(`Generated profile data for ${school.name}`)
-
       // Extract and parse the JSON response
       let generatedData: unknown
       try {
@@ -137,7 +133,6 @@ export class SchoolProfileGenerationService {
         profileData,
       )
 
-      this.logger.log(`Successfully saved profile for school ID: ${schoolId}`)
       return savedProfile
     } catch (error) {
       this.logger.error(
