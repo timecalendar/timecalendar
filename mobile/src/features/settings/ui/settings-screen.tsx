@@ -17,6 +17,7 @@ import {
 import { isDeveloperSurfaceEnabled } from "@/features/developer"
 import { deriveCalendarSummary } from "@/features/settings/data"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
+import { useWorkspaceNavigation } from "@/workspace"
 
 // iOS tiles carry semantic Settings-style tones (decision 4B); Android ignores
 // them and keeps unboxed Material 3 symbols.
@@ -123,6 +124,8 @@ export function SettingsView({
 }) {
   const { t } = useTranslation()
   const pane = usePaneContext()
+  const isPane = pane.presentation === "pane"
+  const workspaceNav = useWorkspaceNavigation()
   const calendars = useUserCalendars()
   const loaded = useUserCalendarsLoaded()
   const { unreadCount } = useActivityState()
@@ -182,6 +185,33 @@ export function SettingsView({
           {destinations.flatMap((destination) => {
             if (destination.section !== section) return []
             const hasUnreadBadge = "unreadBadge" in destination
+            const paneAction = isPane
+              ? destination.href === "/activity"
+                ? () => workspaceNav.openActivity()
+                : destination.href === "/tasks"
+                  ? () => workspaceNav.openTasks()
+                  : destination.href === "/subjects"
+                    ? () => workspaceNav.openSubjects()
+                    : undefined
+              : undefined
+            if (paneAction !== undefined) {
+              return [
+                <NativeListRow
+                  key={destination.href}
+                  kind="action"
+                  onPress={paneAction}
+                  label={t(destination.label)}
+                  icon={destination.icon}
+                  hint={t(destination.hint)}
+                  badge={
+                    hasUnreadBadge
+                      ? (formatUnreadBadge(unreadCount) ?? undefined)
+                      : undefined
+                  }
+                  testID={destination.testID}
+                />,
+              ]
+            }
             return [
               <NativeListRow
                 key={destination.href}

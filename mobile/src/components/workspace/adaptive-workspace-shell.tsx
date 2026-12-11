@@ -260,21 +260,22 @@ function ExpandedWorkspaceShell() {
           testID="workspace-main-pane"
           style={[styles.mainPane, { backgroundColor: theme.background }]}
         >
-          <PaneProvider presentation="pane" role="main">
+          <PaneProvider
+            presentation="pane"
+            role="main"
+            leadingAccessory={
+              showSidebarToggleInMain ? (
+                <WorkspaceSidebarToggle
+                  label={t("workspace.sidebar.toggle")}
+                  onPress={actions.toggleSidebar}
+                />
+              ) : undefined
+            }
+          >
             {state.activeSection === "home" ? (
               <HomeView />
             ) : state.activeSection === "calendar" ? (
-              <CalendarView
-                paneLeading={
-                  showSidebarToggleInMain ? (
-                    <WorkspaceSidebarToggle
-                      label={t("workspace.sidebar.toggle")}
-                      onPress={actions.toggleSidebar}
-                    />
-                  ) : undefined
-                }
-                paneTrailingActions={calendarTrailingActions}
-              />
+              <CalendarView paneTrailingActions={calendarTrailingActions} />
             ) : state.activeSection === "tasks" ? (
               <TasksHubView />
             ) : state.activeSection === "activity" ? (
@@ -326,18 +327,16 @@ function ExpandedWorkspaceShell() {
                 presentation="pane"
                 role="companion"
                 onClose={actions.closeCompanion}
+                showCloseInHeader={false}
               >
                 {activeCompanion === "inspector" ? (
-                  <EventDetailsView
-                    uid={state.selectedEventUid ?? undefined}
-                    onClose={actions.closeCompanion}
-                  />
+                  <EventDetailsView uid={state.selectedEventUid ?? undefined} />
                 ) : activeCompanion === "tasks" ? (
-                  <TasksHubView onClose={actions.closeCompanion} />
+                  <TasksHubView />
                 ) : activeCompanion === "activity" ? (
-                  <ActivityView onClose={actions.closeCompanion} />
+                  <ActivityView />
                 ) : (
-                  <SearchView onClose={actions.closeCompanion} />
+                  <SearchView />
                 )}
               </PaneProvider>
             </View>
