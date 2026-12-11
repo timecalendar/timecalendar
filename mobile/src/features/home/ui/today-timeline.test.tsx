@@ -274,6 +274,34 @@ describe("TodayTimeline", () => {
     ).toBeTruthy()
   })
 
+  it("tucks the compact checklist ring into the bottom-right corner of grid tiles", async () => {
+    await render(
+      <TodayTimeline
+        events={[event()]}
+        range={range}
+        locale="en"
+        displayZone={ZONE}
+        isToday={false}
+        now={new Date(2026, 5, 15, 9, 30)}
+        checklistProgress={
+          new Map([["ev-1", { completed: 1, total: 2, isComplete: false }]])
+        }
+        onPressEvent={jest.fn()}
+      />,
+    )
+
+    await reportTileAreaWidth(300)
+    const compact = screen.getByTestId("checklist-progress-compact", {
+      includeHiddenElements: true,
+    })
+    expect(StyleSheet.flatten(compact.parent?.props.style)).toMatchObject({
+      position: "absolute",
+      right: 4,
+      bottom: 4,
+    })
+    expect(compact.parent?.props.pointerEvents).toBe("none")
+  })
+
   it("places the now indicator at the DISPLAY zone's minute-of-day", async () => {
     // 22:30Z = 09:30 in Nouméa (UTC+11): 2.5h past the 7:00 window start at
     // 70px/h → 175px, regardless of the machine TZ.

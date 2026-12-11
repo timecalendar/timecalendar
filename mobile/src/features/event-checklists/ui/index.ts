@@ -7,4 +7,8 @@ export {
   checklistProgressLabel,
   type ChecklistProgressVariant,
 } from "./checklist-progress-indicator"
+export {
+  CircularProgressRing,
+  type CircularProgressRingProps,
+} from "./circular-progress-ring"
 export { EventChecklist } from "./event-checklist"
