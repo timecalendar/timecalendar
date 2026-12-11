@@ -1,0 +1,24 @@
+diff --git a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+index 064b48bb372074df29f961ff8d79e7caba8520c5..d334c7b567f26d81949b5b34f8bcb89068a0b369 100644
+--- a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
++++ b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+@@ -168,6 +168,19 @@
+     [textAttributes removeObjectForKey:NSForegroundColorAttributeName];
+   }
+ 
++  // UITextField's placeholder label keeps any attribute that the previous
++  // `attributedPlaceholder` set and the new one leaves out. RN only writes a
++  // decoration attribute when `textDecorationLine` is not "none", so a recycled
++  // view whose last owner had `line-through` (or `underline`) kept drawing that
++  // line through the next owner's placeholder. Naming both decorations
++  // explicitly makes every placeholder overwrite whatever the label held.
++  if (textAttributes[NSStrikethroughStyleAttributeName] == nil) {
++    textAttributes[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleNone);
++  }
++  if (textAttributes[NSUnderlineStyleAttributeName] == nil) {
++    textAttributes[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleNone);
++  }
++
+   return textAttributes;
+ }
+ 

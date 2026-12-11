@@ -9,6 +9,9 @@ FROM node:24.22.1 AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HUSKY=0 PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
 WORKDIR /usr/src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# patchedDependencies in pnpm-workspace.yaml point here; a frozen install
+# checks every patch hash, filtered or not.
+COPY patches ./patches
 COPY server/package.json ./server/
 RUN corepack enable && pnpm install --frozen-lockfile --filter @timecalendar/timecalendar
 COPY server ./server
