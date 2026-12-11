@@ -802,6 +802,7 @@
   "exportGuide.provider.headerTitle": "Export guide",
   "exportGuide.provider.instructions": "Choose the service your institution uses, then follow its export steps.",
   "exportGuide.provider.hint": "Opens the export guide for this service",
+  "exportGuide.provider.otherSubtitle": "Another service, or not sure which one",
   "exportGuide.page.title": "Export timetable",
   "exportGuide.progress": "Page {{current}} of {{total}}",
   "exportGuide.loading": "Loading the export guide…",

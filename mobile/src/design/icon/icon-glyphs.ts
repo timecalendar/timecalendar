@@ -26,6 +26,7 @@ export const MATERIAL_GLYPHS = {
   flashlight_off: 0xf00a,
   flashlight_on: 0xf00b,
   group: 0xe7ef,
+  help: 0xe887,
   history: 0xe889,
   link: 0xe157,
   location_on: 0xe0c8,
