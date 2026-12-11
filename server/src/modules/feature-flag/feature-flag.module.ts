@@ -20,8 +20,8 @@ import { FeatureFlagService } from "./services/feature-flag.service"
 import { FeatureFlagController } from "./controllers/feature-flag.controller"
 
 /**
- * Feature flags, served by the company Flipt through OpenFeature, like
- * lyrochat. The provider is chosen once, at startup:
+ * Feature flags, served by the company Flipt instance through standard
+ * OpenFeature over OFREP. The provider is chosen once, at startup:
  *
  * - FLIPT_URL, FLIPT_ENVIRONMENT and FLIPT_TOKEN all set and valid: Flipt
  *   over OFREP is the only source of truth for the flags in FEATURE_FLAGS

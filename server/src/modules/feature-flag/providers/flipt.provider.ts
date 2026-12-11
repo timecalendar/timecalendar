@@ -20,8 +20,8 @@ export const FLIPT_CACHE_TTL_MS = 5_000
 export const FLIPT_CACHE_MAX_ENTRIES = 1_000
 
 /**
- * The company Flipt over OFREP, configured like lyrochat: bearer token and
- * `X-Flipt-Environment` header. Every option is explicit, which overrides
+ * The company Flipt instance over standard OpenFeature OFREP: bearer token
+ * and `X-Flipt-Environment` header. Every option is explicit, which overrides
  * the provider's own OFREP_ENDPOINT and OFREP_TIMEOUT_MS; OFREP_HEADERS would
  * still add headers of other names. TimeCalendar sets none of them: FLIPT_*
  * is the only configuration surface.
