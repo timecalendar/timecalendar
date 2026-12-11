@@ -6,8 +6,9 @@ import {
   useWorkspaceActions,
   useWorkspaceStore,
 } from "../../store/calendarStore"
+import type { ExamScope } from "../../store/subjectReducers"
 import type { WorkspaceEvent } from "../../types"
-import { ExamDismissScopeUI } from "./ExamDismissScopeUI"
+import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
 import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
@@ -18,8 +19,6 @@ export type UpcomingExamsPanelProps = {
   now: Date
   onOpenEvent: (event: WorkspaceEvent) => void
 }
-
-type DismissScope = "occurrence" | "subject"
 
 /**
  * Compact upcoming-exams countdown + quiet "Examens ignorés" recovery drawer
@@ -46,27 +45,21 @@ export function UpcomingExamsPanel({
     ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
     : null
 
-  const dismissWithUndo = (event: WorkspaceEvent, scope: DismissScope) => {
+  const dismissWithUndo = (event: WorkspaceEvent, scope: ExamScope) => {
     const snapshot = examOverrides
-    const rawTitle = event.originalTitle ?? event.title
-    const resolution = event.examResolution
-    const manual = resolution !== undefined && !resolution.autoDetected
-    if (scope === "subject") {
-      if (manual && resolution.source === "manual-subject")
-        actions.clearExamBySubject(rawTitle, event.uid)
-      else actions.dismissExamBySubject(rawTitle, event.uid)
-    } else if (manual && resolution.source === "manual-occurrence") {
-      actions.clearExamByUid(event.uid)
-    } else {
-      actions.dismissExamByUid(event.uid)
-    }
+    actions.setEventExamStatus(event, false, scope)
     setScopeTargetKey(null)
-    toast("Retiré des examens", {
-      action: {
-        label: "Annuler",
-        onClick: () => actions.restoreExamOverrides(snapshot),
+    toast(
+      scope === "subject"
+        ? "Toutes les séances retirées des examens"
+        : "Retiré des examens",
+      {
+        action: {
+          label: "Annuler",
+          onClick: () => actions.restoreExamOverrides(snapshot),
+        },
       },
-    })
+    )
   }
 
   const handleDismissClick = (event: WorkspaceEvent) => {
@@ -103,15 +96,14 @@ export function UpcomingExamsPanel({
           ))}
         </Stack>
       )}
-      {scopeTarget && countOf(scopeTarget) > 1 && (
-        <ExamDismissScopeUI
-          title={scopeTarget.title}
-          count={countOf(scopeTarget)}
-          onOccurrence={() => dismissWithUndo(scopeTarget, "occurrence")}
-          onSubject={() => dismissWithUndo(scopeTarget, "subject")}
-          onCancel={() => setScopeTargetKey(null)}
-        />
-      )}
+      <SessionScopeDialogUI
+        open={scopeTarget !== null && countOf(scopeTarget) > 1}
+        title="Pas un examen"
+        onCancel={() => setScopeTargetKey(null)}
+        onConfirm={(scope) => {
+          if (scopeTarget) dismissWithUndo(scopeTarget, scope)
+        }}
+      />
       {dismissed.length > 0 && (
         <IgnoredExamsDrawer events={dismissed} onRestore={handleRestore} />
       )}
