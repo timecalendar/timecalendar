@@ -609,6 +609,38 @@ describe("native list chrome on android", () => {
     expect(select).toHaveBeenCalledWith("a")
     await fireEvent.press(view.getByTestId("dialog-cancel"))
     expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(view.queryByTestId("dialog-confirm")).toBeNull()
+  })
+
+  it("moves the selection and commits it on confirm with a confirm label", async () => {
+    const select = jest.fn()
+    const view = await render(
+      <NativeListRadioDialog
+        visible
+        title="Dialog"
+        cancelLabel="Cancel"
+        confirmLabel="OK"
+        value="a"
+        options={[
+          { label: "A", value: "a" },
+          { label: "B", value: "b" },
+        ]}
+        testID="dialog"
+        onSelect={select}
+        onDismiss={jest.fn()}
+      />,
+    )
+    await fireEvent.press(view.getByTestId("dialog-b"))
+    expect(select).not.toHaveBeenCalled()
+    expect(view.getByTestId("dialog-b").props.accessibilityState.selected).toBe(
+      true,
+    )
+    expect(view.getByTestId("dialog-a").props.accessibilityState.selected).toBe(
+      false,
+    )
+    expect(view.getByTestId("dialog-confirm")).toHaveTextContent("OK")
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select).toHaveBeenCalledWith("b")
   })
 
   it("renders nothing while the dialog is hidden", async () => {

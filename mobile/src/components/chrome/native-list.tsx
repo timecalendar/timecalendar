@@ -66,6 +66,7 @@ import {
   isValidElement,
   type PropsWithChildren,
   useContext,
+  useState,
 } from "react"
 import { Platform, StyleSheet } from "react-native"
 
@@ -193,6 +194,12 @@ type NativeListRadioDialogProps<Value extends string> = {
   value: Value
   options: readonly NativeListRadioDialogOption<Value>[]
   testID: string
+  /**
+   * With a confirm label the dialog is a confirmation dialog (M3): a tap only
+   * moves the selection, and the confirm button commits it. Without one, a
+   * tap selects and closes (the simple-dialog pattern for settings).
+   */
+  confirmLabel?: string | undefined
   onSelect: (value: Value) => void
   onDismiss: () => void
 }
@@ -1119,6 +1126,7 @@ export function NativeListRadioDialog<Value extends string>(
 function ComposeRadioDialog<Value extends string>({
   title,
   cancelLabel,
+  confirmLabel,
   value,
   options,
   testID: dialogTestID,
@@ -1126,6 +1134,11 @@ function ComposeRadioDialog<Value extends string>({
   onDismiss,
 }: NativeListRadioDialogProps<Value>) {
   const palette = useMaterialColors()
+  // Mounted only while visible, so each opening starts from `value`.
+  const [pending, setPending] = useState(value)
+  const confirms = confirmLabel !== undefined
+  const selected = confirms ? pending : value
+  const pick = confirms ? setPending : onSelect
   return (
     <AlertDialog
       modifiers={[testID(dialogTestID)]}
@@ -1144,14 +1157,14 @@ function ComposeRadioDialog<Value extends string>({
                 fillMaxWidth(),
                 defaultMinSize({ minHeight: 56 }),
                 selectable(
-                  option.value === value,
-                  () => onSelect(option.value),
+                  option.value === selected,
+                  () => pick(option.value),
                   "radioButton",
                 ),
                 testID(`${dialogTestID}-${option.value}`),
               ]}
             >
-              <RadioButton selected={option.value === value} />
+              <RadioButton selected={option.value === selected} />
               <MaterialText
                 color={palette.onSurface}
                 style={{ typography: "bodyLarge" }}
@@ -1171,6 +1184,16 @@ function ComposeRadioDialog<Value extends string>({
           <MaterialText>{cancelLabel}</MaterialText>
         </TextButton>
       </AlertDialog.DismissButton>
+      {confirms ? (
+        <AlertDialog.ConfirmButton>
+          <TextButton
+            onClick={() => onSelect(pending)}
+            modifiers={[testID(`${dialogTestID}-confirm`)]}
+          >
+            <MaterialText>{confirmLabel}</MaterialText>
+          </TextButton>
+        </AlertDialog.ConfirmButton>
+      ) : null}
     </AlertDialog>
   )
 }
