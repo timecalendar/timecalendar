@@ -140,8 +140,8 @@ function utcDayProxy(date: Date): Date {
 }
 
 // The event-details title block's full date + time range (Flutter
-// `eventDateTimeText` = `yMMMMd · jm – jm`, but 24-hour per R-3). A TIMED event
-// (`allDay === false`) shows same-day "<full date> · HH:mm – HH:mm" or, cross-day,
+// `eventDateTimeText`, but 24-hour per R-3). A TIMED event (`allDay === false`)
+// shows same-day "<full date>, HH:mm – HH:mm" or, cross-day,
 // both full date-times "<full date> HH:mm – <full date> HH:mm" — same-day judged on
 // the DISPLAY zone's calendar days. An ALL-DAY event shows the date(s) with NO
 // time — one full date, or a "<date> – <date>" range for a multi-day all-day
@@ -174,15 +174,17 @@ export function formatEventDateRange(
     formatInTimeZone(start, zone, "yyyy-MM-dd") ===
     formatInTimeZone(end, zone, "yyyy-MM-dd")
   if (sameDay) {
-    return `${formatInTimeZone(start, zone, "PPPP", opts)} · ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
+    return `${formatInTimeZone(start, zone, "PPPP", opts)}, ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
   }
   return `${formatInTimeZone(start, zone, "PPPP", opts)} ${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatInTimeZone(end, zone, "PPPP", opts)} ${formatClockTime(end, locale, zone, uses24HourClock)}`
 }
 
 // The "updated" footer's full date + time for `exportedAt` (Flutter
-// `fullDateTimeText`): "<full date> · HH:mm", or "<full date> · h:mm a" on a
-// device set to the 12-hour clock (`uses24HourClock === false`). Display only,
-// locale-aware.
+// `fullDateTimeText`): "<full date> at HH:mm" ("<date> à HH:mm" in French), or
+// "h:mm a" on a device set to the 12-hour clock (`uses24HourClock === false`).
+// Display only, locale-aware.
+const AT = { en: "at", fr: "à" } as const satisfies Record<AppLocale, string>
+
 export function formatFullDateTime(
   date: Date,
   locale: AppLocale,
@@ -190,7 +192,7 @@ export function formatFullDateTime(
   uses24HourClock: boolean | null = null,
 ): string {
   const opts = { locale: LOCALES[locale] }
-  return `${formatInTimeZone(date, zone, "PPPP", opts)} · ${formatClockTime(date, locale, zone, uses24HourClock)}`
+  return `${formatInTimeZone(date, zone, "PPPP", opts)} ${AT[locale]} ${formatClockTime(date, locale, zone, uses24HourClock)}`
 }
 
 // The home today header's full localized date (Flutter `fullDayText`): the full

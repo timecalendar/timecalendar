@@ -68,9 +68,9 @@ describe("Changelog screens", () => {
   it("renders the shared newest-first history content in English", async () => {
     const view = await render(<ChangelogHistoryScreen />)
     expect(view.getByText("Version 4.0").props.accessibilityRole).toBe("header")
-    expect(view.getByText("A fresh new design")).toBeTruthy()
-    expect(view.getByText("A faster calendar")).toBeTruthy()
-    expect(view.getByText("A truly native feel")).toBeTruthy()
+    expect(view.getByText("New design")).toBeTruthy()
+    expect(view.getByText("Faster calendar")).toBeTruthy()
+    expect(view.getByText("Native navigation")).toBeTruthy()
     expect(view.getByTestId("changelog-safe-area").props.edges).toEqual({
       top: "off",
       left: "additive",
@@ -85,9 +85,9 @@ describe("Changelog screens", () => {
   it("renders complete French copy through the same content", async () => {
     await i18n.changeLanguage("fr")
     const view = await render(<ChangelogHistoryScreen />)
-    expect(view.getByText("Un tout nouveau design")).toBeTruthy()
-    expect(view.getByText("Un calendrier plus rapide")).toBeTruthy()
-    expect(view.getByText("Une expérience vraiment native")).toBeTruthy()
+    expect(view.getByText("Nouveau design")).toBeTruthy()
+    expect(view.getByText("Calendrier plus rapide")).toBeTruthy()
+    expect(view.getByText("Navigation native")).toBeTruthy()
     expect(view.queryByText(/changelog\./)).toBeNull()
     await view.unmount()
   })
@@ -175,9 +175,9 @@ describe.each(["ios", "android"] as const)(
           .map((node) => node.props.accessibilityLabel as string)[0]
       })
       expect(names).toEqual([
-        `A fresh new design, ${i18n.t("changelog.item.design.subtitle")}`,
-        `A faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
-        `A truly native feel, ${i18n.t("changelog.item.native.subtitle")}`,
+        `New design, ${i18n.t("changelog.item.design.subtitle")}`,
+        `Faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
+        `Native navigation, ${i18n.t("changelog.item.native.subtitle")}`,
       ])
       expect(view.queryByTestId("changelog-release-4-item-3")).toBeNull()
       await view.unmount()
@@ -220,9 +220,9 @@ describe.each(["ios", "android"] as const)(
               .accessibilityLabel,
         ),
       ).toEqual([
-        `A fresh new design, ${i18n.t("changelog.item.design.subtitle")}`,
-        `A faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
-        `A truly native feel, ${i18n.t("changelog.item.native.subtitle")}`,
+        `New design, ${i18n.t("changelog.item.design.subtitle")}`,
+        `Faster calendar, ${i18n.t("changelog.item.speed.subtitle")}`,
+        `Native navigation, ${i18n.t("changelog.item.native.subtitle")}`,
       ])
       expect(view.queryByText("Version 4.0")).toBeNull()
     })

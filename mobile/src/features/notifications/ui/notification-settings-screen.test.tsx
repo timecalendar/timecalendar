@@ -152,8 +152,8 @@ describe("NotificationSettingsScreen on iOS", () => {
   it("footers each setting with its help and shows sync failure first", async () => {
     const view = await render(<NotificationSettingsScreen />)
     for (const help of [
-      /^This controls your subscription/,
-      /^Immediate changes.*Choose how far ahead/,
+      /^Notifications must also be allowed/,
+      /^Immediately: within a few minutes.*Choose how far ahead/,
     ]) {
       expect(view.getByText(help)).toBeOnTheScreen()
     }

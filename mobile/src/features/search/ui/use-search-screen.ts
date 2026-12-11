@@ -154,7 +154,6 @@ export function useSearchScreen() {
     {
       key: "quick",
       title: t("search.quick.title"),
-      footer: t("search.quick.footer"),
       data: QUICK_FILTERS.map((quick) => ({
         kind: "quick" as const,
         key: `quick:${quick.key}`,

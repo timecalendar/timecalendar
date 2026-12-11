@@ -214,7 +214,7 @@ export function PersonalEventsList() {
 }
 
 /**
- * One date, then the time range ("Tuesday, January 1st, 2030 · 14:00 – 15:00")
+ * One date, then the time range ("Tuesday, January 1st, 2030, 14:00 – 15:00")
  * instead of repeating the day on both ends; a multi-day event keeps both
  * dates. The times follow the device's 12/24-hour preference.
  */
@@ -236,7 +236,7 @@ function useEventRange(event: PersonalEvent, uses24HourClock: boolean | null) {
     formatFullDay(event.startsAt, locale, zone) ===
     formatFullDay(event.endsAt, locale, zone)
   return sameDay
-    ? `${formatFullDay(event.startsAt, locale, zone)} · ${formatTimeRange(event.startsAt, event.endsAt, locale, zone, uses24HourClock)}`
+    ? `${formatFullDay(event.startsAt, locale, zone)}, ${formatTimeRange(event.startsAt, event.endsAt, locale, zone, uses24HourClock)}`
     : `${formatShortDateTime(event.startsAt, locale, zone, uses24HourClock)} – ${formatShortDateTime(event.endsAt, locale, zone, uses24HourClock)}`
 }
 

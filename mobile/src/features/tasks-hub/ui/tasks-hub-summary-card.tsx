@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 
 import { ListRow, ListSection } from "@/design"
 import { displayEventTitle } from "@/features/calendar/data"
-import { joinDot, useTasksHub } from "@/features/tasks-hub/data"
+import { joinParts, useTasksHub } from "@/features/tasks-hub/data"
 
 import { useCountdownText } from "./countdown-text"
 
@@ -27,7 +27,7 @@ export function TasksHubSummaryCard({
   const counts =
     summary.open === 0
       ? t("tasksHub.summary.none")
-      : joinDot([
+      : joinParts([
           t("tasksHub.summary.open", { count: summary.open }),
           summary.overdue > 0
             ? t("tasksHub.summary.overdue", { count: summary.overdue })

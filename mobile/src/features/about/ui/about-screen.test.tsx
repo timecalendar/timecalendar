@@ -53,17 +53,10 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
     ).toHaveLength(1)
     expect(view.getByRole("header", { name: "TimeCalendar" })).toBeOnTheScreen()
     expect(view.getByTestId("about-version")).toHaveTextContent(
-      "Version 4.0.0 · Build 135",
+      "Version 4.0.0 (135)",
     )
     expect(
-      view.getByText(
-        "With TimeCalendar, easily access your university schedule.",
-      ),
-    ).toBeOnTheScreen()
-    expect(
-      view.getByText(
-        "This app was created to make student life simpler, with schedules always close at hand.",
-      ),
+      view.getByText("Your university timetable, on your phone."),
     ).toBeOnTheScreen()
     await fireEvent.press(view.getByTestId("about-changelog"))
     expect(router.push).toHaveBeenCalledWith("/changelog")

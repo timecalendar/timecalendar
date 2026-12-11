@@ -24,7 +24,7 @@ export interface ClassReminderPrefs {
   examsAndChecklistsEnabled: boolean
   /** A reminder before EVERY class — OFF by default (it is noisy). */
   everyClassEnabled: boolean
-  /** The evening-before briefing ("Demain · Début à 08:00 (4 cours)"). */
+  /** The evening-before briefing ("Demain : 4 cours à partir de 08:00"). */
   eveningBriefingEnabled: boolean
   eveningBriefingHour: number
   eveningBriefingMinute: number

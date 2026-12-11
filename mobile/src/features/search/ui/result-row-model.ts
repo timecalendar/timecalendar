@@ -15,7 +15,7 @@ import {
 } from "@/features/search/data"
 
 // Turns one engine hit into the text a native ListRow draws: the title, the
-// time, a metadata line (room · teachers), the matched tags / description
+// time, a metadata line (room, teachers), the matched tags / description
 // excerpt / checklist items, and the relative day as the trailing value. Every
 // line carries its highlight ranges re-based onto the final string.
 
@@ -36,7 +36,7 @@ export interface ResultRowContext {
   uses24HourClock: boolean | null
 }
 
-const SEPARATOR = " · "
+const SEPARATOR = ", "
 
 /** Join highlighted parts with a separator, shifting each part's ranges. */
 export function joinHighlighted(

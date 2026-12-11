@@ -174,7 +174,7 @@ function HeaderAndAlertFixture() {
         title={t("app.name")}
         tagline={t("gallery.nativeList.header.tagline")}
         detail={t("gallery.nativeList.section.rowsFooter")}
-        caption={`${t("gallery.nativeList.header.caption")} · ${retries}`}
+        caption={`${t("gallery.nativeList.header.caption")} (${retries})`}
         testID="gallery-native-list-header"
         captionTestID="gallery-native-list-header-caption"
       />

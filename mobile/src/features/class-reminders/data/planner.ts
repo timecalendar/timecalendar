@@ -169,10 +169,18 @@ function uncheckedItems(
   return items
 }
 
-function joinParts(parts: readonly (string | undefined)[]): string {
+function joinParts(
+  parts: readonly (string | undefined)[],
+  separator = ", ",
+): string {
   return parts
     .filter((part): part is string => part !== undefined && part.length > 0)
-    .join(" · ")
+    .join(separator)
+}
+
+/** The briefing body's short sentences: "CM Algo, Amphi B. Ends at 17:30". */
+function joinSentences(parts: readonly (string | undefined)[]): string {
+  return joinParts(parts, ". ")
 }
 
 function location(event: CalendarEvent): string | undefined {
@@ -294,7 +302,10 @@ export function planClassReminders(
               count: items.length,
             })
           : undefined
-      const body = joinParts([location(event), bring ?? range])
+      const body = joinSentences([
+        joinParts([location(event), bring === undefined ? range : undefined]),
+        bring,
+      ])
       planned.push({
         id: reminderId(
           `${kind}:${event.identity.uid}`,
@@ -431,9 +442,11 @@ function planBriefing({
     const [named, ...others] = examTitles
     return {
       title: t("classReminders.briefing.allDayTitle", { title: named }),
-      body: joinParts([
-        t("classReminders.briefing.allDay"),
-        exams[0] === undefined ? undefined : location(exams[0]),
+      body: joinSentences([
+        joinParts([
+          t("classReminders.briefing.allDay"),
+          exams[0] === undefined ? undefined : location(exams[0]),
+        ]),
         others.length > 0
           ? t("classReminders.briefing.exam", {
               title: others.slice(0, 2).join(", "),
@@ -450,9 +463,8 @@ function planBriefing({
       time: time(first.startsAt),
       count: classes.length,
     }),
-    body: joinParts([
-      title(first),
-      location(first),
+    body: joinSentences([
+      joinParts([title(first), location(first)]),
       t("classReminders.briefing.endsAt", { time: time(new Date(lastEnd)) }),
       examCallout,
       checklistCallout,

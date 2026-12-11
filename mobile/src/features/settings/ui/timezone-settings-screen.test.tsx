@@ -53,7 +53,7 @@ describe("TimezoneSettingsScreen", () => {
   it("labels a manual zone by city and offset, not the raw identifier", async () => {
     setString(SETTINGS_KEYS.timezone, "Asia/Kathmandu")
     const view = await render(<TimezoneSettingsScreen />)
-    expect(view.getByText("Kathmandu · UTC+05:45")).toBeTruthy()
+    expect(view.getByText("Kathmandu (UTC+05:45)")).toBeTruthy()
     expect(view.queryByText("Asia/Kathmandu")).toBeNull()
   })
 

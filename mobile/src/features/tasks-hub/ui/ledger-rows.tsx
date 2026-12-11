@@ -26,7 +26,7 @@ import {
 import {
   eventWhen,
   type HubTask,
-  joinDot,
+  joinParts,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
 import {
@@ -193,7 +193,7 @@ export function LedgerTaskRow({
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={t("tasksHub.task.ownerLabel", {
-              owner: joinDot([className, whenText]),
+              owner: joinParts([className, whenText]),
             })}
             accessibilityHint={t("tasksHub.task.ownerHint")}
             accessibilityActions={[{ name: "delete", label: deleteLabel }]}
@@ -256,9 +256,9 @@ export function LedgerExamRow({
   const { ripple, pressedStyle } = useRowFeedback()
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const when = eventWhen(event, now, locale, zone, uses24HourClock)
-  // "Exam · Thu 17 · 08:30 · Hall C": the kind is spelled out, never carried by
+  // "Exam, Thu 17, 08:30, Hall C": the kind is spelled out, never carried by
   // the glyph or its color alone.
-  const subtitle = joinDot([
+  const subtitle = joinParts([
     t("tasksHub.exam.kind"),
     when.day,
     when.time ?? t("calendar.allDay"),
@@ -272,7 +272,7 @@ export function LedgerExamRow({
     <ListCell testID={`tasks-hub-exam-cell-${id}`} leadingWidth={GLYPH}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={joinDot([title, subtitle, spoken])}
+        accessibilityLabel={joinParts([title, subtitle, spoken])}
         accessibilityHint={t("tasksHub.exam.hint")}
         accessibilityActions={
           onDismiss === undefined
@@ -360,7 +360,7 @@ export function LedgerDismissedExamRow({
   const { t } = useTranslation()
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const when = eventWhen(event, now, locale, zone, uses24HourClock)
-  const subtitle = joinDot([
+  const subtitle = joinParts([
     when.day,
     when.time ?? t("calendar.allDay"),
     event.location,

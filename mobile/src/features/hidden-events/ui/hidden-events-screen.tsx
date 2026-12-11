@@ -75,10 +75,10 @@ export function HiddenEventsScreen() {
   // Only still-resolving uids are listed (Flutter parity — a uid with no current
   // event is not shown, though the blob retains it for the importer round-trip).
   // The date is what tells hidden occurrences of one recurring class apart
-  // (Flutter `eventDateTimeText`, G7-#3); an all-day event reads "All day"
-  // instead of a meaningless midnight range.
-  const describeWhen = (event: CalendarEvent): string => {
-    const date = formatEventDateRange(
+  // (Flutter `eventDateTimeText`, G7-#3); an all-day event shows the date
+  // alone instead of a meaningless midnight range.
+  const describeWhen = (event: CalendarEvent): string =>
+    formatEventDateRange(
       event.startsAt,
       event.endsAt,
       locale,
@@ -86,8 +86,6 @@ export function HiddenEventsScreen() {
       displayZone,
       uses24HourClock,
     )
-    return event.allDay ? `${date} · ${t("calendar.allDay")}` : date
-  }
 
   const uidEntries: UidEntry[] = uidHiddenEvents.flatMap((uid) => {
     const event = syncedEvents.find((candidate) => candidate.id === uid)

@@ -72,10 +72,7 @@ export function ClassRemindersScreen() {
     <>
       <Stack.Screen options={{ title: t("classReminders.title") }} />
       <NativeList>
-        <NativeListSection
-          footer={t("classReminders.master.footer")}
-          testID="class-reminders-master-section"
-        >
+        <NativeListSection testID="class-reminders-master-section">
           <NativeListSwitchRow
             label={t("classReminders.master.label")}
             value={prefs.enabled}

@@ -22,7 +22,7 @@ import {
   useTimezonePreferenceRead,
 } from "@/features/settings/prefs"
 
-// "Paris · UTC+01:00" instead of the raw IANA identifier. An identifier the
+// "Paris (UTC+01:00)" instead of the raw IANA identifier. An identifier the
 // catalog or the runtime does not know (a corrupt or unsupported stored value)
 // stays raw, so the user can still see exactly what was stored.
 function zoneLabel(
@@ -33,7 +33,7 @@ function zoneLabel(
   const record = getTimezoneRecord(identifier)
   const offset = formatTimezoneOffset(identifier, now)
   if (!record || offset === undefined) return identifier
-  return `${getTimezoneCityLabel(record, locale)} · ${offset}`
+  return `${getTimezoneCityLabel(record, locale)} (${offset})`
 }
 
 export default function TimezoneSettingsScreen() {

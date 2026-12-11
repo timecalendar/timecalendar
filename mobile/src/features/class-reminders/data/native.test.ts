@@ -56,14 +56,14 @@ describe("class-reminder native adapter", () => {
       id: "tc-class-reminder:x",
       kind: "first-class",
       fireAt,
-      title: "In 30 min · TP",
+      title: "In 30 min: TP",
       body: "Salle 1",
       target: { kind: "event", uid: "tp" },
     })
     expect(scheduleNotificationAsync).toHaveBeenCalledWith({
       identifier: "tc-class-reminder:x",
       content: {
-        title: "In 30 min · TP",
+        title: "In 30 min: TP",
         body: "Salle 1",
         data: {
           source: "tc-class-reminder",

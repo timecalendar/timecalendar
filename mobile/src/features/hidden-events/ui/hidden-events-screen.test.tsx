@@ -213,7 +213,7 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     expect(screen.getByRole("header", { name: "Hidden events" })).toBeTruthy()
     const row = screen.getByTestId("hidden-events-uid-ev-1")
-    const when = "Tuesday, June 16th, 2026 · 09:00 – 10:30"
+    const when = "Tuesday, June 16th, 2026, 09:00 – 10:30"
     expect(within(row).getByLabelText(`Lecture, ${when}`)).toBeTruthy()
     expect(within(row).getByText(when)).toBeTruthy()
 
@@ -238,9 +238,7 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     const row = screen.getByTestId("hidden-events-uid-ev-1")
     expect(
-      within(row).getByText(
-        /^Tuesday, June 16th, 2026 · 9:00\sAM – 10:30\sAM$/,
-      ),
+      within(row).getByText(/^Tuesday, June 16th, 2026, 9:00\sAM – 10:30\sAM$/),
     ).toBeTruthy()
     expect(within(row).queryByText(/09:00/)).toBeNull()
   })
@@ -270,22 +268,20 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     expect(
       within(screen.getByTestId("hidden-events-uid-ev-1")).getByText(
-        "Tuesday, June 16th, 2026 · 09:00 – 10:30",
+        "Tuesday, June 16th, 2026, 09:00 – 10:30",
       ),
     ).toBeTruthy()
     expect(
       within(screen.getByTestId("hidden-events-uid-ev-2")).getByText(
-        "Tuesday, June 23rd, 2026 · 09:00 – 10:30",
+        "Tuesday, June 23rd, 2026, 09:00 – 10:30",
       ),
     ).toBeTruthy()
     const allDay = screen.getByTestId("hidden-events-uid-ev-3")
-    expect(
-      within(allDay).getByText("Thursday, June 18th, 2026 · All day"),
-    ).toBeTruthy()
+    expect(within(allDay).getByText("Thursday, June 18th, 2026")).toBeTruthy()
     expect(within(allDay).queryByText(/00:00/)).toBeNull()
   })
 
-  it("localizes the date and the all-day label in French", async () => {
+  it("adds no all-day suffix to an all-day date in French", async () => {
     await i18n.changeLanguage("fr")
     mockUseHiddenEvents.mockReturnValue({
       uidHiddenEvents: ["ev-3"],
@@ -300,7 +296,12 @@ describe("HiddenEventsScreen", () => {
       },
     ])
     await render(<HiddenEventsScreen />)
-    expect(screen.getByText(/· Toute la journée$/)).toBeTruthy()
+    expect(
+      within(screen.getByTestId("hidden-events-uid-ev-3")).getByText(
+        "Thursday, June 18th, 2026",
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/Toute la journée/)).toBeNull()
   })
 
   it("does NOT list a uid-hidden event that no longer resolves (Flutter parity)", async () => {

@@ -287,7 +287,7 @@ function ChooserRow({
   const subtitle =
     tile.location === undefined || tile.location.length === 0
       ? time
-      : `${time} · ${tile.location}`
+      : `${time}, ${tile.location}`
   return (
     <Pressable
       testID={`owned-calendar-event-chooser-option-${tile.key}`}

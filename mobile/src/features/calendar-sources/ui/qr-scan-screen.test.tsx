@@ -272,9 +272,7 @@ describe("QrScanScreen", () => {
     const { getByText, getByTestId } = await render(<QrScanScreen />)
 
     expect(
-      getByText(
-        "Point your camera at a calendar QR code to add it. We only use the camera to scan codes.",
-      ),
+      getByText("Point your camera at a calendar QR code to add it."),
     ).toBeTruthy()
     await fireEvent.press(getByTestId("qr-scan-grant"))
     expect(mockRequestPermission).toHaveBeenCalledTimes(1)
@@ -293,9 +291,7 @@ describe("QrScanScreen", () => {
 
     expect(getByText("Camera access is off")).toBeTruthy()
     expect(
-      getByText(
-        "Open Settings to allow TimeCalendar to use the camera. It is only used to scan codes.",
-      ),
+      getByText("Allow camera access in Settings to scan a QR code."),
     ).toBeTruthy()
     await fireEvent.press(getByTestId("qr-scan-open-settings"))
     expect(openSettings).toHaveBeenCalledTimes(1)

@@ -171,7 +171,7 @@ describe("SearchScreen", () => {
     expect(highlight?.props.children).toBe("Économie")
     // In two days: neither Today nor Tomorrow, so a short weekday + day.
     expect(row.props.accessibilityValue.text).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/)
-    expect(within(row).getByText("Amphi Érasme · Mme Dupré")).toBeTruthy()
+    expect(within(row).getByText("Amphi Érasme, Mme Dupré")).toBeTruthy()
   })
 
   it("lists past classes once Upcoming is turned off", async () => {

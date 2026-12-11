@@ -204,13 +204,13 @@ describe("formatEventDateRange", () => {
 
   it("shows the full date + the HH:mm – HH:mm range for a same-zone-day event (EN)", () => {
     expect(formatEventDateRange(start, end, "en", false, "Europe/Paris")).toBe(
-      "Tuesday, June 16th, 2026 · 09:00 – 10:30",
+      "Tuesday, June 16th, 2026, 09:00 – 10:30",
     )
   })
 
   it("shows the locale-appropriate full date (FR)", () => {
     expect(formatEventDateRange(start, end, "fr", false, "Europe/Paris")).toBe(
-      "mardi 16 juin 2026 · 09:00 – 10:30",
+      "mardi 16 juin 2026, 09:00 – 10:30",
     )
   })
 
@@ -230,7 +230,7 @@ describe("formatEventDateRange", () => {
     )
     expect(
       formatEventDateRange(start, end, "en", false, "Europe/Paris", false),
-    ).toBe("Tuesday, June 16th, 2026 · 9:00 AM – 10:30 AM")
+    ).toBe("Tuesday, June 16th, 2026, 9:00 AM – 10:30 AM")
   })
 
   it("judges same-day on the ZONE's calendar days, not the device's", () => {
@@ -240,7 +240,7 @@ describe("formatEventDateRange", () => {
     const lateEnd = new Date("2026-06-17T00:30:00.000Z")
     expect(
       formatEventDateRange(lateStart, lateEnd, "en", false, "Pacific/Noumea"),
-    ).toBe("Wednesday, June 17th, 2026 · 10:30 – 11:30")
+    ).toBe("Wednesday, June 17th, 2026, 10:30 – 11:30")
   })
 
   describe("all-day events (no time, keyed off the UTC floating day)", () => {
@@ -313,26 +313,26 @@ describe("formatFullDateTime", () => {
   it("shows the full date + the time in the display zone (EN, 24-hour)", () => {
     const date = new Date("2026-06-15T20:05:00.000Z") // 22:05 Paris
     expect(formatFullDateTime(date, "en", "Europe/Paris")).toBe(
-      "Monday, June 15th, 2026 · 22:05",
+      "Monday, June 15th, 2026 at 22:05",
     )
   })
 
   it("shows the locale-appropriate full date (FR)", () => {
     const date = new Date("2026-06-14T22:00:00.000Z") // 00:00 Paris, June 15
     expect(formatFullDateTime(date, "fr", "Europe/Paris")).toBe(
-      "lundi 15 juin 2026 · 00:00",
+      "lundi 15 juin 2026 à 00:00",
     )
   })
 
   it("follows the device clock: 12-hour when it is off, 24-hour when on", () => {
     const date = new Date("2026-06-15T12:30:00.000Z") // 14:30 Paris
     const twelve = formatFullDateTime(date, "en", "Europe/Paris", false)
-    expect(twelve).toMatch(/^Monday, June 15th, 2026 · 2:30\s?PM$/)
+    expect(twelve).toMatch(/^Monday, June 15th, 2026 at 2:30\s?PM$/)
     expect(formatFullDateTime(date, "en", "Europe/Paris", true)).toBe(
-      "Monday, June 15th, 2026 · 14:30",
+      "Monday, June 15th, 2026 at 14:30",
     )
     expect(formatFullDateTime(date, "en", "Europe/Paris", null)).toBe(
-      "Monday, June 15th, 2026 · 14:30",
+      "Monday, June 15th, 2026 at 14:30",
     )
   })
 })

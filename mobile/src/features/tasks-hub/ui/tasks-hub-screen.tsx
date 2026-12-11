@@ -42,7 +42,7 @@ import { LedgerStream } from "./ledger-stream"
 // The Tasks screen as a Deadline Ledger: ONE chronological stream of what is
 // due. Open tasks and the exams of the next 30 days share the Overdue / Today /
 // This week / Later buckets and one row grammar; a native segmented control
-// (All · Tasks · Exams) filters the stream when both kinds exist; ticked tasks
+// (All, Tasks, Exams) filters the stream when both kinds exist; ticked tasks
 // fold into a Completed row at the end. Overdue shows only its latest few
 // tasks, so a backlog never pushes Today off screen.
 //

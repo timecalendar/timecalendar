@@ -44,6 +44,6 @@ export {
   countdownLabel,
   eventWhen,
   formatShortDay,
-  joinDot,
+  joinParts,
   type WhenParts,
 } from "./format"

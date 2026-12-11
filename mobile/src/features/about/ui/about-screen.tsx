@@ -225,7 +225,6 @@ export function AboutScreen() {
         <NativeListHeader
           title={t("app.name")}
           tagline={t("about.blurb.access")}
-          detail={t("about.blurb.created")}
           caption={versionValue}
           testID="about-readable-copy"
           captionTestID="about-version"

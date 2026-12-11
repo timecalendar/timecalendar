@@ -153,10 +153,7 @@ export default function NotificationSettingsScreen() {
         ) : null}
         {/* Device-scheduled, opt-in class reminders: independent of the
             server subscription above, so always reachable. */}
-        <NativeListSection
-          footer={t("classReminders.entry.footer")}
-          testID="notifications-class-reminders-section"
-        >
+        <NativeListSection testID="notifications-class-reminders-section">
           <NativeListRow
             kind={Platform.OS === "ios" ? "navigation" : "action"}
             label={t("classReminders.entry.label")}

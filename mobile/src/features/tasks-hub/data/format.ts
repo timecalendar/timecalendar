@@ -70,9 +70,9 @@ export function eventWhen(
   }
 }
 
-/** Joins the present parts with the middle dot the hub rows use. */
-export function joinDot(parts: readonly (string | undefined)[]): string {
+/** Joins the present parts with commas: "Exam, Thu 17, 08:30, Hall C". */
+export function joinParts(parts: readonly (string | undefined)[]): string {
   return parts
     .filter((part): part is string => part !== undefined && part.length > 0)
-    .join(" · ")
+    .join(", ")
 }

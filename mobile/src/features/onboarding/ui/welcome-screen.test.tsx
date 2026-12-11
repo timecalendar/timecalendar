@@ -126,10 +126,10 @@ describe("WelcomeScreen", () => {
       ).toMatchObject({ flexGrow: 1, justifyContent: "center" })
     }
     expect(
-      getByText("Welcome to TimeCalendar!").props.maxFontSizeMultiplier,
+      getByText("Welcome to TimeCalendar").props.maxFontSizeMultiplier,
     ).toBe(WordmarkMaxFontScale)
     for (const text of [
-      "Welcome to TimeCalendar!",
+      "Welcome to TimeCalendar",
       "See your university timetable",
       "Next",
     ]) {
@@ -172,11 +172,11 @@ describe("WelcomeScreen", () => {
       "button",
     )
 
-    expect(getByText("Welcome to TimeCalendar!")).toBeTruthy()
+    expect(getByText("Welcome to TimeCalendar")).toBeTruthy()
     expect(getByText("See your university timetable")).toBeTruthy()
     expect(getByText("See your schedule")).toBeTruthy()
     expect(
-      getByText("We fetch your calendar directly from your school"),
+      getByText("Your timetable comes straight from your school"),
     ).toBeTruthy()
     expect(getByText("Get notified")).toBeTruthy()
     expect(
@@ -184,10 +184,10 @@ describe("WelcomeScreen", () => {
     ).toBeTruthy()
     expect(
       getAllByRole("header").map((heading) => heading.props.children),
-    ).toEqual(["Welcome to TimeCalendar!", "See your schedule", "Get notified"])
+    ).toEqual(["Welcome to TimeCalendar", "See your schedule", "Get notified"])
     for (const body of [
       "See your university timetable",
-      "We fetch your calendar directly from your school",
+      "Your timetable comes straight from your school",
       "Be alerted when a class is added, changed or cancelled",
     ]) {
       expect(getByText(body)).toHaveStyle({ color: Colors.light.textSecondary })

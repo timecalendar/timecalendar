@@ -14,7 +14,7 @@ import { formatFullDay } from "@/features/calendar/data"
 import { formatHomeDayParts, type NextActiveDay } from "@/features/home/data"
 import {
   type Countdown,
-  joinDot,
+  joinParts,
   type TasksSummary,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -82,7 +82,7 @@ function dayColors(nextDay: NextActiveDay): string[] {
 
 // The next active day folded into one row while today still has classes: a
 // compact day badge ("Mon" over "14", the day's course dots under it), the
-// day's span ("4 classes · 08:00 – 17:00"), then where the day starts.
+// day's span ("4 classes, 08:00 – 17:00"), then where the day starts.
 function NextDayRow({
   nextDay,
   now,
@@ -117,7 +117,7 @@ function NextDayRow({
       // text, which then names the day itself.
       label={
         columns.stacked
-          ? joinDot([labels.dayName, labels.spokenSummary])
+          ? joinParts([labels.dayName, labels.spokenSummary])
           : labels.spokenSummary
       }
       subtitle={labels.subtitle}
@@ -167,7 +167,7 @@ function tasksDetail(t: TFunction, summary: TasksSummary): string | undefined {
       : examCountdown(t, summary.nextExam.countdown)
   // Nothing due adds no line: the screen keeps one zero-data message.
   if (summary.open === 0 && exam === undefined) return undefined
-  return joinDot([
+  return joinParts([
     summary.open > 0
       ? t("home.tasks.open", { count: summary.open })
       : undefined,
