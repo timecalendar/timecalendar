@@ -1,20 +1,18 @@
-import { defineConfig, devices } from "@playwright/test"
+import { lyrolabPlaywright } from "@lyrolab/frontend-shared/playwright"
+import { defineConfig } from "@playwright/test"
 
 const BACKEND_PORT = 4199
 const APP_PORT = 4198
 const BASE_URL = `http://127.0.0.1:${APP_PORT}`
 
-export default defineConfig({
+// The shared preset owns the CI defaults (retries, reporters, trace,
+// screenshots, timezone). This site has no sign-in setup project, so the
+// chromium project drops the preset's `setup` dependency.
+export default defineConfig(lyrolabPlaywright, {
   testDir: "./e2e",
-  fullyParallel: true,
-  forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 2 : undefined,
-  reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: BASE_URL,
     locale: "fr-FR",
-    trace: "on-first-retry",
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
       ? {
           launchOptions: {
@@ -26,10 +24,8 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1440, height: 900 },
-      },
+      use: { viewport: { width: 1440, height: 900 } },
+      dependencies: [],
     },
   ],
   webServer: [

@@ -35,12 +35,13 @@ overrides:
   "@nestjs/websockets>@nestjs/platform-socket.io": "-"
 
 # Every package below either ships prebuilt binaries via optional dependencies
-# (sharp, msgpackr-extract), or its script only prints a banner, sends telemetry,
+# (sharp, msgpackr-extract, @swc/core), or its script only prints a banner, sends telemetry,
 # installs its own git hooks or copies an msw worker none of the apps use.
 allowBuilds:
   "@firebase/util": false
   "@parcel/watcher": false
   "@scarf/scarf": false
+  "@swc/core": false
   esbuild: false
   msgpackr-extract: false
   msw: false
@@ -48,8 +49,9 @@ allowBuilds:
   sharp: false
   typeorm-fixtures-cli: false
 
-# First-party package: its releases are consumed right after publishing.
+# First-party packages: their releases are consumed right after publishing.
 minimumReleaseAgeExclude:
+  - "@lyrolab/frontend-shared"
   - "@lyrolab/mobile-shared"
 
 # The global virtual store links each package in isolation, so a package can only
