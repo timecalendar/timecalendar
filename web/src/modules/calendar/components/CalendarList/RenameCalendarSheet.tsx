@@ -1,36 +1,62 @@
-import { useId } from "react"
+import type { TFunction } from "i18next"
+import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@/design/components"
+import { useRenameCalendarMutation } from "../../data/queries/calendars"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"
+
+const renameErrorMessage = (error: unknown, t: TFunction<"calendar">) =>
+  error instanceof Error && !(error instanceof TypeError) && error.message
+    ? error.message
+    : t("calendarList.renameSheet.errorFallback")
 
 export type RenameCalendarSheetProps = {
   /** The calendar to rename; null while the sheet is closed. */
   calendar: SavedCalendar | null
   onClose: () => void
-  onRename: (id: string, name: string) => void
+  onRenamed: (id: string, name: string) => void
 }
 
-/** Renames a saved calendar. */
+/** Renames a saved calendar on the backend before persisting the server name locally. */
 export function RenameCalendarSheet({
   calendar,
   onClose,
-  onRename,
+  onRenamed,
 }: RenameCalendarSheetProps) {
   const { t } = useTranslation("calendar")
   const formId = useId()
+  const mutation = useRenameCalendarMutation()
+  const submitting = useRef(false)
+
+  const close = () => {
+    if (submitting.current || mutation.isPending) return
+    mutation.reset()
+    onClose()
+  }
+
+  const error =
+    calendar && mutation.isError && mutation.variables?.token === calendar.token
+      ? renameErrorMessage(mutation.error, t)
+      : null
+
   return (
     <ResponsiveSheet
       open={calendar !== null}
-      onClose={onClose}
+      onClose={close}
+      dismissDisabled={mutation.isPending}
       title={t("calendarList.renameSheet.title")}
       width={420}
       actions={
         <>
-          <AppButton variant="text" onClick={onClose}>
+          <AppButton
+            variant="text"
+            onClick={close}
+            disabled={mutation.isPending}
+          >
             {t("calendarList.renameSheet.cancel")}
           </AppButton>
-          <AppButton type="submit" form={formId}>
+          <AppButton type="submit" form={formId} loading={mutation.isPending}>
             {t("calendarList.renameSheet.save")}
           </AppButton>
         </>
@@ -41,7 +67,24 @@ export function RenameCalendarSheet({
           key={calendar.id}
           formId={formId}
           defaultName={calendar.name}
-          onSubmit={({ name }) => onRename(calendar.id, name)}
+          pending={mutation.isPending}
+          error={error}
+          onSubmit={({ name }) => {
+            if (submitting.current || mutation.isPending) return
+            submitting.current = true
+            mutation.mutate(
+              { token: calendar.token, name },
+              {
+                onSuccess: ({ name: serverName }) => {
+                  onRenamed(calendar.id, serverName)
+                  mutation.reset()
+                },
+                onSettled: () => {
+                  submitting.current = false
+                },
+              },
+            )
+          }}
         />
       )}
     </ResponsiveSheet>

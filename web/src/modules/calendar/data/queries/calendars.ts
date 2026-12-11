@@ -1,10 +1,18 @@
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
+import { useEffect } from "react"
 import { getSchools } from "@/modules/school/data/queries/schools"
+import type { SyncedCalendar } from "../../types"
 import {
   createCalendarFn,
   findSchoolGroupsFn,
   getSchoolGroupsIcalUrlFn,
   getSharedCalendarFn,
+  renameCalendarFn,
   syncCalendarsFn,
 } from "../calendarServerFns"
 import { mapSchoolOptions } from "../mappers/schools"
@@ -12,6 +20,7 @@ import { mapSchoolOptions } from "../mappers/schools"
 const FIVE_MINUTES = 5 * 60_000
 
 export const calendarKeys = {
+  syncRoot: () => ["calendar-sync"] as const,
   sync: (tokens: readonly string[]) => ["calendar-sync", tokens] as const,
   schools: () => ["schools"] as const,
   schoolGroups: (schoolId: string) => ["school-groups", schoolId] as const,
@@ -23,12 +32,32 @@ export const calendarKeys = {
  * sync keeps the cache and shows a discreet status instead of a toast.
  */
 export function useCalendarSyncQuery(tokens: readonly string[]) {
+  const queryClient = useQueryClient()
+  const activeKey = calendarKeys.sync(tokens)
+  const activeKeySignature = JSON.stringify(activeKey)
+
+  useEffect(() => {
+    // Discard any in-flight or cached sync for a previous token set so a late
+    // response or a later return to that token set cannot replay stale names.
+    const isSuperseded = (query: { queryKey: readonly unknown[] }) =>
+      JSON.stringify(query.queryKey) !== activeKeySignature
+    void queryClient.cancelQueries({
+      queryKey: calendarKeys.syncRoot(),
+      predicate: isSuperseded,
+    })
+    queryClient.removeQueries({
+      queryKey: calendarKeys.syncRoot(),
+      predicate: isSuperseded,
+    })
+  }, [queryClient, activeKeySignature])
+
   return useQuery({
-    queryKey: calendarKeys.sync(tokens),
-    queryFn: async () => ({
-      results: await syncCalendarsFn({ data: { tokens: [...tokens] } }),
-      syncedAt: new Date().toISOString(),
-    }),
+    queryKey: activeKey,
+    queryFn: async () => {
+      const syncedAt = new Date().toISOString()
+      const results = await syncCalendarsFn({ data: { tokens: [...tokens] } })
+      return { results, syncedAt }
+    },
     enabled: tokens.length > 0,
     staleTime: FIVE_MINUTES,
     refetchInterval: 3 * FIVE_MINUTES,
@@ -97,6 +126,47 @@ export function useSharedCalendarMutation() {
       const synced = await getSharedCalendarFn({ data: { token } })
       if (!synced) throw new Error("Calendrier introuvable. Vérifiez le lien.")
       return synced
+    },
+  })
+}
+
+export type RenameCalendarInput = {
+  token: string
+  name: string
+}
+
+type SyncQueryData = {
+  results: SyncedCalendar[]
+  syncedAt: string
+}
+
+/** Renames a calendar on the backend and keeps cached sync metadata in step. */
+export function useRenameCalendarMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // Always attempt the request even if the browser reports offline so a
+    // failed save surfaces the inline error instead of pausing the sheet open.
+    networkMode: "always",
+    mutationFn: (data: RenameCalendarInput) => renameCalendarFn({ data }),
+    onSuccess: async ({ name }, { token }) => {
+      // Cancel any sync that started before this rename committed so a late
+      // response carrying the previous name cannot overwrite the cache.
+      await queryClient.cancelQueries({ queryKey: calendarKeys.syncRoot() })
+      queryClient.setQueriesData<SyncQueryData>(
+        { queryKey: calendarKeys.syncRoot() },
+        (cached) =>
+          cached
+            ? {
+                ...cached,
+                results: cached.results.map((entry) =>
+                  entry.calendar.token === token
+                    ? { ...entry, calendar: { ...entry.calendar, name } }
+                    : entry,
+                ),
+              }
+            : cached,
+      )
+      void queryClient.invalidateQueries({ queryKey: calendarKeys.syncRoot() })
     },
   })
 }

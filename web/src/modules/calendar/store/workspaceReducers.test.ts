@@ -69,15 +69,138 @@ describe("workspace reducers", () => {
       "2026-12-11T10:00:00.000Z",
     )
     expect(state.eventCache["token-one"]?.events).toHaveLength(1)
-    // A sync never overwrites the name the student chose.
-    expect(state.calendars[0]?.name).toBe("Mon master")
+    // A sync converges the calendar name from the server.
+    expect(state.calendars[0]?.name).toBe("Srv")
     expect(state.calendars[0]?.lastSyncedAt).toBe("2026-12-11T10:00:00.000Z")
 
     state = removeCalendar(state, calendar.id)
     expect(state.calendars).toEqual([])
     expect(state.eventCache).toEqual({})
   })
+})
 
+describe("workspace reducers — sync convergence", () => {
+  it("converges empty or blank synced names to the default display label", () => {
+    const added = addCalendar(EMPTY_WORKSPACE, {
+      token: "token-one",
+      name: "Ancien nom",
+    })
+    const afterEmpty = applySyncResults(
+      added.state,
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event()],
+        },
+      ],
+      "2026-12-11T10:00:00.000Z",
+    )
+    expect(afterEmpty.calendars[0]?.name).toBe("Mon emploi du temps")
+
+    const renamed = renameCalendar(
+      afterEmpty,
+      added.calendar.id,
+      "Nom intermédiaire",
+    )
+    const afterWhitespace = applySyncResults(
+      renamed,
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "   ",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event()],
+        },
+      ],
+      "2026-12-11T10:05:00.000Z",
+    )
+    expect(afterWhitespace.calendars[0]?.name).toBe("Mon emploi du temps")
+
+    const afterRename = applySyncResults(
+      afterWhitespace,
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "  L3 Info · Renommé  ",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event()],
+        },
+      ],
+      "2026-12-11T10:10:00.000Z",
+    )
+    expect(afterRename.calendars[0]?.name).toBe("L3 Info · Renommé")
+  })
+
+  it("ignores sync snapshots older than the last applied sync", () => {
+    const added = addCalendar(EMPTY_WORKSPACE, {
+      token: "token-one",
+      name: "Initial",
+    })
+    const newer = applySyncResults(
+      added.state,
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "Nom récent",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event({ uid: "evt-new", title: "Cours récent" })],
+        },
+      ],
+      "2026-12-11T10:05:00.000Z",
+    )
+
+    const replayedOlder = applySyncResults(
+      newer,
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "Ancien nom",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event({ uid: "evt-old", title: "Ancien cours" })],
+        },
+      ],
+      "2026-12-11T10:00:00.000Z",
+    )
+
+    expect(replayedOlder).toBe(newer)
+    expect(replayedOlder.calendars[0]?.name).toBe("Nom récent")
+    expect(replayedOlder.calendars[0]?.lastSyncedAt).toBe(
+      "2026-12-11T10:05:00.000Z",
+    )
+    expect(replayedOlder.eventCache["token-one"]?.events[0]?.uid).toBe(
+      "evt-new",
+    )
+  })
+})
+
+describe("workspace reducers — limits and colours", () => {
   it("re-shows an existing calendar instead of duplicating its token", () => {
     const first = addCalendar(EMPTY_WORKSPACE, {
       token: "token-one",

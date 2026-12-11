@@ -8,6 +8,9 @@ import { MAX_CALENDARS } from "../store/workspaceReducers"
 
 const SCHOOL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 
+/** Maximum calendar name length accepted by `PATCH /v1/calendars/:token`. */
+export const CALENDAR_NAME_MAX_LENGTH = 100
+
 const schoolId = z.string().regex(SCHOOL_ID_RE)
 
 /** Blank or missing → undefined; otherwise a trimmed string of at most `max`. */
@@ -38,6 +41,11 @@ export const syncCalendarsInput = z
   .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
 
 export const sharedCalendarInput = z.object({ token: calendarToken })
+
+export const renameCalendarInput = z.object({
+  token: calendarToken,
+  name: z.string().trim().min(1).max(CALENDAR_NAME_MAX_LENGTH),
+})
 
 export const createCalendarInput = z.object({
   url: icalUrl,

@@ -1,4 +1,5 @@
-import Box from "@mui/material/Box"
+import Alert from "@mui/material/Alert"
+import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { TFunction } from "i18next"
@@ -6,6 +7,7 @@ import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
+import { CALENDAR_NAME_MAX_LENGTH } from "../../data/calendarSchemas"
 import type { FormHelpers } from "../../types"
 
 const createSchema = (t: TFunction<"calendar">) =>
@@ -14,7 +16,7 @@ const createSchema = (t: TFunction<"calendar">) =>
       .string()
       .trim()
       .min(1, t("calendarList.renameSheet.nameRequired"))
-      .max(120, t("calendarList.renameSheet.nameMax")),
+      .max(CALENDAR_NAME_MAX_LENGTH, t("calendarList.renameSheet.nameMax")),
   })
 
 type Schema = ReturnType<typeof createSchema>
@@ -25,6 +27,8 @@ export type RenameCalendarFormProps = {
   /** Lets the sheet's footer button submit this form. */
   formId: string
   defaultName: string
+  pending?: boolean
+  error?: string | null
   onSubmit: (
     values: RenameCalendarValues,
     helpers: FormHelpers<RenameCalendarFields>,
@@ -35,6 +39,8 @@ export type RenameCalendarFormProps = {
 export function RenameCalendarForm({
   formId,
   defaultName,
+  pending = false,
+  error = null,
   onSubmit,
 }: RenameCalendarFormProps) {
   const { t } = useTranslation("calendar")
@@ -46,14 +52,16 @@ export function RenameCalendarForm({
   >({ resolver: zodResolver(schema), defaultValues: { name: defaultName } })
 
   return (
-    <Box
+    <Stack
       component="form"
       id={formId}
+      spacing={2}
       noValidate
       onSubmit={(event) =>
-        void handleSubmit((values) => onSubmit(values, { setError, reset }))(
-          event,
-        )
+        void handleSubmit((values) => {
+          if (pending) return
+          onSubmit(values, { setError, reset })
+        })(event)
       }
       sx={{ pt: 2 }}
     >
@@ -65,13 +73,15 @@ export function RenameCalendarForm({
             {...field}
             autoFocus
             fullWidth
+            disabled={pending}
             label={t("calendarList.renameSheet.nameLabel")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message}
-            slotProps={{ htmlInput: { maxLength: 120 } }}
+            slotProps={{ htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH } }}
           />
         )}
       />
-    </Box>
+      {error && <Alert severity="error">{error}</Alert>}
+    </Stack>
   )
 }

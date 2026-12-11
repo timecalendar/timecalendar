@@ -162,7 +162,23 @@ export function removeCalendar(
   return { ...state, calendars, eventCache }
 }
 
-/** Stores the synced events and school metadata; user-chosen names stay. */
+const isOlderSnapshot = (
+  incomingSyncedAt: string,
+  currentSyncedAt: string | undefined,
+): boolean => {
+  if (!currentSyncedAt) return false
+  const incoming = Date.parse(incomingSyncedAt)
+  const current = Date.parse(currentSyncedAt)
+  return (
+    Number.isFinite(incoming) && Number.isFinite(current) && incoming < current
+  )
+}
+
+/**
+ * Stores the synced events, name and school metadata; a blank server name
+ * converges to `DEFAULT_CALENDAR_NAME` (matching Mobile's `effectiveCalendarName`),
+ * and snapshots older than the last applied sync are ignored.
+ */
 export function applySyncResults(
   state: WorkspaceState,
   results: readonly SyncedCalendar[],
@@ -172,25 +188,31 @@ export function applySyncResults(
   const byToken = new Map(
     results.map((result) => [result.calendar.token, result]),
   )
+  let changed = false
   const eventCache = { ...state.eventCache }
   for (const result of results) {
-    eventCache[result.calendar.token] = { events: result.events, syncedAt }
+    const { token } = result.calendar
+    if (isOlderSnapshot(syncedAt, state.eventCache[token]?.syncedAt)) continue
+    eventCache[token] = { events: result.events, syncedAt }
+    changed = true
   }
-  return {
-    ...state,
-    eventCache,
-    calendars: state.calendars.map((calendar) => {
-      const result = byToken.get(calendar.token)
-      if (!result) return calendar
-      const { schoolId, schoolName } = result.calendar
-      return {
-        ...calendar,
-        lastSyncedAt: syncedAt,
-        ...(schoolId ? { schoolId } : {}),
-        ...(schoolName ? { schoolName } : {}),
-      }
-    }),
-  }
+  const calendars = state.calendars.map((calendar) => {
+    const result = byToken.get(calendar.token)
+    if (!result || isOlderSnapshot(syncedAt, calendar.lastSyncedAt))
+      return calendar
+    changed = true
+    const { schoolId, schoolName } = result.calendar
+    const syncedName =
+      result.calendar.name.trim().slice(0, 120) || DEFAULT_CALENDAR_NAME
+    return {
+      ...calendar,
+      name: syncedName,
+      lastSyncedAt: syncedAt,
+      ...(schoolId ? { schoolId } : {}),
+      ...(schoolName ? { schoolName } : {}),
+    }
+  })
+  return changed ? { ...state, eventCache, calendars } : state
 }
 
 export const setPreferences = (

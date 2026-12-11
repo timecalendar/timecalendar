@@ -60,6 +60,7 @@
     "title": "Mes calendriers",
     "add": "Ajouter un calendrier",
     "removed": "« {name} » supprimé",
+    "renamed": "Calendrier renommé en « {name} »",
     "show": "Afficher {name}",
     "options": "Options de {name}",
     "menu": {
@@ -81,7 +82,8 @@
       "save": "Enregistrer",
       "nameLabel": "Nom",
       "nameRequired": "Donnez un nom à ce calendrier.",
-      "nameMax": "120 caractères au maximum."
+      "nameMax": "100 caractères au maximum.",
+      "errorFallback": "Impossible de renommer ce calendrier pour le moment. Réessayez plus tard."
     }
   },
   "sidebar": {

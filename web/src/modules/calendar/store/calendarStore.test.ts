@@ -125,4 +125,49 @@ describe("createWorkspaceStore", () => {
     expect(saved.calendars).toHaveLength(1)
     expect(saved.eventCache).toEqual({})
   })
+
+  it("persists synced calendar name convergence and maps cleared server names to the default label", () => {
+    const storage = memoryStorage()
+    const store = createWorkspaceStore(storage)
+    store.getState().actions.addCalendar({ token: "token-one", name: "L3" })
+
+    store.getState().actions.applySyncResults(
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "Master 1",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event()],
+        },
+      ],
+      "2026-12-11T10:00:00.000Z",
+    )
+    expect(store.getState().calendars[0]?.name).toBe("Master 1")
+
+    store.getState().actions.applySyncResults(
+      [
+        {
+          calendar: {
+            id: "srv",
+            token: "token-one",
+            name: "   ",
+            schoolId: null,
+            schoolName: null,
+            lastUpdatedAt: null,
+          },
+          events: [event()],
+        },
+      ],
+      "2026-12-11T10:05:00.000Z",
+    )
+    expect(store.getState().calendars[0]?.name).toBe("Mon emploi du temps")
+
+    const reopened = createWorkspaceStore(storage)
+    expect(reopened.getState().calendars[0]?.name).toBe("Mon emploi du temps")
+  })
 })

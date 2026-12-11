@@ -99,9 +99,10 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
       <RenameCalendarSheet
         calendar={pending?.type === "rename" ? pending.calendar : null}
         onClose={() => setPending(null)}
-        onRename={(id, name) => {
+        onRenamed={(id, name) => {
           actions.renameCalendar(id, name)
           setPending(null)
+          toast.success(t("calendarList.renamed", { name }))
         }}
       />
 

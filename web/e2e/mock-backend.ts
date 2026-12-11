@@ -20,6 +20,22 @@ const at = (dayOffset: number, hour: number, minute = 0): string => {
 }
 
 export const SHARED_TOKEN = "shared-e2e-token-2026"
+const RENAME_TOKEN_PREFIX = "rename-e2e-"
+const INITIAL_CALENDAR_NAME = "L3 Informatique · Lyon 1"
+
+const calendarNames = new Map<string, string>([
+  [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
+])
+
+function resolveCalendarName(token: string): string | null {
+  const existing = calendarNames.get(token)
+  if (existing !== undefined) return existing
+  if (token.startsWith(RENAME_TOKEN_PREFIX)) {
+    calendarNames.set(token, INITIAL_CALENDAR_NAME)
+    return INITIAL_CALENDAR_NAME
+  }
+  return null
+}
 
 const schools = [
   {
@@ -138,25 +154,57 @@ const server = createServer((req, res) => {
       const tokens = Array.isArray(parsed.tokens)
         ? parsed.tokens.filter((t): t is string => typeof t === "string")
         : []
-      if (tokens.includes(SHARED_TOKEN)) {
-        res.end(
-          JSON.stringify([
-            {
-              calendar: {
-                id: "cal-shared-e2e",
-                token: SHARED_TOKEN,
-                name: "L3 Informatique · Lyon 1",
-                schoolId: "school-lyon1",
-                schoolName: "Université Claude Bernard Lyon 1",
-                lastUpdatedAt: new Date().toISOString(),
-              },
-              events: sharedEvents,
-            },
-          ]),
+      const matched = tokens
+        .map((token) => ({ token, name: resolveCalendarName(token) }))
+        .filter(
+          (entry): entry is { token: string; name: string } =>
+            entry.name !== null,
         )
+        .map(({ token, name }) => ({
+          calendar: {
+            id: token === SHARED_TOKEN ? "cal-shared-e2e" : `cal-${token}`,
+            token,
+            name,
+            schoolId: "school-lyon1",
+            schoolName: "Université Claude Bernard Lyon 1",
+            lastUpdatedAt: new Date().toISOString(),
+          },
+          events: sharedEvents,
+        }))
+      res.end(JSON.stringify(matched))
+      return
+    }
+    if (req.method === "PATCH" && req.url?.startsWith("/v1/calendars/")) {
+      const token = decodeURIComponent(req.url.slice("/v1/calendars/".length))
+      if (resolveCalendarName(token) === null) {
+        res.statusCode = 404
+        res.end(JSON.stringify({ message: "Not found" }))
         return
       }
-      res.end(JSON.stringify([]))
+      const parsed = parseJsonRecord(raw)
+      if (typeof parsed.name !== "string") {
+        res.statusCode = 400
+        res.end(JSON.stringify({ message: "Invalid name" }))
+        return
+      }
+      const trimmed = parsed.name.trim()
+      if (trimmed.length > 100) {
+        res.statusCode = 400
+        res.end(JSON.stringify({ message: "Name too long" }))
+        return
+      }
+      calendarNames.set(token, trimmed)
+      res.end(
+        JSON.stringify({
+          id: token === SHARED_TOKEN ? "cal-shared-e2e" : `cal-${token}`,
+          token,
+          name: trimmed,
+          schoolId: "school-lyon1",
+          schoolName: "Université Claude Bernard Lyon 1",
+          lastUpdatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        }),
+      )
       return
     }
 
