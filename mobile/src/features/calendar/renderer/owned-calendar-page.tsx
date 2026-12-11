@@ -409,7 +409,24 @@ function TileContent({
     tile.checklist.total > 0 &&
     settledHeight >= 40 &&
     width >= 28
-  const lines = showsChecklist && allLines >= 2 ? allLines - 1 : allLines
+  // The ring is 12–14pt tall plus its corner inset: dropping one text line is
+  // 1–3pt short on medium tiles, so the text budget ends above the ring.
+  const ringReserve = (width < 48 ? 12 : 14) + Spacing.one + 2
+  const lines = showsChecklist
+    ? Math.min(
+        allLines,
+        Math.max(
+          1,
+          Math.floor(
+            (settledHeight -
+              TILE_PADDING_VERTICAL -
+              2 * tileBorderWidth(tile) -
+              ringReserve) /
+              textLineHeight,
+          ),
+        ),
+      )
+    : allLines
   const showsLocation = !narrow && tile.location !== undefined && lines >= 2
   const titleLines = narrow
     ? Math.min(lines, 2)

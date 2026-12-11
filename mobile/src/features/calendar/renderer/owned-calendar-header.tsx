@@ -1,4 +1,4 @@
-import { type ComponentRef, useLayoutEffect } from "react"
+import { type ComponentRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -7,10 +7,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native"
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from "react-native-reanimated"
 
 import { ThemedText } from "@/design"
 import {
@@ -216,10 +212,9 @@ export function pageAllDayRows(page: HeaderPage): number {
 }
 
 /**
- * The lane's row count at rest: the committed page's, so a timed-only week
- * collapses to zero height. `across` sizes to every given page instead. In
- * motion the header does not use either: it interpolates each mounted page's
- * own lane height against the live page position (see the date header).
+ * The header's lane row count: the committed page's only, so a timed-only
+ * week collapses to zero height and stays there while a swipe passes a
+ * neighbour with all-day events. `across` sizes to every given page instead.
  */
 export function allDayLaneRows(
   pages: readonly HeaderPage[],
@@ -236,36 +231,6 @@ function allDayLaneHeight(rows: number, rowHeight: number) {
   return rows === 0
     ? 0
     : rows * rowHeight + (rows - 1) * ALL_DAY_ROW_GAP + 2 * ALL_DAY_LANE_PADDING
-}
-
-type LaneTrack = {
-  /** The page index of `heights[0]`. */
-  base: number
-  /** Each mounted page's own lane height, in page order. */
-  heights: readonly number[]
-  /** The committed page's lane height. */
-  committed: number
-}
-
-/**
- * The header's lane height at a live page position: linear between the two
- * pages the position lies between, so it follows the finger and the spring
- * 1:1, and stays flat between two pages that need the same lane.
- */
-export function liveAllDayLaneHeight(
-  track: LaneTrack,
-  livePage: number,
-  adopted: boolean,
-): number {
-  "worklet"
-  const last = track.heights.length - 1
-  if (!adopted || last < 0 || !Number.isFinite(livePage)) return track.committed
-  const position = Math.min(Math.max(livePage - track.base, 0), last)
-  const low = Math.floor(position)
-  const high = Math.ceil(position)
-  const lowHeight = track.heights[low] ?? track.committed
-  const highHeight = track.heights[high] ?? track.committed
-  return lowHeight + (highHeight - lowHeight) * (position - low)
 }
 
 function allDayRowHeight(fontScale: number) {
@@ -321,34 +286,13 @@ export function OwnedCalendarDateHeader({
   const pageLaneHeights = pages.map((page) =>
     allDayLaneHeight(pageAllDayRows(page), rowHeight),
   )
+  // Sized to the committed page only and never animated: a Yoga height that
+  // changed per frame would re-layout the timeline below it (onLayout,
+  // scrollTo, React renders) on every frame of a swipe. A page with a taller
+  // lane is clipped until it settles; the height then changes once.
   const committedLaneHeight = allDayLaneHeight(allDayLaneRows(pages), rowHeight)
-  // Each mounted page keeps its own lane; the header's height follows the
-  // live page position on the UI thread. Swiping between two timed-only weeks
-  // stays flat even when a week two pages away has all-day events.
-  const laneTrack = useSharedValue<LaneTrack>({
-    base: pages[0]?.index ?? 0,
-    heights: pageLaneHeights,
-    committed: committedLaneHeight,
-  })
-  useLayoutEffect(() => {
-    laneTrack.set({
-      base: pages[0]?.index ?? 0,
-      heights: pageLaneHeights,
-      committed: committedLaneHeight,
-    })
-  })
-  const { livePage, activeGeneration, generation } = slotSource
-  const heightStyle = useAnimatedStyle(() => ({
-    height:
-      datesHeight +
-      liveAllDayLaneHeight(
-        laneTrack.get(),
-        livePage.get(),
-        activeGeneration.get() === generation,
-      ),
-  }))
   return (
-    <Animated.View
+    <View
       testID="owned-calendar-date-header"
       style={[
         styles.dateHeader,
@@ -356,8 +300,8 @@ export function OwnedCalendarDateHeader({
           backgroundColor: theme.calendarChrome,
           borderColor: theme.calendarGridLine,
           minHeight: datesHeight,
+          height: datesHeight + committedLaneHeight,
         },
-        heightStyle,
       ]}
     >
       <View
@@ -421,7 +365,7 @@ export function OwnedCalendarDateHeader({
           ))}
         </View>
       </View>
-    </Animated.View>
+    </View>
   )
 }
 
@@ -762,7 +706,7 @@ function itemRow(item: AllDayLaneItem): number {
 }
 
 const styles = StyleSheet.create({
-  // Clipped: its height follows the live page while every page keeps its
+  // Clipped: its height is the committed page's while every page keeps its
   // own lane below the dates.
   dateHeader: {
     minHeight: 56,

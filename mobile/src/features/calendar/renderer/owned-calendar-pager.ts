@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { AppState } from "react-native"
 import type { GestureType } from "react-native-gesture-handler"
 import {
   cancelAnimation,
@@ -221,6 +222,27 @@ export function useOwnedCalendarPager({
     settleTo,
     onPanActive: bridge.onPanActive,
   })
+
+  // Leaving the foreground may swallow the finger's end events: a pan in
+  // flight (or a finger holding a moving pager) would strand the pager
+  // mid-page with `moving` held. It lands on its target page at once
+  // instead, and reports that settle. A released spring needs no finger and
+  // lands by itself.
+  useEffect(() => {
+    const suspend = () => {
+      "worklet"
+      const sourceGeneration = activeGeneration.get()
+      if (sourceGeneration < 0) return
+      const held = frozen.get()
+      const panning = resetPan()
+      frozen.set(false)
+      if (panning || held) jumpTo(targetPage.get(), false, sourceGeneration)
+    }
+    const subscription = AppState.addEventListener("change", (appState) => {
+      if (appState !== "active") scheduleOnUI(suspend)
+    })
+    return () => subscription.remove()
+  }, [activeGeneration, frozen, jumpTo, moving, resetPan, targetPage])
 
   // A new space (Day ↔ Week) starts at rest on its origin, in one UI-thread step.
   useLayoutEffect(() => {

@@ -255,16 +255,19 @@ describe("OwnedCalendarDateHeader", () => {
         ).height,
       ).toBe(56)
 
-      // Halfway to the busy week, the lane is half open: it follows the finger.
-      await view.rerender(
+      const rendered = (busyCommitted: boolean, livePage: number) => (
         <OwnedCalendarDateHeader
           registerHeading={jest.fn()}
           pages={[
-            { presentation: busyWeek, index: INDEX, committed: false },
-            { presentation: emptyWeek, index: INDEX + 1, committed: true },
+            { presentation: busyWeek, index: INDEX, committed: busyCommitted },
+            {
+              presentation: emptyWeek,
+              index: INDEX + 1,
+              committed: !busyCommitted,
+            },
           ]}
           slotSource={{
-            livePage: shared(INDEX + 0.5),
+            livePage: shared(livePage),
             activeGeneration: shared(0),
             generation: 0,
             origin: INDEX + 1,
@@ -279,29 +282,38 @@ describe("OwnedCalendarDateHeader", () => {
           todayLabel="Today"
           onAllDayPress={jest.fn()}
           onAllDayOverflow={jest.fn()}
-        />,
+        />
       )
-      expect(
+      const height = () =>
         StyleSheet.flatten(
           screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height,
-      ).toBeGreaterThan(56)
+        ).height
+      // Mid-swipe toward the busy week the header keeps the committed page's
+      // height: no per-frame Yoga height, no layout storm below it.
+      for (const live of [INDEX + 0.5, INDEX + 0.1, INDEX]) {
+        await view.rerender(rendered(false, live))
+        expect(height()).toBe(56)
+      }
+      // Once the busy week commits, the lane opens in a single step.
+      await view.rerender(rendered(true, INDEX))
+      expect(height()).toBeGreaterThan(56)
     })
 
-    it("stays flat between two timed-only weeks even when a week two pages away has all-day events", async () => {
+    it("stays flat while swiping between two timed-only weeks even when a mounted neighbour has all-day events", async () => {
       const busy = [
         dateOnly("before", "2026-06-02", "2026-06-03"),
         dateOnly("after", "2026-06-30", "2026-07-01"),
       ]
-      const pages = [-2, -1, 0, 1, 2].map((offset) => ({
-        presentation: presentation(INDEX + offset, busy),
-        index: INDEX + offset,
-        committed: offset === 0,
-      }))
-      const at = (livePage: number) => (
+      const pages = (committedOffset: number) =>
+        [-2, -1, 0, 1, 2].map((offset) => ({
+          presentation: presentation(INDEX + offset, busy),
+          index: INDEX + offset,
+          committed: offset === committedOffset,
+        }))
+      const at = (livePage: number, committedOffset = 0) => (
         <OwnedCalendarDateHeader
           registerHeading={jest.fn()}
-          pages={pages}
+          pages={pages(committedOffset)}
           slotSource={{
             livePage: shared(livePage),
             activeGeneration: shared(0),
@@ -320,22 +332,34 @@ describe("OwnedCalendarDateHeader", () => {
           onAllDayOverflow={jest.fn()}
         />
       )
-      const height = () =>
-        StyleSheet.flatten(
-          screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height
+      const headerStyle = () =>
+        screen.getByTestId("owned-calendar-date-header").props.style
+      const height = () => StyleSheet.flatten(headerStyle()).height
       const view = await render(at(INDEX))
-      for (const live of [INDEX - 0.7, INDEX - 0.3, INDEX + 0.4, INDEX + 1]) {
+      for (const live of [
+        INDEX - 0.7,
+        INDEX - 0.3,
+        INDEX + 0.4,
+        INDEX + 1,
+        INDEX + 1.5,
+        INDEX + 2,
+      ]) {
         await view.rerender(at(live))
         expect(height()).toBe(56)
       }
-      // Crossing into the busy week opens the lane 1:1 with the position.
-      await view.rerender(at(INDEX + 1.5))
-      const half = height()
-      await view.rerender(at(INDEX + 2))
-      const full = height()
-      expect(full).toBeGreaterThan(56)
-      expect(half).toBeCloseTo(56 + (full - 56) / 2)
+      // The header's height is a plain static style: nothing animates it.
+      const styles = [headerStyle()].flat(Infinity)
+      expect(
+        styles.filter(
+          (style) =>
+            style !== null &&
+            typeof style === "object" &&
+            ("viewDescriptors" in style || "initial" in style),
+        ),
+      ).toEqual([])
+      // Settling on the busy week opens the lane once.
+      await view.rerender(at(INDEX + 2, 2))
+      expect(height()).toBeGreaterThan(56)
     })
 
     it("folds a crowded day into a +N pill that opens the chooser", async () => {

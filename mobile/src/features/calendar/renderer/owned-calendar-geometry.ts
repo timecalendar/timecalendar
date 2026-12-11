@@ -7,8 +7,6 @@ import {
 
 import {
   FULL_DAY_END_MINUTE,
-  FULL_DAY_START_MINUTE,
-  gridContentHeight,
   MAX_PIXELS_PER_HOUR,
   minutePositionTop,
 } from "@/features/calendar/data"
@@ -16,21 +14,23 @@ import {
 // A scalar, so worklets capture a number rather than the `StyleSheet` module.
 const HAIRLINE_WIDTH = StyleSheet.hairlineWidth
 
+const PIXEL_RATIO = PixelRatio.get()
+
+/**
+ * The day row: down to the closing 24:00 line, snapped to the device pixel
+ * exactly as that line is (see `GridLine`), plus the line's own hairline. An
+ * unsnapped height clips the line at roughly half of all continuous scales.
+ */
 export function dayRowHeight(pixelsPerHour: number) {
   "worklet"
   return (
-    gridContentHeight(
-      FULL_DAY_START_MINUTE,
-      FULL_DAY_END_MINUTE,
-      pixelsPerHour,
-    ) + HAIRLINE_WIDTH
+    minutePositionTop(FULL_DAY_END_MINUTE, pixelsPerHour, PIXEL_RATIO) +
+    HAIRLINE_WIDTH
   )
 }
 
 /** Pages are laid out once at the tallest zoom; the day row clips them to the live scale. */
 export const PAGE_CONTENT_HEIGHT = dayRowHeight(MAX_PIXELS_PER_HOUR)
-
-const PIXEL_RATIO = PixelRatio.get()
 
 // Visible coordinates never rebase when React acknowledges a zoom. Layout and
 // UI-thread transforms can reach native views in different frames.

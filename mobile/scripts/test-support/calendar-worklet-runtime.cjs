@@ -115,7 +115,6 @@ const timeGrid = evaluate(
 const RENDERER_WORKLET_FILES = [
   "owned-calendar-canvas.tsx",
   "owned-calendar-geometry.ts",
-  "owned-calendar-header.tsx",
   "owned-calendar-zoom.ts",
   "owned-calendar-pager.ts",
   "owned-calendar-pager-gesture.ts",

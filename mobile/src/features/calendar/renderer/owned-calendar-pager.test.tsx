@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react-native"
 import { StrictMode, useState } from "react"
-import { View } from "react-native"
+import { AppState, View } from "react-native"
 import {
   Gesture,
   GestureDetector,
@@ -685,6 +685,113 @@ describe("useOwnedCalendarPager", () => {
     await flushUiThread()
 
     expect(trackNativeTouch).toHaveBeenLastCalledWith("horizontal", false)
+  })
+
+  it("never deadlocks `moving` when Week ↔ Day retires a touch before it activates", async () => {
+    const view = await mount()
+    const pan = pagerPanHandlers()
+    await act(async () => pan.onBegin({}))
+
+    await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+    await flushUiThread()
+
+    // The retired touch's late activation and release claim nothing.
+    await act(async () => {
+      pan.onStart({ translationX: 0 })
+      pan.onUpdate({ translationX: -0.5 * PAGE_WIDTH })
+      pan.onEnd({ translationX: -0.5 * PAGE_WIDTH, velocityX: 0 }, true)
+      pan.onFinalize({}, true)
+    })
+    await flushUiThread()
+
+    expect(pager.isMoving()).toBe(false)
+    expect(pager.moving).toBe(false)
+    expect(livePage()).toBe(7_000)
+    expect(onSettled).not.toHaveBeenCalled()
+    // The new space pages normally afterwards.
+    await swipe(0.6, 3)
+    expect(onSettled.mock.calls).toEqual([[7_001]])
+  })
+
+  it("fails a retired touch's direction decision instead of activating it", async () => {
+    const view = await mount()
+    const pan = getByGestureTestId(PAGER_PAN_TEST_ID) as unknown as {
+      handlers: {
+        onBegin: (event: Record<string, unknown>) => void
+        onTouchesDown: (event: unknown, manager: unknown) => void
+        onTouchesMove: (event: unknown, manager: unknown) => void
+      }
+    }
+    const manager = { activate: jest.fn(), fail: jest.fn() }
+    const touches = (x: number) => ({
+      numberOfTouches: 1,
+      allTouches: [{ absoluteX: x, absoluteY: 0 }],
+    })
+    await act(async () => {
+      pan.handlers.onTouchesDown(touches(100), manager)
+      pan.handlers.onBegin({})
+    })
+    await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+    await flushUiThread()
+
+    await act(async () => pan.handlers.onTouchesMove(touches(40), manager))
+
+    expect(manager.activate).not.toHaveBeenCalled()
+    expect(manager.fail).toHaveBeenCalledTimes(1)
+  })
+
+  it("lands a pan in flight on its target when the app leaves the foreground", async () => {
+    const view = await mount()
+    const onAppState = jest
+      .mocked(AppState.addEventListener)
+      .mock.calls.findLast(([type]) => type === "change")?.[1] as
+      | ((state: string) => void)
+      | undefined
+    const pan = pagerPanHandlers()
+    await act(async () => {
+      pan.onBegin({})
+      pan.onStart({ translationX: 0 })
+      pan.onUpdate({ translationX: -0.4 * PAGE_WIDTH })
+    })
+    expect(pager.isMoving()).toBe(true)
+    expect(livePage()).toBeCloseTo(ANCHOR + 0.4)
+
+    await act(async () => onAppState?.("background"))
+    await flushUiThread()
+
+    expect(livePage()).toBe(ANCHOR)
+    expect(pager.isMoving()).toBe(false)
+    expect(pager.moving).toBe(false)
+    expect(trackNativeTouch).toHaveBeenLastCalledWith("horizontal", false)
+    // The swallowed release, delivered on resume, pages nothing.
+    await act(async () => {
+      pan.onEnd({ translationX: -0.9 * PAGE_WIDTH, velocityX: -2_000 }, true)
+      pan.onFinalize({}, true)
+    })
+    await flushUiThread()
+    expect(livePage()).toBe(ANCHOR)
+    expect(pager.settled).toBe(ANCHOR)
+    void view
+  })
+
+  it("lets a released swipe's spring land by itself when the app leaves the foreground", async () => {
+    const springs = holdPagerSprings()
+    try {
+      await mount()
+      await swipe(0.6, 3)
+      expect(springs.inFlight()).toBe(1)
+      for (const [type, listener] of jest.mocked(AppState.addEventListener).mock
+        .calls)
+        if (type === "change") (listener as (state: string) => void)("inactive")
+      await flushUiThread()
+
+      expect(springs.inFlight()).toBe(1)
+      expect(onSettled).not.toHaveBeenCalled()
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+    } finally {
+      springs.restore()
+    }
   })
 
   it("reads the page width on the UI thread without re-creating the pan", async () => {
