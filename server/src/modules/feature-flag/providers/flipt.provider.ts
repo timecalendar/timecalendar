@@ -24,10 +24,16 @@ export const FLIPT_CACHE_MAX_ENTRIES = 1_000
  * `X-Flipt-Environment` header. Every option is explicit and takes precedence
  * over the provider's own OFREP_* environment variables, which TimeCalendar
  * never sets: FLIPT_* is the only configuration surface.
+ *
+ * Only `knownFlagKeys` are sent to Flipt; see {@link CachingProvider}.
  */
 export const createFliptProvider = (
   settings: FliptSettings,
-  fetchImplementation?: typeof fetch,
+  knownFlagKeys: ReadonlySet<string>,
+  fetchImplementation: typeof fetch = (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => globalThis.fetch(input, init),
 ): Provider =>
   new CachingProvider(
     new OFREPProvider({
@@ -37,7 +43,76 @@ export const createFliptProvider = (
         ["X-Flipt-Environment", settings.environment],
       ],
       timeoutMs: FLIPT_TIMEOUT_MS,
-      ...(fetchImplementation ? { fetchImplementation } : {}),
+      fetchImplementation: fetchWithDeadline(
+        fetchImplementation,
+        FLIPT_TIMEOUT_MS,
+      ),
     }),
-    { ttlMs: FLIPT_CACHE_TTL_MS, maxEntries: FLIPT_CACHE_MAX_ENTRIES },
+    {
+      ttlMs: FLIPT_CACHE_TTL_MS,
+      maxEntries: FLIPT_CACHE_MAX_ENTRIES,
+      knownFlagKeys,
+    },
   )
+
+/**
+ * fetch under one deadline for the whole exchange, body included: OFREP's own
+ * timeout stops once the headers arrive. A 5xx becomes a failure whatever its
+ * body says, so it never replaces a known value.
+ */
+export const fetchWithDeadline =
+  (fetchImplementation: typeof fetch, timeoutMs: number): typeof fetch =>
+  async (input: string | URL | Request, init?: RequestInit) => {
+    const deadline = new AbortController()
+    const timer = setTimeout(
+      () =>
+        deadline.abort(
+          new Error(`Flipt did not answer within ${timeoutMs} ms`),
+        ),
+      timeoutMs,
+    )
+    const signal = init?.signal
+      ? AbortSignal.any([init.signal, deadline.signal])
+      : deadline.signal
+    try {
+      const response = await untilAborted(
+        fetchImplementation(input, { ...init, signal }),
+        signal,
+      )
+      if (response.status >= 500) {
+        void response.body?.cancel().catch(() => {})
+        throw new Error(`Flipt answered HTTP ${response.status}`)
+      }
+      const body = await untilAborted(response.arrayBuffer(), signal).catch(
+        (error: unknown) => {
+          void response.body?.cancel().catch(() => {})
+          throw error
+        },
+      )
+      return new Response(
+        response.status === 204 || response.status === 304 ? null : body,
+        {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        },
+      )
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const abort = () =>
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error("Flipt request aborted"),
+      )
+    if (signal.aborted) return abort()
+    signal.addEventListener("abort", abort, { once: true })
+    void work.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort)
+    })
+  })

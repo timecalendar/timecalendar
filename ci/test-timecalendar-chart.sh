@@ -346,15 +346,29 @@ assert_feature_flags_enabled() {
   assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-preprod"' \
     --set featureFlags.enabled=true --set environment=preprod
   assert_configmap_line 'FLIPT_URL: "http://flipt.example.svc:8080"' \
-    --set featureFlags.enabled=true --set featureFlags.url=http://flipt.example.svc:8080
+    --set featureFlags.enabled=true --set environment=production \
+    --set featureFlags.url=http://flipt.example.svc:8080
   assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
     --set featureFlags.enabled=true --set environment=production \
     --set featureFlags.environment=timecalendar-staging
 
-  if render_configmap --set featureFlags.enabled=true | grep -q '^[[:space:]]*FLIPT_TOKEN:'; then
+  if render_configmap --set featureFlags.enabled=true --set environment=production \
+      | grep -q '^[[:space:]]*FLIPT_TOKEN:'; then
     echo "Expected FLIPT_TOKEN to stay out of the ConfigMap (it belongs in timecalendar-env-secret)" >&2
     return 1
   fi
+}
+
+# Enabled without any environment name, the chart must refuse to render rather
+# than point the server at a Flipt environment called "timecalendar-".
+assert_feature_flags_need_environment() {
+  if render_configmap --set featureFlags.enabled=true >/dev/null 2>&1; then
+    echo "Expected featureFlags.enabled without environment to fail rendering" >&2
+    return 1
+  fi
+
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
+    --set featureFlags.enabled=true --set featureFlags.environment=timecalendar-staging
 }
 
 # Enabling flags must change the ConfigMap checksum, so ArgoCD rolls the server
@@ -362,7 +376,8 @@ assert_feature_flags_enabled() {
 assert_feature_flags_roll_server() {
   local baseline enabled
   baseline="$(configmap_checksum "${CHECKSUM_ENABLED[@]}")"
-  enabled="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" --set featureFlags.enabled=true)"
+  enabled="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" --set featureFlags.enabled=true \
+    --set environment=production)"
 
   if [[ "$baseline" == "$enabled" ]]; then
     echo "Expected enabling featureFlags to change checksum/config" >&2
@@ -405,6 +420,7 @@ echo "TimeCalendar chart server resources renders passed"
 assert_feature_flags_disabled
 assert_feature_flags_disabled --set featureFlags.enabled=false --set environment=production
 assert_feature_flags_enabled
+assert_feature_flags_need_environment
 assert_feature_flags_roll_server
 
 echo "TimeCalendar chart feature flag renders passed"

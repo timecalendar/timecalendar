@@ -35,6 +35,20 @@ describe("FeatureFlagModule", () => {
       { overrides: [{ provide: FLIPT_CONFIG, useValue: config }] },
     )
 
+  // With Flipt, startup evaluates the registered flags without waiting; the
+  // tests wait for it so no request outlives them.
+  const startFlipt = async (config: FliptConfig = flipt) => {
+    const started = await start(config)
+    await started.get(FeatureFlagModule).warmedUp
+    return started
+  }
+
+  // A fresh Response per call: a body can only be read once.
+  const fliptAnswers = (status: number, body: unknown) =>
+    fetchSpy.mockImplementation(async () => json(status, body))
+
+  const warnings = () => warn.mock.calls.map(([message]) => String(message))
+
   beforeEach(() => {
     // Installed before the app starts: the OFREP provider binds fetch when it
     // is built, during module init.
@@ -49,15 +63,12 @@ describe("FeatureFlagModule", () => {
   })
 
   describe("without Flipt", () => {
-    // First test of the file: the announcement is once per process.
-    it("announces the fallback once, naming what is missing", async () => {
-      await start({})
+    it("says once at startup why it falls back to the table", async () => {
       await start({})
 
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(warn.mock.calls[0][0]).toBe(
-        "FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN not set: feature flags are served by the local feature_flag table",
-      )
+      expect(warnings()).toEqual([
+        "FLIPT_URL is not set; FLIPT_ENVIRONMENT is not set; FLIPT_TOKEN is not set: feature flags are served by the local feature_flag table",
+      ])
     })
 
     it("serves flags from the local feature_flag table and never calls Flipt", async () => {
@@ -84,14 +95,27 @@ describe("FeatureFlagModule", () => {
         "DatabaseFeatureFlagProvider",
       )
     })
+
+    it("falls back to the table instead of failing startup on an invalid URL", async () => {
+      await start({ ...flipt, url: "flipt.test:8080" })
+
+      expect(OpenFeature.providerMetadata.name).toBe(
+        "DatabaseFeatureFlagProvider",
+      )
+      expect(warnings()).toEqual([
+        "FLIPT_URL is not an http(s) URL: feature flags are served by the local feature_flag table",
+      ])
+    })
   })
 
   describe("with Flipt", () => {
     it("evaluates against the configured Flipt environment", async () => {
-      fetchSpy.mockResolvedValue(
-        json(200, { key: "export-guides-v1", value: true, reason: "DEFAULT" }),
-      )
-      const started = await start(flipt)
+      fliptAnswers(200, {
+        key: "export-guides-v1",
+        value: true,
+        reason: "DEFAULT",
+      })
+      const started = await startFlipt()
 
       expect(OpenFeature.providerMetadata.name).toBe(
         "OpenFeature Remote Evaluation Protocol Server (cached)",
@@ -108,28 +132,74 @@ describe("FeatureFlagModule", () => {
       expect(request.headers.get("x-flipt-environment")).toBe(
         "timecalendar-test",
       )
-      expect(warn).not.toHaveBeenCalled()
+      expect(warnings()).toEqual([])
+    })
+
+    it("answers the anonymous endpoint from Flipt for registered flags only", async () => {
+      fliptAnswers(200, {
+        key: "export-guides-v1",
+        value: true,
+        reason: "DEFAULT",
+      })
+      const started = await startFlipt()
+
+      const { body } = await request(started)
+        .get(
+          "/feature-flags/evaluate?keys=export-guides-v1,made-up-1,made-up-2",
+        )
+        .expect(200)
+
+      expect(body).toEqual({
+        "export-guides-v1": true,
+        "made-up-1": false,
+        "made-up-2": false,
+      })
+      // The warm-up request only: the answer is cached, made-up keys never go.
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
     })
 
     it("makes Flipt the only source: a flag missing there ignores the table", async () => {
       await featureFlagFactory()
-        .params({ key: "table-only-flag", enabled: true })
+        .params({ key: FEATURE_FLAGS.exportGuidesV1.key, enabled: true })
         .create()
-      fetchSpy.mockResolvedValue(
-        json(404, { key: "table-only-flag", errorCode: "FLAG_NOT_FOUND" }),
-      )
-      const started = await start(flipt)
+      // Flipt's exact answer for a flag the environment lacks.
+      fliptAnswers(404, {
+        key: "export-guides-v1",
+        errorCode: "FLAG_NOT_FOUND",
+        errorDetails: "flag was not found export-guides-v1",
+      })
+      const started = await startFlipt()
 
       const { body } = await request(started)
-        .get("/feature-flags/evaluate?keys=table-only-flag")
+        .get("/feature-flags/evaluate?keys=export-guides-v1")
         .expect(200)
 
-      expect(body).toEqual({ "table-only-flag": false })
+      expect(body).toEqual({ "export-guides-v1": false })
+      // Reported at startup, by the warm-up.
+      expect(warnings()).toEqual([
+        "OpenFeature Remote Evaluation Protocol Server does not define export-guides-v1 (flag was not found export-guides-v1): serving its default",
+      ])
+    })
+
+    it("reports an environment Flipt does not have, with its HTTP status", async () => {
+      // Flipt's exact answer for an unknown X-Flipt-Environment: no `key`, so
+      // OFREP treats it as a failed request rather than a missing flag.
+      fliptAnswers(404, {
+        errorCode: "FLAG_NOT_FOUND",
+        errorDetails:
+          'failed to get environment "timecalendar-tset" from context: environment: "timecalendar-tset" not found',
+      })
+
+      await startFlipt({ ...flipt, environment: "timecalendar-tset" })
+
+      expect(warnings()).toHaveLength(1)
+      expect(warnings()[0]).toContain("cannot evaluate flags")
+      expect(warnings()[0]).toContain("HTTP 404")
     })
 
     it("starts even when Flipt is down, and serves defaults", async () => {
       fetchSpy.mockRejectedValue(new TypeError("fetch failed"))
-      const started = await start(flipt)
+      const started = await startFlipt()
 
       expect(
         await started

@@ -12,6 +12,13 @@ const settings = {
   token: "secret-token",
 }
 
+const KNOWN_FLAGS: ReadonlySet<string> = new Set([
+  "cotto-feedback",
+  "export-guides-v1",
+  "onboarding-copy",
+  "unknown",
+])
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
@@ -30,7 +37,7 @@ describe("createFliptProvider", () => {
 
   const useFlipt = async () => {
     await OpenFeature.setProviderAndWait(
-      createFliptProvider(settings, fetchMock),
+      createFliptProvider(settings, KNOWN_FLAGS, fetchMock),
     )
     return OpenFeature.getClient()
   }
@@ -125,6 +132,10 @@ describe("createFliptProvider", () => {
     fetchMock
       .mockResolvedValueOnce(evaluated("export-guides-v1", true))
       .mockResolvedValueOnce(json(503, { message: "unavailable" }))
+      .mockResolvedValueOnce(
+        // An OFREP-shaped 500, which OFREP itself would return as an answer.
+        json(500, { key: "export-guides-v1", errorCode: "PARSE_ERROR" }),
+      )
     const client = await useFlipt()
 
     expect(await client.getBooleanValue("export-guides-v1", false)).toBe(true)
@@ -134,6 +145,36 @@ describe("createFliptProvider", () => {
     expect(details.value).toBe(true)
     expect(details.reason).toBe(StandardResolutionReasons.STALE)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    jest.setSystemTime(Date.now() + FLIPT_CACHE_TTL_MS)
+    const afterServerError = await client.getBooleanDetails(
+      "export-guides-v1",
+      false,
+    )
+    expect(afterServerError.value).toBe(true)
+    expect(afterServerError.reason).toBe(StandardResolutionReasons.STALE)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it("backs off after a 429 and serves the default meanwhile", async () => {
+    fetchMock.mockImplementation(async () =>
+      json(429, { message: "slow down" }),
+    )
+    const client = await useFlipt()
+
+    expect(await client.getBooleanValue("cotto-feedback", false)).toBe(false)
+    expect(await client.getBooleanValue("cotto-feedback", false)).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("never sends a key outside the registered flags to Flipt", async () => {
+    const client = await useFlipt()
+
+    const details = await client.getBooleanDetails("attacker-chosen", false)
+
+    expect(details.value).toBe(false)
+    expect(details.errorCode).toBe("FLAG_NOT_FOUND")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it(`gives up after ${FLIPT_TIMEOUT_MS} ms instead of holding the request`, async () => {
@@ -156,6 +197,28 @@ describe("createFliptProvider", () => {
     expect(settled).toBe(false)
 
     await jest.advanceTimersByTimeAsync(1)
+    const details = await pending
+
+    expect(details.value).toBe(true)
+    expect(details.errorCode).toBe("GENERAL")
+  })
+
+  it(`gives up when the body stalls past ${FLIPT_TIMEOUT_MS} ms after the headers`, async () => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) =>
+              controller.enqueue(new TextEncoder().encode('{"key":')),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    )
+    const client = await useFlipt()
+
+    const pending = client.getBooleanDetails("export-guides-v1", true)
+    await jest.advanceTimersByTimeAsync(FLIPT_TIMEOUT_MS)
     const details = await pending
 
     expect(details.value).toBe(true)

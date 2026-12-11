@@ -9,6 +9,13 @@ import {
 import { CachingProvider } from "modules/feature-flag/providers/caching.provider"
 
 const TTL_MS = 5_000
+const KNOWN_FLAGS: ReadonlySet<string> = new Set([
+  "flag",
+  "flag-a",
+  "flag-b",
+  "missing",
+  ..."abcde",
+])
 
 const sdkLogger = {
   error: jest.fn(),
@@ -54,6 +61,7 @@ describe("CachingProvider", () => {
     const provider = new CachingProvider(fake.inner, {
       ttlMs: TTL_MS,
       maxEntries,
+      knownFlagKeys: KNOWN_FLAGS,
       now: () => now,
     })
     const evaluate = (flagKey = "flag", context: EvaluationContext = {}) =>
@@ -158,21 +166,71 @@ describe("CachingProvider", () => {
     expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1)
   })
 
-  it("caches FLAG_NOT_FOUND like any answer, so unknown keys cannot hammer the source", async () => {
+  it("never asks the source about a key outside the known flags", async () => {
+    const { provider, resolveBooleanEvaluation } = build()
+
+    const details = await provider.resolveBooleanEvaluation(
+      "attacker-chosen",
+      true,
+      {},
+      sdkLogger,
+    )
+
+    expect(details).toMatchObject({
+      value: true,
+      errorCode: ErrorCode.FLAG_NOT_FOUND,
+    })
+    expect(resolveBooleanEvaluation).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("caches FLAG_NOT_FOUND like any answer, and logs the missing flag once until it exists", async () => {
     const { evaluate, resolveBooleanEvaluation } = build()
     const notFound: ResolutionDetails<boolean> = {
       value: false,
       reason: StandardResolutionReasons.ERROR,
       errorCode: ErrorCode.FLAG_NOT_FOUND,
-      errorMessage: "flag not found",
+      errorMessage: "flag was not found missing",
     }
-    resolveBooleanEvaluation.mockResolvedValue(notFound)
+    resolveBooleanEvaluation
+      .mockResolvedValueOnce(notFound)
+      .mockResolvedValueOnce(notFound)
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce(notFound)
 
-    expect(await evaluate("unknown")).toEqual(notFound)
-    expect(await evaluate("unknown")).toEqual(notFound)
-
+    expect(await evaluate("missing")).toEqual(notFound)
+    expect(await evaluate("missing")).toEqual(notFound)
     expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1)
-    expect(warn).not.toHaveBeenCalled()
+    now += TTL_MS
+    await evaluate("missing")
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toBe(
+      "Fake remote does not define missing (flag was not found missing): serving its default",
+    )
+
+    now += TTL_MS
+    expect(await evaluate("missing")).toEqual(answer(true))
+    now += TTL_MS
+    await evaluate("missing")
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps the last answer through an error code that is not an answer about the flag", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce({
+        value: false,
+        reason: StandardResolutionReasons.ERROR,
+        errorCode: ErrorCode.PROVIDER_FATAL,
+      })
+
+    await evaluate()
+    now += TTL_MS
+
+    expect(await evaluate()).toEqual(
+      answer(true, StandardResolutionReasons.STALE),
+    )
   })
 
   it("serves the last answer as STALE when the source fails, and backs off one TTL", async () => {
@@ -218,6 +276,23 @@ describe("CachingProvider", () => {
     )
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0][0]).toContain("internal error")
+  })
+
+  it("backs off a full TTL after a failure, however long the failure took", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockImplementation(async () => {
+      now += 2_000
+      throw new Error("This signal is timeout in 2000ms")
+    })
+
+    await expect(evaluate()).rejects.toThrow("timeout")
+    now += TTL_MS - 1
+    await expect(evaluate()).rejects.toThrow("timeout")
+    expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(1)
+
+    now += 1
+    await expect(evaluate()).rejects.toThrow("timeout")
+    expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(2)
   })
 
   it("rejects when the source fails before ever answering, without retrying within the TTL", async () => {
@@ -267,6 +342,23 @@ describe("CachingProvider", () => {
 
     await evaluate("a")
     expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(4)
+  })
+
+  it("evicts entries with no known answer before one it would serve STALE", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build(2)
+    resolveBooleanEvaluation
+      .mockResolvedValueOnce(answer(true))
+      .mockRejectedValue(new Error("connect ECONNREFUSED"))
+
+    await evaluate("a")
+    await evaluate("b").catch(() => {})
+    await evaluate("c").catch(() => {})
+    await evaluate("d").catch(() => {})
+    now += TTL_MS
+
+    expect(await evaluate("a")).toEqual(
+      answer(true, StandardResolutionReasons.STALE),
+    )
   })
 
   it("names itself after the wrapped provider and closes it", async () => {

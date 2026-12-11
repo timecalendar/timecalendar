@@ -14,6 +14,10 @@ import {
 type FlagValue = JsonValue
 type FlagType = "boolean" | "string" | "number" | "object"
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never
+
 type CacheEntry = {
   /** Until then, the entry is served without asking the inner provider. */
   freshUntil: number
@@ -30,20 +34,29 @@ type CacheEntry = {
 export type CachingProviderOptions = Readonly<{
   /** How long an answer (or a failure) stands before asking again. */
   ttlMs: number
-  /** Bound on cached (type, flag, default, context) entries, oldest evicted. */
+  /** Bound on cached (type, flag, default, context) entries. */
   maxEntries: number
+  /**
+   * The only flags the inner provider is asked about. Any other key resolves
+   * to the caller's default without a request, so callers of the anonymous
+   * GET /feature-flags/evaluate cannot make the server query Flipt, or fill
+   * the cache, with keys of their choosing.
+   */
+  knownFlagKeys: ReadonlySet<string>
   now?: () => number
 }>
 
 /**
- * Error codes that describe the flag source failing rather than the flag:
- * OFREP turns a Flipt 500 into GENERAL instead of throwing. Every other code
- * (FLAG_NOT_FOUND, TYPE_MISMATCH, PARSE_ERROR, ...) is Flipt's real answer.
+ * Error codes that are the flag source's real answer about the flag. Any
+ * other code (GENERAL, PROVIDER_NOT_READY, one OFREP adds later...) describes
+ * the source failing, and keeps the last known value.
  */
-const TRANSIENT_ERROR_CODES: ReadonlySet<string> = new Set([
-  ErrorCode.GENERAL,
-  ErrorCode.PROVIDER_NOT_READY,
-  ErrorCode.PROVIDER_FATAL,
+const AUTHORITATIVE_ERROR_CODES: ReadonlySet<string> = new Set([
+  ErrorCode.FLAG_NOT_FOUND,
+  ErrorCode.TYPE_MISMATCH,
+  ErrorCode.PARSE_ERROR,
+  ErrorCode.INVALID_CONTEXT,
+  ErrorCode.TARGETING_KEY_MISSING,
 ])
 
 /**
@@ -53,7 +66,8 @@ const TRANSIENT_ERROR_CODES: ReadonlySet<string> = new Set([
  *   context, so a value targeted at one context is never served to another.
  * - Concurrent evaluations of the same entry share one request.
  * - An answer, including FLAG_NOT_FOUND or TYPE_MISMATCH, is cached for one
- *   TTL like any other, so unknown keys cannot bypass the cache.
+ *   TTL like any other. A known flag the source does not define is logged
+ *   once, until it is defined again.
  * - A failure (network error, timeout, 5xx, rejected token, rate limiting)
  *   serves the last answer as STALE, or lets OpenFeature fall back to the
  *   caller's default when there is none, then backs off for one TTL before
@@ -70,6 +84,7 @@ export class CachingProvider implements Provider {
     string,
     Promise<ResolutionDetails<FlagValue>>
   >()
+  private readonly undefinedFlags = new Set<string>()
   private readonly now: () => number
   private failing = false
 
@@ -161,6 +176,14 @@ export class CachingProvider implements Provider {
     context: EvaluationContext,
     evaluate: () => Promise<ResolutionDetails<T>>,
   ): Promise<ResolutionDetails<T>> {
+    if (!this.options.knownFlagKeys.has(flagKey))
+      return {
+        value: defaultValue,
+        reason: StandardResolutionReasons.DEFAULT,
+        errorCode: ErrorCode.FLAG_NOT_FOUND,
+        errorMessage: `${flagKey} is not a registered feature flag`,
+      }
+
     const key = cacheKey(type, flagKey, defaultValue, context)
 
     const entry = this.entries.get(key)
@@ -169,8 +192,8 @@ export class CachingProvider implements Provider {
 
     let pending = this.inFlight.get(key)
     if (!pending) {
-      pending = this.refresh(key, entry?.answer, evaluate).finally(() =>
-        this.inFlight.delete(key),
+      pending = this.refresh(flagKey, key, entry?.answer, evaluate).finally(
+        () => this.inFlight.delete(key),
       )
       this.inFlight.set(key, pending)
     }
@@ -178,17 +201,21 @@ export class CachingProvider implements Provider {
   }
 
   private async refresh(
+    flagKey: string,
     key: string,
     previousAnswer: ResolutionDetails<FlagValue> | undefined,
     evaluate: () => Promise<ResolutionDetails<FlagValue>>,
   ): Promise<ResolutionDetails<FlagValue>> {
-    const freshUntil = this.now() + this.options.ttlMs
     let failure: Error
     try {
       const answer = await evaluate()
-      if (!answer.errorCode || !TRANSIENT_ERROR_CODES.has(answer.errorCode)) {
+      if (
+        !answer.errorCode ||
+        AUTHORITATIVE_ERROR_CODES.has(answer.errorCode)
+      ) {
         this.recovered()
-        return serve(this.store(key, { answer, freshUntil }))
+        this.noteDefinition(flagKey, answer)
+        return serve(this.store(key, { answer }))
       }
       failure = new Error(answer.errorMessage ?? answer.errorCode)
     } catch (error) {
@@ -196,29 +223,68 @@ export class CachingProvider implements Provider {
     }
 
     this.failed(failure)
-    return serve(
-      this.store(key, { answer: previousAnswer, failure, freshUntil }),
-    )
+    return serve(this.store(key, { answer: previousAnswer, failure }))
   }
 
-  private store(key: string, entry: CacheEntry): CacheEntry {
-    // Re-inserting moves the key to the end: the Map's first key is always the
-    // least recently refreshed one.
-    this.entries.delete(key)
-    this.entries.set(key, entry)
-    while (this.entries.size > this.options.maxEntries) {
-      const oldest = this.entries.keys().next()
-      if (oldest.done) break
-      this.entries.delete(oldest.value)
+  /**
+   * Stores an entry fresh for one TTL from now: a slow failure still backs
+   * off for a full TTL. Re-inserting moves the key to the end, so the Map's
+   * first key is the least recently refreshed one. Past the bound, entries
+   * with no known answer go first, so failures never evict a value that
+   * would be served while the source is down.
+   */
+  private store(
+    key: string,
+    entry: DistributiveOmit<CacheEntry, "freshUntil">,
+  ): CacheEntry {
+    const stored: CacheEntry = {
+      ...entry,
+      freshUntil: this.now() + this.options.ttlMs,
     }
-    return entry
+    this.entries.delete(key)
+    this.entries.set(key, stored)
+    while (this.entries.size > this.options.maxEntries) {
+      let victim: string | undefined
+      for (const [candidate, { answer }] of this.entries) {
+        if (!answer) {
+          victim = candidate
+          break
+        }
+      }
+      if (victim === undefined) {
+        const oldest = this.entries.keys().next()
+        if (oldest.done) break
+        victim = oldest.value
+      }
+      this.entries.delete(victim)
+    }
+    return stored
+  }
+
+  private noteDefinition(
+    flagKey: string,
+    answer: ResolutionDetails<FlagValue>,
+  ) {
+    if (answer.errorCode !== ErrorCode.FLAG_NOT_FOUND) {
+      this.undefinedFlags.delete(flagKey)
+      return
+    }
+    if (this.undefinedFlags.has(flagKey)) return
+    this.undefinedFlags.add(flagKey)
+    this.logger.warn(
+      `${this.inner.metadata.name} does not define ${flagKey} (${
+        answer.errorMessage ?? answer.errorCode
+      }): serving its default`,
+    )
   }
 
   private failed(failure: Error) {
     if (this.failing) return
     this.failing = true
     this.logger.warn(
-      `${this.inner.metadata.name} cannot evaluate flags (${failure.message}): serving last known values, or defaults, until it recovers`,
+      `${this.inner.metadata.name} cannot evaluate flags (${describeFailure(
+        failure,
+      )}): serving last known values, or defaults, until it recovers`,
     )
   }
 
@@ -239,6 +305,25 @@ const serve = (entry: CacheEntry): ResolutionDetails<FlagValue> => {
   if (entry.answer)
     return { ...entry.answer, reason: StandardResolutionReasons.STALE }
   throw entry.failure
+}
+
+/**
+ * The failure with its causes and HTTP status, e.g. "The OFREP request
+ * failed., fetch failed, connect ECONNREFUSED ..." or "OFREP request failed:
+ * unauthorized, HTTP 401". A 404 here usually means FLIPT_ENVIRONMENT names
+ * an environment Flipt does not have.
+ */
+const describeFailure = (failure: Error): string => {
+  const parts: string[] = []
+  let current: unknown = failure
+  for (let depth = 0; current instanceof Error && depth < 3; depth++) {
+    parts.push(current.message)
+    current = (current as { cause?: unknown }).cause
+  }
+  const status = (failure as { response?: { status?: unknown } }).response
+    ?.status
+  if (typeof status === "number") parts.push(`HTTP ${status}`)
+  return parts.join(", ")
 }
 
 const cacheKey = (
