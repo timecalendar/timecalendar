@@ -952,6 +952,7 @@
   "calendar.sync.refreshingLabel": "Refreshing your calendar",
   "calendar.sync.refresh": "Refresh",
   "calendar.sync.refreshLabel": "Refresh your calendar",
+  "calendar.sync.updated": "Calendar updated",
   "calendar.sync.error": "We couldn't refresh your calendar. Showing your last update.",
   "calendar.sync.offline": "You're offline. Showing your last update.",
   "calendar.sync.retry": "Retry",

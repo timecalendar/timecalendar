@@ -48,6 +48,10 @@ import {
   type CalendarAgendaPaneHandle,
 } from "./calendar-agenda-pane"
 import { CalendarImportPrompt } from "./calendar-screen/calendar-import-prompt"
+import {
+  CalendarRefreshBar,
+  CalendarRefreshUpdatedPill,
+} from "./calendar-screen/calendar-refresh-feedback"
 import { CalendarScreenHeader } from "./calendar-screen/calendar-screen-header"
 import {
   CalendarScreenStatus,
@@ -55,6 +59,7 @@ import {
 } from "./calendar-screen/calendar-screen-status"
 import { useCalendarScreenController } from "./calendar-screen/use-calendar-screen-controller"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
+import { useManualCalendarRefresh } from "./calendar-screen/use-manual-calendar-refresh"
 
 export function CalendarScreen() {
   const { accessibilityProbe } = useLocalSearchParams<{
@@ -130,6 +135,8 @@ export function CalendarScreen() {
     heading: timelineHeading,
   })
   const { sync, isSyncing, isError } = useSyncCalendars()
+  const { isRefreshing, updatedNoticeKey, triggerRefresh } =
+    useManualCalendarRefresh({ sync, isSyncing })
   const { status, hasNoCalendars } = useCalendarScreenStatus(isError)
   const onPressEvent = (uid: string) => {
     if (isAccessibilityProbe) {
@@ -157,9 +164,7 @@ export function CalendarScreen() {
   // The Agenda names the month of the day it opens on, not a week's Monday.
   const headerDate = view === "agenda" ? agendaFocusDay : selectedDate
   const onAdd = () => router.push("/personal-event-form")
-  const onSync = () => {
-    void sync()
-  }
+  const onSync = triggerRefresh
   const onManageCalendars = () => router.push("/user-calendars")
   // Straight to the institution step, like Home's import callout and calendar
   // management's Add; the import result lands back on the Calendar.
@@ -182,7 +187,7 @@ export function CalendarScreen() {
   const refreshControl = (
     <RefreshControl
       testID="calendar-refresh"
-      refreshing={isSyncing}
+      refreshing={isRefreshing}
       onRefresh={onSync}
       tintColor={theme.primary}
       colors={[theme.primary]}
@@ -218,7 +223,7 @@ export function CalendarScreen() {
         }
         onAdd={onAdd}
         zoom={zoom}
-        refresh={{ isSyncing, onRefresh: onSync }}
+        refresh={{ isSyncing: isRefreshing, onRefresh: onSync }}
       />
       <SafeAreaView
         collapsable={false}
@@ -232,7 +237,7 @@ export function CalendarScreen() {
         >
           <CalendarScreenStatus
             status={status}
-            isSyncing={isSyncing}
+            isSyncing={isRefreshing}
             onRetry={onSync}
             onManageCalendars={onManageCalendars}
           />
@@ -247,7 +252,7 @@ export function CalendarScreen() {
               displayZone={displayZone}
               locale={locale}
               showEmpty={status === null}
-              isSyncing={isSyncing}
+              isSyncing={isRefreshing}
               onSync={onSync}
               refreshControl={refreshControl}
               onPressEvent={(event) => onPressEvent(event.id)}
@@ -302,6 +307,8 @@ export function CalendarScreen() {
               }
             />
           )}
+          <CalendarRefreshBar active={view !== "agenda" && isRefreshing} />
+          <CalendarRefreshUpdatedPill noticeKey={updatedNoticeKey} />
           <CalendarImportPrompt
             active={hasNoCalendars}
             onImport={onImportCalendar}

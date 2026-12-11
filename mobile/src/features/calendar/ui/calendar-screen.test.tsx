@@ -1911,6 +1911,68 @@ describe("CalendarScreen retained Agenda", () => {
     expect(mockSync).toHaveBeenCalledTimes(1)
   })
 
+  it("shows the hairline progress bar during Day/Week manual refresh, then haptic and pill on success", async () => {
+    const selectionSpy = jest.spyOn(haptics, "selection").mockImplementation()
+    let resolveSync!: (outcome: {
+      status: "events-ready"
+      metadata: "current"
+    }) => void
+    mockSync.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSync = resolve
+        }),
+    )
+
+    try {
+      await render(<CalendarScreen />)
+      expect(screen.queryByTestId("calendar-refresh-bar")).toBeNull()
+      expect(screen.queryByTestId("calendar-refresh-updated")).toBeNull()
+
+      await openCalendarMenu()
+      await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+      expect(mockSync).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId("calendar-refresh-bar")).toBeOnTheScreen()
+
+      // Agenda uses its own RefreshControl, not the Day/Week hairline bar.
+      await chooseCalendarView("agenda")
+      expect(screen.queryByTestId("calendar-refresh-bar")).toBeNull()
+
+      // Returning to Day shows the hairline bar while refresh is still active.
+      await chooseCalendarView("day")
+      expect(screen.getByTestId("calendar-refresh-bar")).toBeOnTheScreen()
+
+      selectionSpy.mockClear()
+      await act(async () => {
+        resolveSync({ status: "events-ready", metadata: "current" })
+      })
+
+      expect(screen.queryByTestId("calendar-refresh-bar")).toBeNull()
+      expect(screen.getByTestId("calendar-refresh-updated")).toBeOnTheScreen()
+      expect(screen.getByText("Calendar updated")).toBeOnTheScreen()
+      expect(selectionSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      selectionSpy.mockRestore()
+    }
+  })
+
+  it("suppresses the success pill when manual refresh fails", async () => {
+    const selectionSpy = jest.spyOn(haptics, "selection").mockImplementation()
+    mockSync.mockResolvedValue({ status: "failed", reason: "remote-read" })
+
+    try {
+      await render(<CalendarScreen />)
+      await openCalendarMenu()
+      await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+
+      expect(screen.queryByTestId("calendar-refresh-bar")).toBeNull()
+      expect(screen.queryByTestId("calendar-refresh-updated")).toBeNull()
+      expect(selectionSpy).not.toHaveBeenCalled()
+    } finally {
+      selectionSpy.mockRestore()
+    }
+  })
+
   it("marks today, labels the month, and grows the window both ways", async () => {
     mockUseCalendarEvents.mockReturnValue([
       calendarEvent({ id: "today" }),
