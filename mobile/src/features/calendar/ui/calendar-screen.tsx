@@ -89,7 +89,10 @@ export function CalendarScreen({
   const [measuredCanvasWidth, setMeasuredCanvasWidth] = useState(0)
   const canvasWidth =
     measuredCanvasWidth > 0 ? measuredCanvasWidth : workspaceLayout.mainWidth
-  const forceCompactDay = shouldForceCompactCalendar(canvasWidth)
+  // Only force compact Day mode when Calendar is embedded in a narrow
+  // multi-pane workspace (iPad Split View / foldable companion), never on the
+  // standalone phone tab where 5-day Week view is a primary surface.
+  const forceCompactDay = isPane && shouldForceCompactCalendar(canvasWidth)
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
   const headerInset = useHeaderOverlapInset()
