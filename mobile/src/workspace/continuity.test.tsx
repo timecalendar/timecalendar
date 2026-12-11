@@ -363,7 +363,7 @@ describe("WorkspaceContinuityCoordinator", () => {
     expect(result.current.state.selectedEventUid).toBe("evt/1")
     expect(result.current.state.activeSection).toBe("calendar")
     expect(mockDismissAll).not.toHaveBeenCalled()
-    expect(mockReplace).toHaveBeenCalledWith("/(tabs)")
+    expect(mockReplace).toHaveBeenCalledWith("/")
   })
 
   it.each(["tasks", "activity", "subjects"] as const)(
