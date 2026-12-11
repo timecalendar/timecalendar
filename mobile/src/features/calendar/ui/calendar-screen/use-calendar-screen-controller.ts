@@ -17,7 +17,7 @@ import {
   useCalendarZoomPreference,
   useDisplayZone,
 } from "@/features/settings/prefs"
-import { useWorkspaceState } from "@/workspace"
+import { useWorkspaceLayout, useWorkspaceState } from "@/workspace"
 
 export type { CalendarView } from "@/features/settings/prefs"
 
@@ -95,9 +95,11 @@ export function useCalendarScreenController({
   const handledWorkspaceFocusRef = useRef(0)
   const displayZone = useDisplayZone()
   const { height: windowHeight } = useWindowDimensions()
+  const prefBucket = useWorkspaceLayout().usesSplitView ? "regular" : "compact"
   const { view: persistedView, setView: persistView } =
-    useCalendarViewPreference()
-  const { pixelsPerHour, setPixelsPerHour } = useCalendarZoomPreference()
+    useCalendarViewPreference(prefBucket)
+  const { pixelsPerHour, setPixelsPerHour } =
+    useCalendarZoomPreference(prefBucket)
   // The one clock on this route: the Today cue, the Today action, and the
   // timeline's current-time indicator all read it, so they agree instant by
   // instant and roll over midnight together.
@@ -173,6 +175,13 @@ export function useCalendarScreenController({
       focusRequests: 0,
     }),
   )
+  const prevBucketRef = useRef(prefBucket)
+  useEffect(() => {
+    if (prevBucketRef.current === prefBucket) return
+    prevBucketRef.current = prefBucket
+    dispatch({ type: "view", view: persistedView })
+  }, [prefBucket, persistedView])
+
   const view: CalendarView =
     forceCompactDay && state.view === "week" ? "day" : state.view
   const mode: CalendarTimelineMode =

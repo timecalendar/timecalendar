@@ -1,11 +1,14 @@
 import { useTranslation } from "react-i18next"
+import { StyleSheet, View } from "react-native"
 
 import {
   NativeList,
   NativeListRow,
   NativeListSection,
   NativeListSwitchRow,
+  PaneHeader,
 } from "@/components/chrome"
+import { usePaneContext } from "@/design"
 import { formatUnreadBadge, useActivityState } from "@/features/activity"
 import {
   useUserCalendars,
@@ -113,8 +116,13 @@ const destinations = [
 
 const sections = ["events", "preferences", "appSupport"] as const
 
-export function SettingsScreen() {
+export function SettingsView({
+  onClose,
+}: {
+  onClose?: (() => void) | undefined
+}) {
   const { t } = useTranslation()
+  const pane = usePaneContext()
   const calendars = useUserCalendars()
   const loaded = useUserCalendarsLoaded()
   const { unreadCount } = useActivityState()
@@ -128,7 +136,7 @@ export function SettingsScreen() {
         ? t("settingsHub.summary.calendars", { count: summary.calendarCount })
         : undefined
 
-  return (
+  const list = (
     <NativeList>
       <NativeListSection
         title={t("settingsHub.summary.title")}
@@ -210,4 +218,30 @@ export function SettingsScreen() {
       ) : null}
     </NativeList>
   )
+
+  if (pane.presentation === "pane") {
+    return (
+      <View style={styles.paneContainer}>
+        <PaneHeader
+          title={t("settingsHub.title")}
+          onClose={onClose ?? pane.onClose}
+          closeAccessibilityLabel={t("workspace.companion.close")}
+          testID="settings-pane-header"
+        />
+        {list}
+      </View>
+    )
+  }
+
+  return list
 }
+
+export function SettingsScreen() {
+  return <SettingsView />
+}
+
+const styles = StyleSheet.create({
+  paneContainer: {
+    flex: 1,
+  },
+})

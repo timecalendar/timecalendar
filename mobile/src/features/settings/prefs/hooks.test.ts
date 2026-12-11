@@ -72,7 +72,10 @@ describe("settings prefs hooks", () => {
 })
 
 describe("useCalendarViewPreference", () => {
-  beforeEach(() => remove(SETTINGS_KEYS.calendarView))
+  beforeEach(() => {
+    remove(SETTINGS_KEYS.calendarView)
+    remove(SETTINGS_KEYS.calendarViewRegular)
+  })
 
   it("defaults to week, reactively writes every view, and keeps a stable setter", async () => {
     const first = await renderHook(() => useCalendarViewPreference())
@@ -89,10 +92,40 @@ describe("useCalendarViewPreference", () => {
     const restarted = await renderHook(() => useCalendarViewPreference())
     expect(restarted.result.current.view).toBe("agenda")
   })
+
+  it("isolates regular and compact buckets and reacts to bucket switches", async () => {
+    const pair = await renderHook(() => ({
+      compact: useCalendarViewPreference("compact"),
+      regular: useCalendarViewPreference("regular"),
+    }))
+    const compactSetter = pair.result.current.compact.setView
+    const regularSetter = pair.result.current.regular.setView
+
+    await act(async () => pair.result.current.compact.setView("day"))
+    expect(pair.result.current.compact.view).toBe("day")
+    expect(pair.result.current.regular.view).toBe("week")
+    expect(pair.result.current.compact.setView).toBe(compactSetter)
+    expect(pair.result.current.regular.setView).toBe(regularSetter)
+
+    await act(async () => pair.result.current.regular.setView("agenda"))
+    expect(pair.result.current.regular.view).toBe("agenda")
+    expect(pair.result.current.compact.view).toBe("day")
+
+    const dynamic = await renderHook(
+      (bucket: "compact" | "regular") => useCalendarViewPreference(bucket),
+      { initialProps: "compact" as "compact" | "regular" },
+    )
+    expect(dynamic.result.current.view).toBe("day")
+    await act(async () => dynamic.rerender("regular"))
+    expect(dynamic.result.current.view).toBe("agenda")
+  })
 })
 
 describe("useCalendarZoomPreference", () => {
-  beforeEach(() => remove(SETTINGS_KEYS.calendarZoomPixelsPerHour))
+  beforeEach(() => {
+    remove(SETTINGS_KEYS.calendarZoomPixelsPerHour)
+    remove(SETTINGS_KEYS.calendarZoomPixelsPerHourRegular)
+  })
 
   it("shares one reactive value across Day and Week consumers and restart reads", async () => {
     const first = await renderHook(() => ({
@@ -111,6 +144,31 @@ describe("useCalendarZoomPreference", () => {
     await act(async () => first.unmount())
     const restarted = await renderHook(() => useCalendarZoomPreference())
     expect(restarted.result.current.pixelsPerHour).toBe(85)
+  })
+
+  it("persists regular zoom independently from compact across bucket switches", async () => {
+    const pair = await renderHook(() => ({
+      compact: useCalendarZoomPreference("compact"),
+      regular: useCalendarZoomPreference("regular"),
+    }))
+    const regularSetter = pair.result.current.regular.setPixelsPerHour
+
+    await act(async () => pair.result.current.compact.setPixelsPerHour(92))
+    expect(pair.result.current.compact.pixelsPerHour).toBe(92)
+    expect(pair.result.current.regular.pixelsPerHour).toBe(60)
+
+    await act(async () => pair.result.current.regular.setPixelsPerHour(50))
+    expect(pair.result.current.regular.pixelsPerHour).toBe(50)
+    expect(pair.result.current.compact.pixelsPerHour).toBe(92)
+    expect(pair.result.current.regular.setPixelsPerHour).toBe(regularSetter)
+
+    const dynamic = await renderHook(
+      (bucket: "compact" | "regular") => useCalendarZoomPreference(bucket),
+      { initialProps: "compact" as "compact" | "regular" },
+    )
+    expect(dynamic.result.current.pixelsPerHour).toBe(92)
+    await act(async () => dynamic.rerender("regular"))
+    expect(dynamic.result.current.pixelsPerHour).toBe(50)
   })
 })
 

@@ -2462,6 +2462,7 @@ describe("CalendarScreen workspace and pane composability", () => {
 
   it("focuses the requested day when workspace focusCalendarDay fires", async () => {
     setCalendarView("day")
+    setCalendarView("day", "regular")
     let triggerFocus: ((key: string) => void) | undefined
     function FocusHarness() {
       const { focusCalendarDay } = useWorkspaceActions()

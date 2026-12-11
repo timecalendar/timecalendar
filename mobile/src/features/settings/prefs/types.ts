@@ -15,6 +15,7 @@ import {
 export type ThemePreference = "system" | "light" | "dark"
 export type LanguagePreference = "system" | "fr" | "en"
 export type CalendarView = "day" | "week" | "agenda"
+export type CalendarPreferenceBucket = "compact" | "regular"
 // The tab a cold start lands on (Flutter's `startup_screen`, migrated by
 // Phase 09). Read by the tabs' StartupTabsGate through the same key.
 export type StartupTab = "home" | "calendar"
@@ -53,7 +54,10 @@ export const SETTINGS_KEYS = {
   lastManualTimezone: "settings.lastManualTimezone",
   showWeekends: "settings.showWeekends",
   calendarView: "settings.calendarView",
+  calendarViewRegular: "settings.calendarView.regular",
   calendarZoomPixelsPerHour: "settings.calendarZoomPixelsPerHour",
+  calendarZoomPixelsPerHourRegular:
+    "settings.calendarZoomPixelsPerHour.regular",
   startupTab: "navigation.startupTab",
 } as const
 
@@ -87,6 +91,11 @@ export const parseStartupTab = makePreferenceParser<StartupTab>(
 )
 
 export const parseCalendarView = makePreferenceParser<CalendarView>(
+  ["day", "week", "agenda"],
+  "week",
+)
+
+export const parseRegularCalendarView = makePreferenceParser<CalendarView>(
   ["day", "week", "agenda"],
   "week",
 )
