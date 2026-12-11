@@ -1,0 +1,417 @@
+import type { SearchDocument, SearchField } from "./documents"
+import {
+  type FoldedText,
+  mergeRanges,
+  queryTokens,
+  sourceRange,
+  type TextRange,
+} from "./fold"
+
+// The pure offline query + ranking engine. Every token of the query must be
+// found somewhere in the event (AND), accent- and case-insensitively, in its
+// title, room, teachers, tags, description or checklist items. A hit's score
+// sums each token's best field weight, so a title hit outranks a room hit,
+// which outranks a description hit; equal scores keep calendar order.
+
+export type SearchFilter = "upcoming" | "exams" | "withTasks" | "personal"
+
+export type SearchFilters = Readonly<Record<SearchFilter, boolean>>
+
+/** The chips in display order. "All" is the state with none selected. */
+export const SEARCH_FILTERS: readonly SearchFilter[] = [
+  "upcoming",
+  "exams",
+  "withTasks",
+  "personal",
+]
+
+export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
+  upcoming: true,
+  exams: false,
+  withTasks: false,
+  personal: false,
+}
+
+export const NO_SEARCH_FILTERS: SearchFilters = {
+  upcoming: false,
+  exams: false,
+  withTasks: false,
+  personal: false,
+}
+
+export function toggleSearchFilter(
+  filters: SearchFilters,
+  filter: SearchFilter,
+): SearchFilters {
+  return { ...filters, [filter]: !filters[filter] }
+}
+
+/** The "All" chip: no filter narrows the results. */
+export function isUnfiltered(filters: SearchFilters): boolean {
+  return SEARCH_FILTERS.every((filter) => !filters[filter])
+}
+
+/**
+ * Whether the filters alone select a meaningful list, so an empty query still
+ * shows results (a quick filter such as "Upcoming exams"). Time alone does not.
+ */
+export function hasContentFilter(filters: SearchFilters): boolean {
+  return filters.exams || filters.withTasks || filters.personal
+}
+
+export type SearchGroup = "upcoming" | "past" | "tasks"
+
+export interface HighlightedText {
+  text: string
+  ranges: readonly TextRange[]
+}
+
+export interface ChecklistMatch extends HighlightedText {
+  checked: boolean
+}
+
+export interface SearchHit {
+  document: SearchDocument
+  score: number
+  group: SearchGroup
+  /** Source ranges to highlight in each matched field's display text. */
+  highlights: Readonly<Partial<Record<SearchField, readonly TextRange[]>>>
+  /** A short excerpt of the description around its first match. */
+  descriptionSnippet: HighlightedText | undefined
+  /** The checklist items that matched, in checklist order (at most 2). */
+  checklistMatches: readonly ChecklistMatch[]
+}
+
+export interface SearchSection {
+  group: SearchGroup
+  hits: readonly SearchHit[]
+}
+
+export interface SearchResults {
+  sections: readonly SearchSection[]
+  total: number
+}
+
+export interface SearchRequest {
+  query: string
+  filters: SearchFilters
+  now: Date
+}
+
+/** Per-group cap: a search is a lookup, not a second agenda. */
+export const MAX_HITS_PER_GROUP = 100
+const MAX_CHECKLIST_MATCHES = 2
+const SNIPPET_LEAD = 24
+const SNIPPET_LENGTH = 90
+
+type FieldWeights = { start: number; word: number; inside: number }
+
+const WEIGHTS: Readonly<Record<SearchField | "checklist", FieldWeights>> = {
+  title: { start: 100, word: 80, inside: 60 },
+  location: { start: 45, word: 45, inside: 40 },
+  teachers: { start: 45, word: 45, inside: 40 },
+  tags: { start: 30, word: 30, inside: 25 },
+  description: { start: 20, word: 20, inside: 15 },
+  checklist: { start: 15, word: 15, inside: 10 },
+}
+
+const FIELDS: readonly SearchField[] = [
+  "title",
+  "location",
+  "teachers",
+  "tags",
+  "description",
+]
+
+const WORD_CHAR = /[a-z0-9]/
+
+interface Occurrence {
+  index: number
+  weight: number
+}
+
+/** The best-weighted occurrence of `token` in `folded`, if any. */
+function bestOccurrence(
+  folded: FoldedText,
+  token: string,
+  weights: FieldWeights,
+): Occurrence | undefined {
+  let best: Occurrence | undefined
+  let index = folded.text.indexOf(token)
+  while (index !== -1) {
+    const weight =
+      index === 0
+        ? weights.start
+        : WORD_CHAR.test(folded.text[index - 1] ?? "")
+          ? weights.inside
+          : weights.word
+    if (best === undefined || weight > best.weight) best = { index, weight }
+    if (weight === weights.start) break
+    index = folded.text.indexOf(token, index + 1)
+  }
+  return best
+}
+
+function rangeOf(
+  folded: FoldedText,
+  occurrence: Occurrence,
+  token: string,
+): TextRange {
+  return sourceRange(folded, occurrence.index, occurrence.index + token.length)
+}
+
+/** Cut a description down to a window around its first highlighted range. */
+// A cut must not fall inside a character: between a surrogate pair's halves
+// or between a letter and the combining marks that decorate it.
+function continuesCharacter(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  return (
+    (code >= 0xdc00 && code <= 0xdfff) || (code >= 0x0300 && code <= 0x036f)
+  )
+}
+
+function clusterStart(text: string, index: number): number {
+  let at = index
+  while (at > 0 && continuesCharacter(text, at)) at -= 1
+  return at
+}
+
+function clusterEnd(text: string, index: number): number {
+  let at = index
+  while (at < text.length && continuesCharacter(text, at)) at += 1
+  return at
+}
+
+export function snippetAround(
+  text: string,
+  ranges: readonly TextRange[],
+): HighlightedText {
+  const first = ranges[0]
+  if (first === undefined || text.length <= SNIPPET_LENGTH) {
+    return { text, ranges }
+  }
+  let start = Math.max(0, first.start - SNIPPET_LEAD)
+  if (start > 0) {
+    const space = text.indexOf(" ", start)
+    if (space !== -1 && space < first.start) start = space + 1
+  }
+  start = clusterStart(text, start)
+  const end = clusterEnd(text, Math.min(text.length, start + SNIPPET_LENGTH))
+  const prefix = start > 0 ? "…" : ""
+  const suffix = end < text.length ? "…" : ""
+  const shift = prefix.length - start
+  return {
+    text: `${prefix}${text.slice(start, end)}${suffix}`,
+    ranges: ranges.flatMap((range) =>
+      range.start >= start && range.end <= end
+        ? [{ start: range.start + shift, end: range.end + shift }]
+        : [],
+    ),
+  }
+}
+
+interface DocumentMatch {
+  hit: Omit<SearchHit, "group">
+  /** Some token was only found in a checklist item. */
+  neededChecklist: boolean
+}
+
+function addRange(
+  highlights: Partial<Record<SearchField, TextRange[]>>,
+  field: SearchField,
+  range: TextRange,
+): void {
+  const ranges = highlights[field]
+  if (ranges === undefined) highlights[field] = [range]
+  else ranges.push(range)
+}
+
+function matchDocument(
+  document: SearchDocument,
+  tokens: readonly string[],
+): DocumentMatch | undefined {
+  const highlights: Partial<Record<SearchField, TextRange[]>> = {}
+  const checklistRanges = document.checklist.map((): TextRange[] => [])
+  let score = 0
+  let neededChecklist = false
+
+  for (const token of tokens) {
+    let best = 0
+    for (const field of FIELDS) {
+      const folded = document.folded[field]
+      if (folded === undefined) continue
+      const occurrence = bestOccurrence(folded, token, WEIGHTS[field])
+      if (occurrence === undefined) continue
+      best = Math.max(best, occurrence.weight)
+      addRange(highlights, field, rangeOf(folded, occurrence, token))
+    }
+    let checklistBest = 0
+    document.checklist.forEach((item, index) => {
+      const occurrence = bestOccurrence(item.folded, token, WEIGHTS.checklist)
+      if (occurrence === undefined) return
+      checklistBest = Math.max(checklistBest, occurrence.weight)
+      checklistRanges[index]?.push(rangeOf(item.folded, occurrence, token))
+    })
+    if (best === 0 && checklistBest === 0) return undefined
+    if (best === 0) neededChecklist = true
+    score += best > 0 ? best : checklistBest
+  }
+
+  const merged: Partial<Record<SearchField, readonly TextRange[]>> = {}
+  for (const field of FIELDS) {
+    const ranges = highlights[field]
+    if (ranges !== undefined) merged[field] = mergeRanges(ranges)
+  }
+  const description = document.fields.description
+  const descriptionRanges = merged.description
+  const checklistMatches: ChecklistMatch[] = []
+  document.checklist.forEach((item, index) => {
+    const ranges = checklistRanges[index] ?? []
+    if (ranges.length === 0 || checklistMatches.length >= MAX_CHECKLIST_MATCHES)
+      return
+    checklistMatches.push({
+      text: item.content,
+      ranges: mergeRanges(ranges),
+      checked: item.checked,
+    })
+  })
+
+  return {
+    hit: {
+      document,
+      score,
+      highlights: merged,
+      descriptionSnippet:
+        description !== undefined && descriptionRanges !== undefined
+          ? snippetAround(description, descriptionRanges)
+          : undefined,
+      checklistMatches,
+    },
+    neededChecklist,
+  }
+}
+
+function passesFilters(
+  document: SearchDocument,
+  filters: SearchFilters,
+  now: number,
+): boolean {
+  if (filters.upcoming && document.endsAt.getTime() <= now) return false
+  if (filters.exams && !document.isExam) return false
+  if (filters.withTasks && document.openTaskCount === 0) return false
+  if (filters.personal && document.source !== "personal") return false
+  return true
+}
+
+function isUpcoming(document: SearchDocument, now: number): boolean {
+  return document.endsAt.getTime() > now
+}
+
+function byScoreThenSoonest(left: SearchHit, right: SearchHit): number {
+  return (
+    right.score - left.score ||
+    left.document.startsAt.getTime() - right.document.startsAt.getTime()
+  )
+}
+
+function byScoreThenLatest(left: SearchHit, right: SearchHit): number {
+  return (
+    right.score - left.score ||
+    right.document.startsAt.getTime() - left.document.startsAt.getTime()
+  )
+}
+
+/** Upcoming first (soonest first), then past (latest first). */
+function byTimeline(now: number) {
+  return (left: SearchHit, right: SearchHit): number => {
+    const leftUpcoming = isUpcoming(left.document, now)
+    const rightUpcoming = isUpcoming(right.document, now)
+    if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1
+    return leftUpcoming
+      ? byScoreThenSoonest(left, right)
+      : byScoreThenLatest(left, right)
+  }
+}
+
+function matchFor(
+  document: SearchDocument,
+  tokens: readonly string[],
+): DocumentMatch | undefined {
+  if (tokens.length > 0) return matchDocument(document, tokens)
+  return {
+    hit: {
+      document,
+      score: 0,
+      highlights: {},
+      descriptionSnippet: undefined,
+      checklistMatches: [],
+    },
+    neededChecklist: false,
+  }
+}
+
+/**
+ * How many past events the "Upcoming" filter hides from this request: the
+ * matches that turning it off would add. Zero when "Upcoming" is off.
+ */
+export function countHiddenPastMatches(
+  documents: readonly SearchDocument[],
+  { query, filters, now }: SearchRequest,
+): number {
+  if (!filters.upcoming) return 0
+  const tokens = queryTokens(query)
+  const nowMs = now.getTime()
+  const others = { ...filters, upcoming: false }
+  let count = 0
+  for (const document of documents) {
+    if (isUpcoming(document, nowMs)) continue
+    if (!passesFilters(document, others, nowMs)) continue
+    if (matchFor(document, tokens) !== undefined) count += 1
+  }
+  return count
+}
+
+/**
+ * Search the pre-folded documents. An empty query lists every document the
+ * filters keep (the quick filters); grouping is "upcoming" / "past" by end
+ * time, and "tasks" for events only found through a checklist item.
+ */
+export function searchDocuments(
+  documents: readonly SearchDocument[],
+  { query, filters, now }: SearchRequest,
+): SearchResults {
+  const tokens = queryTokens(query)
+  const nowMs = now.getTime()
+  const groups: Record<SearchGroup, SearchHit[]> = {
+    upcoming: [],
+    past: [],
+    tasks: [],
+  }
+
+  for (const document of documents) {
+    if (!passesFilters(document, filters, nowMs)) continue
+    const match = matchFor(document, tokens)
+    if (match === undefined) continue
+    const group: SearchGroup = match.neededChecklist
+      ? "tasks"
+      : isUpcoming(document, nowMs)
+        ? "upcoming"
+        : "past"
+    groups[group].push({ ...match.hit, group })
+  }
+
+  groups.upcoming.sort(byScoreThenSoonest)
+  groups.past.sort(byScoreThenLatest)
+  groups.tasks.sort(byTimeline(nowMs))
+
+  const sections = (["upcoming", "past", "tasks"] as const).flatMap(
+    (group): SearchSection[] =>
+      groups[group].length > 0
+        ? [{ group, hits: groups[group].slice(0, MAX_HITS_PER_GROUP) }]
+        : [],
+  )
+  return {
+    sections,
+    total: sections.reduce((sum, section) => sum + section.hits.length, 0),
+  }
+}

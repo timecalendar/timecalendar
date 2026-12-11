@@ -706,6 +706,7 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
       RoundedCorner: (params: unknown) => ({ type: "roundedCorner", params }),
     },
     fillMaxWidth: (value = 1) => modifier("fillMaxWidth", value),
+    horizontalScroll: () => modifier("horizontalScroll"),
     fillMaxSize: (value = 1) => modifier("fillMaxSize", value),
     imePadding: () => modifier("imePadding"),
     selectable: (selected: boolean, handler: () => void) =>
@@ -1178,6 +1179,27 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   function RNHostView({ children }: { children?: unknown }) {
     return React.createElement(View, { testID: "compose-rn-host" }, children)
   }
+  // M3 FilterChip: a toggleable node (Role.Checkbox) whose name is its label
+  // slot and whose checked state is `selected`.
+  function FilterChip(props: {
+    children?: unknown
+    selected: boolean
+    onClick?: () => void
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      Pressable,
+      {
+        testID: testID(props.modifiers),
+        accessibilityRole: "checkbox",
+        accessibilityState: { checked: props.selected },
+        onPress: props.onClick,
+      },
+      props.children,
+    )
+  }
+  FilterChip.Label = Slot
+  FilterChip.LeadingIcon = Slot
   function CircularProgressIndicator(props: {
     modifiers?: { $type: string; value: unknown }[]
   }) {
@@ -1192,6 +1214,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     Column,
     DropdownMenu,
     DropdownMenuItem,
+    FilterChip,
     FloatingActionButton,
     HorizontalDivider,
     getMaterialColors,

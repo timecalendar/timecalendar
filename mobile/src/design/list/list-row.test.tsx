@@ -15,6 +15,7 @@ import { Button } from "@/design/button/button"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, ListGeometry, Spacing, StateOpacity } from "@/theme"
 
+import { highlightSegments } from "./highlight-segments"
 import { ListRow, ListRowSeparator } from "./list-row"
 import { listRowPosition } from "./list-row-position"
 
@@ -697,5 +698,80 @@ describe("ListRow props", () => {
       <ListRow key="g" label="G" testID="g" expanded />,
     ]
     expect(rows).toHaveLength(7)
+  })
+})
+
+describe("ListRow highlights", () => {
+  it("splits text into plain runs and highlighted spans", () => {
+    expect(
+      highlightSegments("Économie générale", [
+        { start: 9, end: 13 },
+        { start: 0, end: 3 },
+      ]),
+    ).toEqual([
+      { text: "Éco", start: 0, highlighted: true },
+      { text: "nomie ", start: 3, highlighted: false },
+      { text: "géné", start: 9, highlighted: true },
+      { text: "rale", start: 13, highlighted: false },
+    ])
+  })
+
+  it("clamps out-of-bounds, empty and overlapping ranges", () => {
+    expect(
+      highlightSegments("abc", [
+        { start: 1, end: 2 },
+        { start: 1, end: 9 },
+        { start: 5, end: 7 },
+      ]),
+    ).toEqual([
+      { text: "a", start: 0, highlighted: false },
+      { text: "b", start: 1, highlighted: true },
+      { text: "c", start: 2, highlighted: true },
+    ])
+    expect(highlightSegments("", [])).toEqual([
+      { text: "", start: 0, highlighted: false },
+    ])
+  })
+
+  it("draws matches in the brand wash and keeps the plain spoken name", async () => {
+    const view = await render(
+      <ListRow
+        label="Économie"
+        subtitle="Amphi B12"
+        details={["Mme Dupré", "Apporter la blouse"]}
+        highlights={{
+          label: [{ start: 0, end: 3 }],
+          subtitle: [{ start: 6, end: 9 }],
+          details: [undefined, [{ start: 12, end: 18 }]],
+        }}
+        onPress={jest.fn()}
+        testID="row"
+      />,
+    )
+    const spans = view.getAllByTestId("list-row-highlight")
+    expect(spans.map((span) => span.props.children)).toEqual([
+      "Éco",
+      "B12",
+      "blouse",
+    ])
+    expect(StyleSheet.flatten(spans[0]?.props.style)).toMatchObject({
+      color: Colors.light.onPrimarySoft,
+      backgroundColor: Colors.light.primarySoft,
+    })
+    expect(view.getByTestId("row").props.accessibilityLabel).toBe(
+      "Économie, Amphi B12, Mme Dupré, Apporter la blouse",
+    )
+  })
+
+  it("does not highlight a struck label", async () => {
+    const view = await render(
+      <ListRow
+        label="Annulé"
+        struck
+        highlights={{ label: [{ start: 0, end: 3 }] }}
+        testID="row"
+      />,
+    )
+    expect(view.queryByTestId("list-row-highlight")).toBeNull()
   })
 })

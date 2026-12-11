@@ -1,0 +1,70 @@
+import type {
+  ChecklistRow,
+  PersonalEventRow,
+  SearchSources,
+  SyncedEventRow,
+} from "@/features/search/data"
+
+// Row builders shared by the search feature tests.
+
+export function syncedRow(
+  overrides: Partial<SyncedEventRow> = {},
+): SyncedEventRow {
+  return {
+    uid: "sync-1",
+    title: "Mathématiques",
+    color: "#112233",
+    groupColor: "#112233",
+    startsAt: "2026-12-14T08:00:00.000Z",
+    endsAt: "2026-12-14T10:00:00.000Z",
+    exportedAt: "2026-12-01T08:00:00.000Z",
+    location: "Amphi B12",
+    description: null,
+    allDay: false,
+    teachers: '["Mme Dupré"]',
+    tags: "[]",
+    fields: null,
+    type: "cm",
+    userCalendarId: "cal-1",
+    ...overrides,
+  }
+}
+
+export function personalRow(
+  overrides: Partial<PersonalEventRow> = {},
+): PersonalEventRow {
+  return {
+    uid: "personal-1",
+    title: "Révisions",
+    color: "#334455",
+    startsAt: "2026-12-15T16:00:00.000Z",
+    endsAt: "2026-12-15T18:00:00.000Z",
+    exportedAt: "2026-12-01T08:00:00.000Z",
+    location: null,
+    description: null,
+    ...overrides,
+  }
+}
+
+export function checklistRow(
+  overrides: Partial<ChecklistRow> = {},
+): ChecklistRow {
+  return {
+    eventUid: "sync-1",
+    content: "Apporter la blouse",
+    isChecked: false,
+    order: 1,
+    ...overrides,
+  }
+}
+
+export function sources(overrides: Partial<SearchSources> = {}): SearchSources {
+  return {
+    syncedRows: [],
+    personalRows: [],
+    checklistRows: [],
+    hidden: { uidHiddenEvents: [], namedHiddenEvents: [] },
+    visibleCalendarIds: new Set(["cal-1"]),
+    ...overrides,
+  }
+}

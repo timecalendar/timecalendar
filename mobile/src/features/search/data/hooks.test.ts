@@ -1,0 +1,121 @@
+import { renderHook } from "@testing-library/react-native"
+
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { useHiddenEvents } from "@/features/hidden-events/data"
+import {
+  checklistRow,
+  personalRow,
+  syncedRow,
+} from "@/test-support/search-fixtures"
+
+import { useSearchIndex } from "./hooks"
+
+// Each table reads through the seam's live query; the mock answers per table.
+const mockReads = new Map<unknown, { data: unknown[]; error?: Error }>()
+
+jest.mock("@/db", () => ({
+  calendarEvents: { name: "calendar_events" },
+  personalEvents: { name: "personal_events" },
+  checklistItems: {
+    name: "checklist_items",
+    eventUid: "eventUid",
+    content: "content",
+    isChecked: "isChecked",
+    order: "order",
+  },
+  db: {
+    select: () => ({ from: (table: unknown) => ({ table }) }),
+  },
+  useLiveQuery: (query: { table: unknown }) => {
+    const read = mockReads.get(query.table)
+    return {
+      data: read?.data ?? [],
+      error: read?.error,
+      updatedAt: read ? new Date(0) : undefined,
+    }
+  },
+}))
+jest.mock("@/features/hidden-events/data", () => ({
+  ...jest.requireActual("@/features/hidden-events/data"),
+  useHiddenEvents: jest.fn(),
+}))
+jest.mock("@/features/calendar-sources/data", () => ({
+  useUserCalendarsSnapshot: jest.fn(),
+}))
+
+const mockTables =
+  jest.requireMock<
+    Record<"calendarEvents" | "personalEvents" | "checklistItems", unknown>
+  >("@/db")
+const mockHidden = jest.mocked(useHiddenEvents)
+const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
+
+beforeEach(() => {
+  mockReads.clear()
+  mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
+  mockCalendars.mockReturnValue({
+    calendars: [
+      { id: "cal-1", visible: true },
+      { id: "cal-2", visible: false },
+    ],
+    ready: true,
+    revision: "1",
+  } as unknown as ReturnType<typeof useUserCalendarsSnapshot>)
+})
+
+describe("useSearchIndex", () => {
+  it("is not ready until every table has been read", async () => {
+    mockReads.set(mockTables.calendarEvents, { data: [] })
+    const { result } = await renderHook(() => useSearchIndex())
+    expect(result.current.ready).toBe(false)
+    expect(result.current.documents).toEqual([])
+  })
+
+  it("builds documents from every source, honouring hidden events and calendar visibility", async () => {
+    mockReads.set(mockTables.calendarEvents, {
+      data: [
+        syncedRow({ uid: "shown" }),
+        syncedRow({ uid: "hidden" }),
+        syncedRow({ uid: "off", userCalendarId: "cal-2" }),
+      ],
+    })
+    mockReads.set(mockTables.personalEvents, { data: [personalRow()] })
+    mockReads.set(mockTables.checklistItems, {
+      data: [checklistRow({ eventUid: "shown" })],
+    })
+    mockHidden.mockReturnValue({
+      uidHiddenEvents: ["hidden"],
+      namedHiddenEvents: [],
+    })
+
+    const { result } = await renderHook(() => useSearchIndex())
+
+    expect(result.current.ready).toBe(true)
+    expect(result.current.error).toBeUndefined()
+    expect(result.current.documents.map((document) => document.uid)).toEqual([
+      "shown",
+      "personal-1",
+    ])
+    expect(result.current.documents[0]?.openTaskCount).toBe(1)
+  })
+
+  it("handles no visible calendar and surfaces a read error", async () => {
+    const error = new Error("read failed")
+    mockCalendars.mockReturnValue({
+      calendars: [],
+      ready: true,
+      revision: "1",
+    } as unknown as ReturnType<typeof useUserCalendarsSnapshot>)
+    mockReads.set(mockTables.calendarEvents, {
+      data: [syncedRow()],
+      error,
+    })
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockReads.set(mockTables.checklistItems, { data: [] })
+
+    const { result } = await renderHook(() => useSearchIndex())
+
+    expect(result.current.documents).toEqual([])
+    expect(result.current.error).toBe(error)
+  })
+})

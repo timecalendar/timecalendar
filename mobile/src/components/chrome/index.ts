@@ -6,6 +6,11 @@
 // the roadmap step-10 insurance against alpha churn.
 
 export {
+  type FilterChipItem,
+  FilterChipRow,
+  type FilterChipRowProps,
+} from "@/components/chrome/filter-chip-row"
+export {
   FloatingAction,
   type FloatingActionProps,
 } from "@/components/chrome/floating-action"

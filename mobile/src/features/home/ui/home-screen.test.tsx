@@ -474,13 +474,25 @@ describe("HomeScreen", () => {
   it("adds through the native header item on iOS, with no in-content control", async () => {
     await render(<HomeScreen />)
     const items = headerOptions().unstable_headerRightItems?.() ?? []
-    expect(items).toHaveLength(1)
-    const [add] = items
-    expect(add?.identifier).toBe("home-add-personal-event")
+    expect(items.map((item) => item.identifier)).toEqual([
+      "home-search",
+      "home-add-personal-event",
+    ])
+    const add = items[1]
     expect(add?.accessibilityLabel).toBe("Add personal event")
     add?.onPress()
     expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
     expect(screen.queryByTestId("home-add-personal-event")).toBeNull()
+  })
+
+  it("opens offline search from the native header", async () => {
+    await render(<HomeScreen />)
+    const search = headerOptions()
+      .unstable_headerRightItems?.()
+      .find((item) => item.identifier === "home-search")
+    expect(search?.accessibilityLabel).toBe("Search")
+    search?.onPress()
+    expect(mockPush).toHaveBeenCalledWith("/search")
   })
 
   it("offers open, share and hide on a synced tile's long-press menu", async () => {

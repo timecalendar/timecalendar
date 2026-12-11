@@ -6,6 +6,7 @@ import {
   Pressable,
   type StyleProp,
   StyleSheet,
+  Text,
   View,
   type ViewStyle,
 } from "react-native"
@@ -14,6 +15,10 @@ import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
 import { groupedShape, hasDividerBelow } from "@/design/list/grouped-shape"
+import {
+  highlightSegments,
+  type ListRowTextRange,
+} from "@/design/list/highlight-segments"
 import {
   type ListRowPosition,
   ListRowPositionContext,
@@ -43,6 +48,18 @@ export type ListRowOverline = {
 
 export type ListRowLayoutStyle = ButtonLayoutStyle
 
+export type { ListRowTextRange }
+
+// Search matches to emphasize in the row's own text (the brand wash: the
+// `onPrimarySoft` label on the `primarySoft` fill). Visual only: the spoken
+// name is the plain text.
+export type ListRowHighlights = {
+  label?: readonly ListRowTextRange[] | undefined
+  subtitle?: readonly ListRowTextRange[] | undefined
+  /** One entry per `details` line, by index. */
+  details?: readonly (readonly ListRowTextRange[] | undefined)[] | undefined
+}
+
 type ListRowBase = {
   label: string
   subtitle?: string | undefined
@@ -54,6 +71,7 @@ type ListRowBase = {
   // A withdrawn item (a cancelled event): the label is struck through and
   // muted to the secondary color so it reads as void at a glance.
   struck?: boolean | undefined
+  highlights?: ListRowHighlights | undefined
   accessibilityLabel?: string | undefined
   testID: string
   position?: ListRowPosition | undefined
@@ -284,18 +302,53 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
           : { color: row.destructive ? theme.destructive : model.textColor }
       }
     >
-      {row.label}
+      <HighlightedText
+        text={row.label}
+        ranges={row.struck ? undefined : row.highlights?.label}
+      />
     </ThemedText>
   )
 }
 
-function keyedLines(lines: readonly (string | undefined)[]) {
+function HighlightedText({
+  text,
+  ranges,
+}: {
+  text: string
+  ranges: readonly ListRowTextRange[] | undefined
+}) {
+  const theme = useTheme()
+  if (ranges === undefined || ranges.length === 0) return text
+  return highlightSegments(text, ranges).map((segment) =>
+    segment.highlighted ? (
+      <Text
+        key={segment.start}
+        testID="list-row-highlight"
+        style={{
+          color: theme.onPrimarySoft,
+          backgroundColor: theme.primarySoft,
+        }}
+      >
+        {segment.text}
+      </Text>
+    ) : (
+      segment.text
+    ),
+  )
+}
+
+type SupportingLine = {
+  line: string | undefined
+  ranges: readonly ListRowTextRange[] | undefined
+}
+
+function keyedLines(lines: readonly SupportingLine[]) {
   const seen = new Map<string, number>()
-  return lines.flatMap((line) => {
+  return lines.flatMap(({ line, ranges }) => {
     if (!line) return []
     const occurrence = (seen.get(line) ?? 0) + 1
     seen.set(line, occurrence)
-    return [{ key: `${line}#${occurrence}`, line }]
+    return [{ key: `${line}#${occurrence}`, line, ranges }]
   })
 }
 
@@ -309,7 +362,13 @@ function RowText({
   stackedTrailing: ReactNode
 }) {
   const swipeActions = useSwipeAccessibilityActions()
-  const supporting = keyedLines([row.subtitle, ...(row.details ?? [])])
+  const supporting = keyedLines([
+    { line: row.subtitle, ranges: row.highlights?.subtitle },
+    ...(row.details ?? []).map((line, index) => ({
+      line,
+      ranges: row.highlights?.details?.[index],
+    })),
+  ])
   const stackedAccessory = model.stacked ? model.accessory : null
   const text = (
     <View
@@ -333,14 +392,14 @@ function RowText({
         </ThemedText>
       ) : null}
       <RowLabel row={row} model={model} />
-      {supporting.map(({ key, line }) => (
+      {supporting.map(({ key, line, ranges }) => (
         <ThemedText
           key={key}
           type="callout"
           numberOfLines={LINES.supporting}
           style={{ color: model.secondaryColor }}
         >
-          {line}
+          <HighlightedText text={line} ranges={ranges} />
         </ThemedText>
       ))}
       {model.stacked && stackedTrailing ? (
