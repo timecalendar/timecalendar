@@ -1,0 +1,204 @@
+import type { CalendarEvent } from "./types"
+
+// The ONE exam detector (Search's "Exams" filter, the Tasks hub countdown, the
+// class-reminder exam lead time and the widget badge all delegate here). The
+// server's `type === "exam"` is trusted first. Schools that do not classify
+// still name their exams, so titles and tag names are matched too, but only on
+// unambiguous French/English patterns: a false positive moves a reminder an
+// hour early and badges an ordinary class.
+//
+// Matching runs on the whole words of a lower-cased, accent-folded copy
+// ("Contrôle" and a decomposed "Contro" + U+0302 + "le" both become
+// "controle"), so word boundaries never depend on \b (which treats an accented
+// letter as a boundary) nor on \p{…} escapes (which Hermes does not support).
+//
+//   - Strong words, optionally plural or numbered: exam, examen, partiel,
+//     galop, soutenance, midterm ("Exam1", "Partiels"). Never "Example",
+//     "Examinateur", nor "temps partiel" (part-time).
+//   - DS (devoir surveillé) leading the title ("DS Maths") or numbered anywhere
+//     ("Physique – DS3", "DS 2"); never "Master DS – Machine Learning", "DSI"
+//     or "Design system". CC numbered the same way ("CC2", "CC 1").
+//   - "Contrôle" and "Évaluation" also name ordinary courses ("Contrôle de
+//     gestion", "Évaluation financière"), so they need an assessment qualifier
+//     ("contrôle continu / terminal / final / écrit / sur table / des
+//     connaissances", "évaluation finale / écrite / orale / des
+//     connaissances"), a number ("Contrôle 2", "Contrôle n°3"), or to be the
+//     whole title.
+//   - "Épreuve" needs "écrite / orale / finale" ("Épreuve de sport" is not).
+//   - Any of the above preceded by "préparation / correction / révision"
+//     (with linking words: "Préparation aux examens", "Correction du DS 2",
+//     "Révisions partiel") is the class about the exam, not the exam.
+
+export const EXAM_EVENT_TYPE = "exam"
+
+// The Combining Diacritical Marks block, by code point (a literal range of
+// combining marks in a regex is invisible in review).
+const COMBINING_FIRST = 0x0300
+const COMBINING_LAST = 0x036f
+
+const LIGATURES: Readonly<Record<string, string>> = { œ: "oe", æ: "ae" }
+
+/** Lower-cases and strips diacritics: "Contrôle" → "controle". */
+export function foldExamText(text: string): string {
+  let folded = ""
+  for (const char of text.toLowerCase().normalize("NFD")) {
+    const code = char.codePointAt(0) ?? 0
+    if (code >= COMBINING_FIRST && code <= COMBINING_LAST) continue
+    folded += LIGATURES[char] ?? char
+  }
+  return folded
+}
+
+function words(text: string): string[] {
+  return foldExamText(text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 0)
+}
+
+const STRONG = /^(exam|examen|partiel|galop|soutenance|midterm)s?\d*$/
+const NUMBERED_ABBREVIATION = /^(ds|cc)\d+$/
+const NUMBER = /^\d+$/
+const CONTROLE = /^controles?\d*$/
+const EVALUATION = /^evaluations?\d*$/
+const EPREUVE = /^epreuves?$/
+
+const CONTROLE_QUALIFIERS: ReadonlySet<string> = new Set([
+  "continu",
+  "continus",
+  "terminal",
+  "terminaux",
+  "final",
+  "finaux",
+  "ecrit",
+  "ecrits",
+])
+const EVALUATION_QUALIFIERS: ReadonlySet<string> = new Set([
+  "finale",
+  "finales",
+  "ecrite",
+  "ecrites",
+  "orale",
+  "orales",
+])
+const EPREUVE_QUALIFIERS: ReadonlySet<string> = new Set([
+  "ecrite",
+  "ecrites",
+  "orale",
+  "orales",
+  "finale",
+  "finales",
+])
+
+const PREPARATION = /^(preparation|correction|revision)s?$/
+const LINKING_WORDS: ReadonlySet<string> = new Set([
+  "a",
+  "au",
+  "aux",
+  "d",
+  "de",
+  "des",
+  "du",
+  "l",
+  "la",
+  "le",
+  "les",
+  "pour",
+])
+
+function isNumbered(list: readonly string[], index: number): boolean {
+  const next = list[index + 1]
+  if (next !== undefined && NUMBER.test(next)) return true
+  // "n°3" folds to the words "n", "3".
+  const after = list[index + 2]
+  return next === "n" && after !== undefined && NUMBER.test(after)
+}
+
+function hasAssessmentTail(
+  list: readonly string[],
+  index: number,
+  qualifiers: ReadonlySet<string>,
+): boolean {
+  if (/\d$/.test(list[index] ?? "")) return true
+  if (list.every((word, at) => at === index || NUMBER.test(word))) return true
+  if (isNumbered(list, index)) return true
+  const next = list[index + 1]
+  if (next !== undefined && qualifiers.has(next)) return true
+  return (
+    (next === "des" || next === "de" || next === "d") &&
+    list[index + 2] === "connaissances"
+  )
+}
+
+function isAssessmentAt(list: readonly string[], index: number): boolean {
+  const word = list[index] ?? ""
+  if (STRONG.test(word)) {
+    return !(word.startsWith("partiel") && list[index - 1] === "temps")
+  }
+  if (NUMBERED_ABBREVIATION.test(word)) return true
+  if (word === "ds") return index === 0 || isNumbered(list, index)
+  if (word === "cc") return isNumbered(list, index)
+  if (CONTROLE.test(word)) {
+    if (list[index + 1] === "sur" && list[index + 2] === "table") return true
+    return hasAssessmentTail(list, index, CONTROLE_QUALIFIERS)
+  }
+  if (EVALUATION.test(word)) {
+    return hasAssessmentTail(list, index, EVALUATION_QUALIFIERS)
+  }
+  if (EPREUVE.test(word)) {
+    const next = list[index + 1]
+    return next !== undefined && EPREUVE_QUALIFIERS.has(next)
+  }
+  return false
+}
+
+/** "Préparation aux examens": the match is the subject of a prep class. */
+function isAboutTheExam(list: readonly string[], index: number): boolean {
+  let at = index - 1
+  while (at >= 0 && LINKING_WORDS.has(list[at] ?? "")) at -= 1
+  return at >= 0 && PREPARATION.test(list[at] ?? "")
+}
+
+/** Whether free text (a title or a tag name) reads as an exam. */
+export function hasExamKeyword(text: string | null | undefined): boolean {
+  if (text === null || text === undefined || text.length === 0) return false
+  const list = words(text)
+  return list.some(
+    (_, index) => isAssessmentAt(list, index) && !isAboutTheExam(list, index),
+  )
+}
+
+/** Whether a server `calendar_events.type` marks an exam. */
+export function isExamType(type: string | null | undefined): boolean {
+  return type?.trim().toLowerCase() === EXAM_EVENT_TYPE
+}
+
+export interface ExamSignals {
+  /** The server type, when known (synced events only). */
+  type?: string | null | undefined
+  title: string | null | undefined
+  tags: readonly string[]
+}
+
+/** Whether an event is an exam: the server type first, then keywords. */
+export function isExamEvent({ type, title, tags }: ExamSignals): boolean {
+  if (isExamType(type)) return true
+  return hasExamKeyword(title) || tags.some((tag) => hasExamKeyword(tag))
+}
+
+/**
+ * The domain-event form: `examTypeUids` are the synced uids the server typed
+ * `exam` (the rendering domain does not carry the type). A personal event never
+ * borrows a synced uid's type.
+ */
+export function isExamCalendarEvent(
+  event: Pick<CalendarEvent, "identity" | "title" | "tags">,
+  examTypeUids: ReadonlySet<string>,
+): boolean {
+  const typed =
+    event.identity.source === "synced" && examTypeUids.has(event.identity.uid)
+  return isExamEvent({
+    type: typed ? EXAM_EVENT_TYPE : undefined,
+    title: event.title,
+    tags: event.tags,
+  })
+}

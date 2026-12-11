@@ -3,9 +3,15 @@ import {
   type CalendarEvent,
   decodePersonalEventRows,
   decodeSyncedEventRows,
+  isVisibleCalendarEvent,
 } from "@/features/calendar/data"
+import {
+  applySubjectOverride,
+  subjectDisplayTitle,
+  type SubjectOverrideMap,
+} from "@/features/subject-customization/data"
 
-import { isExamEvent } from "./exam"
+import { hasExamKeyword, isExamEvent } from "./exam"
 import { type FoldedText, foldText } from "./fold"
 
 export type SyncedEventRow = typeof calendarEvents.$inferSelect
@@ -24,10 +30,12 @@ export interface SearchChecklistItem {
 /** The searchable fields of a document, each folded once at build time. */
 export type SearchField =
   | "title"
+  | "originalTitle"
   | "location"
   | "teachers"
   | "tags"
   | "description"
+  | "note"
 
 /**
  * One searchable event, decoded and pre-folded once per data change so a
@@ -36,13 +44,21 @@ export type SearchField =
 export interface SearchDocument {
   uid: string
   source: CalendarEvent["identity"]["source"]
+  /** The title the calendar shows: a subject override's emoji + custom name. */
   title: string | undefined
-  /** Validated `#RRGGBB` event color (user data, not a theme token). */
+  /**
+   * Validated `#RRGGBB` event color, the subject override's when customized
+   * (user data, not a theme token).
+   */
   color: string
   allDay: boolean
   startsAt: Date
   endsAt: Date
-  /** The display text of each searchable field, `undefined` when empty. */
+  /**
+   * The display text of each searchable field, `undefined` when empty.
+   * `originalTitle` is the feed title of a renamed subject ("INF3042_TD"), so
+   * the course code still finds it; `note` is the subject's private note.
+   */
   fields: Readonly<Record<SearchField, string | undefined>>
   folded: Readonly<Partial<Record<SearchField, FoldedText>>>
   isExam: boolean
@@ -63,6 +79,8 @@ export interface SearchSources {
   hidden: HiddenEventsInput
   /** `user_calendars.id` of every calendar the user keeps visible. */
   visibleCalendarIds: ReadonlySet<string>
+  /** The student's subject overrides, keyed by normalized feed title. */
+  subjects: SubjectOverrideMap
 }
 
 function joined(values: readonly string[]): string | undefined {
@@ -102,9 +120,9 @@ function groupChecklist(
 }
 
 /**
- * Whether the user can see this event in the calendar: not cancelled, not
- * hidden (by uid or by title — synced events only, as in the calendar), and on
- * a visible calendar. Mirrors the calendar's events-source filter.
+ * Whether the user can see this event in the calendar: the calendar's own
+ * visibility rule (isVisibleCalendarEvent), evaluated on the feed event before
+ * any subject override renames it.
  */
 export function isSearchable(
   event: CalendarEvent,
@@ -112,14 +130,43 @@ export function isSearchable(
   hiddenNames: ReadonlySet<string>,
   visibleCalendarIds: ReadonlySet<string>,
 ): boolean {
-  if (event.canceled) return false
-  if (event.identity.source === "personal") return true
-  if (hiddenUids.has(event.identity.uid)) return false
-  if (event.title !== undefined && hiddenNames.has(event.title)) return false
-  return (
-    event.userCalendarId !== undefined &&
-    visibleCalendarIds.has(event.userCalendarId)
-  )
+  return isVisibleCalendarEvent(event, {
+    hiddenUids,
+    hiddenNames,
+    visibleCalendarIds,
+  })
+}
+
+/**
+ * What the calendar shows for this event: a SYNCED event takes its subject
+ * override (emoji + custom name, custom color, note); a personal event is the
+ * student's own and keeps its own title and color, as in the calendar.
+ */
+interface PresentedSubject {
+  title: string | undefined
+  color: string
+  customTitle?: string | undefined
+  note?: string | undefined
+  original: string | undefined
+}
+
+function presentSubject(
+  event: CalendarEvent,
+  subjects: SubjectOverrideMap,
+): PresentedSubject {
+  const feed = { title: event.title, color: event.color, original: undefined }
+  if (event.identity.source !== "synced" || subjects.size === 0) return feed
+  const subject = applySubjectOverride(event, subjects)
+  if (!subject.isCustomized) return feed
+  const title = subjectDisplayTitle(subject)
+  return {
+    title,
+    color: subject.color,
+    customTitle: subject.title,
+    note: subject.note,
+    // Only searchable separately when it differs from what is displayed.
+    original: subject.originalTitle === title ? undefined : event.title,
+  }
 }
 
 function foldFields(
@@ -153,29 +200,35 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
     }
     const uid = event.identity.uid
     const items = checklist.get(uid) ?? []
+    const subject = presentSubject(event, sources.subjects)
     const fields = {
-      title: event.title,
+      title: subject.title,
+      originalTitle: subject.original,
       location: event.location,
       teachers: joined(event.teachers),
       tags: joined(event.tags),
       description: collapseWhitespace(event.description),
+      note: collapseWhitespace(subject.note),
     }
     return [
       {
         uid,
         source: event.identity.source,
-        title: event.title,
-        color: event.color,
+        title: subject.title,
+        color: subject.color,
         allDay: event.allDay,
         startsAt: event.startsAt,
         endsAt: event.endsAt,
         fields,
         folded: foldFields(fields),
-        isExam: isExamEvent({
-          type: types.get(uid),
-          title: event.title,
-          tags: event.tags,
-        }),
+        // The feed title decides (a renamed "Partiel INF3042" is still an
+        // exam); a custom name that reads as one counts too.
+        isExam:
+          isExamEvent({
+            type: types.get(uid),
+            title: event.title,
+            tags: event.tags,
+          }) || hasExamKeyword(subject.customTitle),
         checklist: items,
         openTaskCount: items.reduce(
           (count, item) => (item.checked ? count : count + 1),

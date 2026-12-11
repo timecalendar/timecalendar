@@ -2,10 +2,25 @@ import {
   checklistRow,
   personalRow,
   sources,
+  subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
 
 import { buildSearchDocuments } from "./documents"
+import { NO_SEARCH_FILTERS, searchDocuments } from "./engine"
+
+const NOW = new Date("2026-12-11T12:00:00.000Z")
+
+function hitUids(
+  input: Parameters<typeof sources>[0],
+  query: string,
+): string[] {
+  return searchDocuments(buildSearchDocuments(sources(input)), {
+    query,
+    filters: NO_SEARCH_FILTERS,
+    now: NOW,
+  }).sections.flatMap((section) => section.hits.map((hit) => hit.document.uid))
+}
 
 describe("buildSearchDocuments", () => {
   it("decodes synced events with joined teachers, tags and folded fields", () => {
@@ -142,5 +157,98 @@ describe("buildSearchDocuments", () => {
       }),
     )
     expect(document?.allDay).toBe(true)
+  })
+})
+
+describe("subject overrides", () => {
+  const feedCode = "INF3042_GR2_TD_S1"
+  const renamed = subjectOverrides({
+    rawTitle: feedCode,
+    customTitle: "Algorithmique",
+    emoji: "💻",
+    customColor: "#aa00ff",
+    note: "Salle machine, apporter le portable",
+  })
+  const rows = [
+    syncedRow({ uid: "td", title: feedCode, color: "#112233" }),
+    syncedRow({ uid: "other", title: "Anglais" }),
+  ]
+
+  it("shows a renamed subject with its emoji, custom name and color", () => {
+    const [document] = buildSearchDocuments(
+      sources({ syncedRows: rows.slice(0, 1), subjects: renamed }),
+    )
+    expect(document).toMatchObject({
+      title: "💻 Algorithmique",
+      color: "#AA00FF",
+      fields: { title: "💻 Algorithmique", originalTitle: feedCode },
+    })
+  })
+
+  it("finds a renamed subject by its custom name, its feed code and its note", () => {
+    const input = { syncedRows: rows, subjects: renamed }
+    expect(hitUids(input, "algorithmique")).toEqual(["td"])
+    expect(hitUids(input, "INF3042")).toEqual(["td"])
+    expect(hitUids(input, "portable")).toEqual(["td"])
+    // Every token must match somewhere: custom name AND feed code together.
+    expect(hitUids(input, "algo gr2")).toEqual(["td"])
+  })
+
+  it("reverts to the feed title and color once the override is deleted", () => {
+    const input = { syncedRows: rows, subjects: new Map() }
+    expect(hitUids(input, "algorithmique")).toEqual([])
+    expect(hitUids(input, "INF3042")).toEqual(["td"])
+    const [document] = buildSearchDocuments(sources(input))
+    expect(document).toMatchObject({
+      title: feedCode,
+      color: "#112233",
+      fields: { title: feedCode, originalTitle: undefined, note: undefined },
+    })
+  })
+
+  it("leaves a personal event titled like the course untouched", () => {
+    const [document] = buildSearchDocuments(
+      sources({
+        personalRows: [personalRow({ title: feedCode, color: "#334455" })],
+        subjects: renamed,
+      }),
+    )
+    expect(document).toMatchObject({ title: feedCode, color: "#334455" })
+  })
+
+  it("keeps hiding by the FEED title after the subject is renamed", () => {
+    const hiddenByFeedTitle = buildSearchDocuments(
+      sources({
+        syncedRows: rows,
+        subjects: renamed,
+        hidden: { uidHiddenEvents: [], namedHiddenEvents: [feedCode] },
+      }),
+    )
+    expect(hiddenByFeedTitle.map((document) => document.uid)).toEqual(["other"])
+    // The custom name is not what the user hid: it hides nothing.
+    const hiddenByCustomName = buildSearchDocuments(
+      sources({
+        syncedRows: rows,
+        subjects: renamed,
+        hidden: {
+          uidHiddenEvents: [],
+          namedHiddenEvents: ["💻 Algorithmique", "Algorithmique"],
+        },
+      }),
+    )
+    expect(hiddenByCustomName).toHaveLength(2)
+  })
+
+  it("keeps a renamed exam an exam", () => {
+    const [document] = buildSearchDocuments(
+      sources({
+        syncedRows: [syncedRow({ title: "Partiel INF3042" })],
+        subjects: subjectOverrides({
+          rawTitle: "Partiel INF3042",
+          customTitle: "Algorithmique",
+        }),
+      }),
+    )
+    expect(document).toMatchObject({ title: "Algorithmique", isExam: true })
   })
 })

@@ -1,8 +1,10 @@
 import {
   addDaysInZone,
   type CalendarEvent,
+  type CalendarVisibilityFilter,
   dayKey,
   epochDayOfKey,
+  isShownByUser,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
@@ -44,28 +46,19 @@ export interface TaskGroups {
   openCount: number
 }
 
-export interface HiddenOwnerFilter {
-  hiddenUids: ReadonlySet<string>
-  hiddenNames: ReadonlySet<string>
-  visibleCalendarIds: ReadonlySet<string>
-}
+export type HiddenOwnerFilter = CalendarVisibilityFilter
 
 /**
- * The calendar's own visibility rule: a synced event the user hid (by uid or
- * by title) or whose calendar is switched off owns no visible task. Personal
- * events are never hidden.
+ * The calendar's own visibility rule (isShownByUser): a synced event the user
+ * hid (by uid or by its feed title) or whose calendar is switched off owns no
+ * visible task. Personal events are never hidden. A cancelled class keeps its
+ * tasks: they are the student's, and dropping them would lose them silently.
  */
 export function isVisibleOwner(
   event: Pick<CalendarEvent, "identity" | "title" | "userCalendarId">,
-  { hiddenUids, hiddenNames, visibleCalendarIds }: HiddenOwnerFilter,
+  filter: HiddenOwnerFilter,
 ): boolean {
-  if (event.identity.source === "personal") return true
-  if (hiddenUids.has(event.identity.uid)) return false
-  if (event.title !== undefined && hiddenNames.has(event.title)) return false
-  return (
-    event.userCalendarId !== undefined &&
-    visibleCalendarIds.has(event.userCalendarId)
-  )
+  return isShownByUser(event, filter)
 }
 
 /** Items whose owner is not in `owners` (deleted or hidden) are dropped. */

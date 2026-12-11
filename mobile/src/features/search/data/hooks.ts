@@ -11,6 +11,7 @@ import {
   parseHiddenEvents,
   useHiddenEvents,
 } from "@/features/hidden-events/data"
+import { useSubjectOverrideSnapshot } from "@/features/subject-customization/data"
 
 import { buildSearchDocuments, type SearchDocument } from "./documents"
 
@@ -23,8 +24,8 @@ export interface SearchIndex {
 
 /**
  * The offline search index: every synced and personal event, its checklist,
- * the hidden-event set and calendar visibility, decoded and folded once per
- * data change. Whole-table reads are deliberate and bounded by one student's
+ * the hidden-event set, calendar visibility and the subject overrides (custom
+ * name, emoji, color, note), decoded and folded once per data change. Whole-table reads are deliberate and bounded by one student's
  * timetable; they are mounted only while the search screen is (storage.md →
  * whole-table consumers). Each keystroke then searches the folded index in
  * memory, with no SQL on the typing path.
@@ -46,6 +47,10 @@ export function useSearchIndex(): SearchIndex {
   // stable value the index depends on.
   const hiddenKey = encodeHiddenEvents(useHiddenEvents())
   const calendars = useUserCalendarsSnapshot()
+  // Renamed subjects are searched and shown as the calendar shows them. The
+  // map is derived from the subject_overrides live rows, so its identity only
+  // changes when the signature does.
+  const subjects = useSubjectOverrideSnapshot()
   // Value keys, so a re-render that rebuilds the calendars array or re-parses
   // the hidden set without changing them does not refold the whole index.
   const visibleKey = calendars.calendars
@@ -54,7 +59,7 @@ export function useSearchIndex(): SearchIndex {
     .join("\n")
 
   // The React Compiler memoizes this build on its inputs: the live rows (state
-  // identities) and the two value keys above.
+  // identities), the two value keys above and the override map.
   const documents = buildSearchDocuments({
     syncedRows: synced.data,
     personalRows: personal.data,
@@ -63,6 +68,7 @@ export function useSearchIndex(): SearchIndex {
     visibleCalendarIds: new Set(
       visibleKey.length > 0 ? visibleKey.split("\n") : [],
     ),
+    subjects: subjects.map,
   })
 
   return {
@@ -71,7 +77,10 @@ export function useSearchIndex(): SearchIndex {
       synced.updatedAt !== undefined &&
       personal.updatedAt !== undefined &&
       checklist.updatedAt !== undefined &&
-      calendars.ready,
+      calendars.ready &&
+      // Not ready until the overrides are read, so a renamed subject never
+      // flashes its feed title and color first.
+      subjects.ready,
     error: synced.error ?? personal.error ?? checklist.error,
   }
 }

@@ -7,6 +7,7 @@ import i18n from "@/i18n"
 import {
   checklistRow,
   sources,
+  subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
 
@@ -172,5 +173,35 @@ describe("resultRowModel — decomposed accents", () => {
 
   it("highlights a whole œ for an oe query", () => {
     expect(titleSpans("Œuvres complètes", "oeuvre")).toEqual(["Œuvre"])
+  })
+})
+
+describe("resultRowModel — renamed subjects", () => {
+  const input = {
+    syncedRows: [syncedRow({ title: "INF3042_GR2_TD_S1", location: null })],
+    subjects: subjectOverrides({
+      rawTitle: "INF3042_GR2_TD_S1",
+      customTitle: "Algorithmique",
+      emoji: "💻",
+      note: "Apporter le portable",
+    }),
+  }
+
+  it("shows the matched feed code under the custom name", () => {
+    const model = resultRowModel(firstHit("inf3042", input), context)
+    expect(model.label).toBe("💻 Algorithmique")
+    expect(model.details[0]).toBe("INF3042_GR2_TD_S1")
+    expect(model.highlights.details?.[0]).toEqual([{ start: 0, end: 7 }])
+  })
+
+  it("highlights the custom name and hides the code when the name matched", () => {
+    const model = resultRowModel(firstHit("algo", input), context)
+    expect(model.highlights.label).toEqual([{ start: 3, end: 7 }])
+    expect(model.details).not.toContain("INF3042_GR2_TD_S1")
+  })
+
+  it("shows the matched subject note", () => {
+    const model = resultRowModel(firstHit("portable", input), context)
+    expect(model.details).toContain("Apporter le portable")
   })
 })

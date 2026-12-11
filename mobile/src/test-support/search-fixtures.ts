@@ -4,6 +4,12 @@ import type {
   SearchSources,
   SyncedEventRow,
 } from "@/features/search/data"
+import {
+  buildSubjectOverride,
+  type SubjectOverrideInput,
+  type SubjectOverrideMap,
+  toSubjectOverrideMap,
+} from "@/features/subject-customization/data"
 
 // Row builders shared by the search feature tests.
 
@@ -65,6 +71,19 @@ export function sources(overrides: Partial<SearchSources> = {}): SearchSources {
     checklistRows: [],
     hidden: { uidHiddenEvents: [], namedHiddenEvents: [] },
     visibleCalendarIds: new Set(["cal-1"]),
+    subjects: new Map(),
     ...overrides,
   }
+}
+
+/** A subject override map, built the way the editor persists overrides. */
+export function subjectOverrides(
+  ...inputs: SubjectOverrideInput[]
+): SubjectOverrideMap {
+  return toSubjectOverrideMap(
+    inputs.flatMap((input) => {
+      const override = buildSubjectOverride(input, new Date(0))
+      return override === null ? [] : [override]
+    }),
+  )
 }
