@@ -75,7 +75,7 @@ describe("Changelog screens", () => {
       top: "off",
       left: "additive",
       right: "additive",
-      bottom: "additive",
+      bottom: "off",
     })
     expect(screenOptions().title).toBe("What’s new")
     expect(mockSetSeen).not.toHaveBeenCalled()
