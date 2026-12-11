@@ -145,21 +145,35 @@ export function useClassRemindersSync(): void {
   // The civil bounds are the DISPLAY zone's days: left to default, they read
   // the UTC day of each bound, which for a UTC+ zone (Paris midnight is 23:00Z
   // the day before) ends one day early and drops the last day's all-day exam.
+  const civilFromDay = dayKey(from, zone)
+  const civilToDay = dayKey(to, zone)
   const snapshot = useCalendarEventsSnapshot({
     from,
     to,
-    civilFromDay: dayKey(from, zone),
-    civilToDay: dayKey(to, zone),
+    civilFromDay,
+    civilToDay,
   })
   const { uidHiddenEvents } = useHiddenEvents()
   const checklists = useUncheckedChecklistItems()
-  const exams = useExamEventUids(from.toISOString(), to.toISOString())
+  const exams = useExamEventUids({
+    fromIso: from.toISOString(),
+    toIso: to.toISOString(),
+    fromDay: civilFromDay,
+    toDay: civilToDay,
+  })
 
   useEffect(() => {
     installClassReminderPresentation()
   }, [])
 
-  const ready = snapshot.ready && checklists.ready && exams.ready
+  // A failed read (e.g. user_calendars) yields a "ready" but empty event list:
+  // applying that plan would cancel every scheduled reminder, so an errored
+  // snapshot is never ready.
+  const ready =
+    snapshot.ready &&
+    snapshot.error === undefined &&
+    checklists.ready &&
+    exams.ready
   // While the master switch is off — or the OS refuses notifications — the plan
   // is empty whatever else is loaded, so turning reminders off cancels
   // everything at once. Otherwise nothing is applied until every source has

@@ -30,6 +30,7 @@ import {
   useClassReminderTapRouting,
   useClassRemindersSync,
 } from "./runtime"
+import { useExamEventUids } from "./sources"
 import { CLASS_REMINDER_DEFAULTS } from "./types"
 
 jest.mock("expo-router", () => ({ useRouter: jest.fn() }))
@@ -49,7 +50,7 @@ jest.mock("@/features/settings/prefs", () => ({
 }))
 jest.mock("./sources", () => ({
   useUncheckedChecklistItems: () => ({ byEventUid: new Map(), ready: true }),
-  useExamEventUids: () => ({ uids: new Set(), ready: true }),
+  useExamEventUids: jest.fn(() => ({ uids: new Set(), ready: true })),
 }))
 jest.mock("./native", () => ({
   ...jest.requireActual("./native"),
@@ -173,6 +174,31 @@ describe("useClassRemindersSync", () => {
     await flushApply()
     expect(mockList).not.toHaveBeenCalled()
     expect(mockCancel).not.toHaveBeenCalled()
+  })
+
+  it("cancels nothing when the events snapshot reports a read error", async () => {
+    // A failed user_calendars read empties the snapshot but leaves it ready:
+    // reconciling that empty plan would cancel every scheduled reminder.
+    mockSnapshot.mockReturnValue({
+      ...snapshot([], true),
+      error: new Error("busy"),
+    })
+    mockList.mockResolvedValue(["tc-class-reminder:kept"])
+    await renderHook(() => useClassRemindersSync())
+    await flushApply()
+    expect(mockList).not.toHaveBeenCalled()
+    expect(mockCancel).not.toHaveBeenCalled()
+    expect(mockSchedule).not.toHaveBeenCalled()
+  })
+
+  it("reads server-typed exams over the same instant and civil window", async () => {
+    await renderHook(() => useClassRemindersSync())
+    expect(jest.mocked(useExamEventUids)).toHaveBeenLastCalledWith({
+      fromIso: "2026-12-13T23:00:00.000Z",
+      toIso: "2026-12-25T23:00:00.000Z",
+      fromDay: "2026-12-14",
+      toDay: "2026-12-26",
+    })
   })
 
   it("applies nothing while the permission is still unknown", async () => {

@@ -85,6 +85,9 @@ export function useWidgetSnapshotSync({
     // Never publish before the first reads land: an empty snapshot would flash
     // "no classes" on every widget during startup.
     if (!source.ready) return
+    // A failed read (e.g. user_calendars) yields an empty event list: keep the
+    // last published snapshot rather than wiping every widget.
+    if (source.error !== undefined) return
     publisher.schedule(
       buildWidgetSnapshot({
         now,
@@ -99,6 +102,7 @@ export function useWidgetSnapshotSync({
   }, [
     publisher,
     source.ready,
+    source.error,
     source.events,
     checklistProgress,
     examUids,

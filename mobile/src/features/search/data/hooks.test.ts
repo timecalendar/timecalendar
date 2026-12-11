@@ -131,6 +131,26 @@ describe("useSearchIndex", () => {
     expect(result.current.error).toBe(error)
   })
 
+  it("surfaces a failed user_calendars read as the index error", async () => {
+    const error = new Error("busy")
+    mockCalendars.mockReturnValue({
+      calendars: [],
+      ready: true,
+      error,
+      revision: "error",
+    } as unknown as ReturnType<typeof useUserCalendarsSnapshot>)
+    mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockReads.set(mockTables.checklistItems, { data: [] })
+
+    const { result } = await renderHook(() => useSearchIndex())
+
+    // Every synced event is filtered out (no visible calendar): the empty
+    // index must not read as a clean "no results".
+    expect(result.current.documents).toEqual([])
+    expect(result.current.error).toBe(error)
+  })
+
   it("is not ready until the subject overrides are read", async () => {
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })

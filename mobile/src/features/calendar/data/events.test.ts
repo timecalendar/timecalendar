@@ -390,6 +390,28 @@ describe("bounded calendar events seam", () => {
     expect(result.current.revision).toBe("sync-1:personal-1:pending:")
   })
 
+  it("propagates a failed user_calendars read as the snapshot error", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow()],
+      dateOnlyRows: [],
+      error: undefined,
+      ready: true,
+      revision: "sync-1",
+    })
+    const failure = new Error("busy")
+    mockCalendarSources.mockReturnValue({
+      calendars: [],
+      ready: true,
+      error: failure,
+      revision: "error",
+    })
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    // Every synced event is filtered out (no visible calendar): consumers must
+    // see the error, not a clean empty list.
+    expect(result.current.events).toEqual([])
+    expect(result.current.error).toBe(failure)
+  })
+
   it("applies subject overrides to synced events after the hidden-name filter", async () => {
     mockSynced.mockReturnValue({
       timedRows: [

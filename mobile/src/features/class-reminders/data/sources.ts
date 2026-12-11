@@ -5,8 +5,10 @@ import {
   checklistItems,
   db,
   eq,
+  gt,
   gte,
   lt,
+  or,
   useLiveQuery,
 } from "@/db"
 
@@ -51,21 +53,64 @@ export interface ExamSource {
   ready: boolean
 }
 
-/** Synced events the server typed `exam`, starting inside [fromIso, toIso). */
-export function useExamEventUids(fromIso: string, toIso: string): ExamSource {
-  const { data, updatedAt } = useLiveQuery(
-    db
-      .select({ uid: calendarEvents.uid })
-      .from(calendarEvents)
-      .where(
-        and(
-          eq(calendarEvents.type, "exam"),
-          gte(calendarEvents.startsAt, fromIso),
-          lt(calendarEvents.startsAt, toIso),
+export interface ExamWindow {
+  /** Instant bounds of the window (timed rows), half-open. */
+  fromIso: string
+  toIso: string
+  /** Display-zone civil days of the window (date-only rows), half-open. */
+  fromDay: string
+  toDay: string
+}
+
+/**
+ * Synced events the server typed `exam` that OVERLAP the window, with the
+ * calendar read's semantics: a timed row by instant overlap, a date-only row
+ * (stored as UTC midnights) by civil-day overlap. An exam already under way
+ * (a multi-day all-day exam, or today's all-day exam in a UTC- zone whose
+ * midnight is later than 00:00Z) is kept.
+ */
+export function selectExamEventUids({
+  fromIso,
+  toIso,
+  fromDay,
+  toDay,
+}: ExamWindow) {
+  const fromDayIso = `${fromDay}T00:00:00.000Z`
+  const toDayIso = `${toDay}T00:00:00.000Z`
+  return db
+    .select({ uid: calendarEvents.uid })
+    .from(calendarEvents)
+    .where(
+      and(
+        eq(calendarEvents.type, "exam"),
+        or(
+          and(
+            eq(calendarEvents.allDay, false),
+            lt(calendarEvents.startsAt, toIso),
+            // The `gte` arm keeps a zero-duration exam starting at `from`.
+            or(
+              gt(calendarEvents.endsAt, fromIso),
+              gte(calendarEvents.startsAt, fromIso),
+            ),
+          ),
+          and(
+            eq(calendarEvents.allDay, true),
+            lt(calendarEvents.startsAt, toDayIso),
+            gt(calendarEvents.endsAt, fromDayIso),
+          ),
         ),
       ),
-    [fromIso, toIso],
-  )
+    )
+}
+
+export function useExamEventUids(window: ExamWindow): ExamSource {
+  const { fromIso, toIso, fromDay, toDay } = window
+  const { data, updatedAt } = useLiveQuery(selectExamEventUids(window), [
+    fromIso,
+    toIso,
+    fromDay,
+    toDay,
+  ])
   const uids = new Set(data.map((row) => row.uid))
   return { uids, ready: updatedAt !== undefined }
 }

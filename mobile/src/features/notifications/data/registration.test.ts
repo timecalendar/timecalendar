@@ -225,3 +225,33 @@ it("retries the sync when the network comes back, and stops listening on unmount
   await act(async () => onlineManager.setOnline(true))
   expect(runtime.retry).toHaveBeenCalledTimes(1)
 })
+
+it("never forwards a failed user_calendars read (no unsubscribe-all POST)", async () => {
+  mockPermission.mockReturnValue("authorized")
+  mockCalendars.mockReturnValue(oneCalendar)
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+  expect(runtime.updateCalendars).toHaveBeenCalledTimes(1)
+  expect(runtime.updateCalendars).toHaveBeenLastCalledWith(oneCalendar)
+
+  // A transient SQLite failure reads as a "ready" empty list: forwarding it
+  // would sync `calendarIds: []` and unsubscribe the device from every push.
+  mockCalendars.mockReturnValue({
+    calendars: [],
+    ready: true,
+    error: new Error("busy"),
+    revision: "error",
+  })
+  await view.rerender(undefined)
+  expect(runtime.updateCalendars).toHaveBeenCalledTimes(1)
+  expect(runtime.updateCalendars).not.toHaveBeenCalledWith(
+    expect.objectContaining({ ready: true, calendars: [] }),
+  )
+
+  // The next clean read resumes normal forwarding.
+  const recovered = { ...oneCalendar, revision: "3" }
+  mockCalendars.mockReturnValue(recovered)
+  await view.rerender(undefined)
+  expect(runtime.updateCalendars).toHaveBeenLastCalledWith(recovered)
+  await view.unmount()
+})

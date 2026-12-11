@@ -254,6 +254,23 @@ describe("useTasksHub", () => {
     expect(result.current.zone).toBe(ZONE)
   })
 
+  it("joins a task to a legacy whitespace-padded personal owner by its trimmed uid", async () => {
+    // The owner read matches trim(uid) (proved on real SQLite in
+    // hooks.sqlite.test.ts); the join then keys the owner by the decoder's
+    // trimmed id, so the task is not orphaned.
+    mockRows.checklist = [itemRow("padded-task", "pers-1")]
+    mockRows.personal = [
+      personalRow("  pers-1  ", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
+    ]
+
+    const { result } = await renderHook(() => useTasksHub())
+
+    expect(result.current.ready).toBe(true)
+    const tasks = result.current.groups.open.flatMap((bucket) => bucket.tasks)
+    expect(tasks.map((task) => task.item.uuid)).toEqual(["padded-task"])
+    expect(tasks[0]!.owner.id).toBe("pers-1")
+  })
+
   it("lists exams from the server type and keywords, and the picker events", async () => {
     const typed = timedEvent(
       "typed",
