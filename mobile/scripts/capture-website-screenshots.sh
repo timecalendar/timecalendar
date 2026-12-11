@@ -325,10 +325,15 @@ sleep 4
 
 apply_status_bar
 
-# Warm the custom URL scheme once and dismiss any first-run iOS confirmation alert.
+# Warm the custom URL scheme once and dismiss any first-run iOS confirmation alert,
+# then relaunch once so Calendar mounts with the persisted 74 px/hr zoom and week view.
 xcrun simctl openurl "$SIMULATOR_UDID" "${SCHEME_PREFIX}://dev-screenshot?locale=fr&theme=light&screen=home"
 confirm_ios_open_prompt_if_present
 sleep "$SETTLE_SECONDS"
+xcrun simctl terminate "$SIMULATOR_UDID" "$APP_ID" >/dev/null 2>&1 || true
+xcrun simctl launch "$SIMULATOR_UDID" "$APP_ID" >/dev/null
+sleep 4
+apply_status_bar
 
 capture_shot() {
   local locale="$1"
