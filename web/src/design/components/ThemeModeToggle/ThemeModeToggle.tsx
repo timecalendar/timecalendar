@@ -38,15 +38,19 @@ export const ThemeModeToggle = ({
       : "light"
   const next: "light" | "dark" = resolved === "dark" ? "light" : "dark"
   const current: Mode = mode ?? "system"
-  const label = `${labels[resolved]} (changer pour : ${labels[next].toLowerCase()})`
+  const label = !mode
+    ? labels.system
+    : `${labels[resolved]} (changer pour : ${labels[next].toLowerCase()})`
   return (
-    <Tooltip title={labels[next]}>
+    <Tooltip title={!mode ? labels.system : labels[next]}>
       <IconButton
         aria-label={label}
         onClick={() => setMode(next)}
         disabled={!mode}
       >
-        {ICONS[current === "system" ? resolved : current]}
+        {!mode
+          ? ICONS.system
+          : ICONS[current === "system" ? resolved : current]}
       </IconButton>
     </Tooltip>
   )
