@@ -3,7 +3,10 @@ import firebaseAdmin from "config/firebase"
 import { FirebaseMetricsService } from "modules/firebase/services/firebase-metrics.service"
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 
-const INVALID_TOKEN_ERROR_CODE = "messaging/registration-token-not-registered"
+const INVALID_TOKEN_ERROR_CODES = new Set([
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+])
 const INVALID_TOKEN_ERROR_MESSAGE = "Requested entity was not found."
 
 @Injectable()
@@ -53,6 +56,15 @@ export class FirebaseService {
         )
         return null
       }
+      if (
+        e &&
+        typeof e === "object" &&
+        (e as { code?: unknown }).code === "messaging/mismatched-credential"
+      ) {
+        this.logger.error(
+          "FCM mismatched-credential error — treating as operational failure rather than deleting subscriptions (check Firebase service account configuration).",
+        )
+      }
       this.metrics.pushNotificationsCounter.add(1, { result: "failure", type })
       throw e
     }
@@ -64,6 +76,7 @@ function isInvalidTokenError(e: unknown): boolean {
   const code = (e as { code?: unknown }).code
   const message = (e as { message?: unknown }).message
   return (
-    code === INVALID_TOKEN_ERROR_CODE || message === INVALID_TOKEN_ERROR_MESSAGE
+    (typeof code === "string" && INVALID_TOKEN_ERROR_CODES.has(code)) ||
+    message === INVALID_TOKEN_ERROR_MESSAGE
   )
 }

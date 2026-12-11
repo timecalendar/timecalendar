@@ -12,7 +12,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator"
-import { Column, CreateDateColumn, Entity, PrimaryColumn } from "typeorm"
+import { Column, CreateDateColumn, Entity, Index, PrimaryColumn } from "typeorm"
 
 @Entity()
 export class MigrationReport {
@@ -105,5 +105,6 @@ export class MigrationReport {
   calendarIdsTruncated: boolean
 
   @CreateDateColumn()
+  @Index("IDX_migration_report_receivedAt")
   receivedAt: Date
 }

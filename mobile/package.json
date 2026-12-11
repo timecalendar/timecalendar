@@ -6,7 +6,6 @@
     "@expo/ui": "~58.0.30",
     "@lyrolab/mobile-shared": "^1.4.0",
     "@noble/hashes": "1.8.0",
-    "@react-native-firebase/analytics": "^27.2.0",
     "@react-native-firebase/app": "^27.2.0",
     "@react-native-firebase/crashlytics": "^27.2.0",
     "@react-native-firebase/messaging": "^27.2.0",

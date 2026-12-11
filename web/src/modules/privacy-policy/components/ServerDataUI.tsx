@@ -13,7 +13,7 @@ const SERVER_TOPICS = [
   "logs",
 ] as const
 
-const DIAGNOSTICS = ["crashlytics", "analytics"] as const
+const DIAGNOSTICS = ["crashlytics"] as const
 
 export type ServerDataUIProps = { lang: PrivacyPolicyLanguage }
 

@@ -17,7 +17,7 @@ export function ExportGuideImage({
 }: {
   image: ExportGuideImageValue
   testID: string
-  onFailure: () => void
+  onFailure?: () => void
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -25,7 +25,7 @@ export function ExportGuideImage({
   const [loaded, setLoaded] = useState(false)
   const fail = () => {
     setFailed(true)
-    onFailure()
+    onFailure?.()
   }
 
   return (

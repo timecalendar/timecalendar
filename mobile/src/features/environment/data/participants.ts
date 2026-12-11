@@ -1,3 +1,4 @@
+import { resetPendingServerCalendarDeletesState } from "@/features/calendar-sources/data"
 import { cancelAllClassReminders } from "@/features/class-reminders/data"
 import { clearWidgetSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
@@ -6,7 +7,9 @@ import { recordUnknownError } from "@/firebase"
 // hooks. The root unmounts those hooks while resetting; QueryClient clearing
 // removes the durable mutation state. This explicit participant remains the
 // registration point if calendar gains module-scoped state later.
-export function resetCalendarRuntimeState(): void {}
+export function resetCalendarRuntimeState(): void {
+  resetPendingServerCalendarDeletesState()
+}
 
 export { resetNotificationRuntimeState } from "@/features/notifications/data"
 

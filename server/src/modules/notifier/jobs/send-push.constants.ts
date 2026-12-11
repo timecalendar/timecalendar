@@ -6,6 +6,7 @@ export const SEND_PUSH_JOB = "send_push"
 export type SendPushJobData = {
   subscriptionId: string
   token: string
+  calendarIds?: string[]
   push: NotifyOptions
 }
 

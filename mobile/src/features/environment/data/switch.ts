@@ -5,7 +5,7 @@ import { clearQueryRuntime, quiesceQueryRuntime } from "@/api/query-client"
 import type { BackendEnvironment } from "@/config/backend-environment"
 import { setBackendRuntimeReady } from "@/config/backend-runtime"
 import { resetBackendDatabase } from "@/db"
-import { logEvent } from "@/firebase"
+import { logMessage } from "@/firebase"
 import {
   type BackendResetJournal,
   clearBackendBoundStorage,
@@ -47,10 +47,7 @@ const switcher = createBackendEnvironmentSwitcher({
   resetDeviceSurfaces: resetDeviceScheduleSurfaces,
   commitTarget: commitSelectedBackendEnvironment,
   recordSuccess: async (current, target) => {
-    await logEvent("backend_environment_switched", {
-      from_environment: current,
-      to_environment: target,
-    }).catch(() => {})
+    logMessage(`backend_environment_switched:${current}->${target}`)
   },
   reload,
 })

@@ -2,6 +2,9 @@ import {
   getBoolean,
   getNumber,
   getString,
+  isStringArray,
+  parseJsonArray,
+  remove,
   setBoolean,
   setNumber,
   setString,
@@ -91,4 +94,64 @@ export function getPermissionRequestedInstallId(): string | undefined {
 
 export function setPermissionRequestedInstallId(installId: string): void {
   setString(NOTIFICATION_KEYS.permissionRequestedInstallId, installId)
+}
+
+export function getRegisteredFcmTokens(): string[] {
+  const raw = getString(NOTIFICATION_KEYS.registeredToken)
+  if (!raw || raw.length === 0) return []
+  if (raw.startsWith("[")) {
+    return Array.from(
+      new Set(
+        parseJsonArray<string>(raw, isStringArray).filter(
+          (token) => token.length > 0,
+        ),
+      ),
+    )
+  }
+  // Backwards-compatible read of legacy single-token string values.
+  return [raw]
+}
+
+export function addRegisteredFcmToken(token: string): void {
+  if (token.length === 0) return
+  const existing = getRegisteredFcmTokens()
+  if (existing.includes(token)) return
+  setString(
+    NOTIFICATION_KEYS.registeredToken,
+    JSON.stringify([...existing, token]),
+  )
+}
+
+export function removeRegisteredFcmToken(token: string): void {
+  const existing = getRegisteredFcmTokens()
+  const remaining = existing.filter((candidate) => candidate !== token)
+  if (remaining.length === 0) {
+    remove(NOTIFICATION_KEYS.registeredToken)
+    return
+  }
+  setString(NOTIFICATION_KEYS.registeredToken, JSON.stringify(remaining))
+}
+
+export function clearRegisteredFcmTokens(): void {
+  remove(NOTIFICATION_KEYS.registeredToken)
+}
+
+export function isPendingNativeTokenDelete(): boolean {
+  return getBoolean(NOTIFICATION_KEYS.pendingNativeDelete) === true
+}
+
+export function setPendingNativeTokenDelete(pending: boolean): void {
+  if (pending) {
+    setBoolean(NOTIFICATION_KEYS.pendingNativeDelete, true)
+  } else {
+    remove(NOTIFICATION_KEYS.pendingNativeDelete)
+  }
+}
+
+export function isLegacyTokenCleanupDone(): boolean {
+  return getBoolean(NOTIFICATION_KEYS.legacyTokenCleanupDone) === true
+}
+
+export function setLegacyTokenCleanupDone(): void {
+  setBoolean(NOTIFICATION_KEYS.legacyTokenCleanupDone, true)
 }

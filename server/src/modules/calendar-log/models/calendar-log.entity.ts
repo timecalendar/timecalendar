@@ -22,7 +22,7 @@ export class CalendarLog {
   @PrimaryGeneratedColumn("uuid")
   id: string
 
-  @ManyToOne(() => Calendar, (calendar) => calendar.id)
+  @ManyToOne(() => Calendar, (calendar) => calendar.id, { onDelete: "CASCADE" })
   calendar: Calendar
 
   @Column("json")

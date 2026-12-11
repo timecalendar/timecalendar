@@ -14,8 +14,30 @@ export class NotificationSubscriptionService {
     private readonly calendarRepository: CalendarRepository,
   ) {}
 
-  async deactivateSubscription(subscriptionId: string): Promise<void> {
-    await this.notificationSubscriptionRepository.deactivate(subscriptionId)
+  async isSubscriptionActiveWithToken(
+    subscriptionId: string,
+    fcmToken: string,
+    calendarIds?: readonly string[],
+  ): Promise<boolean> {
+    return this.notificationSubscriptionRepository.isActiveWithToken(
+      subscriptionId,
+      fcmToken,
+      calendarIds,
+    )
+  }
+
+  async deleteSubscription(subscriptionId: string): Promise<void> {
+    await this.notificationSubscriptionRepository.deleteById(subscriptionId)
+  }
+
+  async deleteSubscriptionByFcmToken(
+    fcmToken: string,
+    clientGeneration?: number,
+  ): Promise<void> {
+    await this.notificationSubscriptionRepository.deleteByFcmToken(
+      fcmToken,
+      clientGeneration,
+    )
   }
 
   async createOrUpdateSubscription(
@@ -37,6 +59,7 @@ export class NotificationSubscriptionService {
       },
       validCalendars,
       dto.fcmToken,
+      dto.clientGeneration,
     )
   }
 }

@@ -8,6 +8,7 @@ import { DataSource } from "typeorm"
 export interface DrainedOutboxRow {
   id: string
   subscriptionId: string
+  calendarId: string
   calendarChange: SerializedCalendarChange
   locale: NotificationLocale
   timezone: string
@@ -85,7 +86,7 @@ export class NotificationOutboxRepository {
   ): Promise<number> {
     return this.dataSource.transaction(async (manager) => {
       const rows: DrainedOutboxRow[] = await manager.query(
-        `SELECT scl."id", scl."subscriptionId", cl."calendarChange",
+        `SELECT scl."id", scl."subscriptionId", cl."calendarId", cl."calendarChange",
                 ns."locale", ns."timezone", ns."nbDaysAhead", ns."isActive",
                 fc."token"
          FROM "subscriber_calendar_log" scl

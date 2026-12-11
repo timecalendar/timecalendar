@@ -17,7 +17,7 @@ export class CalendarSubject {
   @PrimaryGeneratedColumn("uuid")
   id: string
 
-  @OneToOne(() => Calendar)
+  @OneToOne(() => Calendar, { onDelete: "CASCADE" })
   @JoinColumn()
   calendar: Calendar
 

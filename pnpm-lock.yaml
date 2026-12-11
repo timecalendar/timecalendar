@@ -324,9 +324,6 @@ importers:
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
-      '@react-native-firebase/analytics':
-        specifier: ^27.2.0
-        version: 27.2.0(@react-native-firebase/app@27.2.0(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(patch_hash=884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293)(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.0)(supports-color@8.1.1)(typescript@6.0.3)
       '@react-native-firebase/app':
         specifier: ^27.2.0
         version: 27.2.0(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(patch_hash=884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293)(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -893,7 +890,7 @@ importers:
         version: 7.1.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)
       '@hookform/resolvers':
         specifier: ^7.0.13
-        version: 7.0.13(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(class-transformer@0.5.1)(class-validator@0.15.1)(joi@17.13.9)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(superstruct@2.0.2)(valibot@1.6.0(typescript@5.9.3))(zod@4.6.7)
+        version: 7.0.13(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(class-transformer@0.5.1)(class-validator@0.15.1)(joi@17.13.9)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.6.0(typescript@5.9.3))(zod@4.6.7)
       '@mui/icons-material':
         specifier: ^9.4.0
         version: 9.6.0(@mui/material@9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react@19.3.1)
@@ -6568,15 +6565,6 @@ packages:
       react:
         optional: true
       react-dom:
-        optional: true
-
-  '@react-native-firebase/analytics@27.2.0':
-    resolution: {integrity: sha512-ZEvSLH6wmiDgjE06i1znIt6JuugXf+taPlXsj4H5UlEgMZXZV/gRjyGgeIlGHd8l/m/IrA++PpbB9x9zpho14g==}
-    peerDependencies:
-      '@react-native-firebase/app': 27.2.0
-      expo: '>=47.0.0'
-    peerDependenciesMeta:
-      expo:
         optional: true
 
   '@react-native-firebase/app@27.2.0':
@@ -13433,10 +13421,6 @@ packages:
     resolution: {integrity: sha512-u+PFV+VKiAKKzJqnCvveNya3N+pR/8jUZs/ek6jRfE41fpSCNdFY61L7NYmSgB6I9TTFM50ywoPXRKgw2k3wKw==}
     engines: {node: '>=14.18.0'}
 
-  superstruct@2.0.2:
-    resolution: {integrity: sha512-uV+TFRZdXsqXTL2pRvujROjdZQ4RAlBUS5BTh9IGm+jTqQntYThciG/qu57Gs69yjnVUSqdxF9YLmSnpupBW9A==}
-    engines: {node: '>=14.0.0'}
-
   supertest@7.3.2:
     resolution: {integrity: sha512-hR0dKRUE+PwZhHLdq/GRhf97HbUQte+AhbpWBQ9nh02tpjujVJj0GY4aygd1dAKdNZ7UZexWHpeItyJi/jLsgw==}
     engines: {node: '>=14.18.0'}
@@ -17792,7 +17776,7 @@ snapshots:
     dependencies:
       '@hapi/hoek': 9.3.0
 
-  '@hookform/resolvers@7.0.13(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(class-transformer@0.5.1)(class-validator@0.15.1)(joi@17.13.9)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(superstruct@2.0.2)(valibot@1.6.0(typescript@5.9.3))(zod@4.6.7)':
+  '@hookform/resolvers@7.0.13(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(class-transformer@0.5.1)(class-validator@0.15.1)(joi@17.13.9)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.6.0(typescript@5.9.3))(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.93.0(@types/react@19.3.3)(react@19.3.1)
@@ -17803,7 +17787,6 @@ snapshots:
       class-transformer: 0.5.1
       class-validator: 0.15.1
       joi: 17.13.9
-      superstruct: 2.0.2
       valibot: 1.6.0(typescript@5.9.3)
       zod: 4.6.7
 
@@ -20847,17 +20830,6 @@ snapshots:
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
       react: 19.3.0
       react-dom: 19.3.1(react@19.3.0)
-
-  '@react-native-firebase/analytics@27.2.0(@react-native-firebase/app@27.2.0(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(patch_hash=884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293)(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.0)(supports-color@8.1.1)(typescript@6.0.3)':
-    dependencies:
-      '@expo/config-plugins': 58.0.14(supports-color@8.1.1)(typescript@6.0.3)
-      '@react-native-firebase/app': 27.2.0(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(patch_hash=884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293)(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
-      superstruct: 2.0.2
-    optionalDependencies:
-      expo: 58.1.0(bc57b0e0c36b3e428e88116daf901ce0)
-    transitivePeerDependencies:
-      - supports-color
-      - typescript
 
   '@react-native-firebase/app@27.2.0(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(patch_hash=884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293)(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
@@ -29719,8 +29691,6 @@ snapshots:
       qs: 6.17.1
     transitivePeerDependencies:
       - supports-color
-
-  superstruct@2.0.2: {}
 
   supertest@7.3.2(supports-color@8.1.1):
     dependencies:

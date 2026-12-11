@@ -32,6 +32,7 @@ import {
   useActivityOwnershipReconciliation,
 } from "@/features/activity"
 import { useStartupSync } from "@/features/calendar"
+import { usePendingCalendarDeletesRuntime } from "@/features/calendar-sources"
 import {
   useClassReminderTapRouting,
   useClassRemindersSync,
@@ -86,6 +87,12 @@ const initializeSchema = createBootstrapStage(runMigrations)
 // Sync needs QueryClient context and must mount after durable migration settles.
 function StartupSync() {
   useStartupSync()
+  return null
+}
+
+// Flushes queued server-side calendar deletions on startup, reconnect, and foreground.
+function PendingCalendarDeletesRuntime() {
+  usePendingCalendarDeletesRuntime()
   return null
 }
 
@@ -196,6 +203,7 @@ export default function RootLayout() {
               <OtaUpdateRuntime />
               <MigrationReportRuntime />
               <StartupSync />
+              <PendingCalendarDeletesRuntime />
               <ActivityRuntime />
               <WidgetRuntime />
               <NotificationRuntime />

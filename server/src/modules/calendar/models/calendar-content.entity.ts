@@ -70,7 +70,7 @@ export class CalendarContent {
   })
   events: CalendarEvent[]
 
-  @OneToOne(() => Calendar)
+  @OneToOne(() => Calendar, { onDelete: "CASCADE" })
   @JoinColumn()
   calendar: Calendar
 

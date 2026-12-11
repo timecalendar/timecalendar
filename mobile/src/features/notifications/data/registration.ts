@@ -10,17 +10,29 @@ import i18n from "@/i18n"
 import { getEffectiveLocale } from "./localization"
 import {
   ensureNotificationPermission,
+  refreshNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
-import { useIsActive } from "./prefs"
+import {
+  getRegisteredFcmTokens,
+  isLegacyTokenCleanupDone,
+  isPendingNativeTokenDelete,
+  useIsActive,
+} from "./prefs"
 import { notificationSyncRuntime } from "./runtime-instance"
 
 // The app-lifetime owner of the notification sync runtime (mounted once by the
 // root layout). The OS permission is never cold-prompted at launch: the prompt
 // waits until the user has a calendar to be notified about AND keeps
 // notifications on, and the automatic prompt happens at most once (afterwards
-// only an explicit settings action prompts). The runtime starts once the
-// permission is settled — granted, or refused (preferences still sync).
+// only an explicit settings action prompts).
+//
+// Consent guarantee (P0-1): when notification permission is not granted, the
+// runtime never mints or uploads an FCM token. It starts only when permission
+// is authorized — or when permission is settled (including Android 13+ cold
+// start as `not_determined` after OS revocation) and cleanup work exists
+// (previously registered token, pending native delete, or one-shot legacy
+// auto-init cleanup).
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
@@ -48,28 +60,60 @@ export function useNotificationSyncRuntime(): void {
     notificationSyncRuntime.updateLocale(getEffectiveLocale())
     notificationSyncRuntime.setActive(AppState.currentState === "active")
 
-    const unsubscribeToken = onFcmTokenRefresh((token) => {
-      notificationSyncRuntime.updateToken(token)
-    })
     const onLanguageChanged = () => {
       notificationSyncRuntime.updateLocale(getEffectiveLocale())
     }
     i18n.on("languageChanged", onLanguageChanged)
+    let disposed = false
+    let isActiveAppState = AppState.currentState === "active"
+    let foregroundRetryTimer: ReturnType<typeof setTimeout> | undefined
+    const clearForegroundRetry = () => {
+      if (foregroundRetryTimer === undefined) return
+      clearTimeout(foregroundRetryTimer)
+      foregroundRetryTimer = undefined
+    }
+    const refreshAndResumeForeground = (allowRetry: boolean) => {
+      // Refresh OS permission BEFORE resuming foreground drain so a user
+      // returning from system settings after revoking notifications never
+      // triggers a getToken()/PUT under the stale `authorized` state.
+      void refreshNotificationPermission()
+        .then((freshPermission) => {
+          if (disposed || !isActiveAppState) return
+          clearForegroundRetry()
+          notificationSyncRuntime.updatePermission(freshPermission)
+          notificationSyncRuntime.foreground()
+          const { mayPrompt: canPrompt } = promptContextRef.current
+          if (canPrompt && freshPermission !== "authorized") {
+            void ensureNotificationPermission(true).catch(() => {})
+          }
+        })
+        .catch(() => {
+          if (disposed || !isActiveAppState) return
+          // Never resume a subscribe path under a potentially stale
+          // `authorized` state, but allow pending revocation/cleanup to run and
+          // retry the OS permission lookup once while still active.
+          if (promptContextRef.current.permission !== "authorized") {
+            notificationSyncRuntime.foreground()
+            return
+          }
+          if (allowRetry) {
+            clearForegroundRetry()
+            foregroundRetryTimer = setTimeout(() => {
+              foregroundRetryTimer = undefined
+              refreshAndResumeForeground(false)
+            }, 1_000)
+          }
+        })
+    }
     const appStateSubscription = AppState.addEventListener(
       "change",
       (state) => {
         if (state === "active") {
-          notificationSyncRuntime.foreground()
-          // Re-check automatic prompt eligibility on foreground whenever
-          // permission is not yet authorized, so a transient install-ID lookup
-          // failure at launch (on iOS pre-unlock or Android firstInstallTime,
-          // which temporarily resolves as denied) recovers cleanly.
-          const { mayPrompt: canPrompt, permission: currentPermission } =
-            promptContextRef.current
-          if (canPrompt && currentPermission !== "authorized") {
-            void ensureNotificationPermission(true).catch(() => {})
-          }
+          isActiveAppState = true
+          refreshAndResumeForeground(true)
         } else {
+          isActiveAppState = false
+          clearForegroundRetry()
           notificationSyncRuntime.setActive(false)
         }
       },
@@ -82,20 +126,35 @@ export function useNotificationSyncRuntime(): void {
     })
 
     return () => {
+      disposed = true
+      clearForegroundRetry()
       unsubscribeOnline()
-      unsubscribeToken()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()
       notificationSyncRuntime.dispose()
     }
   }, [])
 
+  // Only listen for FCM token refreshes while permission is authorized.
+  useEffect(() => {
+    if (permission !== "authorized") return
+    return onFcmTokenRefresh((token) => {
+      notificationSyncRuntime.updateToken(token)
+    })
+  }, [permission])
+
   useEffect(() => {
     void ensureNotificationPermission(mayPrompt).catch(() => {})
   }, [mayPrompt])
 
   useEffect(() => {
-    if (permission === "authorized" || permission === "denied") {
+    notificationSyncRuntime.updatePermission(permission)
+    if (permission === "unknown") return
+    const hasPendingCleanup =
+      getRegisteredFcmTokens().length > 0 ||
+      isPendingNativeTokenDelete() ||
+      !isLegacyTokenCleanupDone()
+    if (permission === "authorized" || hasPendingCleanup) {
       notificationSyncRuntime.start()
     }
   }, [permission])

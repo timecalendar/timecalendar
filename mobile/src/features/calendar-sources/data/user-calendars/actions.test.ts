@@ -3,32 +3,48 @@ import { act, renderHook } from "@testing-library/react-native"
 import { recordUnknownError } from "@/firebase"
 
 import { useUserCalendarActions } from "./actions"
-import { remove, setVisible } from "./repository"
-
-// useUserCalendarActions wraps the async repository writes with the shared write
-// controller (D5): the repository is mocked (so a rejecting write is
-// controllable) to prove a rejected write records through @/firebase under
-// "user-calendars/<action>" and flips the accessible failure flag, mirroring the
-// hidden-events actions test posture.
+import {
+  cancelPendingServerCalendarDelete,
+  drainPendingServerCalendarDeletes,
+  recordPendingServerCalendarDelete,
+} from "./pending-deletes"
+import { getById, remove, setVisible } from "./repository"
 
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
+jest.mock("./pending-deletes", () => ({
+  recordPendingServerCalendarDelete: jest.fn(),
+  cancelPendingServerCalendarDelete: jest.fn(),
+  drainPendingServerCalendarDeletes: jest.fn(() => Promise.resolve()),
+}))
 jest.mock("./repository", () => ({
+  getById: jest.fn(),
   setVisible: jest.fn(),
   remove: jest.fn(),
 }))
 
 const mockRecordUnknownError = recordUnknownError as jest.Mock
+const mockGetById = getById as jest.Mock
 const mockSetVisible = setVisible as jest.Mock
 const mockRemove = remove as jest.Mock
+const mockRecordDelete = recordPendingServerCalendarDelete as jest.Mock
+const mockCancelDelete = cancelPendingServerCalendarDelete as jest.Mock
+const mockDrainDeletes = drainPendingServerCalendarDeletes as jest.Mock
 
 beforeEach(() => {
+  mockGetById.mockReset().mockResolvedValue({
+    id: "cal-1",
+    token: "tok-1",
+  })
   mockSetVisible.mockReset().mockResolvedValue(undefined)
   mockRemove.mockReset().mockResolvedValue(undefined)
+  mockRecordDelete.mockReset()
+  mockCancelDelete.mockReset()
+  mockDrainDeletes.mockReset().mockResolvedValue(undefined)
   mockRecordUnknownError.mockReset()
 })
 
 describe("useUserCalendarActions", () => {
-  it("drives the repository mutators and resolves true on success", async () => {
+  it("records server-delete intent write-ahead before local remove and drains after", async () => {
     const { result } = await renderHook(() => useUserCalendarActions())
     let visibleOk: boolean | undefined
     let removeOk: boolean | undefined
@@ -40,7 +56,15 @@ describe("useUserCalendarActions", () => {
     })
 
     expect(mockSetVisible).toHaveBeenCalledWith("cal-1", false)
+    expect(mockRecordDelete).toHaveBeenCalledWith("tok-1")
     expect(mockRemove).toHaveBeenCalledWith("cal-1")
+    expect(mockDrainDeletes).toHaveBeenCalledTimes(1)
+    expect(mockRecordDelete.mock.invocationCallOrder[0]!).toBeLessThan(
+      mockRemove.mock.invocationCallOrder[0]!,
+    )
+    expect(mockRemove.mock.invocationCallOrder[0]!).toBeLessThan(
+      mockDrainDeletes.mock.invocationCallOrder[0]!,
+    )
     expect(visibleOk).toBe(true)
     expect(removeOk).toBe(true)
     expect(result.current.failed).toBe(false)
@@ -64,7 +88,7 @@ describe("useUserCalendarActions", () => {
     expect(result.current.failed).toBe(true)
   })
 
-  it("records a remove failure under its tag, resolves false, and flips the flag", async () => {
+  it("rolls back the write-ahead server-delete record if local remove fails", async () => {
     mockRemove.mockRejectedValueOnce(new Error("db delete failed"))
 
     const { result } = await renderHook(() => useUserCalendarActions())
@@ -74,6 +98,9 @@ describe("useUserCalendarActions", () => {
     })
 
     expect(ok).toBe(false)
+    expect(mockRecordDelete).toHaveBeenCalledWith("tok-1")
+    expect(mockCancelDelete).toHaveBeenCalledWith("tok-1")
+    expect(mockDrainDeletes).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledWith(
       expect.any(Error),
       "user-calendars/remove",

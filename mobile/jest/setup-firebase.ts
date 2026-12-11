@@ -3,11 +3,6 @@
 // (directly or via a screen that renders the dev panel) would otherwise throw.
 // Registered globally here, mirroring setup-i18n; the proof test asserts the
 // wrapper drives these mocks with the expected args.
-jest.mock("@react-native-firebase/analytics", () => ({
-  getAnalytics: jest.fn(() => ({})),
-  logEvent: jest.fn(() => Promise.resolve()),
-}))
-
 jest.mock("@react-native-firebase/crashlytics", () => ({
   getCrashlytics: jest.fn(() => ({})),
   log: jest.fn(),
@@ -32,6 +27,10 @@ jest.mock("@react-native-firebase/messaging", () => ({
   getMessaging: jest.fn(() => ({})),
   requestPermission: jest.fn(() => Promise.resolve(1)),
   hasPermission: jest.fn(() => Promise.resolve(1)),
+  isDeviceRegisteredForRemoteMessages: jest.fn(() => false),
+  registerDeviceForRemoteMessages: jest.fn(() => Promise.resolve()),
+  setAutoInitEnabled: jest.fn(() => Promise.resolve()),
+  deleteToken: jest.fn(() => Promise.resolve()),
   getAPNSToken: jest.fn(() => Promise.resolve("apns-token")),
   getToken: jest.fn(() => Promise.resolve("fcm-token")),
   onMessage: jest.fn(() => jest.fn()),

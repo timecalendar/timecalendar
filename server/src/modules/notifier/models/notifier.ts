@@ -20,6 +20,7 @@ export interface CalendarChangeItem {
 // channel implementation formats it its own way.
 export interface OnCalendarChangedPayload {
   subscriptionId: string
+  calendarIds?: string[]
   changes: CalendarChangeItem[]
   locale: NotificationLocale
   timezone: string
