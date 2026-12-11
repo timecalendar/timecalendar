@@ -237,6 +237,7 @@ const EXPECTED_WORKLETS = {
     "useMinutePositionStyle",
     "useScrollLockProps",
   ],
+  "owned-calendar-header.tsx": ["liveAllDayLaneHeight", "heightStyle"],
   "owned-calendar-zoom.ts": [
     "boundedRawOffset",
     "unlockScrollIfReleased",
@@ -255,6 +256,7 @@ const EXPECTED_WORKLETS = {
     "useAnimatedScrollHandler.onScroll",
   ],
   "owned-calendar-pager.ts": [
+    "revive",
     "retire",
     "settleToWorklet",
     "settleToWorklet.withSpring#callback",
@@ -271,6 +273,7 @@ const EXPECTED_WORKLETS = {
     "Pan.onUpdate",
     "Pan.onEnd",
     "Pan.onFinalize",
+    "resetPan",
   ],
   "owned-calendar-pager-slot.tsx": ["usePagerSlotStyle"],
   "owned-calendar-coordinator.ts": ["Native.onBegin", "Native.onFinalize"],

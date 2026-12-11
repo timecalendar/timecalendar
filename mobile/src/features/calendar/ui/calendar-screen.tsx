@@ -89,6 +89,7 @@ export function CalendarScreen() {
     pixelsPerHour,
     settleVerticalOffset,
     settleZoom,
+    setTimelineAwayFromNow,
     setAgendaAwayFromToday,
     focusRequestVersion,
   } = useCalendarScreenController()
@@ -283,6 +284,7 @@ export function CalendarScreen() {
               onDateCommitted={commitDate}
               onPageWindowChange={(center) => store.ensure(space, center)}
               onVerticalOffsetSettled={settleVerticalOffset}
+              onTimelineAwayFromNowChange={setTimelineAwayFromNow}
               onZoomSettled={(settlement) => {
                 settleZoom(settlement)
                 if (settlement.source === "command") {

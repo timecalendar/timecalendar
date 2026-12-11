@@ -115,6 +115,7 @@ const timeGrid = evaluate(
 const RENDERER_WORKLET_FILES = [
   "owned-calendar-canvas.tsx",
   "owned-calendar-geometry.ts",
+  "owned-calendar-header.tsx",
   "owned-calendar-zoom.ts",
   "owned-calendar-pager.ts",
   "owned-calendar-pager-gesture.ts",
@@ -569,7 +570,8 @@ function classifyCapture(call, expr, resolveImport, seen = new Set()) {
     if (violation.isAssignmentExpression()) values.push(violation.node.right)
   }
   let remoteOnly = false
-  for (const value of values) {
+  for (let value of values) {
+    while (value?.type === "AssignmentExpression") value = value.right
     if (isCacheRead(value) || isWorkletFactoryCall(value)) continue
     if (value.type === "NewExpression")
       return { unsafe: `a \`new ${value.callee.name ?? "…"}()\` instance` }
@@ -782,6 +784,11 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     compile(path.join(rendererRoot, "owned-calendar-geometry.ts")),
     imports,
   )
+  const pagerSlot = evaluate(
+    compile(path.join(rendererRoot, "owned-calendar-pager-slot.tsx")),
+    imports,
+  )
+  imports["./owned-calendar-pager-slot"] = pagerSlot
   const page = evaluate(
     compile(path.join(rendererRoot, "owned-calendar-page.tsx"), [
       "CalendarTile",
@@ -795,10 +802,6 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
       "HourLabel",
       "GridLine",
     ]),
-    imports,
-  )
-  const pagerSlot = evaluate(
-    compile(path.join(rendererRoot, "owned-calendar-pager-slot.tsx")),
     imports,
   )
 
