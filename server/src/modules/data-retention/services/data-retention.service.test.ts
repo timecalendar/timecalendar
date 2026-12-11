@@ -130,7 +130,7 @@ describe("DataRetentionService", () => {
       [subDays(NOW, 179), recentReportId],
     )
 
-    // 5. Stale notification subscriptions (90d inactive OR orphaned)
+    // 5. Stale notification subscriptions (90d unrefreshed, including legacy abandoned rows)
     const staleInactiveSub = await notificationSubscriptionFactory()
       .withCalendars([activeCalendar])
       .create({ isActive: false })
@@ -145,19 +145,19 @@ describe("DataRetentionService", () => {
       `UPDATE "notification_subscription" SET "updatedAt" = $1 WHERE "id" = $2`,
       [subDays(NOW, 91), staleOrphanSub.id],
     )
-    const oldButActiveLinkedSub = await notificationSubscriptionFactory()
+    const abandonedActiveSub = await notificationSubscriptionFactory()
       .withCalendars([activeCalendar])
       .create({ isActive: true })
     await dataSource.query(
       `UPDATE "notification_subscription" SET "updatedAt" = $1 WHERE "id" = $2`,
-      [subDays(NOW, 120), oldButActiveLinkedSub.id],
+      [subDays(NOW, 120), abandonedActiveSub.id],
     )
-    const recentInactiveSub = await notificationSubscriptionFactory()
+    const recentActiveSub = await notificationSubscriptionFactory()
       .withCalendars([activeCalendar])
-      .create({ isActive: false })
+      .create({ isActive: true })
     await dataSource.query(
       `UPDATE "notification_subscription" SET "updatedAt" = $1 WHERE "id" = $2`,
-      [subDays(NOW, 10), recentInactiveSub.id],
+      [subDays(NOW, 10), recentActiveSub.id],
     )
 
     const results = await service.runAll({ now: NOW })
@@ -170,7 +170,7 @@ describe("DataRetentionService", () => {
       calendar_logs: 1,
       calendar_failures: 1,
       migration_reports: 1,
-      stale_notification_subscriptions: 2,
+      stale_notification_subscriptions: 3,
     })
 
     // Verify survivors & cascades
@@ -206,12 +206,46 @@ describe("DataRetentionService", () => {
     const survivingSubs = await dataSource
       .getRepository(NotificationSubscription)
       .find({ select: { id: true } })
-    expect(survivingSubs.map((s) => s.id).sort()).toEqual(
-      [oldButActiveLinkedSub.id, recentInactiveSub.id].sort(),
-    )
+    expect(survivingSubs.map((s) => s.id)).toEqual([recentActiveSub.id])
     expect(await dataSource.getRepository(FcmNotificationChannel).count()).toBe(
-      2,
+      1,
     )
+  })
+
+  it("skips a calendar concurrently locked and refreshed by another transaction", async () => {
+    const calendar = await calendarFactory().create({
+      lastAccessedAt: subDays(NOW, 400),
+    })
+
+    const concurrentRunner = dataSource.createQueryRunner()
+    await concurrentRunner.connect()
+    await concurrentRunner.startTransaction()
+    try {
+      // Simulate a concurrent sync updating lastAccessedAt on the expired calendar
+      await concurrentRunner.query(
+        `UPDATE "calendar" SET "lastAccessedAt" = $1 WHERE "id" = $2`,
+        [NOW, calendar.id],
+      )
+
+      // Retention runs while the sync transaction holds the row lock
+      const results = await service.runAll({ now: NOW })
+      const calResult = results.find((r) => r.policy === "inactive_calendars")!
+      expect(calResult.deletedRows).toBe(0)
+
+      await concurrentRunner.commitTransaction()
+    } finally {
+      if (concurrentRunner.isTransactionActive) {
+        await concurrentRunner.rollbackTransaction()
+      }
+      await concurrentRunner.release()
+    }
+
+    // Calendar survived and now holds the refreshed lastAccessedAt
+    const surviving = await dataSource
+      .getRepository(Calendar)
+      .findOneBy({ id: calendar.id })
+    expect(surviving).not.toBeNull()
+    expect(surviving?.lastAccessedAt?.toISOString()).toBe(NOW.toISOString())
   })
 
   it("deletes rows across multiple batches and respects maxBatchesPerPolicy", async () => {

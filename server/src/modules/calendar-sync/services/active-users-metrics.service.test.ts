@@ -1,6 +1,7 @@
 import {
   ActiveUsersMetricsService,
   ActiveUsersRedisClient,
+  ActiveUsersRedisPipeline,
   canonicalizeSyncTokens,
 } from "modules/calendar-sync/services/active-users-metrics.service"
 
@@ -27,24 +28,36 @@ function createInMemoryRedis(): {
     async get(key: string) {
       return salts.get(key)?.value ?? null
     },
-    async pfadd(key: string, ...elements: string[]) {
-      let bucket = hlls.get(key)
-      if (!bucket) {
-        bucket = { items: new Set(), ttl: 0 }
-        hlls.set(key, bucket)
+    multi() {
+      const ops: (() => void)[] = []
+      const pipeline: ActiveUsersRedisPipeline = {
+        pfadd(key: string, ...elements: string[]) {
+          ops.push(() => {
+            let bucket = hlls.get(key)
+            if (!bucket) {
+              bucket = { items: new Set(), ttl: 0 }
+              hlls.set(key, bucket)
+            }
+            for (const el of elements) bucket.items.add(el)
+          })
+          return pipeline
+        },
+        expire(key: string, ttl: number) {
+          ops.push(() => {
+            const bucket = hlls.get(key)
+            if (bucket) bucket.ttl = ttl
+          })
+          return pipeline
+        },
+        async exec() {
+          for (const op of ops) op()
+          return []
+        },
       }
-      const before = bucket.items.size
-      for (const el of elements) bucket.items.add(el)
-      return bucket.items.size > before ? 1 : 0
+      return pipeline
     },
     async pfcount(key: string) {
       return hlls.get(key)?.items.size ?? 0
-    },
-    async expire(key: string, ttl: number) {
-      const bucket = hlls.get(key)
-      if (!bucket) return 0
-      bucket.ttl = ttl
-      return 1
     },
     async quit() {
       return "OK"
@@ -114,9 +127,12 @@ describe("ActiveUsersMetricsService", () => {
     const failingRedis = {
       set: jest.fn().mockRejectedValue(new Error("redis down")),
       get: jest.fn().mockRejectedValue(new Error("redis down")),
-      pfadd: jest.fn().mockRejectedValue(new Error("redis down")),
+      multi: jest.fn(() => ({
+        pfadd: jest.fn().mockReturnThis(),
+        expire: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockRejectedValue(new Error("redis down")),
+      })),
       pfcount: jest.fn().mockRejectedValue(new Error("redis down")),
-      expire: jest.fn().mockRejectedValue(new Error("redis down")),
       quit: jest.fn(),
       disconnect: jest.fn(),
     } as unknown as ActiveUsersRedisClient

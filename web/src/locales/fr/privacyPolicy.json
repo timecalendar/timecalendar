@@ -58,7 +58,7 @@
     "items": {
       "crashlytics": "<strong>Firebase Crashlytics</strong> reçoit un rapport quand l’application plante ou rencontre une erreur : modèle de l’appareil, version du système et de l’application, trace de l’erreur et contexte technique. Ces rapports servent uniquement à corriger les bugs."
     },
-    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires. L’application n’embarque aucun SDK tiers de mesure d’audience."
+    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires. L’application n’embarque aucun SDK tiers de mesure d’audience ; nos serveurs calculent uniquement des statistiques agrégées d’activité à partir des synchronisations de calendriers à l’aide de sels éphémères renouvelés, sans stocker d’identifiant personnel ni d’identifiant d’appareil."
   },
   "camera": {
     "id": "camera",

@@ -10,9 +10,15 @@ import i18n from "@/i18n"
 import { getEffectiveLocale } from "./localization"
 import {
   ensureNotificationPermission,
+  refreshNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
-import { getRegisteredFcmToken, useIsActive } from "./prefs"
+import {
+  getRegisteredFcmToken,
+  isLegacyTokenCleanupDone,
+  isPendingNativeTokenDelete,
+  useIsActive,
+} from "./prefs"
 import { notificationSyncRuntime } from "./runtime-instance"
 
 // The app-lifetime owner of the notification sync runtime (mounted once by the
@@ -23,8 +29,10 @@ import { notificationSyncRuntime } from "./runtime-instance"
 //
 // Consent guarantee (P0-1): when notification permission is not granted, the
 // runtime never mints or uploads an FCM token. It starts only when permission
-// is authorized — or when a previously registered device transitions to denied,
-// solely so it can unsubscribe and delete the prior token.
+// is authorized — or when permission is settled (including Android 13+ cold
+// start as `not_determined` after OS revocation) and cleanup work exists
+// (previously registered token, pending native delete, or one-shot legacy
+// auto-init cleanup).
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
@@ -56,20 +64,28 @@ export function useNotificationSyncRuntime(): void {
       notificationSyncRuntime.updateLocale(getEffectiveLocale())
     }
     i18n.on("languageChanged", onLanguageChanged)
+    let disposed = false
     const appStateSubscription = AppState.addEventListener(
       "change",
       (state) => {
         if (state === "active") {
-          notificationSyncRuntime.foreground()
-          // Re-check automatic prompt eligibility on foreground whenever
-          // permission is not yet authorized, so a transient install-ID lookup
-          // failure at launch (on iOS pre-unlock or Android firstInstallTime,
-          // which temporarily resolves as denied) recovers cleanly.
-          const { mayPrompt: canPrompt, permission: currentPermission } =
-            promptContextRef.current
-          if (canPrompt && currentPermission !== "authorized") {
-            void ensureNotificationPermission(true).catch(() => {})
-          }
+          // Refresh OS permission BEFORE resuming foreground drain so a user
+          // returning from system settings after revoking notifications never
+          // triggers a getToken()/PUT under the stale `authorized` state.
+          void refreshNotificationPermission()
+            .then((freshPermission) => {
+              if (disposed) return
+              notificationSyncRuntime.updatePermission(freshPermission)
+              notificationSyncRuntime.foreground()
+              const { mayPrompt: canPrompt } = promptContextRef.current
+              if (canPrompt && freshPermission !== "authorized") {
+                void ensureNotificationPermission(true).catch(() => {})
+              }
+            })
+            .catch(() => {
+              if (disposed) return
+              notificationSyncRuntime.foreground()
+            })
         } else {
           notificationSyncRuntime.setActive(false)
         }
@@ -83,6 +99,7 @@ export function useNotificationSyncRuntime(): void {
     })
 
     return () => {
+      disposed = true
       unsubscribeOnline()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()
@@ -104,10 +121,12 @@ export function useNotificationSyncRuntime(): void {
 
   useEffect(() => {
     notificationSyncRuntime.updatePermission(permission)
-    if (
-      permission === "authorized" ||
-      (permission === "denied" && getRegisteredFcmToken() !== undefined)
-    ) {
+    if (permission === "unknown") return
+    const hasPendingCleanup =
+      getRegisteredFcmToken() !== undefined ||
+      isPendingNativeTokenDelete() ||
+      !isLegacyTokenCleanupDone()
+    if (permission === "authorized" || hasPendingCleanup) {
       notificationSyncRuntime.start()
     }
   }, [permission])

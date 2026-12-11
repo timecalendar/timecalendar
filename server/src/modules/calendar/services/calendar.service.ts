@@ -96,6 +96,7 @@ export class CalendarService {
     maxEntries: MAX_BATCH_CACHE_ENTRIES,
     maxBytes: MAX_BATCH_CACHE_BYTES,
   })
+  private cacheEvictionGeneration = 0
 
   constructor(
     private readonly repository: CalendarRepository,
@@ -122,6 +123,7 @@ export class CalendarService {
   }
 
   evictFromCache(calendarId: string): void {
+    this.cacheEvictionGeneration += 1
     this.calendarJsonCache.delete(calendarId)
     const tokenPrefix = `${calendarId}:`
     this.batchResponseCache.deleteMatching(
@@ -195,11 +197,17 @@ export class CalendarService {
       }
     }
 
+    const generationAtRead = this.cacheEvictionGeneration
     const batchKey = fingerprints.join(",")
     if (missedIds.length === 0) {
       const cachedBatch = this.batchResponseCache.get(batchKey)
       if (cachedBatch) {
-        return this.resolveBatchEncoding(batchKey, cachedBatch, wantsGzip)
+        return this.resolveBatchEncoding(
+          batchKey,
+          cachedBatch,
+          wantsGzip,
+          generationAtRead,
+        )
       }
     } else {
       const rawRows =
@@ -216,48 +224,67 @@ export class CalendarService {
           raw?.subjects ?? [],
         )
         chunks[idx] = json
-        const fp = buildCalendarFingerprint(row)
-        this.calendarJsonCache.set(
-          row.id,
-          { fingerprint: fp, json },
-          Buffer.byteLength(json, "utf8"),
-        )
+        if (this.cacheEvictionGeneration === generationAtRead) {
+          const fp = buildCalendarFingerprint(row)
+          this.calendarJsonCache.set(
+            row.id,
+            { fingerprint: fp, json },
+            Buffer.byteLength(json, "utf8"),
+          )
+        }
       }
     }
 
-    return this.getOrBuildBatch(batchKey, chunks, wantsGzip)
+    return this.getOrBuildBatch(batchKey, chunks, wantsGzip, generationAtRead)
   }
 
   private async getOrBuildBatch(
     batchKey: string,
     chunks: string[],
     wantsGzip: boolean,
+    generationAtRead = this.cacheEvictionGeneration,
   ): Promise<SerializedCalendarsPayload> {
     let entry = this.batchResponseCache.get(batchKey)
     if (!entry) {
       const jsonString = chunks.length === 0 ? "[]" : `[${chunks.join(",")}]`
       const jsonBuffer = Buffer.from(jsonString, "utf8")
       entry = { jsonBuffer }
-      this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
+      if (this.cacheEvictionGeneration === generationAtRead) {
+        this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
+      }
     }
-    return this.resolveBatchEncoding(batchKey, entry, wantsGzip)
+    return this.resolveBatchEncoding(
+      batchKey,
+      entry,
+      wantsGzip,
+      generationAtRead,
+    )
   }
 
   private async resolveBatchEncoding(
     batchKey: string,
     entry: CachedBatchEntry,
     wantsGzip: boolean,
+    generationAtRead = this.cacheEvictionGeneration,
   ): Promise<SerializedCalendarsPayload> {
     if (!wantsGzip) {
       return { body: entry.jsonBuffer, gzipped: false }
     }
     if (!entry.gzipBuffer) {
-      entry.gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
-      this.batchResponseCache.set(
-        batchKey,
-        entry,
-        entry.jsonBuffer.byteLength + entry.gzipBuffer.byteLength,
-      )
+      const gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
+      if (
+        this.cacheEvictionGeneration === generationAtRead &&
+        this.batchResponseCache.get(batchKey) === entry
+      ) {
+        entry.gzipBuffer = gzipBuffer
+        this.batchResponseCache.set(
+          batchKey,
+          entry,
+          entry.jsonBuffer.byteLength + entry.gzipBuffer.byteLength,
+        )
+      } else {
+        return { body: gzipBuffer, gzipped: true }
+      }
     }
     return { body: entry.gzipBuffer, gzipped: true }
   }

@@ -112,8 +112,15 @@ const request = async (
   const method = options.method ?? "GET"
   const pathname = new URL(fullUrl).pathname
   const sensitiveMigrationReport = pathname === "/v1/migration-reports"
+  const sensitiveTokenPath =
+    pathname === "/v1/calendars/delete" ||
+    pathname === "/notification-subscription" ||
+    pathname === "/notification-subscription/unsubscribe"
   const redactPayload =
-    __DEV__ && (pathname === CONTACT_PATH || sensitiveMigrationReport)
+    __DEV__ &&
+    (pathname === CONTACT_PATH ||
+      sensitiveMigrationReport ||
+      sensitiveTokenPath)
   const sensitiveExportGuide = pathname === EXPORT_GUIDES_PATH
   const startedAt = Date.now()
   let responseStatus: number | undefined

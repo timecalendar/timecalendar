@@ -20,6 +20,15 @@ export class SendPushJob implements JobProcessorInterface {
   async process(job: Job<SendPushJobData>) {
     const { subscriptionId, token, push } = job.data
 
+    // Revalidate right before sending so a queued or retried job never delivers
+    // timetable details after the user unsubscribed or deleted their token.
+    const stillActive =
+      await this.subscriptionService.isSubscriptionActiveWithToken(
+        subscriptionId,
+        token,
+      )
+    if (!stillActive) return
+
     // notify() returns null on terminal invalid-token errors (unregistered,
     // invalid token, mismatched credential): hard-delete the dead subscription
     // and its FCM channel instead of retaining or retrying it.

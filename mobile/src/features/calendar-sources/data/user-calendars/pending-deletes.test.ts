@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react-native"
 import { AppState, type AppStateStatus } from "react-native"
 
 import { calendarV1ControllerDeleteCalendar } from "@/api/generated/calendars/calendars"
+import { ApiError } from "@/api/mutator"
 import { remove as removeStorageKey, STORAGE_KEYS } from "@/storage"
 
 import {
@@ -10,18 +11,25 @@ import {
   drainPendingServerCalendarDeletes,
   enqueueServerCalendarDelete,
   getPendingServerCalendarDeletes,
+  recordPendingServerCalendarDelete,
   resetPendingServerCalendarDeletesState,
   usePendingCalendarDeletesRuntime,
 } from "./pending-deletes"
+import { getByToken } from "./repository"
 
 jest.mock("@/api/generated/calendars/calendars", () => ({
   calendarV1ControllerDeleteCalendar: jest.fn(),
 }))
+jest.mock("./repository", () => ({
+  getByToken: jest.fn(() => Promise.resolve(undefined)),
+}))
 
 const mockDeleteCalendar = jest.mocked(calendarV1ControllerDeleteCalendar)
+const mockGetByToken = jest.mocked(getByToken)
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockGetByToken.mockResolvedValue(undefined)
   resetPendingServerCalendarDeletesState()
   removeStorageKey(STORAGE_KEYS.pendingCalendarDeletes)
 })
@@ -38,13 +46,37 @@ describe("pending server calendar deletes queue", () => {
     expect(getPendingServerCalendarDeletes()).toEqual([])
   })
 
+  it("drops a write-ahead record without calling the server if the calendar is still in SQLite", async () => {
+    mockGetByToken.mockResolvedValueOnce({
+      id: "cal-1",
+      token: "tok-still-held",
+    } as never)
+
+    recordPendingServerCalendarDelete("tok-still-held")
+    await drainPendingServerCalendarDeletes()
+
+    expect(mockDeleteCalendar).not.toHaveBeenCalled()
+    expect(getPendingServerCalendarDeletes()).toEqual([])
+  })
+
+  it("drops permanent 4xx failures while keeping 5xx/network errors queued", async () => {
+    mockDeleteCalendar
+      .mockRejectedValueOnce(new ApiError(400, "bad token"))
+      .mockRejectedValueOnce(new ApiError(503, "unavailable"))
+
+    recordPendingServerCalendarDelete("tok-bad")
+    recordPendingServerCalendarDelete("tok-retry")
+    await drainPendingServerCalendarDeletes()
+
+    expect(getPendingServerCalendarDeletes()).toEqual(["tok-retry"])
+  })
+
   it("keeps the token queued on failure and drains when retried", async () => {
     mockDeleteCalendar
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(undefined)
 
     enqueueServerCalendarDelete("tok-offline")
-    // Allow initial fire-and-forget drain to settle
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(mockDeleteCalendar).toHaveBeenCalledTimes(1)
@@ -86,16 +118,13 @@ describe("pending server calendar deletes queue", () => {
     onlineManager.setOnline(false)
     const view = await renderHook(() => usePendingCalendarDeletesRuntime())
     await act(async () => {})
-    // Mount drain attempt
     expect(mockDeleteCalendar).toHaveBeenCalledTimes(1)
 
-    // Network recovery drain attempt
     await act(async () => {
       onlineManager.setOnline(true)
     })
     expect(mockDeleteCalendar).toHaveBeenCalledTimes(2)
 
-    // Foreground recovery succeeds and empties queue
     mockDeleteCalendar.mockResolvedValueOnce(undefined)
     await act(async () => {
       appStateListener?.("active")

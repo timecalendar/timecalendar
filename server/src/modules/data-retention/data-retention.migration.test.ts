@@ -14,9 +14,11 @@ describe("Data retention migrations (1794000000000 & 1794000000001)", () => {
     dataSource = app.get(DataSource)
   })
 
-  const getDeleteRule = async (table: string, column: string) => {
-    const rows: { confdeltype: string }[] = await dataSource.query(
-      `SELECT c.confdeltype
+  const getForeignKeyMeta = async (table: string, column: string) => {
+    const rows = await dataSource.query<
+      { confdeltype: string; convalidated: boolean }[]
+    >(
+      `SELECT c.confdeltype, c.convalidated
        FROM pg_constraint c
        JOIN pg_class rel ON rel.oid = c.conrelid
        JOIN pg_namespace ns ON ns.oid = rel.relnamespace
@@ -27,7 +29,7 @@ describe("Data retention migrations (1794000000000 & 1794000000001)", () => {
          AND att.attname = $2`,
       [table, column],
     )
-    return rows[0]?.confdeltype
+    return rows[0]
   }
 
   const indexExists = async (indexName: string) => {
@@ -38,46 +40,67 @@ describe("Data retention migrations (1794000000000 & 1794000000001)", () => {
     return exists
   }
 
-  it("round-trips cascade foreign keys and retention indexes cleanly", async () => {
+  const expectedIndexes = [
+    "IDX_calendar_retention_activity",
+    "IDX_calendar_deletedAt",
+    "IDX_subscriber_calendar_log_calendarLogId",
+    "IDX_calendar_failure_createdAt",
+    "IDX_migration_report_receivedAt",
+    "IDX_notification_subscription_updatedAt",
+  ]
+
+  it("round-trips validated cascade foreign keys and retention indexes cleanly", async () => {
     const fkMigration = new AddCascadeDeletesForRetention1794000000000()
     const idxMigration = new AddRetentionIndexes1794000000001()
     const runner = dataSource.createQueryRunner()
     await runner.connect()
 
     try {
-      // down() restores NO ACTION and drops indexes
       await fkMigration.down(runner)
       await idxMigration.down(runner)
 
-      expect(await getDeleteRule("calendar_content", "calendarId")).toBe("a")
-      expect(await getDeleteRule("calendar_subject", "calendarId")).toBe("a")
-      expect(await getDeleteRule("calendar_log", "calendarId")).toBe("a")
+      expect(await getForeignKeyMeta("calendar_content", "calendarId")).toEqual(
+        { confdeltype: "a", convalidated: true },
+      )
+      expect(await getForeignKeyMeta("calendar_subject", "calendarId")).toEqual(
+        { confdeltype: "a", convalidated: true },
+      )
+      expect(await getForeignKeyMeta("calendar_log", "calendarId")).toEqual({
+        confdeltype: "a",
+        convalidated: true,
+      })
       expect(
-        await getDeleteRule(
+        await getForeignKeyMeta(
           "fcm_notification_channel",
           "notificationSubscriptionId",
         ),
-      ).toBe("a")
-      expect(await indexExists("IDX_calendar_lastAccessedAt")).toBe(false)
-      expect(await indexExists("IDX_calendar_failure_createdAt")).toBe(false)
-      expect(await indexExists("IDX_migration_report_receivedAt")).toBe(false)
+      ).toEqual({ confdeltype: "a", convalidated: true })
+      for (const idx of expectedIndexes) {
+        expect(await indexExists(idx)).toBe(false)
+      }
 
-      // up() applies CASCADE and creates indexes
       await fkMigration.up(runner)
       await idxMigration.up(runner)
 
-      expect(await getDeleteRule("calendar_content", "calendarId")).toBe("c")
-      expect(await getDeleteRule("calendar_subject", "calendarId")).toBe("c")
-      expect(await getDeleteRule("calendar_log", "calendarId")).toBe("c")
+      expect(await getForeignKeyMeta("calendar_content", "calendarId")).toEqual(
+        { confdeltype: "c", convalidated: true },
+      )
+      expect(await getForeignKeyMeta("calendar_subject", "calendarId")).toEqual(
+        { confdeltype: "c", convalidated: true },
+      )
+      expect(await getForeignKeyMeta("calendar_log", "calendarId")).toEqual({
+        confdeltype: "c",
+        convalidated: true,
+      })
       expect(
-        await getDeleteRule(
+        await getForeignKeyMeta(
           "fcm_notification_channel",
           "notificationSubscriptionId",
         ),
-      ).toBe("c")
-      expect(await indexExists("IDX_calendar_lastAccessedAt")).toBe(true)
-      expect(await indexExists("IDX_calendar_failure_createdAt")).toBe(true)
-      expect(await indexExists("IDX_migration_report_receivedAt")).toBe(true)
+      ).toEqual({ confdeltype: "c", convalidated: true })
+      for (const idx of expectedIndexes) {
+        expect(await indexExists(idx)).toBe(true)
+      }
     } finally {
       await fkMigration.up(runner)
       await idxMigration.up(runner)

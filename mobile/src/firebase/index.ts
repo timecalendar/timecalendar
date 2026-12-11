@@ -186,6 +186,14 @@ export async function getFcmToken(): Promise<string | null> {
 }
 
 /**
+ * Disable FCM auto-init immediately (even offline) so no new token is minted
+ * while a revocation or opt-out is draining.
+ */
+export async function disableFcmAutoInit(): Promise<void> {
+  await setAutoInitEnabled(getMessaging(), false)
+}
+
+/**
  * Stop FCM from minting future tokens and revoke the local device token.
  * Called when notification permission is revoked or the user disables push
  * notifications so no FCM token persists on-device.

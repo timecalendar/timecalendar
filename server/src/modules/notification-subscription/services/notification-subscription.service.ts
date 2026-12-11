@@ -14,6 +14,16 @@ export class NotificationSubscriptionService {
     private readonly calendarRepository: CalendarRepository,
   ) {}
 
+  async isSubscriptionActiveWithToken(
+    subscriptionId: string,
+    fcmToken: string,
+  ): Promise<boolean> {
+    return this.notificationSubscriptionRepository.isActiveWithToken(
+      subscriptionId,
+      fcmToken,
+    )
+  }
+
   async deleteSubscription(subscriptionId: string): Promise<void> {
     await this.notificationSubscriptionRepository.deleteById(subscriptionId)
   }

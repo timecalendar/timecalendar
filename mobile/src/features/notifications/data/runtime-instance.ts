@@ -1,5 +1,6 @@
 import {
   disableFcmAndDeleteToken,
+  disableFcmAutoInit,
   getFcmToken,
   recordUnknownError,
 } from "@/firebase"
@@ -22,6 +23,10 @@ import {
   getIsActive,
   getNbDaysAhead,
   getRegisteredFcmToken,
+  isLegacyTokenCleanupDone,
+  isPendingNativeTokenDelete,
+  setLegacyTokenCleanupDone,
+  setPendingNativeTokenDelete,
   setRegisteredFcmToken,
 } from "./prefs"
 import {
@@ -42,7 +47,12 @@ export const notificationSyncRuntime: NotificationSyncRuntime =
     getRegisteredToken: getRegisteredFcmToken,
     setRegisteredToken: setRegisteredFcmToken,
     clearRegisteredToken: clearRegisteredFcmToken,
+    disableAutoInit: disableFcmAutoInit,
     disableMessaging: disableFcmAndDeleteToken,
+    isPendingNativeDelete: isPendingNativeTokenDelete,
+    setPendingNativeDelete: setPendingNativeTokenDelete,
+    isLegacyCleanupDone: isLegacyTokenCleanupDone,
+    markLegacyCleanupDone: setLegacyTokenCleanupDone,
     recordError: recordUnknownError,
     isDirty: isNotificationIntentDirty,
     getGeneration: getNotificationIntentGeneration,

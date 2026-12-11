@@ -1,6 +1,10 @@
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-import { enqueueServerCalendarDelete } from "./pending-deletes"
+import {
+  cancelPendingServerCalendarDelete,
+  drainPendingServerCalendarDeletes,
+  recordPendingServerCalendarDelete,
+} from "./pending-deletes"
 import { getById, remove, setVisible } from "./repository"
 
 export interface UserCalendarActions {
@@ -30,9 +34,21 @@ export function useUserCalendarActions(): UserCalendarActions {
     remove: (id: string) =>
       run("remove", async () => {
         const existing = await getById(id)
-        await remove(id)
         if (existing?.token) {
-          enqueueServerCalendarDelete(existing.token)
+          // Write-ahead before removing from SQLite so a crash between the two
+          // writes never loses the server-delete intent.
+          recordPendingServerCalendarDelete(existing.token)
+        }
+        try {
+          await remove(id)
+        } catch (error) {
+          if (existing?.token) {
+            cancelPendingServerCalendarDelete(existing.token)
+          }
+          throw error
+        }
+        if (existing?.token) {
+          void drainPendingServerCalendarDeletes()
         }
       }),
     failed,

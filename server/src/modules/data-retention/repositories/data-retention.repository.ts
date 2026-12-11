@@ -5,6 +5,12 @@ import { DataSource } from "typeorm"
 export class DataRetentionRepository {
   constructor(private readonly dataSource: DataSource) {}
 
+  /**
+   * Deletes inactive calendars (older than cutoff) and any legacy soft-deleted
+   * calendars (`deletedAt IS NOT NULL`). Uses `FOR UPDATE SKIP LOCKED` plus a
+   * re-checked eligibility predicate on DELETE so a calendar concurrently
+   * refreshed by a sync request is never deleted.
+   */
   async deleteInactiveCalendarsBatch(
     cutoff: Date,
     limit: number,
@@ -17,11 +23,16 @@ export class DataRetentionRepository {
             OR "deletedAt" IS NOT NULL
          ORDER BY COALESCE("lastAccessedAt", "updatedAt", "createdAt") ASC
          LIMIT $2
+         FOR UPDATE SKIP LOCKED
        ),
        deleted AS (
          DELETE FROM "calendar" c
          USING doomed d
          WHERE c."id" = d."id"
+           AND (
+             COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") < $1
+             OR c."deletedAt" IS NOT NULL
+           )
          RETURNING c."id"
        )
        SELECT count(*)::int AS "count" FROM deleted`,
@@ -41,11 +52,13 @@ export class DataRetentionRepository {
          WHERE "createdAt" < $1
          ORDER BY "createdAt" ASC
          LIMIT $2
+         FOR UPDATE SKIP LOCKED
        ),
        deleted AS (
          DELETE FROM "calendar_log" cl
          USING doomed d
          WHERE cl."id" = d."id"
+           AND cl."createdAt" < $1
          RETURNING cl."id"
        )
        SELECT count(*)::int AS "count" FROM deleted`,
@@ -65,11 +78,13 @@ export class DataRetentionRepository {
          WHERE "createdAt" < $1
          ORDER BY "createdAt" ASC
          LIMIT $2
+         FOR UPDATE SKIP LOCKED
        ),
        deleted AS (
          DELETE FROM "calendar_failure" cf
          USING doomed d
          WHERE cf."id" = d."id"
+           AND cf."createdAt" < $1
          RETURNING cf."id"
        )
        SELECT count(*)::int AS "count" FROM deleted`,
@@ -89,11 +104,13 @@ export class DataRetentionRepository {
          WHERE "receivedAt" < $1
          ORDER BY "receivedAt" ASC
          LIMIT $2
+         FOR UPDATE SKIP LOCKED
        ),
        deleted AS (
          DELETE FROM "migration_report" mr
          USING doomed d
          WHERE mr."reportId" = d."reportId"
+           AND mr."receivedAt" < $1
          RETURNING mr."reportId"
        )
        SELECT count(*)::int AS "count" FROM deleted`,
@@ -102,6 +119,12 @@ export class DataRetentionRepository {
     return count
   }
 
+  /**
+   * Deletes abandoned notification subscriptions whose `updatedAt` is older
+   * than the retention cutoff (every active, authorized mobile client refreshes
+   * its subscription on launch via PUT, so an unrefreshed subscription older
+   * than 90 days is abandoned — including legacy pre-upgrade denied tokens).
+   */
   async deleteStaleNotificationSubscriptionsBatch(
     cutoff: Date,
     limit: number,
@@ -111,21 +134,15 @@ export class DataRetentionRepository {
          SELECT ns."id"
          FROM "notification_subscription" ns
          WHERE ns."updatedAt" < $1
-           AND (
-             ns."isActive" = false
-             OR NOT EXISTS (
-               SELECT 1
-               FROM "calendar_notification_subscription" cns
-               WHERE cns."notificationSubscriptionId" = ns."id"
-             )
-           )
          ORDER BY ns."updatedAt" ASC
          LIMIT $2
+         FOR UPDATE SKIP LOCKED
        ),
        deleted AS (
          DELETE FROM "notification_subscription" ns
          USING doomed d
          WHERE ns."id" = d."id"
+           AND ns."updatedAt" < $1
          RETURNING ns."id"
        )
        SELECT count(*)::int AS "count" FROM deleted`,

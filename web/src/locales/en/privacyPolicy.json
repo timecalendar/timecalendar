@@ -58,7 +58,7 @@
     "items": {
       "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs."
     },
-    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK."
+    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar sync requests using ephemeral rotating salts, without storing device or personal identifiers."
   },
   "camera": {
     "id": "camera",

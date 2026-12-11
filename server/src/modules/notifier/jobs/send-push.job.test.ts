@@ -38,11 +38,14 @@ describe("SendPushJob", () => {
     return notificationSubscriptionFactory().withCalendars([calendar]).create()
   }
 
-  const buildJob = (subscriptionId: string): Job<SendPushJobData> =>
+  const buildJob = (
+    subscriptionId: string,
+    token: string,
+  ): Job<SendPushJobData> =>
     ({
       data: {
         subscriptionId,
-        token: "token-123",
+        token,
         push: {
           notification: { title: "t", body: "b" },
           data: { action: "calendar_changed" },
@@ -53,11 +56,12 @@ describe("SendPushJob", () => {
   it("makes one awaited FCM call and keeps the subscription active on success", async () => {
     notify.mockResolvedValue("message-id")
     const subscription = await createSubscription()
+    const token = subscription.fcmNotificationChannel.token
 
-    await job.process(buildJob(subscription.id))
+    await job.process(buildJob(subscription.id, token))
 
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify).toHaveBeenCalledWith("token-123", {
+    expect(notify).toHaveBeenCalledWith(token, {
       notification: { title: "t", body: "b" },
       data: { action: "calendar_changed" },
     })
@@ -67,12 +71,27 @@ describe("SendPushJob", () => {
     expect(reloaded.isActive).toBe(true)
   })
 
+  it("skips sending when the subscription was unsubscribed or deactivated before delivery", async () => {
+    const subscription = await createSubscription()
+    const token = subscription.fcmNotificationChannel.token
+    await dataSource
+      .getRepository(NotificationSubscription)
+      .delete({ id: subscription.id })
+
+    await expect(
+      job.process(buildJob(subscription.id, token)),
+    ).resolves.toBeUndefined()
+
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it("hard-deletes the subscription and its FCM channel on an invalid token without throwing", async () => {
     notify.mockResolvedValue(null)
     const subscription = await createSubscription()
+    const token = subscription.fcmNotificationChannel.token
 
     await expect(
-      job.process(buildJob(subscription.id)),
+      job.process(buildJob(subscription.id, token)),
     ).resolves.toBeUndefined()
 
     const reloaded = await dataSource
@@ -89,8 +108,9 @@ describe("SendPushJob", () => {
   it("rethrows transient FCM failures so BullMQ retries", async () => {
     notify.mockRejectedValue(new Error("FCM unavailable"))
     const subscription = await createSubscription()
+    const token = subscription.fcmNotificationChannel.token
 
-    await expect(job.process(buildJob(subscription.id))).rejects.toThrow(
+    await expect(job.process(buildJob(subscription.id, token))).rejects.toThrow(
       "FCM unavailable",
     )
 

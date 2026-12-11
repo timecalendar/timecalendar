@@ -10,9 +10,15 @@ import i18n from "@/i18n"
 import { getEffectiveLocale } from "./localization"
 import {
   ensureNotificationPermission,
+  refreshNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
-import { getRegisteredFcmToken, useIsActive } from "./prefs"
+import {
+  getRegisteredFcmToken,
+  isLegacyTokenCleanupDone,
+  isPendingNativeTokenDelete,
+  useIsActive,
+} from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
 
@@ -23,11 +29,14 @@ jest.mock("@/features/settings/prefs", () => ({ useDisplayZone: jest.fn() }))
 jest.mock("@/firebase", () => ({ onFcmTokenRefresh: jest.fn() }))
 jest.mock("./permission", () => ({
   ensureNotificationPermission: jest.fn(),
+  refreshNotificationPermission: jest.fn(),
   useNotificationPermissionStatus: jest.fn(),
 }))
 jest.mock("./prefs", () => ({
   useIsActive: jest.fn(),
   getRegisteredFcmToken: jest.fn(),
+  isPendingNativeTokenDelete: jest.fn(),
+  isLegacyTokenCleanupDone: jest.fn(),
 }))
 jest.mock("@/i18n", () => ({
   __esModule: true,
@@ -53,9 +62,12 @@ const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 const mockZone = jest.mocked(useDisplayZone)
 const mockOnTokenRefresh = jest.mocked(onFcmTokenRefresh)
 const mockEnsure = jest.mocked(ensureNotificationPermission)
+const mockRefresh = jest.mocked(refreshNotificationPermission)
 const mockPermission = jest.mocked(useNotificationPermissionStatus)
 const mockIsActive = jest.mocked(useIsActive)
 const mockRegisteredToken = jest.mocked(getRegisteredFcmToken)
+const mockPendingNativeDelete = jest.mocked(isPendingNativeTokenDelete)
+const mockLegacyCleanupDone = jest.mocked(isLegacyTokenCleanupDone)
 const mockLocale = jest.mocked(getEffectiveLocale)
 const runtime = jest.mocked(notificationSyncRuntime)
 let tokenListener: ((token: string) => void) | undefined
@@ -70,9 +82,12 @@ beforeEach(() => {
   mockZone.mockReturnValue("Europe/Paris")
   mockLocale.mockReturnValue("fr")
   mockEnsure.mockResolvedValue("not_determined")
+  mockRefresh.mockResolvedValue("authorized")
   mockPermission.mockReturnValue("unknown")
   mockIsActive.mockReturnValue(true)
   mockRegisteredToken.mockReturnValue(undefined)
+  mockPendingNativeDelete.mockReturnValue(false)
+  mockLegacyCleanupDone.mockReturnValue(true)
   mockOnTokenRefresh.mockImplementation((listener) => {
     tokenListener = listener
     return unsubscribeToken
@@ -120,6 +135,8 @@ it("owns one lifecycle runtime and feeds every current-input trigger", async () 
   appStateListener?.("background")
   expect(runtime.setActive).toHaveBeenLastCalledWith(false)
   appStateListener?.("active")
+  await act(async () => {})
+  expect(mockRefresh).toHaveBeenCalledTimes(1)
   expect(runtime.foreground).toHaveBeenCalledTimes(1)
 
   mockCalendars.mockReturnValue({
@@ -196,6 +213,46 @@ it.each(["unknown", "not_determined", "denied"] as const)(
     await view.unmount()
   },
 )
+
+it("starts on not_determined (Android 13+ cold-start revocation) when a registered token exists", async () => {
+  mockRegisteredToken.mockReturnValue("prior-android-token")
+  mockPermission.mockReturnValue("not_determined")
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+  expect(runtime.updatePermission).toHaveBeenCalledWith("not_determined")
+  expect(runtime.start).toHaveBeenCalledTimes(1)
+  expect(mockOnTokenRefresh).not.toHaveBeenCalled()
+  await view.unmount()
+})
+
+it("starts on denied when one-shot legacy token cleanup has not yet completed", async () => {
+  mockLegacyCleanupDone.mockReturnValue(false)
+  mockPermission.mockReturnValue("denied")
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+  expect(runtime.start).toHaveBeenCalledTimes(1)
+  expect(mockOnTokenRefresh).not.toHaveBeenCalled()
+  await view.unmount()
+})
+
+it("refreshes OS permission before resuming foreground drain so revoked settings cannot upload", async () => {
+  mockPermission.mockReturnValue("authorized")
+  mockRefresh.mockResolvedValueOnce("denied")
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+  runtime.updatePermission.mockClear()
+  runtime.foreground.mockClear()
+
+  appStateListener?.("active")
+  await act(async () => {})
+
+  expect(runtime.updatePermission).toHaveBeenCalledWith("denied")
+  expect(runtime.foreground).toHaveBeenCalledTimes(1)
+  expect(runtime.updatePermission.mock.invocationCallOrder[0]!).toBeLessThan(
+    runtime.foreground.mock.invocationCallOrder[0]!,
+  )
+  await view.unmount()
+})
 
 it("starts on denied ONLY when a previously registered token must be unsubscribed", async () => {
   mockRegisteredToken.mockReturnValue("prior-fcm-token")
@@ -279,23 +336,29 @@ it("retries prompting on foreground until permission is authorized", async () =>
 
   // Returning to foreground retries ensureNotificationPermission so a transient
   // pre-unlock install-ID lookup failure on a restored device recovers.
+  mockRefresh.mockResolvedValueOnce("not_determined")
   appStateListener?.("background")
   appStateListener?.("active")
+  await act(async () => {})
   expect(mockEnsure).toHaveBeenCalledTimes(2)
   expect(mockEnsure).toHaveBeenLastCalledWith(true)
 
   // Also retries from a temporary denied state (e.g. Android firstInstallTime
   // transiently failed on launch and resolved as denied before recovering).
   mockPermission.mockReturnValue("denied")
+  mockRefresh.mockResolvedValueOnce("denied")
   await view.rerender(undefined)
   appStateListener?.("active")
+  await act(async () => {})
   expect(mockEnsure).toHaveBeenCalledTimes(3)
   expect(mockEnsure).toHaveBeenLastCalledWith(true)
 
   // Once authorized, foregrounding no longer retries the automatic prompt.
   mockPermission.mockReturnValue("authorized")
+  mockRefresh.mockResolvedValueOnce("authorized")
   await view.rerender(undefined)
   appStateListener?.("active")
+  await act(async () => {})
   expect(mockEnsure).toHaveBeenCalledTimes(3)
   await view.unmount()
 })

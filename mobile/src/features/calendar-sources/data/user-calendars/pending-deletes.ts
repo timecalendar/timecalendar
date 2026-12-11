@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { AppState } from "react-native"
 
 import { calendarV1ControllerDeleteCalendar } from "@/api/generated/calendars/calendars"
+import { ApiError } from "@/api/mutator"
 import { onOnlineRegained } from "@/api/query-managers"
 import {
   getString,
@@ -11,6 +12,10 @@ import {
   setString,
   STORAGE_KEYS,
 } from "@/storage"
+
+import { getByToken } from "./repository"
+
+const MAX_CONCURRENT_DELETES = 4
 
 let inFlightDrain: Promise<void> | null = null
 let drainAgain = false
@@ -31,16 +36,35 @@ function writePendingTokens(tokens: readonly string[]): void {
   setString(STORAGE_KEYS.pendingCalendarDeletes, JSON.stringify(tokens))
 }
 
+function isPermanentClientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  )
+}
+
 export function getPendingServerCalendarDeletes(): string[] {
   return readPendingTokens()
 }
 
-export function enqueueServerCalendarDelete(token: string): void {
+/**
+ * Durably record a token for server-side deletion WITHOUT starting a network
+ * request yet — called write-ahead BEFORE removing the SQLite row so a crash
+ * between the two writes never loses the server-delete intent.
+ */
+export function recordPendingServerCalendarDelete(token: string): void {
   if (token.length === 0) return
   const existing = readPendingTokens()
   if (!existing.includes(token)) {
     writePendingTokens([...existing, token])
   }
+}
+
+export function enqueueServerCalendarDelete(token: string): void {
+  recordPendingServerCalendarDelete(token)
   void drainPendingServerCalendarDeletes()
 }
 
@@ -57,26 +81,43 @@ async function flushPendingBatch(runGeneration: number): Promise<void> {
   const pending = readPendingTokens()
   if (pending.length === 0 || runGeneration !== generation) return
 
+  const chunk = pending.slice(0, MAX_CONCURRENT_DELETES)
   const settled = await Promise.allSettled(
-    pending.map(async (token) => {
-      await calendarV1ControllerDeleteCalendar({ token })
-      return token
+    chunk.map(async (token) => {
+      // If the calendar still exists locally (crash between write-ahead record
+      // and SQLite remove, or user re-imported the token), drop the queued
+      // server delete instead of erasing an active calendar.
+      const stillHeld = await getByToken(token)
+      if (stillHeld !== undefined) {
+        return token
+      }
+      try {
+        await calendarV1ControllerDeleteCalendar({ token })
+        return token
+      } catch (error) {
+        if (isPermanentClientError(error)) {
+          return token
+        }
+        throw error
+      }
     }),
   )
   if (runGeneration !== generation) return
 
-  const succeeded = new Set<string>()
+  const resolved = new Set<string>()
   for (const result of settled) {
     if (result.status === "fulfilled") {
-      succeeded.add(result.value)
+      resolved.add(result.value)
     }
   }
-  if (succeeded.size > 0) {
+  if (resolved.size > 0) {
     const current = readPendingTokens()
-    writePendingTokens(current.filter((candidate) => !succeeded.has(candidate)))
+    writePendingTokens(current.filter((candidate) => !resolved.has(candidate)))
   }
 
-  if (drainAgain && runGeneration === generation) {
+  const hasMoreChunkWork =
+    resolved.size > 0 && pending.length > MAX_CONCURRENT_DELETES
+  if ((drainAgain || hasMoreChunkWork) && runGeneration === generation) {
     drainAgain = false
     await flushPendingBatch(runGeneration)
   }

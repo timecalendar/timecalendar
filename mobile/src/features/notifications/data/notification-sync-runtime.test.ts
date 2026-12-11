@@ -31,6 +31,8 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
   let generation = 0
   let dirty = false
   let registeredToken: string | undefined
+  let pendingNativeDelete = false
+  let legacyCleanupDone = true
   const transport = jest.fn<
     Promise<void>,
     [NotificationSubscriptionCreate, AbortSignal]
@@ -38,6 +40,8 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
   transport.mockResolvedValue(undefined)
   const unsubscribeTransport = jest.fn<Promise<void>, [string, AbortSignal]>()
   unsubscribeTransport.mockResolvedValue(undefined)
+  const disableAutoInit = jest.fn<Promise<void>, []>()
+  disableAutoInit.mockResolvedValue(undefined)
   const disableMessaging = jest.fn<Promise<void>, []>()
   disableMessaging.mockResolvedValue(undefined)
   const recordError = jest.fn()
@@ -61,7 +65,16 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
     clearRegisteredToken: () => {
       registeredToken = undefined
     },
+    disableAutoInit,
     disableMessaging,
+    isPendingNativeDelete: () => pendingNativeDelete,
+    setPendingNativeDelete: (next) => {
+      pendingNativeDelete = next
+    },
+    isLegacyCleanupDone: () => legacyCleanupDone,
+    markLegacyCleanupDone: () => {
+      legacyCleanupDone = true
+    },
     recordError,
     isDirty: () => dirty,
     getGeneration: () => generation,
@@ -87,12 +100,18 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
     ready,
     transport,
     unsubscribeTransport,
+    disableAutoInit,
     disableMessaging,
     recordError,
     resetIntent,
     getRegisteredToken: () => registeredToken,
     setRegisteredToken: (next: string | undefined) => {
       registeredToken = next
+    },
+    isPendingNativeDelete: () => pendingNativeDelete,
+    isLegacyCleanupDone: () => legacyCleanupDone,
+    setLegacyCleanupDone: (done: boolean) => {
+      legacyCleanupDone = done
     },
     isDirty: () => dirty,
     generation: () => generation,
@@ -606,5 +625,81 @@ describe("notification sync runtime", () => {
       "token-a",
       expect.any(AbortSignal),
     )
+  })
+
+  it("journals token write-ahead so opting out mid-PUT still unsubscribes on the next drain", async () => {
+    let isActive = true
+    const inFlightPut = deferred<void>()
+    const h = harness({
+      getPreferences: () => ({
+        frequency: "immediately",
+        nbDaysAhead: 7,
+        isActive,
+      }),
+    })
+    h.transport.mockImplementationOnce(() => inFlightPut.promise)
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    // Token is journaled BEFORE the PUT settles
+    expect(h.getRegisteredToken()).toBe("token-a")
+
+    // User switches off while the first PUT is still in flight
+    isActive = false
+    h.runtime.invalidate()
+    inFlightPut.resolve(undefined)
+    await flush()
+
+    expect(h.unsubscribeTransport).toHaveBeenCalledWith(
+      "token-a",
+      expect.any(AbortSignal),
+    )
+    expect(h.disableMessaging).toHaveBeenCalledTimes(1)
+    expect(h.getRegisteredToken()).toBeUndefined()
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
+  })
+
+  it("retries native deleteToken separately when server unsubscribe succeeded but deleteToken failed", async () => {
+    const h = harness()
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    h.disableMessaging.mockRejectedValueOnce(new Error("native delete failed"))
+    h.runtime.updatePermission("denied")
+    await flush()
+
+    expect(h.disableAutoInit).toHaveBeenCalled()
+    expect(h.unsubscribeTransport).toHaveBeenCalledTimes(1)
+    expect(h.getRegisteredToken()).toBeUndefined()
+    expect(h.isPendingNativeDelete()).toBe(true)
+    expect(h.runtime.getSnapshot()).toEqual({ state: "error" })
+
+    // Retry skips the already-completed server unsubscribe and completes native delete
+    h.runtime.retry()
+    await flush()
+
+    expect(h.unsubscribeTransport).toHaveBeenCalledTimes(1)
+    expect(h.disableMessaging).toHaveBeenCalledTimes(2)
+    expect(h.isPendingNativeDelete()).toBe(false)
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
+  })
+
+  it("runs one-shot legacy token cleanup on upgraded denied devices without calling getToken", async () => {
+    const getToken = jest.fn(async () => "never-minted")
+    const h = harness({ getToken })
+    h.setLegacyCleanupDone(false)
+    h.runtime.updatePermission("denied")
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    expect(getToken).not.toHaveBeenCalled()
+    expect(h.transport).not.toHaveBeenCalled()
+    expect(h.unsubscribeTransport).not.toHaveBeenCalled()
+    expect(h.disableMessaging).toHaveBeenCalledTimes(1)
+    expect(h.isLegacyCleanupDone()).toBe(true)
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
   })
 })

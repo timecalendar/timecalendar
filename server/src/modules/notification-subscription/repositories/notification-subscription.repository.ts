@@ -9,6 +9,25 @@ import { DataSource } from "typeorm"
 export class NotificationSubscriptionRepository {
   constructor(private readonly dataSource: DataSource) {}
 
+  async isActiveWithToken(
+    subscriptionId: string,
+    fcmToken: string,
+  ): Promise<boolean> {
+    const rows: { exists: boolean }[] = await this.dataSource.query(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM "notification_subscription" ns
+         JOIN "fcm_notification_channel" fcm
+           ON fcm."notificationSubscriptionId" = ns."id"
+         WHERE ns."id" = $1
+           AND ns."isActive" = true
+           AND fcm."token" = $2
+       ) AS "exists"`,
+      [subscriptionId, fcmToken],
+    )
+    return rows[0]?.exists === true
+  }
+
   async deleteById(subscriptionId: string): Promise<boolean> {
     const deleted: { id: string }[] = await this.dataSource.query(
       `WITH deleted AS (

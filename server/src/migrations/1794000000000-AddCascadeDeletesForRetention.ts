@@ -34,7 +34,7 @@ const CASCADE_FOREIGN_KEYS: ForeignKeySpec[] = [
   },
 ]
 
-const replaceForeignKey = async (
+const replaceForeignKeySafely = async (
   queryRunner: QueryRunner,
   spec: ForeignKeySpec,
   onDelete: "CASCADE" | "NO ACTION",
@@ -54,33 +54,51 @@ const replaceForeignKey = async (
     [spec.table, spec.referencedTable, spec.column],
   )) as { conname: string }[]
 
-  for (const { conname } of existing) {
+  // Short transaction with bounded lock_timeout: metadata-only swap using
+  // NOT VALID avoids holding ACCESS EXCLUSIVE during table scans.
+  await queryRunner.startTransaction()
+  try {
+    await queryRunner.query(`SET LOCAL lock_timeout = '5s'`)
+    for (const { conname } of existing) {
+      await queryRunner.query(
+        `ALTER TABLE "${spec.table}" DROP CONSTRAINT "${conname}"`,
+      )
+    }
     await queryRunner.query(
-      `ALTER TABLE "${spec.table}" DROP CONSTRAINT "${conname}"`,
+      `ALTER TABLE "${spec.table}"
+       ADD CONSTRAINT "${spec.constraintName}"
+       FOREIGN KEY ("${spec.column}")
+       REFERENCES "${spec.referencedTable}"("id")
+       ON DELETE ${onDelete} ON UPDATE NO ACTION NOT VALID`,
     )
+    await queryRunner.commitTransaction()
+  } catch (error) {
+    await queryRunner.rollbackTransaction()
+    throw error
   }
 
+  // VALIDATE CONSTRAINT takes SHARE UPDATE EXCLUSIVE, allowing concurrent
+  // reads and writes while verifying existing rows.
   await queryRunner.query(
-    `ALTER TABLE "${spec.table}"
-     ADD CONSTRAINT "${spec.constraintName}"
-     FOREIGN KEY ("${spec.column}")
-     REFERENCES "${spec.referencedTable}"("id")
-     ON DELETE ${onDelete} ON UPDATE NO ACTION`,
+    `ALTER TABLE "${spec.table}" VALIDATE CONSTRAINT "${spec.constraintName}"`,
   )
 }
 
 export class AddCascadeDeletesForRetention1794000000000 implements MigrationInterface {
   name = "AddCascadeDeletesForRetention1794000000000"
+  // Manage short per-constraint transactions manually so VALIDATE CONSTRAINT
+  // runs outside the brief DROP/ADD metadata lock.
+  transaction = false
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     for (const spec of CASCADE_FOREIGN_KEYS) {
-      await replaceForeignKey(queryRunner, spec, "CASCADE")
+      await replaceForeignKeySafely(queryRunner, spec, "CASCADE")
     }
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     for (const spec of [...CASCADE_FOREIGN_KEYS].reverse()) {
-      await replaceForeignKey(queryRunner, spec, "NO ACTION")
+      await replaceForeignKeySafely(queryRunner, spec, "NO ACTION")
     }
   }
 }

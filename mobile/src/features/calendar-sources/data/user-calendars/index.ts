@@ -12,6 +12,7 @@ export {
   drainPendingServerCalendarDeletes,
   enqueueServerCalendarDelete,
   getPendingServerCalendarDeletes,
+  recordPendingServerCalendarDelete,
   resetPendingServerCalendarDeletesState,
   usePendingCalendarDeletesRuntime,
 } from "./pending-deletes"

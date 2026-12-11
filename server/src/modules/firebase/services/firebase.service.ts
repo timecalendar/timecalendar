@@ -52,9 +52,19 @@ export class FirebaseService {
           result: "invalid_token",
           type,
         })
-        this.logger.warn(
-          "FCM token no longer registered; caller should remove it from its subscriber list.",
-        )
+        if (
+          e &&
+          typeof e === "object" &&
+          (e as { code?: unknown }).code === "messaging/mismatched-credential"
+        ) {
+          this.logger.error(
+            "FCM mismatched-credential error; removing mismatched token (check Firebase service account configuration if spiking).",
+          )
+        } else {
+          this.logger.warn(
+            "FCM token no longer registered; caller should remove it from its subscriber list.",
+          )
+        }
         return null
       }
       this.metrics.pushNotificationsCounter.add(1, { result: "failure", type })

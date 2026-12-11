@@ -49,6 +49,8 @@ export const STORAGE_KEYS = {
   notificationSyncDirty: "notifications.sync.dirty",
   notificationSyncGeneration: "notifications.sync.generation",
   notificationRegisteredToken: "notifications.registeredToken",
+  notificationPendingNativeDelete: "notifications.pendingNativeDelete",
+  notificationLegacyTokenCleanupDone: "notifications.legacyTokenCleanupDone",
   notificationPermissionRequested: "notifications.permissionRequested",
   notificationPermissionRequestedInstallId:
     "notifications.permissionRequestedInstallId",
@@ -91,6 +93,8 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.notificationSyncDirty]: "backend-bound",
   [STORAGE_KEYS.notificationSyncGeneration]: "backend-bound",
   [STORAGE_KEYS.notificationRegisteredToken]: "backend-bound",
+  [STORAGE_KEYS.notificationPendingNativeDelete]: "environment-independent",
+  [STORAGE_KEYS.notificationLegacyTokenCleanupDone]: "environment-independent",
   [STORAGE_KEYS.notificationPermissionRequested]: "environment-independent",
   [STORAGE_KEYS.notificationPermissionRequestedInstallId]:
     "environment-independent",

@@ -20,6 +20,12 @@ export const NOTIFICATION_KEYS = {
   // environment. Present only after an authorized PUT succeeds; used to
   // unsubscribe on revocation or opt-out without ever minting a fresh token.
   registeredToken: "notifications.registeredToken",
+  // Set once server unsubscribe succeeds until native deleteToken() completes,
+  // so an app kill or offline deleteToken() failure still retries local cleanup.
+  pendingNativeDelete: "notifications.pendingNativeDelete",
+  // One-shot marker proving any pre-upgrade auto-initialized FCM token has been
+  // disabled/deleted on non-authorized devices.
+  legacyTokenCleanupDone: "notifications.legacyTokenCleanupDone",
   // Device-level record that the OS permission prompt was shown once.
   // Paired with permissionRequestedInstallId so a backup restored onto a new
   // device does not suppress the first OS prompt on the replacement phone.

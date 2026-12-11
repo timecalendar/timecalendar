@@ -29,11 +29,26 @@ export class AddRetentionIndexes1794000000001 implements MigrationInterface {
   transaction = false
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Matches the inactive-calendar retention predicate & ORDER BY directly.
     await ensureValidConcurrentIndex(
       queryRunner,
-      "IDX_calendar_lastAccessedAt",
-      `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_calendar_lastAccessedAt"
-       ON "calendar" ("lastAccessedAt")`,
+      "IDX_calendar_retention_activity",
+      `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_calendar_retention_activity"
+       ON "calendar" (COALESCE("lastAccessedAt", "updatedAt", "createdAt"))`,
+    )
+    await ensureValidConcurrentIndex(
+      queryRunner,
+      "IDX_calendar_deletedAt",
+      `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_calendar_deletedAt"
+       ON "calendar" ("deletedAt")
+       WHERE "deletedAt" IS NOT NULL`,
+    )
+    // Supports ON DELETE CASCADE when pruning calendar_log rows.
+    await ensureValidConcurrentIndex(
+      queryRunner,
+      "IDX_subscriber_calendar_log_calendarLogId",
+      `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_subscriber_calendar_log_calendarLogId"
+       ON "subscriber_calendar_log" ("calendarLogId")`,
     )
     await ensureValidConcurrentIndex(
       queryRunner,
@@ -47,9 +62,18 @@ export class AddRetentionIndexes1794000000001 implements MigrationInterface {
       `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_migration_report_receivedAt"
        ON "migration_report" ("receivedAt")`,
     )
+    await ensureValidConcurrentIndex(
+      queryRunner,
+      "IDX_notification_subscription_updatedAt",
+      `CREATE INDEX CONCURRENTLY IF NOT EXISTS "IDX_notification_subscription_updatedAt"
+       ON "notification_subscription" ("updatedAt")`,
+    )
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS "public"."IDX_notification_subscription_updatedAt"`,
+    )
     await queryRunner.query(
       `DROP INDEX IF EXISTS "public"."IDX_migration_report_receivedAt"`,
     )
@@ -57,7 +81,13 @@ export class AddRetentionIndexes1794000000001 implements MigrationInterface {
       `DROP INDEX IF EXISTS "public"."IDX_calendar_failure_createdAt"`,
     )
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "public"."IDX_calendar_lastAccessedAt"`,
+      `DROP INDEX IF EXISTS "public"."IDX_subscriber_calendar_log_calendarLogId"`,
+    )
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS "public"."IDX_calendar_deletedAt"`,
+    )
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS "public"."IDX_calendar_retention_activity"`,
     )
   }
 }

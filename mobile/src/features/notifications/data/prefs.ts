@@ -106,3 +106,23 @@ export function setRegisteredFcmToken(token: string): void {
 export function clearRegisteredFcmToken(): void {
   remove(NOTIFICATION_KEYS.registeredToken)
 }
+
+export function isPendingNativeTokenDelete(): boolean {
+  return getBoolean(NOTIFICATION_KEYS.pendingNativeDelete) === true
+}
+
+export function setPendingNativeTokenDelete(pending: boolean): void {
+  if (pending) {
+    setBoolean(NOTIFICATION_KEYS.pendingNativeDelete, true)
+  } else {
+    remove(NOTIFICATION_KEYS.pendingNativeDelete)
+  }
+}
+
+export function isLegacyTokenCleanupDone(): boolean {
+  return getBoolean(NOTIFICATION_KEYS.legacyTokenCleanupDone) === true
+}
+
+export function setLegacyTokenCleanupDone(): void {
+  setBoolean(NOTIFICATION_KEYS.legacyTokenCleanupDone, true)
+}

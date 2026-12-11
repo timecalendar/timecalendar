@@ -56,24 +56,36 @@ export const canonicalizeSyncTokens = (tokens: readonly string[]): string =>
     .sort()
     .join("\0")
 
+export type ActiveUsersRedisPipeline = {
+  pfadd: (key: string, ...elements: string[]) => ActiveUsersRedisPipeline
+  expire: (key: string, seconds: number) => ActiveUsersRedisPipeline
+  exec: () => Promise<unknown>
+}
+
 export type ActiveUsersRedisClient = Pick<
   Redis,
-  "set" | "get" | "pfadd" | "pfcount" | "expire" | "quit" | "disconnect"
->
+  "set" | "get" | "pfcount" | "quit" | "disconnect"
+> & {
+  multi: () => ActiveUsersRedisPipeline
+}
 
 const SALT_KEY_PREFIX = "metrics:active:salt"
 const HLL_KEY_PREFIX = "metrics:active:hll"
+const REDIS_TIMEOUT_MS = 2_000
 
 /**
  * Privacy-first DAU/WAU/MAU telemetry built on Redis HyperLogLog with
  * per-window rotating salts.
  *
  * - Zero client SDK, zero device IDs, zero cookies/local storage.
- * - Each window (UTC day, ISO week, month) gets its own ephemeral random salt
- *   in Redis that expires right after the window closes, so hashes cannot be
- *   correlated across windows or reversed to calendar tokens.
- * - All Redis operations are best-effort: a Redis blip never slows or fails a
- *   calendar sync.
+ * - Counts approximate distinct synced calendar-token sets per UTC day,
+ *   ISO week, and UTC month. Each replica observes the same global Redis HLL,
+ *   so Grafana panels should aggregate across pods with `max by (window)`.
+ * - Each window gets its own ephemeral random salt in Redis that expires
+ *   shortly after the window closes, so hashes cannot be correlated across
+ *   windows or reversed to calendar tokens.
+ * - All Redis operations are bounded and best-effort: a Redis blip never slows
+ *   or fails a calendar sync.
  */
 @Injectable()
 export class ActiveUsersMetricsService
@@ -92,7 +104,7 @@ export class ActiveUsersMetricsService
     "timecalendar_active_users",
     {
       description:
-        "Approximate unique active users per window (rotating-salt Redis HyperLogLog, no PII)",
+        "Approximate distinct synced calendar sets per UTC day/ISO week/month via rotating-salt Redis HyperLogLog (use max by (window) across pods; no PII)",
       unit: "{users}",
     },
   )
@@ -114,13 +126,21 @@ export class ActiveUsersMetricsService
 
     const client = new Redis(this.redisConfig.url, {
       lazyConnect: true,
+      connectTimeout: REDIS_TIMEOUT_MS,
+      commandTimeout: REDIS_TIMEOUT_MS,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     })
     client.on("error", (error) => {
       this.logger.warn(`Active-users metrics Redis error: ${String(error)}`)
     })
-    this.redis = client
+    // Establish the connection eagerly so the first sync after boot is counted.
+    void client.connect().catch((error) => {
+      this.logger.warn(
+        `Active-users metrics initial Redis connect failed: ${String(error)}`,
+      )
+    })
+    this.redis = client as unknown as ActiveUsersRedisClient
     this.ownsRedisClient = true
     this.activeUsersGauge.addCallback(this.observeCallback)
   }
@@ -132,7 +152,15 @@ export class ActiveUsersMetricsService
       this.redis = null
       this.ownsRedisClient = false
       try {
-        await client.quit()
+        await Promise.race([
+          client.quit(),
+          new Promise<void>((resolve) =>
+            setTimeout(() => {
+              client.disconnect()
+              resolve()
+            }, REDIS_TIMEOUT_MS).unref(),
+          ),
+        ])
       } catch {
         client.disconnect()
       }
@@ -155,7 +183,7 @@ export class ActiveUsersMetricsService
     if (!canonical) return
 
     try {
-      await Promise.all(
+      const entries = await Promise.all(
         WINDOWS.map(async (spec) => {
           const period = spec.period(now)
           const salt = await this.getOrCreateSalt(
@@ -163,16 +191,30 @@ export class ActiveUsersMetricsService
             period,
             spec.ttlSeconds,
           )
-          if (!salt || !this.redis) return
-
+          if (!salt) return null
           const digest = createHmac("sha256", salt)
             .update(canonical)
             .digest("base64url")
-          const hllKey = `${HLL_KEY_PREFIX}:${spec.window}:${period}`
-          await this.redis.pfadd(hllKey, digest)
-          await this.redis.expire(hllKey, spec.ttlSeconds)
+          return {
+            hllKey: `${HLL_KEY_PREFIX}:${spec.window}:${period}`,
+            digest,
+            ttlSeconds: spec.ttlSeconds,
+          }
         }),
       )
+
+      if (!this.redis) return
+      const tx = this.redis.multi()
+      let queued = 0
+      for (const entry of entries) {
+        if (!entry) continue
+        tx.pfadd(entry.hllKey, entry.digest)
+        tx.expire(entry.hllKey, entry.ttlSeconds)
+        queued += 1
+      }
+      if (queued > 0) {
+        await tx.exec()
+      }
     } catch (error) {
       this.logger.warn(`Failed to record active user sync: ${String(error)}`)
     }
