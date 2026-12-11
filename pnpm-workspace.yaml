@@ -290,3 +290,6 @@ packageExtensions:
     peerDependenciesMeta:
       "@types/react":
         optional: true
+
+patchedDependencies:
+  react-native: patches/react-native.patch

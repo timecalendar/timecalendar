@@ -71,11 +71,13 @@ describe("Changelog screens", () => {
     expect(view.getByText("New design")).toBeTruthy()
     expect(view.getByText("Faster calendar")).toBeTruthy()
     expect(view.getByText("Native navigation")).toBeTruthy()
+    // On iOS a page that scrolls under the header leaves the bottom inset to
+    // its self-insetting scroll view (RootPage, 03fc15ca).
     expect(view.getByTestId("changelog-safe-area").props.edges).toEqual({
       top: "off",
       left: "additive",
       right: "additive",
-      bottom: "additive",
+      bottom: "off",
     })
     expect(screenOptions().title).toBe("What’s new")
     expect(mockSetSeen).not.toHaveBeenCalled()

@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { createRef, useState } from "react"
 import { AccessibilityInfo, Pressable, StyleSheet } from "react-native"
 
@@ -397,3 +399,35 @@ describe.each(["ios", "android"] as const)(
     })
   },
 )
+
+// Fabric recycles RCTTextInputComponentView across every TextInput, and the
+// UITextField placeholder label keeps any attribute the new attributedPlaceholder
+// leaves out. React Native only writes a strikethrough or underline attribute
+// when `textDecorationLine` is not "none", so a recycled view from a checked
+// checklist note (`line-through`) crossed out the next field's placeholder (the
+// onboarding "L3 Informatique" field). `textDecorationLine: "none"` cannot fix
+// that from JS: it adds no attribute. patches/react-native.patch makes every
+// placeholder name both decorations; this fails if an upgrade drops the patch.
+describe("iOS placeholder decorations", () => {
+  it("names strikethrough and underline on every placeholder", () => {
+    const source = readFileSync(
+      join(
+        dirname(require.resolve("react-native/package.json")),
+        "Libraries/Text/TextInput/Singleline/RCTUITextField.mm",
+      ),
+      "utf8",
+    )
+    const placeholder = source.slice(
+      source.indexOf(
+        "- (NSDictionary<NSAttributedStringKey, id> *)_placeholderTextAttributes",
+      ),
+    )
+    const body = placeholder.slice(0, placeholder.indexOf("\n}\n"))
+    expect(body).toContain(
+      "textAttributes[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleNone)",
+    )
+    expect(body).toContain(
+      "textAttributes[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleNone)",
+    )
+  })
+})
