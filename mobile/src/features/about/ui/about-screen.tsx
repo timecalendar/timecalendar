@@ -13,13 +13,85 @@ import {
   type NativeListRowProps,
   NativeListSection,
 } from "@/components/chrome"
-import { readApplicationInfo } from "@/features/about/data"
+import {
+  readApplicationInfo,
+  readUpdateInfo,
+  type UpdateInfo,
+} from "@/features/about/data"
 import { recordUnknownError } from "@/firebase"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
+const UNKNOWN_VALUE = "—"
 const PRIVACY_URL = "https://timecalendar.app/privacy-policy"
 const CONTACT_URL = "mailto:hello@timecalendar.app"
 const SAMUEL_URL = "https://www.samuelprak.fr/"
 const EDDY_URL = "https://www.eddymonnot.com/"
+
+function formatUpdatePublishedAt(
+  date: Date,
+  locale: string,
+  uses24HourClock: boolean | null,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    ...(uses24HourClock === null ? {} : { hour12: !uses24HourClock }),
+  }).format(date)
+}
+
+function buildUpdateRows(
+  info: UpdateInfo,
+  t: TFunction,
+  locale: string,
+  uses24HourClock: boolean | null,
+): readonly NativeListRowProps[] {
+  const rows: NativeListRowProps[] = [
+    {
+      kind: "value",
+      label: t("about.updates.update"),
+      value:
+        info.update.kind === "ota"
+          ? info.update.id
+          : t("about.updates.embedded"),
+      testID: "about-update",
+    },
+  ]
+  if (info.update.kind === "ota" && info.update.createdAt !== null) {
+    rows.push({
+      kind: "value",
+      label: t("about.updates.published"),
+      value: formatUpdatePublishedAt(
+        info.update.createdAt,
+        locale,
+        uses24HourClock,
+      ),
+      testID: "about-update-published",
+    })
+  }
+  rows.push(
+    {
+      kind: "value",
+      label: t("about.updates.channel"),
+      value:
+        info.channel.kind === "off"
+          ? t("about.updates.off")
+          : info.channel.kind === "named"
+            ? info.channel.name
+            : UNKNOWN_VALUE,
+      testID: "about-channel",
+    },
+    {
+      kind: "value",
+      label: t("about.updates.runtimeVersion"),
+      value:
+        info.runtimeVersion.kind === "known"
+          ? info.runtimeVersion.value
+          : UNKNOWN_VALUE,
+      testID: "about-runtime-version",
+    },
+  )
+  return rows
+}
 
 function formatApplicationInfo(t: TFunction): string {
   const info = readApplicationInfo()
@@ -36,9 +108,16 @@ function formatApplicationInfo(t: TFunction): string {
 }
 
 export function AboutScreen() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const uses24HourClock = useUses24HourClock()
   const [linkFailed, setLinkFailed] = useState(false)
   const versionValue = formatApplicationInfo(t)
+  const updateRows = buildUpdateRows(
+    readUpdateInfo(),
+    t,
+    i18n.language,
+    uses24HourClock,
+  )
   const openLink = async (
     context: string,
     action: () => Promise<unknown>,
@@ -131,6 +210,11 @@ export function AboutScreen() {
             ),
         },
       ],
+    },
+    {
+      key: "version",
+      title: t("about.section.version"),
+      rows: updateRows,
     },
   ]
 
