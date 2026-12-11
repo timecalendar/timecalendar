@@ -51,6 +51,7 @@ export const STORAGE_KEYS = {
   feedbackLastEmail: "feedback.lastEmail",
   persistedSchoolSelectionQuery: "rq.schoolSelection.cache",
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
+  recentSearches: "search.recentQueries",
 } as const
 
 export type KnownStorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
@@ -86,6 +87,7 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.feedbackLastEmail]: "backend-bound",
   [STORAGE_KEYS.persistedSchoolSelectionQuery]: "backend-bound",
   [STORAGE_KEYS.exportGuideLkgRegistry]: "backend-bound",
+  [STORAGE_KEYS.recentSearches]: "backend-bound",
 } as const satisfies Record<KnownStorageKey, StorageKeyClassification>
 
 export interface BackendResetJournal {

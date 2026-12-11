@@ -67,11 +67,13 @@ export { PageIntro, RootPage } from "./layout/root-page"
 export { ListCell, type ListCellProps } from "./list/list-cell"
 export {
   ListRow,
+  type ListRowHighlights,
   type ListRowLayoutStyle,
   type ListRowLeading,
   type ListRowOverline,
   type ListRowProps,
   ListRowSeparator,
+  type ListRowTextRange,
 } from "./list/list-row"
 export { type ListRowPosition, listRowPosition } from "./list/list-row-position"
 export {

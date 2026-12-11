@@ -1,0 +1,516 @@
+import {
+  checklistRow,
+  personalRow,
+  sources,
+  syncedRow,
+} from "@/test-support/search-fixtures"
+
+import { buildSearchDocuments, type SearchSources } from "./documents"
+import {
+  DEFAULT_SEARCH_FILTERS,
+  hasContentFilter,
+  isUnfiltered,
+  MAX_HITS_PER_GROUP,
+  NO_SEARCH_FILTERS,
+  type SearchFilters,
+  searchDocuments,
+  snippetAround,
+  toggleSearchFilter,
+} from "./engine"
+
+const NOW = new Date("2026-12-11T12:00:00.000Z")
+
+function search(
+  input: Partial<SearchSources>,
+  query: string,
+  filters: SearchFilters = NO_SEARCH_FILTERS,
+) {
+  return searchDocuments(buildSearchDocuments(sources(input)), {
+    query,
+    filters,
+    now: NOW,
+  })
+}
+
+function uids(results: ReturnType<typeof search>) {
+  return Object.fromEntries(
+    results.sections.map((section) => [
+      section.group,
+      section.hits.map((hit) => hit.document.uid),
+    ]),
+  )
+}
+
+const future = (day: number, hour = 8) =>
+  new Date(Date.UTC(2026, 11, day, hour)).toISOString()
+
+describe("filters", () => {
+  it("defaults to upcoming only", () => {
+    expect(DEFAULT_SEARCH_FILTERS).toEqual({
+      upcoming: true,
+      exams: false,
+      withTasks: false,
+      personal: false,
+    })
+    expect(isUnfiltered(DEFAULT_SEARCH_FILTERS)).toBe(false)
+    expect(isUnfiltered(NO_SEARCH_FILTERS)).toBe(true)
+  })
+
+  it("toggles one filter without touching the others", () => {
+    expect(toggleSearchFilter(DEFAULT_SEARCH_FILTERS, "exams")).toEqual({
+      ...DEFAULT_SEARCH_FILTERS,
+      exams: true,
+    })
+    expect(
+      toggleSearchFilter(DEFAULT_SEARCH_FILTERS, "upcoming").upcoming,
+    ).toBe(false)
+  })
+
+  it("treats only content filters as listing on their own", () => {
+    expect(hasContentFilter(DEFAULT_SEARCH_FILTERS)).toBe(false)
+    expect(hasContentFilter({ ...NO_SEARCH_FILTERS, exams: true })).toBe(true)
+    expect(hasContentFilter({ ...NO_SEARCH_FILTERS, withTasks: true })).toBe(
+      true,
+    )
+    expect(hasContentFilter({ ...NO_SEARCH_FILTERS, personal: true })).toBe(
+      true,
+    )
+  })
+})
+
+describe("searchDocuments — matching", () => {
+  it("matches accent-insensitively in both directions", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "maths",
+          title: "Mathématiques",
+          startsAt: future(14),
+          endsAt: future(14, 10),
+        }),
+      ],
+    }
+    expect(uids(search(rows, "mathematiques"))).toEqual({ upcoming: ["maths"] })
+    expect(uids(search(rows, "MATHÉMATIQUES"))).toEqual({ upcoming: ["maths"] })
+    expect(uids(search(rows, "physique"))).toEqual({})
+  })
+
+  it("searches rooms, teachers, tags and descriptions", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "a",
+          title: "Cours",
+          location: "Bâtiment Érasme 204",
+          teachers: '["François Lefèvre"]',
+          tags: '[{"name":"Groupe TD3","color":"#000000"}]',
+          description: "Prévoir la calculatrice",
+          startsAt: future(14),
+          endsAt: future(14, 10),
+        }),
+      ],
+    }
+    for (const query of ["erasme", "lefevre", "td3", "calculatrice"]) {
+      expect(uids(search(rows, query))).toEqual({ upcoming: ["a"] })
+    }
+  })
+
+  it("requires every token to match somewhere (AND)", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "a",
+          title: "Anglais",
+          location: "B12",
+          startsAt: future(14),
+          endsAt: future(14, 10),
+        }),
+        syncedRow({
+          uid: "b",
+          title: "Anglais",
+          location: "C40",
+          startsAt: future(15),
+          endsAt: future(15, 10),
+        }),
+      ],
+    }
+    expect(uids(search(rows, "anglais c40"))).toEqual({ upcoming: ["b"] })
+    expect(uids(search(rows, "anglais z99"))).toEqual({})
+  })
+
+  it("ranks title matches above room and description matches", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "desc",
+          title: "Projet",
+          description: "Réseaux avancés",
+          startsAt: future(12),
+          endsAt: future(12, 10),
+        }),
+        syncedRow({
+          uid: "room",
+          title: "TP",
+          location: "Salle Réseaux",
+          startsAt: future(13),
+          endsAt: future(13, 10),
+        }),
+        syncedRow({
+          uid: "inside",
+          title: "Interréseaux",
+          startsAt: future(14),
+          endsAt: future(14, 10),
+        }),
+        syncedRow({
+          uid: "word",
+          title: "Cours de réseaux",
+          startsAt: future(16),
+          endsAt: future(16, 10),
+        }),
+        syncedRow({
+          uid: "start",
+          title: "Réseaux",
+          startsAt: future(17),
+          endsAt: future(17, 10),
+        }),
+      ],
+    }
+    expect(uids(search(rows, "reseaux"))).toEqual({
+      upcoming: ["start", "word", "inside", "room", "desc"],
+    })
+  })
+
+  it("orders equal scores by soonest upcoming and latest past", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "later",
+          startsAt: future(20),
+          endsAt: future(20, 10),
+        }),
+        syncedRow({
+          uid: "sooner",
+          startsAt: future(12),
+          endsAt: future(12, 10),
+        }),
+        syncedRow({ uid: "old", startsAt: future(1), endsAt: future(1, 10) }),
+        syncedRow({
+          uid: "recent",
+          startsAt: future(10),
+          endsAt: future(10, 10),
+        }),
+      ],
+    }
+    expect(uids(search(rows, "math"))).toEqual({
+      upcoming: ["sooner", "later"],
+      past: ["recent", "old"],
+    })
+  })
+
+  it("keeps an ongoing event in the upcoming group", () => {
+    const rows = {
+      syncedRows: [
+        syncedRow({
+          uid: "now",
+          startsAt: future(11, 11),
+          endsAt: future(11, 13),
+        }),
+      ],
+    }
+    expect(uids(search(rows, "math", DEFAULT_SEARCH_FILTERS))).toEqual({
+      upcoming: ["now"],
+    })
+  })
+
+  it("returns highlight ranges in display-text coordinates", () => {
+    const results = search(
+      {
+        syncedRows: [
+          syncedRow({
+            title: "Économie générale",
+            location: "Amphi Économie",
+            startsAt: future(14),
+            endsAt: future(14, 10),
+          }),
+        ],
+      },
+      "eco gene",
+    )
+    const hit = results.sections[0]?.hits[0]
+    expect(hit?.highlights.title).toEqual([
+      { start: 0, end: 3 },
+      { start: 9, end: 13 },
+    ])
+    expect(hit?.highlights.location).toEqual([{ start: 6, end: 9 }])
+  })
+
+  it("merges overlapping token highlights", () => {
+    const hit = search(
+      {
+        syncedRows: [
+          syncedRow({ startsAt: future(14), endsAt: future(14, 10) }),
+        ],
+      },
+      "math mathem",
+    ).sections[0]?.hits[0]
+    expect(hit?.highlights.title).toEqual([{ start: 0, end: 6 }])
+  })
+
+  it("returns a description snippet around the first match", () => {
+    const description = `${"Introduction générale au module. ".repeat(4)}Lire le chapitre sur les intégrales doubles avant la séance.`
+    const hit = search(
+      {
+        syncedRows: [
+          syncedRow({
+            title: "Analyse",
+            description,
+            startsAt: future(14),
+            endsAt: future(14, 10),
+          }),
+        ],
+      },
+      "integrales",
+    ).sections[0]?.hits[0]
+    const snippet = hit?.descriptionSnippet
+    expect(snippet?.text.startsWith("…")).toBe(true)
+    const range = snippet?.ranges[0]
+    expect(range && snippet?.text.slice(range.start, range.end)).toBe(
+      "intégrales",
+    )
+  })
+})
+
+describe("searchDocuments — checklist", () => {
+  const withChecklist = {
+    syncedRows: [
+      syncedRow({
+        uid: "course",
+        title: "Chimie",
+        startsAt: future(14),
+        endsAt: future(14, 10),
+      }),
+    ],
+    checklistRows: [
+      checklistRow({
+        eventUid: "course",
+        content: "Apporter la blouse",
+        order: 1,
+      }),
+      checklistRow({
+        eventUid: "course",
+        content: "Blouse de rechange",
+        order: 2,
+        isChecked: true,
+      }),
+      checklistRow({
+        eventUid: "course",
+        content: "Lunettes blouse",
+        order: 3,
+      }),
+    ],
+  }
+
+  it("groups events only found through a checklist item under tasks", () => {
+    const results = search(withChecklist, "blouse")
+    expect(uids(results)).toEqual({ tasks: ["course"] })
+    const hit = results.sections[0]?.hits[0]
+    expect(hit?.checklistMatches).toEqual([
+      {
+        text: "Apporter la blouse",
+        ranges: [{ start: 12, end: 18 }],
+        checked: false,
+      },
+      {
+        text: "Blouse de rechange",
+        ranges: [{ start: 0, end: 6 }],
+        checked: true,
+      },
+    ])
+  })
+
+  it("keeps an event in its time group when the checklist only adds to a field match", () => {
+    expect(uids(search(withChecklist, "chimie blouse"))).toEqual({
+      tasks: ["course"],
+    })
+    expect(uids(search(withChecklist, "chimie"))).toEqual({
+      upcoming: ["course"],
+    })
+  })
+
+  it("sorts the tasks group upcoming first", () => {
+    const results = search(
+      {
+        syncedRows: [
+          syncedRow({
+            uid: "past",
+            title: "A",
+            startsAt: future(2),
+            endsAt: future(2, 10),
+          }),
+          syncedRow({
+            uid: "next",
+            title: "B",
+            startsAt: future(20),
+            endsAt: future(20, 10),
+          }),
+          syncedRow({
+            uid: "soon",
+            title: "C",
+            startsAt: future(13),
+            endsAt: future(13, 10),
+          }),
+        ],
+        checklistRows: [
+          checklistRow({ eventUid: "past", content: "rendu" }),
+          checklistRow({ eventUid: "next", content: "rendu" }),
+          checklistRow({ eventUid: "soon", content: "rendu" }),
+        ],
+      },
+      "rendu",
+    )
+    expect(uids(results)).toEqual({ tasks: ["soon", "next", "past"] })
+  })
+})
+
+describe("searchDocuments — smart filters", () => {
+  const mixed: Partial<SearchSources> = {
+    syncedRows: [
+      syncedRow({
+        uid: "exam-past",
+        title: "Partiel d'analyse",
+        startsAt: future(2),
+        endsAt: future(2, 10),
+      }),
+      syncedRow({
+        uid: "exam-next",
+        title: "Analyse",
+        type: "exam",
+        startsAt: future(18),
+        endsAt: future(18, 10),
+      }),
+      syncedRow({
+        uid: "course-next",
+        title: "Analyse",
+        startsAt: future(14),
+        endsAt: future(14, 10),
+      }),
+    ],
+    personalRows: [
+      personalRow({
+        uid: "mine",
+        title: "Révisions analyse",
+        startsAt: future(15),
+        endsAt: future(15, 10),
+      }),
+    ],
+    checklistRows: [
+      checklistRow({
+        eventUid: "course-next",
+        content: "Exercices",
+        isChecked: false,
+      }),
+      checklistRow({
+        eventUid: "exam-next",
+        content: "Fiche",
+        isChecked: true,
+      }),
+    ],
+  }
+
+  it("lists everything with no filter", () => {
+    expect(uids(search(mixed, "analyse"))).toEqual({
+      upcoming: ["course-next", "exam-next", "mine"],
+      past: ["exam-past"],
+    })
+  })
+
+  it("upcoming hides past events", () => {
+    expect(uids(search(mixed, "analyse", DEFAULT_SEARCH_FILTERS))).toEqual({
+      upcoming: ["course-next", "exam-next", "mine"],
+    })
+  })
+
+  it("exams keeps typed and keyword exams", () => {
+    expect(
+      uids(search(mixed, "analyse", { ...NO_SEARCH_FILTERS, exams: true })),
+    ).toEqual({ upcoming: ["exam-next"], past: ["exam-past"] })
+  })
+
+  it("combines filters with AND", () => {
+    expect(
+      uids(search(mixed, "", { ...DEFAULT_SEARCH_FILTERS, exams: true })),
+    ).toEqual({ upcoming: ["exam-next"] })
+  })
+
+  it("with tasks keeps events with an unchecked item only", () => {
+    expect(
+      uids(search(mixed, "", { ...NO_SEARCH_FILTERS, withTasks: true })),
+    ).toEqual({ upcoming: ["course-next"] })
+  })
+
+  it("personal keeps personal events only", () => {
+    expect(
+      uids(search(mixed, "", { ...NO_SEARCH_FILTERS, personal: true })),
+    ).toEqual({ upcoming: ["mine"] })
+  })
+
+  it("lists by date with no highlights for an empty query", () => {
+    const results = search(mixed, "  ", DEFAULT_SEARCH_FILTERS)
+    expect(uids(results)).toEqual({
+      upcoming: ["course-next", "mine", "exam-next"],
+    })
+    expect(results.total).toBe(3)
+    expect(results.sections[0]?.hits[0]?.highlights).toEqual({})
+  })
+
+  it("caps each group", () => {
+    const many = Array.from({ length: MAX_HITS_PER_GROUP + 5 }, (_, index) =>
+      syncedRow({
+        uid: `u${index}`,
+        startsAt: future(20),
+        endsAt: future(20, 10),
+      }),
+    )
+    expect(search({ syncedRows: many }, "math").total).toBe(MAX_HITS_PER_GROUP)
+  })
+})
+
+describe("snippetAround", () => {
+  it("returns short text unchanged", () => {
+    expect(snippetAround("court", [{ start: 0, end: 5 }])).toEqual({
+      text: "court",
+      ranges: [{ start: 0, end: 5 }],
+    })
+  })
+
+  it("returns text unchanged without a range", () => {
+    const text = "x".repeat(200)
+    expect(snippetAround(text, []).text).toBe(text)
+  })
+
+  it("trims both ends with ellipses and shifts the ranges", () => {
+    const text = `${"a ".repeat(60)}cible${" b".repeat(60)}`
+    const start = text.indexOf("cible")
+    const snippet = snippetAround(text, [{ start, end: start + 5 }])
+    expect(snippet.text.startsWith("…")).toBe(true)
+    expect(snippet.text.endsWith("…")).toBe(true)
+    const [range] = snippet.ranges
+    expect(range && snippet.text.slice(range.start, range.end)).toBe("cible")
+  })
+
+  it("keeps a match at the very start without a leading ellipsis", () => {
+    const text = `cible${" mot".repeat(40)}`
+    const snippet = snippetAround(text, [{ start: 0, end: 5 }])
+    expect(snippet.text.startsWith("cible")).toBe(true)
+    expect(snippet.text.endsWith("…")).toBe(true)
+  })
+
+  it("drops ranges outside the window", () => {
+    const text = `cible${" mot".repeat(60)} cible`
+    const snippet = snippetAround(text, [
+      { start: 0, end: 5 },
+      { start: text.length - 5, end: text.length },
+    ])
+    expect(snippet.ranges).toEqual([{ start: 0, end: 5 }])
+  })
+})

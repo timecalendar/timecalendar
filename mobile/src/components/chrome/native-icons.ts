@@ -44,6 +44,7 @@ const materialSymbols = {
   privacy_tip:
     require("@/assets/icons/material/privacy_tip.xml") as ImageSourcePropType,
   public: require("@/assets/icons/material/public.xml") as ImageSourcePropType,
+  search: require("@/assets/icons/material/search.xml") as ImageSourcePropType,
   share: require("@/assets/icons/material/share.xml") as ImageSourcePropType,
   today: require("@/assets/icons/material/today.xml") as ImageSourcePropType,
   view_week:

@@ -235,6 +235,11 @@ export default function RootLayout() {
                 via its own <Stack.Screen options>). Deep-linkable:
                 timecalendar-dev://event-details/<uid>. */}
                   <Stack.Screen name="event-details/[uid]" />
+                  {/* Instant offline search over the local timetable, pushed
+                from the Home header's search action. Header shown: the native
+                search field lives in it. Deep-linkable:
+                timecalendar-dev://search. */}
+                  <Stack.Screen name="search" />
                   {/* The hidden-events management screen (Phase 05 Ship A) — a Stack
                 sibling of (tabs), reached from Settings, where
                 hide-by-name (no per-event details surface) is un-hideable.

@@ -1,4 +1,4 @@
-import { Stack } from "expo-router"
+import { router, Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -29,6 +29,13 @@ export function HomeScreen() {
   const home = useHomeScreenController()
   const headerActions = useHeaderActions({
     right: [
+      {
+        icon: { ios: "magnifyingglass", android: "search" },
+        accessibilityLabel: t("search.open"),
+        accessibilityHint: t("search.open.hint"),
+        testID: "home-search",
+        onPress: () => router.push("/search"),
+      },
       {
         icon: { ios: "plus", android: "add" },
         accessibilityLabel: t("home.addPersonalEvent"),

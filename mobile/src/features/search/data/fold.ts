@@ -1,0 +1,104 @@
+// Accent- and case-insensitive text folding for the offline search engine.
+//
+// Diacritics are stripped with NFD decomposition + the Combining Diacritical
+// Marks block (U+0300–U+036F), the same Hermes-safe range the school search
+// uses (no \p{Diacritic} property escape). Folding is done one source code
+// point at a time so every folded character remembers the source span it came
+// from: a match found in folded text maps back to an exact highlight range in
+// the text the user sees, even when folding changes the length ("œ" → "oe", a
+// decomposed "e" + U+0301 → "e").
+
+const COMBINING_MARKS = /[̀-ͯ]/g
+
+// Ligatures and typographic variants French timetables actually contain.
+const SPECIAL_FOLDS: Readonly<Record<string, string>> = {
+  œ: "oe",
+  æ: "ae",
+  ß: "ss",
+  "’": "'",
+  "‘": "'",
+  " ": " ",
+}
+
+/** A half-open `[start, end)` range of UTF-16 offsets into a source string. */
+export interface TextRange {
+  start: number
+  end: number
+}
+
+export interface FoldedText {
+  /** The folded string: lowercase, no diacritics. */
+  text: string
+  /** Source offset where folded unit `i` starts. */
+  starts: readonly number[]
+  /** Source offset (exclusive) where folded unit `i` ends. */
+  ends: readonly number[]
+}
+
+function foldCodePoint(char: string): string {
+  const lower = char.toLowerCase()
+  const special = SPECIAL_FOLDS[lower]
+  if (special !== undefined) return special
+  return lower.normalize("NFD").replace(COMBINING_MARKS, "")
+}
+
+/** Fold a string without tracking offsets (queries, keyword tests). */
+export function foldString(source: string): string {
+  return foldText(source).text
+}
+
+/** Fold `source`, keeping a per-unit map back to source offsets. */
+export function foldText(source: string): FoldedText {
+  let text = ""
+  const starts: number[] = []
+  const ends: number[] = []
+  let offset = 0
+  for (const char of source) {
+    const folded = foldCodePoint(char)
+    const end = offset + char.length
+    for (let unit = 0; unit < folded.length; unit += 1) {
+      starts.push(offset)
+      ends.push(end)
+    }
+    text += folded
+    offset = end
+  }
+  return { text, starts, ends }
+}
+
+/** Map a `[start, end)` range of folded offsets back onto the source. */
+export function sourceRange(
+  folded: FoldedText,
+  start: number,
+  end: number,
+): TextRange {
+  return { start: folded.starts[start] ?? 0, end: folded.ends[end - 1] ?? 0 }
+}
+
+/**
+ * Sort and merge overlapping or touching ranges so a renderer can walk them
+ * left to right without double-wrapping a character.
+ */
+export function mergeRanges(ranges: readonly TextRange[]): TextRange[] {
+  const sorted = ranges
+    .filter((range) => range.end > range.start)
+    .sort((left, right) => left.start - right.start || right.end - left.end)
+  const merged: TextRange[] = []
+  for (const range of sorted) {
+    const last = merged[merged.length - 1]
+    if (last !== undefined && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end)
+    } else {
+      merged.push({ ...range })
+    }
+  }
+  return merged
+}
+
+/** Split a raw query into distinct folded tokens (AND semantics). */
+export function queryTokens(raw: string): string[] {
+  const tokens = foldString(raw)
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+  return [...new Set(tokens)]
+}
