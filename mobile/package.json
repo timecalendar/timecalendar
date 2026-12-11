@@ -76,7 +76,7 @@
     "istanbul-lib-coverage": "^3.2.2",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
-    "orval": "8.17.0",
+    "orval": "8.22.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "react-doctor": "0.9.13",
