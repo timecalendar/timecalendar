@@ -31,7 +31,7 @@ import {
   type ScreenshotTheme,
 } from "./screenshot-fixture"
 
-const DEFAULT_SCREENSHOT_ZOOM = 60
+const DEFAULT_SCREENSHOT_ZOOM = 74
 
 export interface SeedScreenshotOptions {
   locale: ScreenshotLocale
