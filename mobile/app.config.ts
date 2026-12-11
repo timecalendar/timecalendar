@@ -427,6 +427,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // variant e2e build) nor scheme-sniffing — is the security boundary that keeps
       // the import inert in production. Pure JS config; no fingerprint bump.
       appVariant: isDev ? "development" : "production",
+      // Perf-harness instrumentation (`CALENDAR_PAGING` logcat lines read by
+      // mobile/perf/) is emitted only when this is true (src/config/variant.ts).
+      perfVariant: isPerf,
       backendEnvironmentCapability,
     },
     updates:

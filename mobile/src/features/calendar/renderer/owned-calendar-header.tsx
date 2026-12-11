@@ -20,7 +20,6 @@ import {
 import { StateOpacity, useTheme } from "@/theme"
 
 import { PagerSlot, type PagerSlotSource } from "./owned-calendar-pager-slot"
-import { pagingLog } from "./owned-calendar-paging-log"
 
 const DAY_NUMBER_RATIO = 20 / 32
 const DAY_NUMBER_LINE_RATIO = 24 / 20
@@ -545,7 +544,6 @@ function HeaderSlot({
   datesHeight: number
 }) {
   const theme = useTheme()
-  pagingLog.render("slot")
   const weekdayFontSize = Math.min(
     11,
     Math.max(8, (width / presentation.columns.length - 8) * 0.75),

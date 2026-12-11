@@ -14,3 +14,10 @@ import Constants from "expo-constants"
 export function isDevVariant(): boolean {
   return Constants.expoConfig?.extra?.appVariant === "development"
 }
+
+// The profileable `APP_VARIANT=perf` build only. It shares the development
+// identity's runtime (`isDevVariant()` is also true there) but is the only
+// variant that emits perf-harness instrumentation logs (mobile/perf/README.md).
+export function isPerfVariant(): boolean {
+  return Constants.expoConfig?.extra?.perfVariant === true
+}

@@ -5,7 +5,7 @@
 // without a real resolved manifest.
 import Constants from "expo-constants"
 
-import { isDevVariant } from "./variant"
+import { isDevVariant, isPerfVariant } from "./variant"
 
 jest.mock("expo-constants", () => ({ expoConfig: { extra: {} } }))
 
@@ -30,5 +30,27 @@ describe("isDevVariant", () => {
 
     mockConstants.expoConfig = null
     expect(isDevVariant()).toBe(false)
+  })
+})
+
+describe("isPerfVariant", () => {
+  it("is true only when the resolved manifest flags the perf build", () => {
+    mockConstants.expoConfig = {
+      extra: { appVariant: "development", perfVariant: true },
+    }
+    expect(isPerfVariant()).toBe(true)
+  })
+
+  it("is false for development, production, and a missing extra", () => {
+    mockConstants.expoConfig = {
+      extra: { appVariant: "development", perfVariant: false },
+    }
+    expect(isPerfVariant()).toBe(false)
+
+    mockConstants.expoConfig = { extra: { appVariant: "production" } }
+    expect(isPerfVariant()).toBe(false)
+
+    mockConstants.expoConfig = null
+    expect(isPerfVariant()).toBe(false)
   })
 })
