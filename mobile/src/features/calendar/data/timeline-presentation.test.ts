@@ -298,6 +298,33 @@ describe("autumn DST day (Europe/Paris, 2026-10-25)", () => {
     expect(tile).toMatchObject({ startMinute: 22 * 60, endMinute: 24 * 60 })
   })
 
+  it("does not inflate a clamped sub-minute tile's overlap end by its seconds", () => {
+    // 10:00:10–10:00:40 Paris is drawn 10:00–10:01; it must not share a row
+    // with a tile starting exactly at 10:01:00 (projected end 10:01, not 10:01:40).
+    const tiles = dayTiles([
+      event("blip", "2026-09-14T08:00:10.000Z", "2026-09-14T08:00:40.000Z"),
+      event("next", "2026-09-14T08:01:00.000Z", "2026-09-14T08:30:00.000Z"),
+    ])
+    expect(
+      tiles.map((t) => [t.identity.uid, t.startMinute, t.endMinute]),
+    ).toEqual([
+      ["blip", 600, 601],
+      ["next", 601, 630],
+    ])
+    for (const tile of tiles) {
+      expect(tile).toMatchObject({ column: 0, columns: 1 })
+    }
+  })
+
+  it("still keeps the end's seconds when the end minute is not clamped", () => {
+    // 10:00:10–10:01:40 really ends at 10:01:40, overlapping a 10:01:20 start.
+    const tiles = dayTiles([
+      event("a", "2026-09-14T08:00:10.000Z", "2026-09-14T08:01:40.000Z"),
+      event("b", "2026-09-14T08:01:20.000Z", "2026-09-14T08:30:00.000Z"),
+    ])
+    expect(tiles.map((t) => t.columns)).toEqual([2, 2])
+  })
+
   it("keeps sub-minute ends exact", () => {
     const [tile] = dayTiles([
       event("odd", "2026-09-14T08:00:30.000Z", "2026-09-14T09:00:00.000Z"),

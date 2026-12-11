@@ -77,6 +77,25 @@ export function intersectsRange(
   })
 }
 
+// Keep one row per uid (each table's primary key). Keyed on the TRIMMED uid —
+// the decoder trims it into the event id, so a legacy whitespace-padded " a "
+// and "a" would otherwise render as two events with one id (duplicated Home
+// tiles, a crashed overlap layout). First row wins. A blank uid is left for the
+// decoder to reject as an invalid identity. Shared by the Home snapshot read and
+// the calendar window reader so both paths dedupe identically.
+export function uniqueByUid<Row extends { uid: string }>(
+  rows: readonly Row[],
+): Row[] {
+  const byUid = new Map<string, Row>()
+  const blank: Row[] = []
+  for (const row of rows) {
+    const uid = typeof row.uid === "string" ? row.uid.trim() : ""
+    if (uid.length === 0) blank.push(row)
+    else if (!byUid.has(uid)) byUid.set(uid, row)
+  }
+  return [...byUid.values(), ...blank]
+}
+
 function useRejectedRowDiagnostics(
   ready: boolean,
   revision: string,
@@ -102,11 +121,10 @@ export function useCalendarEventsSnapshot(
   const calendarSources = useUserCalendarsSnapshot()
   const subjects = useSubjectOverrideSnapshot()
 
-  const syncedDecoded = decodeSyncedEventRows([
-    ...synced.timedRows,
-    ...synced.dateOnlyRows,
-  ])
-  const personalDecoded = decodePersonalEventRows(personal.rows)
+  const syncedDecoded = decodeSyncedEventRows(
+    uniqueByUid([...synced.timedRows, ...synced.dateOnlyRows]),
+  )
+  const personalDecoded = decodePersonalEventRows(uniqueByUid(personal.rows))
   const decoded = {
     events: [...syncedDecoded.accepted, ...personalDecoded.accepted],
     rejectedCounts: addCounts(

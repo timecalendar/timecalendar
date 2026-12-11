@@ -110,7 +110,7 @@ export function HomeScreen() {
               displayZone={home.displayZone}
               events={home.upcoming}
               checklistProgress={home.checklistProgress}
-              todayEventCount={home.todayEvents.length}
+              todayTimedCount={home.timed.length}
               nextDay={home.nextDay}
               onOpenCalendar={home.openCalendar}
               commands={home.eventCommands}

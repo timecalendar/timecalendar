@@ -152,17 +152,37 @@ function timedSegments(
   return segments
 }
 
+// Whether segmentEndMinute clamped the end up to `startMinute + 1` because the
+// segment really ends inside its start minute (the end's own minute is then
+// `startMinute`, not `endMinute`).
+function endMinuteWasClamped(tile: TimedTileV1): boolean {
+  if (tile.endMinute !== tile.startMinute + 1) return false
+  if (tile.continuesBefore) return true
+  const realEnd =
+    subMinuteMs(tile.startsAt) +
+    (tile.endsAt.getTime() - tile.startsAt.getTime())
+  return realEnd < MS_PER_MINUTE
+}
+
 // The tile's interval on the column's WALL CLOCK (ms since the column's
 // midnight). Overlaps are laid out on what the column draws, not on instants:
 // on the autumn DST day 02:15 CEST and 02:15 CET are an hour apart as instants
 // but occupy the same pixels, so they must share the row in two columns.
+//
+// The end keeps its seconds only when `endMinute` is the end's own minute. A
+// sub-minute tile (10:00:10–10:00:40) has its end clamped UP to
+// `startMinute + 1` (10:01); adding the end's 40 s there would inflate it to
+// 10:01:40 and steal a column from a 10:01:00 neighbour it never touches. A
+// clamped end is projected at the drawn minute boundary instead. A
+// continuation's segment start (the day start) is not on the tile, so a
+// one-minute continuation is projected at its drawn boundary too.
 function projectedInterval(tile: TimedTileV1) {
   const startsAt =
     tile.startMinute * MS_PER_MINUTE +
     (tile.continuesBefore ? 0 : subMinuteMs(tile.startsAt))
   const endsAt =
-    tile.endMinute >= MINUTES_PER_DAY
-      ? MINUTES_PER_DAY * MS_PER_MINUTE
+    tile.endMinute >= MINUTES_PER_DAY || endMinuteWasClamped(tile)
+      ? Math.min(tile.endMinute, MINUTES_PER_DAY) * MS_PER_MINUTE
       : tile.endMinute * MS_PER_MINUTE + subMinuteMs(tile.endsAt)
   return {
     identity: tile.identity,

@@ -259,3 +259,107 @@ describe("rowToCalendarEvent", () => {
     ).toThrow("Invalid calendar event row")
   })
 })
+
+describe("tryDtoToRow runtime validation", () => {
+  const asDto = (value: unknown) => value as CalendarEventForPublic
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a number", 42],
+    ["a string", "event"],
+    ["a boolean", true],
+    ["an array", []],
+  ])("skips %s DTO without throwing", (_, value) => {
+    expect(() => tryDtoToRow(asDto(value), "cal-1")).not.toThrow()
+    expect(tryDtoToRow(asDto(value), "cal-1")).toBeNull()
+  })
+
+  it.each(["title", "color", "groupColor", "type", "uid"] as const)(
+    "skips a DTO whose NOT NULL %s is missing or non-string",
+    (field) => {
+      for (const bad of [undefined, null, 7, {}]) {
+        const dto = { ...dtoEvent(), [field]: bad }
+        expect(tryDtoToRow(asDto(dto), "cal-1")).toBeNull()
+      }
+      const { [field]: _omitted, ...missing } = dtoEvent()
+      expect(tryDtoToRow(asDto(missing), "cal-1")).toBeNull()
+    },
+  )
+
+  it.each([undefined, null, "true", 1])(
+    "skips a DTO whose allDay is %p (not a boolean)",
+    (allDay) => {
+      expect(tryDtoToRow(asDto({ ...dtoEvent(), allDay }), "cal-1")).toBeNull()
+    },
+  )
+
+  it.each([undefined, null, "Dr. Ada", { 0: "x" }, [1, 2]])(
+    "skips a DTO whose teachers is %p (not a string array)",
+    (teachers) => {
+      expect(
+        tryDtoToRow(asDto({ ...dtoEvent(), teachers }), "cal-1"),
+      ).toBeNull()
+    },
+  )
+
+  it.each([undefined, null, "CM", { name: "CM" }])(
+    "skips a DTO whose tags is %p (not an array)",
+    (tags) => {
+      expect(tryDtoToRow(asDto({ ...dtoEvent(), tags }), "cal-1")).toBeNull()
+    },
+  )
+
+  it("skips a DTO when the parent userCalendarId is missing or non-string", () => {
+    expect(tryDtoToRow(dtoEvent(), "")).toBeNull()
+    expect(tryDtoToRow(dtoEvent(), undefined as unknown as string)).toBeNull()
+    expect(tryDtoToRow(dtoEvent(), 12 as unknown as string)).toBeNull()
+  })
+
+  it("normalizes wrong-typed nullable columns to null instead of skipping", () => {
+    const row = tryDtoToRow(
+      asDto({
+        ...dtoEvent(),
+        location: 12,
+        description: undefined,
+        fields: "canceled",
+      }),
+      "cal-1",
+    )
+    expect(row).not.toBeNull()
+    expect(row?.location).toBeNull()
+    expect(row?.description).toBeNull()
+    expect(row?.fields).toBeNull()
+  })
+
+  it("returns null instead of throwing on an unserializable tag", () => {
+    const cyclic: Record<string, unknown> = { name: "CM" }
+    cyclic.self = cyclic
+    expect(
+      tryDtoToRow(asDto({ ...dtoEvent(), tags: [cyclic] }), "cal-1"),
+    ).toBeNull()
+  })
+
+  it("produces a row with every NOT NULL column populated for a valid DTO", () => {
+    const row = tryDtoToRow(dtoEvent(), "cal-1")
+    expect(row).not.toBeNull()
+    for (const key of [
+      "uid",
+      "title",
+      "color",
+      "groupColor",
+      "startsAt",
+      "endsAt",
+      "exportedAt",
+      "allDay",
+      "teachers",
+      "tags",
+      "type",
+      "userCalendarId",
+    ] as const) {
+      expect(row?.[key]).not.toBeNull()
+      expect(row?.[key]).not.toBeUndefined()
+    }
+    expect(row).toEqual(dtoToRow(dtoEvent(), "cal-1"))
+  })
+})

@@ -38,7 +38,11 @@ interface UpcomingSectionProps {
   displayZone: string
   events: CalendarEvent[]
   checklistProgress: ChecklistProgressMap
-  todayEventCount: number
+  // Today's TIMED events only: the shelf lists remaining timed events, so
+  // "finished for today" is only true once a timed day has run out. An
+  // all-day-only (or >= 24h promoted) day has nothing to finish, so it falls
+  // through to tomorrow's NextDayCard instead.
+  todayTimedCount: number
   nextDay: NextActiveDay | undefined
   onOpenCalendar: (day: Date) => void
   commands: HomeEventCommands
@@ -52,14 +56,14 @@ export function UpcomingSection({
   displayZone,
   events,
   checklistProgress,
-  todayEventCount,
+  todayTimedCount,
   nextDay,
   onOpenCalendar,
   commands,
 }: UpcomingSectionProps) {
   const { t } = useTranslation()
   const isEmpty =
-    events.length === 0 && todayEventCount === 0 && nextDay === undefined
+    events.length === 0 && todayTimedCount === 0 && nextDay === undefined
 
   return (
     <View style={styles.section}>
@@ -89,7 +93,7 @@ export function UpcomingSection({
           displayZone={displayZone}
           commands={commands}
         />
-      ) : todayEventCount > 0 ? (
+      ) : todayTimedCount > 0 ? (
         <View style={laneStyle}>
           <ThemedText themeColor="textSecondary">
             {t("home.upcoming.finished")}

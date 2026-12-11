@@ -17,6 +17,7 @@ import {
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
   Colors,
   Layout,
@@ -65,6 +66,12 @@ jest.mock("@/features/hidden-events/data", () => ({
   }),
 }))
 
+// Wraps the real device-setting read so a test can pin the 12/24h clock.
+jest.mock("@/hooks/use-uses-24-hour-clock", () => {
+  const actual = jest.requireActual("@/hooks/use-uses-24-hour-clock")
+  return { useUses24HourClock: jest.fn(actual.useUses24HourClock) }
+})
+
 const mockScreenOptions = jest.fn()
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
@@ -85,6 +92,10 @@ const mockUseCalendarEvents = useCalendarEvents as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
 const mockUseUserCalendarsSnapshot = useUserCalendarsSnapshot as jest.Mock
+const mockUseUses24HourClock = useUses24HourClock as jest.Mock
+const realUseUses24HourClock = jest.requireActual<
+  typeof import("@/hooks/use-uses-24-hour-clock")
+>("@/hooks/use-uses-24-hour-clock").useUses24HourClock
 const heldCalendars = {
   calendars: [{ id: "cal-1" }],
   ready: true,
@@ -204,6 +215,7 @@ beforeEach(() => {
   mockUseCalendarEvents.mockReturnValue([])
   mockUseChecklistProgress.mockReturnValue(new Map())
   mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
+  mockUseUses24HourClock.mockImplementation(realUseUses24HourClock)
 })
 
 describe("HomeScreen", () => {
@@ -528,6 +540,33 @@ describe("HomeScreen", () => {
     }
   })
 
+  it.each([
+    [true, /^Algorithms\n.*13:00.*\nRoom A1$/],
+    [false, /^Algorithms\n.*1:00\sPM.*\nRoom A1$/],
+  ])(
+    "shares with the device clock preference (uses24HourClock=%p)",
+    async (uses24HourClock, expected) => {
+      mockUseUses24HourClock.mockReturnValue(uses24HourClock)
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
+      mockUseCalendarEvents.mockReturnValue([
+        todayEvent({ id: "sync-1", userCalendarId: "cal-1" }),
+      ])
+      try {
+        await render(<HomeScreen />)
+        await fireEvent(screen.getByTestId("upcoming-card-sync-1"), "longPress")
+        await fireEvent.press(screen.getByTestId("menu-action-share"))
+        const message = (share.mock.lastCall?.[0] as { message: string })
+          .message
+        expect(message).toMatch(expected)
+        if (uses24HourClock) expect(message).not.toMatch(/PM/)
+      } finally {
+        share.mockRestore()
+      }
+    },
+  )
+
   it("offers edit instead of hide on a personal tile's long-press menu", async () => {
     mockUseCalendarEvents.mockReturnValue([todayEvent()])
     await render(<HomeScreen />)
@@ -625,6 +664,56 @@ describe("HomeScreen", () => {
     expect(
       screen.getByText("On the schedule all day, with no fixed time."),
     ).toBeTruthy()
+  })
+
+  it("still previews tomorrow on an all-day-only day instead of claiming it finished", async () => {
+    const today = new Date()
+    const allDay = todayEvent({
+      allDay: true,
+      startsAt: new Date(
+        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
+      ),
+      endsAt: new Date(
+        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1),
+      ),
+    })
+    const tomorrow = todayEvent({ id: "ev-2" })
+    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
+    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
+    mockUseCalendarEvents.mockReturnValue([allDay, tomorrow])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-all-day")).toBeTruthy()
+    expect(screen.queryByText("Everything is finished for today.")).toBeNull()
+    expect(screen.getByTestId("home-next-day")).toBeTruthy()
+  })
+
+  it("still previews tomorrow when today's only event is a >= 24h promoted one", async () => {
+    const multiDay = todayEvent({
+      startsAt: new Date(2026, 5, 15, 20),
+      endsAt: new Date(2026, 5, 17, 8),
+    })
+    const tomorrow = todayEvent({ id: "ev-2" })
+    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
+    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
+    mockUseCalendarEvents.mockReturnValue([multiDay, tomorrow])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-all-day")).toBeTruthy()
+    expect(screen.queryByText("Everything is finished for today.")).toBeNull()
+    expect(screen.getByTestId("home-next-day")).toBeTruthy()
+  })
+
+  it("says the day is finished once today's timed events are over", async () => {
+    const past = todayEvent({
+      startsAt: new Date(2026, 5, 16, 8),
+      endsAt: new Date(2026, 5, 16, 9),
+    })
+    const tomorrow = todayEvent({ id: "ev-2" })
+    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
+    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
+    mockUseCalendarEvents.mockReturnValue([past, tomorrow])
+    await render(<HomeScreen />)
+    expect(screen.getByText("Everything is finished for today.")).toBeTruthy()
+    expect(screen.queryByTestId("home-next-day")).toBeNull()
   })
 
   it("uses the FAB as Android's add affordance", async () => {

@@ -46,7 +46,9 @@ export async function getById(uid: string): Promise<PersonalEvent | undefined> {
 
 // Upsert by uid — mirrors the Flutter `put` (one write path for create + edit).
 // The uid is stored trimmed; saving a legacy whitespace-padded event replaces
-// its padded row instead of leaving a duplicate beside the trimmed one.
+// its padded row instead of leaving a duplicate beside the trimmed one, and its
+// checklist items are re-keyed to the trimmed uid in the same transaction so an
+// edit never orphans them.
 export async function upsert(event: PersonalEvent): Promise<void> {
   const uid = event.uid.trim()
   if (uid.length === 0) throw new TypeError("Personal event uid is empty")
@@ -64,6 +66,10 @@ export async function upsert(event: PersonalEvent): Promise<void> {
   db.transaction((tx) => {
     for (const stored of legacyUids) {
       tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
+      tx.update(checklistItems)
+        .set({ eventUid: uid })
+        .where(eq(checklistItems.eventUid, stored))
+        .run()
     }
     tx.insert(personalEvents)
       .values(row)
@@ -75,11 +81,21 @@ export async function upsert(event: PersonalEvent): Promise<void> {
 // A personal event's uid never comes back once deleted (unlike a synced uid a
 // later sync may restore), so its checklist items are purged with it — in ONE
 // synchronous transaction (`.run()` executors, as checklist reorder) so a crash
-// can never leave orphaned checklist_items behind (G3-Mi4).
+// can never leave orphaned checklist_items behind (G3-Mi4). The uid is trimmed
+// like every other lookup, and a legacy whitespace-padded row (plus checklist
+// items still keyed by its padded uid) is purged alongside the trimmed one.
 export async function remove(uid: string): Promise<void> {
+  const trimmed = uid.trim()
+  if (trimmed.length === 0) return
+  const storedUids = new Set<string>([trimmed])
+  for (const row of await db.select().from(personalEvents)) {
+    if (row.uid.trim() === trimmed) storedUids.add(row.uid)
+  }
   db.transaction((tx) => {
-    tx.delete(checklistItems).where(eq(checklistItems.eventUid, uid)).run()
-    tx.delete(personalEvents).where(eq(personalEvents.uid, uid)).run()
+    for (const stored of storedUids) {
+      tx.delete(checklistItems).where(eq(checklistItems.eventUid, stored)).run()
+      tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
+    }
   })
 }
 
