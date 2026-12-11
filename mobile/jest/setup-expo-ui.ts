@@ -253,6 +253,8 @@ jest.mock("@expo/ui/swift-ui/modifiers", () => {
     },
     tint: (value: unknown) => modifier("tint", value),
     datePickerStyle: (value: string) => modifier("datePickerStyle", value),
+    pickerStyle: (value: string) => modifier("pickerStyle", value),
+    tag: (value: string | number) => modifier("tag", value),
     environment: (key: string, value: string) =>
       modifier("environment", { key, value }),
     labelsHidden: () => modifier("labelsHidden"),
@@ -551,6 +553,53 @@ jest.mock("@expo/ui/swift-ui", () => {
       props.children ?? React.createElement(NativeText, null, props.label),
     )
   }
+  // A Picker whose options are `Text` children carrying a `tag` modifier. The
+  // segmented style (UISegmentedControl) exposes each segment as a button
+  // with the selected trait; the hidden label names the whole control.
+  function Picker(props: {
+    label?: unknown
+    selection?: unknown
+    onSelectionChange?: (value: unknown) => void
+    children?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+    testID?: string
+  }) {
+    const options = React.Children.toArray(props.children).filter(
+      (child: unknown) => React.isValidElement(child),
+    ) as {
+      key: string
+      props: {
+        children?: unknown
+        modifiers?: { $type: string; value: unknown }[]
+      }
+    }[]
+    return React.createElement(
+      View,
+      {
+        testID: props.testID,
+        pickerStyle: modifierValue(props.modifiers, "pickerStyle"),
+        accessibilityLabel:
+          typeof props.label === "string" ? props.label : undefined,
+      },
+      options.map((option) => {
+        const value = modifierValue(option.props.modifiers, "tag")
+        return React.createElement(
+          Pressable,
+          {
+            key: option.key,
+            testID: modifierValue(
+              option.props.modifiers,
+              "accessibilityIdentifier",
+            ),
+            accessibilityRole: "button",
+            accessibilityState: { selected: value === props.selection },
+            onPress: () => props.onSelectionChange?.(value),
+          },
+          React.createElement(NativeText, null, option.props.children),
+        )
+      }),
+    )
+  }
   function DatePicker(props: {
     title?: string
     selection?: Date
@@ -681,6 +730,7 @@ jest.mock("@expo/ui/swift-ui", () => {
     Host,
     Image,
     LabeledContent,
+    Picker,
     ProgressView,
     RNHostView,
     Spacer,
@@ -1073,6 +1123,25 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     )
   }
   Object.assign(FloatingActionButton, { Icon: Slot })
+  // The extended FAB merges its icon and text slots into one button node,
+  // named by the visible text.
+  function ExtendedFloatingActionButton(props: {
+    children?: unknown
+    onClick?: () => void
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      Pressable,
+      {
+        testID: testID(props.modifiers),
+        accessibilityRole: "button",
+        extended: true,
+        onPress: props.onClick,
+      },
+      props.children,
+    )
+  }
+  Object.assign(ExtendedFloatingActionButton, { Icon: Slot, Text: Slot })
   function Badge(props: { children?: unknown }) {
     return React.createElement(
       View,
@@ -1200,6 +1269,39 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   }
   FilterChip.Label = Slot
   FilterChip.LeadingIcon = Slot
+  // M3 single-choice segmented buttons: the row is a selectable group and
+  // each SegmentedButton a Role.RadioButton node named by its label slot.
+  function SingleChoiceSegmentedButtonRow(props: {
+    children?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      View,
+      {
+        testID: testID(props.modifiers),
+        modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
+      },
+      props.children,
+    )
+  }
+  function SegmentedButton(props: {
+    children?: unknown
+    selected?: boolean
+    onClick?: () => void
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      Pressable,
+      {
+        testID: testID(props.modifiers),
+        accessibilityRole: "radio",
+        accessibilityState: { selected: props.selected === true },
+        onPress: props.onClick,
+      },
+      props.children,
+    )
+  }
+  SegmentedButton.Label = Slot
   function CircularProgressIndicator(props: {
     modifiers?: { $type: string; value: unknown }[]
   }) {
@@ -1214,6 +1316,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     Column,
     DropdownMenu,
     DropdownMenuItem,
+    ExtendedFloatingActionButton,
     FilterChip,
     FloatingActionButton,
     HorizontalDivider,
@@ -1227,6 +1330,8 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     RadioButton,
     RNHostView,
     Row,
+    SegmentedButton,
+    SingleChoiceSegmentedButtonRow,
     Switch,
     Text,
     TextButton,

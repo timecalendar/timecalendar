@@ -4,7 +4,7 @@ import { ListRow, ListSection } from "@/design"
 import { displayEventTitle } from "@/features/calendar/data"
 import { joinDot, useTasksHub } from "@/features/tasks-hub/data"
 
-import { useCountdownText } from "./exam-strip"
+import { useCountdownText } from "./countdown-text"
 
 // A one-row grouped card linking to the Tasks hub — open and overdue counts,
 // and the next exam's countdown. Self-contained (it reads the hub itself), so

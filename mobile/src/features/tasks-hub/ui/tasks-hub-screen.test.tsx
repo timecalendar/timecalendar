@@ -8,6 +8,7 @@ import {
 
 import { haptics } from "@/design"
 import {
+  countdownFor,
   groupTasks,
   type HubTask,
   type TasksHub,
@@ -17,12 +18,14 @@ import {
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { Colors } from "@/theme"
 
 import { TasksHubScreen, UNDO_TIMEOUT_MS } from "./tasks-hub-screen"
 
-// The hub screen over a mocked hub read + write hook (the selectors run for
-// real to build the groups); copy comes from the real English catalog.
+// The Deadline Ledger over a mocked hub read + write hook (the selectors run
+// for real to build the groups); copy comes from the real catalogs.
 
 jest.mock("@/features/tasks-hub/data", () => ({
   ...jest.requireActual("@/features/tasks-hub/data"),
@@ -36,38 +39,52 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
+// RN's Jest preset reports a 2x font scale, an accessibility text size; the
+// default here is the standard size, and one test raises it.
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
+
 const mockUseTasksHub = useTasksHub as jest.Mock
 const mockUseTaskActions = useTaskActions as jest.Mock
 
 const ZONE = "Europe/Paris"
+// Monday 14 December 2026, 10:00 in Paris.
 const NOW = new Date("2026-12-14T09:00:00Z")
 
 const bdd = timedEvent(
   "td-bdd",
   "2026-12-14T12:30:00Z",
   "2026-12-14T14:00:00Z",
-  {
-    title: "TD Bases de données",
-    location: "Salle 204",
-  },
+  { title: "TD Bases de données", location: "Salle 204" },
 )
 const past = timedEvent(
   "past",
   "2026-12-10T08:00:00Z",
   "2026-12-10T09:00:00Z",
-  {
-    title: "CM Réseaux",
-  },
+  { title: "CM Réseaux" },
 )
+const lab = timedEvent("lab", "2026-12-18T08:00:00Z", "2026-12-18T10:00:00Z", {
+  title: "TP Chimie",
+})
 const partiel = timedEvent(
   "partiel",
   "2026-12-17T07:30:00Z",
   "2026-12-17T09:30:00Z",
-  {
-    title: "Partiel BDD",
-    location: "Hall C",
-  },
+  { title: "Partiel BDD", location: "Hall C", color: "#1E5EFF" },
 )
+
+const examOf = (event: typeof partiel): UpcomingExam => ({
+  event,
+  countdown: countdownFor(event, NOW, ZONE),
+})
 
 function hub(
   tasks: HubTask[],
@@ -91,20 +108,59 @@ function hub(
   }
 }
 
+const todayTask: HubTask = {
+  item: checklistItem("t1", "td-bdd", { content: "Rendre le TP" }),
+  owner: bdd,
+}
+const overdueTask: HubTask = {
+  item: checklistItem("t2", "past", { content: "Relire le cours" }),
+  owner: past,
+}
+const labTask: HubTask = {
+  item: checklistItem("t3", "lab", { content: "Préparer le compte rendu" }),
+  owner: lab,
+}
+const doneTask: HubTask = {
+  item: checklistItem("t4", "td-bdd", {
+    content: "Imprimer le sujet",
+    isChecked: true,
+  }),
+  owner: bdd,
+}
+
 const setChecked = jest.fn()
+const removeTask = jest.fn()
+const restoreTask = jest.fn()
+
+async function renderHub(view: TasksHub) {
+  mockUseTasksHub.mockReturnValue(view)
+  return render(<TasksHubScreen />)
+}
+
+const sectionKeys = (view: Awaited<ReturnType<typeof renderHub>>) =>
+  view
+    .queryAllByTestId(/^tasks-hub-bucket-[a-zA-Z]+$/u)
+    .map((section) => section.props.testID as string)
 
 beforeEach(async () => {
   jest.useRealTimers()
   jest.clearAllMocks()
-  setChecked.mockReset()
-  setChecked.mockResolvedValue(true)
+  mockFontScale = 1
+  stackToolbarMock.reset()
+  for (const action of [setChecked, removeTask, restoreTask]) {
+    action.mockReset()
+    action.mockResolvedValue(true)
+  }
   mockUseTaskActions.mockReturnValue({
     setChecked,
     addTask: jest.fn(),
+    removeTask,
+    restoreTask,
     failed: false,
   })
   jest.spyOn(haptics, "selection").mockImplementation(() => undefined)
   jest.spyOn(haptics, "error").mockImplementation(() => undefined)
+  jest.spyOn(haptics, "impactMedium").mockImplementation(() => undefined)
   await i18n.changeLanguage("en")
 })
 
@@ -115,62 +171,277 @@ afterEach(async () => {
 })
 
 describe("TasksHubScreen", () => {
-  it("shows a loading state until the hub is ready", async () => {
-    mockUseTasksHub.mockReturnValue(hub([], [], false))
-    const view = await render(<TasksHubScreen />)
-    expect(view.getByTestId("tasks-hub-loading")).toBeTruthy()
+  it("titles the page with an iOS large title", async () => {
+    await renderHub(hub([todayTask]))
+    expect(stackToolbarMock.screenOptions).toMatchObject({
+      title: "Tasks",
+      headerLargeTitleEnabled: true,
+    })
   })
 
-  it("shows warm empty states and opens quick-add", async () => {
-    mockUseTasksHub.mockReturnValue(hub([]))
-    const view = await render(<TasksHubScreen />)
-    expect(view.getByText("No tasks yet")).toBeTruthy()
-    expect(view.getByText("No exams in sight")).toBeTruthy()
-    await fireEvent.press(view.getByTestId("tasks-hub-empty-add"))
+  it("shows one locked loading state until the hub is ready", async () => {
+    const view = await renderHub(hub([todayTask], [], false))
+    expect(view.getByTestId("tasks-hub-loading")).toBeTruthy()
+    expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+    expect(view.queryByTestId("tasks-hub-filter")).toBeNull()
+    expect(view.getByTestId("tasks-hub-scroll").props.scrollEnabled).toBe(false)
+  })
+
+  describe("State D, nothing at all", () => {
+    it("is one neutral empty state that opens quick-add", async () => {
+      const view = await renderHub(hub([]))
+      const empty = view.getByTestId("tasks-hub-empty")
+      expect(within(empty).getByText("No tasks")).toBeTruthy()
+      expect(
+        within(empty).getByText("No exams in the next 30 days"),
+      ).toBeTruthy()
+      // Nothing else stacks above or below it.
+      expect(sectionKeys(view)).toEqual([])
+      expect(view.queryByTestId("tasks-hub-filter")).toBeNull()
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
+
+      await fireEvent.press(view.getByTestId("tasks-hub-empty-add"))
+      expect(mockPush).toHaveBeenCalledWith("/task-add")
+    })
+
+    it("neither scrolls, bounces nor shows an indicator, laid out below the header", async () => {
+      const view = await renderHub(hub([]))
+      const scroll = view.getByTestId("tasks-hub-scroll")
+      expect(scroll.props).toMatchObject({
+        scrollEnabled: false,
+        bounces: false,
+        alwaysBounceVertical: false,
+        showsVerticalScrollIndicator: false,
+        contentInsetAdjustmentBehavior: "never",
+      })
+    })
+
+    it("still scrolls at accessibility text sizes, where it can overflow", async () => {
+      mockFontScale = 2
+      const view = await renderHub(hub([]))
+      expect(view.getByTestId("tasks-hub-scroll").props).toMatchObject({
+        scrollEnabled: true,
+        bounces: false,
+        alwaysBounceVertical: false,
+      })
+    })
+
+    it("reads neutrally in French", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(hub([]))
+      expect(view.getByText("Aucune tâche")).toBeTruthy()
+      expect(
+        view.getByText("Aucun examen dans les 30 prochains jours"),
+      ).toBeTruthy()
+      expect(view.getByText("Ajouter une tâche")).toBeTruthy()
+    })
+  })
+
+  describe("State A, tasks and exams", () => {
+    const populated = () =>
+      hub([todayTask, overdueTask, labTask, doneTask], [examOf(partiel)])
+
+    it("streams both kinds chronologically under one scrolling page", async () => {
+      const view = await renderHub(populated())
+      expect(sectionKeys(view)).toEqual([
+        "tasks-hub-bucket-overdue",
+        "tasks-hub-bucket-today",
+        "tasks-hub-bucket-thisWeek",
+      ])
+      // Thursday's exam sits before Friday's lab, in the same card.
+      const week = view.getByTestId("tasks-hub-bucket-thisWeek")
+      expect(
+        within(week)
+          .getAllByTestId(/^tasks-hub-(exam|owner)-[a-z0-9]+$/u)
+          .map((row) => row.props.testID as string),
+      ).toEqual(["tasks-hub-exam-partiel", "tasks-hub-owner-t3"])
+      expect(
+        view.getByTestId("tasks-hub-bucket-thisWeek-count"),
+      ).toHaveTextContent("2")
+
+      const scroll = view.getByTestId("tasks-hub-scroll")
+      expect(scroll.props).toMatchObject({
+        scrollEnabled: true,
+        contentInsetAdjustmentBehavior: "automatic",
+      })
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
+      expect(view.queryByText("No exams in sight")).toBeNull()
+    })
+
+    it("draws a task row: class ring, title over class, trailing when", async () => {
+      const view = await renderHub(populated())
+      expect(view.getByTestId("tasks-hub-content-t1-title")).toHaveTextContent(
+        "Rendre le TP",
+      )
+      expect(
+        view.getByTestId("tasks-hub-content-t1-subtitle"),
+      ).toHaveTextContent("TD Bases de données")
+      expect(view.getByTestId("tasks-hub-when-t1")).toHaveTextContent("13:30")
+      // An overdue task shows its past day in the destructive tone.
+      const overdueWhen = view.getByTestId("tasks-hub-when-t2")
+      expect(overdueWhen).toHaveTextContent("Thu 10")
+      expect(overdueWhen).toHaveStyle({ color: Colors.light.destructive })
+      expect(view.getByTestId("tasks-hub-when-t3")).toHaveTextContent("Fri 18")
+
+      const check = view.getByTestId("tasks-hub-check-t1")
+      expect(check.props.accessibilityRole).toBe("checkbox")
+      expect(check.props.accessibilityState).toEqual({ checked: false })
+      expect(check.props.accessibilityLabel).toBe("Rendre le TP")
+
+      const link = view.getByTestId("tasks-hub-owner-t1")
+      expect(link.props.accessibilityRole).toBe("link")
+      expect(link.props.accessibilityLabel).toBe(
+        "Class: TD Bases de données · 13:30",
+      )
+      await fireEvent.press(link)
+      expect(mockPush).toHaveBeenCalledWith("/event-details/td-bdd")
+    })
+
+    it("draws an exam as a milestone row with a spoken countdown", async () => {
+      const view = await renderHub(populated())
+      expect(
+        view.getByTestId("tasks-hub-exam-partiel-title"),
+      ).toHaveTextContent("Partiel BDD")
+      expect(
+        view.getByTestId("tasks-hub-exam-partiel-subtitle"),
+      ).toHaveTextContent("Exam · Thu 17 · 08:30 · Hall C")
+      expect(
+        view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
+          includeHiddenElements: true,
+        }),
+      ).toHaveTextContent("D-3")
+      // The class color reads on the white card, so the glyph keeps it.
+      expect(
+        view.getByTestId("tasks-hub-exam-glyph-partiel", {
+          includeHiddenElements: true,
+        }).props.tintColor,
+      ).toBe("#1E5EFF")
+
+      const row = view.getByTestId("tasks-hub-exam-partiel")
+      expect(row.props.accessibilityRole).toBe("link")
+      expect(row.props.accessibilityLabel).toBe(
+        "Partiel BDD · Exam · Thu 17 · 08:30 · Hall C · In 3 days",
+      )
+      await fireEvent.press(row)
+      expect(mockPush).toHaveBeenCalledWith("/event-details/partiel")
+    })
+
+    it("speaks French countdowns and labels", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(populated())
+      expect(
+        view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
+          includeHiddenElements: true,
+        }),
+      ).toHaveTextContent("J-3")
+      expect(
+        view.getByTestId("tasks-hub-exam-partiel").props.accessibilityLabel,
+      ).toBe("Partiel BDD · Examen · Jeu 17 · 08:30 · Hall C · Dans 3 jours")
+    })
+
+    it("falls back to the outline when a class color is too pale for the card", async () => {
+      const pale = { ...todayTask, owner: { ...bdd, color: "#FFF3B0" } }
+      const view = await renderHub(hub([pale], [examOf(partiel)]))
+      expect(
+        view.getByTestId("tasks-hub-check-icon-t1", {
+          includeHiddenElements: true,
+        }).props.tintColor,
+      ).toBe(Colors.light.outline)
+    })
+
+    it("filters the stream with the segmented control, All first", async () => {
+      const view = await renderHub(populated())
+      const tasksSegment = view.getByTestId("tasks-hub-filter-tasks")
+      expect(
+        view.getByTestId("tasks-hub-filter-all").props.accessibilityState,
+      ).toEqual({ selected: true })
+      expect(tasksSegment).toHaveTextContent("Tasks 3")
+      expect(view.getByTestId("tasks-hub-filter-exams")).toHaveTextContent(
+        "Exams 1",
+      )
+
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-exams"))
+      expect(sectionKeys(view)).toEqual(["tasks-hub-bucket-thisWeek"])
+      expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-owner-t3")).toBeNull()
+      // Completed tasks are not exams.
+      expect(view.queryByTestId("tasks-hub-completed")).toBeNull()
+
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
+      expect(sectionKeys(view)).toEqual([
+        "tasks-hub-bucket-overdue",
+        "tasks-hub-bucket-today",
+        "tasks-hub-bucket-thisWeek",
+      ])
+      expect(view.queryByTestId("tasks-hub-exam-partiel")).toBeNull()
+      expect(view.getByTestId("tasks-hub-completed")).toBeTruthy()
+
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-all"))
+      expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-owner-t3")).toBeTruthy()
+    })
+
+    it("folds completed tasks into one row at the end that expands in place", async () => {
+      const view = await renderHub(populated())
+      const toggle = view.getByTestId("tasks-hub-completed-toggle")
+      expect(toggle).toHaveTextContent(/^Completed/u)
+      expect(toggle.props.accessibilityValue).toEqual({ text: "1" })
+      expect(view.queryByTestId("tasks-hub-check-t4")).toBeNull()
+
+      await fireEvent.press(toggle)
+      const check = view.getByTestId("tasks-hub-check-t4")
+      expect(check.props.accessibilityState).toEqual({ checked: true })
+      expect(view.getByTestId("tasks-hub-content-t4-title")).toHaveStyle({
+        textDecorationLine: "line-through",
+      })
+    })
+  })
+
+  it("State B: no filter, and the missing exams are one quiet footnote", async () => {
+    const view = await renderHub(hub([todayTask, labTask]))
+    expect(view.queryByTestId("tasks-hub-filter")).toBeNull()
+    expect(view.getByTestId("tasks-hub-no-exams")).toHaveTextContent(
+      "No exams in the next 30 days",
+    )
+    expect(sectionKeys(view)).toEqual([
+      "tasks-hub-bucket-today",
+      "tasks-hub-bucket-thisWeek",
+    ])
+    expect(view.queryByTestId("tasks-hub-add-inline")).toBeNull()
+  })
+
+  it("State C: exams lead, with one inline Add row and no second empty state", async () => {
+    const view = await renderHub(hub([], [examOf(partiel)]))
+    expect(view.queryByTestId("tasks-hub-filter")).toBeNull()
+    expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+    expect(sectionKeys(view)).toEqual(["tasks-hub-bucket-thisWeek"])
+    const card = view.getByTestId("tasks-hub-bucket-thisWeek-card")
+    const add = within(card).getByTestId("tasks-hub-add-inline")
+    expect(add).toHaveTextContent("Add a task to a class")
+    expect(add.props.accessibilityRole).toBe("button")
+    expect(within(card).getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
+
+    await fireEvent.press(add)
     expect(mockPush).toHaveBeenCalledWith("/task-add")
   })
 
-  it("groups open tasks under their bucket with the owning class pill", async () => {
-    mockUseTasksHub.mockReturnValue(
-      hub([
-        {
-          item: checklistItem("t1", "td-bdd", { content: "Rendre le TP" }),
-          owner: bdd,
-        },
-        {
-          item: checklistItem("t2", "past", { content: "Relire le cours" }),
-          owner: past,
-        },
-      ]),
+  it("State C′: one neutral line above the Completed row, exams in place", async () => {
+    const view = await renderHub(hub([doneTask], [examOf(partiel)]))
+    expect(view.getByTestId("tasks-hub-no-open")).toHaveTextContent(
+      "No open tasks",
     )
-    const view = await render(<TasksHubScreen />)
-
-    expect(
-      view.getByTestId("tasks-hub-bucket-overdue-title"),
-    ).toHaveTextContent("Overdue")
-    expect(view.getByTestId("tasks-hub-bucket-today-title")).toHaveTextContent(
-      "Today",
-    )
-    expect(view.getByText("Rendre le TP")).toBeTruthy()
-    expect(
-      view.getByText("TD Bases de données · 13:30 · Salle 204"),
-    ).toBeTruthy()
-    expect(view.getByText("CM Réseaux · Thu 10 · 09:00")).toBeTruthy()
-    expect(view.queryByTestId("tasks-hub-completed")).toBeNull()
-
-    const check = view.getByTestId("tasks-hub-check-t1")
-    expect(check.props.accessibilityRole).toBe("checkbox")
-    expect(check.props.accessibilityState).toEqual({ checked: false })
-    expect(check.props.accessibilityLabel).toBe("Rendre le TP")
-
-    await fireEvent.press(view.getByTestId("tasks-hub-owner-t1"))
-    expect(mockPush).toHaveBeenCalledWith("/event-details/td-bdd")
+    expect(view.queryByText("All done, nice work!")).toBeNull()
+    expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
+    expect(view.getByTestId("tasks-hub-completed-toggle")).toBeTruthy()
+    // Both kinds exist, so the filter is there; under Exams the line goes.
+    await fireEvent.press(view.getByTestId("tasks-hub-filter-exams"))
+    expect(view.queryByTestId("tasks-hub-no-open")).toBeNull()
   })
 
   describe("a long Overdue backlog", () => {
     // One overdue task per past class, `days` days before NOW (newest first
     // = smallest `days`), plus one task due today that must stay reachable.
-    function overdueTask(days: number): HubTask {
+    function overdueBacklogTask(days: number): HubTask {
       const start = new Date(NOW.getTime() - days * 86_400_000 - 3_600_000)
       const owner = timedEvent(
         `old-${days}`,
@@ -185,68 +456,54 @@ describe("TasksHubScreen", () => {
         owner,
       }
     }
-    const todayTask: HubTask = {
-      item: checklistItem("today", "td-bdd", { content: "Rendre le TP" }),
-      owner: bdd,
-    }
     const backlog = (count: number) =>
       // Shuffled on purpose: the bucket orders by recency, not input order.
-      Array.from({ length: count }, (_, i) => overdueTask(i + 1)).reverse()
-
-    async function renderHub(tasks: HubTask[]) {
-      mockUseTasksHub.mockReturnValue(hub(tasks))
-      return render(<TasksHubScreen />)
-    }
+      Array.from({ length: count }, (_, i) =>
+        overdueBacklogTask(i + 1),
+      ).reverse()
     const overdueIds = (view: Awaited<ReturnType<typeof renderHub>>) =>
       within(view.getByTestId("tasks-hub-bucket-overdue"))
         .getAllByTestId(/^tasks-hub-task-[^-]+$/u)
         .map((row) => row.props.testID as string)
 
     it("lists five or fewer overdue tasks directly, with no expander", async () => {
-      const view = await renderHub([...backlog(5), todayTask])
+      const view = await renderHub(hub([...backlog(5), todayTask]))
       expect(overdueIds(view)).toEqual(
         [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
       )
       expect(view.queryByTestId("tasks-hub-overdue-toggle")).toBeNull()
-      expect(view.getByTestId("tasks-hub-task-today")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
     })
 
     it("shows the five most recent, then reveals and folds the rest", async () => {
-      const view = await renderHub([...backlog(32), todayTask])
+      const view = await renderHub(hub([...backlog(32), todayTask]))
       expect(overdueIds(view)).toEqual(
         [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
       )
-      expect(view.queryByTestId("tasks-hub-task-o6")).toBeNull()
+      expect(
+        view.getByTestId("tasks-hub-bucket-overdue-count"),
+      ).toHaveTextContent("32")
       // Today is not buried under the backlog.
-      expect(view.getByTestId("tasks-hub-task-today")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
 
       const toggle = () => view.getByTestId("tasks-hub-overdue-toggle")
       expect(toggle()).toHaveTextContent("Show 27 more overdue tasks")
-      expect(toggle().props.accessibilityState).toMatchObject({
-        expanded: false,
-      })
-
       await fireEvent.press(toggle())
       expect(haptics.selection).toHaveBeenCalled()
       expect(overdueIds(view)).toHaveLength(32)
-      expect(overdueIds(view).at(-1)).toBe("tasks-hub-task-o32")
       expect(toggle()).toHaveTextContent("Show fewer overdue tasks")
-      expect(toggle().props.accessibilityState).toMatchObject({
-        expanded: true,
-      })
-
       await fireEvent.press(toggle())
       expect(overdueIds(view)).toHaveLength(5)
     })
 
     it("counts the hidden tasks in French, singular and plural", async () => {
       await i18n.changeLanguage("fr")
-      const one = await renderHub(backlog(6))
+      const one = await renderHub(hub(backlog(6)))
       expect(one.getByTestId("tasks-hub-overdue-toggle")).toHaveTextContent(
         "Afficher 1 autre tâche en retard",
       )
       await cleanup()
-      const many = await renderHub(backlog(9))
+      const many = await renderHub(hub(backlog(9)))
       expect(many.getByTestId("tasks-hub-overdue-toggle")).toHaveTextContent(
         "Afficher 4 autres tâches en retard",
       )
@@ -254,16 +511,7 @@ describe("TasksHubScreen", () => {
   })
 
   it("ticks a task with haptics and offers Undo", async () => {
-    mockUseTasksHub.mockReturnValue(
-      hub([
-        {
-          item: checklistItem("t1", "td-bdd", { content: "Rendre le TP" }),
-          owner: bdd,
-        },
-      ]),
-    )
-    const view = await render(<TasksHubScreen />)
-
+    const view = await renderHub(hub([todayTask]))
     await act(async () => {
       fireEvent.press(view.getByTestId("tasks-hub-check-t1"))
     })
@@ -280,12 +528,7 @@ describe("TasksHubScreen", () => {
 
   it("dismisses the Undo banner on its own", async () => {
     jest.useFakeTimers()
-    mockUseTasksHub.mockReturnValue(
-      hub([
-        { item: checklistItem("t1", "td-bdd", { content: "A" }), owner: bdd },
-      ]),
-    )
-    const view = await render(<TasksHubScreen />)
+    const view = await renderHub(hub([todayTask]))
     await act(async () => {
       fireEvent.press(view.getByTestId("tasks-hub-check-t1"))
     })
@@ -296,14 +539,45 @@ describe("TasksHubScreen", () => {
     expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
   })
 
+  it("deletes a task from its swipe action and restores it on Undo", async () => {
+    const view = await renderHub(hub([todayTask, labTask]))
+    await act(async () => {
+      // The swipe-revealed tile stays out of the accessibility tree.
+      fireEvent.press(
+        view.getByTestId("tasks-hub-swipe-t1-delete", {
+          includeHiddenElements: true,
+        }),
+      )
+    })
+    expect(haptics.impactMedium).toHaveBeenCalled()
+    expect(removeTask).toHaveBeenCalledWith("t1")
+    expect(view.getByText("Task deleted")).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.press(view.getByText("Undo"))
+    })
+    expect(restoreTask).toHaveBeenCalledWith(todayTask.item)
+    expect(setChecked).not.toHaveBeenCalled()
+    expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+  })
+
+  it("offers Delete to assistive tech on the row itself", async () => {
+    const view = await renderHub(hub([todayTask]))
+    const link = view.getByTestId("tasks-hub-owner-t1")
+    expect(link.props.accessibilityActions).toEqual([
+      { name: "delete", label: "Delete" },
+    ])
+    await act(async () => {
+      link.props.onAccessibilityAction({
+        nativeEvent: { actionName: "delete" },
+      })
+    })
+    expect(removeTask).toHaveBeenCalledWith("t1")
+  })
+
   it("plays an error haptic and shows the notice when a write fails", async () => {
     setChecked.mockResolvedValue(false)
-    mockUseTasksHub.mockReturnValue(
-      hub([
-        { item: checklistItem("t1", "td-bdd", { content: "A" }), owner: bdd },
-      ]),
-    )
-    const view = await render(<TasksHubScreen />)
+    const view = await renderHub(hub([todayTask]))
     await act(async () => {
       fireEvent.press(view.getByTestId("tasks-hub-check-t1"))
     })
@@ -313,6 +587,8 @@ describe("TasksHubScreen", () => {
     mockUseTaskActions.mockReturnValue({
       setChecked,
       addTask: jest.fn(),
+      removeTask,
+      restoreTask,
       failed: true,
     })
     await view.rerender(<TasksHubScreen />)
@@ -321,91 +597,14 @@ describe("TasksHubScreen", () => {
     ).toBeTruthy()
   })
 
-  it("celebrates when everything is done and folds the completed tasks", async () => {
-    mockUseTasksHub.mockReturnValue(
-      hub([
-        {
-          item: checklistItem("t1", "td-bdd", {
-            content: "Rendre le TP",
-            isChecked: true,
-          }),
-          owner: bdd,
-        },
-      ]),
-    )
-    const view = await render(<TasksHubScreen />)
-
-    expect(view.getByText("All done, nice work!")).toBeTruthy()
-    expect(view.queryByText("Rendre le TP")).toBeNull()
-    await fireEvent.press(view.getByTestId("tasks-hub-completed-toggle"))
-    expect(view.getByText("Rendre le TP")).toBeTruthy()
-    expect(
-      view.getByTestId("tasks-hub-check-t1").props.accessibilityState,
-    ).toEqual({
-      checked: true,
-    })
-  })
-
-  it("renders the exam countdown strip linking to each exam", async () => {
-    mockUseTasksHub.mockReturnValue(
-      hub(
-        [],
-        [
-          { event: bdd, countdown: { kind: "today" } },
-          { event: partiel, countdown: { kind: "days", days: 3 } },
-        ],
-      ),
-    )
-    const view = await render(<TasksHubScreen />)
-
-    expect(
-      view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
-        includeHiddenElements: true,
-      }),
-    ).toHaveTextContent("D-3")
-    const tile = view.getByTestId("tasks-hub-exam-partiel")
-    expect(tile.props.accessibilityLabel).toBe(
-      "In 3 days · Partiel BDD · Thu 17 · 08:30 · Hall C",
-    )
-    expect(
-      view.getByTestId("tasks-hub-exam-countdown-td-bdd-label", {
-        includeHiddenElements: true,
-      }),
-    ).toHaveTextContent("Today")
-    await fireEvent.press(tile)
-    expect(mockPush).toHaveBeenCalledWith("/event-details/partiel")
-  })
-
-  it("speaks French countdowns", async () => {
-    await i18n.changeLanguage("fr")
-    mockUseTasksHub.mockReturnValue(
-      hub([], [{ event: partiel, countdown: { kind: "days", days: 3 } }]),
-    )
-    const view = await render(<TasksHubScreen />)
-    expect(
-      view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
-        includeHiddenElements: true,
-      }),
-    ).toHaveTextContent("J-3")
-    expect(
-      view.getByTestId("tasks-hub-exam-partiel").props.accessibilityLabel,
-    ).toBe("Dans 3 jours · Partiel BDD · Jeu 17 · 08:30 · Hall C")
-  })
-
   describe("on Android", () => {
     usePlatform("android")
 
-    it("steps the FAB aside while Undo shows", async () => {
-      mockUseTasksHub.mockReturnValue(
-        hub([
-          {
-            item: checklistItem("t1", "td-bdd", { content: "A" }),
-            owner: bdd,
-          },
-        ]),
-      )
-      const view = await render(<TasksHubScreen />)
-      expect(view.getByTestId("tasks-hub-add")).toBeTruthy()
+    it("adds through the extended FAB, which steps aside while Undo shows", async () => {
+      const view = await renderHub(hub([todayTask]))
+      const fab = view.getByTestId("tasks-hub-add")
+      expect(fab.props.extended).toBe(true)
+      expect(within(fab).getByText("Add task")).toBeTruthy()
 
       await act(async () => {
         fireEvent.press(view.getByTestId("tasks-hub-check-t1"))
@@ -417,6 +616,23 @@ describe("TasksHubScreen", () => {
         fireEvent.press(view.getByText("Undo"))
       })
       expect(view.getByTestId("tasks-hub-add")).toBeTruthy()
+    })
+
+    it("keeps State D's own button as its one Add action", async () => {
+      const view = await renderHub(hub([]))
+      expect(view.getByTestId("tasks-hub-empty-add")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-add")).toBeNull()
+      expect(view.getByTestId("tasks-hub-scroll").props.overScrollMode).toBe(
+        "never",
+      )
+    })
+
+    it("renders the filter as Material segmented buttons", async () => {
+      const view = await renderHub(hub([todayTask], [examOf(partiel)]))
+      const segment = view.getByTestId("tasks-hub-filter-exams")
+      expect(segment.props.accessibilityRole).toBe("radio")
+      await fireEvent.press(segment)
+      expect(view.queryByTestId("tasks-hub-owner-t1")).toBeNull()
     })
   })
 })
