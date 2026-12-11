@@ -35,6 +35,7 @@ import {
   IconSize,
   ListGeometry,
   PageRhythm,
+  readableClassTint,
   Spacing,
   StateOpacity,
   TypeRamp,
@@ -63,13 +64,21 @@ type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({
   eventUid,
+  eventColor,
   onReorderActiveChange,
 }: {
   eventUid: string
+  /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
+  eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
   onReorderActiveChange?: ((active: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
+  const theme = useTheme()
+  const checkTint =
+    eventColor === undefined
+      ? undefined
+      : readableClassTint(eventColor, theme.surfaceGrouped, theme.outline)
   const items = useChecklist(eventUid)
   const {
     add,
@@ -143,6 +152,7 @@ export function EventChecklist({
           <ChecklistRow
             key={rowKey(item.uuid)}
             item={item}
+            checkTint={checkTint}
             isFirst={index === 0}
             isLast={index === rows.length - 1}
             // A lone item has nowhere to go, so it never lifts.
@@ -198,6 +208,7 @@ function AddItemRow({ onAdd }: { onAdd: () => void }) {
 
 function ChecklistRow({
   item,
+  checkTint,
   isFirst,
   isLast,
   canReorder,
@@ -213,6 +224,7 @@ function ChecklistRow({
   onRemove,
 }: {
   item: ChecklistItem
+  checkTint?: string | undefined
   isFirst: boolean
   isLast: boolean
   canReorder: boolean
@@ -311,7 +323,10 @@ function ChecklistRow({
                   item.isChecked ? "check_circle" : "radio_button_unchecked"
                 }
                 size={CHECK_SIZE}
-                color={item.isChecked ? theme.primary : theme.textTertiary}
+                color={
+                  checkTint ??
+                  (item.isChecked ? theme.primary : theme.textTertiary)
+                }
                 scaling="text"
                 maxFontSizeMultiplier={ChevronMaxFontScale}
                 testID={`checklist-check-icon-${item.uuid}`}

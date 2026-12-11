@@ -249,23 +249,30 @@ describe("TasksHubScreen", () => {
     const populated = () =>
       hub([todayTask, overdueTask, labTask, doneTask], [examOf(partiel)])
 
-    it("streams both kinds chronologically under one scrolling page", async () => {
+    it("separates upcoming exams into their own card above checkable task buckets", async () => {
       const view = await renderHub(populated())
+      expect(view.getByTestId("tasks-hub-exams")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-exams-count")).toHaveTextContent("1")
+      expect(
+        within(view.getByTestId("tasks-hub-exams")).getByTestId(
+          "tasks-hub-exam-partiel",
+        ),
+      ).toBeTruthy()
       expect(sectionKeys(view)).toEqual([
         "tasks-hub-bucket-overdue",
         "tasks-hub-bucket-today",
         "tasks-hub-bucket-thisWeek",
       ])
-      // Thursday's exam sits before Friday's lab, in the same card.
+      // Checkable task buckets hold tasks only — exams stay in their own card.
       const week = view.getByTestId("tasks-hub-bucket-thisWeek")
       expect(
         within(week)
           .getAllByTestId(/^tasks-hub-(exam|owner)-[a-z0-9]+$/u)
           .map((row) => row.props.testID as string),
-      ).toEqual(["tasks-hub-exam-partiel", "tasks-hub-owner-t3"])
+      ).toEqual(["tasks-hub-owner-t3"])
       expect(
         view.getByTestId("tasks-hub-bucket-thisWeek-count"),
-      ).toHaveTextContent("2")
+      ).toHaveTextContent("1")
 
       const scroll = view.getByTestId("tasks-hub-scroll")
       expect(scroll.props).toMatchObject({
@@ -312,7 +319,7 @@ describe("TasksHubScreen", () => {
       ).toHaveTextContent("Partiel BDD")
       expect(
         view.getByTestId("tasks-hub-exam-partiel-subtitle"),
-      ).toHaveTextContent("Exam, Thu 17, 08:30, Hall C")
+      ).toHaveTextContent("Exam, Thu 17 at 08:30, Hall C")
       expect(
         view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
           includeHiddenElements: true,
@@ -328,7 +335,7 @@ describe("TasksHubScreen", () => {
       const row = view.getByTestId("tasks-hub-exam-partiel")
       expect(row.props.accessibilityRole).toBe("link")
       expect(row.props.accessibilityLabel).toBe(
-        "Partiel BDD, Exam, Thu 17, 08:30, Hall C, In 3 days",
+        "Partiel BDD, Exam, Thu 17 at 08:30, Hall C, In 3 days",
       )
       await fireEvent.press(row)
       expect(mockPush).toHaveBeenCalledWith("/event-details/partiel")
@@ -344,7 +351,7 @@ describe("TasksHubScreen", () => {
       ).toHaveTextContent("J-3")
       expect(
         view.getByTestId("tasks-hub-exam-partiel").props.accessibilityLabel,
-      ).toBe("Partiel BDD, Examen, Jeu 17, 08:30, Hall C, Dans 3 jours")
+      ).toBe("Partiel BDD, Examen, Jeu 17 à 08:30, Hall C, Dans 3 jours")
     })
 
     it("falls back to the outline when a class color is too pale for the card", async () => {
@@ -369,13 +376,15 @@ describe("TasksHubScreen", () => {
       )
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-exams"))
-      expect(sectionKeys(view)).toEqual(["tasks-hub-bucket-thisWeek"])
+      expect(sectionKeys(view)).toEqual([])
+      expect(view.getByTestId("tasks-hub-exams")).toBeTruthy()
       expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
       expect(view.queryByTestId("tasks-hub-owner-t3")).toBeNull()
       // Completed tasks are not exams.
       expect(view.queryByTestId("tasks-hub-completed")).toBeNull()
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
+      expect(view.queryByTestId("tasks-hub-exams")).toBeNull()
       expect(sectionKeys(view)).toEqual([
         "tasks-hub-bucket-overdue",
         "tasks-hub-bucket-today",
@@ -418,16 +427,17 @@ describe("TasksHubScreen", () => {
     expect(view.queryByTestId("tasks-hub-add-inline")).toBeNull()
   })
 
-  it("State C: exams lead, with one inline Add row and no second empty state", async () => {
+  it("State C: exams lead, with a separate Tasks Add row and no second empty state", async () => {
     const view = await renderHub(hub([], [examOf(partiel)]))
     expect(view.queryByTestId("tasks-hub-filter")).toBeNull()
     expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
-    expect(sectionKeys(view)).toEqual(["tasks-hub-bucket-thisWeek"])
-    const card = view.getByTestId("tasks-hub-bucket-thisWeek-card")
-    const add = within(card).getByTestId("tasks-hub-add-inline")
+    expect(sectionKeys(view)).toEqual([])
+    const examsCard = view.getByTestId("tasks-hub-exams-card")
+    expect(within(examsCard).getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
+    const tasksCard = view.getByTestId("tasks-hub-empty-tasks-card")
+    const add = within(tasksCard).getByTestId("tasks-hub-add-inline")
     expect(add).toHaveTextContent("Add a task to a class")
     expect(add.props.accessibilityRole).toBe("button")
-    expect(within(card).getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
 
     await fireEvent.press(add)
     expect(mockPush).toHaveBeenCalledWith("/task-add")

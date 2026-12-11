@@ -28,11 +28,10 @@ import {
   LedgerTaskRow,
 } from "./ledger-rows"
 
-// The ledger body once the hub has something to show (states A, B, C, C′):
-// the filter, then each non-empty bucket as a titled card counting its rows,
-// then the folded Completed row, then State B's one-line exam fact. It owns
-// the view state (filter, expanded Overdue, expanded Completed); the screen
-// owns the writes and the Undo banner.
+// The hub body once there is something to show (states A, B, C, C′):
+// optional filter, then Upcoming exams in its own card (distinct from tasks so
+// checkboxes can actually reach zero), then each non-empty task bucket card,
+// then the folded Completed row, then State B's one-line exam fact.
 
 export interface LedgerStreamProps {
   hub: Pick<TasksHub, "groups" | "exams" | "dismissedExams" | "now" | "zone">
@@ -94,6 +93,27 @@ export function LedgerStream({
         />
       ) : null}
 
+      {stream.exams.length > 0 ? (
+        <ExamsSection
+          exams={stream.exams}
+          onDismissExam={onDismissExam}
+          format={format}
+        />
+      ) : null}
+
+      {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
+      {!state.hasTasks && filter !== "exams" ? (
+        <View testID="tasks-hub-empty-tasks">
+          <ListSectionHeader
+            title={t("home.tasks.sectionTitle")}
+            testID="tasks-hub-empty-tasks-title"
+          />
+          <ListSection testID="tasks-hub-empty-tasks-card">
+            <LedgerAddRow key="add" onPress={onAdd} />
+          </ListSection>
+        </View>
+      ) : null}
+
       {/* State C′: every task ticked. */}
       {state.allDone && filter !== "exams" ? (
         <ThemedText
@@ -105,20 +125,16 @@ export function LedgerStream({
         </ThemedText>
       ) : null}
 
-      {stream.sections.map((section, index) => (
+      {stream.sections.map((section) => (
         <LedgerSection
           key={section.key}
           section={section}
-          // State C: no task yet, so the first bucket opens with one Add row.
-          leadingAdd={index === 0 && !state.hasTasks ? onAdd : undefined}
           showAllOverdue={showAllOverdue}
           onToggleOverdue={() => {
             haptics.selection()
             setShowAllOverdue((shown) => !shown)
           }}
           renderTask={renderTask}
-          onDismissExam={onDismissExam}
-          format={format}
         />
       ))}
 
@@ -168,6 +184,54 @@ export function LedgerStream({
   )
 }
 
+function ExamsSection({
+  exams,
+  onDismissExam,
+  format,
+}: {
+  exams: readonly UpcomingExam[]
+  onDismissExam: ((exam: UpcomingExam) => void) | undefined
+  format: LedgerFormat
+}) {
+  const { t } = useTranslation()
+  return (
+    <View testID="tasks-hub-exams">
+      <View style={styles.sectionHeader}>
+        <ListSectionHeader
+          title={t("home.exams.title")}
+          style={styles.sectionTitle}
+          testID="tasks-hub-exams-title"
+        />
+        <ThemedText
+          type="footnote"
+          tone="secondary"
+          accessibilityLabel={t("tasksHub.section.count", {
+            count: exams.length,
+          })}
+          style={styles.sectionCount}
+          testID="tasks-hub-exams-count"
+        >
+          {String(exams.length)}
+        </ThemedText>
+      </View>
+      <ListSection testID="tasks-hub-exams-card">
+        {exams.map((exam) => (
+          <LedgerExamRow
+            key={`exam-${exam.event.id}`}
+            exam={exam}
+            onDismiss={
+              onDismissExam === undefined
+                ? undefined
+                : () => onDismissExam(exam)
+            }
+            {...format}
+          />
+        ))}
+      </ListSection>
+    </View>
+  )
+}
+
 function LedgerFilter({
   filter,
   tasks,
@@ -211,20 +275,14 @@ function LedgerFilter({
 
 function LedgerSection({
   section,
-  leadingAdd,
   showAllOverdue,
   onToggleOverdue,
   renderTask,
-  onDismissExam,
-  format,
 }: {
   section: StreamSection
-  leadingAdd: (() => void) | undefined
   showAllOverdue: boolean
   onToggleOverdue: () => void
   renderTask: (task: HubTask, overdue: boolean) => ReactElement
-  onDismissExam: ((exam: UpcomingExam) => void) | undefined
-  format: LedgerFormat
 }) {
   const { t } = useTranslation()
   const id = `tasks-hub-bucket-${section.key}`
@@ -249,22 +307,8 @@ function LedgerSection({
         </ThemedText>
       </View>
       <ListSection testID={`${id}-card`}>
-        {leadingAdd ? <LedgerAddRow key="add" onPress={leadingAdd} /> : null}
-        {section.entries.map((entry) =>
-          entry.kind === "task" ? (
-            renderTask(entry.task, section.key === "overdue")
-          ) : (
-            <LedgerExamRow
-              key={entry.key}
-              exam={entry.exam}
-              onDismiss={
-                onDismissExam === undefined
-                  ? undefined
-                  : () => onDismissExam(entry.exam)
-              }
-              {...format}
-            />
-          ),
+        {section.tasks.map((task) =>
+          renderTask(task, section.key === "overdue"),
         )}
         {section.collapsible ? (
           <ListRow

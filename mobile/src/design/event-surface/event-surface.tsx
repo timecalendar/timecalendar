@@ -73,6 +73,10 @@ export type EventSurfaceProps = {
     | undefined
   placement?: EventSurfacePlacement
   density?: EventSurfaceDensity
+  /** Draw the leading accent stripe. Defaults to true; pass false for calm stripeless tiles. */
+  stripe?: boolean
+  /** Soften finished/past events while preserving contrast. */
+  dimmed?: boolean
   testID?: string | undefined
   style?: StyleProp<EventSurfaceLayoutStyle>
   children: ReactNode
@@ -100,6 +104,8 @@ export function EventSurface({
   onAccessibilityAction,
   placement = "flow",
   density = "regular",
+  stripe = true,
+  dimmed = false,
   testID,
   style,
   children,
@@ -137,11 +143,13 @@ export function EventSurface({
             backgroundColor: appearance.surface,
             paddingVertical: padding.vertical,
             paddingHorizontal: padding.horizontal,
-            paddingStart: padding.horizontal + EVENT_STRIPE_WIDTH,
+            paddingStart:
+              padding.horizontal + (stripe ? EVENT_STRIPE_WIDTH : 0),
           },
           appearance.increasedContrast
             ? { borderWidth: OUTLINE_WIDTH, borderColor: appearance.outline }
             : null,
+          dimmed ? styles.dimmed : null,
           ios && pressed ? { opacity: StateOpacity.pressed } : null,
           style,
         ]}
@@ -154,11 +162,13 @@ export function EventSurface({
           />
         )}
         {/* A child, not borderLeftWidth: a leading border on rounded corners tapers into a curved rail. */}
-        <View
-          testID={testID === undefined ? undefined : `${testID}-stripe`}
-          pointerEvents="none"
-          style={[styles.stripe, { backgroundColor: appearance.accent }]}
-        />
+        {stripe ? (
+          <View
+            testID={testID === undefined ? undefined : `${testID}-stripe`}
+            pointerEvents="none"
+            style={[styles.stripe, { backgroundColor: appearance.accent }]}
+          />
+        ) : null}
         {children}
       </Pressable>
     </EventSurfaceContext.Provider>
@@ -198,6 +208,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     overflow: "hidden",
   },
+  dimmed: { opacity: 0.72 },
   flow: {
     minHeight: MinTouchTarget,
     justifyContent: "center",

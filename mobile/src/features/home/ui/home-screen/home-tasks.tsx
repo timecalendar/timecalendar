@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native"
 import {
   haptics,
   Icon,
-  ListPlainContext,
+  ListCell,
   ListRow,
   ListSection,
   ThemedText,
@@ -17,12 +17,13 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
-import { IconSize, ListGeometry, Spacing, useTheme } from "@/theme"
+import { IconSize, Spacing, useTheme } from "@/theme"
 
-import { homeCanvasBleed, HomeSectionHeader } from "./home-section"
+import { HomeSectionHeader } from "./home-section"
 
-// How many open tasks Home lists before "All tasks" takes over.
+// How many open tasks & upcoming exams Home previews before "See all" takes over.
 const MAX_HOME_TASKS = 3
+const MAX_HOME_EXAMS = 2
 // Home lists what is due this week; later tasks wait in the hub.
 const HOME_BUCKETS: readonly TaskBucketKey[] = ["overdue", "today", "thisWeek"]
 const UNDO_TIMEOUT_MS = 5000
@@ -89,9 +90,13 @@ export type HomeTasksProps = {
   onOpenActivity: () => void
 }
 
-// Open-canvas "Prep & deadlines" desk: next exam, up to 3 urgent tickable
-// tasks, an always-reachable "+ Add a task" row, and a discreet timetable
-// updates row shown only when unread updates exist.
+/**
+ * Harmonized grouped sections on Home, matching Event Details & Tasks Hub:
+ * 1. Upcoming exams (separate card with graduation-cap rows, omitted when none)
+ * 2. Tasks (pure completable checklist card with event-colored check rings +
+ *    inline "Add a task", clearing cleanly to "Nothing due soon" when empty)
+ * 3. Optional unread timetable updates row when changes arrived.
+ */
 export function HomeTasks({
   locale,
   uses24HourClock,
@@ -106,48 +111,72 @@ export function HomeTasks({
   const theme = useTheme()
   const hub = useTasksHub()
   const format = { now: hub.now, locale, zone: hub.zone, uses24HourClock }
+
+  const exams = hub.exams.slice(0, MAX_HOME_EXAMS)
   const tasks = HOME_BUCKETS.flatMap(
     (key) =>
       hub.groups.open
         .find((bucket) => bucket.key === key)
         ?.tasks.map((task) => ({ task, overdue: key === "overdue" })) ?? [],
   ).slice(0, MAX_HOME_TASKS)
-  const exam = hub.summary.nextExam
-  const quiet = exam === undefined && tasks.length === 0
+
+  const hasExams = hub.ready && exams.length > 0
 
   return (
-    <View testID="home-tasks" style={homeCanvasBleed}>
-      <HomeSectionHeader
-        testID="home-tasks-title"
-        title={t("home.tasks.prepTitle")}
-        action={{
-          label: t("home.tasks.seeAll"),
-          accessibilityLabel: t("home.tasks.seeAllLabel"),
-          hint: t("tasksHub.summary.hint"),
-          onPress: onOpenTasks,
-          testID: "home-tasks-see-all",
-        }}
-      />
-      {!hub.ready ? null : (
-        <ListPlainContext.Provider value>
-          {quiet ? (
-            <ThemedText
-              testID="home-tasks-none"
-              type="callout"
-              tone="secondary"
-              style={styles.none}
-            >
-              {t("home.tasks.nothingDue")}
-            </ThemedText>
-          ) : null}
-          <ListSection testID="home-tasks-list" style={styles.list}>
-            {exam === undefined ? null : (
+    <>
+      {hasExams ? (
+        <View testID="home-exams">
+          <HomeSectionHeader
+            testID="home-exams-title"
+            title={t("home.exams.title")}
+            flush
+            action={{
+              label: t("home.tasks.seeAll"),
+              accessibilityLabel: t("home.tasks.seeAllLabel"),
+              hint: t("tasksHub.summary.hint"),
+              onPress: onOpenTasks,
+              testID: "home-exams-see-all",
+            }}
+          />
+          <ListSection testID="home-exams-list" style={styles.section}>
+            {exams.map((exam) => (
               <LedgerExamRow
                 key={`exam-${exam.event.id}`}
                 exam={exam}
                 {...format}
               />
-            )}
+            ))}
+          </ListSection>
+        </View>
+      ) : null}
+
+      <View testID="home-tasks">
+        <HomeSectionHeader
+          testID="home-tasks-title"
+          title={t("home.tasks.sectionTitle")}
+          flush={!hasExams}
+          action={{
+            label: t("home.tasks.seeAll"),
+            accessibilityLabel: t("home.tasks.seeAllLabel"),
+            hint: t("tasksHub.summary.hint"),
+            onPress: onOpenTasks,
+            testID: "home-tasks-see-all",
+          }}
+        />
+        {!hub.ready ? null : (
+          <ListSection testID="home-tasks-list" style={styles.section}>
+            {tasks.length === 0 ? (
+              <ListCell key="empty" testID="home-tasks-none">
+                <View style={styles.emptyWrap}>
+                  <ThemedText type="headline">
+                    {t("home.tasks.emptyTitle")}
+                  </ThemedText>
+                  <ThemedText type="footnote" tone="secondary">
+                    {t("home.tasks.emptyCaption")}
+                  </ThemedText>
+                </View>
+              </ListCell>
+            ) : null}
             {tasks.map(({ task, overdue }) => (
               <LedgerTaskRow
                 key={task.item.uuid}
@@ -176,43 +205,50 @@ export function HomeTasks({
               }}
               onPress={onAddTask}
             />
-            {unreadActivityCount > 0 ? (
-              <ListRow
-                key="activity-unread"
-                testID="home-activity-unread"
-                label={t("home.activity.unread", {
-                  count: unreadActivityCount,
-                })}
-                value={t("home.activity.view")}
-                hint={t("home.activity.hint")}
-                leading={{
-                  element: (
-                    <Icon
-                      ios="bell.badge"
-                      android="notifications"
-                      size={IconSize.medium}
-                      color={theme.actionText}
-                      scaling="fixed"
-                    />
-                  ),
-                  width: IconSize.large,
-                }}
-                trailing="chevron"
-                onPress={onOpenActivity}
-              />
-            ) : null}
           </ListSection>
-        </ListPlainContext.Provider>
-      )}
-    </View>
+        )}
+      </View>
+
+      {unreadActivityCount > 0 ? (
+        <View style={styles.activityWrap}>
+          <ListSection testID="home-activity-card" style={styles.section}>
+            <ListRow
+              key="activity-unread"
+              testID="home-activity-unread"
+              label={t("home.activity.unread", {
+                count: unreadActivityCount,
+              })}
+              value={t("home.activity.view")}
+              hint={t("home.activity.hint")}
+              leading={{
+                element: (
+                  <Icon
+                    ios="bell.badge"
+                    android="notifications"
+                    size={IconSize.medium}
+                    color={theme.actionText}
+                    scaling="fixed"
+                  />
+                ),
+                width: IconSize.large,
+              }}
+              trailing="chevron"
+              onPress={onOpenActivity}
+            />
+          </ListSection>
+        </View>
+      ) : null}
+    </>
   )
 }
 
 const styles = StyleSheet.create({
-  list: { marginBottom: 0 },
-  none: {
-    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingTop: Spacing.one,
-    paddingBottom: Spacing.one,
+  section: { marginBottom: 0 },
+  emptyWrap: {
+    gap: Spacing.half,
+    paddingVertical: Spacing.half,
+  },
+  activityWrap: {
+    marginTop: Spacing.four,
   },
 })

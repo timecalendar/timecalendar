@@ -1,5 +1,4 @@
 import {
-  bucketOf,
   type HubTask,
   TASK_BUCKET_ORDER,
   type TaskBucketKey,
@@ -9,21 +8,16 @@ import {
 
 import { overdueWindow } from "./overdue-window"
 
-// The Tasks screen's view model: ONE chronological stream of everything that
-// is due. Open tasks keep their bucket (Overdue / Today / This week / Later)
-// and the upcoming exams join the same buckets by their own start, so an exam
-// on Monday sits between Friday's homework and Tuesday's lab. A segmented
-// filter narrows the stream to tasks or exams without changing the buckets.
+// The Tasks & Exams hub view model: exams and tasks stay in separate groups so
+// checkable task lists can genuinely be completed down to zero, while upcoming
+// exams stand out as milestones with their own graduation-cap grammar and
+// countdown badges. A segmented filter narrows to Tasks or Exams.
 
 export type StreamFilter = "all" | "tasks" | "exams"
 
-export type StreamEntry =
-  | { kind: "task"; key: string; task: HubTask }
-  | { kind: "exam"; key: string; exam: UpcomingExam }
-
 export interface StreamSection {
   key: TaskBucketKey
-  entries: StreamEntry[]
+  tasks: HubTask[]
   /** The rows this section stands for, older hidden overdue tasks included. */
   count: number
   /** Overdue only: how many older tasks the expander reveals (0: none). */
@@ -33,9 +27,11 @@ export interface StreamSection {
 }
 
 export interface DeadlineStream {
-  /** Non-empty sections, in bucket order. */
+  /** Upcoming exams, soonest first (empty under Tasks filter). */
+  exams: UpcomingExam[]
+  /** Non-empty open task sections, in bucket order (empty under Exams filter). */
   sections: StreamSection[]
-  /** Ticked tasks for the collapsed Completed row (none under Exams). */
+  /** Ticked tasks for the collapsed Completed row (empty under Exams filter). */
   completed: HubTask[]
 }
 
@@ -66,36 +62,17 @@ export function streamState(
   }
 }
 
-function startOf(entry: StreamEntry): number {
-  return entry.kind === "task"
-    ? entry.task.owner.startsAt.getTime()
-    : entry.exam.event.startsAt.getTime()
-}
-
-// Soonest first. At the same start the exam leads (its own tasks follow it),
-// then tasks keep their owner's checklist order.
-function chronological(a: StreamEntry, b: StreamEntry): number {
-  const byStart = startOf(a) - startOf(b)
+function chronologicalTask(a: HubTask, b: HubTask): number {
+  const byStart = a.owner.startsAt.getTime() - b.owner.startsAt.getTime()
   if (byStart !== 0) return byStart
-  if (a.kind !== b.kind) return a.kind === "exam" ? -1 : 1
-  if (a.kind === "task" && b.kind === "task") {
-    const byOwner = a.task.owner.id.localeCompare(b.task.owner.id)
-    return byOwner !== 0 ? byOwner : a.task.item.order - b.task.item.order
-  }
-  return a.key.localeCompare(b.key)
+  const byOwner = a.owner.id.localeCompare(b.owner.id)
+  return byOwner !== 0 ? byOwner : a.item.order - b.item.order
 }
 
-const taskEntry = (task: HubTask): StreamEntry => ({
-  kind: "task",
-  key: `task-${task.item.uuid}`,
-  task,
-})
-
-const examEntry = (exam: UpcomingExam): StreamEntry => ({
-  kind: "exam",
-  key: `exam-${exam.event.id}`,
-  exam,
-})
+function chronologicalExam(a: UpcomingExam, b: UpcomingExam): number {
+  const byStart = a.event.startsAt.getTime() - b.event.startsAt.getTime()
+  return byStart !== 0 ? byStart : a.event.id.localeCompare(b.event.id)
+}
 
 export interface DeadlineStreamInput {
   groups: TaskGroups
@@ -110,59 +87,47 @@ export interface DeadlineStreamInput {
 export function buildDeadlineStream({
   groups,
   exams,
-  now,
-  zone,
   filter,
   showAllOverdue,
 }: DeadlineStreamInput): DeadlineStream {
   const withTasks = filter !== "exams"
   const withExams = filter !== "tasks"
 
-  const examsByBucket = new Map<TaskBucketKey, StreamEntry[]>()
-  if (withExams) {
-    for (const exam of exams) {
-      // An exam is never overdue: the hub only lists exams not yet over.
-      const bucket = bucketOf(exam.event, now, zone)
-      const key = bucket === "overdue" ? "today" : bucket
-      examsByBucket.set(key, [
-        ...(examsByBucket.get(key) ?? []),
-        examEntry(exam),
-      ])
-    }
+  const upcomingExams = withExams ? [...exams].sort(chronologicalExam) : []
+
+  const sections = withTasks
+    ? TASK_BUCKET_ORDER.flatMap((key): StreamSection[] => {
+        const tasks =
+          groups.open.find((bucket) => bucket.key === key)?.tasks ?? []
+        if (tasks.length === 0) return []
+        if (key === "overdue") {
+          const overdue = overdueWindow(tasks, showAllOverdue)
+          return [
+            {
+              key,
+              tasks: overdue.shown,
+              count: tasks.length,
+              hiddenCount: overdue.hiddenCount,
+              collapsible: overdue.collapsible,
+            },
+          ]
+        }
+        const sorted = [...tasks].sort(chronologicalTask)
+        return [
+          {
+            key,
+            tasks: sorted,
+            count: sorted.length,
+            hiddenCount: 0,
+            collapsible: false,
+          },
+        ]
+      })
+    : []
+
+  return {
+    exams: upcomingExams,
+    sections,
+    completed: withTasks ? groups.completed : [],
   }
-
-  const sections = TASK_BUCKET_ORDER.flatMap((key): StreamSection[] => {
-    const tasks = withTasks
-      ? (groups.open.find((bucket) => bucket.key === key)?.tasks ?? [])
-      : []
-    if (key === "overdue") {
-      if (tasks.length === 0) return []
-      const overdue = overdueWindow(tasks, showAllOverdue)
-      return [
-        {
-          key,
-          entries: overdue.shown.map(taskEntry),
-          count: tasks.length,
-          hiddenCount: overdue.hiddenCount,
-          collapsible: overdue.collapsible,
-        },
-      ]
-    }
-    const entries = [
-      ...tasks.map(taskEntry),
-      ...(examsByBucket.get(key) ?? []),
-    ].sort(chronological)
-    if (entries.length === 0) return []
-    return [
-      {
-        key,
-        entries,
-        count: entries.length,
-        hiddenCount: 0,
-        collapsible: false,
-      },
-    ]
-  })
-
-  return { sections, completed: withTasks ? groups.completed : [] }
 }

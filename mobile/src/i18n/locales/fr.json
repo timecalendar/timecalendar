@@ -1369,5 +1369,21 @@
   "home.activity.unread_one": "{{count}} modification d’emploi du temps",
   "home.activity.unread_other": "{{count}} modifications d’emploi du temps",
   "home.activity.view": "Voir",
-  "home.activity.hint": "Ouvre l’historique des modifications"
+  "home.activity.hint": "Ouvre l’historique des modifications",
+  "home.summary.inClassFreeAt": "En {{title}} jusqu’à {{until}}, libre à {{freeAt}}",
+  "home.summary.inLastClassFreeAt": "En {{title}}, libre à {{freeAt}}",
+  "home.summary.nextClassFreeAt": "{{title}} à {{start}}, libre à {{freeAt}}",
+  "home.summary.nextClassAt": "{{title}} à {{start}}",
+  "home.summary.doneToday": "Vos cours sont terminés pour aujourd’hui",
+  "home.summary.doneTodayNext": "Journée terminée. {{day}} débute à {{time}}",
+  "home.summary.noClassesNext": "Pas de cours aujourd’hui. {{day}} débute à {{time}}",
+  "home.calendarPreview.restOfToday": "Reste de la journée",
+  "home.calendarPreview.openCalendar": "Ouvrir le calendrier",
+  "home.calendarPreview.nothingElseToday": "Rien d’autre aujourd’hui",
+  "home.exams.title": "Examens à venir",
+  "home.tasks.sectionTitle": "Tâches",
+  "home.tasks.emptyTitle": "Rien de prévu",
+  "home.tasks.emptyCaption": "Aucune tâche en cours pour le moment.",
+  "home.nextDay.sectionTitle": "Prochain jour de cours",
+  "home.nextDay.startsAt": "Début à {{time}}, {{counts}}"
 }

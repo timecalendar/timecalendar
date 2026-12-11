@@ -13,13 +13,12 @@ import {
 import {
   buildDeadlineStream,
   type DeadlineStreamInput,
-  type StreamEntry,
   streamState,
 } from "./deadline-stream"
 
-// The ledger view model over the real bucketing: tasks and exams interleave by
-// start inside the same buckets, the filter only removes rows, and Overdue
-// keeps its bounded window.
+// The Tasks & Exams view model: exams live in their own sorted list separate
+// from checkable task buckets so checklists can reach zero cleanly; the filter
+// narrows to Tasks or Exams, and Overdue keeps its bounded window.
 
 const ZONE = "Europe/Paris"
 // Monday 14 December 2026, 10:00 in Paris.
@@ -67,11 +66,11 @@ function stream(
   })
 }
 
-const keys = (entries: StreamEntry[]) => entries.map((entry) => entry.key)
+const taskIds = (tasks: HubTask[]) => tasks.map((entry) => entry.item.uuid)
 
 describe("buildDeadlineStream", () => {
-  it("interleaves exams with tasks by start, inside the shared buckets", () => {
-    const exams = [exam(wednesday), exam(nextMonth)]
+  it("separates upcoming exams from checkable task buckets", () => {
+    const exams = [exam(nextMonth), exam(wednesday)]
     const tasks = [
       task("t-fri", friday),
       task("t-past", past),
@@ -79,91 +78,85 @@ describe("buildDeadlineStream", () => {
       task("t-wed", wednesday),
       task("t-jan", nextMonth),
     ]
-    const { sections, completed } = stream(tasks, exams)
+    const result = stream(tasks, exams)
 
-    expect(sections.map((section) => section.key)).toEqual([
+    expect(result.exams.map((entry) => entry.event.id)).toEqual(["wed", "jan"])
+    expect(result.sections.map((section) => section.key)).toEqual([
       "overdue",
       "today",
       "thisWeek",
       "later",
     ])
-    expect(keys(sections[0]?.entries ?? [])).toEqual(["task-t-past"])
-    expect(keys(sections[1]?.entries ?? [])).toEqual(["task-t-today"])
-    // The exam leads the tasks of its own class, then Friday follows.
-    expect(keys(sections[2]?.entries ?? [])).toEqual([
-      "exam-wed",
-      "task-t-wed",
-      "task-t-fri",
-    ])
-    expect(keys(sections[3]?.entries ?? [])).toEqual(["exam-jan", "task-t-jan"])
-    expect(sections[2]?.count).toBe(3)
-    expect(completed).toEqual([])
+    expect(taskIds(result.sections[0]?.tasks ?? [])).toEqual(["t-past"])
+    expect(taskIds(result.sections[1]?.tasks ?? [])).toEqual(["t-today"])
+    expect(taskIds(result.sections[2]?.tasks ?? [])).toEqual(["t-wed", "t-fri"])
+    expect(taskIds(result.sections[3]?.tasks ?? [])).toEqual(["t-jan"])
+    expect(result.sections[2]?.count).toBe(2)
+    expect(result.completed).toEqual([])
   })
 
-  it("never files an exam as overdue: a running all-day exam stays in Today", () => {
+  it("keeps running all-day exams in the exams list, never overdue", () => {
     const running = dateOnlyEvent("exam-week", "2026-12-12", "2026-12-16")
-    const { sections } = stream([], [exam(running)])
-    expect(sections.map((section) => section.key)).toEqual(["today"])
-    expect(keys(sections[0]?.entries ?? [])).toEqual(["exam-exam-week"])
+    const result = stream([], [exam(running)])
+    expect(result.exams.map((entry) => entry.event.id)).toEqual(["exam-week"])
+    expect(result.sections).toEqual([])
   })
 
-  it("keeps only the tasks under Tasks, and the completed row with them", () => {
+  it("keeps only tasks under Tasks filter, and the completed row with them", () => {
     const tasks = [task("t-wed", wednesday), task("t-done", today, true)]
-    const { sections, completed } = stream(tasks, [exam(friday)], {
+    const result = stream(tasks, [exam(friday)], {
       filter: "tasks",
     })
-    expect(sections.flatMap((section) => keys(section.entries))).toEqual([
-      "task-t-wed",
-    ])
-    expect(completed.map((entry) => entry.item.uuid)).toEqual(["t-done"])
+    expect(result.exams).toEqual([])
+    expect(
+      result.sections.flatMap((section) => taskIds(section.tasks)),
+    ).toEqual(["t-wed"])
+    expect(result.completed.map((entry) => entry.item.uuid)).toEqual(["t-done"])
   })
 
-  it("keeps only the exams under Exams: no Overdue, no completed tasks", () => {
-    const tasks = [
-      task("t-past", past),
-      task("t-wed", wednesday),
-      task("t-done", today, true),
-    ]
-    const { sections, completed } = stream(tasks, [exam(friday)], {
+  it("keeps only exams under Exams filter, hiding tasks and completed", () => {
+    const tasks = [task("t-wed", wednesday), task("t-done", today, true)]
+    const result = stream(tasks, [exam(friday)], {
       filter: "exams",
     })
-    expect(sections.map((section) => section.key)).toEqual(["thisWeek"])
-    expect(keys(sections[0]?.entries ?? [])).toEqual(["exam-fri"])
-    expect(completed).toEqual([])
+    expect(result.exams.map((entry) => entry.event.id)).toEqual(["fri"])
+    expect(result.sections).toEqual([])
+    expect(result.completed).toEqual([])
   })
 
-  it("bounds Overdue to its five most recent tasks until expanded", () => {
-    const backlog = Array.from({ length: 8 }, (_, i) => {
-      const start = new Date(NOW.getTime() - (i + 1) * 86_400_000 - 7_200_000)
-      const owner = timedEvent(
-        `old-${i + 1}`,
-        start.toISOString(),
-        new Date(start.getTime() + 3_600_000).toISOString(),
-      )
-      return task(`o${i + 1}`, owner)
-    })
-    const collapsed = stream(backlog, []).sections[0]
-    expect(collapsed?.key).toBe("overdue")
-    expect(keys(collapsed?.entries ?? [])).toEqual(
-      [1, 2, 3, 4, 5].map((n) => `task-o${n}`),
+  it("caps Overdue to its bounded window until expanded", () => {
+    const overdueTasks = Array.from({ length: 8 }, (_, index) =>
+      task(
+        `old-${index}`,
+        timedEvent(
+          `e-${index}`,
+          `2026-12-${String(index + 1).padStart(2, "0")}T08:00:00Z`,
+          `2026-12-${String(index + 1).padStart(2, "0")}T09:00:00Z`,
+        ),
+      ),
     )
-    expect(collapsed).toMatchObject({
-      count: 8,
-      hiddenCount: 3,
-      collapsible: true,
-    })
 
-    const expanded = stream(backlog, [], { showAllOverdue: true }).sections[0]
-    expect(expanded?.entries).toHaveLength(8)
-    expect(expanded).toMatchObject({ hiddenCount: 0, collapsible: true })
+    const collapsed = stream(overdueTasks, []).sections[0]
+    expect(collapsed?.collapsible).toBe(true)
+    expect(collapsed?.count).toBe(8)
+    expect(collapsed?.hiddenCount).toBe(3)
+    expect(taskIds(collapsed?.tasks ?? [])).toEqual([
+      "old-7",
+      "old-6",
+      "old-5",
+      "old-4",
+      "old-3",
+    ])
+
+    const expanded = stream(overdueTasks, [], { showAllOverdue: true })
+      .sections[0]
+    expect(expanded?.tasks).toHaveLength(8)
   })
 })
 
 describe("streamState", () => {
-  const groupsOf = (tasks: HubTask[]) => groupTasks(tasks, NOW, ZONE)
-
-  it("reads D when there is nothing at all", () => {
-    expect(streamState(groupsOf([]), [])).toEqual({
+  it("reports empty when nothing exists", () => {
+    expect(streamState(groupTasks([], NOW, ZONE), [])).toEqual({
       hasTasks: false,
       hasExams: false,
       allDone: false,
@@ -172,18 +165,24 @@ describe("streamState", () => {
     })
   })
 
-  it("shows the filter only when tasks and exams both exist (A)", () => {
-    expect(
-      streamState(groupsOf([task("t", today)]), [exam(friday)]).showFilter,
-    ).toBe(true)
-    // B: tasks, no exams.
-    expect(streamState(groupsOf([task("t", today)]), []).showFilter).toBe(false)
-    // C: exams, no task.
-    expect(streamState(groupsOf([]), [exam(friday)]).showFilter).toBe(false)
+  it("shows the filter only when both tasks and exams exist", () => {
+    const withBoth = streamState(groupTasks([task("t1", today)], NOW, ZONE), [
+      exam(friday),
+    ])
+    expect(withBoth.showFilter).toBe(true)
+
+    const onlyExams = streamState(groupTasks([], NOW, ZONE), [exam(friday)])
+    expect(onlyExams.showFilter).toBe(false)
+    expect(onlyExams.hasExams).toBe(true)
+    expect(onlyExams.hasTasks).toBe(false)
   })
 
-  it("reads C′ when every task is ticked, and still counts them as tasks", () => {
-    const state = streamState(groupsOf([task("t", today, true)]), [])
-    expect(state).toMatchObject({ hasTasks: true, allDone: true, empty: false })
+  it("detects allDone when every task is checked", () => {
+    const done = streamState(
+      groupTasks([task("t1", today, true)], NOW, ZONE),
+      [],
+    )
+    expect(done.allDone).toBe(true)
+    expect(done.empty).toBe(false)
   })
 })

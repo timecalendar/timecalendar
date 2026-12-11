@@ -41,4 +41,13 @@ export {
   splitDayEvents,
   splitFinished,
 } from "./selectors"
+export {
+  buildHomeTimelineLayout,
+  formatEventDuration,
+  HOME_TIMELINE_MAX_HOURS,
+  HOME_TIMELINE_MIN_TILE_HEIGHT,
+  HOME_TIMELINE_PX_PER_HOUR,
+  type HomeTimelineLayout,
+  type HomeTimelineTile,
+} from "./timeline-layout"
 export { useExamTypeUids } from "./use-exam-type-uids"

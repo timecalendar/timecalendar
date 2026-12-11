@@ -1,20 +1,16 @@
 import { useTranslation } from "react-i18next"
-import { Platform, Pressable, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
-import { Icon, Separator, ThemedText } from "@/design"
+import { Icon, ListRow, ListSection } from "@/design"
+import { formatClockTime } from "@/features/calendar/data"
 import type { NextActiveDay } from "@/features/home/data"
-import {
-  IconSize,
-  MinTouchTarget,
-  PageRhythm,
-  Spacing,
-  StateOpacity,
-  useTheme,
-} from "@/theme"
+import { IconSize, Radii, useTheme } from "@/theme"
 
+import { countsLabel } from "./agenda-columns"
+import { HomeSectionHeader } from "./home-section"
 import { nextDayLabels } from "./next-day-labels"
 
-export type HomeNextDayLineProps = {
+export type HomeNextDayCardProps = {
   nextDay: NextActiveDay
   now: Date
   locale: "fr" | "en"
@@ -23,21 +19,22 @@ export type HomeNextDayLineProps = {
   onOpenDay: (day: Date) => void
 }
 
-// Whisper-quiet Tomorrow Compass shown at the bottom of Home while today still
-// has active classes: one calm line naming the next school day's start time and
-// count so it can never be mistaken for today's schedule. Once today finishes,
-// the next day moves up onto the Focal Stage and this row disappears.
-export function HomeNextDayLine({
+const ICON_BADGE_SIZE = 34
+
+/**
+ * Distinct grouped card for the next active school day, shown calmly below
+ * Tasks while today still has classes. Tapping opens that day in Calendar.
+ */
+export function HomeNextDayCard({
   nextDay,
   now,
   locale,
   displayZone,
   uses24HourClock,
   onOpenDay,
-}: HomeNextDayLineProps) {
+}: HomeNextDayCardProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const ios = Platform.OS === "ios"
   const labels = nextDayLabels(
     t,
     nextDay,
@@ -46,50 +43,69 @@ export function HomeNextDayLine({
     displayZone,
     uses24HourClock,
   )
+  const counts =
+    countsLabel(t, nextDay.counts) ??
+    t("home.comingUp.eventCount", { count: nextDay.events.length })
+  const subtitle =
+    nextDay.firstTimedStart === undefined
+      ? counts
+      : t("home.nextDay.startsAt", {
+          time: formatClockTime(
+            nextDay.firstTimedStart,
+            locale,
+            displayZone,
+            uses24HourClock,
+          ),
+          counts,
+        })
+
   return (
-    <View style={styles.container}>
-      <Separator />
-      <Pressable
-        testID="home-next-day-line"
-        accessibilityRole="link"
-        accessibilityLabel={labels.line}
-        accessibilityHint={t("home.comingUp.dayHint")}
-        onPress={() => onOpenDay(nextDay.day)}
-        android_ripple={ios ? undefined : { color: theme.ripple }}
-        style={({ pressed }) => [
-          styles.line,
-          ios && pressed ? styles.pressed : null,
-        ]}
-      >
-        <View style={styles.labelWrap}>
-          <ThemedText type="callout" tone="secondary">
-            {labels.line}
-          </ThemedText>
-        </View>
-        <Icon
-          ios="chevron.right"
-          android="arrow_forward"
-          size={IconSize.small}
-          color={theme.textSecondary}
-          scaling="fixed"
+    <View testID="home-next-day">
+      <HomeSectionHeader
+        testID="home-next-day-header"
+        title={t("home.nextDay.sectionTitle")}
+      />
+      <ListSection testID="home-next-day-card" style={styles.section}>
+        <ListRow
+          key="next-day"
+          testID="home-next-day-line"
+          label={labels.title}
+          subtitle={subtitle}
+          hint={t("home.comingUp.dayHint")}
+          leading={{
+            element: (
+              <View
+                style={[
+                  styles.iconBadge,
+                  { backgroundColor: theme.backgroundElement },
+                ]}
+              >
+                <Icon
+                  ios="calendar"
+                  android="calendar_month"
+                  size={IconSize.medium}
+                  color={theme.text}
+                  scaling="fixed"
+                />
+              </View>
+            ),
+            width: ICON_BADGE_SIZE,
+          }}
+          trailing="chevron"
+          onPress={() => onOpenDay(nextDay.day)}
         />
-      </Pressable>
+      </ListSection>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginTop: PageRhythm.sectionGap,
-  },
-  line: {
-    flexDirection: "row",
+  section: { marginBottom: 0 },
+  iconBadge: {
+    width: ICON_BADGE_SIZE,
+    height: ICON_BADGE_SIZE,
+    borderRadius: Radii.medium,
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: Spacing.two,
-    minHeight: MinTouchTarget,
-    paddingVertical: Spacing.two,
+    justifyContent: "center",
   },
-  labelWrap: { flex: 1 },
-  pressed: { opacity: StateOpacity.pressed },
 })

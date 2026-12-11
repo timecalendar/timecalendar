@@ -1,13 +1,14 @@
 import { router, Stack } from "expo-router"
 import type { TFunction } from "i18next"
-import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  type StyleProp,
   View,
+  type ViewStyle,
 } from "react-native"
 
 import { FloatingAction, useHeaderActions } from "@/components/chrome"
@@ -16,32 +17,29 @@ import {
   headerScrollProps,
   pageContentInsets,
   RootPage,
+  Separator,
   ThemedText,
   UndoBanner,
 } from "@/design"
-import { formatClockTime } from "@/features/calendar/data"
-import { formatUpdatedAt } from "@/features/home/data"
+import { displayEventTitle, formatClockTime } from "@/features/calendar/data"
+import {
+  formatHomeDayName,
+  formatUpdatedAt,
+  isTomorrow,
+} from "@/features/home/data"
 import type { HubTask } from "@/features/tasks-hub/data"
-import { Layout, PageRhythm, Spacing, useTheme } from "@/theme"
+import { Layout, Spacing, useTheme } from "@/theme"
 
 import {
   type AgendaColumns,
-  countsLabel,
   useAgendaColumns,
 } from "./home-screen/agenda-columns"
 import {
   HomeAllDayStrip,
-  HomeEarlierDisclosure,
-  HomeLaterToday,
-  HomeStillTodayStrip,
-} from "./home-screen/home-agenda"
-import { HomeNextDayLine } from "./home-screen/home-next-day"
-import {
-  HomeNowStageEvent,
-  HomeNowStageHoliday,
-  HomeNowStageNextDay,
-} from "./home-screen/home-now-stage"
-import { homeCanvasBleed } from "./home-screen/home-section"
+  HomeEveningSchedule,
+  HomeRestOfToday,
+} from "./home-screen/home-calendar-preview"
+import { HomeNextDayCard } from "./home-screen/home-next-day"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
 import { HomeSummaryLine } from "./home-screen/home-summary-line"
 import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
@@ -51,12 +49,13 @@ import {
   useHomeScreenController,
 } from "./home-screen/use-home-screen-controller"
 
-// The Home tab root under its own native Stack: "The Quiet Now Stage".
-// Open plain canvas (no grouped card-sea), warm time-of-day arrival in the
-// native header, one crisp architectural Focal Stage for what matters right
-// now (no left-border stripe, no pill badges, no live-tracker progress bar),
-// progressive disclosure for the rest of today, unboxed Prep & deadlines with
-// inline task ticking + Undo, and a whisper-quiet Tomorrow compass.
+const TOP_BOUNCE_EXTEND = 420
+
+// The Home tab root under its own native Stack:
+// Open clean arrival header + full-width real Calendar preview surface on top,
+// flowing into TimeCalendar's native grouped canvas for split Upcoming exams,
+// Tasks (matching Event Details & Tasks Hub), and Next school day.
+// Zero gradients, zero glows, zero all-caps, zero stats clutter.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -82,12 +81,13 @@ export function HomeScreen() {
   })
   const setup = home.mode === "setup"
   const tasks = useHomeTaskUndo()
+  const insets = pageContentInsets("largeTitle")
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ ...headerActions, title: home.greeting }} />
       <RootPage
-        surface="plain"
+        surface="grouped"
         scrollsUnderHeader
         testID="home-responsive-owner"
       >
@@ -100,7 +100,7 @@ export function HomeScreen() {
             bounces={!setup}
             contentContainerStyle={[
               styles.content,
-              pageContentInsets("largeTitle"),
+              { paddingBottom: insets.paddingBottom },
               Platform.OS === "android" && styles.androidContent,
             ]}
             refreshControl={
@@ -116,21 +116,29 @@ export function HomeScreen() {
               ) : undefined
             }
           >
-            <View style={[laneStyle, styles.lane]}>
-              {home.mode === "setup" ? (
+            {home.mode === "setup" ? (
+              <View
+                style={[
+                  laneStyle,
+                  styles.setupLane,
+                  { paddingTop: insets.paddingTop },
+                ]}
+              >
                 <HomeSetup
                   onImport={home.importCalendar}
                   onAddPersonalEvent={home.addEvent}
                 />
-              ) : home.mode === "agenda" ? (
-                <HomeAgendaPage
-                  home={home}
-                  columns={columns}
-                  onToggleTask={(task) => void tasks.toggle(task)}
-                  onDeleteTask={(task) => void tasks.remove(task)}
-                />
-              ) : null}
-            </View>
+              </View>
+            ) : home.mode === "agenda" ? (
+              <HomeAgendaPage
+                home={home}
+                columns={columns}
+                laneStyle={laneStyle}
+                topInset={Number(insets.paddingTop ?? 0)}
+                onToggleTask={(task) => void tasks.toggle(task)}
+                onDeleteTask={(task) => void tasks.remove(task)}
+              />
+            ) : null}
           </ScrollView>
         )}
       </RootPage>
@@ -158,19 +166,63 @@ export function HomeScreen() {
 }
 
 function summaryText(t: TFunction, home: HomeScreenController): string {
-  const counts = countsLabel(t, home.counts)
-  if (counts !== undefined) {
-    if (home.activeToday && home.dayEnd !== undefined) {
-      const endTime = formatClockTime(
-        home.dayEnd,
-        home.locale,
-        home.displayZone,
-        home.uses24HourClock,
-      )
-      return t("home.summary.until", { counts, time: endTime })
+  const clock = (date: Date) =>
+    formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
+
+  if (home.activeToday && home.focus !== undefined) {
+    const title = displayEventTitle(
+      home.focus.event.title,
+      t("calendar.event.noTitle"),
+    )
+    const freeAt = home.dayEnd === undefined ? undefined : clock(home.dayEnd)
+
+    if (home.focus.kind === "live") {
+      const until = clock(home.focus.event.endsAt)
+      if (
+        freeAt !== undefined &&
+        home.dayEnd !== undefined &&
+        home.dayEnd.getTime() > home.focus.event.endsAt.getTime()
+      ) {
+        return t("home.summary.inClassFreeAt", { title, until, freeAt })
+      }
+      return t("home.summary.inLastClassFreeAt", {
+        title,
+        freeAt: freeAt ?? until,
+      })
     }
-    return counts
+
+    const start = clock(home.focus.event.startsAt)
+    if (freeAt !== undefined) {
+      return t("home.summary.nextClassFreeAt", { title, start, freeAt })
+    }
+    return t("home.summary.nextClassAt", { title, start })
   }
+
+  if (home.nextDay !== undefined) {
+    const dayLabel = isTomorrow(home.nextDay.day, home.now, home.displayZone)
+      ? t("home.nextDay.tomorrow")
+      : formatHomeDayName(
+          home.nextDay.day,
+          home.now,
+          home.locale,
+          home.displayZone,
+        )
+    if (home.counts.classes > 0) {
+      return home.nextDay.firstTimedStart === undefined
+        ? t("home.summary.doneToday")
+        : t("home.summary.doneTodayNext", {
+            day: dayLabel,
+            time: clock(home.nextDay.firstTimedStart),
+          })
+    }
+    if (home.nextDay.firstTimedStart !== undefined) {
+      return t("home.summary.noClassesNext", {
+        day: dayLabel,
+        time: clock(home.nextDay.firstTimedStart),
+      })
+    }
+  }
+
   if (home.nextDay === undefined && home.allDay.length === 0) {
     return t(
       home.hasTimetable
@@ -214,36 +266,20 @@ function freshText(t: TFunction, home: HomeScreenController, freshAt: Date) {
 function HomeAgendaPage({
   home,
   columns,
+  laneStyle,
+  topInset,
   onToggleTask,
   onDeleteTask,
 }: {
   home: HomeScreenController
   columns: AgendaColumns
+  laneStyle: StyleProp<ViewStyle>
+  topInset: number
   onToggleTask: (task: HubTask) => void
   onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
-  const [showEveningEarlier, setShowEveningEarlier] = useState(false)
-
-  // Remaining events after the Focal Stage event (zero duplication).
-  const focusId = home.focus?.event.id
-  const laterEvents =
-    focusId === undefined
-      ? home.remaining
-      : home.remaining.filter((event) => event.id !== focusId)
-
-  const tasks = (
-    <HomeTasks
-      locale={home.locale}
-      uses24HourClock={home.uses24HourClock}
-      unreadActivityCount={home.unreadActivityCount}
-      onToggle={onToggleTask}
-      onDelete={onDeleteTask}
-      onOpenTasks={home.openTasks}
-      onAddTask={home.addTask}
-      onOpenActivity={home.openActivity}
-    />
-  )
+  const theme = useTheme()
 
   const holidayMessage = t(
     home.hasTimetable
@@ -254,141 +290,130 @@ function HomeAgendaPage({
 
   return (
     <>
-      <View style={styles.header}>
-        {home.schoolName === undefined ? null : (
-          <ThemedText
-            testID="home-school"
-            type="footnote"
-            tone="secondary"
-            numberOfLines={1}
-          >
-            {home.schoolName}
-          </ThemedText>
-        )}
-        <ThemedText testID="home-date" type="headline">
-          {home.fullDate}
-        </ThemedText>
-        <HomeSummaryLine
-          summary={summaryText(t, home)}
-          status={home.syncStatus}
-          offlineText={offlineText(t, home)}
-          isSyncing={home.isSyncing}
-          onRetry={home.sync}
+      <View
+        testID="home-top-surface"
+        style={[
+          styles.topSurface,
+          {
+            backgroundColor: theme.calendarCanvas,
+            paddingTop: topInset,
+          },
+        ]}
+      >
+        <View
+          pointerEvents="none"
+          style={[
+            styles.topBounceCover,
+            { backgroundColor: theme.calendarCanvas },
+          ]}
         />
-        {home.hideFailed ? (
-          <ErrorNotice
-            compact
-            testID="home-hide-error"
-            message={t("home.event.hideError")}
+        <View style={laneStyle}>
+          <View style={styles.header}>
+            {home.schoolName === undefined ? null : (
+              <ThemedText
+                testID="home-school"
+                type="footnote"
+                tone="secondary"
+                numberOfLines={1}
+              >
+                {home.schoolName}
+              </ThemedText>
+            )}
+            <ThemedText testID="home-date" type="callout" tone="secondary">
+              {home.fullDate}
+            </ThemedText>
+            <HomeSummaryLine
+              summary={summaryText(t, home)}
+              status={home.syncStatus}
+              offlineText={offlineText(t, home)}
+              isSyncing={home.isSyncing}
+              onRetry={home.sync}
+            />
+            {home.hideFailed ? (
+              <ErrorNotice
+                compact
+                testID="home-hide-error"
+                message={t("home.event.hideError")}
+              />
+            ) : null}
+          </View>
+
+          <HomeAllDayStrip
+            events={home.allDay}
+            examIds={home.examIds}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
           />
-        ) : null}
-      </View>
 
-      {home.needsCalendar ? (
-        <HomeImportRow columns={columns} onImport={home.importCalendar} />
-      ) : null}
-
-      <HomeAllDayStrip
-        events={home.allDay}
-        examIds={home.examIds}
-        checklistProgress={home.checklistProgress}
-        commands={home.eventCommands}
-        columns={columns}
-      />
-
-      {home.activeToday ? (
-        <>
-          {home.focus === undefined ? null : (
-            <HomeNowStageEvent
+          {home.activeToday ? (
+            <HomeRestOfToday
+              remaining={home.remaining}
+              finished={home.finished}
               focus={home.focus}
-              exam={home.examIds.has(home.focus.event.id)}
-              progress={home.checklistProgress.get(home.focus.event.id)}
-              columns={columns}
-              locale={home.locale}
-              displayZone={home.displayZone}
-              uses24HourClock={home.uses24HourClock}
+              examIds={home.examIds}
+              now={home.now}
+              checklistProgress={home.checklistProgress}
               commands={home.eventCommands}
-            />
-          )}
-          <HomeLaterToday
-            finished={home.finished}
-            later={laterEvents}
-            focus={home.focus}
-            dayEnd={home.dayEnd}
-            examIds={home.examIds}
-            now={home.now}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            columns={columns}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-            onOpenToday={() => home.openCalendar(home.now)}
-          />
-          {tasks}
-          {home.nextDay === undefined ? null : (
-            <HomeNextDayLine
-              nextDay={home.nextDay}
-              now={home.now}
               locale={home.locale}
               displayZone={home.displayZone}
               uses24HourClock={home.uses24HourClock}
-              onOpenDay={home.openCalendar}
-            />
-          )}
-        </>
-      ) : (
-        <>
-          <HomeStillTodayStrip
-            events={home.remainingPersonal}
-            examIds={home.examIds}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            columns={columns}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-          />
-          {home.nextDay !== undefined ? (
-            <HomeNowStageNextDay
-              nextDay={home.nextDay}
-              hadClassesToday={home.counts.classes > 0}
-              now={home.now}
-              locale={home.locale}
-              displayZone={home.displayZone}
-              uses24HourClock={home.uses24HourClock}
-              onOpenDay={home.openCalendar}
+              onOpenToday={() => home.openCalendar(home.now)}
             />
           ) : (
-            <HomeNowStageHoliday
-              message={holidayMessage}
+            <HomeEveningSchedule
+              remainingPersonal={home.remainingPersonal}
+              nextDay={home.nextDay}
+              finished={home.finished}
+              holidayMessage={holidayMessage}
               updatedText={
                 home.freshAt === undefined
                   ? undefined
                   : freshText(t, home, home.freshAt)
               }
+              examIds={home.examIds}
+              now={home.now}
+              checklistProgress={home.checklistProgress}
+              commands={home.eventCommands}
+              locale={home.locale}
+              displayZone={home.displayZone}
+              uses24HourClock={home.uses24HourClock}
+              onOpenDay={home.openCalendar}
             />
           )}
-          {tasks}
-          {home.finished.length > 0 ? (
-            <View style={[styles.eveningEarlier, homeCanvasBleed]}>
-              <HomeEarlierDisclosure
-                finished={home.finished}
-                expanded={showEveningEarlier}
-                onToggle={() => setShowEveningEarlier((shown) => !shown)}
-                examIds={home.examIds}
-                checklistProgress={home.checklistProgress}
-                commands={home.eventCommands}
-                columns={columns}
-                locale={home.locale}
-                displayZone={home.displayZone}
-                uses24HourClock={home.uses24HourClock}
-                withTopSeparator
-              />
-            </View>
-          ) : null}
-        </>
-      )}
+        </View>
+      </View>
+      <Separator />
+
+      <View style={[laneStyle, styles.lowerCanvas]}>
+        {home.needsCalendar ? (
+          <HomeImportRow columns={columns} onImport={home.importCalendar} />
+        ) : null}
+
+        <HomeTasks
+          locale={home.locale}
+          uses24HourClock={home.uses24HourClock}
+          unreadActivityCount={home.unreadActivityCount}
+          onToggle={onToggleTask}
+          onDelete={onDeleteTask}
+          onOpenTasks={home.openTasks}
+          onAddTask={home.addTask}
+          onOpenActivity={home.openActivity}
+        />
+
+        {home.activeToday && home.nextDay !== undefined ? (
+          <HomeNextDayCard
+            nextDay={home.nextDay}
+            now={home.now}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+            onOpenDay={home.openCalendar}
+          />
+        ) : null}
+      </View>
     </>
   )
 }
@@ -397,8 +422,23 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
-  lane: { flexGrow: 1 },
+  setupLane: { flexGrow: 1 },
   androidContent: { paddingBottom: Layout.fabClearance },
-  header: { gap: Spacing.one, marginBottom: Spacing.four },
-  eveningEarlier: { marginTop: PageRhythm.sectionGap },
+  topSurface: {
+    paddingBottom: Spacing.two,
+    position: "relative",
+  },
+  topBounceCover: {
+    position: "absolute",
+    top: -TOP_BOUNCE_EXTEND,
+    left: 0,
+    right: 0,
+    height: TOP_BOUNCE_EXTEND,
+  },
+  header: {
+    gap: Spacing.half,
+  },
+  lowerCanvas: {
+    paddingTop: Spacing.four,
+  },
 })

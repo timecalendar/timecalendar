@@ -95,10 +95,26 @@ export function useHomeScreenController() {
   const focus = agendaFocus(timed, now)
   const counts = dayCounts(timed)
   const nextDay = nextActiveDay(events, now, displayZone)
-  // Once nothing is left today (a free day, or its end), the next active day
-  // becomes the day in hand and lists its rows; before that Home names it in
-  // one line, so its rows never read as more of today.
-  const nextDayPrimary = nextDay !== undefined && remaining.length === 0
+  const userCalendars = useUserCalendarsSnapshot()
+  const activity = useActivityState()
+  const calendarsFailed = userCalendars.error !== undefined
+  const calendarCount = userCalendars.calendars.length
+  const hasTimetable = calendarCount > 0
+  const schoolName = singleSchoolName(userCalendars.calendars)
+  const dayEnd = lastTimedEnd(timed)
+  // Today stays active while a synced class remains (or, for personal-only
+  // students with no timetable, while any timed event remains). Once the
+  // academic day ends, the next active school day moves into the top calendar
+  // surface while any remaining evening personal event stays labeled above it.
+  const activeToday = hasTimetable
+    ? classesRemain(remaining)
+    : remaining.length > 0
+  const remainingPersonal = activeToday
+    ? []
+    : remaining.filter(
+        (event) => !event.canceled && event.identity.source === "personal",
+      )
+  const nextDayPrimary = nextDay !== undefined && !activeToday
   const nextDayShown =
     nextDay === undefined
       ? undefined
@@ -128,25 +144,6 @@ export function useHomeScreenController() {
 
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
   const isOnline = useIsOnline()
-  const userCalendars = useUserCalendarsSnapshot()
-  const activity = useActivityState()
-  const calendarsFailed = userCalendars.error !== undefined
-  const calendarCount = userCalendars.calendars.length
-  const hasTimetable = calendarCount > 0
-  const schoolName = singleSchoolName(userCalendars.calendars)
-  const dayEnd = lastTimedEnd(timed)
-  // Today stays active while a synced class remains (or, for personal-only
-  // students with no timetable, while any timed event remains). Once the
-  // academic day ends, the next active school day steps onto the Focal Stage
-  // while any remaining evening personal event stays clearly labeled above it.
-  const activeToday = hasTimetable
-    ? classesRemain(remaining)
-    : remaining.length > 0
-  const remainingPersonal = activeToday
-    ? []
-    : remaining.filter(
-        (event) => !event.canceled && event.identity.source === "personal",
-      )
   const mode = homeMode({
     calendarsReady: userCalendars.ready,
     calendarsFailed,

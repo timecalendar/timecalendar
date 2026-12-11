@@ -1369,5 +1369,21 @@
   "home.activity.unread_one": "{{count}} timetable update",
   "home.activity.unread_other": "{{count}} timetable updates",
   "home.activity.view": "View",
-  "home.activity.hint": "Opens timetable activity history"
+  "home.activity.hint": "Opens timetable activity history",
+  "home.summary.inClassFreeAt": "In {{title}} until {{until}}, free at {{freeAt}}",
+  "home.summary.inLastClassFreeAt": "In {{title}}, free at {{freeAt}}",
+  "home.summary.nextClassFreeAt": "{{title}} at {{start}}, free at {{freeAt}}",
+  "home.summary.nextClassAt": "{{title}} at {{start}}",
+  "home.summary.doneToday": "Classes are done for today",
+  "home.summary.doneTodayNext": "Classes are done. {{day}} starts at {{time}}",
+  "home.summary.noClassesNext": "No classes today. {{day}} starts at {{time}}",
+  "home.calendarPreview.restOfToday": "Rest of today",
+  "home.calendarPreview.openCalendar": "Open calendar",
+  "home.calendarPreview.nothingElseToday": "Nothing else today",
+  "home.exams.title": "Upcoming exams",
+  "home.tasks.sectionTitle": "Tasks",
+  "home.tasks.emptyTitle": "Nothing due soon",
+  "home.tasks.emptyCaption": "No open tasks right now.",
+  "home.nextDay.sectionTitle": "Next school day",
+  "home.nextDay.startsAt": "Starts at {{time}}, {{counts}}"
 }

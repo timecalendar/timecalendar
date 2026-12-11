@@ -93,6 +93,7 @@ export function EventDetailsContent({
       )}
       <EventChecklist
         eventUid={event.id}
+        eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
       />
       {event.kind !== "personal" && (
