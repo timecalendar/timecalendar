@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="schedule_widget_name">Schedule</string>
+  <string name="schedule_widget_description">Your next class and the rest of your day.</string>
+  <!-- Overridden per APP_VARIANT by the app's strings.xml (app.plugin.js). -->
+  <string name="schedule_widget_url_scheme" translatable="false">timecalendar</string>
+</resources>

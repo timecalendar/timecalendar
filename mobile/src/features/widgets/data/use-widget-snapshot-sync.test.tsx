@@ -1,0 +1,159 @@
+import { act, renderHook } from "@testing-library/react-native"
+import { AppState, type AppStateStatus } from "react-native"
+
+import {
+  type CalendarEvent,
+  type CalendarEventsSnapshot,
+  useCalendarEventsSnapshot,
+} from "@/features/calendar/data"
+import { useChecklistProgress } from "@/features/event-checklists"
+
+import { useExamEventUids } from "./exam-uids"
+import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
+import type { WidgetSnapshotV1 } from "./snapshot"
+import { useWidgetSnapshotSync } from "./use-widget-snapshot-sync"
+
+jest.mock("@/features/calendar/data", () => ({
+  ...jest.requireActual("@/features/calendar/data"),
+  useCalendarEventsSnapshot: jest.fn(),
+}))
+jest.mock("@/features/event-checklists", () => ({
+  useChecklistProgress: jest.fn(),
+}))
+jest.mock("@/features/settings/prefs", () => ({
+  useDisplayZone: () => "Europe/Paris",
+}))
+jest.mock("./exam-uids", () => ({ useExamEventUids: jest.fn() }))
+jest.mock("./native-bridge", () => ({ setSnapshot: jest.fn() }))
+
+const NOW = new Date("2026-12-11T09:00:00.000Z")
+
+function timed(
+  id: string,
+  startHours: number,
+  endHours: number,
+): CalendarEvent {
+  return {
+    version: 1,
+    identity: { source: "synced", uid: id },
+    id,
+    title: id,
+    color: "#1E88E5",
+    location: undefined,
+    description: undefined,
+    teachers: [],
+    tags: [],
+    canceled: false,
+    userCalendarId: "calendar-1",
+    kind: "timed",
+    allDay: false,
+    startsAt: new Date(NOW.getTime() + startHours * 3_600_000),
+    endsAt: new Date(NOW.getTime() + endHours * 3_600_000),
+  }
+}
+
+const source = (
+  events: CalendarEvent[],
+  ready = true,
+): CalendarEventsSnapshot =>
+  ({ events, ready, error: undefined, revision: "r" }) as CalendarEventsSnapshot
+
+const mockedSource = jest.mocked(useCalendarEventsSnapshot)
+const sentUids = (setSnapshot: jest.Mock) =>
+  setSnapshot.mock.calls.map(([json]) =>
+    (JSON.parse(json as string) as WidgetSnapshotV1).events.map((e) => e.uid),
+  )
+
+let appStateListeners: ((state: AppStateStatus) => void)[] = []
+const emitAppState = (state: AppStateStatus) =>
+  appStateListeners.forEach((listener) => listener(state))
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOW })
+  jest.mocked(useChecklistProgress).mockReturnValue(new Map())
+  jest.mocked(useExamEventUids).mockReturnValue(new Set())
+  appStateListeners = []
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+    appStateListeners.push(listener as (state: AppStateStatus) => void)
+    return { remove: jest.fn() }
+  })
+})
+
+afterEach(() => {
+  jest.useRealTimers()
+  jest.restoreAllMocks()
+})
+
+async function mount(events: CalendarEvent[], ready = true) {
+  const setSnapshot = jest.fn(() => Promise.resolve())
+  mockedSource.mockReturnValue(source(events, ready))
+  const hook = await renderHook(() =>
+    useWidgetSnapshotSync({ sink: { setSnapshot } }),
+  )
+  return { setSnapshot, hook }
+}
+
+describe("useWidgetSnapshotSync", () => {
+  it("waits for the first reads before publishing anything", async () => {
+    const { setSnapshot } = await mount([timed("a", 1, 2)], false)
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS * 2))
+    expect(setSnapshot).not.toHaveBeenCalled()
+  })
+
+  it("reads the next week from the events-source seam and publishes once", async () => {
+    const { setSnapshot } = await mount([timed("a", 1, 2)])
+    const range = mockedSource.mock.calls[0]?.[0]
+    expect(range?.from).toEqual(NOW)
+    expect(range?.to).toEqual(new Date(NOW.getTime() + 7 * 24 * 3_600_000))
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    expect(sentUids(setSnapshot)).toEqual([["a"]])
+    const sent = JSON.parse(
+      setSnapshot.mock.calls[0]?.[0] as string,
+    ) as WidgetSnapshotV1
+    expect(sent).toMatchObject({ version: 1, timeZone: "Europe/Paris" })
+  })
+
+  it("does not republish a re-render that draws the same widget", async () => {
+    const { setSnapshot, hook } = await mount([timed("a", 1, 2)])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    mockedSource.mockReturnValue(source([timed("a", 1, 2)]))
+    await hook.rerender({})
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    expect(setSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it("republishes without an event the seam stops returning (hidden or deleted)", async () => {
+    const { setSnapshot, hook } = await mount([
+      timed("a", 1, 2),
+      timed("b", 2, 3),
+    ])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    mockedSource.mockReturnValue(source([timed("b", 2, 3)]))
+    await hook.rerender({})
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    expect(sentUids(setSnapshot)).toEqual([["a", "b"], ["b"]])
+  })
+
+  it("asks checklist progress and exam flags for exactly the published uids", async () => {
+    await mount([timed("b", 2, 3), timed("ended", -2, -1), timed("a", 1, 2)])
+    expect(jest.mocked(useChecklistProgress)).toHaveBeenLastCalledWith([
+      "a",
+      "b",
+    ])
+    expect(jest.mocked(useExamEventUids)).toHaveBeenLastCalledWith(["a", "b"])
+  })
+
+  it("flushes the pending snapshot when the app leaves the foreground", async () => {
+    const { setSnapshot } = await mount([timed("a", 1, 2)])
+    await act(() => emitAppState("background"))
+    expect(sentUids(setSnapshot)).toEqual([["a"]])
+  })
+
+  it("moves the read window forward when the app returns to the foreground", async () => {
+    await mount([timed("a", 1, 2)])
+    const later = new Date(NOW.getTime() + 26 * 3_600_000)
+    jest.setSystemTime(later)
+    await act(() => emitAppState("active"))
+    expect(mockedSource.mock.lastCall?.[0].from).toEqual(later)
+  })
+})

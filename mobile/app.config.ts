@@ -265,6 +265,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-localization",
       "expo-updates",
       "./modules/legacy-migration-source/app.plugin.js",
+      // Home/lock screen schedule widgets (src/features/widgets). iOS: adds the
+      // TimeCalendarWidget WidgetKit extension target and the
+      // `group.<bundleIdentifier>` App Group on both targets, so each identity
+      // has its own snapshot. Android: points the Glance widget's deep links at
+      // this variant's scheme (the widget itself ships in the module library).
+      "./modules/schedule-widget/app.plugin.js",
       "./plugins/with-android-release-signing.js",
       // Notification small icon + tint + the `schedule_changes` default channel
       // (created natively in MainApplication.kt). Flutter parity.

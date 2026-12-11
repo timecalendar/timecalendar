@@ -1,0 +1,108 @@
+import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { AppState } from "react-native"
+
+import {
+  encodeRouteUid,
+  resolveLocale,
+  useCalendarEventsSnapshot,
+} from "@/features/calendar/data"
+import { useChecklistProgress } from "@/features/event-checklists"
+import { useDisplayZone } from "@/features/settings/prefs"
+
+import { useExamEventUids } from "./exam-uids"
+import { setSnapshot } from "./native-bridge"
+import {
+  createWidgetSnapshotPublisher,
+  type WidgetSnapshotSink,
+} from "./publisher"
+import {
+  buildWidgetSnapshot,
+  selectWidgetEvents,
+  WIDGET_SNAPSHOT_HORIZON_DAYS,
+} from "./snapshot"
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const nativeSink: WidgetSnapshotSink = { setSnapshot }
+
+export const widgetEventPath = (uid: string) =>
+  `event-details/${encodeRouteUid(uid)}`
+
+/**
+ * The read anchor. The native widgets drop ended events on their own, so the
+ * window only has to move when the app comes back to the foreground (a new day,
+ * a week of classes consumed while closed), not every minute.
+ */
+function useForegroundNow(): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setNow(new Date())
+    })
+    return () => subscription.remove()
+  }, [])
+  return now
+}
+
+/**
+ * Keeps the home/lock screen widgets' snapshot in step with the local
+ * schedule. It reads through the same reactive seams as Home (synced and
+ * personal events, hidden events, calendar visibility, checklists), so any
+ * SQLite or hidden-event change republishes; the publisher debounces bursts and
+ * skips snapshots that would draw the same widget.
+ */
+export function useWidgetSnapshotSync({
+  sink = nativeSink,
+}: { sink?: WidgetSnapshotSink } = {}): void {
+  const { i18n } = useTranslation()
+  const locale = resolveLocale(i18n.language)
+  const timeZone = useDisplayZone()
+  const now = useForegroundNow()
+
+  // React Compiler memoizes the range and the uid list on their inputs.
+  const source = useCalendarEventsSnapshot({
+    from: now,
+    to: new Date(now.getTime() + WIDGET_SNAPSHOT_HORIZON_DAYS * DAY_MS),
+  })
+  const selectedUids = selectWidgetEvents(source.events, now).map(
+    (event) => event.id,
+  )
+  const checklistProgress = useChecklistProgress(selectedUids)
+  const examUids = useExamEventUids(selectedUids)
+
+  const [publisher] = useState(() => createWidgetSnapshotPublisher(sink))
+  useEffect(() => () => publisher.dispose(), [publisher])
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") publisher.flush()
+    })
+    return () => subscription.remove()
+  }, [publisher])
+
+  useEffect(() => {
+    // Never publish before the first reads land: an empty snapshot would flash
+    // "no classes" on every widget during startup.
+    if (!source.ready) return
+    publisher.schedule(
+      buildWidgetSnapshot({
+        now,
+        events: source.events,
+        checklistProgress,
+        examUids,
+        locale,
+        timeZone,
+        eventPath: widgetEventPath,
+      }),
+    )
+  }, [
+    publisher,
+    source.ready,
+    source.events,
+    checklistProgress,
+    examUids,
+    locale,
+    timeZone,
+    now,
+  ])
+}

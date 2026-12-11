@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["ScheduleWidgetModule"] },
+  "android": {
+    "modules": ["expo.modules.schedulewidget.ScheduleWidgetModule"]
+  }
+}

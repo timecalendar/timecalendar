@@ -45,6 +45,7 @@ import {
 } from "@/features/notifications"
 import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
+import { useWidgetSnapshotSync } from "@/features/widgets"
 import {
   useColorScheme,
   useNativeColorSchemeSync,
@@ -124,6 +125,14 @@ function ActivityRuntime() {
   return null
 }
 
+// Publishes the home/lock screen widget snapshot for the app's lifetime. It
+// reads the local schedule through the calendar, checklist and hidden-event
+// seams, so it mounts after migrations and the legacy import have settled.
+function WidgetRuntime() {
+  useWidgetSnapshotSync()
+  return null
+}
+
 // GestureHandlerRootView remains the outermost wrapper for the Expo runtime and
 // the app's current and future owned gesture consumers. KeyboardProvider drives
 // react-native-keyboard-controller's frame-by-frame keyboard values for
@@ -166,6 +175,7 @@ export default function RootLayout() {
               <MigrationReportRuntime />
               <StartupSync />
               <ActivityRuntime />
+              <WidgetRuntime />
               <NotificationRuntime />
               <NotificationTapRouting />
               <LocaleSynchronizer />
