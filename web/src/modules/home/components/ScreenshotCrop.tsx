@@ -5,14 +5,14 @@ type SxItem = Exclude<SxProps<Theme>, ReadonlyArray<unknown>>
 const toSxArray = (sx?: SxProps<Theme>): ReadonlyArray<SxItem> =>
   sx ? (Array.isArray(sx) ? (sx as ReadonlyArray<SxItem>) : [sx as SxItem]) : []
 
-const SHOT_W = 1080
-const SHOT_H = 2424
+const SHOT_W = 1206
+const SHOT_H = 2622
 
 export type ScreenshotCropProps = {
   src: string
   darkSrc?: string
   alt: string
-  /** Region of the 1080 x 2424 capture to show, in source pixels. */
+  /** Region of the 1206 x 2622 capture to show, in source pixels. */
   x?: number
   y: number
   w?: number

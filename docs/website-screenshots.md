@@ -58,10 +58,11 @@ xcrun simctl openurl booted "timecalendar-dev://dev-screenshot?locale=fr&theme=d
 xcrun simctl openurl booted "timecalendar-dev://dev-screenshot?action=reset"
 ```
 
-## Website Integration Checklist (after `t3/refresh-website-homepage` merges)
+## Website Integration
 
-Once the website redesign PR lands on `main`, wire these iOS captures in `web/`:
+All 12 captures (`1206 × 2622`) are wired across `web/` with matching light/dark pairs (`darkSrc`) for both French and English:
 
-1. Update `PhoneFrame.tsx` (`aspectRatio: "1206 / 2622"`, `width={1206}`, `height={2622}`) and `ScreenshotCrop.tsx` (`SHOT_W = 1206`, `SHOT_H = 2622`).
-2. Adjust crop coordinates (`x`, `y`, `w`, `h`) in `WeekFeatureSectionUI.tsx`, `TodayAndAlertsSectionUI.tsx`, and `AboutBetaUI.tsx` to frame the iOS week grid and Today preview cleanly.
-3. Pass `darkSrc` for all three screens in both FR and EN (`fr-*-dark.png` and `en-*-dark.png`).
+- `web/src/modules/home/components/PhoneFrame.tsx` (`aspectRatio: "1206 / 2622"`, `1206 × 2622`)
+- `web/src/modules/home/components/ScreenshotCrop.tsx` (`SHOT_W = 1206`, `SHOT_H = 2622`)
+- Homepage: `HeroUI.tsx`, `TodayAndAlertsSectionUI.tsx`, `WeekFeatureSectionUI.tsx`, `TasksAndExamsSectionUI.tsx`
+- About & Schools: `AboutHeroUI.tsx`, `AboutBetaUI.tsx`, `SchoolValueUI.tsx`

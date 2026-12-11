@@ -64,7 +64,7 @@ export function PhoneFrame({
               borderRadius: "21px",
               overflow: "hidden",
               backgroundColor: palette.bg.surface,
-              aspectRatio: "1080 / 2424",
+              aspectRatio: "1206 / 2622",
             },
             "& .tc-shot-img": {
               display: "block",
@@ -94,8 +94,8 @@ export function PhoneFrame({
         <img
           src={lightSrc}
           alt={alt}
-          width={1080}
-          height={2424}
+          width={1206}
+          height={2622}
           loading="eager"
           className={darkSrc ? "tc-shot-img tc-shot-light" : "tc-shot-img"}
         />
@@ -103,8 +103,8 @@ export function PhoneFrame({
           <img
             src={darkSrc}
             alt={alt}
-            width={1080}
-            height={2424}
+            width={1206}
+            height={2622}
             loading="lazy"
             className="tc-shot-img tc-shot-dark"
           />
