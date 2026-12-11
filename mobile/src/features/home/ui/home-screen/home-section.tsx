@@ -23,8 +23,8 @@ import {
 // headers, so it never outweighs the day in hand.
 
 // The card's inset on every side; rows inside it round to the card's radius
-// less this, so Android's 28 card holds 20 rows and iOS 26's 24 holds 16.
-const CARD_INSET = Spacing.two
+// less this, so Android's 28 card holds 16 rows and iOS 26's 24 holds 12.
+const CARD_INSET = Spacing.twoHalf
 
 /** The screen's one card, holding the day in hand. */
 export function HomeDayCard({
