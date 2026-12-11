@@ -423,7 +423,7 @@ importers:
         version: 58.0.16(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/jest-preset@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(@types/react@19.3.3)(expo@58.1.0)(jest@30.5.2(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.6.11)(typescript@6.0.3)))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)
       orval:
         specifier: 8.17.0
-        version: 8.17.0(prettier@3.10.2)(supports-color@8.1.1)(typescript@6.0.3)
+        version: 8.17.0(@faker-js/faker@10.6.0)(prettier@3.10.2)(supports-color@8.1.1)(typescript@6.0.3)
       oxfmt:
         specifier: 0.82.0
         version: 0.82.0
@@ -2899,10 +2899,9 @@ packages:
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
     hasBin: true
 
-  '@faker-js/faker@8.0.2':
-    resolution: {integrity: sha512-Uo3pGspElQW91PCvKSIAXoEgAUlRnH29sX2/p89kg7sP1m2PzCufHINd0FhTXQf6DYGiUlVncdSPa2F9wxed2A==}
-    engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0, npm: '>=6.14.13'}
-    deprecated: Please update to a newer version
+  '@faker-js/faker@10.6.0':
+    resolution: {integrity: sha512-3RQHgEtvL1Frl/d1cSreo7qhJ3Gk1OdNUai/CtZ8G+wYeRQnJih3s9xJ9/kgYekPQRdwgh0HXRPqMlzWGwivIQ==}
+    engines: {node: ^20.19.0 || ^22.13.0 || ^23.5.0 || >=24.0.0, npm: '>=10'}
 
   '@fastify/busboy@3.2.7':
     resolution: {integrity: sha512-IVR+ecpSAJX1VOn0VsDccT8dIqgekrpzxgDrZxdZoz+DCYh3OyYyaBS52zsz+qu6ruPeMrFo2fjZoMvp8SLYnQ==}
@@ -16120,7 +16119,7 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.3
 
-  '@faker-js/faker@8.0.2': {}
+  '@faker-js/faker@10.6.0': {}
 
   '@fastify/busboy@3.2.7': {}
 
@@ -18689,23 +18688,23 @@ snapshots:
       '@opentelemetry/api': 1.9.0
       '@opentelemetry/core': 2.8.0(@opentelemetry/api@1.9.0)
 
-  '@orval/angular@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/angular@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/axios@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/axios@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/core@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/core@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@scalar/openapi-types': 0.8.0
       acorn: 8.19.0
@@ -18718,32 +18717,34 @@ snapshots:
       remeda: 2.62.4
       tinyglobby: 0.2.17
       typedoc: 0.28.20(typescript@6.0.3)
+    optionalDependencies:
+      '@faker-js/faker': 10.6.0
     transitivePeerDependencies:
       - supports-color
       - typescript
 
-  '@orval/effect@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/effect@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       remeda: 2.62.4
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/fetch@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/fetch@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       '@scalar/openapi-types': 0.8.0
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/hono@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/hono@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/zod': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/zod': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       fs-extra: 11.4.1
       remeda: 2.62.4
     optionalDependencies:
@@ -18752,56 +18753,56 @@ snapshots:
       - '@faker-js/faker'
       - supports-color
 
-  '@orval/mcp@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/mcp@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/fetch': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/zod': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/fetch': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/zod': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/mock@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/mock@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       remeda: 2.62.4
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/query@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/query@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/fetch': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/fetch': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       remeda: 2.62.4
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/solid-start@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/solid-start@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       '@scalar/openapi-types': 0.8.0
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/swr@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/swr@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/fetch': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/fetch': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
       - typescript
 
-  '@orval/zod@8.17.0(supports-color@8.1.1)(typescript@6.0.3)':
+  '@orval/zod@8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       remeda: 2.62.4
     transitivePeerDependencies:
       - '@faker-js/faker'
@@ -20474,7 +20475,7 @@ snapshots:
 
   '@types/pg@8.15.6':
     dependencies:
-      '@types/node': 25.9.12
+      '@types/node': 26.6.11
       pg-protocol: 1.16.1
       pg-types: 2.2.0
 
@@ -25629,21 +25630,21 @@ snapshots:
       strip-ansi: 6.0.1
       wcwidth: 1.0.1
 
-  orval@8.17.0(prettier@3.10.2)(supports-color@8.1.1)(typescript@6.0.3):
+  orval@8.17.0(@faker-js/faker@10.6.0)(prettier@3.10.2)(supports-color@8.1.1)(typescript@6.0.3):
     dependencies:
       '@commander-js/extra-typings': 14.0.0(commander@14.0.3)
-      '@orval/angular': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/axios': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/core': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/effect': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/fetch': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/hono': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/mcp': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/mock': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/query': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/solid-start': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/swr': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
-      '@orval/zod': 8.17.0(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/angular': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/axios': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/core': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/effect': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/fetch': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/hono': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/mcp': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/mock': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/query': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/solid-start': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/swr': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
+      '@orval/zod': 8.17.0(@faker-js/faker@10.6.0)(supports-color@8.1.1)(typescript@6.0.3)
       '@scalar/json-magic': 0.12.20
       '@scalar/openapi-parser': 0.28.16
       '@scalar/openapi-types': 0.8.0
@@ -27502,7 +27503,7 @@ snapshots:
 
   typeorm-fixtures-cli@4.1.0(graphology-types@0.24.8)(typeorm@0.3.31(babel-plugin-macros@3.1.0)(ioredis@5.11.1(supports-color@8.1.1))(pg@8.23.1)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@25.9.12)(typescript@5.9.3))):
     dependencies:
-      '@faker-js/faker': 8.0.2
+      '@faker-js/faker': 10.6.0
       chai: 4.3.7
       chalk: 4.1.2
       class-transformer: 0.5.1
