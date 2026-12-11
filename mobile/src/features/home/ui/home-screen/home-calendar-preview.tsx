@@ -122,8 +122,8 @@ export type HomeEventTileProps = {
   locale: AppLocale
   displayZone: string
   uses24HourClock: boolean | null
-  /** True when rendered inside the proportional timeline grid at a fixed height. */
-  inGrid?: boolean
+  /** Explicit tile height in pt when rendered inside the proportional timeline grid. */
+  tileHeight?: number | undefined
   /** Tighter vertical padding for short grid tiles. */
   compact?: boolean
   /** True for finished earlier events to soften them slightly. */
@@ -225,13 +225,14 @@ export function HomeEventTile({
   locale,
   displayZone,
   uses24HourClock,
-  inGrid = false,
+  tileHeight,
   compact = false,
   past = false,
   showDuration = true,
 }: HomeEventTileProps) {
   const { t } = useTranslation()
   const { menuRef, onLongPress } = useHomeEventMenuTrigger()
+  const inGrid = tileHeight !== undefined
 
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const timeText = event.allDay
@@ -269,11 +270,11 @@ export function HomeEventTile({
         accessibilityHint={t("home.event.hint.details")}
         onPress={() => commands.open(event)}
         onLongPress={onLongPress}
-        placement={inGrid ? "absolute" : "flow"}
+        align={inGrid ? "top" : "center"}
         density={inGrid || compact ? "compact" : "list"}
         stripe={false}
         dimmed={past}
-        style={inGrid ? styles.tileAbsoluteFill : undefined}
+        style={tileHeight === undefined ? undefined : { height: tileHeight }}
       >
         <HomeEventTileBody
           eventId={event.id}
@@ -650,7 +651,7 @@ function PositionedTimelineTile({
         locale={locale}
         displayZone={displayZone}
         uses24HourClock={uses24HourClock}
-        inGrid
+        tileHeight={tile.height}
         compact
       />
     </View>
@@ -1036,12 +1037,6 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   tileFill: { flex: 1 },
-  tileAbsoluteFill: {
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
   tileTopRow: {
     flexDirection: "row",
     alignItems: "center",

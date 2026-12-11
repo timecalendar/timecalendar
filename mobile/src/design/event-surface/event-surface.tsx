@@ -73,6 +73,8 @@ export type EventSurfaceProps = {
     | undefined
   placement?: EventSurfacePlacement
   density?: EventSurfaceDensity
+  /** Vertical alignment of children inside a flow tile. Defaults to "center". */
+  align?: "center" | "top"
   /** Draw the leading accent stripe. Defaults to true; pass false for calm stripeless tiles. */
   stripe?: boolean
   /** Soften finished/past events while preserving contrast. */
@@ -104,6 +106,7 @@ export function EventSurface({
   onAccessibilityAction,
   placement = "flow",
   density = "regular",
+  align = "center",
   stripe = true,
   dimmed = false,
   testID,
@@ -138,7 +141,11 @@ export function EventSurface({
         }
         style={({ pressed }) => [
           styles.base,
-          placement === "flow" ? styles.flow : styles.absolute,
+          placement === "flow"
+            ? align === "top"
+              ? styles.flowTop
+              : styles.flow
+            : styles.absolute,
           {
             backgroundColor: appearance.surface,
             paddingVertical: padding.vertical,
@@ -216,6 +223,10 @@ const styles = StyleSheet.create({
   flow: {
     minHeight: MinTouchTarget,
     justifyContent: "center",
+  },
+  flowTop: {
+    minHeight: MinTouchTarget,
+    justifyContent: "flex-start",
   },
   absolute: {
     position: "absolute",

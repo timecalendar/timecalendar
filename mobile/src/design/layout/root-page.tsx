@@ -1,5 +1,11 @@
 import type { ReactNode } from "react"
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native"
+import {
+  Platform,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import {
@@ -83,10 +89,19 @@ function RootPageCanvas({
       </View>
     )
 
+  // On iOS, a self-insetting scroll view (`contentInsetAdjustmentBehavior="automatic"`)
+  // runs under both the header and the floating Liquid Glass tab bar while
+  // insetting its own bottom content natively; padding the bottom edge here
+  // would hard-clip scrolled cards above the tab bar.
+  const edges =
+    Platform.OS === "ios" && scrollsUnderHeader
+      ? (["left", "right"] as const)
+      : (["bottom", "left", "right"] as const)
+
   return (
     <SafeAreaView
       testID={testID}
-      edges={["bottom", "left", "right"]}
+      edges={edges}
       onLayout={layout.onLayout}
       style={[
         styles.page,
