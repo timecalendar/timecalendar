@@ -117,24 +117,69 @@ function isValidDate(value: unknown): boolean {
   )
 }
 
+function isString(value: unknown): value is string {
+  return typeof value === "string"
+}
+
+function nullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null
+}
+
 /**
- * dtoToRow for the live sync, tolerant PER ROW: a DTO whose dates do not parse
- * is skipped (null) instead of throwing a RangeError out of `toISOString()` —
- * one malformed event from one calendar must never discard the whole sync. The
- * caller counts the skips and reports them once.
+ * dtoToRow for the live sync, tolerant PER ROW: a DTO that is not an object,
+ * whose dates do not parse, or that lacks any value a `calendar_events NOT NULL`
+ * column needs (title, color, groupColor, type, allDay, teachers, tags, the
+ * parent userCalendarId) is skipped (null) instead of throwing a TypeError /
+ * RangeError or failing a SQLite NOT NULL constraint inside `commitSync` — one
+ * malformed event from one calendar must never discard the whole sync. The
+ * nullable columns (location, description, fields) degrade to null when their
+ * runtime type is wrong. The caller counts the skips and reports them once.
+ * This function never throws.
  */
 export function tryDtoToRow(
   dto: CalendarEventForPublic,
   userCalendarId: string,
 ): CalendarEventInsert | null {
+  const raw: unknown = dto
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null
+  const value = raw as Record<string, unknown>
   if (
-    typeof dto.uid !== "string" ||
-    dto.uid.trim().length === 0 ||
-    !isValidDate(dto.startsAt) ||
-    !isValidDate(dto.endsAt) ||
-    !isValidDate(dto.exportedAt)
+    !isString(value.uid) ||
+    value.uid.trim().length === 0 ||
+    !isValidDate(value.startsAt) ||
+    !isValidDate(value.endsAt) ||
+    !isValidDate(value.exportedAt) ||
+    !isString(value.title) ||
+    !isString(value.color) ||
+    !isString(value.groupColor) ||
+    !isString(value.type) ||
+    typeof value.allDay !== "boolean" ||
+    !Array.isArray(value.teachers) ||
+    !value.teachers.every(isString) ||
+    !Array.isArray(value.tags) ||
+    !isString(userCalendarId) ||
+    userCalendarId.length === 0
   ) {
     return null
   }
-  return dtoToRow(dto, userCalendarId)
+  const fields =
+    value.fields !== null &&
+    typeof value.fields === "object" &&
+    !Array.isArray(value.fields)
+      ? (value.fields as CalendarEventCustomFields)
+      : null
+  try {
+    return dtoToRow(
+      {
+        ...dto,
+        location: nullableString(value.location),
+        description: nullableString(value.description),
+        fields,
+      },
+      userCalendarId,
+    )
+  } catch {
+    // Defensive: e.g. an unserializable tag object (cyclic / BigInt) in JSON.stringify.
+    return null
+  }
 }

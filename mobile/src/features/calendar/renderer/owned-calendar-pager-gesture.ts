@@ -23,6 +23,8 @@ const DIRECTION_SLOP_SQ = DIRECTION_SLOP * DIRECTION_SLOP
  * coalesce across frames, while vertical drags fail immediately at 8 pt.
  */
 const HORIZONTAL_BIAS = 1.15
+/** A touch's generation once it is retired: no pager generation matches it. */
+const RETIRED_TOUCH = -2
 
 /**
  * The pager's UI-thread pan. Uses a direction cone via `manualActivation`
@@ -87,6 +89,8 @@ export function usePagerPanGesture({
           }
           const touch = event.allTouches[0]
           if (touch === undefined) return
+          // Captured here too: the direction decision may run before onBegin.
+          panGeneration.set(activeGeneration.get())
           touchStartX.set(touch.absoluteX)
           touchStartY.set(touch.absoluteY)
           directionDecided.set(false)
@@ -96,6 +100,9 @@ export function usePagerPanGesture({
           if (directionDecided.get()) return
           const touch = event.allTouches[0]
           if (
+            // A space switch (Week ↔ Day) retired this touch before it
+            // activated: it must never start paging the new space.
+            panGeneration.get() !== activeGeneration.get() ||
             scrollLocked.get() ||
             event.numberOfTouches !== 1 ||
             touch === undefined
@@ -138,6 +145,9 @@ export function usePagerPanGesture({
         })
         .onStart((event) => {
           "worklet"
+          // A retired touch claims nothing: its end and finalize skip the
+          // settle, so `moving` set here would never clear.
+          if (panGeneration.get() !== activeGeneration.get()) return
           frozen.set(false)
           moving.set(true)
           panActive.set(true)
@@ -225,18 +235,23 @@ export function usePagerPanGesture({
     ],
   )
 
-  // A space switch (Week ↔ Day) retires any touch in flight: its finalize may
-  // never come (the recognizer can be reconfigured or unmounted), so the pan
-  // forgets it, and its native touch no longer holds the scroll lock.
+  // A space switch (Week ↔ Day), or the app leaving the foreground, retires
+  // any touch in flight: its finalize may never come (the recognizer can be
+  // reconfigured or unmounted), so the pan forgets it, its native touch no
+  // longer holds the scroll lock, and its late events match no generation.
   const resetPan = useMemo(
     () => () => {
       "worklet"
       directionDecided.set(false)
-      if (panActive.get()) {
+      const wasPanning = panActive.get()
+      if (wasPanning) {
         panActive.set(false)
         scheduleOnRN(onPanActive, false, panGeneration.get())
       }
+      panGeneration.set(RETIRED_TOUCH)
       trackNativeTouch("horizontal", false)
+      // Whether a finger was dragging the pager.
+      return wasPanning
     },
     [directionDecided, onPanActive, panActive, panGeneration, trackNativeTouch],
   )

@@ -62,6 +62,46 @@ describe("SheetHeader on ios", () => {
     await view.rerender(header({ save: undefined }))
     expect(view.queryByTestId("toolbar-right")).toBeNull()
   })
+
+  it("puts every overflow MenuAction beside Save, through expo-router's strict child filtering", async () => {
+    const share = jest.fn()
+    const view = await render(
+      header({
+        menu: {
+          accessibilityLabel: "More",
+          testID: "more",
+          sections: [
+            {
+              id: "main",
+              actions: [{ id: "share", label: "Share", onPress: share }],
+            },
+            {
+              id: "danger",
+              actions: [
+                {
+                  id: "delete",
+                  label: "Delete",
+                  destructive: true,
+                  onPress: jest.fn(),
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    const right = within(view.getByTestId("toolbar-right"))
+    expect(right.getByTestId("toolbar-menu").props.accessibilityLabel).toBe(
+      "More",
+    )
+    expect(right.getAllByTestId("toolbar-menu-inline")).toHaveLength(2)
+    expect(right.getByTestId("toolbar-button-checkmark")).toBeOnTheScreen()
+    await fireEvent.press(right.getByRole("menuitem", { name: "Share" }))
+    expect(share).toHaveBeenCalledTimes(1)
+    expect(
+      right.getByRole("menuitem", { name: "Delete" }).props.destructive,
+    ).toBe(true)
+  })
 })
 
 describe("SheetHeader on android", () => {

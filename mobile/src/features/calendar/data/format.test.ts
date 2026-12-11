@@ -323,6 +323,18 @@ describe("formatFullDateTime", () => {
       "lundi 15 juin 2026 · 00:00",
     )
   })
+
+  it("follows the device clock: 12-hour when it is off, 24-hour when on", () => {
+    const date = new Date("2026-06-15T12:30:00.000Z") // 14:30 Paris
+    const twelve = formatFullDateTime(date, "en", "Europe/Paris", false)
+    expect(twelve).toMatch(/^Monday, June 15th, 2026 · 2:30\s?PM$/)
+    expect(formatFullDateTime(date, "en", "Europe/Paris", true)).toBe(
+      "Monday, June 15th, 2026 · 14:30",
+    )
+    expect(formatFullDateTime(date, "en", "Europe/Paris", null)).toBe(
+      "Monday, June 15th, 2026 · 14:30",
+    )
+  })
 })
 
 describe("formatFullDay", () => {

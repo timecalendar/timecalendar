@@ -237,7 +237,6 @@ const EXPECTED_WORKLETS = {
     "useMinutePositionStyle",
     "useScrollLockProps",
   ],
-  "owned-calendar-header.tsx": ["liveAllDayLaneHeight", "heightStyle"],
   "owned-calendar-zoom.ts": [
     "boundedRawOffset",
     "unlockScrollIfReleased",
@@ -261,6 +260,7 @@ const EXPECTED_WORKLETS = {
     "settleToWorklet",
     "settleToWorklet.withSpring#callback",
     "jumpToWorklet",
+    "suspend",
     "adopt",
   ],
   "owned-calendar-pager-gesture.ts": [

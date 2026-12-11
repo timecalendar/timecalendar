@@ -139,4 +139,44 @@ describe("personal-events repository", () => {
       { uuid: "item-other", eventUid: "uid-2" },
     ])
   })
+
+  it("remove purges a legacy padded event and its checklist items by trimmed uid", async () => {
+    mockFake.seed("personalEvents", [
+      eventToRow({ ...event, uid: " uid-1 " }),
+      eventToRow({ ...event, uid: "uid-2" }),
+    ])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-padded", eventUid: " uid-1 " },
+      { uuid: "item-trimmed", eventUid: "uid-1" },
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
+    await remove("uid-1")
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect((await findAll()).map((e) => e.uid)).toEqual(["uid-2"])
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
+  })
+
+  it("remove ignores a blank uid", async () => {
+    mockFake.seed("personalEvents", [eventToRow(event)])
+    await remove("   ")
+    expect(mockFake.spies.transaction).not.toHaveBeenCalled()
+    expect(await findAll()).toHaveLength(1)
+  })
+
+  it("upsert migrates a legacy padded event's checklist items to the trimmed uid", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " uid-1 " })])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-1", eventUid: " uid-1 " },
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
+    await upsert({ ...event, uid: " uid-1 ", title: "Edited" })
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect(mockFake.spies.set).toHaveBeenCalledWith({ eventUid: "uid-1" })
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-1", eventUid: "uid-1" },
+      { uuid: "item-other", eventUid: "uid-2" },
+    ])
+  })
 })

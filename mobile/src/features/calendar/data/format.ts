@@ -180,14 +180,17 @@ export function formatEventDateRange(
 }
 
 // The "updated" footer's full date + time for `exportedAt` (Flutter
-// `fullDateTimeText`): "<full date> · HH:mm". Display only, locale-aware.
+// `fullDateTimeText`): "<full date> · HH:mm", or "<full date> · h:mm a" on a
+// device set to the 12-hour clock (`uses24HourClock === false`). Display only,
+// locale-aware.
 export function formatFullDateTime(
   date: Date,
   locale: AppLocale,
   zone: string,
+  uses24HourClock: boolean | null = null,
 ): string {
   const opts = { locale: LOCALES[locale] }
-  return `${formatInTimeZone(date, zone, "PPPP", opts)} · ${formatInTimeZone(date, zone, "HH:mm", opts)}`
+  return `${formatInTimeZone(date, zone, "PPPP", opts)} · ${formatClockTime(date, locale, zone, uses24HourClock)}`
 }
 
 // The home today header's full localized date (Flutter `fullDayText`): the full

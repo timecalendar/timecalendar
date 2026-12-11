@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
 import { parseUiNodes } from "./lib/calendar-ui.mjs"
@@ -22,7 +23,15 @@ import {
   threadDeltaMs,
 } from "./lib/gfxinfo.mjs"
 
+// Run as the CLI only when executed directly: importing the module (the unit
+// tests do, for `withTraceSession`) parses no argv, touches no device and
+// writes no files.
+const isCli =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
 const { values: options } = parseArgs({
+  args: isCli ? process.argv.slice(2) : [],
   options: {
     serial: { type: "string", default: process.env.ANDROID_SERIAL ?? "" },
     package: { type: "string", default: "fr.samuelprak.timecalendar.perf" },
@@ -95,7 +104,6 @@ const selected = options.scenarios?.split(",") ?? DEFAULT_SCENARIOS
 const pkg = options.package
 const outDir = path.resolve(options.out, options.label)
 const rawDir = path.join(outDir, "raw")
-fs.mkdirSync(rawDir, { recursive: true })
 
 const adbArgs = options.serial ? ["-s", options.serial] : []
 const adb = (...args) =>
@@ -191,6 +199,51 @@ const stopTrace = async (pid, name) => {
   )
 }
 
+// Discards a session: kill it, wait until it has exited (so a fresh session
+// may reuse its output path), drop its partial trace. Never throws on an
+// already-dead pid.
+const abortTrace = (pid, name) => {
+  shell(
+    `kill ${pid} 2>/dev/null; for i in $(seq 50); do kill -0 ${pid} 2>/dev/null || break; sleep 0.1; done; rm -f /data/misc/perfetto-traces/${name}.pftrace; true`,
+  )
+}
+
+/**
+ * Runs `body` inside one Perfetto session (or none when `tracer` is null) and
+ * guarantees the device is never left with a running session:
+ *  - `body` receives `restart()`: the hid retry calls it so the aborted
+ *    attempt's trace is discarded and a FRESH session records the replay;
+ *  - after `body` resolves the live session is stopped and pulled (`stop`);
+ *  - if `body` (or a restart) throws, or a second hid early exit fails the
+ *    run, the live session is aborted in `finally` and the error propagates.
+ * `tracer` is `{ start(): pid, stop(pid): Promise, abort(pid): void }`.
+ */
+export const withTraceSession = async (tracer, body) => {
+  if (!tracer) return body(() => {})
+  let pid = tracer.start()
+  const restart = () => {
+    const aborted = pid
+    pid = null
+    tracer.abort(aborted)
+    pid = tracer.start()
+  }
+  try {
+    const result = await body(restart)
+    const live = pid
+    pid = null
+    await tracer.stop(live)
+    return result
+  } finally {
+    if (pid) {
+      try {
+        tracer.abort(pid)
+      } catch {
+        // Cleanup must never mask the error that brought us here.
+      }
+    }
+  }
+}
+
 // hid occasionally exits right after registering; a run that ends well before
 // the planned gesture length did not play it, so it is played again once,
 // from reset counters (`beforeRetry`), and a second early exit fails the run.
@@ -239,6 +292,7 @@ const seed = async () => {
 }
 
 const main = async () => {
+  fs.mkdirSync(rawDir, { recursive: true })
   if (options.apk) adb("install", "-r", options.apk)
   if (options["seed-token"]) await seed()
 
@@ -264,15 +318,29 @@ const main = async () => {
       return threadSnapshot(pid)
     }
     let threadsBefore = resetCounters()
-    const tracePid = options.trace ? startTrace(name) : null
-    const gesture = runGesture(frames, screen, () => {
-      threadsBefore = resetCounters()
-    })
+    const tracer = options.trace
+      ? {
+          start: () => startTrace(name),
+          stop: (tracePid) => stopTrace(tracePid, name),
+          abort: (tracePid) => abortTrace(tracePid, name),
+        }
+      : null
+    const { gesture, threadsAfter, gfxinfo } = await withTraceSession(
+      tracer,
+      async (restartTrace) => {
+        const played = runGesture(frames, screen, () => {
+          restartTrace()
+          threadsBefore = resetCounters()
+        })
+        await sleep(Number(options["settle-ms"]))
+        return {
+          gesture: played,
+          threadsAfter: threadSnapshot(pid),
+          gfxinfo: shell(`dumpsys gfxinfo ${pkg} framestats`),
+        }
+      },
+    )
     const gestureMs = gesture.achievedMs
-    await sleep(Number(options["settle-ms"]))
-    const threadsAfter = threadSnapshot(pid)
-    const gfxinfo = shell(`dumpsys gfxinfo ${pkg} framestats`)
-    if (tracePid) await stopTrace(tracePid, name)
     save(`${name}-gfxinfo.txt`, gfxinfo)
     const logLines = readLogcat()
     if (logLines) save(`${name}-logcat.txt`, logLines.join("\n"))
@@ -341,4 +409,4 @@ const renderMarkdown = (summary) => {
   ].join("\n")
 }
 
-await main()
+if (isCli) await main()

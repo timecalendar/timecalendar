@@ -36,6 +36,12 @@ import {
 export const SCROLL_CONTENT_BOTTOM_CLEARANCE =
   Platform.OS === "android" ? Layout.fabClearance : 0
 
+/**
+ * The most a display-cutout inset changes a width by (~48dp, with margin). A
+ * Portrait ↔ Landscape flip changes it by hundreds of points.
+ */
+export const MAX_CUTOUT_INSET_DELTA = 96
+
 export type CalendarZoomCommand = "in" | "out" | "reset"
 
 export type CalendarZoomSettlement = {
@@ -442,52 +448,89 @@ export function useOwnedCalendarZoom({
     },
   })
 
-  const onViewportLayout = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout
-    // A collapsed frame is not a viewport: anchoring to it would seek nothing.
-    if (!(width > 0) || !(height > 0)) return
-    const measuredShellWidth = shellWidth.get()
-    // The shell's width wins only on the same orientation side: a shell width
-    // measured before a rotation would rewind this fresh layout's width.
-    const nextWidth =
-      Platform.OS === "android" &&
-      measuredShellWidth > 0 &&
-      measuredShellWidth > height === width > height
+  // Stable for the mount: they reach the coordinator through the bridge, so
+  // a re-render never hands the memoized canvas a new layout handler.
+  const { onViewportLayout, onShellWidthChange } = useMemo(() => {
+    /**
+     * The width a fresh ScrollView layout really has. Fabric's ScrollView can
+     * report a width still short of a display-cutout inset the SafeAreaView
+     * has already removed; the shell then knows better. Only a wider shell,
+     * and only by up to a cutout inset, wins: a shell width measured before a
+     * rotation differs by hundreds of points and would rewind the layout.
+     */
+    const shellCorrectedWidth = (width: number) => {
+      const measuredShellWidth = shellWidth.get()
+      return measuredShellWidth > width &&
+        measuredShellWidth - width <= MAX_CUTOUT_INSET_DELTA
         ? measuredShellWidth
         : width
-    const resized =
-      Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
-      Math.abs(height - viewportHeight.get()) > GEOMETRY_EPSILON
-    // Block first: Android's ScrollView.onLayout emits a clamped onScroll for
-    // the new frame, which must not slip in once the height is updated.
-    if (Platform.OS === "android" && resized && viewportHeight.get() > 0)
-      verticalCallbacksBlocked.set(true)
-    viewportWidth.set(nextWidth)
-    viewportHeight.set(height)
-    onViewportGeometryChange({
-      width: nextWidth,
-      height,
-      topInset: topInset.get(),
-      bottomInset: bottomInset.get(),
-    })
-  }
+    }
+    const layout = (event: LayoutChangeEvent) => {
+      const { width, height } = event.nativeEvent.layout
+      // A collapsed frame is not a viewport: anchoring to it would seek nothing.
+      if (!(width > 0) || !(height > 0)) return
+      const nextWidth =
+        Platform.OS === "android" ? shellCorrectedWidth(width) : width
+      const resized =
+        Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
+        Math.abs(height - viewportHeight.get()) > GEOMETRY_EPSILON
+      // Block first: Android's ScrollView.onLayout emits a clamped onScroll
+      // for the new frame, which must not slip in once the height is updated.
+      if (Platform.OS === "android" && resized && viewportHeight.get() > 0)
+        verticalCallbacksBlocked.set(true)
+      viewportWidth.set(nextWidth)
+      viewportHeight.set(height)
+      bridge.viewportGeometryChange({
+        width: nextWidth,
+        height,
+        topInset: topInset.get(),
+        bottomInset: bottomInset.get(),
+      })
+    }
+    // Android Fabric's Animated.ScrollView can skip a secondary onLayout when
+    // an ancestor SafeAreaView removes landscape cutout insets after rotating
+    // back to portrait. Syncing from the plain outer shell View keeps
+    // pageWidth exact.
+    const shellWidthChange = (nextWidth: number) => {
+      if (nextWidth <= 0) return
+      shellWidth.set(nextWidth)
+      const currentHeight = viewportHeight.get()
+      if (Math.abs(nextWidth - viewportWidth.get()) <= GEOMETRY_EPSILON) return
+      viewportWidth.set(nextWidth)
+      if (currentHeight <= 0) return
+      bridge.viewportGeometryChange({
+        width: nextWidth,
+        height: currentHeight,
+        topInset: topInset.get(),
+        bottomInset: bottomInset.get(),
+      })
+    }
+    return { onViewportLayout: layout, onShellWidthChange: shellWidthChange }
+  }, [
+    bottomInset,
+    bridge,
+    shellWidth,
+    topInset,
+    verticalCallbacksBlocked,
+    viewportHeight,
+    viewportWidth,
+  ])
 
-  // Android Fabric's Animated.ScrollView can skip a secondary onLayout when an
-  // ancestor SafeAreaView removes landscape cutout insets after rotating back
-  // to portrait. Syncing from the plain outer shell View keeps pageWidth exact.
-  const onShellWidthChange = (nextWidth: number) => {
-    if (nextWidth <= 0) return
-    shellWidth.set(nextWidth)
-    const currentHeight = viewportHeight.get()
-    if (Math.abs(nextWidth - viewportWidth.get()) <= GEOMETRY_EPSILON) return
-    viewportWidth.set(nextWidth)
-    if (currentHeight <= 0) return
-    onViewportGeometryChange({
-      width: nextWidth,
-      height: currentHeight,
-      topInset: topInset.get(),
-      bottomInset: bottomInset.get(),
-    })
+  /**
+   * A resize interrupted a pinch: its updates and its settle are filtered by
+   * revision, so its scale would stay on the UI thread while React and
+   * storage keep the baseline. Restores the baseline scale and offset and
+   * ends the pinch. Returns whether there was one.
+   */
+  const abandonPinchForGeometry = () => {
+    if (!pinchActive.get() && !pinchStarted.get()) return false
+    pixelsPerHour.set(pinchBaselineScale.get())
+    rawOffset.set(
+      boundedRawOffset(pinchBaselineOffset.get(), pinchBaselineScale.get()),
+    )
+    pinchStarted.set(false)
+    pinchActive.set(false)
+    return true
   }
 
   const invalidateForGeometry = (
@@ -499,12 +542,16 @@ export function useOwnedCalendarZoom({
     // Every geometry seek blocks native scroll callbacks until it lands, the
     // first one included: a scroll event from the old frame would overwrite it.
     verticalCallbacksBlocked.set(true)
+    // The geometry seek replaces a zoom's pending re-seek (and its unblock).
+    supersedeZoomReseek()
     let interruptionSequence: number | null = null
     if (cancelPrevious) {
       interruptionSequence = pinchInterruptionSequence.get() + 1
-      pinchActive.set(false)
+      abandonPinchForGeometry()
       pinchInterruptionSequence.set(interruptionSequence)
     }
+    // Bounded against the scale that survives the resize: the baseline, if
+    // a pinch was rolled back above.
     const bounded = boundedRawOffset(nextRawOffset, pixelsPerHour.get())
     rawOffset.set(bounded)
     scrollTargetOffset.set(bounded)
@@ -516,17 +563,28 @@ export function useOwnedCalendarZoom({
   // near the day's end lands short until the taller day row commits. Native
   // scroll events stay blocked until the seek is re-issued against it.
   const zoomFrames = useRef<number[]>([])
+  // Each re-seek's token: a newer zoom, a geometry seek or a user drag
+  // supersedes it. Another seek unblocking native scroll events does not.
+  const reseekToken = useRef(0)
   const cancelZoomFrames = () => {
     for (const frame of zoomFrames.current) cancelAnimationFrame(frame)
     zoomFrames.current = []
   }
   useEffect(() => cancelZoomFrames, [])
-  const reseekAfterContentCommit = () => {
+  /** A drag or a geometry seek now owns the offset: drop the zoom re-seek. */
+  const supersedeZoomReseek = () => {
+    reseekToken.current += 1
     cancelZoomFrames()
+  }
+  const reseekAfterContentCommit = () => {
+    supersedeZoomReseek()
+    const token = reseekToken.current
     verticalCallbacksBlocked.set(true)
-    // A pinch or a user drag that started since owns the offset.
+    // A pinch, a finger on the timeline, or a newer seek owns the offset.
     const superseded = () =>
-      pinchActive.get() || !verticalCallbacksBlocked.get()
+      pinchActive.get() ||
+      verticalTouched.get() ||
+      reseekToken.current !== token
     zoomFrames.current.push(
       requestAnimationFrame(() => {
         if (superseded()) return
@@ -542,6 +600,8 @@ export function useOwnedCalendarZoom({
   }
 
   const requestZoom = (nextCommand: CalendarZoomCommand) => {
+    // A pinch owns the scale until it settles.
+    if (pinchActive.get()) return
     const oldScale = pixelsPerHour.get()
     const nextScale =
       nextCommand === "reset"
@@ -620,6 +680,7 @@ export function useOwnedCalendarZoom({
     onScroll,
     onShellWidthChange,
     onViewportLayout,
+    abandonPinchForGeometry,
     invalidateForGeometry,
     pinchActive,
     pinchGesture,
@@ -631,6 +692,7 @@ export function useOwnedCalendarZoom({
     resetInteractionState,
     scrollToOffset,
     seekOnUiThread,
+    supersedeZoomReseek,
     scrollLocked,
     scrollTargetOffset,
     scrollRef,

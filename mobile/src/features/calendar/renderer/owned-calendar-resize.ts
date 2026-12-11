@@ -75,7 +75,8 @@ export const sameViewportSize = (
   right: TimedViewportGeometry,
 ): boolean => near(left.width, right.width) && near(left.height, right.height)
 
-const sameGeometry = (
+/** The same frame and the same automatic insets: nothing to re-anchor. */
+export const sameTimedViewportGeometry = (
   left: TimedViewportGeometry,
   right: TimedViewportGeometry,
 ): boolean =>
@@ -93,7 +94,8 @@ export function replaceCalendarViewportGeometry(
   }: CalendarResizePresentation,
 ): CalendarResizeSnapshot {
   const geometry = normalizeTimedViewportGeometry(nextGeometryInput)
-  if (previous && sameGeometry(previous.geometry, geometry)) return previous
+  if (previous && sameTimedViewportGeometry(previous.geometry, geometry))
+    return previous
 
   const pixelsPerHour = resolvePixelsPerHour(presentation.pixelsPerHour)
   const oldGeometry = previous?.geometry ?? geometry

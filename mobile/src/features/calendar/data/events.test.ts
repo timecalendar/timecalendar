@@ -8,6 +8,7 @@ import { recordError } from "@/firebase"
 import {
   type DateRange,
   intersectsRange,
+  uniqueByUid,
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
@@ -113,6 +114,43 @@ beforeEach(() => {
 })
 
 describe("bounded calendar events seam", () => {
+  it("dedupes legacy padded and trimmed uids on synced and personal rows", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow({ uid: "sync-1" })],
+      dateOnlyRows: [
+        syncedRow({ uid: " sync-1 " }),
+        syncedRow({
+          uid: "day-1 ",
+          allDay: true,
+          startsAt: "2026-09-15T00:00:00.000Z",
+          endsAt: "2026-09-16T00:00:00.000Z",
+        }),
+      ],
+      error: undefined,
+      ready: true,
+      revision: "sync-1",
+    })
+    mockPersonal.mockReturnValue({
+      rows: [
+        personalRow({ uid: " personal-1" }),
+        personalRow({ uid: "personal-1", title: "Duplicate" }),
+      ],
+      error: undefined,
+      ready: true,
+      revision: "personal-1",
+    })
+
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    expect(
+      result.current.events.map(({ identity, title }) => ({ identity, title })),
+    ).toEqual([
+      { identity: { source: "synced", uid: "sync-1" }, title: "Maths" },
+      { identity: { source: "synced", uid: "day-1" }, title: "Maths" },
+      { identity: { source: "personal", uid: "personal-1" }, title: "Study" },
+    ])
+    expect(result.current.counts.accepted).toBe(3)
+  })
+
   it("decodes synced, date-only, and personal rows with source identity", async () => {
     mockSynced.mockReturnValue({
       timedRows: [syncedRow()],
@@ -457,5 +495,22 @@ describe("bounded calendar events seam", () => {
         range,
       ),
     ).toBe(false)
+  })
+})
+
+describe("uniqueByUid", () => {
+  it("keeps the first row per trimmed uid and passes blank uids through", () => {
+    expect(
+      uniqueByUid([
+        { uid: "a", n: 1 },
+        { uid: " a ", n: 2 },
+        { uid: "  ", n: 3 },
+        { uid: "b", n: 4 },
+      ]),
+    ).toEqual([
+      { uid: "a", n: 1 },
+      { uid: "b", n: 4 },
+      { uid: "  ", n: 3 },
+    ])
   })
 })

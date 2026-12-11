@@ -2406,12 +2406,15 @@ describe("OwnedCalendarShell", () => {
 
     it("unlocks scrolling when the app leaves the foreground mid-touch", async () => {
       await renderPlaced(shell())
-      // React Native's Jest setup mocks the subscription: read its listener.
-      const onAppState = jest
+      // React Native's Jest setup mocks the subscription: notify every
+      // listener (the vertical owner's and the pager's), as AppState does.
+      const listeners = jest
         .mocked(AppState.addEventListener)
-        .mock.calls.findLast(([type]) => type === "change")?.[1] as
-        | ((state: string) => void)
-        | undefined
+        .mock.calls.filter(([type]) => type === "change")
+        .map(([, listener]) => listener as (state: string) => void)
+      const onAppState = (state: string) => {
+        for (const listener of listeners) listener(state)
+      }
       const pinch = getByGestureTestId("owned-calendar-pinch") as unknown as {
         handlers: {
           onTouchesDown: (event: Record<string, unknown>) => void
@@ -2426,7 +2429,7 @@ describe("OwnedCalendarShell", () => {
       await flushUiThread()
       expect(onDateCommitted).not.toHaveBeenCalled()
 
-      await act(async () => onAppState?.("background"))
+      await act(async () => onAppState("background"))
       await accessiblePage("increment")
       await flushUiThread()
 
@@ -2624,6 +2627,179 @@ describe("OwnedCalendarShell", () => {
 
         await act(async () => shellRef.current?.scrollToNow())
         expect(onTimelineAwayFromNowChange.mock.lastCall).toEqual([false])
+      })
+    })
+
+    it("keeps the clock anchor when iOS insets arrive after a rotation with no user scroll", async () => {
+      await measured(async ({ layout, seeks, flush }) => {
+        await render(shell())
+        await layout(400, 800)
+        const portrait = seeks().at(-1)!
+        await layout(800, 300)
+        // The automatic insets arrive on the rotated frame with a native
+        // offset the student never chose.
+        await fireEvent.scroll(
+          screen.getByTestId("owned-calendar-canvas"),
+          frameScroll(12, 800, 300, 21),
+        )
+        await act(async () => flush())
+        await layout(400, 800)
+        await fireEvent.scroll(
+          screen.getByTestId("owned-calendar-canvas"),
+          frameScroll(5, 400, 800, 0),
+        )
+        await act(async () => flush())
+        expect(seeks().at(-1)).toBeCloseTo(portrait, 6)
+      })
+    })
+
+    it("drops an iOS returning offset once the viewport rotates before its insets arrive", async () => {
+      await measured(async ({ layout, seeks, flush }) => {
+        await render(
+          shell({
+            initialVerticalOffset: 1000,
+            preserveInitialVerticalOffset: true,
+          }),
+        )
+        await layout(400, 800)
+        expect(seeks().at(-1)).toBe(640)
+        await layout(800, 300)
+        const landscape = seeks().at(-1)!
+        await fireEvent.scroll(
+          screen.getByTestId("owned-calendar-canvas"),
+          frameScroll(landscape, 800, 300, 21),
+        )
+        await act(async () => flush())
+        // Re-anchored from the clock on the landscape frame (clamped to its
+        // end), not the portrait-era raw 1000.
+        expect(seeks().at(-1)).not.toBe(1000)
+        expect(seeks().at(-1)).toBeGreaterThanOrEqual(landscape)
+      })
+    })
+
+    it("rolls back a pinch a rotation interrupts and re-anchors at the settled scale", async () => {
+      await measured(async ({ layout, seeks }) => {
+        await render(shell())
+        await layout(400, 800)
+        const portrait = seeks().at(-1)!
+        await holdPinch()
+        await act(async () =>
+          pinchHandlers().onUpdate({
+            focalX: 160,
+            focalY: 250,
+            scale: 1.5,
+            numberOfPointers: 2,
+          }),
+        )
+        await layout(800, 300)
+        // The same clock hour at 60 pt/h (not the pinch's 90), moved from
+        // the 400 pt portrait centre to the 150 pt landscape centre.
+        expect(seeks().at(-1)).toBeCloseTo(portrait + 250, 6)
+        await act(async () => {
+          pinchHandlers().onEnd({}, true)
+          pinchHandlers().onFinalize({}, true)
+        })
+        expect(onZoomSettled).not.toHaveBeenCalled()
+      })
+    })
+
+    it("re-seeks after an Android rotation that interrupts a pinch", async () => {
+      const originalOs = Platform.OS
+      Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+      })
+      const frames: FrameRequestCallback[] = []
+      const raf = jest
+        .spyOn(global, "requestAnimationFrame")
+        .mockImplementation((callback) => {
+          frames.push(callback)
+          return frames.length
+        })
+      const runFrames = async () => {
+        for (let pass = 0; pass < 6 && frames.length > 0; pass += 1)
+          await act(async () => {
+            for (const frame of frames.splice(0)) frame(0)
+          })
+      }
+      try {
+        await measured(async ({ layout, seeks, flush }) => {
+          await render(shell())
+          await layout(400, 800)
+          await runFrames()
+          const portrait = seeks().at(-1)!
+          await holdPinch()
+          await layout(800, 300)
+          const beforeFrames = seeks().length
+          await runFrames()
+          await act(async () => flush())
+          // The post-rotation re-seek ran on the frame the new bounds exist.
+          expect(seeks().length).toBeGreaterThan(beforeFrames)
+          expect(seeks().at(-1)).toBeCloseTo(portrait + 250, 6)
+        })
+      } finally {
+        raf.mockRestore()
+        Object.defineProperty(Platform, "OS", {
+          value: originalOs,
+          configurable: true,
+        })
+      }
+    })
+
+    it("drops a drag's pending end when a zoom command moves the timeline", async () => {
+      const shellRef = createRef<OwnedCalendarShellHandle>()
+      const frames: FrameRequestCallback[] = []
+      const raf = jest
+        .spyOn(global, "requestAnimationFrame")
+        .mockImplementation((callback) => {
+          frames.push(callback)
+          return frames.length
+        })
+      try {
+        await measured(async ({ layout }) => {
+          await render(shell({ ref: shellRef }))
+          await layout(400, 800)
+          const canvas = screen.getByTestId("owned-calendar-canvas")
+          await fireEvent(canvas, "scrollBeginDrag", frameScroll(100, 400, 800))
+          await fireEvent(canvas, "scrollEndDrag", frameScroll(100, 400, 800))
+          await act(async () => shellRef.current?.requestZoom("in"))
+          await act(async () => {
+            for (const frame of frames.splice(0)) frame(0)
+          })
+        })
+        expect(onVerticalOffsetSettled).not.toHaveBeenCalledWith(100)
+        expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      } finally {
+        raf.mockRestore()
+      }
+    })
+
+    it("re-reports away-from-now after a pinch that Today could not interrupt", async () => {
+      const onTimelineAwayFromNowChange = jest.fn()
+      const shellRef = createRef<OwnedCalendarShellHandle>()
+      await measured(async ({ layout }) => {
+        await render(shell({ ref: shellRef, onTimelineAwayFromNowChange }))
+        await layout(400, 800)
+        const canvas = screen.getByTestId("owned-calendar-canvas")
+        await fireEvent.scroll(canvas, frameScroll(0, 400, 800))
+        await fireEvent(canvas, "momentumScrollEnd", frameScroll(0, 400, 800))
+        expect(onTimelineAwayFromNowChange.mock.calls).toEqual([
+          [false],
+          [true],
+        ])
+
+        await holdPinch()
+        await act(async () => shellRef.current?.scrollToNow())
+        await act(async () => {
+          pinchHandlers().onEnd({}, true)
+          pinchHandlers().onFinalize({}, true)
+        })
+        // The pinch settled away from now again: the answer is re-sent.
+        expect(onTimelineAwayFromNowChange.mock.calls).toEqual([
+          [false],
+          [true],
+          [true],
+        ])
       })
     })
 

@@ -73,6 +73,7 @@ import {
 } from "@/theme"
 
 import { CalendarScreen } from "./calendar-screen"
+import * as titleFocusModule from "./calendar-screen/use-calendar-title-focus"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
 
 jest.mock("@/features/calendar/data", () => {
@@ -2128,6 +2129,27 @@ describe("useCalendarTitleFocus", () => {
       await rerender(props)
       expect(result.current.titleTargetActive).toBe(false)
       expect(result.current.pageTitleTarget).toBeNull()
+    }
+  })
+})
+
+describe("CalendarScreen title focus readiness", () => {
+  it("treats a selected page settled in error as ready for title focus and announcements", async () => {
+    mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-06-15" })
+    const focus = jest.spyOn(titleFocusModule, "useCalendarTitleFocus")
+    const read = mockReadWindow.getMockImplementation()
+    mockReadWindow.mockImplementation(async () => {
+      throw new Error("window read failed")
+    })
+    try {
+      await render(<CalendarScreen />)
+      await waitFor(() =>
+        expect(focus.mock.lastCall?.[0].presentationReady).toBe(true),
+      )
+      expect(focus.mock.calls[0]?.[0].presentationReady).toBe(false)
+    } finally {
+      mockReadWindow.mockImplementation(read!)
+      focus.mockRestore()
     }
   })
 })

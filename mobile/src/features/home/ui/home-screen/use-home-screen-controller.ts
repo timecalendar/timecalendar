@@ -31,6 +31,7 @@ import {
   splitDayEvents,
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 const FUTURE_WINDOW_DAYS = 14
 
@@ -38,6 +39,7 @@ export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
+  const uses24HourClock = useUses24HourClock()
   // The calendar's minute-aligned clock (G3-M9): it also recomputes on every
   // return to the foreground, so Home is never a stale "today" after the phone
   // slept overnight — iOS/Android suspend JS timers in the background, so the
@@ -110,6 +112,7 @@ export function useHomeScreenController() {
         locale,
         event.allDay,
         displayZone,
+        uses24HourClock,
       ),
       event.location,
     ].filter((line): line is string => line !== undefined && line.length > 0)
