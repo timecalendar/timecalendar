@@ -77,9 +77,9 @@ export const isSearchCombo = (event: KeyboardEvent) =>
   (event.metaKey || event.ctrlKey) &&
   !event.altKey &&
   !event.shiftKey &&
-  (event.key.toLowerCase() === "k" ||
+  (event.key?.toLowerCase() === "k" ||
     // Non-Latin layouts (e.g. Cyrillic) report the physical key only.
-    (event.code === "KeyK" && !/^[a-z]$/i.test(event.key)))
+    (event.code === "KeyK" && !/^[a-z]$/i.test(event.key ?? "")))
 
 /**
  * ⌘K opens the search from anywhere on the page, even from a field, but not
@@ -94,6 +94,7 @@ export function resolveShortcut(
 ): keyof ShortcutHandlers | null {
   if (isSearchCombo(event))
     return isSearchComboBlocked(event) || event.repeat ? null : "search"
+  if (!event.key) return null
   if (event.repeat && event.key !== "ArrowLeft" && event.key !== "ArrowRight")
     return null
   const action =
@@ -116,6 +117,8 @@ export function useKeyboardShortcuts(
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (event: KeyboardEvent) => {
+      // Prevent browser address-bar focus even when a modal suppresses opening.
+      if (isSearchCombo(event)) event.preventDefault()
       const action = resolveShortcut(event)
       if (!action) return
       event.preventDefault()

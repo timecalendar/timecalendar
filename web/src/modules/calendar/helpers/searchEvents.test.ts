@@ -193,10 +193,10 @@ describe("searchEvents", () => {
     expect(searchEvents([], "", NOW)).toEqual([])
   })
 
-  it(`returns at most ${SEARCH_RESULT_LIMIT} results`, () => {
+  it(`returns at most ${SEARCH_RESULT_LIMIT} results across distinct courses`, () => {
     const many = Array.from({ length: 120 }, (_, index) =>
       makeEvent({
-        title: "Mathématiques",
+        title: `Mathématiques ${index + 1}`,
         start: new Date(NOW.getTime() + (index + 1) * 3_600_000).toISOString(),
       }),
     )
@@ -204,5 +204,23 @@ describe("searchEvents", () => {
     expect(search("math", NOW)).toHaveLength(SEARCH_RESULT_LIMIT)
     expect(search("", NOW)).toHaveLength(SEARCH_RESULT_LIMIT)
     expect(search("", NOW)[0]).toBe(many[0])
+  })
+
+  it("caps occurrences per course so one weekly lecture cannot crowd out other courses", () => {
+    const repeated = Array.from({ length: 20 }, (_, index) =>
+      makeEvent({
+        title: "Algorithmique CM",
+        start: new Date(NOW.getTime() + (index + 1) * 86_400_000).toISOString(),
+      }),
+    )
+    const other = makeEvent({
+      title: "Algorithmique · TP",
+      start: new Date(NOW.getTime() + 30 * 86_400_000).toISOString(),
+    })
+    const results = searchEvents([...repeated, other], "algo", NOW)
+    expect(results.filter((e) => e.title === "Algorithmique CM")).toHaveLength(
+      4,
+    )
+    expect(results).toContain(other)
   })
 })

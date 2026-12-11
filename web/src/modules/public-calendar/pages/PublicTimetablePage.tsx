@@ -53,9 +53,9 @@ export function PublicTimetablePage({ token }: { token: string }) {
 
   if (!validToken) return <PublicTimetableNotFound />
   if (query.isPending) return <PublicTimetableSkeleton />
-  if (query.isError)
+  if (query.isError && !query.data)
     return <PublicTimetableError onRetry={() => void query.refetch()} />
-  if (!query.data.synced) return <PublicTimetableNotFound />
+  if (!query.data?.synced) return <PublicTimetableNotFound />
   return (
     <PublicTimetable
       synced={query.data.synced}
@@ -162,6 +162,7 @@ function PublicTimetable({
           ? error.message
           : "Impossible d’ajouter ce calendrier",
       )
+    } finally {
       saving.current = false
     }
   }

@@ -40,7 +40,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           ogTitle: "TimeCalendar",
           description: DESCRIPTION,
           // A shared timetable's address holds its token: no og:url there.
-          url: matches.some((match) => match.routeId === "/c/$token")
+          url: matches.some(
+            (match) => (match.routeId as string) === "/c/$token",
+          )
             ? undefined
             : siteUrl("/"),
           imageAlt: "TimeCalendar Logo",

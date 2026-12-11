@@ -46,10 +46,10 @@ export function CourseSearchDialog({
       onClose={onClose}
       fullScreen={phone}
       fullWidth
-      aria-label="Rechercher un cours"
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" } }}
       slotProps={{
         paper: {
+          "aria-label": "Rechercher un cours",
           sx: phone
             ? {}
             : {
@@ -119,6 +119,14 @@ function SearchPanel({
     } else if (event.key === "Enter") {
       event.preventDefault()
       pick(results[activeIndex])
+    } else if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key?.toLowerCase() === "k"
+    ) {
+      event.preventDefault()
+      onClose()
     }
   }
 
@@ -184,6 +192,7 @@ function SearchPanel({
         <Box
           component="button"
           type="button"
+          aria-label="Fermer la recherche"
           onClick={onClose}
           sx={(theme) => {
             const { palette } = theme.vars ?? theme
@@ -230,46 +239,45 @@ function SearchPanel({
         </Typography>
       </Box>
 
-      <Box
-        component="ul"
-        role="listbox"
-        id={listboxId}
-        aria-label={hasQuery ? "Résultats de recherche" : "Prochains cours"}
-        sx={{
-          listStyle: "none",
-          m: 0,
-          px: 2,
-          pb: 2,
-          overflowY: "auto",
-          flex: 1,
-          minHeight: 0,
-        }}
-      >
-        {results.length === 0 && (
-          <Box
-            component="li"
-            role="presentation"
-            sx={{ px: 2, py: 6, textAlign: "center", color: "text.secondary" }}
-          >
-            <Typography variant="body2">
-              {hasQuery
-                ? "Essayez un autre mot : le nom du cours, une salle ou un enseignant."
-                : "Aucun cours à venir dans les calendriers affichés."}
-            </Typography>
-          </Box>
-        )}
-        {results.map((event, index) => (
-          <SearchResult
-            key={event.key}
-            id={optionId(index)}
-            event={event}
-            selected={index === activeIndex}
-            showCalendar={showCalendar}
-            onHover={() => setActive(index)}
-            onPick={() => pick(event)}
-          />
-        ))}
-      </Box>
+      {results.length === 0 ? (
+        <Box
+          sx={{ px: 4, py: 6, textAlign: "center", color: "text.secondary" }}
+        >
+          <Typography variant="body2">
+            {hasQuery
+              ? "Essayez un autre mot : le nom du cours, une salle ou un enseignant."
+              : "Aucun cours à venir dans les calendriers affichés."}
+          </Typography>
+        </Box>
+      ) : (
+        <Box
+          component="ul"
+          role="listbox"
+          id={listboxId}
+          aria-label={hasQuery ? "Résultats de recherche" : "Prochains cours"}
+          sx={{
+            listStyle: "none",
+            m: 0,
+            px: 2,
+            pb: 2,
+            overflowY: "auto",
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
+          {results.map((event, index) => (
+            <SearchResult
+              key={event.key}
+              id={optionId(index)}
+              event={event}
+              selected={index === activeIndex}
+              showCalendar={showCalendar}
+              onHover={() => setActive(index)}
+              onPick={() => pick(event)}
+            />
+          ))}
+        </Box>
+      )}
     </Box>
   )
 }

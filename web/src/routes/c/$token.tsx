@@ -14,6 +14,7 @@ import { PublicTimetablePage } from "@/modules/public-calendar/pages/PublicTimet
 const PUBLIC_TIMETABLE_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow, noarchive",
   "Referrer-Policy": "no-referrer",
+  "Cache-Control": "private, no-store",
 } as const
 
 const TITLE = "Emploi du temps partagé - TimeCalendar"

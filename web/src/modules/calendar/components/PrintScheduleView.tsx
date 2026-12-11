@@ -28,7 +28,10 @@ const printStyles = (
         [`.${PRINT_ONLY_CLASS}`]: { display: "none !important" },
       },
       "@media print": {
-        "@page": { margin: "12mm" },
+        // Zero page margin suppresses browser URL headers/footers (important
+        // on `/c/<token>` so bearer tokens are never printed onto paper).
+        "@page": { margin: 0 },
+        ".tc-print-root": { padding: "12mm" },
         ":root, html, body": {
           colorScheme: "light",
           background: "#fff !important",

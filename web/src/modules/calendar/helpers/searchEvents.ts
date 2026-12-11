@@ -9,6 +9,7 @@ import type { WorkspaceEvent } from "../types"
 // split the course), and equally relevant ones read chronologically.
 
 export const SEARCH_RESULT_LIMIT = 40
+const MAX_OCCURRENCES_PER_COURSE = 4
 
 type SearchableEvent = Pick<
   WorkspaceEvent,
@@ -107,9 +108,10 @@ export function createEventSearch<T extends SearchableEvent>(
       tiers.set(key, tier)
     }
 
-    return matches
+    const sorted = matches
       .map(({ item }) => ({
         item,
+        key: courseKey(item),
         upcoming: isUpcoming(item, time),
         tier: tiers.get(courseKey(item)) ?? 0,
       }))
@@ -119,8 +121,17 @@ export function createEventSearch<T extends SearchableEvent>(
           a.tier - b.tier ||
           compareByTime(a.item, b.item, a.upcoming),
       )
-      .slice(0, limit)
-      .map(({ item }) => item)
+
+    const counts = new Map<string, number>()
+    const capped: T[] = []
+    for (const entry of sorted) {
+      const seen = counts.get(entry.key) ?? 0
+      if (seen >= MAX_OCCURRENCES_PER_COURSE) continue
+      counts.set(entry.key, seen + 1)
+      capped.push(entry.item)
+      if (capped.length >= limit) break
+    }
+    return capped
   }
 }
 
