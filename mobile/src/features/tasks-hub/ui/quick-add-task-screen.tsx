@@ -34,7 +34,7 @@ import {
 } from "@/features/calendar/data"
 import {
   eventWhen,
-  joinDot,
+  joinParts,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -219,7 +219,7 @@ export function QuickAddTaskScreen() {
                     t("calendar.event.noTitle"),
                   )}
                   // The day is the section header; the row adds time and room.
-                  subtitle={joinDot([
+                  subtitle={joinParts([
                     when.time ?? t("calendar.allDay"),
                     event.location,
                   ])}

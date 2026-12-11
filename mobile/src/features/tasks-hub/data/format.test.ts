@@ -1,6 +1,6 @@
 import { dateOnlyEvent, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
-import { countdownLabel, eventWhen, formatShortDay, joinDot } from "./format"
+import { countdownLabel, eventWhen, formatShortDay, joinParts } from "./format"
 
 const ZONE = "Europe/Paris"
 const NOW = new Date("2026-12-14T09:00:00Z")
@@ -96,10 +96,10 @@ describe("eventWhen", () => {
   })
 })
 
-describe("joinDot", () => {
+describe("joinParts", () => {
   it("joins present parts with a middle dot", () => {
-    expect(joinDot(["TD BDD", undefined, "13:30", "", "Salle 204"])).toBe(
-      "TD BDD · 13:30 · Salle 204",
+    expect(joinParts(["TD BDD", undefined, "13:30", "", "Salle 204"])).toBe(
+      "TD BDD, 13:30, Salle 204",
     )
   })
 })

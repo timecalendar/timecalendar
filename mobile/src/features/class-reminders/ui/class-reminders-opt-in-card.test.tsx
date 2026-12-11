@@ -128,8 +128,8 @@ describe("ClassRemindersOptInCard", () => {
   it("prints the briefing time in the device's 12-hour convention", async () => {
     jest.mocked(useUses24HourClock).mockReturnValue(false)
     const { getByText } = await render(<ClassRemindersOptInCard />)
-    expect(getByText("Evening briefing · 8:30 PM")).toBeTruthy()
-    expect(getByText("First class · 30 min before")).toBeTruthy()
+    expect(getByText("Evening briefing at 8:30 PM")).toBeTruthy()
+    expect(getByText("30 min before your first class")).toBeTruthy()
   })
 
   it("'Not now' retires the card and keeps reminders off", async () => {

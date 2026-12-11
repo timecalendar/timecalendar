@@ -280,7 +280,7 @@ describe("ActivityScreen behavior", () => {
     })
     const view = await render(<ActivityScreen />)
     expect(
-      view.getByText(/^Sunday, August 30th, 2026 · 12:00\sPM$/),
+      view.getByText(/^Sunday, August 30th, 2026 at 12:00\sPM$/),
     ).toBeTruthy()
     expect(view.getAllByText(/10:00\sAM – 11:00\sAM/).length).toBeGreaterThan(0)
     expect(view.queryByText(/\b10:00 – 11:00\b/)).toBeNull()
@@ -292,7 +292,7 @@ describe("ActivityScreen behavior", () => {
       loaded: true,
     })
     const view = await render(<ActivityScreen />)
-    expect(view.getByText("Sunday, August 30th, 2026 · 12:00")).toBeTruthy()
+    expect(view.getByText("Sunday, August 30th, 2026 at 12:00")).toBeTruthy()
     expect(view.queryByText(/\sAM|\sPM/)).toBeNull()
   })
 

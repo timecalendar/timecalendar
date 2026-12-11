@@ -45,17 +45,17 @@ describe("joinHighlighted", () => {
         { text: "Dupré", ranges: [{ start: 1, end: 3 }] },
       ]),
     ).toEqual({
-      text: "Amphi · Dupré",
+      text: "Amphi, Dupré",
       ranges: [
         { start: 0, end: 2 },
-        { start: 9, end: 11 },
+        { start: 8, end: 10 },
       ],
     })
   })
 })
 
 describe("resultRowModel", () => {
-  it("draws title, time, room · teachers and the relative day", () => {
+  it("draws title, time, room, teachers and the relative day", () => {
     const model = resultRowModel(
       firstHit("dupre", {
         syncedRows: [
@@ -70,11 +70,11 @@ describe("resultRowModel", () => {
     expect(model).toMatchObject({
       label: "Mathématiques",
       subtitle: "09:00 – 11:00",
-      details: ["Amphi B12 · Mme Dupré"],
+      details: ["Amphi B12, Mme Dupré"],
       value: "Tomorrow",
       overline: undefined,
     })
-    expect(model.highlights.details).toEqual([[{ start: 16, end: 21 }]])
+    expect(model.highlights.details).toEqual([[{ start: 15, end: 20 }]])
   })
 
   it("marks exams, shows matched tags and the description excerpt", () => {
@@ -109,7 +109,7 @@ describe("resultRowModel", () => {
       }),
       context,
     )
-    expect(model.details).toEqual(["Amphi B12 · Mme Dupré", "Done: Blouse"])
+    expect(model.details).toEqual(["Amphi B12, Mme Dupré", "Done: Blouse"])
     expect(model.highlights.details?.[1]).toEqual([{ start: 6, end: 12 }])
   })
 

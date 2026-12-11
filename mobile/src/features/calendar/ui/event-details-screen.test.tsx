@@ -301,12 +301,12 @@ describe("EventDetailsScreen", () => {
   it("renders the day, then the time range and its length", async () => {
     await render(<EventDetailsScreen />)
     expect(screen.getByText("Tuesday, June 16th, 2026")).toBeTruthy()
-    expect(screen.getByText("09:00 – 10:30 · 1 h 30 min")).toBeTruthy()
+    expect(screen.getByText("09:00 – 10:30 (1 h 30 min)")).toBeTruthy()
   })
 
   it.each([
-    [45, "09:00 – 09:45 · 45 min"],
-    [120, "09:00 – 11:00 · 2 h"],
+    [45, "09:00 – 09:45 (45 min)"],
+    [120, "09:00 – 11:00 (2 h)"],
   ])("formats a %i-minute length", async (minutes, line) => {
     const startsAt = new Date("2026-06-16T09:00:00.000Z")
     mockUseEventDetails.mockReturnValue({
@@ -517,7 +517,7 @@ describe("EventDetailsScreen", () => {
       loading: false,
     })
     await render(<EventDetailsScreen />)
-    expect(screen.getByText("09:00 – 10:30 · 1 h 30 min")).toBeTruthy()
+    expect(screen.getByText("09:00 – 10:30 (1 h 30 min)")).toBeTruthy()
   })
 
   it("renders the fallback name for a whitespace-only calendar name", async () => {
@@ -548,7 +548,7 @@ describe("EventDetailsScreen", () => {
   it("renders the updated footer with the formatted date", async () => {
     await render(<EventDetailsScreen />)
     expect(
-      screen.getByText("Updated Monday, June 15th, 2026 · 22:00"),
+      screen.getByText("Updated Monday, June 15th, 2026 at 22:00"),
     ).toBeTruthy()
   })
 
@@ -556,7 +556,7 @@ describe("EventDetailsScreen", () => {
     mockUses24HourClock = false
     await render(<EventDetailsScreen />)
     expect(screen.getByTestId("event-details-updated").props.children).toMatch(
-      /^Updated Monday, June 15th, 2026 · 10:00\s?PM$/,
+      /^Updated Monday, June 15th, 2026 at 10:00\s?PM$/,
     )
   })
 
@@ -785,7 +785,7 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("share", "Share")
       expect(share).toHaveBeenCalledWith({
         message:
-          "Algorithms\nTuesday, June 16th, 2026 · 9:00 AM – 10:30 AM\nRoom A1",
+          "Algorithms\nTuesday, June 16th, 2026, 9:00 AM – 10:30 AM\nRoom A1",
       })
     })
 
@@ -796,8 +796,7 @@ describe.each(["ios", "android"] as const)(
       await render(<EventDetailsScreen />)
       await pressMenuItem("share", "Share")
       expect(share).toHaveBeenCalledWith({
-        message:
-          "Algorithms\nTuesday, June 16th, 2026 · 09:00 – 10:30\nRoom A1",
+        message: "Algorithms\nTuesday, June 16th, 2026, 09:00 – 10:30\nRoom A1",
       })
     })
   },
@@ -998,7 +997,7 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("share", "Share")
       expect(share).toHaveBeenCalledWith({
         message:
-          "💻 Algorithmique\nTuesday, June 16th, 2026 · 09:00 – 10:30\nRoom A1",
+          "💻 Algorithmique\nTuesday, June 16th, 2026, 09:00 – 10:30\nRoom A1",
       })
     })
   },

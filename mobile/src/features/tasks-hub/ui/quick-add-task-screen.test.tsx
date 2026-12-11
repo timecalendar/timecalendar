@@ -104,7 +104,7 @@ describe("QuickAddTaskScreen", () => {
       ["task-add-day-2026-12-15", "Tomorrow"],
     ])
     expect(view.getByText("TD Bases de données")).toBeTruthy()
-    expect(view.getByText("13:30 · Salle 204")).toBeTruthy()
+    expect(view.getByText("13:30, Salle 204")).toBeTruthy()
     expect(view.getByText("08:00")).toBeTruthy()
     expect(addButton(view).props.accessibilityState).toMatchObject({
       disabled: true,

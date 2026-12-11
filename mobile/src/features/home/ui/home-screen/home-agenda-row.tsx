@@ -412,7 +412,7 @@ function DetailLine({
   )
 }
 
-const DETAIL_SEPARATOR = " · "
+const DETAIL_SEPARATOR = ", "
 
 function RowSecondaryText({
   numberOfLines,
@@ -434,7 +434,7 @@ function RowSecondaryText({
   )
 }
 
-// The focus pill ("Now · 18 min left" / "Starts in 12 min") on the canvas
+// The focus pill ("18 min left" / "Starts in 12 min") on the canvas
 // color the event's accent and foreground are tuned against.
 function FocusPill({ text, live }: { text: string; live: boolean }) {
   const tint = useEventSurfaceAppearance()

@@ -106,7 +106,7 @@ describe("EventChooser", () => {
     await renderChooser([tile("a"), tile("b", { location: undefined })])
     const row = screen.getByTestId("owned-calendar-event-chooser-option-ical:a")
     expect(within(row).getByText("Course a")).toBeOnTheScreen()
-    expect(within(row).getByText("09:00 – 10:00 · B12")).toBeOnTheScreen()
+    expect(within(row).getByText("09:00 – 10:00, B12")).toBeOnTheScreen()
     const other = screen.getByTestId(
       "owned-calendar-event-chooser-option-ical:b",
     )

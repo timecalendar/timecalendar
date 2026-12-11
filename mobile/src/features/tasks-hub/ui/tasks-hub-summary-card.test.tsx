@@ -60,8 +60,8 @@ describe("TasksHubSummaryCard", () => {
     )
     const view = await render(<TasksHubSummaryCard title="Planning" />)
     expect(view.getByText("Tasks & exams")).toBeTruthy()
-    expect(view.getByText("5 tasks to do · 2 overdue")).toBeTruthy()
-    expect(view.getByText("D-3 · Partiel BDD")).toBeTruthy()
+    expect(view.getByText("5 tasks to do, 2 overdue")).toBeTruthy()
+    expect(view.getByText("Partiel BDD (D-3)")).toBeTruthy()
     expect(view.getByText("Planning")).toBeTruthy()
   })
 

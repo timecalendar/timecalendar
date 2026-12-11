@@ -211,7 +211,7 @@ function eventWhenLines(
   const range = formatTimeRange(startsAt, endsAt, locale, zone, uses24HourClock)
   return [
     formatFullDay(startsAt, locale, zone),
-    duration.length > 0 ? `${range} · ${duration}` : range,
+    duration.length > 0 ? `${range} (${duration})` : range,
   ]
 }
 

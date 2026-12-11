@@ -143,16 +143,16 @@ describe("planClassReminders", () => {
         ["first-class", at("2026-12-15T08:30:00")],
       ])
       expect(result[0]).toMatchObject({
-        title: "Dans 30 min · TP Systèmes",
-        body: "Salle 206, Bât. Nautibus · 08:00–10:00",
+        title: "Dans 30 min : TP Systèmes",
+        body: "Salle 206, Bât. Nautibus, 08:00–10:00",
         target: { kind: "event", uid: "first" },
       })
     })
 
     it.each([
-      [15, "In 15 min · TD BDD"],
-      [60, "In 1 h · TD BDD"],
-      [90, "In 1 h 30 min · TD BDD"],
+      [15, "In 15 min: TD BDD"],
+      [60, "In 1 h: TD BDD"],
+      [90, "In 1 h 30 min: TD BDD"],
     ] as const)("honors a %i-minute lead", (lead, title) => {
       const result = plan({
         events: [events[2]!],
@@ -203,8 +203,8 @@ describe("planClassReminders", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({
         kind: "post-gap",
-        title: "Reprise dans 15 min · TD BDD",
-        body: "Salle 104 · 14:00–16:00",
+        title: "Reprise dans 15 min : TD BDD",
+        body: "Salle 104, 14:00–16:00",
         target: { kind: "event", uid: "c" },
       })
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-14T13:45:00"))
@@ -251,8 +251,8 @@ describe("planClassReminders", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({
         kind: "exam",
-        title: "Examen dans 1 h · Examen final Algorithmique",
-        body: "Amphi A · 10:00–12:00",
+        title: "Examen dans 1 h : Examen final Algorithmique",
+        body: "Amphi A, 10:00–12:00",
       })
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-14T09:00:00"))
     })
@@ -321,8 +321,8 @@ describe("planClassReminders", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({
         kind: "checklist",
-        title: "Dans 30 min · TP Systèmes",
-        body: "Salle 206, Bât. Nautibus · ☑ À prendre : PC portable, Clé USB (2)",
+        title: "Dans 30 min : TP Systèmes",
+        body: "Salle 206, Bât. Nautibus. À prendre : PC portable, Clé USB (2)",
       })
     })
 
@@ -460,8 +460,8 @@ describe("planClassReminders", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({
         kind: "evening-briefing",
-        title: "Demain · Début à 08:00 (4 cours)",
-        body: "CM Algorithmique · Amphi B · Fin à 17:30",
+        title: "Demain : 4 cours à partir de 08:00",
+        body: "CM Algorithmique, Amphi B. Fin à 17:30",
         target: { kind: "home" },
       })
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-14T20:30:00"))
@@ -482,8 +482,8 @@ describe("planClassReminders", () => {
       }).filter((r) => r.kind === "evening-briefing")
       expect(result).toEqual([
         expect.objectContaining({
-          title: "Tomorrow · Starts at 08:00 (4 classes)",
-          body: "CM Algorithmique · Amphi B · Ends at 17:30 · ⚠ Exam: Examen de Réseaux · ☑ 1 item to prepare",
+          title: "Tomorrow: 4 classes from 08:00",
+          body: "CM Algorithmique, Amphi B. Ends at 17:30. Exam: Examen de Réseaux. 1 item to prepare",
           fireAt: new Date(at("2026-12-14T21:00:00")),
         }),
       ])
@@ -511,8 +511,8 @@ describe("planClassReminders", () => {
       })
       // Every evening of the window, starting tomorrow (tonight's 20:30 passed).
       expect(result[0]).toMatchObject({
-        title: "Demain · Aucun cours",
-        body: "Profitez de votre journée libre.",
+        title: "Demain",
+        body: "Aucun cours",
       })
       expect(result[0]!.fireAt.getTime()).toBe(at("2026-12-15T20:30:00"))
     })
@@ -526,7 +526,7 @@ describe("planClassReminders", () => {
       expect(result).toEqual([
         expect.objectContaining({
           // The title names the exam: no duplicate callout in the body.
-          title: "Demain · Examen blanc",
+          title: "Demain : Examen blanc",
           body: "Toute la journée",
           fireAt: new Date(at("2026-12-15T20:30:00")),
         }),
@@ -547,8 +547,8 @@ describe("planClassReminders", () => {
       })
       expect(result).toEqual([
         expect.objectContaining({
-          title: "Tomorrow · Mock exam",
-          body: "All day · Gymnase · ⚠ Exam: Oral",
+          title: "Tomorrow: Mock exam",
+          body: "All day, Gymnase. Exam: Oral",
         }),
       ])
     })
@@ -565,7 +565,7 @@ describe("planClassReminders", () => {
       expect(result).toEqual([
         expect.objectContaining({
           kind: "evening-briefing",
-          title: "Tomorrow · Starts at 22:00 (1 class)",
+          title: "Tomorrow: 1 class from 22:00",
           fireAt: new Date(at("2026-12-24T20:30:00")),
         }),
       ])
@@ -592,7 +592,7 @@ describe("planClassReminders", () => {
       }).filter((r) => r.kind === "evening-briefing")
       expect(result).toEqual([
         expect.objectContaining({
-          body: "TD · Ends at 10:00 · ⚠ Exam: Examen blanc · ☑ 3 items to prepare",
+          body: "TD. Ends at 10:00. Exam: Examen blanc. 3 items to prepare",
         }),
       ])
     })
@@ -711,7 +711,7 @@ describe("planClassReminders", () => {
         ],
         prefs: { ...ONLY, firstClassEnabled: true },
       })
-      expect(result[0]!.title).toBe("In 30 min · Class")
+      expect(result[0]!.title).toBe("In 30 min: Class")
     })
   })
 
@@ -744,8 +744,8 @@ describe("planClassReminders", () => {
         instant("2027-03-28T18:30:00Z"), // 20:30 CEST
       ])
       expect(briefings.map((r) => r.title)).toEqual([
-        "Tomorrow · Starts at 10:00 (1 class)",
-        "Tomorrow · Starts at 08:00 (1 class)",
+        "Tomorrow: 1 class from 10:00",
+        "Tomorrow: 1 class from 08:00",
       ])
       expect(
         result.find((r) => r.kind === "first-class" && r.id.includes(":mon:"))
@@ -856,7 +856,7 @@ describe("planClassReminders", () => {
         ["first-class", { kind: "event", uid: "morning" }],
       ])
       // Tuesday's briefing counts only Tuesday's class.
-      expect(result[0]!.title).toBe("Tomorrow · Starts at 08:00 (1 class)")
+      expect(result[0]!.title).toBe("Tomorrow: 1 class from 08:00")
     })
 
     it("plans in the display zone, not the device zone", () => {
@@ -872,7 +872,7 @@ describe("planClassReminders", () => {
       })
       const briefing = result.find((r) => r.kind === "evening-briefing")
       expect(briefing?.fireAt).toEqual(new Date("2026-12-15T01:30:00Z"))
-      expect(briefing?.title).toBe("Tomorrow · Starts at 09:00 (1 class)")
+      expect(briefing?.title).toBe("Tomorrow: 1 class from 09:00")
       expect(result.find((r) => r.kind === "first-class")?.body).toBe(
         "09:00–10:00",
       )

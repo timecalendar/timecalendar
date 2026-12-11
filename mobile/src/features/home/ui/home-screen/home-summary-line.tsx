@@ -15,10 +15,10 @@ import {
 } from "@/theme"
 
 export type HomeSummaryLineProps = {
-  /** The day's facts ("3 classes · 1 personal event"). */
+  /** The day's facts ("3 classes, 1 personal event"). */
   summary: string
   status: HomeSyncStatus | undefined
-  /** "Offline · updated 09:12" when known, else "Offline". */
+  /** "Offline, updated 09:12" when known, else "Offline". */
   offlineText: string
   isSyncing: boolean
   onRetry: () => void
@@ -55,7 +55,7 @@ export function HomeSummaryLine({
     const message = t(
       isSyncing ? "home.status.refreshing" : "home.status.syncError",
     )
-    const retry = ` · ${t("calendar.sync.retry")}`
+    const retry = t("calendar.sync.retry")
     return (
       <Pressable
         testID="home-sync-retry"
@@ -83,9 +83,12 @@ export function HomeSummaryLine({
           <ThemedText testID="home-sync-error" type="callout" tone="secondary">
             {message}
             {isSyncing ? null : (
-              <ThemedText type="callout" tone="action">
-                {retry}
-              </ThemedText>
+              <>
+                {". "}
+                <ThemedText type="callout" tone="action">
+                  {retry}
+                </ThemedText>
+              </>
             )}
           </ThemedText>
         </View>

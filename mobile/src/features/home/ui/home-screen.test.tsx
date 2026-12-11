@@ -431,7 +431,7 @@ describe("HomeScreen — busy school day", () => {
     await render(<HomeScreen />)
     // The canceled seminar does not count.
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "3 classes · 1 personal event",
+      "3 classes, 1 personal event",
     )
   })
 
@@ -469,7 +469,7 @@ describe("HomeScreen — busy school day", () => {
     expect(rowStyle("lunch").backgroundColor).toBeUndefined()
     expect(
       screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
-    ).toHaveTextContent("Now · 30 min left")
+    ).toHaveTextContent("30 min left")
     expect(
       StyleSheet.flatten(
         screen.getByTestId("home-row-live-bar-fill", {
@@ -486,7 +486,7 @@ describe("HomeScreen — busy school day", () => {
     expect(room.parent?.props.numberOfLines).toBe(2)
     const row = screen.getByTestId("home-event-live")
     expect(row.props.accessibilityLabel).toBe(
-      "Now · 30 min left, Linear Algebra, 11:00 – 12:30 Amphi B. 2 of 3 checklist items completed",
+      "30 min left, Linear Algebra, 11:00 – 12:30 Amphi B. 2 of 3 checklist items completed",
     )
     expect(row.props.accessibilityHint).toBe("View event details")
     expect(
@@ -499,7 +499,7 @@ describe("HomeScreen — busy school day", () => {
     expect(screen.getByText("Cancelled")).toBeTruthy()
     // The status leads the detail line, before the room, in red.
     expect(screen.getByTestId("home-event-canceled")).toHaveTextContent(
-      /Cancelled · Room A-112/,
+      /Cancelled, Room A-112/,
     )
     expect(
       StyleSheet.flatten(screen.getByText("Economics seminar").props.style)
@@ -710,7 +710,7 @@ describe("HomeScreen — between classes", () => {
     await render(<HomeScreen />)
     expect(
       screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
-    ).toHaveTextContent("En cours · encore 18 min")
+    ).toHaveTextContent("Encore 18 min")
     expect(screen.getByTestId("home-summary")).toHaveTextContent("1 cours")
   })
 })
@@ -737,10 +737,10 @@ describe("HomeScreen — row details", () => {
     ])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-event-partiel")).toHaveTextContent(
-      /Exam · Amphi B/,
+      /Exam, Amphi B/,
     )
     expect(screen.getByTestId("home-event-typed")).toHaveTextContent(
-      /Exam · Salle 12/,
+      /Exam, Salle 12/,
     )
     expect(screen.getByTestId("home-event-class")).not.toHaveTextContent(/Exam/)
     expect(
@@ -761,7 +761,7 @@ describe("HomeScreen — row details", () => {
     ])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-event-ds")).toHaveTextContent(
-      /Examen · Amphi B/,
+      /Examen, Amphi B/,
     )
   })
 
@@ -778,7 +778,7 @@ describe("HomeScreen — row details", () => {
     ])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-event-shift")).toHaveTextContent(
-      /BU Sciences · Personal/,
+      /BU Sciences, Personal/,
     )
     expect(
       StyleSheet.flatten(
@@ -930,7 +930,7 @@ describe("HomeScreen — end of day", () => {
     await render(<HomeScreen />)
     expect(
       screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
-    ).toHaveTextContent("Now · 1 min left")
+    ).toHaveTextContent("1 min left")
     expect(screen.queryByTestId("home-earlier")).toBeNull()
     await act(async () => {
       jest.advanceTimersByTime(60_100)
@@ -1051,8 +1051,8 @@ describe("HomeScreen — Coming up next day", () => {
     mockUseCalendarEvents.mockReturnValue([today, ...wednesday])
     await render(<HomeScreen />)
     const nextDay = screen.getByTestId("home-next-day")
-    expect(nextDay).toHaveTextContent(/4 classes · 08:00 – 17:00/)
-    expect(nextDay).toHaveTextContent(/First: Droit civil · Amphi Cassin/)
+    expect(nextDay).toHaveTextContent(/4 classes, 08:00 – 17:00/)
+    expect(nextDay).toHaveTextContent(/First: Droit civil, Amphi Cassin/)
     // The badge names the day, so the label does not repeat it.
     expect(nextDay).not.toHaveTextContent(/Wednesday/)
     const badge = screen.getByTestId("home-next-day-badge", {
@@ -1068,7 +1068,7 @@ describe("HomeScreen — Coming up next day", () => {
         .children,
     ).toHaveLength(2)
     expect(nextDay.props.accessibilityLabel).toBe(
-      "Wednesday, June 17th, 2026, 4 classes · 08:00 – 17:00, First: Droit civil · Amphi Cassin",
+      "Wednesday, June 17th, 2026, 4 classes, 08:00 – 17:00, First: Droit civil, Amphi Cassin",
     )
     // Folded: its events are not listed on Home yet.
     expect(screen.queryByTestId("home-next-day-agenda")).toBeNull()
@@ -1084,7 +1084,7 @@ describe("HomeScreen — Coming up next day", () => {
     mockUseCalendarEvents.mockReturnValue([today, ...wednesday])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-next-day")).toHaveTextContent(
-      /4 cours · 08:00 – 17:00/,
+      /4 cours, 08:00 – 17:00/,
     )
     expect(
       screen.getByTestId("home-next-day-badge", {
@@ -1100,7 +1100,7 @@ describe("HomeScreen — Coming up next day", () => {
     ])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-next-day")).toHaveTextContent(
-      /1 class · 09:00 – 10:00/,
+      /1 class, 09:00 – 10:00/,
     )
     expect(
       screen.getByTestId("home-next-day-badge", {
@@ -1150,7 +1150,7 @@ describe("HomeScreen — Coming up tasks", () => {
     await render(<HomeScreen />)
     const tasks = screen.getByTestId("home-tasks")
     expect(tasks).toHaveTextContent(/Tasks & exams/)
-    expect(tasks).toHaveTextContent(/4 to do · 1 overdue · Exam in 2 days/)
+    expect(tasks).toHaveTextContent(/4 to do, 1 overdue, Exam in 2 days/)
     await fireEvent.press(tasks)
     expect(mockPush).toHaveBeenCalledWith("/tasks")
   })
@@ -1206,9 +1206,7 @@ describe("HomeScreen — no timetable", () => {
     await render(<HomeScreen />)
     expect(screen.getByText("Connect your timetable")).toBeTruthy()
     expect(
-      screen.getByText(
-        "Search your school, scan a QR code, or paste a link. Syncs automatically and works offline.",
-      ),
+      screen.getByText("Search your school, scan a QR code, or paste a link."),
     ).toBeTruthy()
     // Plain words for a first-year student: no vendor names.
     expect(screen.queryByText(/ADE|Celcat|Hyperplanning|iCal/)).toBeNull()
@@ -1240,7 +1238,7 @@ describe("HomeScreen — no timetable", () => {
     expect(screen.getByText("Connectez votre emploi du temps")).toBeTruthy()
     expect(
       screen.getByText(
-        "Recherchez votre école, scannez un QR code ou collez un lien. Synchronisé automatiquement, même hors ligne.",
+        "Recherchez votre école, scannez un QR code ou collez un lien.",
       ),
     ).toBeTruthy()
   })
@@ -1323,7 +1321,7 @@ describe("HomeScreen — offline and sync errors", () => {
     mockUseCalendarEvents.mockReturnValue([makeEvent()])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-offline")).toHaveTextContent(
-      "Offline · updated 09:12",
+      "Offline, updated 09:12",
     )
     expect(screen.queryByTestId("home-summary")).toBeNull()
     expect(screen.getByTestId("home-event-ev-1")).toBeTruthy()
@@ -1362,7 +1360,7 @@ describe("HomeScreen — offline and sync errors", () => {
     })
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-offline")).toHaveTextContent(
-      "Offline · updated 15 Jun",
+      "Offline, updated 15 Jun",
     )
   })
 
@@ -1371,7 +1369,7 @@ describe("HomeScreen — offline and sync errors", () => {
     mockUseCalendarEvents.mockReturnValue([makeEvent()])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-sync-error")).toHaveTextContent(
-      "Couldn't refresh · Retry",
+      "Couldn't refresh. Retry",
     )
     const retry = screen.getByTestId("home-sync-retry")
     expect(retry.props.accessibilityLabel).toBe("Couldn't refresh, Retry")
@@ -1622,7 +1620,7 @@ describe("HomeScreen — accessibility text sizes", () => {
     expect(screen.getByText("13:00 – 14:00")).toBeTruthy()
     // The time column gives way, so the text names the whole span.
     expect(screen.getByTestId("home-next-day")).toHaveTextContent(
-      /Wednesday · 1 class · 09:00 – 10:00/,
+      /Wednesday, 1 class, 09:00 – 10:00/,
     )
   })
 })

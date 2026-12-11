@@ -216,7 +216,7 @@ describe("PersonalEventsList", () => {
     const { getByText } = await render(<PersonalEventsList />)
 
     // One date, then the time range: the day is not repeated on both ends.
-    expect(getByText("Tuesday, January 1st, 2030 · 14:00 – 15:00")).toBeTruthy()
+    expect(getByText("Tuesday, January 1st, 2030, 14:00 – 15:00")).toBeTruthy()
   })
 
   it("renders 12-hour ranges on a 12-hour device", async () => {
@@ -247,7 +247,7 @@ describe("PersonalEventsList", () => {
       const { getByText } = await render(<PersonalEventsList />)
 
       expect(
-        getByText("Tuesday, January 1st, 2030 · 2:00 PM – 3:00 PM"),
+        getByText("Tuesday, January 1st, 2030, 2:00 PM – 3:00 PM"),
       ).toBeTruthy()
     } finally {
       spy.mockRestore()

@@ -12,8 +12,8 @@ function reminder(
     id,
     kind: "first-class",
     fireAt,
-    title: "In 30 min · TP",
-    body: "Salle 1 · 08:00–10:00",
+    title: "In 30 min: TP",
+    body: "Salle 1, 08:00–10:00",
     target: { kind: "event", uid: "tp" },
   }
 }

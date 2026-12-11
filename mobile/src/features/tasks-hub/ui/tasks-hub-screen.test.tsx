@@ -299,7 +299,7 @@ describe("TasksHubScreen", () => {
       const link = view.getByTestId("tasks-hub-owner-t1")
       expect(link.props.accessibilityRole).toBe("link")
       expect(link.props.accessibilityLabel).toBe(
-        "Class: TD Bases de données · 13:30",
+        "Class: TD Bases de données, 13:30",
       )
       await fireEvent.press(link)
       expect(mockPush).toHaveBeenCalledWith("/event-details/td-bdd")
@@ -312,7 +312,7 @@ describe("TasksHubScreen", () => {
       ).toHaveTextContent("Partiel BDD")
       expect(
         view.getByTestId("tasks-hub-exam-partiel-subtitle"),
-      ).toHaveTextContent("Exam · Thu 17 · 08:30 · Hall C")
+      ).toHaveTextContent("Exam, Thu 17, 08:30, Hall C")
       expect(
         view.getByTestId("tasks-hub-exam-countdown-partiel-label", {
           includeHiddenElements: true,
@@ -328,7 +328,7 @@ describe("TasksHubScreen", () => {
       const row = view.getByTestId("tasks-hub-exam-partiel")
       expect(row.props.accessibilityRole).toBe("link")
       expect(row.props.accessibilityLabel).toBe(
-        "Partiel BDD · Exam · Thu 17 · 08:30 · Hall C · In 3 days",
+        "Partiel BDD, Exam, Thu 17, 08:30, Hall C, In 3 days",
       )
       await fireEvent.press(row)
       expect(mockPush).toHaveBeenCalledWith("/event-details/partiel")
@@ -344,7 +344,7 @@ describe("TasksHubScreen", () => {
       ).toHaveTextContent("J-3")
       expect(
         view.getByTestId("tasks-hub-exam-partiel").props.accessibilityLabel,
-      ).toBe("Partiel BDD · Examen · Jeu 17 · 08:30 · Hall C · Dans 3 jours")
+      ).toBe("Partiel BDD, Examen, Jeu 17, 08:30, Hall C, Dans 3 jours")
     })
 
     it("falls back to the outline when a class color is too pale for the card", async () => {
