@@ -810,7 +810,7 @@ describe("HomeScreen — no timetable", () => {
     ],
     ["before the first events read lands", noCalendars, false],
   ])("shows only the title %s", async (_, snapshot, eventsReady) => {
-    mockUseUserCalendarsSnapshot.mockReturnValue({ revision: "1", ...snapshot })
+    mockUseUserCalendarsSnapshot.mockReturnValue(snapshot)
     mockEventsReady = eventsReady
     await render(<HomeScreen />)
     expect(headerOptions().title).toBe("Tue 16 Jun")
