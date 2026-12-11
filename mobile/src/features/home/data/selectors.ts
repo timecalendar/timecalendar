@@ -243,9 +243,15 @@ export type DayCaption =
   | { kind: "singleFuture"; start: Date; end: Date }
   | { kind: "futureSpan"; start: Date; end: Date }
 
-export function dayCaption(events: CalendarEvent[], now: Date): DayCaption {
+// `zone` is the display zone: a >= 24h cross-midnight timed event is placed in
+// the all-day lane (see `isAllDayPlaced`), so it never drives the caption.
+export function dayCaption(
+  events: CalendarEvent[],
+  now: Date,
+  zone: string,
+): DayCaption {
   if (events.length === 0) return { kind: "empty" }
-  const timed = events.filter((event) => !event.allDay)
+  const timed = events.filter((event) => !isAllDayPlaced(event, zone))
   if (timed.length === 0) return { kind: "allDayOnly" }
   const ongoing = timed.find(
     (event) => event.startsAt <= now && event.endsAt > now,
@@ -274,7 +280,7 @@ export function dynamicHourRange(
   day: Date,
   zone: string,
 ): HourRange {
-  const timed = events.filter((event) => !event.allDay)
+  const timed = events.filter((event) => !isAllDayPlaced(event, zone))
   if (timed.length === 0) return { startHour: 8, endHour: 18 }
   const dayStart = startOfDayInZone(day, zone)
   const dayEnd = addDaysInZone(dayStart, 1, zone)

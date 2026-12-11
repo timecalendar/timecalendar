@@ -87,9 +87,12 @@ export function dedupeByUid(
   const seen = new Set<string>()
   const unique: CalendarEventInsert[] = []
   for (const row of rows) {
-    if (seen.has(row.uid)) continue
-    seen.add(row.uid)
-    unique.push(row)
+    // Trimmed, as `dtoToRow` stores it: a padded duplicate is the same event,
+    // and a blank uid is no identity at all.
+    const uid = row.uid.trim()
+    if (uid.length === 0 || seen.has(uid)) continue
+    seen.add(uid)
+    unique.push(uid === row.uid ? row : { ...row, uid })
   }
   return unique
 }

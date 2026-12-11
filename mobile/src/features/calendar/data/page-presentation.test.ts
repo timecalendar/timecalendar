@@ -628,6 +628,26 @@ describe("buildPagePresentation all-day lane", () => {
     ])
   })
 
+  it("labels a 24-hour-plus timed event on the device's 12-hour clock", () => {
+    const presentation = buildPagePresentation({
+      space,
+      index: pageIndexOfInstant(
+        space,
+        new Date("2026-10-07T12:00:00.000Z"),
+        "Europe/Paris",
+      ),
+      status: "ready",
+      // Tue 10:00 → Thu 08:00 Paris.
+      events: [event("trip", "2026-10-06T08:00:00.000Z", 46 * 60)],
+      checklist: new Map(),
+      environment: environment({ uses24HourClock: false }),
+    })
+    const tile = presentation.columns[1]!.allDayTiles[0]!
+    expect(tile.accessibilityLabel).toContain(
+      "Tuesday, October 6th, 2026 10:00 AM – Thursday, October 8th, 2026 8:00 AM",
+    )
+  })
+
   it("shows an overnight event that started on the previous page", () => {
     // Sun 2026-10-04 23:00 → Mon 01:00 UTC; the Monday page starts after it.
     const presentation = buildPagePresentation({

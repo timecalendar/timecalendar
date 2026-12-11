@@ -98,6 +98,29 @@ describe("personal-events repository", () => {
     })
   })
 
+  it("getById trims the lookup uid and still finds a legacy padded row", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " legacy " })])
+    expect((await getById("legacy"))?.title).toBe("Lecture")
+    expect((await getById(" legacy "))?.title).toBe("Lecture")
+    expect(await getById("   ")).toBeUndefined()
+  })
+
+  it("upsert stores a trimmed uid and replaces a legacy padded row", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " uid-1 " })])
+    await upsert({ ...event, uid: " uid-1 ", title: "Edited" })
+    const rows = (await db.select().from(personalEvents)) as {
+      uid: string
+      title: string
+    }[]
+    expect(rows.map((r) => [r.uid, r.title])).toEqual([["uid-1", "Edited"]])
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it("upsert rejects a blank uid", async () => {
+    await expect(upsert({ ...event, uid: "  " })).rejects.toThrow(TypeError)
+    expect(mockFake.spies.insert).not.toHaveBeenCalled()
+  })
+
   it("remove deletes the event and purges only its checklist items", async () => {
     mockFake.seed("personalEvents", [eventToRow(event)])
     mockFake.seed("checklistItems", [

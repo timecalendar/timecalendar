@@ -163,6 +163,52 @@ describe("midnight-DST-gap zones", () => {
   })
 })
 
+// A sub-hour wall time (00:00:00.001–00:59:59.999) shifted ONTO a midnight
+// spring-forward gap day has no instant on that day: it moves past the gap
+// (00:30 → 01:30) instead of resolving back onto the previous day.
+describe("addDaysInZone onto a midnight spring-forward gap", () => {
+  it.each([
+    // [zone, source instant (wall 00:30), days, target key, expected instant]
+    [
+      "Atlantic/Azores",
+      "2026-03-28T01:30:00.000Z",
+      1,
+      "2026-03-29",
+      "2026-03-29T01:30:00.000Z",
+    ],
+    [
+      "America/Santiago",
+      "2026-09-05T04:30:00.000Z",
+      1,
+      "2026-09-06",
+      "2026-09-06T04:30:00.000Z",
+    ],
+    [
+      "Atlantic/Azores",
+      "2026-03-30T00:30:00.000Z",
+      -1,
+      "2026-03-29",
+      "2026-03-29T01:30:00.000Z",
+    ],
+  ])("%s %s %+d day lands on %s", (zone, source, days, target, expected) => {
+    const shifted = addDaysInZone(new Date(source), days, zone)
+    expect(dayKey(shifted, zone)).toBe(target)
+    expect(shifted.toISOString()).toBe(expected)
+  })
+
+  it("lands on the target day for every sub-hour edge time", () => {
+    const zone = "Atlantic/Azores"
+    // 2026-03-28 is UTC−1: wall 00:00:00.001 and 00:59:59.999.
+    for (const source of [
+      "2026-03-28T01:00:00.001Z",
+      "2026-03-28T01:59:59.999Z",
+    ]) {
+      const shifted = addDaysInZone(new Date(source), 1, zone)
+      expect(dayKey(shifted, zone)).toBe("2026-03-29")
+    }
+  })
+})
+
 // Atlantic/Azores falls back at 01:00 → 00:00 on 2026-10-25 (+00 → −01), so the
 // day shows midnight TWICE. The day starts at the FIRST one (00:00Z); an event
 // at 00:15–00:45Z belongs to that day and sits inside its first hour.

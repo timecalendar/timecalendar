@@ -176,6 +176,17 @@ export const convertedPageIndex = (from, page, to, firstWeekday = 1) => {
   return Number.isSafeInteger(target) ? target : null
 }
 
+// The pages a mode switch may land on. Week → Day opens the controller's
+// focused day — today, the week's first day, or whichever day the user
+// focused — so ANY civil day of the source week is a valid target, and only a
+// day outside it is wrong. Every other conversion has exactly one target.
+export const convertedPageRange = (from, page, to, firstWeekday = 1) => {
+  const first = convertedPageIndex(from, page, to, firstWeekday)
+  if (first === null) return null
+  const last = from === "week" && to === "day" ? first + 6 : first
+  return Number.isSafeInteger(last) ? { first, last } : null
+}
+
 export const targetPageFromUi = (
   xml,
   from,
@@ -185,8 +196,8 @@ export const targetPageFromUi = (
   screen,
   firstWeekday = 1,
 ) => {
-  const expectedPage = convertedPageIndex(from, sourcePage, to, firstWeekday)
-  if (expectedPage === null) return null
+  const expected = convertedPageRange(from, sourcePage, to, firstWeekday)
+  if (expected === null) return null
   const observed = observedPageFromUi(
     xml,
     to,
@@ -194,7 +205,11 @@ export const targetPageFromUi = (
     screen,
     firstWeekday,
   )
-  return observed?.page === expectedPage ? observed : null
+  return observed !== null &&
+    observed.page >= expected.first &&
+    observed.page <= expected.last
+    ? observed
+    : null
 }
 
 export const menuItemPoint = (xml, label, screen) => {

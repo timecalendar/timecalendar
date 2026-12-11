@@ -5,6 +5,8 @@ import {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -46,7 +48,11 @@ import {
 import { OwnedCalendarDateHeader } from "./owned-calendar-header"
 import { CalendarPage, type PageEventHandlers } from "./owned-calendar-page"
 import { useOwnedCalendarPager } from "./owned-calendar-pager"
-import { pagerPageWidth, PagerSlot } from "./owned-calendar-pager-slot"
+import {
+  pagerPageWidth,
+  PagerSlot,
+  PagerSlotsContext,
+} from "./owned-calendar-pager-slot"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type {
   CalendarZoomCommand,
@@ -89,6 +95,11 @@ type OwnedCalendarShellProps = {
   onPageWindowChange?: (center: PageIndex) => void
   onVerticalOffsetSettled: (offset: number) => void
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
+  /**
+   * The settled timeline moved away from (`true`) or back near (`false`) the
+   * current minute, measured against the real viewport and zoom.
+   */
+  onTimelineAwayFromNowChange?: (away: boolean) => void
   onEventPress?: (uid: string) => void
   onProbeDiagnostic?:
     | ((diagnostic: OwnedCalendarProbeDiagnostic) => void)
@@ -120,6 +131,7 @@ export function OwnedCalendarShell({
   onPageWindowChange,
   onVerticalOffsetSettled,
   onZoomSettled,
+  onTimelineAwayFromNowChange,
   onEventPress: onEventActivated,
   onProbeDiagnostic,
 }: OwnedCalendarShellProps) {
@@ -143,9 +155,9 @@ export function OwnedCalendarShell({
     initialPixelsPerHour,
     onVerticalOffsetSettled,
     onZoomSettled,
+    onTimelineAwayFromNowChange,
   })
   const {
-    spaceKey,
     slotSource,
     panGesture,
     mountedIndexes,
@@ -174,7 +186,7 @@ export function OwnedCalendarShell({
     },
   })
   const { pageWidth } = slotSource
-  const pager = { spaceKey, panGesture, pageWidth }
+  const pager = { panGesture, pageWidth }
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
   const committedKey = committed.pageKey
@@ -197,6 +209,7 @@ export function OwnedCalendarShell({
       committedKey,
       currentColumns: committed.columns,
       contextReady,
+      pageSettled,
       routeFocused,
       pageTitleTarget,
       heading,
@@ -212,16 +225,39 @@ export function OwnedCalendarShell({
     const eventPress = onEventActivated ?? ignore
     eventPress(uid)
   }
-  const handlers: PageEventHandlers = {
+  // Every page shares one stable handlers object that reaches the latest
+  // closures through a ref: a pan start or a settle must not re-render the
+  // five mounted pages and every tile in them.
+  const latestHandlers = useRef({
     onEventPress,
-    onEventFocused: (key, dateKey, targetPageKey) => {
-      if (!isMoving()) rememberTarget(key, dateKey, targetPageKey)
-    },
-    onChooseConflict: setChooser,
-    registerTarget,
     isEventActivationBlocked,
-    onProbeDiagnostic,
-  }
+    rememberTarget,
+    isMoving,
+  })
+  useLayoutEffect(() => {
+    latestHandlers.current = {
+      onEventPress,
+      isEventActivationBlocked,
+      rememberTarget,
+      isMoving,
+    }
+  })
+  const handlers = useMemo<PageEventHandlers>(
+    () => ({
+      onEventPress: (uid) => latestHandlers.current.onEventPress(uid),
+      onEventFocused: (key, dateKey, targetPageKey) => {
+        const latest = latestHandlers.current
+        if (!latest.isMoving())
+          latest.rememberTarget(key, dateKey, targetPageKey)
+      },
+      onChooseConflict: setChooser,
+      registerTarget,
+      isEventActivationBlocked: () =>
+        latestHandlers.current.isEventActivationBlocked(),
+      onProbeDiagnostic,
+    }),
+    [onProbeDiagnostic, registerTarget],
+  )
   useImperativeHandle(ref, () => ({
     requestZoom: coordinator.requestZoom,
     scrollToNow: coordinator.scrollToNow,
@@ -254,6 +290,29 @@ export function OwnedCalendarShell({
   })
   pagingLog.present(pagingLog.now() - presentStartedAt)
 
+  const pageSlots = pages.map((page) => (
+    <PagerSlot
+      key={page.presentation.pageKey}
+      source={slotSource}
+      index={page.index}
+    >
+      <CalendarPage
+        presentation={page.presentation}
+        left={0}
+        width={pageWidth}
+        height={PAGE_CONTENT_HEIGHT}
+        committed={page.committed}
+        nowDateKey={page.hasToday ? todayKey : null}
+        nowMinuteOfDay={page.hasToday ? coordinator.nowMinuteOfDay : 0}
+        nowLabel={page.hasToday && page.committed ? nowLabel : undefined}
+        pixelsPerHour={coordinator.pixelsPerHour}
+        settledPixelsPerHour={initialPixelsPerHour}
+        handlers={handlers}
+        t={t}
+      />
+    </PagerSlot>
+  ))
+
   const syncMeasuredShellWidth = useEffectEvent((width: number) => {
     coordinator.onShellWidthChange(width)
   })
@@ -283,7 +342,6 @@ export function OwnedCalendarShell({
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}
         pages={pages}
-        moving={moving}
         slotSource={slotSource}
         heading={heading}
         controlSymbol={t("calendar.pageControlSymbol")}
@@ -324,49 +382,28 @@ export function OwnedCalendarShell({
           setChooser(tiles)
         }}
       />
-      <GestureDetector gesture={coordinator.pinchGesture}>
-        <OwnedCalendarCanvas
-          locale={locale}
-          uses24HourClock={uses24HourClock}
-          initialVerticalOffset={initialVerticalOffset}
-          scrollRef={coordinator.scrollRef}
-          verticalScrollProps={verticalScrollProps}
-          nativeScrollGesture={coordinator.nativeScrollGesture}
-          onScroll={coordinator.onScroll}
-          onScrollBeginDrag={coordinator.onScrollBeginDrag}
-          onScrollEndDrag={coordinator.onScrollEndDrag}
-          onViewportLayout={coordinator.onViewportLayout}
-          onMomentumScrollBegin={coordinator.onMomentumScrollBegin}
-          onMomentumScrollEnd={coordinator.settleVertical}
-          pixelsPerHour={coordinator.pixelsPerHour}
-          pager={pager}
-        >
-          {pages.map((page) => (
-            <PagerSlot
-              key={page.presentation.pageKey}
-              source={slotSource}
-              index={page.index}
-            >
-              <CalendarPage
-                presentation={page.presentation}
-                left={0}
-                width={pageWidth}
-                height={PAGE_CONTENT_HEIGHT}
-                committed={page.committed}
-                nowDateKey={page.hasToday ? todayKey : null}
-                nowMinuteOfDay={page.hasToday ? coordinator.nowMinuteOfDay : 0}
-                nowLabel={
-                  page.hasToday && page.committed ? nowLabel : undefined
-                }
-                pixelsPerHour={coordinator.pixelsPerHour}
-                settledPixelsPerHour={initialPixelsPerHour}
-                handlers={handlers}
-                t={t}
-              />
-            </PagerSlot>
-          ))}
-        </OwnedCalendarCanvas>
-      </GestureDetector>
+      {/* The slots context sits above every gesture detector: a slot change
+          re-renders the pager's outlet alone, never the memoized canvas. */}
+      <PagerSlotsContext value={pageSlots}>
+        <GestureDetector gesture={coordinator.pinchGesture}>
+          <OwnedCalendarCanvas
+            locale={locale}
+            uses24HourClock={uses24HourClock}
+            initialVerticalOffset={initialVerticalOffset}
+            scrollRef={coordinator.scrollRef}
+            verticalScrollProps={verticalScrollProps}
+            nativeScrollGesture={coordinator.nativeScrollGesture}
+            onScroll={coordinator.onScroll}
+            onScrollBeginDrag={coordinator.onScrollBeginDrag}
+            onScrollEndDrag={coordinator.onScrollEndDrag}
+            onViewportLayout={coordinator.onViewportLayout}
+            onMomentumScrollBegin={coordinator.onMomentumScrollBegin}
+            onMomentumScrollEnd={coordinator.settleVertical}
+            pixelsPerHour={coordinator.pixelsPerHour}
+            pager={pager}
+          />
+        </GestureDetector>
+      </PagerSlotsContext>
       <EventChooser
         tiles={chooser}
         onChoose={(uid) => {

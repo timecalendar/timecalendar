@@ -24,7 +24,7 @@ export const AGENDA_FUTURE_DAYS = 45
 const AGENDA_EARLIER_STEP = 14
 const AGENDA_LATER_STEP = 30
 
-/** Lets the screen's Today action scroll an Agenda already focused on today. */
+/** Lets the screen scroll a kept Agenda back to today (Today) or its focus day (a repeated deep link). */
 export type CalendarAgendaPaneHandle = AgendaListHandle
 
 /**

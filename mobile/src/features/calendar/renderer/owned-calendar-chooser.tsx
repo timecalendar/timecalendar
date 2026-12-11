@@ -1,4 +1,4 @@
-import { Fragment } from "react"
+import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Modal,
@@ -63,6 +63,19 @@ export type ChooserTile = Pick<
 > & { timeLabel?: string | undefined }
 
 /**
+ * The events the sheet paints: the modal fades out after `tiles` turns null,
+ * so it keeps the last events until it is dismissed, never an empty stub.
+ */
+export function useRetainedChooserTiles(tiles: readonly ChooserTile[] | null) {
+  const [lastTiles, setLastTiles] = useState(tiles)
+  if (tiles !== null && tiles !== lastTiles) setLastTiles(tiles)
+  return {
+    shownTiles: tiles ?? lastTiles,
+    onDismiss: () => setLastTiles(null),
+  }
+}
+
+/**
  * One chooser for every page: the events behind a crowded conflict target,
  * presented as a bottom sheet — an iOS grouped sheet (grabber, 24pt corners,
  * inset-grouped card) or an M3 modal bottom sheet (drag handle, 28dp corners,
@@ -78,6 +91,7 @@ export function EventChooser({
   onClose: () => void
 }) {
   const reduceMotion = useReducedMotion()
+  const { shownTiles, onDismiss } = useRetainedChooserTiles(tiles)
   return (
     <Modal
       testID="owned-calendar-event-chooser-modal"
@@ -91,10 +105,11 @@ export function EventChooser({
       navigationBarTranslucent
       animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={onClose}
+      onDismiss={onDismiss}
     >
       <PageSurfaceContext.Provider value="grouped">
         <ChooserSheet
-          tiles={tiles ?? []}
+          tiles={shownTiles ?? []}
           reduceMotion={reduceMotion === true}
           onChoose={onChoose}
           onClose={onClose}

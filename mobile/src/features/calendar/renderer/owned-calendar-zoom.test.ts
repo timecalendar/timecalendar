@@ -597,4 +597,202 @@ describe("calendar zoom settlement", () => {
       }
     })
   })
+
+  describe("audit fixes (pass 2)", () => {
+    const withOs = async (os: "ios" | "android", run: () => Promise<void>) => {
+      const originalOs = Platform.OS
+      Object.defineProperty(Platform, "OS", { value: os, configurable: true })
+      try {
+        await run()
+      } finally {
+        Object.defineProperty(Platform, "OS", {
+          value: originalOs,
+          configurable: true,
+        })
+      }
+    }
+    const scroll = (
+      result: { current: ReturnType<typeof useOwnedCalendarZoom> },
+      y: number,
+      height: number,
+      bottom = 0,
+    ) =>
+      (result.current.onScroll as unknown as (event: object) => void)({
+        contentOffset: { x: 0, y },
+        contentInset: { top: 0, bottom, left: 0, right: 0 },
+        layoutMeasurement: { width: 390, height },
+      })
+
+    it("rolls a pinch the app left mid-gesture back to its baseline", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const { handlers } = result.current.pinchGesture
+      await act(async () => {
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+      })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+
+      await act(async () => result.current.resetInteractionState())
+
+      expect(result.current.pixelsPerHour.get()).toBe(60)
+      expect(result.current.rawOffset.get()).toBe(300)
+      expect(result.current.scrollTargetOffset.get()).toBe(300)
+      expect(result.current.pinchActive.get()).toBe(false)
+    })
+
+    it("keeps a settled pinch when the app leaves before its finalize", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const { handlers } = result.current.pinchGesture
+      await act(async () => {
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+        handlers.onEnd?.(pinchEvent(1.5), true)
+      })
+      await act(async () => result.current.resetInteractionState())
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+    })
+
+    it("reaches the latest geometry callback without re-creating the scroll handler", async () => {
+      await withOs("ios", async () => {
+        const { result, rerender } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        const onViewportGeometryChange = jest.fn()
+        await rerender({ ...props, onViewportGeometryChange })
+        await act(async () => scroll(result, 100, 600))
+        expect(onViewportGeometryChange).toHaveBeenCalledTimes(1)
+        expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
+      })
+    })
+
+    it("never re-anchors an iOS resize from the frame's clamped offset", async () => {
+      await withOs("ios", async () => {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        await act(async () => scroll(result, 700, 600))
+        expect(result.current.rawOffset.get()).toBe(700)
+        props.onViewportGeometryChange.mockClear()
+
+        // Rotating: the new, shorter frame arrives with an offset already
+        // clamped against its bounds.
+        await act(async () => scroll(result, 650, 300))
+        expect(props.onViewportGeometryChange).toHaveBeenCalledWith({
+          width: 390,
+          height: 300,
+          topInset: 0,
+          bottomInset: 0,
+        })
+        expect(result.current.rawOffset.get()).toBe(700)
+
+        // Automatic insets on the same frame (mid-drag) keep their offset.
+        await act(async () => scroll(result, 640, 300, 34))
+        expect(props.onViewportGeometryChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ rawOffset: 640, bottomInset: 34 }),
+        )
+      })
+    })
+
+    it("blocks Android scroll callbacks before a resized layout lands", async () => {
+      await withOs("android", async () => {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        const layout = (width: number, height: number) =>
+          result.current.onViewportLayout({
+            nativeEvent: { layout: { x: 0, y: 0, width, height } },
+          } as Parameters<typeof result.current.onViewportLayout>[0])
+        await act(async () => layout(411, 640))
+        let blockedDuringCallback: boolean | undefined
+        props.onViewportGeometryChange.mockImplementation(() => {
+          blockedDuringCallback = result.current.verticalCallbacksBlocked.get()
+        })
+        await act(async () => layout(866, 300))
+        expect(blockedDuringCallback).toBe(true)
+      })
+    })
+
+    it("prefers a fresh Android layout width over a shell width from the other orientation", async () => {
+      await withOs("android", async () => {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        await act(async () => {
+          result.current.onShellWidthChange(866)
+          result.current.onViewportLayout({
+            nativeEvent: { layout: { x: 0, y: 0, width: 411, height: 640 } },
+          } as Parameters<typeof result.current.onViewportLayout>[0])
+        })
+        expect(props.onViewportGeometryChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ width: 411, height: 640 }),
+        )
+      })
+    })
+
+    it("re-seeks an Android zoom once the taller content commits", async () => {
+      await withOs("android", async () => {
+        const frames: FrameRequestCallback[] = []
+        const raf = jest
+          .spyOn(global, "requestAnimationFrame")
+          .mockImplementation((callback) => {
+            frames.push(callback)
+            return frames.length
+          })
+        try {
+          const { result } = await renderHook(useOwnedCalendarZoom, {
+            initialProps: props,
+          })
+          await act(async () => {
+            result.current.onViewportLayout({
+              nativeEvent: { layout: { x: 0, y: 0, width: 411, height: 640 } },
+            } as Parameters<typeof result.current.onViewportLayout>[0])
+          })
+          await act(async () => result.current.requestZoom("in"))
+          const target = result.current.scrollTargetOffset.get()
+          expect(result.current.verticalCallbacksBlocked.get()).toBe(true)
+
+          const nextFrame = () => act(async () => frames.shift()?.(0))
+          await nextFrame()
+          // The seek is issued again against the committed content height.
+          expect(result.current.scrollTargetOffset.get()).toBe(target)
+          expect(result.current.verticalCallbacksBlocked.get()).toBe(true)
+          await nextFrame()
+          expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+        } finally {
+          raf.mockRestore()
+        }
+      })
+    })
+
+    it("leaves an Android zoom's offset to a drag that starts before its re-seek", async () => {
+      await withOs("android", async () => {
+        const frames: FrameRequestCallback[] = []
+        const raf = jest
+          .spyOn(global, "requestAnimationFrame")
+          .mockImplementation((callback) => {
+            frames.push(callback)
+            return frames.length
+          })
+        try {
+          const { result } = await renderHook(useOwnedCalendarZoom, {
+            initialProps: props,
+          })
+          await act(async () => result.current.requestZoom("in"))
+          // A drag begins: it unblocks native scroll events itself.
+          await act(async () =>
+            result.current.verticalCallbacksBlocked.set(false),
+          )
+          await act(async () => frames.shift()?.(0))
+          expect(frames).toHaveLength(0)
+          expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+        } finally {
+          raf.mockRestore()
+        }
+      })
+    })
+  })
 })

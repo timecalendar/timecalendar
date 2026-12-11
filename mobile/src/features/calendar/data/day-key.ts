@@ -70,10 +70,23 @@ export function addDaysInZone(date: Date, days: number, zone: string): Date {
   if (date.getTime() === dayKeyToDate(key, zone).getTime()) {
     return dayKeyToDate(target, zone)
   }
-  return fromZonedTime(
-    `${target}T${formatInTimeZone(date, zone, "HH:mm:ss.SSS")}`,
-    zone,
-  )
+  const wallTime = formatInTimeZone(date, zone, "HH:mm:ss.SSS")
+  const shifted = fromZonedTime(`${target}T${wallTime}`, zone)
+  if (dayKey(shifted, zone) === target) return shifted
+  // The wall time falls inside a midnight DST gap (Atlantic/Azores 2026-03-29,
+  // America/Santiago 2026-09-06: 00:00–00:59 never exist) and resolved onto
+  // the previous day. Keep the time's offset past midnight from the target
+  // day's real start (00:30 → 01:30, like Temporal's "compatible"), so the
+  // result always lands on `target`.
+  const start = dayKeyToDate(target, zone)
+  const [hours, minutes, rest] = wallTime.split(":").map(Number) as [
+    number,
+    number,
+    number,
+  ]
+  const offset = ((hours * 60 + minutes) * 60 + rest) * 1000
+  const forward = new Date(start.getTime() + Math.round(offset))
+  return dayKey(forward, zone) === target ? forward : start
 }
 
 // The instant of `hour` o'clock (wall clock) on `day`'s zone calendar day.

@@ -223,6 +223,26 @@ describe("readCalendarWindow", () => {
     }
   })
 
+  it("keeps one event per trimmed uid so padded duplicates never share an id", async () => {
+    mockSynced.mockResolvedValue([
+      syncedRow("dup", "2026-09-28T08:00:00.000Z", "2026-09-28T09:00:00.000Z"),
+      syncedRow(
+        " dup ",
+        "2026-09-28T10:00:00.000Z",
+        "2026-09-28T11:00:00.000Z",
+      ),
+      syncedRow("   ", "2026-09-28T12:00:00.000Z", "2026-09-28T13:00:00.000Z"),
+    ])
+    mockPersonal.mockResolvedValue([])
+    const read = await readCalendarWindow({
+      chunks: [first],
+      displayZone: "UTC",
+    })
+    expect(chunkUids(read, first.start)).toEqual(["dup"])
+    // The blank uid still reaches the decoder, which rejects it.
+    expect(read.rejectedCounts["invalid-identity"]).toBe(1)
+  })
+
   it("rejects when a table read fails", async () => {
     mockPersonal.mockRejectedValue(new Error("locked"))
     await expect(

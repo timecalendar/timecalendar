@@ -9,9 +9,11 @@ import { Gesture } from "react-native-gesture-handler"
 
 import {
   type CalendarTimelineMode,
+  clockHourAtFocalPoint,
   dayKey,
   minuteOfDayInZone,
   nowAnchoredRawOffset,
+  usableViewportCenterY,
 } from "@/features/calendar/data"
 
 import {
@@ -25,7 +27,11 @@ import {
   type CalendarZoomSettlement,
   SCROLL_CONTENT_BOTTOM_CLEARANCE,
   useOwnedCalendarZoom,
+  type ViewportGeometryChange,
 } from "./owned-calendar-zoom"
+
+/** How far (pt) the timeline can rest from the current minute and still be "at now". */
+export const TIMELINE_AWAY_FROM_NOW_DISTANCE = 240
 
 export type OwnedCalendarCoordinatorProps = {
   anchor: Date
@@ -42,6 +48,12 @@ export type OwnedCalendarCoordinatorProps = {
   initialPixelsPerHour: number
   onVerticalOffsetSettled: (offset: number) => void
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
+  /**
+   * The settled timeline moved more (`true`) or less (`false`) than
+   * {@link TIMELINE_AWAY_FROM_NOW_DISTANCE} from the current minute, measured
+   * against the real viewport. Fires only when the answer flips.
+   */
+  onTimelineAwayFromNowChange?: ((away: boolean) => void) | undefined
 }
 
 /** The vertical owner and the pinch: the day's clock axis, shared by every page. */
@@ -55,6 +67,7 @@ export function useOwnedCalendarCoordinator({
   initialPixelsPerHour,
   onVerticalOffsetSettled,
   onZoomSettled,
+  onTimelineAwayFromNowChange,
 }: OwnedCalendarCoordinatorProps) {
   const [viewportWidth, setViewportWidth] = useState(0)
   const [geometryRevision, setGeometryRevision] = useState(0)
@@ -66,10 +79,66 @@ export function useOwnedCalendarCoordinator({
   const movementOwnedRef = useRef(false)
   const handledPinchSequenceRef = useRef(0)
   const settledZoomSequenceRef = useRef(0)
+  // A user scroll since the last resize owns the offset; without one, the
+  // snapshot's clock anchor does, so repeated resizes never compound a clamp.
+  const hasUserScrollSinceResizeRef = useRef(false)
+  // iOS: a returning offset clamped before the automatic insets were known.
+  const pendingInitialOffsetRef = useRef<number | null>(null)
+  const awayFromNowRef = useRef<boolean | null>(null)
+  const androidUnblockFramesRef = useRef<number[]>([])
   const nowMinuteOfDay = minuteOfDayInZone(currentDate, displayZone)
-  const onViewportGeometryChange = (
-    geometry: TimedViewportGeometry & { rawOffset?: number },
-  ) => {
+
+  /** The usable-centre clock hour of `offset` in the measured viewport. */
+  const anchorOf = (offset: number, geometry: TimedViewportGeometry) =>
+    clockHourAtFocalPoint(
+      offset,
+      usableViewportCenterY(
+        geometry.height,
+        geometry.topInset,
+        geometry.bottomInset,
+      ),
+      zoom.pixelsPerHour.get(),
+    )
+
+  const reportAwayFromNow = (offset: number) => {
+    const snapshot = resizeSnapshotRef.current
+    if (snapshot === null || onTimelineAwayFromNowChange === undefined) return
+    const nowOffset = nowAnchoredRawOffset({
+      minuteOfDay: nowMinuteOfDay,
+      pixelsPerHour: zoom.pixelsPerHour.get(),
+      geometry: {
+        viewportHeight: snapshot.geometry.height,
+        topInset: snapshot.geometry.topInset,
+        bottomInset: snapshot.geometry.bottomInset,
+      },
+      contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
+    })
+    const away = Math.abs(offset - nowOffset) > TIMELINE_AWAY_FROM_NOW_DISTANCE
+    if (away === awayFromNowRef.current) return
+    awayFromNowRef.current = away
+    onTimelineAwayFromNowChange(away)
+  }
+
+  /**
+   * A user action (a scroll, a zoom, Today) settled the timeline at `offset`:
+   * it is the authoritative position the next resize re-anchors from.
+   */
+  const commitUserOffset = (offset: number) => {
+    committedVerticalOffsetRef.current = offset
+    hasUserScrollSinceResizeRef.current = false
+    pendingInitialOffsetRef.current = null
+    const snapshot = resizeSnapshotRef.current
+    if (snapshot !== null)
+      resizeSnapshotRef.current = {
+        ...snapshot,
+        pixelsPerHour: zoom.pixelsPerHour.get(),
+        rawOffset: offset,
+        clockAnchor: anchorOf(offset, snapshot.geometry),
+      }
+    reportAwayFromNow(offset)
+  }
+
+  const onViewportGeometryChange = (geometry: ViewportGeometryChange) => {
     const previous = resizeSnapshotRef.current
     const pixelsPerHour = zoom.pixelsPerHour.get()
     // iOS reports the automatic insets with the first scroll event, so they
@@ -81,10 +150,12 @@ export function useOwnedCalendarCoordinator({
       movementOwnedRef.current &&
       sameViewportSize(previous.geometry, geometry)
     ) {
+      const nextGeometry = normalizeTimedViewportGeometry(geometry)
       resizeSnapshotRef.current = {
         ...previous,
-        geometry: normalizeTimedViewportGeometry(geometry),
+        geometry: nextGeometry,
         rawOffset: geometry.rawOffset,
+        clockAnchor: anchorOf(geometry.rawOffset, nextGeometry),
       }
       return
     }
@@ -94,10 +165,31 @@ export function useOwnedCalendarCoordinator({
     // timeline seeks the current minute (a returning one keeps its settled
     // offset); every later revision keeps T07's clock-anchor behaviour.
     let rawOffset: number
-    if (previous !== null)
+    let clockAnchor: number | undefined
+    const pendingInitialOffset = pendingInitialOffsetRef.current
+    if (previous !== null && pendingInitialOffset !== null) {
+      // iOS: the returning offset was clamped against a zero bottom inset;
+      // the automatic insets have arrived before any drag, so it is whole
+      // again, at the same raw offset (the frame has not moved).
+      rawOffset = pendingInitialOffset
+      clockAnchor = anchorOf(
+        pendingInitialOffset,
+        normalizeTimedViewportGeometry(geometry),
+      )
+      if (geometry.bottomInset > 0) pendingInitialOffsetRef.current = null
+    } else if (previous !== null) {
       rawOffset = geometry.rawOffset ?? zoom.rawOffset.get()
-    else if (preserveInitialVerticalOffset) rawOffset = initialVerticalOffset
-    else
+      // Without a user scroll since the last resize, the live offset may be
+      // one a resize clamped: re-anchor from the preserved clock instead.
+      if (
+        geometry.rawOffset === undefined &&
+        !hasUserScrollSinceResizeRef.current
+      )
+        clockAnchor = previous.clockAnchor
+    } else if (preserveInitialVerticalOffset) {
+      rawOffset = initialVerticalOffset
+      if (Platform.OS === "ios") pendingInitialOffsetRef.current = rawOffset
+    } else
       rawOffset = nowAnchoredRawOffset({
         minuteOfDay: nowMinuteOfDay,
         pixelsPerHour,
@@ -113,9 +205,15 @@ export function useOwnedCalendarCoordinator({
       mode,
       pixelsPerHour,
       rawOffset,
+      clockAnchor,
       contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
     })
-    if (next === previous) return
+    if (next === previous) {
+      // Android blocked native scroll events for this layout; with nothing
+      // to seek, they belong to the vertical owner again after the frame.
+      if (Platform.OS === "android") releaseCallbacksAfterFrames()
+      return
+    }
 
     // The resize seeks its own offset: a drag it interrupted no longer owns
     // vertical movement (its end events are filtered by revision).
@@ -123,6 +221,7 @@ export function useOwnedCalendarCoordinator({
     cancelVerticalCandidate()
     geometryRevisionRef.current = next.geometryRevision
     resizeSnapshotRef.current = next
+    hasUserScrollSinceResizeRef.current = false
     committedVerticalOffsetRef.current = next.rawOffset
     const interruptionSequence = zoom.invalidateForGeometry(
       next.geometryRevision,
@@ -133,6 +232,7 @@ export function useOwnedCalendarCoordinator({
       handledPinchSequenceRef.current = interruptionSequence
     setViewportWidth(next.geometry.width)
     setGeometryRevision(next.geometryRevision)
+    reportAwayFromNow(next.rawOffset)
   }
   const zoom = useOwnedCalendarZoom({
     initialPixelsPerHour,
@@ -153,7 +253,7 @@ export function useOwnedCalendarCoordinator({
         return
       }
       settledZoomSequenceRef.current = settlement.sequence
-      committedVerticalOffsetRef.current = settlement.rawOffset
+      commitUserOffset(settlement.rawOffset)
       onZoomSettled(settlement)
     },
   })
@@ -164,6 +264,7 @@ export function useOwnedCalendarCoordinator({
     resetInteractionState,
     scrollRef,
     scrollToOffset,
+    seekOnUiThread,
     trackNativeTouch,
     verticalCallbacksBlocked,
   } = zoom
@@ -218,7 +319,7 @@ export function useOwnedCalendarCoordinator({
     if (verticalCallbacksAreBlocked()) return
     cancelVerticalCandidate()
     const nextOffset = event.nativeEvent.contentOffset.y
-    committedVerticalOffsetRef.current = nextOffset
+    commitUserOffset(nextOffset)
     onVerticalOffsetSettled(nextOffset)
   }
 
@@ -246,7 +347,7 @@ export function useOwnedCalendarCoordinator({
         releaseMovementUnlessPinching()
         return
       }
-      committedVerticalOffsetRef.current = nextOffset
+      commitUserOffset(nextOffset)
       movementOwnedRef.current = false
       onVerticalOffsetSettled(nextOffset)
     })
@@ -259,11 +360,18 @@ export function useOwnedCalendarCoordinator({
     // native gesture was delayed by the horizontal pan's waitFor on Android.
     verticalCallbacksBlocked.set(false)
     movementOwnedRef.current = true
+    hasUserScrollSinceResizeRef.current = true
+    pendingInitialOffsetRef.current = null
     cancelVerticalCandidate()
   }
 
   const onMomentumScrollBegin = () => {
+    // A momentum event racing a resize seek or a pinch is stale: claiming
+    // movement for it would strand the claim (its end is filtered) and skip
+    // the Android seek that unblocks native scroll events.
+    if (pinchActive.get() || verticalCallbacksBlocked.get()) return
     movementOwnedRef.current = true
+    hasUserScrollSinceResizeRef.current = true
     cancelVerticalCandidate()
   }
 
@@ -288,19 +396,43 @@ export function useOwnedCalendarCoordinator({
         contentBottomClearance: SCROLL_CONTENT_BOTTOM_CLEARANCE,
       }),
     )
-    committedVerticalOffsetRef.current = nextOffset
+    commitUserOffset(nextOffset)
     onVerticalOffsetSettled(nextOffset)
   }
 
   const isVerticalMovementOwned = () =>
     movementOwnedRef.current || pinchActive.get()
 
+  const cancelAndroidUnblock = () => {
+    for (const frame of androidUnblockFramesRef.current)
+      cancelAnimationFrame(frame)
+    androidUnblockFramesRef.current = []
+  }
+
+  /**
+   * Unblocks native scroll events once a UI-thread seek has had its frame and
+   * the frame after it, in which Android emits the seek's own scroll event.
+   * A user drag that already unblocked them, or a pinch, owns them instead.
+   */
+  const releaseCallbacksAfterFrames = () => {
+    cancelAndroidUnblock()
+    androidUnblockFramesRef.current.push(
+      requestAnimationFrame(() => {
+        androidUnblockFramesRef.current.push(
+          requestAnimationFrame(() => {
+            androidUnblockFramesRef.current = []
+            if (!pinchActive.get()) verticalCallbacksBlocked.set(false)
+          }),
+        )
+      }),
+    )
+  }
+
   const applyAndroidGeometrySeek = useEffectEvent(() => {
     if (pinchActive.get() || movementOwnedRef.current) return
-    if (resizeSnapshotRef.current !== null) {
-      scrollToOffset(resizeSnapshotRef.current.rawOffset)
-    }
-    verticalCallbacksBlocked.set(false)
+    if (resizeSnapshotRef.current !== null)
+      seekOnUiThread(resizeSnapshotRef.current.rawOffset)
+    releaseCallbacksAfterFrames()
   })
 
   // A resize blocks vertical callbacks until its scrollTo lands. On iOS, React
@@ -322,6 +454,15 @@ export function useOwnedCalendarCoordinator({
     scrollToOffset(committedVerticalOffsetRef.current)
   })
   const forgetInteractions = useEffectEvent(() => resetInteractionState())
+
+  // The current minute moved (time passed, another display zone): the same
+  // settled offset may now be near now, or away from it.
+  const reportCommittedAwayFromNow = useEffectEvent(() =>
+    reportAwayFromNow(committedVerticalOffsetRef.current),
+  )
+  useEffect(() => {
+    reportCommittedAwayFromNow()
+  }, [nowMinuteOfDay, displayZone])
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") return
@@ -342,6 +483,8 @@ export function useOwnedCalendarCoordinator({
       if (verticalFrameRef.current !== null) {
         cancelAnimationFrame(verticalFrameRef.current)
       }
+      for (const frame of androidUnblockFramesRef.current)
+        cancelAnimationFrame(frame)
     }
   }, [pinchActive])
 

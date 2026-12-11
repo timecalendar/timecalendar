@@ -139,6 +139,21 @@ describe("uid trimming at ingest", () => {
     )
   })
 
+  it.each([
+    ["null", null],
+    ["boolean", false],
+    ["number", 0],
+    ["blank", "   "],
+    ["empty", ""],
+  ])("rejects a %s runtime date instead of syncing the epoch", (_, value) => {
+    for (const field of ["startsAt", "endsAt", "exportedAt"] as const) {
+      const dto = dtoEvent({
+        [field]: value as unknown as string,
+      } as Partial<CalendarEventForPublic>)
+      expect(tryDtoToRow(dto, "cal-1")).toBeNull()
+    }
+  })
+
   it("rejects a whitespace-only uid", () => {
     expect(tryDtoToRow(dtoEvent({ uid: "   " }), "cal-1")).toBeNull()
     expect(() => dtoToRow(dtoEvent({ uid: " " }), "cal-1")).toThrow(TypeError)

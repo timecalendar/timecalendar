@@ -112,6 +112,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     gap: Spacing.one,
     maxWidth: "100%",
+    overflow: "hidden",
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.half,
   },

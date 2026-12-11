@@ -191,9 +191,12 @@ export const pinch = (screen, { durationMs, minGap, maxGap }) => {
   const centre = { x: screen.width * 0.6, y: screen.height * 0.55 }
   const gapAt = (t) =>
     minGap + (maxGap - minGap) * (t < 0.5 ? t * 2 : (1 - t) * 2)
+  // A gap wider than the viewport (landscape, 720p) must not run a finger off
+  // the panel: `le16` would wrap a negative coordinate to 65xxx.
+  const clamp = (value, max) => Math.min(Math.max(value, 0), max)
   const finger = (sign) => (t) => ({
-    x: centre.x + sign * 40,
-    y: centre.y + (sign * gapAt(t)) / 2,
+    x: clamp(centre.x + sign * 40, screen.width - 1),
+    y: clamp(centre.y + (sign * gapAt(t)) / 2, screen.height - 1),
   })
   return stroke(0, durationMs, [finger(-1), finger(1)])
 }
@@ -226,3 +229,39 @@ export const plannedDurationMs = (frames) =>
   Math.round(frames.at(-1)?.atMs ?? 0)
 
 export const HID_OVERHEAD_MS = REGISTER_SETTLE_MS + RELEASE_SETTLE_MS
+
+// `adb shell` joins its arguments into ONE remote shell command line, so a
+// deep link must reach `am start -d` single-quoted: a bare `&` between query
+// parameters would background the command and run the rest as shell. A URL
+// that a single quote could not hold (a quote, a control character) is
+// rejected rather than escaped.
+export const shellQuotedUrl = (url) => {
+  if (
+    typeof url !== "string" ||
+    !/^[a-z][a-z0-9+.-]*:\/\/\S/i.test(url) ||
+    [...url].some(
+      (char) => char === "'" || char <= "\u001f" || char === "\u007f",
+    )
+  )
+    throw new Error(`unsafe deep link for adb shell: ${JSON.stringify(url)}`)
+  return `'${url}'`
+}
+
+// `hid` occasionally exits right after registering: a run that ends well
+// before the planned gesture length did not play it. It is played ONCE more,
+// after `beforeRetry` resets every counter the truncated run polluted (frame
+// stats, thread CPU baselines); a second early exit fails the scenario rather
+// than recording a gesture that never ran.
+export const MIN_PLAYED_FRACTION = 0.9
+export const playWithSingleRetry = ({ play, plannedMs, beforeRetry }) => {
+  const played = (achievedMs) => achievedMs >= plannedMs * MIN_PLAYED_FRACTION
+  const first = play()
+  if (played(first)) return { achievedMs: first, retried: false }
+  beforeRetry()
+  const second = play()
+  if (!played(second))
+    throw new Error(
+      `hid exited early twice: ${first} ms then ${second} ms of ${Math.round(plannedMs)} ms planned`,
+    )
+  return { achievedMs: second, retried: true }
+}

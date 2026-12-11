@@ -1,6 +1,8 @@
 import {
+  act,
   fireEvent,
   render,
+  renderHook,
   screen,
   within,
 } from "@testing-library/react-native"
@@ -12,9 +14,11 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Colors, StateOpacity } from "@/theme"
 
 import {
+  type ChooserTile,
   chooserOptionStyle,
   EVENT_CHOOSER_MAX_WIDTH,
   EventChooser,
+  useRetainedChooserTiles,
 } from "./owned-calendar-chooser"
 
 jest.mock("@/hooks/use-reduced-motion", () => ({
@@ -157,5 +161,23 @@ describe("EventChooser", () => {
       "animationType",
       type,
     )
+  })
+
+  it("keeps painting the last events while the modal fades out", async () => {
+    const shown = [tile("a")]
+    const { result, rerender } = await renderHook(useRetainedChooserTiles, {
+      initialProps: shown as readonly ChooserTile[] | null,
+    })
+    expect(result.current.shownTiles).toBe(shown)
+
+    await rerender(null)
+    expect(result.current.shownTiles).toBe(shown)
+
+    await act(async () => result.current.onDismiss())
+    expect(result.current.shownTiles).toBeNull()
+
+    const next = [tile("b")]
+    await rerender(next)
+    expect(result.current.shownTiles).toBe(next)
   })
 })

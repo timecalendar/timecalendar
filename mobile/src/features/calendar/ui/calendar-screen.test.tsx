@@ -14,6 +14,7 @@ import type { ComponentRef, ReactElement } from "react"
 import {
   AccessibilityInfo,
   AppState,
+  Dimensions,
   Platform,
   type ScrollView,
   SectionList,
@@ -1001,6 +1002,69 @@ describe("CalendarScreen owned shell", () => {
     expect(screen.queryByTestId("calendar-today")).toBeNull()
   })
 
+  it("keeps Today away after it lands on now on a tall tablet canvas", async () => {
+    const now = new Date("2026-06-17T20:00:00")
+    mockUseCalendarClock.mockReturnValue(now)
+    const scrollRef = { current: null } as ReturnType<
+      typeof Reanimated.useAnimatedRef
+    >
+    const refSpy = jest
+      .spyOn(Reanimated, "useAnimatedRef")
+      .mockReturnValue(scrollRef)
+    try {
+      await render(<CalendarScreen />)
+      const canvas = screen.getByTestId("owned-calendar-canvas")
+      await fireEvent(canvas, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 1024, height: 1100 } },
+      })
+      const scrollTo = jest.spyOn(
+        scrollRef.current as ComponentRef<typeof ScrollView>,
+        "scrollTo",
+      )
+      const settle = (y: number) =>
+        fireEvent(
+          screen.getByTestId("owned-calendar-canvas"),
+          "momentumScrollEnd",
+          {
+            nativeEvent: {
+              contentOffset: { x: 0, y },
+              contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+              contentSize: { width: 1024, height: 1441 },
+              layoutMeasurement: { width: 1024, height: 1100 },
+            },
+          },
+        )
+      await settle(0)
+      expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+
+      await fireEvent.press(screen.getByTestId("calendar-today"))
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+      const landed = (scrollTo.mock.lastCall?.[0] as { y: number }).y
+      // The tall canvas anchors now far from the window-based estimate…
+      const estimate = nowAnchoredRawOffset({
+        minuteOfDay: minuteOfDayInZone(now, ZONE),
+        pixelsPerHour: 60,
+        geometry: {
+          viewportHeight: Dimensions.get("window").height * 0.6,
+          topInset: 0,
+          bottomInset: 0,
+        },
+      })
+      expect(Math.abs(landed - estimate)).toBeGreaterThan(240)
+
+      // …yet settling at (or near) the landing keeps Today away.
+      await settle(landed)
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+      await settle(landed - 100)
+      expect(screen.queryByTestId("calendar-today")).toBeNull()
+      // Far from now, Today returns.
+      await settle(landed - 600)
+      expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+    } finally {
+      refSpy.mockRestore()
+    }
+  })
+
   it("retains Today as an observable selected-date action", async () => {
     mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-06" })
     await render(<CalendarScreen />)
@@ -1633,6 +1697,52 @@ describe("CalendarScreen retained Agenda", () => {
       from: addDaysInZone(thursday, -7, ZONE),
     })
     expect(screen.getByTestId("calendar-today")).toBeOnTheScreen()
+  })
+
+  it("names the focused day's month in Agenda, not its week's Monday", async () => {
+    // Wednesday, July 1: its week starts on Monday, June 29.
+    mockUseCalendarClock.mockReturnValue(new Date(2026, 6, 1, 8))
+    setCalendarView("agenda")
+    await render(<CalendarScreen />)
+
+    expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+      "July 2026",
+    )
+  })
+
+  it("scrolls back to a deep-linked day the Agenda already shows", async () => {
+    setCalendarView("agenda")
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({
+        id: "earlier",
+        startsAt: new Date(2026, 5, 12, 9),
+        endsAt: new Date(2026, 5, 12, 10),
+      }),
+      calendarEvent(),
+    ])
+    const scrollToLocation = jest.spyOn(
+      SectionList.prototype,
+      "scrollToLocation",
+    )
+    try {
+      const view = await render(<CalendarScreen />)
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      })
+      scrollToLocation.mockClear()
+
+      // A link to today, which the Agenda is already focused on.
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-06-16" })
+      await view.rerender(<CalendarScreen />)
+
+      expect(scrollToLocation).toHaveBeenCalledWith({
+        sectionIndex: 1,
+        itemIndex: 0,
+        animated: false,
+      })
+    } finally {
+      scrollToLocation.mockRestore()
+    }
   })
 
   it("formats Agenda times on the device's 12-hour clock", async () => {

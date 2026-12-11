@@ -5,6 +5,7 @@ import {
   boundsCenter,
   calendarPageDateKeys,
   convertedPageIndex,
+  convertedPageRange,
   menuItemPoint,
   observeCalendarUi,
   observedPageFromUi,
@@ -120,23 +121,69 @@ test("mode conversion requires the observed source and target date anchors", () 
     observeCalendarUi(source, "week", 2962, labels, screen).matched,
     true,
   )
-  const wrongDay = `<hierarchy>${node("calendar-view", "Day")}${dates(
-    calendarPageDateKeys("day", expectedDay + 1),
-  )}</hierarchy>`
+  const dayXml = (page) =>
+    `<hierarchy>${node("calendar-view", "Day")}${dates(
+      calendarPageDateKeys("day", page),
+    )}</hierarchy>`
+  // Week → Day opens the controller's focused day: Monday, today or any
+  // focused day of the source week is right; a day outside it is wrong.
+  for (const offset of [0, 1, 2, 3, 4, 5, 6]) {
+    assert.equal(
+      targetPageFromUi(
+        dayXml(expectedDay + offset),
+        "week",
+        2962,
+        "day",
+        labels,
+        screen,
+      ).page,
+      expectedDay + offset,
+    )
+  }
+  for (const outside of [expectedDay - 1, expectedDay + 7]) {
+    assert.equal(
+      observedPageFromUi(dayXml(outside), "day", labels, screen).page,
+      outside,
+    )
+    assert.equal(
+      targetPageFromUi(dayXml(outside), "week", 2962, "day", labels, screen),
+      null,
+    )
+  }
+  assert.deepEqual(convertedPageRange("week", 2962, "day"), {
+    first: expectedDay,
+    last: expectedDay + 6,
+  })
+  // Day → Week has exactly one target week.
+  assert.deepEqual(convertedPageRange("day", expectedDay + 3, "week"), {
+    first: 2962,
+    last: 2962,
+  })
+  const weekXml = (page) =>
+    `<hierarchy>${node("calendar-view", "Week")}${dates(
+      calendarPageDateKeys("week", page),
+    )}</hierarchy>`
   assert.equal(
-    observedPageFromUi(wrongDay, "day", labels, screen).page,
-    expectedDay + 1,
+    targetPageFromUi(
+      weekXml(2962),
+      "day",
+      expectedDay + 6,
+      "week",
+      labels,
+      screen,
+    ).page,
+    2962,
   )
   assert.equal(
-    targetPageFromUi(wrongDay, "week", 2962, "day", labels, screen),
+    targetPageFromUi(
+      weekXml(2963),
+      "day",
+      expectedDay + 6,
+      "week",
+      labels,
+      screen,
+    ),
     null,
-  )
-  const rightDay = `<hierarchy>${node("calendar-view", "Day")}${dates(
-    calendarPageDateKeys("day", expectedDay),
-  )}</hierarchy>`
-  assert.equal(
-    targetPageFromUi(rightDay, "week", 2962, "day", labels, screen).page,
-    expectedDay,
   )
   const expectedWeek = convertedPageIndex("day", expectedDay, "week")
   assert.equal(expectedWeek, 2962)

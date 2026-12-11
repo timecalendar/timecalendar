@@ -80,8 +80,15 @@ function scrollToSection(
   list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
 }
 
-/** Lets the screen's Today action scroll back to today's section. */
-export type AgendaListHandle = { scrollToToday: () => void }
+/**
+ * Lets the screen scroll an Agenda that keeps its key: Today scrolls back to
+ * today's section, and a repeated focus request (a deep link to the day
+ * already focused) scrolls back to the focus day's section.
+ */
+export type AgendaListHandle = {
+  scrollToToday: () => void
+  scrollToFocus: () => void
+}
 
 /**
  * Whether an event is still running or ahead on `todayKey` at `now`. A
@@ -187,6 +194,9 @@ export function AgendaList({
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
+  // The section the latest scroll asked for: a failed measurement retries it,
+  // not the opening target.
+  const pendingScrollSectionRef = useRef(-1)
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
   const loadedThrough = useRef<string | undefined>(undefined)
@@ -247,19 +257,31 @@ export function AgendaList({
   // Opens on the focus day (today, or the day the user navigated to) once the
   // read has settled, not on the week-old days above it or on a partial read.
   // Only once: later reads and "Show earlier days" must not yank the user back.
+  // A read that settles empty does not latch: the scroll waits for sections.
+  const hasSections = sections.length > 0
   useEffect(() => {
-    if (!ready || scrolled.current) return
+    if (!ready || scrolled.current || !hasSections) return
     const frame = requestAnimationFrame(() => {
       scrolled.current = true
       // The first section is already where the list opens.
-      if (targetSection > 0) scrollToSection(listRef.current, targetSection)
+      if (targetSection > 0) {
+        scrollRetries.current = 0
+        pendingScrollSectionRef.current = targetSection
+        scrollToSection(listRef.current, targetSection)
+      }
       setOpeningScrollDone(true)
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, targetSection])
+  }, [ready, hasSections, targetSection])
 
+  const requestScroll = (sectionIndex: number) => {
+    scrollRetries.current = 0
+    pendingScrollSectionRef.current = sectionIndex
+    scrollToSection(listRef.current, sectionIndex)
+  }
   useImperativeHandle(ref, () => ({
-    scrollToToday: () => scrollToSection(listRef.current, todaySection),
+    scrollToToday: () => requestScroll(todaySection),
+    scrollToFocus: () => requestScroll(targetSection),
   }))
 
   const todaySectionKey = sections[todaySection]?.key
@@ -318,7 +340,7 @@ export function AgendaList({
         })
         // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
         requestAnimationFrame(() =>
-          scrollToSection(listRef.current, targetSection),
+          scrollToSection(listRef.current, pendingScrollSectionRef.current),
         )
       }}
       ListHeaderComponent={

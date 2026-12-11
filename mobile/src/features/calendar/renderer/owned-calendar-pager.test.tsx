@@ -641,6 +641,52 @@ describe("useOwnedCalendarPager", () => {
     expect(pager.settled).toBe(ANCHOR + 1)
   })
 
+  it("revives a pager that Fast Refresh retired after re-adopting it", async () => {
+    const queued: { name: string; run: () => void }[] = []
+    const spy = jest
+      .spyOn(Worklets, "scheduleOnUI")
+      .mockImplementation((worklet, ...args) => {
+        queued.push({
+          name: (worklet as { name: string }).name,
+          run: () => (worklet as (...params: unknown[]) => void)(...args),
+        })
+      })
+    try {
+      await render(<StrictMode>{element()}</StrictMode>)
+      // Fast Refresh replays the layout effects (the adoption) before the
+      // passive cleanup retires the pager, then the passive setup runs.
+      // StrictMode mounts (adopt, revive), retires, then mounts again.
+      expect(queued).toHaveLength(5)
+      const names = queued.map(({ name }) => name)
+      const last = (name: string) => queued[names.lastIndexOf(name)]!
+      const adopt = last(names[0]!)
+      const revive = last(names[1]!)
+      const retire = last(names[2]!)
+      for (const step of [adopt, retire]) step.run()
+      expect(activeGeneration()).toBe(-1)
+      revive.run()
+    } finally {
+      spy.mockRestore()
+    }
+    await flushUiThread()
+    expect(activeGeneration()).toBe(0)
+    expect(livePage()).toBe(ANCHOR)
+
+    await swipe(0.6, 3)
+    expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+  })
+
+  it("forgets a touch in flight when the space switches under it", async () => {
+    const view = await mount()
+    await act(async () => pagerPanHandlers().onBegin({}))
+    expect(trackNativeTouch).toHaveBeenLastCalledWith("horizontal", true)
+
+    await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+    await flushUiThread()
+
+    expect(trackNativeTouch).toHaveBeenLastCalledWith("horizontal", false)
+  })
+
   it("reads the page width on the UI thread without re-creating the pan", async () => {
     const view = await mount()
     const gesture = pager.panGesture

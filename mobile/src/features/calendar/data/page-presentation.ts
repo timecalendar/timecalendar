@@ -124,7 +124,15 @@ function pageFormatters(
         dateRange: (startsAt, endsAt, allDay) =>
           dates.getOrCreate(
             `${allDay}:${startsAt.getTime()}:${endsAt.getTime()}`,
-            () => formatEventDateRange(startsAt, endsAt, locale, allDay, zone),
+            () =>
+              formatEventDateRange(
+                startsAt,
+                endsAt,
+                locale,
+                allDay,
+                zone,
+                uses24HourClock,
+              ),
           ),
       }
     },

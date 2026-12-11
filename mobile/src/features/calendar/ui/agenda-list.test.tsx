@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react-native"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
 import { router } from "expo-router"
-import { Alert } from "react-native"
+import { createRef } from "react"
+import { Alert, SectionList } from "react-native"
 
 import { haptics } from "@/design"
 import type {
@@ -11,7 +12,11 @@ import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
 
-import { agendaKeyExtractor, AgendaList } from "./agenda-list"
+import {
+  agendaKeyExtractor,
+  AgendaList,
+  type AgendaListHandle,
+} from "./agenda-list"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
 jest.mock("@/design/haptics", () => ({
@@ -187,5 +192,112 @@ describe("AgendaList row menu on android", () => {
         0,
       ),
     ).toBe("2026-06-16")
+  })
+})
+
+describe("AgendaList scrolling", () => {
+  let scrollToLocation: jest.SpyInstance
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    scrollToLocation = jest
+      .spyOn(SectionList.prototype, "scrollToLocation")
+      .mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    scrollToLocation.mockRestore()
+    jest.useRealTimers()
+  })
+
+  const at = (id: string, day: string) =>
+    event(id, "synced", {
+      startsAt: new Date(`${day}T07:00:00Z`),
+      endsAt: new Date(`${day}T08:00:00Z`),
+    })
+
+  function agenda(
+    events: CalendarEvent[],
+    ref?: React.Ref<AgendaListHandle>,
+    todayKey = "2026-06-16",
+  ) {
+    return (
+      <AgendaList
+        ref={ref}
+        events={events}
+        ready
+        window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
+        focusKey="2026-06-16"
+        todayKey={todayKey}
+        now={new Date(`${todayKey}T06:00:00Z`)}
+        checklistProgress={new Map()}
+        locale="en"
+        displayZone={ZONE}
+        onPressEvent={jest.fn()}
+        onShowEarlier={jest.fn()}
+        onShowLater={jest.fn()}
+      />
+    )
+  }
+
+  async function flushFrames() {
+    await act(async () => {
+      jest.runOnlyPendingTimers()
+    })
+  }
+
+  const sectionIndices = () =>
+    scrollToLocation.mock.calls.map(
+      ([params]: [{ sectionIndex: number }]) => params.sectionIndex,
+    )
+
+  it("waits for sections when the read settles on an empty list", async () => {
+    const view = await render(agenda([]))
+    await flushFrames()
+    expect(scrollToLocation).not.toHaveBeenCalled()
+
+    await view.rerender(agenda([at("a", "2026-06-10"), at("b", "2026-06-16")]))
+    await flushFrames()
+    expect(sectionIndices()).toEqual([1])
+  })
+
+  it("scrolls back to the focus day on request", async () => {
+    const ref = createRef<AgendaListHandle>()
+    await render(agenda([at("a", "2026-06-10"), at("b", "2026-06-16")], ref))
+    await flushFrames()
+    scrollToLocation.mockClear()
+
+    await act(async () => ref.current?.scrollToFocus())
+    expect(sectionIndices()).toEqual([1])
+  })
+
+  it("retries the latest requested section and resets the retry budget per request", async () => {
+    const ref = createRef<AgendaListHandle>()
+    const view = await render(
+      agenda(
+        [at("a", "2026-06-10"), at("b", "2026-06-16"), at("c", "2026-06-20")],
+        ref,
+        "2026-06-20",
+      ),
+    )
+    await flushFrames()
+    const list = view.getByTestId("agenda-section-list")
+    const fail = async () => {
+      await fireEvent(list, "scrollToIndexFailed", {
+        index: 3,
+        averageItemLength: 40,
+        highestMeasuredFrameIndex: 0,
+      })
+      await flushFrames()
+    }
+    // The opening scroll exhausts its retry budget.
+    for (let attempt = 0; attempt < 6; attempt += 1) await fail()
+    scrollToLocation.mockClear()
+    await fail()
+    expect(scrollToLocation).not.toHaveBeenCalled()
+
+    // Today is a new request: a fresh budget, retrying today's section.
+    await act(async () => ref.current?.scrollToToday())
+    await fail()
+    expect(sectionIndices()).toEqual([2, 2])
   })
 })

@@ -82,11 +82,19 @@ async function readRun(run: readonly ChunkRange[]): Promise<RunRows> {
 }
 
 // An event spanning the gap between two runs is returned by both scans: keep
-// one row per uid (each table's primary key).
+// one row per uid (each table's primary key). Keyed on the TRIMMED uid — the
+// decoder trims it into the event id, so " a " and "a" would otherwise render
+// as two events with one id and crash the overlap layout. A blank uid is left
+// for the decoder to reject as an invalid identity.
 function uniqueByUid<Row extends { uid: string }>(rows: readonly Row[]): Row[] {
   const byUid = new Map<string, Row>()
-  for (const row of rows) if (!byUid.has(row.uid)) byUid.set(row.uid, row)
-  return [...byUid.values()]
+  const blank: Row[] = []
+  for (const row of rows) {
+    const uid = typeof row.uid === "string" ? row.uid.trim() : ""
+    if (uid.length === 0) blank.push(row)
+    else if (!byUid.has(uid)) byUid.set(uid, row)
+  }
+  return [...byUid.values(), ...blank]
 }
 
 /**

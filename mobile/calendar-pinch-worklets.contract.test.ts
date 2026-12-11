@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process"
 import { join } from "node:path"
 
-it("keeps compiled pinch worklets reactive and visible geometry invariant through native settlement", () => {
+it("compiles every renderer worklet closure-safe, keeps them reactive and visible geometry invariant through native settlement", () => {
   // A fresh Node process avoids Jest's Reanimated mock and test-mode Babel.
   // The harness uses Expo's native compiler and the installed mapper registry.
   try {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { createContext, type ReactNode } from "react"
 import { PixelRatio, StyleSheet } from "react-native"
 import Animated, {
   type SharedValue,
@@ -9,6 +9,14 @@ import Animated, {
 import { HOURS_COLUMN_WIDTH, type PageIndex } from "@/features/calendar/data"
 
 const PIXEL_RATIO = PixelRatio.get()
+
+/**
+ * The pager's slots reach the viewport through context, provided above every
+ * gesture detector: a slot change (`onTarget`, a settle) re-renders only the
+ * outlet, and RNGH never reconfigures the pan, pinch or scroll recognizers
+ * mid-touch.
+ */
+export const PagerSlotsContext = createContext<ReactNode>(null)
 
 /** The horizontal pager's page width: the viewport beside the hour gutter, on device pixels. */
 export function pagerPageWidth(viewportWidth: number): number {

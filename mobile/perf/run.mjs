@@ -9,6 +9,8 @@ import {
   HID_OVERHEAD_MS,
   pinch,
   plannedDurationMs,
+  playWithSingleRetry,
+  shellQuotedUrl,
   swipeChain,
   toHidScript,
   verticalScroll,
@@ -190,8 +192,9 @@ const stopTrace = async (pid, name) => {
 }
 
 // hid occasionally exits right after registering; a run that ends well before
-// the planned gesture length did not play it, so it is played again once.
-const runGesture = (frames, screen) => {
+// the planned gesture length did not play it, so it is played again once,
+// from reset counters (`beforeRetry`), and a second early exit fails the run.
+const runGesture = (frames, screen, beforeRetry) => {
   const local = path.join(rawDir, "gesture.json")
   fs.writeFileSync(local, toHidScript(frames, screen))
   adb("push", local, "/data/local/tmp/perf-gesture.json")
@@ -201,9 +204,11 @@ const runGesture = (frames, screen) => {
     shell("hid /data/local/tmp/perf-gesture.json >/dev/null 2>&1")
     return Math.round(performance.now() - startedAt) - HID_OVERHEAD_MS
   }
-  const planned = plannedDurationMs(frames)
-  const achieved = play()
-  return achieved >= planned * 0.9 ? achieved : play()
+  return playWithSingleRetry({
+    play,
+    plannedMs: plannedDurationMs(frames),
+    beforeRetry,
+  })
 }
 
 const viewCount = () => countHierarchyViews(shell("dumpsys activity top"), pkg)
@@ -216,7 +221,9 @@ const launch = async () => {
   shell(`am force-stop ${pkg}`)
   const result = shell(`am start -W -n ${pkg}/.MainActivity`)
   await sleep(7000)
-  shell(`am start -a android.intent.action.VIEW -d '${options.url}' ${pkg}`)
+  shell(
+    `am start -a android.intent.action.VIEW -d ${shellQuotedUrl(options.url)} ${pkg}`,
+  )
   await sleep(5000)
   return Number(result.match(/TotalTime:\s*(\d+)/)?.[1] ?? Number.NaN)
 }
@@ -226,7 +233,7 @@ const seed = async () => {
   const scheme = options.url.split("://")[0]
   shell(`am force-stop ${pkg}`)
   shell(
-    `am start -a android.intent.action.VIEW -d '${scheme}://dev-import?token=${options["seed-token"]}' ${pkg}`,
+    `am start -a android.intent.action.VIEW -d ${shellQuotedUrl(`${scheme}://dev-import?token=${options["seed-token"]}`)} ${pkg}`,
   )
   await sleep(15000)
 }
@@ -250,11 +257,18 @@ const main = async () => {
     if (!build) throw new Error(`unknown scenario ${name}`)
     const frames = build(screen)
     const probeBefore = readProbe()
-    if (options.logcat) adb("logcat", "-c")
-    shell(`dumpsys gfxinfo ${pkg} reset >/dev/null`)
-    const threadsBefore = threadSnapshot(pid)
+    // Frame stats, thread CPU and logcat count only the gesture that played.
+    const resetCounters = () => {
+      if (options.logcat) adb("logcat", "-c")
+      shell(`dumpsys gfxinfo ${pkg} reset >/dev/null`)
+      return threadSnapshot(pid)
+    }
+    let threadsBefore = resetCounters()
     const tracePid = options.trace ? startTrace(name) : null
-    const gestureMs = runGesture(frames, screen)
+    const gesture = runGesture(frames, screen, () => {
+      threadsBefore = resetCounters()
+    })
+    const gestureMs = gesture.achievedMs
     await sleep(Number(options["settle-ms"]))
     const threadsAfter = threadSnapshot(pid)
     const gfxinfo = shell(`dumpsys gfxinfo ${pkg} framestats`)
@@ -265,6 +279,7 @@ const main = async () => {
     results[name] = {
       plannedGestureMs: Math.round(plannedDurationMs(frames)),
       achievedGestureMs: gestureMs,
+      gestureRetried: gesture.retried,
       probeBefore,
       probeAfter: readProbe(),
       ...parseGfxinfo(gfxinfo),
