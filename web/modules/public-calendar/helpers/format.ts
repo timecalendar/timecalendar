@@ -67,12 +67,19 @@ export function formatWeekRange(weekStart: Date): string {
   return `${shortDate.format(weekStart)} – ${shortDateWithYear.format(weekEnd)}`
 }
 
-/** "1 h 30", "45 min", "2 h" */
+/** "1 h 30", "45 min", "2 h", "2 j", "1 j 4 h" */
 export function formatDuration(start: Date, end: Date): string {
   const minutes = Math.max(
     0,
     Math.round((end.getTime() - start.getTime()) / 60_000),
   )
+  if (minutes >= 24 * 60) {
+    const days = Math.floor(minutes / (24 * 60))
+    const restHours = Math.round((minutes % (24 * 60)) / 60)
+    return restHours === 0 || restHours === 24
+      ? `${days + (restHours === 24 ? 1 : 0)} j`
+      : `${days} j ${restHours} h`
+  }
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
   if (hours === 0) return `${rest} min`

@@ -56,7 +56,12 @@ export function PublicTimetableView({ token }: { token: string }) {
 
   if (query.isPending || now === null) return <TimetableSkeleton />
   if (query.isError || query.data.status === "error") {
-    return <ErrorState onRetry={() => void query.refetch()} />
+    return (
+      <ErrorState
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    )
   }
   if (query.data.status === "not-found") return <NotFoundState />
   return <Timetable timetable={query.data.timetable} now={new Date(now)} />

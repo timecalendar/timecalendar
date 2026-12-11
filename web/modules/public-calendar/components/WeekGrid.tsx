@@ -20,6 +20,7 @@ import type { TimetableEvent } from "@/modules/public-calendar/helpers/types.ts"
 import {
   eventsOnDay,
   type GridBounds,
+  isAllDayLane,
   layoutDay,
   type PositionedSegment,
 } from "@/modules/public-calendar/helpers/week-layout.ts"
@@ -42,7 +43,7 @@ export function WeekGrid({ days, events, bounds, now, onSelectEvent }: Props) {
   const height = totalMinutes * PX_PER_MINUTE
   const columnTemplate = `3.5rem repeat(${days.length}, minmax(0, 1fr))`
   const allDayByDay = days.map((day) =>
-    eventsOnDay(events, day).filter((event) => event.allDay),
+    eventsOnDay(events, day).filter(isAllDayLane),
   )
   const hasAllDay = allDayByDay.some((list) => list.length > 0)
 
@@ -87,12 +88,12 @@ export function WeekGrid({ days, events, bounds, now, onSelectEvent }: Props) {
               aria-current={isToday ? "date" : undefined}
             >
               <span
-                className={`text-xs font-medium tracking-wide uppercase ${isToday ? "text-brand" : "text-gray-400"}`}
+                className={`text-xs font-medium tracking-wide uppercase ${isToday ? "text-brand-dark" : "text-gray-500"}`}
               >
                 {formatWeekdayShort(day)}
               </span>
               <span
-                className={`flex size-9 items-center justify-center rounded-full text-lg font-semibold tabular-nums ${isToday ? "bg-brand text-white shadow-sm" : "text-gray-800"}`}
+                className={`flex size-9 items-center justify-center rounded-full text-lg font-semibold tabular-nums ${isToday ? "bg-brand-dark text-white shadow-sm" : "text-gray-800"}`}
               >
                 {day.getDate()}
               </span>
@@ -107,7 +108,7 @@ export function WeekGrid({ days, events, bounds, now, onSelectEvent }: Props) {
           className="grid border-b border-gray-100 bg-gray-50/60"
           style={{ gridTemplateColumns: columnTemplate }}
         >
-          <div className="flex items-center justify-end pr-2 text-[10px] font-medium text-gray-400 uppercase">
+          <div className="flex items-center justify-end pr-2 text-[10px] font-medium text-gray-500 uppercase">
             Journée
           </div>
           {allDayByDay.map((list, index) => (
@@ -146,7 +147,7 @@ export function WeekGrid({ days, events, bounds, now, onSelectEvent }: Props) {
             .map((minute) => (
               <span
                 key={minute}
-                className="absolute right-2 -translate-y-1/2 text-[11px] font-medium text-gray-400 tabular-nums"
+                className="absolute right-2 -translate-y-1/2 text-[11px] font-medium text-gray-500 tabular-nums"
                 style={{ top: (minute - bounds.startMinute) * PX_PER_MINUTE }}
               >
                 {String(minute / 60).padStart(2, "0")}:00
@@ -154,7 +155,7 @@ export function WeekGrid({ days, events, bounds, now, onSelectEvent }: Props) {
             ))}
           {nowVisible ? (
             <span
-              className="absolute right-1 z-20 -translate-y-1/2 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums"
+              className="absolute right-1 z-20 -translate-y-1/2 rounded-full bg-brand-dark px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums"
               style={{ top: nowTop }}
             >
               {formatTime(now)}

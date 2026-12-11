@@ -35,7 +35,7 @@ function StateCard({
 }
 
 const primaryButton =
-  "inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none"
+  "inline-flex items-center gap-2 rounded-full bg-brand-dark px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-darker disabled:cursor-wait disabled:opacity-70 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none"
 
 export function NotFoundState() {
   return (
@@ -59,7 +59,13 @@ export function NotFoundState() {
   )
 }
 
-export function ErrorState({ onRetry }: { onRetry: () => void }) {
+export function ErrorState({
+  onRetry,
+  retrying,
+}: {
+  onRetry: () => void
+  retrying: boolean
+}) {
   return (
     <div
       lang="fr"
@@ -69,9 +75,18 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
         icon={<WifiOff className="size-8" aria-hidden />}
         title="Chargement impossible"
         action={
-          <button type="button" onClick={onRetry} className={primaryButton}>
-            <RefreshCw className="size-4" aria-hidden />
-            Réessayer
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={retrying}
+            aria-busy={retrying}
+            className={primaryButton}
+          >
+            <RefreshCw
+              className={`size-4 ${retrying ? "animate-spin" : ""}`}
+              aria-hidden
+            />
+            {retrying ? "Chargement…" : "Réessayer"}
           </button>
         }
       >

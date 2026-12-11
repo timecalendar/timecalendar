@@ -173,6 +173,12 @@ jobs:
       working-directory: ./web
       run: pnpm run typecheck
 
+    # node:test with Node's built-in TypeScript stripping; the script runs the
+    # suite under Europe/Paris and America/New_York so date math that only
+    # holds east or west of UTC fails here.
+    - name: Unit tests
+      run: pnpm --dir web run test
+
   test-ghcr-retention:
     name: Test GHCR retention contract
     runs-on: ubuntu-latest

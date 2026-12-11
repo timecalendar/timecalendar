@@ -1,8 +1,9 @@
 // Defensive parsing of the untrusted `POST /calendars/sync` JSON into the
-// viewer's domain model. Malformed events are dropped rather than crashing the
-// page; a payload without the requested calendar yields null (not found).
+// viewer's domain model. Cancelled classes are dropped (as in the app), and
+// malformed events are dropped rather than crashing the page; a payload without the requested calendar yields null (not found).
 
 import { normalizeHexColor } from "./colors.ts"
+import { addDays } from "./dates.ts"
 import {
   EVENT_KINDS,
   type EventKind,
@@ -43,12 +44,43 @@ function parseTags(value: unknown): EventTag[] {
   })
 }
 
+/**
+ * All-day events are floating civil days: the server stores their DATE at UTC
+ * midnight (`2026-12-25T00:00:00.000Z` → `2026-12-26T00:00:00.000Z`). Reading
+ * that instant in local time would shift the day (to Dec 24 west of UTC) or
+ * spill into a second day (east of UTC), so the UTC calendar date is re-read
+ * as a local midnight — the same rule as the app's all-day presentation.
+ */
+export function floatingCivilDay(instant: Date): Date {
+  return new Date(
+    instant.getUTCFullYear(),
+    instant.getUTCMonth(),
+    instant.getUTCDate(),
+  )
+}
+
+/** `fields.canceled === true` marks a class the school cancelled. */
+export function isCancelledEvent(value: unknown): boolean {
+  return (
+    isObject(value) && isObject(value.fields) && value.fields.canceled === true
+  )
+}
+
 export function parseEvent(value: unknown): TimetableEvent | null {
   if (!isObject(value)) return null
   const uid = asTrimmedString(value.uid)
-  const start = asDate(value.startsAt)
-  const end = asDate(value.endsAt)
-  if (!uid || !start || !end) return null
+  const rawStart = asDate(value.startsAt)
+  const rawEnd = asDate(value.endsAt)
+  if (!uid || !rawStart || !rawEnd) return null
+  const allDay = value.allDay === true
+  let start = rawStart
+  let end = rawEnd < rawStart ? rawStart : rawEnd
+  if (allDay) {
+    start = floatingCivilDay(rawStart)
+    const endDay = floatingCivilDay(rawEnd)
+    // A degenerate end (≤ start) still covers the start day.
+    end = endDay > start ? endDay : addDays(start, 1)
+  }
   const teachers = Array.isArray(value.teachers)
     ? value.teachers
         .map(asTrimmedString)
@@ -58,8 +90,8 @@ export function parseEvent(value: unknown): TimetableEvent | null {
     uid,
     title: asTrimmedString(value.title) ?? "Sans titre",
     start,
-    end: end < start ? start : end,
-    allDay: value.allDay === true,
+    end,
+    allDay,
     location: asTrimmedString(value.location),
     description: asTrimmedString(value.description),
     teachers,
@@ -96,6 +128,7 @@ export function parseSyncResponse(
   const calendar = entry.calendar
   const events = Array.isArray(entry.events)
     ? entry.events
+        .filter((event) => !isCancelledEvent(event))
         .map(parseEvent)
         .filter((event): event is TimetableEvent => event !== null)
         .sort(compareEvents)

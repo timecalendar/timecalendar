@@ -1,6 +1,7 @@
 import {
   addDays,
   DAYS_PER_WEEK,
+  isSameDay,
   MINUTES_PER_DAY,
   minutesFromDayStart,
   startOfDay,
@@ -13,6 +14,22 @@ export const DEFAULT_GRID_END_MINUTE = 20 * 60 + 30
 const GRID_STEP_MINUTES = 30
 /** Shortest drawn duration, so a zero-length event still gets a block. */
 export const MIN_EVENT_MINUTES = 15
+
+const MS_PER_DAY = MINUTES_PER_DAY * 60_000
+
+/**
+ * Whether an event is drawn in the all-day lane rather than the time grid:
+ * all-day events, and — as in the app — timed events lasting 24 hours or more
+ * that cross midnight, which would otherwise fill whole columns.
+ */
+export function isAllDayLane(event: TimetableEvent): boolean {
+  if (event.allDay) return true
+  const duration = event.end.getTime() - event.start.getTime()
+  return (
+    duration >= MS_PER_DAY &&
+    !isSameDay(event.start, new Date(event.end.getTime() - 1))
+  )
+}
 
 export function overlapsRange(
   event: TimetableEvent,
@@ -72,7 +89,7 @@ export function segmentOnDay(
   event: TimetableEvent,
   day: Date,
 ): DaySegment | null {
-  if (event.allDay) return null
+  if (isAllDayLane(event)) return null
   const rawStart = minutesFromDayStart(event.start, day)
   const rawEnd = Math.max(
     minutesFromDayStart(event.end, day),

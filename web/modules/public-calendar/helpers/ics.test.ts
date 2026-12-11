@@ -37,10 +37,9 @@ describe("formatIcsUtc", () => {
     )
   })
 
-  it("converts local times to UTC", () => {
-    // Europe/Paris is UTC+1 in December (the test script pins TZ).
+  it("converts offset times to UTC", () => {
     assert.equal(
-      formatIcsUtc(new Date("2026-12-10T08:00:00")),
+      formatIcsUtc(new Date("2026-12-10T08:00:00+01:00")),
       "20261210T070000Z",
     )
   })
@@ -77,11 +76,20 @@ describe("foldIcsLine", () => {
   })
 })
 
+describe("escapeIcsText control characters", () => {
+  it("strips ASCII controls but keeps tabs and line breaks", () => {
+    assert.equal(
+      escapeIcsText("a\u0000b\u0007c\u000bd\u001fe\u007ff\tg\nh"),
+      "abcdef\tg\\nh",
+    )
+  })
+})
+
 describe("buildIcsCalendar", () => {
   const event = makeEvent(
     "evt-1",
-    "2026-12-10T08:00:00",
-    "2026-12-10T10:00:00",
+    "2026-12-10T08:00:00+01:00",
+    "2026-12-10T10:00:00+01:00",
     {
       title: "Analyse, séries; intégrales",
       location: "Amphi A\\B",

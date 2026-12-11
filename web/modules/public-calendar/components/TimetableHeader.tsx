@@ -68,7 +68,7 @@ export function TimetableHeader({
                 </span>
               ) : null}
               {calendar.lastUpdatedAt ? (
-                <span className="hidden truncate text-xs text-gray-400 sm:inline">
+                <span className="hidden truncate text-xs text-gray-500 sm:inline">
                   Mis à jour le {formatUpdatedAt(calendar.lastUpdatedAt)}
                 </span>
               ) : null}
@@ -87,7 +87,7 @@ export function TimetableHeader({
             <button
               type="button"
               onClick={onDownload}
-              className="inline-flex size-10 items-center justify-center gap-2 rounded-full bg-brand text-sm font-medium text-white shadow-sm transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none md:size-auto md:h-10 md:px-4"
+              className="inline-flex size-10 items-center justify-center gap-2 rounded-full bg-brand-dark text-sm font-medium text-white shadow-sm transition hover:bg-brand-darker focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none md:size-auto md:h-10 md:px-4"
               aria-label="Télécharger le fichier .ics"
             >
               <Download className="size-4" aria-hidden />

@@ -81,7 +81,7 @@ export function OpenInAppBar() {
           <button
             type="button"
             onClick={openApp}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-dark px-3.5 text-sm font-semibold text-white transition hover:bg-brand-darker focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
           >
             <Smartphone className="size-4" aria-hidden />
             Ouvrir
@@ -100,7 +100,7 @@ export function OpenInAppBar() {
               href={PLAY_STORE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-full bg-brand px-3 text-xs font-semibold text-white transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              className="inline-flex h-9 items-center rounded-full bg-brand-dark px-3 text-xs font-semibold text-white transition hover:bg-brand-darker focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             >
               Google Play
             </a>

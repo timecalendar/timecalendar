@@ -23,6 +23,7 @@ import {
   EVENT_KIND_LABELS,
   formatDuration,
   formatLongDayWithYear,
+  formatTime,
   formatTimeRange,
 } from "@/modules/public-calendar/helpers/format.ts"
 import type { TimetableEvent } from "@/modules/public-calendar/helpers/types.ts"
@@ -57,8 +58,14 @@ function dateLabel(event: TimetableEvent): string {
       ? formatLongDayWithYear(event.start)
       : `Du ${formatLongDayWithYear(event.start)} au ${formatLongDayWithYear(lastDay)}`
   }
+  if (!isSameDay(event.start, new Date(event.end.getTime() - 1))) {
+    return `Du ${formatLongDayWithYear(event.start)} à ${formatTime(event.start)} au ${formatLongDayWithYear(event.end)} à ${formatTime(event.end)}`
+  }
   return formatLongDayWithYear(event.start)
 }
+
+const spansSeveralDays = (event: TimetableEvent) =>
+  !isSameDay(event.start, new Date(event.end.getTime() - 1))
 
 export function EventDetailDialog({
   event,
@@ -95,7 +102,7 @@ export function EventDetailDialog({
                   </DialogDescription>
                 </div>
                 <DialogPrimitive.Close
-                  className="-mt-1 -mr-2 flex size-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+                  className="-mt-1 -mr-2 flex size-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
                   aria-label="Fermer"
                 >
                   <X className="size-5" aria-hidden />
@@ -108,13 +115,21 @@ export function EventDetailDialog({
                 </Row>
                 {!event.allDay ? (
                   <Row icon={<Clock className="size-4" aria-hidden />}>
-                    <span className="font-medium text-gray-900 tabular-nums">
-                      {formatTimeRange(event.start, event.end)}
-                    </span>
-                    <span className="text-gray-400">
-                      {" "}
-                      · {formatDuration(event.start, event.end)}
-                    </span>
+                    {spansSeveralDays(event) ? (
+                      <span className="font-medium text-gray-900">
+                        {formatDuration(event.start, event.end)}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-medium text-gray-900 tabular-nums">
+                          {formatTimeRange(event.start, event.end)}
+                        </span>
+                        <span className="text-gray-500">
+                          {" "}
+                          · {formatDuration(event.start, event.end)}
+                        </span>
+                      </>
+                    )}
                   </Row>
                 ) : null}
                 {event.location ? (
@@ -153,7 +168,7 @@ export function EventDetailDialog({
               <button
                 type="button"
                 onClick={() => onDownload(event)}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand text-sm font-medium text-white shadow-sm transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-dark text-sm font-medium text-white shadow-sm transition hover:bg-brand-darker focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none"
               >
                 <CalendarPlus className="size-4" aria-hidden />
                 Ajouter au calendrier (.ics)

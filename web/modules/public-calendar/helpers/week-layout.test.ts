@@ -7,6 +7,7 @@ import {
   DEFAULT_GRID_START_MINUTE,
   eventsInRange,
   gridBounds,
+  isAllDayLane,
   layoutDay,
   segmentOnDay,
   visibleWeekDays,
@@ -259,5 +260,45 @@ describe("eventsInRange", () => {
       ),
       ["spanning", "inside"],
     )
+  })
+})
+
+describe("isAllDayLane", () => {
+  it("moves timed events of 24 h or more that cross midnight to the lane", () => {
+    const camp = makeEvent("camp", "2026-12-08T09:00:00", "2026-12-10T17:00:00")
+    assert.equal(isAllDayLane(camp), true)
+    assert.equal(segmentOnDay(camp, THURSDAY), null)
+    assert.deepEqual(gridBounds(MONDAY, [camp]), {
+      startMinute: DEFAULT_GRID_START_MINUTE,
+      endMinute: DEFAULT_GRID_END_MINUTE,
+    })
+    assert.deepEqual(layoutDay([camp], THURSDAY), [])
+  })
+
+  it("keeps shorter overnight events and midnight-to-midnight days in the grid", () => {
+    const overnight = makeEvent(
+      "night",
+      "2026-12-10T23:00:00",
+      "2026-12-11T01:00:00",
+    )
+    assert.equal(isAllDayLane(overnight), false)
+    const fullDay = makeEvent(
+      "day",
+      "2026-12-10T00:00:00",
+      "2026-12-11T00:00:00",
+    )
+    assert.equal(isAllDayLane(fullDay), false)
+  })
+
+  it("always puts all-day events in the lane", () => {
+    const holiday = makeEvent(
+      "h",
+      "2026-12-10T00:00:00",
+      "2026-12-11T00:00:00",
+      {
+        allDay: true,
+      },
+    )
+    assert.equal(isAllDayLane(holiday), true)
   })
 })

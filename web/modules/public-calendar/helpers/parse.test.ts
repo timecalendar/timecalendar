@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { normalizeHexColor } from "./colors.ts"
-import { isPlausibleToken, parseSyncResponse } from "./parse.ts"
+import { fromDayKey, toDayKey } from "./dates.ts"
+import { buildIcsCalendar } from "./ics.ts"
+import { isPlausibleToken, parseEvent, parseSyncResponse } from "./parse.ts"
+import { eventsOnDay } from "./week-layout.ts"
 
 const TOKEN = "V1StGXR8_Z5jdHi6B-myT"
 
@@ -101,5 +104,93 @@ describe("isPlausibleToken", () => {
     assert.equal(isPlausibleToken("short"), false)
     assert.equal(isPlausibleToken("../../etc/passwd"), false)
     assert.equal(isPlausibleToken("a".repeat(200)), false)
+  })
+})
+
+// The server stores all-day DATE values at UTC midnight. These tests must pass
+// in every zone: run them with TZ=Europe/Paris *and* TZ=America/New_York.
+describe("all-day events (floating civil days)", () => {
+  const christmas = rawEvent({
+    uid: "xmas",
+    allDay: true,
+    startsAt: "2026-12-25T00:00:00.000Z",
+    endsAt: "2026-12-26T00:00:00.000Z",
+  })
+
+  it("maps UTC-midnight dates to local midnights of the same civil day", () => {
+    const event = parseEvent(christmas)
+    assert.ok(event)
+    assert.equal(toDayKey(event.start), "2026-12-25")
+    assert.equal(event.start.getHours(), 0)
+    assert.equal(toDayKey(event.end), "2026-12-26")
+    assert.equal(event.end.getHours(), 0)
+  })
+
+  it("covers exactly its civil day in the week view", () => {
+    const event = parseEvent(christmas)
+    assert.ok(event)
+    const days = ["2026-12-24", "2026-12-25", "2026-12-26"].map(
+      (key) => eventsOnDay([event], fromDayKey(key)!).length,
+    )
+    assert.deepEqual(days, [0, 1, 0])
+  })
+
+  it("exports the same civil day to .ics", () => {
+    const event = parseEvent(christmas)
+    assert.ok(event)
+    const ics = buildIcsCalendar([event], {
+      calendarName: "Cal",
+      generatedAt: new Date("2026-12-11T00:00:00Z"),
+    })
+    assert.ok(ics.includes("DTSTART;VALUE=DATE:20261225\r\n"))
+    assert.ok(ics.includes("DTEND;VALUE=DATE:20261226\r\n"))
+  })
+
+  it("keeps multi-day spans and repairs a degenerate end", () => {
+    const span = parseEvent(
+      rawEvent({
+        allDay: true,
+        startsAt: "2026-12-21T00:00:00.000Z",
+        endsAt: "2027-01-04T00:00:00.000Z",
+      }),
+    )
+    assert.ok(span)
+    assert.equal(eventsOnDay([span], fromDayKey("2026-12-20")!).length, 0)
+    assert.equal(eventsOnDay([span], fromDayKey("2027-01-03")!).length, 1)
+    assert.equal(eventsOnDay([span], fromDayKey("2027-01-04")!).length, 0)
+
+    const degenerate = parseEvent(
+      rawEvent({
+        allDay: true,
+        startsAt: "2026-12-25T00:00:00.000Z",
+        endsAt: "2026-12-25T00:00:00.000Z",
+      }),
+    )
+    assert.ok(degenerate)
+    assert.equal(toDayKey(degenerate.end), "2026-12-26")
+  })
+})
+
+describe("cancelled events", () => {
+  it("drops them from the view and the .ics export", () => {
+    const result = parseSyncResponse(
+      payload([
+        rawEvent({ uid: "kept", fields: { canceled: false } }),
+        rawEvent({ uid: "cancelled", fields: { canceled: true } }),
+        rawEvent({ uid: "no-fields", fields: null }),
+      ]),
+      TOKEN,
+    )
+    assert.ok(result)
+    assert.deepEqual(
+      result.events.map((event) => event.uid),
+      ["kept", "no-fields"],
+    )
+    const ics = buildIcsCalendar(result.events, {
+      calendarName: "Cal",
+      generatedAt: new Date("2026-12-11T00:00:00Z"),
+    })
+    assert.ok(!ics.includes("UID:cancelled@"))
+    assert.ok(ics.includes("UID:kept@"))
   })
 })

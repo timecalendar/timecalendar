@@ -14,8 +14,19 @@ const CRLF = "\r\n"
 const MAX_LINE_OCTETS = 75
 const PRODID = "-//TimeCalendar//Emploi du temps partagé//FR"
 
+/** ASCII controls other than TAB/LF/CR, which iCalendar TEXT may not carry. */
+function isForbiddenControl(char: string): boolean {
+  const code = char.charCodeAt(0)
+  return (
+    (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
+    code === 0x7f
+  )
+}
+
 export function escapeIcsText(value: string): string {
-  return value
+  return Array.from(value)
+    .filter((char) => !isForbiddenControl(char))
+    .join("")
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")

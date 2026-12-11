@@ -16,9 +16,11 @@
   --color-primary-900: #8a1141;
   --color-primary-950: #4d041f;
 
-  /* TimeCalendar app brand (Material pink 500 / 700). */
+  /* TimeCalendar app brand (Material pink 500 / 700 / 800). White text sits
+     on brand-dark or darker: #e91e63 is under 4.5:1 for small text. */
   --color-brand: #e91e63;
   --color-brand-dark: #c2185b;
+  --color-brand-darker: #ad1457;
 }
 
 html,
