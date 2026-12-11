@@ -1,0 +1,45 @@
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:${kotlinVersion}")
+  }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+// Glance widgets are Compose code: the Kotlin Compose compiler plugin is
+// required, exactly like modules/compose-semantics.
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+group = 'expo.modules.schedulewidget'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.schedulewidget'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  buildFeatures {
+    compose true
+  }
+  lint {
+    abortOnError = false
+  }
+}
+
+dependencies {
+  // Jetpack Glance (home screen widget) with its Material 3 theme bridge.
+  implementation 'androidx.glance:glance-appwidget:1.2.0'
+  implementation 'androidx.glance:glance-material3:1.2.0'
+  // lightColorScheme/darkColorScheme for the pre-Android 12 rose palette;
+  // glance-material3 keeps Compose Material 3 off the compile classpath. Same
+  // version as @expo/ui, so Gradle resolves one copy.
+  implementation 'androidx.compose.material3:material3:1.5.0-beta01'
+
+  testImplementation 'junit:junit:4.13.2'
+  // android.jar's org.json is a stub under local unit tests.
+  testImplementation 'org.json:json:20250517'
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2 by default, resizable down to a one-row "next class" strip.
+     updatePeriodMillis is the 30-minute floor backstop; class boundaries are
+     refreshed by an inexact alarm (ScheduleRefreshScheduler) and every snapshot
+     write redraws immediately. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/schedule_widget_description"
+  android:initialLayout="@layout/glance_default_loading_layout"
+  android:minWidth="180dp"
+  android:minHeight="50dp"
+  android:minResizeWidth="110dp"
+  android:minResizeHeight="40dp"
+  android:resizeMode="horizontal|vertical"
+  android:targetCellWidth="4"
+  android:targetCellHeight="2"
+  android:maxResizeWidth="600dp"
+  android:maxResizeHeight="600dp"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen" />

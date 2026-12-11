@@ -14,6 +14,7 @@ type ConfigEnvironment = {
   APP_VARIANT?: string | undefined
   BACKEND_ENVIRONMENT_CAPABILITY?: string | undefined
   OTA_CHANNEL?: string | undefined
+  SCHEDULE_WIDGET_IOS?: string | undefined
 }
 
 const originalEnvironment = process.env
@@ -27,6 +28,7 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
     "APP_VARIANT",
     "BACKEND_ENVIRONMENT_CAPABILITY",
     "OTA_CHANNEL",
+    "SCHEDULE_WIDGET_IOS",
   ] as const) {
     if (environment[key] === undefined) delete process.env[key]
   }
@@ -214,6 +216,8 @@ describe("Expo distribution configuration", () => {
       expect(releaseConfig.channels[channel].env).toEqual({
         OTA_CHANNEL: channel,
         BACKEND_ENVIRONMENT_CAPABILITY: channel,
+        // Store signing does not provision the widget extension yet.
+        SCHEDULE_WIDGET_IOS: "0",
       })
       expect(releaseConfig.channels[channel].ios).toMatchObject({
         bundleIdentifier: "fr.samuelprak.timecalendar",
@@ -280,6 +284,29 @@ describe("Expo distribution configuration", () => {
       "./firebase/GoogleService-Info.dev.plist",
     )
     expect(config.updates).toEqual({ enabled: false })
+  })
+})
+
+describe("Schedule widget configuration", () => {
+  const widgetPlugin = (config: ResolvedConfig) =>
+    config.plugins?.find(
+      (plugin) =>
+        Array.isArray(plugin) &&
+        plugin[0] === "./modules/schedule-widget/app.plugin.js",
+    ) as [string, { ios: boolean }] | undefined
+
+  it("adds the iOS widget extension by default", () => {
+    const config = resolveConfig({ APP_VARIANT: "development" })
+    expect(widgetPlugin(config)?.[1]).toEqual({ ios: true })
+  })
+
+  it("leaves iOS untouched when a store lane sets SCHEDULE_WIDGET_IOS=0", () => {
+    const config = resolveConfig({
+      APP_VARIANT: "production",
+      OTA_CHANNEL: "preview",
+      SCHEDULE_WIDGET_IOS: "0",
+    })
+    expect(widgetPlugin(config)?.[1]).toEqual({ ios: false })
   })
 })
 

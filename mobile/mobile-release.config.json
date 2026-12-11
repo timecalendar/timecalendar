@@ -14,7 +14,8 @@
     "preview": {
       "env": {
         "OTA_CHANNEL": "preview",
-        "BACKEND_ENVIRONMENT_CAPABILITY": "preview"
+        "BACKEND_ENVIRONMENT_CAPABILITY": "preview",
+        "SCHEDULE_WIDGET_IOS": "0"
       },
       "ios": {
         "bundleIdentifier": "fr.samuelprak.timecalendar",
@@ -34,7 +35,8 @@
     "production": {
       "env": {
         "OTA_CHANNEL": "production",
-        "BACKEND_ENVIRONMENT_CAPABILITY": "production"
+        "BACKEND_ENVIRONMENT_CAPABILITY": "production",
+        "SCHEDULE_WIDGET_IOS": "0"
       },
       "ios": {
         "bundleIdentifier": "fr.samuelprak.timecalendar",

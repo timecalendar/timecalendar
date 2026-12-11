@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- The home screen schedule widget (Jetpack Glance). The library manifest
+         merges into the app, so the config plugin only supplies the URL scheme. -->
+    <receiver
+      android:name="expo.modules.schedulewidget.ScheduleWidgetReceiver"
+      android:exported="true"
+      android:label="@string/schedule_widget_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="android.intent.action.LOCALE_CHANGED" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/schedule_widget_info" />
+    </receiver>
+  </application>
+</manifest>
