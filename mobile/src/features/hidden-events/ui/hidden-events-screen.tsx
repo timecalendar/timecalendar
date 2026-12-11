@@ -10,6 +10,8 @@ import {
   headerScrollProps,
   ListRow,
   ListSection,
+  pageBlockStyle,
+  pageContentInsets,
   RootPage,
   StatusView,
   SwipeableRow,
@@ -26,7 +28,7 @@ import {
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { Spacing } from "@/theme"
+import { Layout } from "@/theme"
 
 import { matchesHiddenQuery, UNDO_TIMEOUT_MS } from "./hidden-events-query"
 
@@ -203,12 +205,16 @@ export function HiddenEventsScreen() {
               testID="hidden-events-responsive-content"
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[laneStyle, styles.content]}
+              contentContainerStyle={[
+                laneStyle,
+                pageContentInsets(),
+                styles.content,
+              ]}
             >
               {failed && (
                 <ErrorNotice
                   message={t("hiddenEvents.error")}
-                  style={styles.error}
+                  style={pageBlockStyle}
                 />
               )}
 
@@ -352,12 +358,8 @@ function RowContextMenu({
 const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
-    paddingTop: Spacing.four,
     // Room for the floating undo banner over the last row.
-    paddingBottom: Spacing.four * 4,
-  },
-  error: {
-    marginBottom: Spacing.three,
+    paddingBottom: Layout.fabClearance,
   },
   menu: {
     width: "100%",

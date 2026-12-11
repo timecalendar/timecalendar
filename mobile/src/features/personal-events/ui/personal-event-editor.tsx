@@ -1,7 +1,6 @@
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { haptics, KeyboardSafeActionLayout } from "@/design"
@@ -128,10 +127,7 @@ export function PersonalEventEditor({
         loading={saving}
         dismissDisabled={dirty || busy}
       />
-      <KeyboardSafeActionLayout
-        testID="personal-event-form-responsive-owner"
-        contentContainerStyle={styles.form}
-      >
+      <KeyboardSafeActionLayout testID="personal-event-form-responsive-owner">
         <PersonalEventFields
           values={values}
           errors={errors}
@@ -148,9 +144,3 @@ export function PersonalEventEditor({
     </>
   )
 }
-
-// The sections space themselves (ListSection's bottom margin), as in a
-// SwiftUI Form; the layout's field gap would double it.
-const styles = StyleSheet.create({
-  form: { gap: 0 },
-})

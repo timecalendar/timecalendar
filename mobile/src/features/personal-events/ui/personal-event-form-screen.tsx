@@ -10,7 +10,7 @@ import {
   useEventToEdit,
 } from "@/features/personal-events/form"
 import { useDisplayZone } from "@/features/settings/prefs"
-import { Spacing } from "@/theme"
+import { PageRhythm } from "@/theme"
 
 import { PersonalEventEditor } from "./personal-event-editor"
 
@@ -136,6 +136,6 @@ function PersonalEventFormStatus({
 const styles = StyleSheet.create({
   statusLane: {
     flex: 1,
-    paddingTop: Spacing.four,
+    paddingTop: PageRhythm.contentTop,
   },
 })

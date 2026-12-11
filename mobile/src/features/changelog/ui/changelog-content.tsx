@@ -7,10 +7,11 @@ import {
   ListRow,
   ListSection,
   ListSectionHeader,
+  pageContentInsets,
   RootPage,
 } from "@/design"
 import type { ChangelogRelease } from "@/features/changelog/data"
-import { Spacing } from "@/theme"
+import { PageRhythm, Spacing } from "@/theme"
 
 interface ChangelogContentProps {
   readonly releases: readonly ChangelogRelease[]
@@ -34,7 +35,7 @@ export function ChangelogContent({ releases }: ChangelogContentProps) {
         <ScrollView
           {...headerScrollProps(true)}
           testID="changelog-scroll-owner"
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={pageContentInsets()}
         >
           <View testID="changelog-responsive-content" style={layout.laneStyle}>
             {releases.map((release) => (
@@ -78,10 +79,6 @@ export function ChangelogContent({ releases }: ChangelogContentProps) {
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.six,
-  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -92,7 +89,6 @@ const styles = StyleSheet.create({
   // Lifts the badge by the header title's own bottom inset so the two center
   // on the title's text line.
   badge: {
-    marginBottom:
-      Platform.OS === "ios" ? Spacing.one + Spacing.half : Spacing.two,
+    marginBottom: Platform.select(PageRhythm.sectionHeaderGap),
   },
 })

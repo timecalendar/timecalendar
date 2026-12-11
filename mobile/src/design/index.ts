@@ -63,6 +63,11 @@ export {
 } from "./layout/adaptive-content"
 export { headerScrollProps } from "./layout/header-scroll-props"
 export { KeyboardSafeActionLayout } from "./layout/keyboard-safe-action-layout"
+export {
+  type PageHeader,
+  pageBlockStyle,
+  pageContentInsets,
+} from "./layout/page-rhythm"
 export { PageIntro, RootPage } from "./layout/root-page"
 export { ListCell, type ListCellProps } from "./list/list-cell"
 export {
@@ -78,6 +83,8 @@ export {
 export { type ListRowPosition, listRowPosition } from "./list/list-row-position"
 export {
   ListSection,
+  ListSectionFooter,
+  type ListSectionFooterProps,
   ListSectionHeader,
   type ListSectionHeaderProps,
   type ListSectionProps,

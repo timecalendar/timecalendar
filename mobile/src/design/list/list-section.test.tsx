@@ -1,11 +1,16 @@
 import { render } from "@testing-library/react-native"
 import { StyleSheet, type TextStyle } from "react-native"
 
+import { PageSurfaceContext } from "@/components/chrome"
 import { usePlatform } from "@/test-support/platform"
-import { Colors, ListGeometry, Spacing, TypeRamp } from "@/theme"
+import { Colors, ListGeometry, PageRhythm, Spacing, TypeRamp } from "@/theme"
 
 import { ListRow } from "./list-row"
-import { ListSection, ListSectionHeader } from "./list-section"
+import {
+  ListSection,
+  ListSectionFooter,
+  ListSectionHeader,
+} from "./list-section"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
 jest.mock("@/hooks/use-color-scheme", () => ({
@@ -118,6 +123,44 @@ describe.each(["ios", "android"] as const)("ListSection on %s", (platform) => {
     expect(view.getByRole("header").props.testID).toBeUndefined()
     expect(view.getByText("Footer").props.testID).toBeUndefined()
   })
+
+  it("ends with the section gap and keeps its title and footer tight", async () => {
+    const view = await render(
+      <ListSection testID="section" title="Title" footer="Footer">
+        <ListRow label="Row" onPress={jest.fn()} testID="row" />
+      </ListSection>,
+    )
+    // The section owns the gap below it, so its own title opens flush: the
+    // previous section's gap already sits above it.
+    expect(flat(view.getByTestId("section")).marginBottom).toBe(
+      PageRhythm.sectionGap,
+    )
+    const title = flat(view.getByTestId("section-title"))
+    expect(title.paddingTop).toBeUndefined()
+    expect(title.paddingBottom).toBe(
+      ios
+        ? PageRhythm.sectionHeaderGap.ios
+        : PageRhythm.sectionHeaderGap.default,
+    )
+    expect(flat(view.getByTestId("section-footer")).paddingTop).toBe(
+      PageRhythm.sectionFooterGap,
+    )
+  })
+
+  it("draws the footer ListSectionFooter draws", async () => {
+    const section = await render(
+      <ListSection testID="section" footer="Footer">
+        <ListRow label="Row" onPress={jest.fn()} testID="row" />
+      </ListSection>,
+    )
+    const standalone = await render(
+      <ListSectionFooter text="Footer" testID="section-footer" />,
+    )
+    const fromSection = section.getByTestId("section-footer")
+    const footer = standalone.getByTestId("section-footer")
+    expect(flat(footer)).toEqual(flat(fromSection))
+    expect(footer.props.numberOfLines).toBe(fromSection.props.numberOfLines)
+  })
 })
 
 describe.each(["ios", "android"] as const)(
@@ -129,6 +172,9 @@ describe.each(["ios", "android"] as const)(
     const titleColor = ios
       ? Colors.light.textSecondary
       : Colors.light.actionText
+    const headerGap = ios
+      ? PageRhythm.sectionHeaderGap.ios
+      : PageRhythm.sectionHeaderGap.default
 
     it("draws the same title ListSection draws", async () => {
       const section = await render(
@@ -174,9 +220,7 @@ describe.each(["ios", "android"] as const)(
       expect(flat(headers[0]!).paddingHorizontal).toBe(
         ListGeometry.rowPaddingHorizontal,
       )
-      expect(flat(headers[0]!).paddingBottom).toBe(
-        ios ? Spacing.one + Spacing.half : Spacing.two,
-      )
+      expect(flat(headers[0]!).paddingBottom).toBe(headerGap)
       const title = view.getByText("Computer Science")
       expect(title.props.accessibilityRole).toBeUndefined()
       expect(flat(title).fontSize).toBe(titleStep.fontSize)
@@ -202,6 +246,46 @@ describe.each(["ios", "android"] as const)(
         }).props.testID,
       ).toBeUndefined()
     })
+
+    it.each([
+      ["title only", undefined],
+      ["with a detail", "Detail"],
+    ])(
+      "opens a separated title a section gap below what precedes it, %s",
+      async (_, detail) => {
+        const view = await render(
+          <ListSectionHeader title="Title" detail={detail} separated />,
+        )
+        const style = flat(view.getByRole("header"))
+        expect(style.paddingTop).toBe(PageRhythm.sectionGap)
+        expect(style.paddingBottom).toBe(headerGap)
+        // Gestalt proximity: the title is nearer its own card than the one
+        // above, so it never reads as that card's caption.
+        expect(style.paddingTop).toBeGreaterThan(headerGap)
+      },
+    )
+
+    it("leaves a title flush unless it is separated", async () => {
+      const view = await render(<ListSectionHeader title="Title" />)
+      expect(flat(view.getByRole("header")).paddingTop).toBeUndefined()
+    })
+
+    it.each([
+      ["title only", undefined],
+      ["with a detail", "Detail"],
+    ])(
+      "paints the page canvas behind a pinned title, %s",
+      async (_, detail) => {
+        const view = await render(
+          <PageSurfaceContext.Provider value="grouped">
+            <ListSectionHeader title="Title" detail={detail} pinned />
+          </PageSurfaceContext.Provider>,
+        )
+        expect(flat(view.getByRole("header")).backgroundColor).toBe(
+          ios ? Colors.light.backgroundGrouped : Colors.light.background,
+        )
+      },
+    )
 
     it.each([
       ["title only", undefined],

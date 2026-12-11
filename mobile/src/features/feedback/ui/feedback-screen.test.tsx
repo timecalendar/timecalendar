@@ -18,7 +18,7 @@ import i18n from "@/i18n"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { Colors, Spacing } from "@/theme"
+import { Colors, PageRhythm } from "@/theme"
 
 import FeedbackScreen, { normalizeFeedbackParam } from "./feedback-screen"
 
@@ -107,10 +107,9 @@ describe("on iOS", () => {
     expect(body.props.keyboardDismissMode).toBe("interactive")
     expect(body).toContainElement(view.getByTestId("feedback-email-cell"))
     expect(body).toContainElement(view.getByTestId("feedback-message-cell"))
-    expect(StyleSheet.flatten(body.props.contentContainerStyle)).toMatchObject({
-      paddingTop: Spacing.four,
-      gap: 0,
-    })
+    const bodyStyle = StyleSheet.flatten(body.props.contentContainerStyle)
+    expect(bodyStyle).toMatchObject({ paddingTop: PageRhythm.contentTop })
+    expect(bodyStyle).not.toHaveProperty("gap")
     expect(view.getByText(i18n.t("feedback.intro"))).toBeOnTheScreen()
     expect(
       view.getByTestId("feedback-email-input").props.accessibilityLabel,

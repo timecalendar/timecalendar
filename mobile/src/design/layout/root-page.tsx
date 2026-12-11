@@ -9,7 +9,7 @@ import {
   useListPalette,
 } from "@/components/chrome"
 import { ThemedText } from "@/design/text/themed-text"
-import { type ResponsiveLane, Spacing } from "@/theme"
+import { PageRhythm, type ResponsiveLane } from "@/theme"
 
 import { type AdaptiveLayout, useAdaptiveLayout } from "./adaptive-content"
 
@@ -120,9 +120,10 @@ const styles = StyleSheet.create({
   },
   lane: {
     flex: 1,
-    paddingTop: Spacing.four,
+    paddingTop: PageRhythm.contentTop,
   },
+  // An intro is a block of its own: the first card stands a section gap below.
   intro: {
-    marginBottom: Spacing.four,
+    marginBottom: PageRhythm.sectionGap,
   },
 })

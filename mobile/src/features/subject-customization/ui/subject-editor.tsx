@@ -1,7 +1,7 @@
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, StyleSheet } from "react-native"
+import { Alert, Platform } from "react-native"
 
 import {
   type MenuComponentRef,
@@ -17,6 +17,7 @@ import {
   ListCell,
   ListRow,
   ListSection,
+  pageBlockStyle,
   TextField,
 } from "@/design"
 import {
@@ -27,7 +28,6 @@ import {
   type SubjectEntry,
   useSubjectActions,
 } from "@/features/subject-customization/data"
-import { Spacing } from "@/theme"
 
 import { SUBJECT_PALETTE, SUBJECT_SWATCH_NAME_KEYS } from "./subject-palette"
 
@@ -177,16 +177,13 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         loading={saving}
         dismissDisabled={dirty || saving}
       />
-      <KeyboardSafeActionLayout
-        testID="subject-editor-responsive-owner"
-        contentContainerStyle={styles.form}
-      >
+      <KeyboardSafeActionLayout testID="subject-editor-responsive-owner">
         {failed ? (
           <ErrorNotice
             testID="subject-editor-error"
             message={t("subjects.error")}
             compact
-            style={styles.notice}
+            style={pageBlockStyle}
           />
         ) : null}
 
@@ -296,10 +293,3 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
     </>
   )
 }
-
-// The sections space themselves (ListSection's bottom margin), as in a SwiftUI
-// Form; the layout's field gap would double it.
-const styles = StyleSheet.create({
-  form: { gap: 0 },
-  notice: { marginBottom: Spacing.three },
-})

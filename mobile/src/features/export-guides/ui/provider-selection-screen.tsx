@@ -7,6 +7,7 @@ import {
   haptics,
   ListRow,
   listRowPosition,
+  pageContentInsets,
   PageIntro,
   RootPage,
   StatusView,
@@ -23,7 +24,7 @@ import {
   useImportDraft,
   useJourneyGateRoute,
 } from "@/features/onboarding/draft"
-import { Spacing, ThumbnailSize, useTheme } from "@/theme"
+import { ThumbnailSize, useTheme } from "@/theme"
 
 import { GuideBlockingError, GuideProgress } from "./guide-status"
 import { emitExportGuideEvent } from "./telemetry"
@@ -174,7 +175,10 @@ export default function ProviderSelectionScreen() {
             keyboardShouldPersistTaps="handled"
             data={providers}
             keyExtractor={(provider) => provider.slug}
-            contentContainerStyle={[layout.laneStyle, styles.content]}
+            contentContainerStyle={[
+              layout.laneStyle,
+              pageContentInsets("largeTitle"),
+            ]}
             accessibilityLabel={instructions}
             refreshControl={
               <RefreshControl
@@ -188,7 +192,7 @@ export default function ProviderSelectionScreen() {
             }
             ListHeaderComponent={
               needle.length === 0 ? (
-                <PageIntro caption={instructions} style={styles.intro} />
+                <PageIntro caption={instructions} />
               ) : undefined
             }
             ListEmptyComponent={
@@ -246,6 +250,4 @@ export default function ProviderSelectionScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingVertical: Spacing.four },
-  intro: { marginBottom: Spacing.three },
 })

@@ -1,13 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import {
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native"
+import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
 import { useHeaderActions } from "@/components/chrome"
 import {
@@ -16,13 +10,15 @@ import {
   ListRow,
   ListSectionHeader,
   listRowPosition,
+  pageBlockStyle,
+  pageContentInsets,
   PageIntro,
   RootPage,
   type StatusAction,
   StatusView,
 } from "@/design"
 import { schoolMatches, useSchools } from "@/features/school-selection/data"
-import { Spacing, useTheme } from "@/theme"
+import { useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
 
@@ -138,7 +134,7 @@ export default function SchoolPickerScreen() {
             }
             contentContainerStyle={[
               schoolListLayout.laneStyle,
-              styles.list,
+              pageContentInsets("largeTitle"),
               // Upper-third so the open search keyboard never covers the status.
               visible.length === 0 && { paddingTop: windowHeight * 0.15 },
             ]}
@@ -147,6 +143,7 @@ export default function SchoolPickerScreen() {
                 {isError && schools.length > 0 ? (
                   <ErrorNotice
                     compact
+                    style={pageBlockStyle}
                     testID="onboarding-school-cached-error"
                     message={t("onboarding.school.error")}
                     action={{
@@ -157,17 +154,14 @@ export default function SchoolPickerScreen() {
                   />
                 ) : null}
                 {loaded && !searching ? (
-                  <PageIntro
-                    caption={t("onboarding.school.subtitle")}
-                    style={styles.intro}
-                  />
+                  <PageIntro caption={t("onboarding.school.subtitle")} />
                 ) : null}
                 {/* Shown above any non-empty result, search included: a
                     partial match ("Uni…" listing other universities) must still
                     leave the student a way out when theirs is not among them
                     (G3-M16). */}
                 {visible.length > 0 ? (
-                  <View style={styles.missingSection}>
+                  <>
                     <ListRow
                       testID="onboarding-school-missing"
                       label={t("onboarding.school.missing")}
@@ -178,11 +172,14 @@ export default function SchoolPickerScreen() {
                       trailing="chevron"
                       onPress={openUnlistedInstitution}
                     />
+                    {/* Separated: the title names the schools below it, so it
+                        must not ride on the bottom edge of this card. */}
                     <ListSectionHeader
+                      separated
                       title={t("onboarding.school.listHeader")}
                       testID="onboarding-school-list-header"
                     />
-                  </View>
+                  </>
                 ) : null}
               </>
             }
@@ -235,16 +232,3 @@ export default function SchoolPickerScreen() {
     </>
   )
 }
-
-const styles = StyleSheet.create({
-  list: {
-    paddingTop: Spacing.three,
-    paddingBottom: Spacing.four,
-  },
-  intro: {
-    marginBottom: Spacing.three,
-  },
-  missingSection: {
-    marginBottom: Spacing.two,
-  },
-})

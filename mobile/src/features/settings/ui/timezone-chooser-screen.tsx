@@ -1,13 +1,7 @@
 import { router, Stack, useNavigation } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import {
-  AppState,
-  Keyboard,
-  Platform,
-  SectionList,
-  StyleSheet,
-} from "react-native"
+import { AppState, Keyboard, Platform, SectionList } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useHeaderActions } from "@/components/chrome"
@@ -31,7 +25,6 @@ import {
   useLastManualTimezoneRead,
   useTimezonePreferenceRead,
 } from "@/features/settings/prefs"
-import { Spacing } from "@/theme"
 
 type TimezoneSection = {
   key: "current" | "all" | "results"
@@ -203,10 +196,12 @@ export default function TimezoneChooserScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) =>
           section.title ? (
+            // A plain list with no top inset: even the first title takes
+            // the section gap below the search field.
             <ListSectionHeader
+              separated
               title={section.title}
               testID={`timezone-section-${section.key}`}
-              style={styles.sectionHeader}
             />
           ) : null
         }
@@ -231,7 +226,3 @@ export default function TimezoneChooserScreen() {
     </>
   )
 }
-
-const styles = StyleSheet.create({
-  sectionHeader: { marginTop: Spacing.four },
-})

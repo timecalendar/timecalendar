@@ -10,7 +10,7 @@ import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import { headerBarItem } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { resolveResponsiveLayout, Spacing } from "@/theme"
+import { PageRhythm, resolveResponsiveLayout, Spacing } from "@/theme"
 
 import SchoolGroupPickerScreen from "./school-group-picker-screen"
 
@@ -102,7 +102,10 @@ describe("SchoolGroupPickerScreen", () => {
     expect(StyleSheet.flatten(owner.props.style).paddingTop ?? 0).toBe(0)
     expect(
       StyleSheet.flatten(content.props.contentContainerStyle),
-    ).toMatchObject({ paddingVertical: Spacing.four })
+    ).toMatchObject({
+      paddingTop: PageRhythm.contentTop,
+      paddingBottom: PageRhythm.contentBottom,
+    })
   })
 
   it("renders the localized title, a leaf node, and the confirm control", async () => {

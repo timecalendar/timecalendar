@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native"
 import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
 import { useDistinctSubjects } from "@/features/subject-customization/data"
-import { Spacing } from "@/theme"
+import { PageRhythm } from "@/theme"
 
 import { firstParam } from "./routes"
 import { SubjectEditor } from "./subject-editor"
@@ -96,5 +96,5 @@ export function SubjectEditorScreen() {
 }
 
 const styles = StyleSheet.create({
-  statusLane: { flex: 1, paddingTop: Spacing.four },
+  statusLane: { flex: 1, paddingTop: PageRhythm.contentTop },
 })
