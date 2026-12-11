@@ -2,9 +2,10 @@ import { formatInTimeZone } from "date-fns-tz"
 import { enUS, fr } from "date-fns/locale"
 
 import {
+  addDaysInZone,
   type AppLocale,
-  type CalendarEvent,
   dayKey,
+  startOfDayInZone,
 } from "@/features/calendar/data"
 
 // Home's compact day labels, on the display zone's calendar. They follow the
@@ -25,6 +26,54 @@ export function formatHomeDate(
   return format(day, zone, "EEE d MMM", locale)
 }
 
+// A label that opens a line: "lundi" reads "Lundi" there.
+function capitalized(text: string, locale: AppLocale): string {
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
+}
+
+// A weekday alone names a day unambiguously for the six days after today.
+const WEEKDAY_ONLY_DAYS = 7
+
+/**
+ * The next active day as a title starts: "Monday" within the coming week,
+ * "Monday 21 Dec" once the weekday alone could mean this week's.
+ */
+export function formatHomeDayName(
+  day: Date,
+  now: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  const weekLater = addDaysInZone(
+    startOfDayInZone(now, zone),
+    WEEKDAY_ONLY_DAYS,
+    zone,
+  )
+  const pattern =
+    dayKey(day, zone) < dayKey(weekLater, zone) ? "EEEE" : "EEEE d MMM"
+  return capitalized(format(day, zone, pattern, locale), locale)
+}
+
+/** "Monday 14 Dec" / "Lundi 14 déc." — a listed day's heading. */
+export function formatHomeDayHeading(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return capitalized(format(day, zone, "EEEE d MMM", locale), locale)
+}
+
+const MINUTES_PER_HOUR = 60
+
+/** A free gap's length as both languages write it: "2 h", "1 h 45", "1 h 05". */
+export function formatGapDuration(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR)
+  const minutes = totalMinutes % MINUTES_PER_HOUR
+  return minutes === 0
+    ? `${hours} h`
+    : `${hours} h ${String(minutes).padStart(2, "0")}`
+}
+
 /** The two lines of a day in the agenda's time column: "Mon" over "14 Dec". */
 export function formatHomeDayParts(
   day: Date,
@@ -35,18 +84,6 @@ export function formatHomeDayParts(
     weekday: format(day, zone, "EEE", locale),
     date: format(day, zone, "d MMM", locale),
   }
-}
-
-/**
- * The day an event starts, as "Tue 15 Dec". An all-day event is a floating
- * date stored at UTC midnight, so it reads off its UTC day in every zone.
- */
-export function formatEventStartDay(
-  event: Pick<CalendarEvent, "allDay" | "startsAt">,
-  locale: AppLocale,
-  zone: string,
-): string {
-  return formatHomeDate(event.startsAt, locale, event.allDay ? "UTC" : zone)
 }
 
 /**

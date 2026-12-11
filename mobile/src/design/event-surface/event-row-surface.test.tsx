@@ -130,6 +130,52 @@ describe("EventAccentBar", () => {
     expect(fill().height).toBe("100%")
   })
 
+  it("draws a personal event's bar hollow, the accent as its border", async () => {
+    await render(
+      <EventRowSurface eventColor={BLUE}>
+        <EventAccentBar testID="outline" variant="outline" />
+        <EventAccentBar testID="muted" variant="outline" muted />
+      </EventRowSurface>,
+    )
+    const outline = StyleSheet.flatten(
+      screen.getByTestId("outline", { includeHiddenElements: true }).props
+        .style,
+    )
+    expect(outline).toMatchObject({
+      width: EVENT_ACCENT_BAR_WIDTH,
+      borderWidth: 1,
+      borderColor: appearance().accent,
+    })
+    expect(outline.backgroundColor).toBeUndefined()
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("muted", { includeHiddenElements: true }).props
+          .style,
+      ).opacity,
+    ).toBe(0.3)
+  })
+
+  it("fills a hollow bar's elapsed share and leaves the rest empty", async () => {
+    await render(
+      <EventRowSurface eventColor={BLUE}>
+        <EventAccentBar testID="bar" variant="outline" progress={0.25} />
+      </EventRowSurface>,
+    )
+    const bar = screen.getByTestId("bar", { includeHiddenElements: true })
+    expect(StyleSheet.flatten(bar.props.style)).toMatchObject({
+      borderWidth: 1,
+      borderColor: appearance().accent,
+    })
+    // Only the fill: no muted track behind it.
+    expect(bar.children).toHaveLength(1)
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("bar-fill", { includeHiddenElements: true }).props
+          .style,
+      ),
+    ).toMatchObject({ height: "25%", backgroundColor: appearance().accent })
+  })
+
   it("requires an EventRowSurface", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined)
     await expect(render(<EventAccentBar />)).rejects.toThrow(
