@@ -155,6 +155,11 @@ const chromeSeamImportPatterns = [
     message:
       "Use the @/components/chrome seam — @expo/ui is imported only inside src/components/chrome/.",
   },
+  {
+    regex: "^react-native-screens/experimental($|/)",
+    message:
+      "Use the @/components/chrome seam — react-native-screens/experimental is imported only inside src/components/chrome/.",
+  },
 ]
 
 // The Activity refresh seam is the SINGLE issuer of calendar-log requests

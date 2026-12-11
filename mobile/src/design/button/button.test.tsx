@@ -12,6 +12,7 @@ import { usePlatform } from "@/test-support/platform"
 import {
   Colors,
   MinTouchTarget,
+  Radii,
   Spacing,
   StateOpacity,
   type ThemeColor,
@@ -160,6 +161,27 @@ describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
       })
       expect(view.getByText("Save")).toHaveStyle(TypeRamp[step].style)
       expect(view.getByText("Save")).toHaveProp("numberOfLines", 16)
+    },
+  )
+
+  it.each([
+    [undefined, Radii.large],
+    ["rounded", Radii.large],
+    ["capsule", Radii.pill],
+  ] as const)(
+    "draws the %s shape with its corner radius",
+    async (shape, borderRadius) => {
+      await render(
+        <Button
+          variant="filled"
+          size="small"
+          label="Import"
+          onPress={jest.fn()}
+          testID="button"
+          {...(shape === undefined ? {} : { shape })}
+        />,
+      )
+      expect(pressableStyle()).toMatchObject({ borderRadius })
     },
   )
 

@@ -30,6 +30,9 @@ export type ButtonVariant =
 
 export type ButtonSize = "small" | "medium" | "large"
 
+/** `capsule` fully rounds the ends, for a compact CTA on a floating card. */
+export type ButtonShape = "rounded" | "capsule"
+
 export type ButtonIcon = { ios: SFSymbol; android: MaterialGlyph }
 
 export type ButtonLayoutStyle = Pick<
@@ -64,6 +67,7 @@ export type ButtonLayoutStyle = Pick<
 export type ButtonProps = {
   variant: ButtonVariant
   size?: ButtonSize
+  shape?: ButtonShape
   label: string
   onPress: () => void
   accessibilityLabel?: string
@@ -121,6 +125,7 @@ const sizes = {
 export function Button({
   variant,
   size = "medium",
+  shape = "rounded",
   label,
   onPress,
   accessibilityLabel = label,
@@ -161,6 +166,7 @@ export function Button({
         StyleSheet.flatten([
           styles.base,
           ios ? styles.ios : styles.android,
+          shape === "capsule" ? styles.capsule : null,
           {
             minHeight: metrics.minHeight,
             paddingHorizontal:
@@ -217,6 +223,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderRadius: Radii.large,
   },
+  capsule: { borderRadius: Radii.pill },
   ios: { borderCurve: "continuous" },
   android: { overflow: "hidden" },
   label: { textAlign: "center", flexShrink: 1 },

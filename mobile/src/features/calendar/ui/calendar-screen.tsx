@@ -9,15 +9,11 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
-import { useIsOnline } from "@/api/query-managers"
 import { FloatingAction, useHeaderOverlapInset } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
 import {
-  useUserCalendars,
-  useUserCalendarsLoaded,
-} from "@/features/calendar-sources"
-import {
+  type CalendarWindowReader,
   dayKey,
   DEFAULT_PIXELS_PER_HOUR,
   eventRoute,
@@ -51,10 +47,11 @@ import {
   CalendarAgendaPane,
   type CalendarAgendaPaneHandle,
 } from "./calendar-agenda-pane"
+import { CalendarImportPrompt } from "./calendar-screen/calendar-import-prompt"
 import { CalendarScreenHeader } from "./calendar-screen/calendar-screen-header"
 import {
   CalendarScreenStatus,
-  resolveCalendarStatus,
+  useCalendarScreenStatus,
 } from "./calendar-screen/calendar-screen-status"
 import { useCalendarScreenController } from "./calendar-screen/use-calendar-screen-controller"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
@@ -103,11 +100,7 @@ export function CalendarScreen() {
   const { store, snapshot } = useCalendarWindow({
     displayZone,
     firstWeekday,
-    reader: isAccessibilityProbe
-      ? accessibilityProbeReader
-      : isDenseProbe
-        ? denseTimetableProbeReader
-        : undefined,
+    reader: probeWindowReader({ isAccessibilityProbe, isDenseProbe }),
   })
   const presentPage = usePagePresenter({
     snapshot,
@@ -137,15 +130,7 @@ export function CalendarScreen() {
     heading: timelineHeading,
   })
   const { sync, isSyncing, isError } = useSyncCalendars()
-  const calendars = useUserCalendars()
-  const status = resolveCalendarStatus({
-    isOnline: useIsOnline(),
-    isError,
-    calendarsLoaded: useUserCalendarsLoaded(),
-    calendarCount: calendars.length,
-    visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
-      .length,
-  })
+  const { status, hasNoCalendars } = useCalendarScreenStatus(isError)
   const onPressEvent = (uid: string) => {
     if (isAccessibilityProbe) {
       recordAccessibilityProbeDiagnostic({ kind: "route", uid })
@@ -176,6 +161,13 @@ export function CalendarScreen() {
     void sync()
   }
   const onManageCalendars = () => router.push("/user-calendars")
+  // Straight to the institution step, like Home's import callout and calendar
+  // management's Add; the import result lands back on the Calendar.
+  const onImportCalendar = () =>
+    router.push({
+      pathname: "/onboarding/school",
+      params: { source: "calendar" },
+    })
   const zoom =
     view === "agenda"
       ? null
@@ -310,6 +302,10 @@ export function CalendarScreen() {
               }
             />
           )}
+          <CalendarImportPrompt
+            active={hasNoCalendars}
+            onImport={onImportCalendar}
+          />
           <FloatingAction
             icon={{ ios: "plus", android: "add" }}
             label={t("calendar.addLabel")}
@@ -320,6 +316,19 @@ export function CalendarScreen() {
       </SafeAreaView>
     </ThemedView>
   )
+}
+
+// The development-only fixture a probe route reads instead of the database.
+function probeWindowReader({
+  isAccessibilityProbe,
+  isDenseProbe,
+}: {
+  isAccessibilityProbe: boolean
+  isDenseProbe: boolean
+}): CalendarWindowReader | undefined {
+  if (isAccessibilityProbe) return accessibilityProbeReader
+  if (isDenseProbe) return denseTimetableProbeReader
+  return undefined
 }
 
 const styles = StyleSheet.create({

@@ -47,10 +47,13 @@ export default function SchoolPickerScreen() {
   const theme = useTheme()
   const { source } = useLocalSearchParams<{ source?: string }>()
   // Opened as the first screen of the onboarding Stack from outside the
-  // welcome journey: calendar management's Add or Home's import callout. It is
-  // then a presented flow, closed (not popped) by a native Close.
+  // welcome journey: calendar management's Add, Home's import callout or the
+  // Calendar's import prompt. It is then a presented flow, closed (not popped)
+  // by a native Close.
   const opensJourneyDirectly =
-    source === "calendar-management" || source === "home"
+    source === "calendar-management" ||
+    source === "home" ||
+    source === "calendar"
   const { height: windowHeight } = useWindowDimensions()
   const { schools, isLoading, isError, isRefetching, refetch } = useSchools()
   const [filter, setFilter] = useState("")
