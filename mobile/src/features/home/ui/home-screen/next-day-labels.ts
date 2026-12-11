@@ -22,6 +22,11 @@ export type NextDayLabels = {
   tag: string | undefined
   /** "2 classes, 9:00 AM to 3:30 PM", or "2 events" for all-day items. */
   detail: string
+  /**
+   * The one line Home shows while today still runs: "Monday 14 Dec: starts
+   * 9:00 AM, 3 classes", the start first since that is what gets planned.
+   */
+  line: string
 }
 
 export function nextDayLabels(
@@ -47,14 +52,26 @@ export function nextDayLabels(
             to: clock(lastTimedEnd),
           })
   const dayName = formatHomeDayHeading(nextDay.day, locale, zone)
+  const title = isTomorrow(nextDay.day, now, zone)
+    ? t("home.nextDay.tomorrow")
+    : dayName
+  const amount =
+    counts ?? t("home.comingUp.eventCount", { count: nextDay.events.length })
+  const line =
+    firstTimedStart === undefined
+      ? t("home.nextDay.lineAllDay", { day: title, counts: amount })
+      : t("home.nextDay.line", {
+          day: title,
+          time: clock(firstTimedStart),
+          counts: amount,
+        })
   return {
-    title: isTomorrow(nextDay.day, now, zone)
-      ? t("home.nextDay.tomorrow")
-      : dayName,
+    title,
     dayName,
     tag: isInLaterWeek(nextDay.day, now, zone)
       ? t("home.nextDay.nextWeek")
       : undefined,
     detail,
+    line,
   }
 }

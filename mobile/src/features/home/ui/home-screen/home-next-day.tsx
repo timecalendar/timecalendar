@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
-import { ListRow } from "@/design"
+import { ListRow, ThemedText } from "@/design"
 import type { CalendarEvent } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
 import type { NextActiveDay, NextDayPreview } from "@/features/home/data"
-import { Spacing } from "@/theme"
+import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
 import {
   ALL_DAY,
@@ -21,6 +21,57 @@ import {
   HomeSectionHeader,
 } from "./home-section"
 import { nextDayLabels } from "./next-day-labels"
+
+export type HomeNextDayLineProps = {
+  nextDay: NextActiveDay
+  now: Date
+  locale: "fr" | "en"
+  displayZone: string
+  uses24HourClock: boolean | null
+  onOpenDay: (day: Date) => void
+}
+
+// While today still runs, the next day is one quiet line under today's card:
+// when it starts and what it holds. Its rows would read as more of today, so
+// they wait until today is over, when the day takes the card itself.
+export function HomeNextDayLine({
+  nextDay,
+  now,
+  locale,
+  displayZone,
+  uses24HourClock,
+  onOpenDay,
+}: HomeNextDayLineProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const ios = Platform.OS === "ios"
+  const labels = nextDayLabels(
+    t,
+    nextDay,
+    now,
+    locale,
+    displayZone,
+    uses24HourClock,
+  )
+  return (
+    <Pressable
+      testID="home-next-day-line"
+      accessibilityRole="link"
+      accessibilityLabel={labels.line}
+      accessibilityHint={t("home.comingUp.dayHint")}
+      onPress={() => onOpenDay(nextDay.day)}
+      android_ripple={ios ? undefined : { color: theme.ripple }}
+      style={({ pressed }) => [
+        styles.line,
+        ios && pressed ? styles.pressed : null,
+      ]}
+    >
+      <ThemedText type="callout" tone="secondary">
+        {`${labels.line} ›`}
+      </ThemedText>
+    </Pressable>
+  )
+}
 
 export type HomeNextDayProps = {
   nextDay: NextActiveDay
@@ -135,4 +186,10 @@ export function HomeNextDay({
 
 const styles = StyleSheet.create({
   rows: { gap: Spacing.half },
+  line: {
+    minHeight: MinTouchTarget,
+    justifyContent: "center",
+    marginTop: Spacing.two,
+  },
+  pressed: { opacity: StateOpacity.pressed },
 })

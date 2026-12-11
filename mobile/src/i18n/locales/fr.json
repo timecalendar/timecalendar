@@ -1333,6 +1333,8 @@
   "home.nextDay.tomorrow": "Demain",
   "home.nextDay.nextWeek": "Semaine prochaine",
   "home.nextDay.span": "{{counts}}, de {{from}} à {{to}}",
+  "home.nextDay.line": "{{day}} : début à {{time}}, {{counts}}",
+  "home.nextDay.lineAllDay": "{{day}} : {{counts}}",
   "home.nextDay.open": "Ouvrir",
   "home.nextDay.openLabel": "Ouvrir {{day}} dans le calendrier",
   "home.tasks.title": "Tâches et examens",

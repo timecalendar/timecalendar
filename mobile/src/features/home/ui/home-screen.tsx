@@ -28,7 +28,7 @@ import {
   useAgendaColumns,
 } from "./home-screen/agenda-columns"
 import { HomeAgenda } from "./home-screen/home-agenda"
-import { HomeNextDay } from "./home-screen/home-next-day"
+import { HomeNextDay, HomeNextDayLine } from "./home-screen/home-next-day"
 import { HomeDayCard, homeCanvasBleed } from "./home-screen/home-section"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
 import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
@@ -227,18 +227,29 @@ function HomeAgendaPage({
     displayZone: home.displayZone,
     uses24HourClock: home.uses24HourClock,
   }
+  // While today runs, the next day is one line under its card; once today is
+  // over, it takes the card with its rows.
   const shown = home.nextDayShown
   const nextDay =
-    shown === undefined ? null : (
+    shown === undefined ? null : comingUpFirst ? (
       <HomeNextDay
         nextDay={shown.day}
         preview={shown.preview}
-        primary={shown.primary && comingUpFirst}
+        primary
         now={home.now}
         examIds={home.examIds}
         checklistProgress={home.checklistProgress}
         commands={home.eventCommands}
         columns={columns}
+        locale={home.locale}
+        displayZone={home.displayZone}
+        uses24HourClock={home.uses24HourClock}
+        onOpenDay={home.openCalendar}
+      />
+    ) : (
+      <HomeNextDayLine
+        nextDay={shown.day}
+        now={home.now}
         locale={home.locale}
         displayZone={home.displayZone}
         uses24HourClock={home.uses24HourClock}

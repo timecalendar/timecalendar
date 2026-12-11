@@ -27,7 +27,6 @@ import { useChecklistProgress } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import {
   agendaFocus,
-  classesRemain,
   dayCounts,
   eventsForDay,
   formatHomeDate,
@@ -48,10 +47,6 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 // How far ahead Home reads: today plus the next active day, which may sit
 // past a weekend or a short holiday.
 export const FUTURE_WINDOW_DAYS = 14
-
-// While today still has classes, the next day previews this many rows (or one
-// fewer and a "more" row) so it stays below today in weight.
-const NEXT_DAY_SECONDARY_MAX = 4
 
 export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
@@ -94,25 +89,21 @@ export function useHomeScreenController() {
   const focus = agendaFocus(timed, now)
   const counts = dayCounts(timed)
   const nextDay = nextActiveDay(events, now, displayZone)
-  // Once no class is left today (a free day, or its evening — a late personal
-  // event does not hold it open), the next active day becomes the day in hand
-  // and lists in full; before that it follows today as a short preview.
-  const nextDayPrimary = nextDay !== undefined && !classesRemain(remaining)
+  // Once nothing is left today (a free day, or its end), the next active day
+  // becomes the day in hand and lists its rows; before that Home names it in
+  // one line, so its rows never read as more of today.
+  const nextDayPrimary = nextDay !== undefined && remaining.length === 0
   const nextDayShown =
     nextDay === undefined
       ? undefined
       : {
           day: nextDay,
           primary: nextDayPrimary,
-          preview: nextDayPreview(
-            nextDay,
-            displayZone,
-            nextDayPrimary ? NEXT_DAY_PREVIEW_MAX : NEXT_DAY_SECONDARY_MAX,
-          ),
+          preview: nextDayPreview(nextDay, displayZone, NEXT_DAY_PREVIEW_MAX),
         }
   const listedEvents = [
     ...todayEvents,
-    ...(nextDayShown === undefined
+    ...(nextDayShown === undefined || !nextDayShown.primary
       ? []
       : [...nextDayShown.preview.allDay, ...nextDayShown.preview.timed]),
   ]
