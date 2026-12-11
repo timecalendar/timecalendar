@@ -100,12 +100,14 @@ function presenter({
   mode = "week",
   firstWeekday = 1,
   events = [],
+  checklist = new Map(),
   showWeekends = true,
   increasedContrast = false,
 }: {
   mode?: CalendarTimelineMode
   firstWeekday?: ShellProps["firstWeekday"]
   events?: readonly TimedCalendarEventV1[]
+  checklist?: Parameters<typeof buildPagePresentation>[0]["checklist"]
   showWeekends?: boolean
   increasedContrast?: boolean
 } = {}): PagePresenter {
@@ -119,7 +121,7 @@ function presenter({
       index,
       status: "ready",
       events,
-      checklist: new Map(),
+      checklist,
       environment: {
         locale: "en",
         displayZone: ZONE,
@@ -570,6 +572,7 @@ describe("OwnedCalendarShell", () => {
       overflow: "hidden",
       borderRadius: 5,
       borderWidth: 0,
+      borderCurve: "continuous",
       paddingHorizontal: 4,
       paddingStart: 7,
       paddingVertical: 2,
@@ -655,6 +658,54 @@ describe("OwnedCalendarShell", () => {
     // Border overlay + stripe + one-line title; location is omitted.
     expect(visual.children).toHaveLength(3)
     expect(screen.queryByText("B12", HIDDEN)).toBeNull()
+  })
+
+  it("tucks the circular checklist ring into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
+    const medium = timedEvent(
+      "medium-checklist",
+      "2026-06-15T10:00:00.000Z",
+      "2026-06-15T10:45:00.000Z",
+    )
+    const short = timedEvent(
+      "short-checklist",
+      "2026-06-15T12:00:00.000Z",
+      "2026-06-15T12:30:00.000Z",
+    )
+    await renderPlaced(
+      shell({
+        presentPage: presenter({
+          events: [medium, short],
+          checklist: new Map([
+            [medium.id, { completed: 1, total: 2, isComplete: false }],
+            [short.id, { completed: 1, total: 2, isComplete: false }],
+          ]),
+        }),
+        initialPixelsPerHour: 60,
+      }),
+    )
+
+    const mediumVisual = screen.getByTestId(
+      "owned-calendar-visual-medium-checklist",
+      HIDDEN,
+    )
+    const shortVisual = screen.getByTestId(
+      "owned-calendar-visual-short-checklist",
+      HIDDEN,
+    )
+
+    const badge = within(mediumVisual).getByTestId(
+      "checklist-progress-compact",
+      HIDDEN,
+    )
+    expect(StyleSheet.flatten(badge.parent?.props.style)).toMatchObject({
+      position: "absolute",
+      right: 4,
+      bottom: 4,
+    })
+    expect(badge.parent?.props.pointerEvents).toBe("none")
+    expect(
+      within(shortVisual).queryByTestId("checklist-progress-compact", HIDDEN),
+    ).toBeNull()
   })
 
   it("outlines the whole tile once in increased contrast", async () => {

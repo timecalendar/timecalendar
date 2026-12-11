@@ -398,20 +398,14 @@ function TileContent({
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
   const allLines = tileLineCount(tile, settledHeight, textLineHeight)
-  // The checklist badge takes its own line, reserved before the text so the
-  // title never pushes it out of the tile's clipped bottom edge.
+  // Reserve the bottom line when the corner progress ring renders so text
+  // never collides with the ring tucked into the bottom-right corner.
   const showsChecklist =
     tile.checklist !== undefined &&
     tile.checklist.total > 0 &&
-    settledHeight >= 60
+    settledHeight >= 40 &&
+    width >= 28
   const lines = showsChecklist && allLines >= 2 ? allLines - 1 : allLines
-  const innerWidth = Math.max(
-    0,
-    width -
-      TILE_STRIPE_WIDTH -
-      2 * TILE_PADDING_HORIZONTAL -
-      2 * tileBorderWidth(tile),
-  )
   // Narrow overlapping tiles (~25pt in portrait Week) wrap into single-letter
   // columns if given the full vertical line budget; cap to 2 crisp title lines.
   const narrow = width < 36
@@ -448,13 +442,15 @@ function TileContent({
         </ThemedText>
       )}
       {showsChecklist && (
-        <EventSurfaceContext value={tile.appearance}>
-          <ChecklistProgressIndicator
-            progress={tile.checklist}
-            variant="compact"
-            bounds={{ width: innerWidth, height: textLineHeight }}
-          />
-        </EventSurfaceContext>
+        <View pointerEvents="none" style={styles.tileChecklistBadge}>
+          <EventSurfaceContext value={tile.appearance}>
+            <ChecklistProgressIndicator
+              progress={tile.checklist}
+              variant="compact"
+              bounds={{ width, height: settledHeight }}
+            />
+          </EventSurfaceContext>
+        </View>
       )}
     </>
   )
@@ -790,6 +786,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+  },
+  tileChecklistBadge: {
+    position: "absolute",
+    right: Spacing.one,
+    bottom: Spacing.one,
   },
   tileStripe: {
     position: "absolute",

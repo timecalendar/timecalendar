@@ -366,10 +366,18 @@ export function TodayTimeline({
                       )}
                     </>
                   )}
-                  <ChecklistProgressIndicator
-                    progress={progress}
-                    variant="compact"
-                  />
+                  {progress !== undefined && progress.total > 0 && (
+                    <View
+                      pointerEvents="none"
+                      style={styles.tileChecklistBadge}
+                    >
+                      <ChecklistProgressIndicator
+                        progress={progress}
+                        variant="compact"
+                        bounds={{ width, height }}
+                      />
+                    </View>
+                  )}
                 </EventSurface>
               )
             })}
@@ -429,5 +437,10 @@ const styles = StyleSheet.create({
   },
   reflowedList: {
     gap: Spacing.two,
+  },
+  tileChecklistBadge: {
+    position: "absolute",
+    right: Spacing.one,
+    bottom: Spacing.one,
   },
 })

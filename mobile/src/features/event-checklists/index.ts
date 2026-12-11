@@ -23,5 +23,7 @@ export {
   ChecklistProgressIndicator,
   checklistProgressLabel,
   type ChecklistProgressVariant,
+  CircularProgressRing,
+  type CircularProgressRingProps,
   EventChecklist,
 } from "./ui"

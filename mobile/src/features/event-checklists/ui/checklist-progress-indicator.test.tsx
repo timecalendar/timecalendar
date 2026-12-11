@@ -49,7 +49,7 @@ describe("ChecklistProgressIndicator", () => {
   const styleOf = (testID: string) =>
     StyleSheet.flatten(screen.getByTestId(testID, hidden).props.style)
 
-  it("renders partial inline progress as an informational badge out of the accessibility tree", async () => {
+  it("renders partial inline progress as a ring + count pill out of the accessibility tree", async () => {
     await render(<ChecklistProgressIndicator progress={partial} />)
 
     const indicator = screen.getByTestId("checklist-progress-inline", hidden)
@@ -58,12 +58,9 @@ describe("ChecklistProgressIndicator", () => {
     expect(indicator.props.importantForAccessibility).toBe(
       "no-hide-descendants",
     )
-    expect(
-      screen.getByTestId("checklist-progress-inline-label", hidden),
-    ).toHaveTextContent("1/3")
-    expect(
-      screen.getByTestId("checklist-progress-inline-icon", hidden).props.name,
-    ).toBe("square")
+    const label = screen.getByTestId("checklist-progress-inline-label", hidden)
+    expect(label).toHaveTextContent("1/3")
+    expect(label.props.maxFontSizeMultiplier).toBe(1.25)
     expect(styleOf("checklist-progress-inline")).toMatchObject({
       borderWidth: 1,
       borderColor: Colors.light.informational,
@@ -71,16 +68,32 @@ describe("ChecklistProgressIndicator", () => {
     expect(styleOf("checklist-progress-inline-label").color).toBe(
       Colors.light.informational,
     )
+    expect(styleOf("checklist-progress-inline-ring-track")).toMatchObject({
+      width: 14,
+      height: 14,
+      borderWidth: 2,
+      borderColor: Colors.light.informational,
+    })
+    expect(styleOf("checklist-progress-inline-ring-right-arc")).toMatchObject({
+      borderBottomColor: Colors.light.informational,
+      transform: [{ rotate: "165deg" }],
+    })
   })
 
   it.each(["light", "dark"] as const)(
-    "switches the inline badge to the checked glyph and the %s positive tone when complete",
+    "switches the inline pill to the completed ring with checkmark and the %s positive tone",
     async (scheme) => {
       mockScheme = scheme
       await render(<ChecklistProgressIndicator progress={complete} />)
-      const icon = screen.getByTestId("checklist-progress-inline-icon", hidden)
-      expect(icon.props.name).toBe("checkmark.square.fill")
-      expect(icon.props.tintColor).toBe(Colors[scheme].positive)
+      const check = screen.getByTestId(
+        "checklist-progress-inline-ring-check",
+        hidden,
+      )
+      expect(check.props.name).toBe("checkmark")
+      expect(check.props.tintColor).toBe(Colors[scheme].positive)
+      expect(styleOf("checklist-progress-inline-ring-complete")).toMatchObject({
+        borderColor: Colors[scheme].positive,
+      })
       expect(styleOf("checklist-progress-inline").borderColor).toBe(
         Colors[scheme].positive,
       )
@@ -90,84 +103,80 @@ describe("ChecklistProgressIndicator", () => {
     },
   )
 
-  it("draws the compact glyph in the tone color", async () => {
+  it("renders compact progress as a border-only ring without text", async () => {
     await render(
       <ChecklistProgressIndicator progress={complete} variant="compact" />,
     )
-    expect(
-      screen.getByTestId("checklist-progress-glyph", hidden).props.tintColor,
-    ).toBe(Colors.light.positive)
-    expect(
-      screen.getByTestId("checklist-progress-count", hidden),
-    ).toHaveTextContent("3/3")
-  })
 
-  it("bounds compact output and clamps the numeric count", async () => {
-    await render(
-      <ChecklistProgressIndicator progress={partial} variant="compact" />,
-    )
-
-    const compactStyle = StyleSheet.flatten(
-      screen.getByTestId("checklist-progress-compact", {
-        includeHiddenElements: true,
-      }).props.style,
-    )
-    const count = screen.getByTestId("checklist-progress-count", {
-      includeHiddenElements: true,
+    const compact = screen.getByTestId("checklist-progress-compact", hidden)
+    expect(compact.props.accessibilityElementsHidden).toBe(true)
+    expect(compact.props.importantForAccessibility).toBe("no-hide-descendants")
+    expect(styleOf("checklist-progress-compact").borderWidth).toBeUndefined()
+    expect(screen.queryByText("3/3", hidden)).toBeNull()
+    expect(styleOf("checklist-progress-ring-complete")).toMatchObject({
+      width: 14,
+      height: 14,
+      borderWidth: 2,
+      borderColor: Colors.light.positive,
     })
-    expect(compactStyle.maxWidth).toBe(64)
-    expect(count.props.numberOfLines).toBe(1)
-    expect(count.props.adjustsFontSizeToFit).toBe(true)
-    expect(count.props.minimumFontScale).toBe(0.75)
+    expect(
+      screen.getByTestId("checklist-progress-ring-check", hidden).props
+        .tintColor,
+    ).toBe(Colors.light.positive)
   })
 
-  it("caps the compact badge at the tile's 1.25× Dynamic Type ceiling", async () => {
+  it("keeps the compact ring fixed under Dynamic Type and caps inline text at 1.25×", async () => {
     mockFontScale = 2.5
     try {
       await render(
-        <ChecklistProgressIndicator progress={partial} variant="compact" />,
+        <ChecklistProgressIndicator progress={complete} variant="compact" />,
       )
+      expect(styleOf("checklist-progress-ring")).toMatchObject({
+        width: 14,
+        height: 14,
+      })
+      // Fixed-scaling checkmark stays 8pt (not 8 × 2.5) inside the 14pt ring.
       expect(
-        screen.getByTestId("checklist-progress-count", hidden).props
+        screen.getByTestId("checklist-progress-ring-check", hidden).props.size,
+      ).toBe(8)
+
+      await render(<ChecklistProgressIndicator progress={partial} />)
+      expect(
+        screen.getByTestId("checklist-progress-inline-label", hidden).props
           .maxFontSizeMultiplier,
       ).toBe(1.25)
-      // 11pt glyph × 1.25, not × 2.5.
-      expect(
-        screen.getByTestId("checklist-progress-glyph", hidden).props.size,
-      ).toBe(13.75)
     } finally {
       mockFontScale = 1
     }
   })
 
   it.each([
-    [{ width: 40, height: 30 }, true],
-    [{ width: 60, height: 20 }, true],
-    [{ width: 60, height: 30 }, false],
-  ])("packs compact output into tight bounds %o", async (bounds, dense) => {
-    await render(
-      <ChecklistProgressIndicator
-        progress={partial}
-        variant="compact"
-        bounds={bounds}
-      />,
-    )
+    [{ width: 40, height: 30 }, 12, 1.5],
+    [{ width: 60, height: 20 }, 12, 1.5],
+    [{ width: 60, height: 30 }, 14, 2],
+  ])(
+    "sizes the compact ring from tile bounds %o",
+    async (bounds, size, strokeWidth) => {
+      await render(
+        <ChecklistProgressIndicator
+          progress={partial}
+          variant="compact"
+          bounds={bounds}
+        />,
+      )
 
-    const style = StyleSheet.flatten(
-      screen.getByTestId("checklist-progress-compact", {
-        includeHiddenElements: true,
-      }).props.style,
-    )
-    const countStyle = StyleSheet.flatten(
-      screen.getByTestId("checklist-progress-count", {
-        includeHiddenElements: true,
-      }).props.style,
-    )
-    expect(style.maxWidth).toBe(bounds.width)
-    expect(style.maxHeight).toBe(bounds.height)
-    expect(style.paddingHorizontal).toBe(dense ? 0 : 4)
-    expect(countStyle.fontSize === 8).toBe(dense)
-  })
+      expect(styleOf("checklist-progress-ring")).toMatchObject({
+        width: size,
+        height: size,
+      })
+      expect(styleOf("checklist-progress-ring-track")).toMatchObject({
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: strokeWidth,
+      })
+    },
+  )
 
   describe.each(["light", "dark"] as const)(
     "inside an event surface in %s",
@@ -191,12 +200,9 @@ describe("ChecklistProgressIndicator", () => {
         mockScheme = scheme
       })
 
-      it.each([
-        [partial, "square"],
-        [complete, "checkmark.square.fill"],
-      ])(
+      it.each([partial, complete])(
         "draws the inline pill in the surface foreground (%o)",
-        async (progress, glyph) => {
+        async (progress) => {
           await render(
             onSurface(<ChecklistProgressIndicator progress={progress} />),
           )
@@ -207,15 +213,28 @@ describe("ChecklistProgressIndicator", () => {
           expect(styleOf("checklist-progress-inline-label").color).toBe(
             foreground,
           )
-          expect(
-            screen.getByTestId("checklist-progress-inline-icon", hidden).props
-              .name,
-          ).toBe(glyph)
+          if (progress.isComplete) {
+            expect(
+              styleOf("checklist-progress-inline-ring-complete").borderColor,
+            ).toBe(foreground)
+            expect(
+              screen.getByTestId("checklist-progress-inline-ring-check", hidden)
+                .props.tintColor,
+            ).toBe(foreground)
+          } else {
+            expect(
+              styleOf("checklist-progress-inline-ring-track").borderColor,
+            ).toBe(foreground)
+            expect(
+              styleOf("checklist-progress-inline-ring-right-arc")
+                .borderBottomColor,
+            ).toBe(foreground)
+          }
         },
       )
 
       it.each([partial, complete])(
-        "draws the compact pill in the surface foreground (%o)",
+        "draws the compact ring in the surface foreground (%o)",
         async (progress) => {
           await render(
             onSurface(
@@ -225,14 +244,22 @@ describe("ChecklistProgressIndicator", () => {
               />,
             ),
           )
-          expect(styleOf("checklist-progress-compact").borderColor).toBe(
-            foreground,
-          )
-          expect(
-            screen.getByTestId("checklist-progress-glyph", hidden).props
-              .tintColor,
-          ).toBe(foreground)
-          expect(styleOf("checklist-progress-count").color).toBe(foreground)
+          if (progress.isComplete) {
+            expect(
+              styleOf("checklist-progress-ring-complete").borderColor,
+            ).toBe(foreground)
+            expect(
+              screen.getByTestId("checklist-progress-ring-check", hidden).props
+                .tintColor,
+            ).toBe(foreground)
+          } else {
+            expect(styleOf("checklist-progress-ring-track").borderColor).toBe(
+              foreground,
+            )
+            expect(
+              styleOf("checklist-progress-ring-right-arc").borderBottomColor,
+            ).toBe(foreground)
+          }
         },
       )
     },
@@ -242,7 +269,7 @@ describe("ChecklistProgressIndicator", () => {
     await render(
       <ChecklistProgressIndicator progress={partial} variant="compact" />,
     )
-    expect(styleOf("checklist-progress-compact").borderColor).toBe(
+    expect(styleOf("checklist-progress-ring-track").borderColor).toBe(
       Colors.light.informational,
     )
   })
