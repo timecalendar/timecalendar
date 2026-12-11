@@ -13,12 +13,12 @@ name: CI build & deploy
 # (format, lint, typecheck: native Oxfmt, Oxlint and TypeScript 7, a few seconds
 # after install) follow the same server/web scope and need no image or services.
 #
-# Image promotion is gated: on main, build-server and build-web push only a
-# temporary ci-<sha> tag. The final `promote-images` job waits for every other
-# job, and only when none failed retags ci-<sha> as main-<sha> (the tag
-# argocd-image-updater watches), sha-<sha> and <sha>. A main push that changes
-# the server or the web builds and promotes both images, so preprod and
-# production always run a server and a web from the same commit.
+# Preprod deploys are never blocked by CI/tests: on main, build-server and
+# build-web push main-<sha> (the tag argocd-image-updater watches), sha-<sha>
+# and <sha> directly as soon as each image finishes building, even if lint,
+# unit tests, or E2E fail. A main push that changes the server or the web
+# builds both images in parallel so preprod stays in lock-step. The final
+# `ci-gate` job still checks whether every job succeeded for PR / CI status.
 on:
   pull_request:
   push:
@@ -30,7 +30,7 @@ on:
 # Pull request runs share one group per pull request and cancel the superseded
 # run: their scope is diffed against the base branch, so the newest run covers
 # every commit. Pushes to main, the schedule and manual runs never cancel each
-# other (a replaced main run would leave a commit unchecked and unpromoted);
+# other (a replaced main run would leave a commit unchecked and unbuilt);
 # each one gets its own group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -382,9 +382,9 @@ jobs:
         DISCLOSURE_PATTERNS: ${{ secrets.DISCLOSURE_PATTERNS }}
       run: node ci/disclosure-scan.mjs --base origin/main
 
-  # Builds and loads the server image for the `test` job. On main it also
-  # pushes the temporary ci-<sha> tag, which only promote-images turns into a
-  # deployable tag.
+  # Builds and loads the server image for the `test` job. On main it pushes
+  # main-<sha>, sha-<sha> and <sha> immediately so preprod deploys without
+  # waiting for tests or other CI checks.
   build-server:
     name: Build server image
     needs: scope
@@ -422,6 +422,27 @@ jobs:
         cache-to: type=gha,mode=max
         load: true
 
+    - name: Login to image repository
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Push server image
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ./server/Dockerfile
+        tags: |
+          ${{ env.IMAGE_NAME }}:main-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:${{ github.sha }}
+        cache-from: type=gha
+        push: true
+
     - name: Save server image to tarball
       run: docker save ${{ env.IMAGE_NAME }}:${{ github.sha }} -o /tmp/server-image.tar
 
@@ -432,25 +453,8 @@ jobs:
         path: /tmp/server-image.tar
         retention-days: 1
 
-    - name: Login to image repository
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: docker/login-action@v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Push temporary server image tag
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: docker/build-push-action@v7
-      with:
-        context: .
-        file: ./server/Dockerfile
-        tags: ${{ env.IMAGE_NAME }}:ci-${{ github.sha }}
-        cache-from: type=gha
-        push: true
-
-  # On main, pushes only the temporary ci-<sha> tag; promote-images retags it.
+  # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
+  # deploys without waiting for tests or other CI checks.
   build-web:
     name: Build web image
     needs: scope
@@ -482,14 +486,17 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Build (and on main push the temporary tag of) the web image
+    - name: Build (and on main push) the web image
       uses: docker/build-push-action@v7
       with:
         # The repository root is the pnpm workspace web installs from;
         # web/Dockerfile.dockerignore narrows the context to what it needs.
         context: .
         file: ./web/Dockerfile
-        tags: ${{ env.IMAGE_NAME }}:ci-${{ github.sha }}
+        tags: |
+          ${{ env.IMAGE_NAME }}:main-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:${{ github.sha }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
         push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -549,13 +556,10 @@ jobs:
           exit 1
         }
 
-  # The single gate: fails unless every other job succeeded or was skipped by
-  # scope, so it can be the one required status check. On a push to main it
-  # then promotes the ci-<sha> images, web first and server last, so the
-  # server (whose API the web calls) never deploys ahead of a web that failed
-  # to retag.
-  promote-images:
-    name: Gate and promote images
+  # Summary check: fails unless every other job succeeded or was skipped by
+  # scope, without blocking preprod image pushes from build-server / build-web.
+  ci-gate:
+    name: CI gate
     needs:
       - scope
       - server-static
@@ -571,9 +575,6 @@ jobs:
       - test
     if: always()
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
 
     - name: Check every job succeeded or was skipped
@@ -588,46 +589,3 @@ jobs:
           echo "$failed"
           exit 1
         fi
-
-    - name: Login to image repository
-      if: >-
-        github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-        (needs.build-web.result == 'success' || needs.build-server.result == 'success')
-      uses: docker/login-action@v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Set up Docker Buildx
-      if: >-
-        github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-        (needs.build-web.result == 'success' || needs.build-server.result == 'success')
-      uses: docker/setup-buildx-action@v4
-
-    # imagetools create copies the ci-<sha> manifest under each new tag
-    # without pulling or rebuilding, so the promoted image is byte for byte
-    # the one every check ran against, `created` time included.
-    - name: Promote web image
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-web.result == 'success'
-      env:
-        IMAGE: ghcr.io/timecalendar/timecalendar-web
-        SHA: ${{ github.sha }}
-      run: |
-        docker buildx imagetools create \
-          --tag "$IMAGE:main-$SHA" \
-          --tag "$IMAGE:sha-$SHA" \
-          --tag "$IMAGE:$SHA" \
-          "$IMAGE:ci-$SHA"
-
-    - name: Promote server image
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-server.result == 'success'
-      env:
-        IMAGE: ghcr.io/timecalendar/timecalendar
-        SHA: ${{ github.sha }}
-      run: |
-        docker buildx imagetools create \
-          --tag "$IMAGE:main-$SHA" \
-          --tag "$IMAGE:sha-$SHA" \
-          --tag "$IMAGE:$SHA" \
-          "$IMAGE:ci-$SHA"
