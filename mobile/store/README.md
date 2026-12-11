@@ -18,6 +18,7 @@ What the App Store and Google Play ask for as text or an image, ready to paste o
 | `graphics/feature-graphic.png`      | Play Console → Main store listing → Feature graphic: 1024 × 500, opaque, one image for both languages   |
 | `scripts/render-store-graphics.mjs` | Draws the two graphics and frames every raw screenshot capture                                          |
 | `scripts/png.mjs`                   | The PNG reader and writer the render script uses (no image package needed)                              |
+| `scripts/chrome.mjs`                | Draws an HTML page into a PNG with headless Chromium, for the feature graphic and the brand images      |
 | `scripts/capture-screenshot.sh`     | Saves a simulator or Android screen as a raw capture, with a clean status bar                           |
 | `store.test.ts`                     | The Jest checks above                                                                                   |
 
@@ -51,7 +52,7 @@ The app's About screen opens the French privacy policy. Keep the privacy policy,
 
 ## Graphics and screenshots
 
-The Play icon and the feature graphic are committed. Redraw them after a change to the app icon or the brand logo: `node store/scripts/render-store-graphics.mjs graphics` from `mobile/`. The feature graphic is drawn by headless Chromium; the script finds Chrome, Chromium or Playwright's `chrome-headless-shell`, or takes the binary in `CHROME`. The App Store takes no icon or graphic here: it reads the icon from the build.
+The Play icon and the feature graphic are committed. Redraw them after a change to the app icon or the brand logo (both drawn by `node scripts/render-brand-assets.mjs`): `node store/scripts/render-store-graphics.mjs graphics` from `mobile/`. The feature graphic is drawn by headless Chromium in the website's typeface, Plus Jakarta Sans, read from the `web/` dependencies (run `pnpm install` at the repository root first); the script finds Chrome, Chromium or Playwright's `chrome-headless-shell`, or takes the binary in `CHROME`. The App Store takes no icon or graphic here: it reads the icon from the build.
 
 Screenshots are not captured yet: they wait for the UI work on the calendar and the tabs to land. Capture them from a production-like build (release build of the `production` variant, signed in to nothing, a real school's timetable on a week with classes). Three device sets, each in English and French:
 

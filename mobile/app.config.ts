@@ -114,10 +114,10 @@ export const IOS_PRIVACY_MANIFESTS = {
   ],
 }
 
-// Native launch-screen colours. Light is the brand pink (Flutter
-// `Colors.pink`); dark is the @/theme `background` dark token (tokens.ts) so
-// the hand-off to the JS splash overlay doesn't flash.
-const SPLASH_BACKGROUND_LIGHT = "#E91E63"
+// Native launch-screen colours: the @/theme `background` tokens (tokens.ts),
+// pure white and pure black, so the launch screen hands off to the app's first
+// screen without a colour change.
+const SPLASH_BACKGROUND_LIGHT = "#FFFFFF"
 const SPLASH_BACKGROUND_DARK = "#000000"
 
 const parseBackendEnvironmentCapability = (
@@ -241,11 +241,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // exact alarms, biometrics or the Play install referrer.
       blockedPermissions: BLOCKED_ANDROID_PERMISSIONS,
       adaptiveIcon: {
-        // Brand-pale-pink field (the icon card's own background tone) behind the
-        // transparent calendar foreground. A flat colour, not a background image:
-        // the shipped Flutter long-shadow layer is dropped for a cleaner adaptive
-        // mask that themes correctly under M3.
-        backgroundColor: "#FDE4E9",
+        // The white field of the iOS icon behind the transparent calendar card.
+        // Every layer comes from scripts/render-brand-assets.mjs.
+        backgroundColor: "#FFFFFF",
         foregroundImage: "./assets/images/android-icon-foreground.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
@@ -377,21 +375,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         "expo-splash-screen",
         {
-          // Native static launch screen, drawn before any JS runs. A native
-          // launch screen runs pre-JS, so it cannot read the @/theme tokens:
-          // SPLASH_BACKGROUND_* mirror them (brand pink light, `background` dark).
-          // The JS splash overlay (src/features/splash/ui/splash-screen.tsx)
-          // mounts right after JS loads with the scheme-appropriate token.
+          // Native static launch screen, drawn before any JS runs, so it cannot
+          // read the @/theme tokens: SPLASH_BACKGROUND_* mirror them. The
+          // calendar card alone, 100pt/dp wide on both platforms, in its light
+          // or dark colours (scripts/render-brand-assets.mjs). On Android 12+
+          // the system crops the icon to a 192dp circle, which the card fits.
+          // src/features/splash/ui/splash-screen.tsx hides it once startup is
+          // ready, with no JS overlay in between.
           backgroundColor: SPLASH_BACKGROUND_LIGHT,
           image: "./assets/images/splash-icon.png",
-          imageWidth: 96,
+          imageWidth: 100,
           dark: {
             backgroundColor: SPLASH_BACKGROUND_DARK,
-            image: "./assets/images/splash-icon.png",
-          },
-          android: {
-            image: "./assets/images/splash-icon.png",
-            imageWidth: 76,
+            image: "./assets/images/splash-icon-dark.png",
           },
         },
       ],

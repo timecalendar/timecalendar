@@ -479,24 +479,20 @@ describe("Store compliance configuration", () => {
     },
   )
 
-  it("shows the logo on both platforms with a dark launch screen", () => {
+  it("shows the logo on a white or black launch screen on both platforms", () => {
     const config = resolveConfig({ OTA_CHANNEL: "production" })
     const splash = config.plugins?.find(
       (plugin) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
     )
 
+    // The @/theme `background` tokens (src/theme/tokens.ts).
     expect(splash?.[1]).toEqual({
-      backgroundColor: "#E91E63",
+      backgroundColor: "#FFFFFF",
       image: "./assets/images/splash-icon.png",
-      imageWidth: 96,
+      imageWidth: 100,
       dark: {
-        // The @/theme dark `background` token (src/theme/tokens.ts).
         backgroundColor: "#000000",
-        image: "./assets/images/splash-icon.png",
-      },
-      android: {
-        image: "./assets/images/splash-icon.png",
-        imageWidth: 76,
+        image: "./assets/images/splash-icon-dark.png",
       },
     })
   })

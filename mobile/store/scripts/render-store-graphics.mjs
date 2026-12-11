@@ -10,20 +10,19 @@
 //
 // The feature graphic is drawn by headless Chromium: set CHROME to a Chrome,
 // Chromium or chrome-headless-shell binary when none is found on its own.
-import { execFileSync } from "node:child_process"
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { homedir, tmpdir } from "node:os"
+import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { screenshotHtml } from "./chrome.mjs"
 import {
   cornerColor,
   decodePng,
@@ -37,6 +36,10 @@ const store = join(dirname(fileURLToPath(import.meta.url)), "..")
 const mobile = join(store, "..")
 
 const BRAND_PINK = "#E91E63"
+// The website's typeface (web/src/design/fonts.css), read from the web
+// workspace's dependencies: run `pnpm install` at the repository root first.
+const BRAND_FONT =
+  "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2"
 const LOCALE_FOLDERS = { en: "en-US", fr: "fr-FR" }
 
 // One entry per device set the consoles ask for. `frame` returns the image at
@@ -106,66 +109,33 @@ function renderScreenshots() {
     )
 }
 
-function findChrome() {
-  const candidates = [
-    process.env.CHROME,
-    ...[
-      "google-chrome",
-      "chromium",
-      "chromium-browser",
-      "chrome-headless-shell",
-    ],
-  ].filter(Boolean)
-  for (const candidate of candidates)
-    try {
-      execFileSync(candidate, ["--version"], { stdio: "ignore" })
-      return candidate
-    } catch {
-      // Not on PATH: try the next one.
-    }
-  const macChrome =
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  if (existsSync(macChrome)) return macChrome
-  // Playwright's browser cache, which most machines with an E2E setup have.
-  const cache = join(homedir(), ".cache", "ms-playwright")
-  for (const entry of readdirSafe(cache).reverse())
-    for (const [folder, binary] of [
-      ["chrome-headless-shell-linux64", "chrome-headless-shell"],
-      ["chrome-linux", "headless_shell"],
-      ["chrome-linux64", "chrome"],
-    ]) {
-      const path = join(cache, entry, folder, binary)
-      if (existsSync(path)) return path
-    }
-  throw new Error(
-    "No Chrome found for the feature graphic. Set CHROME to a Chrome, Chromium or chrome-headless-shell binary.",
-  )
-}
-
-function readdirSafe(directory) {
-  return existsSync(directory) ? readdirSync(directory).sort() : []
-}
-
 function featureGraphicHtml() {
   const logo = readFileSync(join(mobile, "assets", "brand", "logo.png"))
+  const font = readFileSync(
+    createRequire(join(mobile, "..", "web", "package.json")).resolve(
+      BRAND_FONT,
+    ),
+  )
   return `<!doctype html>
 <meta charset="utf-8">
 <style>
+  @font-face {
+    font-family: "Plus Jakarta Sans"; font-weight: 200 800; font-display: block;
+    src: url(data:font/woff2;base64,${font.toString("base64")}) format("woff2");
+  }
   html, body { margin: 0; background: ${BRAND_PINK}; }
   body {
     width: 1024px; height: 500px; display: flex; align-items: center;
-    justify-content: center; gap: 56px;
-    font-family: Roboto, Ubuntu, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
+    justify-content: center; gap: 56px; font-family: "Plus Jakarta Sans";
   }
   .tile {
     width: 232px; height: 232px; border-radius: 52px; background: #fff;
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 18px 40px rgba(136, 14, 79, 0.35);
   }
   .tile img { width: 176px; height: 176px; }
   h1 {
-    margin: 0; color: #fff; font-size: 92px; font-weight: 700;
-    letter-spacing: -1.5px;
+    margin: 0; color: #fff; font-size: 92px; font-weight: 800;
+    letter-spacing: -0.03em;
   }
 </style>
 <div class="tile"><img alt="" src="data:image/png;base64,${logo.toString("base64")}"></div>
@@ -179,34 +149,12 @@ function renderGraphics() {
   )
   write(join(store, "graphics", "play-icon-512.png"), resize(icon, 512, 512))
 
-  const work = mkdtempSync(join(tmpdir(), "timecalendar-store-"))
-  try {
-    const html = join(work, "feature.html")
-    const shot = join(work, "feature.png")
-    writeFileSync(html, featureGraphicHtml())
-    execFileSync(
-      findChrome(),
-      [
-        "--headless=new",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--hide-scrollbars",
-        "--force-device-scale-factor=1",
-        "--window-size=1024,500",
-        `--screenshot=${shot}`,
-        `file://${html}`,
-      ],
-      { stdio: "ignore" },
+  const feature = decodePng(screenshotHtml(featureGraphicHtml(), 1024, 500))
+  if (feature.width !== 1024 || feature.height !== 500)
+    throw new Error(
+      `Chrome drew the feature graphic at ${feature.width}×${feature.height}, not 1024×500`,
     )
-    const feature = decodePng(readFileSync(shot))
-    if (feature.width !== 1024 || feature.height !== 500)
-      throw new Error(
-        `Chrome drew the feature graphic at ${feature.width}×${feature.height}, not 1024×500`,
-      )
-    write(join(store, "graphics", "feature-graphic.png"), feature)
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
+  write(join(store, "graphics", "feature-graphic.png"), feature)
 }
 
 const what = process.argv[2] ?? "all"
