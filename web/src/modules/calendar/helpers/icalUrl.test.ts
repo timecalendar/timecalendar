@@ -24,8 +24,8 @@ describe("normalizeIcalUrl", () => {
     expect(normalizeIcalUrl("")).toBeNull()
     expect(normalizeIcalUrl("javascript:alert(1)")).toBeNull()
     expect(normalizeIcalUrl("ftp://ent.univ.fr/cal.ics")).toBeNull()
-    expect(normalizeIcalUrl("https://user:pass@ent.univ.fr/cal.ics")).toBeNull()
-    expect(normalizeIcalUrl("https://user@ent.univ.fr/cal.ics")).toBeNull()
+    expect(normalizeIcalUrl("https://user:pass@example.com/cal.ics")).toBeNull()
+    expect(normalizeIcalUrl("https://user@example.com/cal.ics")).toBeNull()
     expect(
       normalizeIcalUrl(`https://ent.univ.fr/${"a".repeat(2050)}`),
     ).toBeNull()
