@@ -17,6 +17,126 @@ export type CircularProgressRingProps = {
   testID?: string | undefined
 }
 
+function childTestID(
+  base: string | undefined,
+  suffix: string,
+): string | undefined {
+  return base === undefined ? undefined : `${base}-${suffix}`
+}
+
+function progressAngle(completed: number, total: number): number {
+  if (total <= 0) return 0
+  return Math.max(0, Math.min(1, completed / total)) * 360
+}
+
+type RingGeometry = {
+  size: number
+  half: number
+  circle: {
+    width: number
+    height: number
+    borderRadius: number
+    borderWidth: number
+  }
+}
+
+function CompleteRing({
+  geometry,
+  color,
+  testID,
+}: {
+  geometry: RingGeometry
+  color: string
+  testID: string | undefined
+}) {
+  const checkId = childTestID(testID, "check")
+  return (
+    <>
+      <View
+        testID={childTestID(testID, "complete")}
+        style={[styles.circle, geometry.circle, { borderColor: color }]}
+      />
+      <Icon
+        {...(checkId === undefined ? {} : { testID: checkId })}
+        ios="checkmark"
+        android="check"
+        iosWeight="bold"
+        size={Math.round(geometry.size * CHECKMARK_RATIO)}
+        color={color}
+        scaling="fixed"
+      />
+    </>
+  )
+}
+
+function PartialRing({
+  geometry,
+  angle,
+  color,
+  testID,
+}: {
+  geometry: RingGeometry
+  angle: number
+  color: string
+  testID: string | undefined
+}) {
+  const { size, half, circle } = geometry
+  return (
+    <>
+      <View
+        testID={childTestID(testID, "track")}
+        style={[
+          styles.circle,
+          circle,
+          { borderColor: color, opacity: TRACK_OPACITY },
+        ]}
+      />
+      {angle > 0 && (
+        <View
+          testID={childTestID(testID, "right-clip")}
+          style={[styles.halfClip, { left: half, width: half, height: size }]}
+        >
+          <View
+            testID={childTestID(testID, "right-arc")}
+            style={[
+              styles.arc,
+              circle,
+              styles.rightArcMask,
+              {
+                left: -half,
+                borderBottomColor: color,
+                borderLeftColor: color,
+                transform: [{ rotate: `${45 + Math.min(angle, 180)}deg` }],
+              },
+            ]}
+          />
+        </View>
+      )}
+      {angle > 180 && (
+        <View
+          testID={childTestID(testID, "left-clip")}
+          style={[styles.halfClip, { left: 0, width: half, height: size }]}
+        >
+          <View
+            testID={childTestID(testID, "left-arc")}
+            style={[
+              styles.arc,
+              circle,
+              styles.leftArcMask,
+              {
+                left: 0,
+                borderTopColor: color,
+                borderRightColor: color,
+                transform: [{ rotate: `${45 + (angle - 180)}deg` }],
+              },
+            ]}
+          />
+        </View>
+      )}
+    </>
+  )
+}
+
 /**
  * Pure React Native determinate circular progress ring ("Camembert ring") drawn
  * with rotated half-clipped borders — zero SVG or native SwiftUI overhead so
@@ -31,18 +151,18 @@ export function CircularProgressRing({
   testID,
 }: CircularProgressRingProps) {
   const half = size / 2
-  const safeTotal = total > 0 ? total : 0
-  const isComplete = safeTotal > 0 && completed >= safeTotal
-  const ratio =
-    safeTotal > 0 ? Math.max(0, Math.min(1, completed / safeTotal)) : 0
-  const angle = ratio * 360
-
-  const circleGeometry = {
-    width: size,
-    height: size,
-    borderRadius: half,
-    borderWidth: strokeWidth,
+  const geometry: RingGeometry = {
+    size,
+    half,
+    circle: {
+      width: size,
+      height: size,
+      borderRadius: half,
+      borderWidth: strokeWidth,
+    },
   }
+  const isComplete = total > 0 && completed >= total
+  const angle = progressAngle(completed, total)
 
   return (
     <View
@@ -50,79 +170,14 @@ export function CircularProgressRing({
       style={[styles.container, { width: size, height: size }]}
     >
       {isComplete ? (
-        <>
-          <View
-            testID={testID === undefined ? undefined : `${testID}-complete`}
-            style={[styles.circle, circleGeometry, { borderColor: color }]}
-          />
-          <Icon
-            {...(testID === undefined ? {} : { testID: `${testID}-check` })}
-            ios="checkmark"
-            android="check"
-            iosWeight="bold"
-            size={Math.round(size * CHECKMARK_RATIO)}
-            color={color}
-            scaling="fixed"
-          />
-        </>
+        <CompleteRing geometry={geometry} color={color} testID={testID} />
       ) : (
-        <>
-          <View
-            testID={testID === undefined ? undefined : `${testID}-track`}
-            style={[
-              styles.circle,
-              circleGeometry,
-              { borderColor: color, opacity: TRACK_OPACITY },
-            ]}
-          />
-          {angle > 0 && (
-            <View
-              testID={testID === undefined ? undefined : `${testID}-right-clip`}
-              style={[
-                styles.halfClip,
-                { left: half, width: half, height: size },
-              ]}
-            >
-              <View
-                testID={
-                  testID === undefined ? undefined : `${testID}-right-arc`
-                }
-                style={[
-                  styles.arc,
-                  circleGeometry,
-                  styles.rightArcMask,
-                  {
-                    left: -half,
-                    borderBottomColor: color,
-                    borderLeftColor: color,
-                    transform: [{ rotate: `${45 + Math.min(angle, 180)}deg` }],
-                  },
-                ]}
-              />
-            </View>
-          )}
-          {angle > 180 && (
-            <View
-              testID={testID === undefined ? undefined : `${testID}-left-clip`}
-              style={[styles.halfClip, { left: 0, width: half, height: size }]}
-            >
-              <View
-                testID={testID === undefined ? undefined : `${testID}-left-arc`}
-                style={[
-                  styles.arc,
-                  circleGeometry,
-                  styles.leftArcMask,
-                  {
-                    left: 0,
-                    borderTopColor: color,
-                    borderRightColor: color,
-                    transform: [{ rotate: `${45 + (angle - 180)}deg` }],
-                  },
-                ]}
-              />
-            </View>
-          )}
-        </>
+        <PartialRing
+          geometry={geometry}
+          angle={angle}
+          color={color}
+          testID={testID}
+        />
       )}
     </View>
   )
