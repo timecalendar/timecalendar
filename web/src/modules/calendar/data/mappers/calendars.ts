@@ -1,0 +1,147 @@
+import {
+  EVENT_TYPES,
+  type CalendarEventData,
+  type CalendarEventTag,
+  type CalendarEventType,
+  type SyncedCalendar,
+  type SyncedCalendarInfo,
+} from "../../types"
+
+// The sync endpoint relays timetables scraped from school systems: every field
+// is treated as untrusted. Malformed events are dropped (never the whole
+// calendar), strings are trimmed and bounded, and colours must be opaque
+// `#RRGGBB` hex before they can reach a style.
+
+export const DEFAULT_EVENT_COLOR = "#64748B"
+
+const MAX_EVENTS_PER_CALENDAR = 5000
+const MAX_TITLE = 300
+const MAX_TEXT = 4000
+const MAX_SHORT = 300
+const MAX_LIST = 30
+
+type UnknownRecord = Record<string, unknown>
+
+const isRecord = (value: unknown): value is UnknownRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const HEX6 = /^#[0-9a-f]{6}$/i
+const HEX3 = /^#[0-9a-f]{3}$/i
+
+/** An opaque `#RRGGBB` (uppercase) for a 3- or 6-digit hex, else `fallback`. */
+export function sanitizeHexColor(
+  value: unknown,
+  fallback = DEFAULT_EVENT_COLOR,
+): string {
+  if (typeof value !== "string") return fallback
+  const trimmed = value.trim()
+  if (HEX6.test(trimmed)) return trimmed.toUpperCase()
+  if (HEX3.test(trimmed)) {
+    const [r, g, b] = trimmed.slice(1)
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase()
+  }
+  return fallback
+}
+
+const text = (value: unknown, max: number): string | null => {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed
+}
+
+/** A valid ISO instant, normalised, or null. */
+export const parseInstant = (value: unknown): string | null => {
+  if (typeof value !== "string" || value.length > 64) return null
+  const time = Date.parse(value)
+  return Number.isFinite(time) ? new Date(time).toISOString() : null
+}
+
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value
+        .map((item) => text(item, MAX_SHORT))
+        .filter((item): item is string => item !== null)
+        .slice(0, MAX_LIST)
+    : []
+
+const parseTags = (value: unknown): CalendarEventTag[] =>
+  Array.isArray(value)
+    ? value
+        .filter(isRecord)
+        .map((tag) => {
+          const name = text(tag.name, 60)
+          return name ? { name, color: sanitizeHexColor(tag.color) } : null
+        })
+        .filter((tag): tag is CalendarEventTag => tag !== null)
+        .slice(0, MAX_LIST)
+    : []
+
+const parseType = (value: unknown): CalendarEventType =>
+  EVENT_TYPES.includes(value as CalendarEventType)
+    ? (value as CalendarEventType)
+    : "class"
+
+/** One untrusted event, or null when it lacks a uid, a title or a valid range. */
+export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
+  if (!isRecord(raw)) return null
+  const uid = text(raw.uid, MAX_SHORT)
+  const title = text(raw.title, MAX_TITLE)
+  const start = parseInstant(raw.startsAt)
+  const end = parseInstant(raw.endsAt)
+  if (!uid || !title || !start || !end) return null
+  if (Date.parse(end) < Date.parse(start)) return null
+  const fields = isRecord(raw.fields) ? raw.fields : {}
+  return {
+    uid,
+    title,
+    start,
+    // A zero-length event still gets a visible block.
+    end:
+      end === start
+        ? new Date(Date.parse(start) + 30 * 60_000).toISOString()
+        : end,
+    allDay: raw.allDay === true,
+    type: parseType(raw.type),
+    color: sanitizeHexColor(raw.color),
+    location: text(raw.location, MAX_SHORT),
+    description: text(raw.description, MAX_TEXT),
+    teachers: stringList(raw.teachers),
+    tags: parseTags(raw.tags),
+    canceled: fields.canceled === true,
+  }
+}
+
+function parseCalendarInfo(raw: unknown): SyncedCalendarInfo | null {
+  if (!isRecord(raw)) return null
+  const id = text(raw.id, 100)
+  const token = text(raw.token, 200)
+  if (!id || !token) return null
+  return {
+    id,
+    token,
+    name: text(raw.name, 120) ?? "",
+    schoolId: text(raw.schoolId, 100),
+    schoolName: text(raw.schoolName, 200),
+    lastUpdatedAt: parseInstant(raw.lastUpdatedAt),
+  }
+}
+
+/** Parses the sync endpoint's payload; anything that is not a calendar is skipped. */
+export function parseSyncedCalendars(payload: unknown): SyncedCalendar[] {
+  if (!Array.isArray(payload)) return []
+  const result: SyncedCalendar[] = []
+  for (const item of payload) {
+    if (!isRecord(item)) continue
+    const calendar = parseCalendarInfo(item.calendar)
+    if (!calendar) continue
+    const rawEvents = Array.isArray(item.events)
+      ? item.events.slice(0, MAX_EVENTS_PER_CALENDAR)
+      : []
+    const events = rawEvents
+      .map(parseCalendarEvent)
+      .filter((event): event is CalendarEventData => event !== null)
+    result.push({ calendar, events })
+  }
+  return result
+}

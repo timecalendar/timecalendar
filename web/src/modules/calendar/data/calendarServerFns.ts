@@ -1,9 +1,17 @@
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
 import { createServerFn } from "@tanstack/react-start"
 import { createApiInstance } from "@/lib/api"
-import { isValidCalendarToken, MAX_CALENDARS } from "../store/calendarStore"
-import { normalizeIcalUrl } from "../helpers/icalUrl"
-import { parseSyncedCalendars } from "./parseSyncedCalendars"
+import { normalizeIcalUrl } from "../business/icalUrl"
+import {
+  createCalendarInput,
+  findSchoolGroupsInput,
+  schoolGroupsIcalUrlInput,
+  sharedCalendarInput,
+  syncCalendarsInput,
+  validateWith,
+} from "./calendarSchemas"
+import { parseSyncedCalendars } from "./mappers/calendars"
+import { mapSchoolGroups } from "./mappers/schools"
 
 // The workspace talks to the backend through these server functions: the
 // browser never needs CORS access to the API, and calendar tokens and iCal URLs
@@ -13,28 +21,21 @@ type UnknownRecord = Record<string, unknown>
 const isRecord = (value: unknown): value is UnknownRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const SCHOOL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+/** The message the server returns when no calendar exists behind a token. */
+export const CALENDAR_NOT_FOUND_MESSAGE = "Calendrier introuvable."
 
-const optionalText = (value: unknown, max: number, field: string) => {
-  if (value === undefined || value === null || value === "") return undefined
-  if (typeof value !== "string" || value.length > max)
-    throw new Error(`Invalid ${field}`)
-  return value.trim() || undefined
-}
+/** The message of a rejected token list. */
+export const INVALID_TOKENS_MESSAGE = "Invalid calendar tokens"
 
-const schoolId = (value: unknown) => {
-  if (typeof value !== "string" || !SCHOOL_ID_RE.test(value))
-    throw new Error("Invalid school id")
-  return value
-}
+const responseStatus = (error: unknown) =>
+  isRecord(error) && isRecord(error.response)
+    ? error.response.status
+    : undefined
 
 /** The user-facing message for a backend failure; never the raw response. */
 function toUserError(error: unknown, fallback: string): Error {
-  const status =
-    isRecord(error) && isRecord(error.response)
-      ? error.response.status
-      : undefined
-  if (status === 404) return new Error("Calendrier introuvable.")
+  const status = responseStatus(error)
+  if (status === 404) return new Error(CALENDAR_NOT_FOUND_MESSAGE)
   if (status === 400 || status === 422)
     return new Error(
       "Ce lien n'a pas pu être importé. Vérifiez qu'il s'agit bien d'un lien iCal public.",
@@ -44,55 +45,52 @@ function toUserError(error: unknown, fallback: string): Error {
   return new Error(fallback)
 }
 
-export const syncCalendarsFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => {
-    const tokens = isRecord(input) ? input.tokens : undefined
-    if (
-      !Array.isArray(tokens) ||
-      tokens.length === 0 ||
-      tokens.length > MAX_CALENDARS ||
-      !tokens.every(
-        (token): token is string =>
-          typeof token === "string" && isValidCalendarToken(token),
-      )
-    )
-      throw new Error("Invalid calendar tokens")
-    return { tokens: [...new Set(tokens)] }
+const syncTokens = async (tokens: string[]) => {
+  const { data } = await createApiInstance(CalendarsApi).syncCalendars({
+    tokens,
   })
-  .handler(async ({ data }) => {
-    try {
-      const response = await createApiInstance(CalendarsApi).syncCalendars({
-        tokens: data.tokens,
-      })
-      return parseSyncedCalendars(response.data)
-    } catch (error) {
+  return parseSyncedCalendars(data)
+}
+
+export const syncCalendarsFn = createServerFn({ method: "POST" })
+  .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
+  .handler(({ data }) =>
+    syncTokens(data.tokens).catch((error: unknown) => {
       throw toUserError(
         error,
         "La synchronisation a échoué. Vos cours en cache restent affichés.",
       )
-    }
-  })
+    }),
+  )
+
+/**
+ * The calendar behind a share link, or null when the link points to none
+ * (unknown or expired token). Other failures throw a message without the
+ * backend's wording, nor the token.
+ */
+export const getSharedCalendarFn = createServerFn({ method: "POST" })
+  .validator(validateWith(sharedCalendarInput, INVALID_TOKENS_MESSAGE))
+  .handler(({ data }) =>
+    syncTokens([data.token])
+      .then(
+        (results) =>
+          results.find((result) => result.calendar.token === data.token) ??
+          null,
+      )
+      .catch((error: unknown) => {
+        if (responseStatus(error) === 404) return null
+        throw toUserError(
+          error,
+          "Le calendrier partagé n’a pas pu être chargé.",
+        )
+      }),
+  )
 
 export const createCalendarFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => {
-    if (!isRecord(input)) throw new Error("Invalid calendar")
-    const url =
-      typeof input.url === "string" ? normalizeIcalUrl(input.url) : null
-    if (!url) throw new Error("Invalid calendar URL")
-    return {
-      url,
-      name: optionalText(input.name, 120, "name"),
-      schoolId:
-        input.schoolId === undefined ? undefined : schoolId(input.schoolId),
-      schoolName: optionalText(input.schoolName, 200, "school name"),
-      gradeName: optionalText(input.gradeName, 120, "grade name"),
-    }
-  })
+  .validator(validateWith(createCalendarInput, "Invalid calendar"))
   .handler(async ({ data }) => {
-    try {
-      const { data: created } = await createApiInstance(
-        CalendarsApi,
-      ).createCalendar({
+    const created = await createApiInstance(CalendarsApi)
+      .createCalendar({
         url: data.url,
         name: data.name ?? data.gradeName,
         customData: null,
@@ -103,103 +101,53 @@ export const createCalendarFn = createServerFn({ method: "POST" })
             ? { schoolName: data.schoolName }
             : {}),
       })
-      if (!isRecord(created) || typeof created.token !== "string")
-        throw new Error("Malformed response")
-      // The new calendar's metadata and first events, in the same round trip.
-      // If only the follow-up sync fails, still return the created token so the
-      // caller saves it instead of orphaning a backend calendar on retry.
-      try {
-        const { data: synced } = await createApiInstance(
-          CalendarsApi,
-        ).syncCalendars({ tokens: [created.token] })
-        return {
-          token: created.token,
-          synced: parseSyncedCalendars(synced),
-        }
-      } catch {
-        return {
-          token: created.token,
-          synced: [],
-        }
-      }
-    } catch (error) {
-      throw toUserError(
-        error,
+      .then(({ data: response }) => response as unknown)
+      .catch((error: unknown) => {
+        throw toUserError(
+          error,
+          "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
+        )
+      })
+    if (!isRecord(created) || typeof created.token !== "string")
+      throw new Error(
         "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
       )
-    }
+    const { token } = created
+    // The new calendar's metadata and first events, in the same round trip.
+    // If only the follow-up sync fails, still return the created token so the
+    // caller saves it instead of orphaning a backend calendar on retry.
+    const synced = await syncTokens([token]).catch(() => [])
+    return { token, synced }
   })
-
-export type SchoolGroup = {
-  text: string
-  value: string
-  children: SchoolGroup[]
-}
-
-const parseGroups = (value: unknown, depth = 0): SchoolGroup[] =>
-  Array.isArray(value) && depth < 6
-    ? value
-        .filter(isRecord)
-        .filter(
-          (group) =>
-            typeof group.text === "string" && typeof group.value === "string",
-        )
-        .slice(0, 2000)
-        .map((group) => ({
-          text: (group.text as string).slice(0, 200),
-          value: (group.value as string).slice(0, 200),
-          children: parseGroups(group.children, depth + 1),
-        }))
-    : []
 
 export const findSchoolGroupsFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => ({
-    schoolId: schoolId(isRecord(input) ? input.schoolId : undefined),
-  }))
-  .handler(async ({ data }) => {
-    try {
-      const { data: response } = await createApiInstance(
-        SchoolsApi,
-      ).findSchoolGroups(data.schoolId)
-      return parseGroups(isRecord(response) ? response.groups : undefined)
-    } catch {
+  .validator(validateWith(findSchoolGroupsInput, "Invalid school id"))
+  .handler(({ data }) =>
+    createApiInstance(SchoolsApi)
+      .findSchoolGroups(data.schoolId)
+      .then(({ data: response }) =>
+        mapSchoolGroups(isRecord(response) ? response.groups : undefined),
+      )
       // Schools without an API listing answer with an error: the dialog then
       // offers the export assistant and an iCal link instead.
-      return []
-    }
-  })
+      .catch(() => []),
+  )
 
 export const getSchoolGroupsIcalUrlFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => {
-    if (!isRecord(input)) throw new Error("Invalid groups")
-    const { groups } = input
-    if (
-      !Array.isArray(groups) ||
-      groups.length === 0 ||
-      groups.length > 50 ||
-      !groups.every(
-        (group): group is string =>
-          typeof group === "string" && group.length > 0 && group.length <= 200,
-      )
-    )
-      throw new Error("Invalid groups")
-    return { schoolId: schoolId(input.schoolId), groups }
-  })
+  .validator(validateWith(schoolGroupsIcalUrlInput, "Invalid groups"))
   .handler(async ({ data }) => {
-    try {
-      const { data: response } = await createApiInstance(
-        SchoolsApi,
-      ).getSchoolGroupsIcalUrl(data.schoolId, { groups: data.groups })
-      const url =
-        isRecord(response) && typeof response.url === "string"
-          ? normalizeIcalUrl(response.url)
-          : null
-      if (!url) throw new Error("Malformed response")
-      return { url }
-    } catch (error) {
-      throw toUserError(
-        error,
-        "Impossible de générer le lien de ces groupes pour le moment.",
-      )
-    }
+    const fallback =
+      "Impossible de générer le lien de ces groupes pour le moment."
+    const response = await createApiInstance(SchoolsApi)
+      .getSchoolGroupsIcalUrl(data.schoolId, { groups: data.groups })
+      .then(({ data: body }) => body as unknown)
+      .catch((error: unknown) => {
+        throw toUserError(error, fallback)
+      })
+    const url =
+      isRecord(response) && typeof response.url === "string"
+        ? normalizeIcalUrl(response.url)
+        : null
+    if (!url) throw new Error(fallback)
+    return { url }
   })

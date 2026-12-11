@@ -1,0 +1,248 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { server } from "@/test/msw"
+import { renderWithProviders } from "@/test/render"
+import { useWorkspaceStore } from "../../store/calendarStore"
+import { EMPTY_WORKSPACE } from "../../store/workspaceReducers"
+import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
+import type { AddCalendarTab } from "../../types"
+import { AddCalendarDialog } from "./AddCalendarDialog"
+
+vi.mock(
+  "@tanstack/react-start",
+  () => import("@/modules/calendar/testing/serverFnStub"),
+)
+
+const syncedCalendar = (token: string, name = "L3 Informatique") => ({
+  calendar: { id: `srv-${token}`, token, name, schoolName: "Université X" },
+  events: [
+    {
+      uid: "algo",
+      title: "Algorithmique",
+      startsAt: "2026-12-14T08:30:00.000Z",
+      endsAt: "2026-12-14T10:00:00.000Z",
+      type: "cm",
+    },
+  ],
+})
+
+const renderDialog = (initialTab: AddCalendarTab, initialShared = "") => {
+  const onAdded = vi.fn()
+  const onClose = vi.fn()
+  renderWithProviders(
+    <AddCalendarDialog
+      open
+      initialTab={initialTab}
+      initialShared={initialShared}
+      onAdded={onAdded}
+      onClose={onClose}
+    />,
+  )
+  return { onAdded, onClose, user: userEvent.setup() }
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+  pointApiAtTestServer()
+})
+
+describe("AddCalendarDialog — iCal link", () => {
+  it("rejects an invalid link without calling the API", async () => {
+    const create = vi.fn()
+    server.use(http.post(`${TEST_API_URL}/calendars`, create))
+    const { user, onAdded } = renderDialog("ical")
+
+    await user.type(
+      screen.getByRole("textbox", { name: /Lien iCal/ }),
+      "pas un lien",
+    )
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    expect(
+      await screen.findByText(
+        "Entrez un lien commençant par https://, http:// ou webcal://",
+      ),
+    ).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+    expect(onAdded).not.toHaveBeenCalled()
+  })
+
+  it("imports a valid link and saves it in the workspace", async () => {
+    let createdBody: unknown = null
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, async ({ request }) => {
+        createdBody = await request.json()
+        return HttpResponse.json({ token: "newtoken123" })
+      }),
+      http.post(`${TEST_API_URL}/calendars/sync`, () =>
+        HttpResponse.json([syncedCalendar("newtoken123")]),
+      ),
+    )
+    const { user, onAdded, onClose } = renderDialog("ical")
+
+    await user.type(
+      screen.getByRole("textbox", { name: /Lien iCal/ }),
+      "webcal://ent.example.com/cal.ics",
+    )
+    await user.type(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+      "Mon L3",
+    )
+    await user.click(screen.getByRole("radio", { name: "Couleur 2" }))
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(onClose).toHaveBeenCalled()
+    expect(createdBody).toMatchObject({
+      url: "https://ent.example.com/cal.ics",
+      name: "Mon L3",
+    })
+    const { calendars, eventCache } = useWorkspaceStore.getState()
+    expect(calendars).toHaveLength(1)
+    expect(calendars[0]).toMatchObject({
+      token: "newtoken123",
+      name: "Mon L3",
+      color: "#3B82F6",
+    })
+    expect(eventCache.newtoken123?.events).toHaveLength(1)
+  })
+
+  it("shows the API failure in an alert", async () => {
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, () =>
+        HttpResponse.json({ message: "bad" }, { status: 422 }),
+      ),
+    )
+    const { user, onAdded } = renderDialog("ical")
+
+    await user.type(
+      screen.getByRole("textbox", { name: /Lien iCal/ }),
+      "https://ent.example.com/cal.ics",
+    )
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /n'a pas pu être importé/,
+    )
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(useWorkspaceStore.getState().calendars).toEqual([])
+  })
+})
+
+describe("AddCalendarDialog — shared link", () => {
+  it("validates the link, then adds the shared calendar", async () => {
+    server.use(
+      http.post(`${TEST_API_URL}/calendars/sync`, () =>
+        HttpResponse.json([syncedCalendar("sharedtoken42", "Partagé")]),
+      ),
+    )
+    const { user, onAdded } = renderDialog("shared")
+    const field = screen.getByRole("textbox", { name: /Lien partagé ou code/ })
+    const submit = screen.getByRole("button", { name: "Ajouter ce calendrier" })
+
+    await user.type(field, "abc")
+    await user.click(submit)
+    expect(
+      await screen.findByText("Ce lien de partage n'est pas reconnu."),
+    ).toBeInTheDocument()
+
+    await user.clear(field)
+    await user.type(field, "https://timecalendar.app/c/sharedtoken42")
+    await user.click(submit)
+
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
+      token: "sharedtoken42",
+      name: "Partagé",
+    })
+  })
+
+  it("says so when no calendar exists behind the link", async () => {
+    server.use(
+      http.post(`${TEST_API_URL}/calendars/sync`, () =>
+        HttpResponse.json({}, { status: 404 }),
+      ),
+    )
+    const { user } = renderDialog("shared", "/c/unknowntoken")
+
+    await user.click(
+      screen.getByRole("button", { name: "Ajouter ce calendrier" }),
+    )
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Calendrier introuvable. Vérifiez le lien.",
+    )
+  })
+})
+
+describe("AddCalendarDialog — school", () => {
+  it("imports the groups picked in a school's list", async () => {
+    let icalBody: unknown = null
+    server.use(
+      http.get(`${TEST_API_URL}/schools`, () =>
+        HttpResponse.json({
+          schools: [
+            {
+              id: "univ-x",
+              code: "UX",
+              name: "Université X",
+              imageUrl: "",
+              visible: true,
+              assistant: { slug: "ade" },
+            },
+          ],
+        }),
+      ),
+      http.get(`${TEST_API_URL}/schools/univ-x/school-group`, () =>
+        HttpResponse.json({
+          groups: [
+            {
+              text: "L3",
+              value: "l3",
+              children: [{ text: "TD 1", value: "td1", children: [] }],
+            },
+          ],
+        }),
+      ),
+      http.post(
+        `${TEST_API_URL}/schools/univ-x/school-group/ical`,
+        async ({ request }) => {
+          icalBody = await request.json()
+          return HttpResponse.json({ url: "https://ent.example.com/td1.ics" })
+        },
+      ),
+      http.post(`${TEST_API_URL}/calendars`, () =>
+        HttpResponse.json({ token: "grouptoken1" }),
+      ),
+      http.post(`${TEST_API_URL}/calendars/sync`, () =>
+        HttpResponse.json([syncedCalendar("grouptoken1")]),
+      ),
+    )
+    const { user, onAdded } = renderDialog("school")
+
+    await user.click(
+      await screen.findByRole("button", { name: /Université X/ }),
+    )
+    const groups = await screen.findByRole("list", { name: "Groupes" })
+    await user.click(within(groups).getByRole("checkbox", { name: /TD 1/ }))
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(icalBody).toEqual({ groups: ["td1"] })
+    expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
+      token: "grouptoken1",
+      name: "TD 1",
+      schoolId: "univ-x",
+      schoolName: "Université X",
+    })
+  })
+})

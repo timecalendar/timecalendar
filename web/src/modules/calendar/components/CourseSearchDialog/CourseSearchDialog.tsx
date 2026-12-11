@@ -1,0 +1,51 @@
+import Dialog from "@mui/material/Dialog"
+import { useTheme } from "@mui/material/styles"
+import useMediaQuery from "@mui/material/useMediaQuery"
+import type { WorkspaceEvent } from "../../types"
+import { SearchPanel } from "./SearchPanel"
+
+export type CourseSearchDialogProps = {
+  open: boolean
+  onClose: () => void
+  events: readonly WorkspaceEvent[]
+  now: Date
+  /** Enter or click on a result. */
+  onPick: (event: WorkspaceEvent) => void
+  /** Shows each result's calendar (several calendars are visible). */
+  showCalendar?: boolean
+}
+
+/** The ⌘K command palette over the visible courses. */
+export function CourseSearchDialog({
+  open,
+  onClose,
+  ...panel
+}: CourseSearchDialogProps) {
+  const theme = useTheme()
+  const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullScreen={phone}
+      fullWidth
+      sx={{ "& .MuiDialog-container": { alignItems: "flex-start" } }}
+      slotProps={{
+        paper: {
+          "aria-label": "Rechercher un cours",
+          sx: phone
+            ? {}
+            : {
+                maxWidth: 600,
+                mt: "12vh",
+                maxHeight: "70vh",
+                overflow: "hidden",
+              },
+        },
+      }}
+    >
+      {/* Mounted only while open: every opening starts from an empty query. */}
+      <SearchPanel {...panel} onClose={onClose} phone={phone} />
+    </Dialog>
+  )
+}

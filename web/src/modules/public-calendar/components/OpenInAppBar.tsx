@@ -13,7 +13,7 @@ import {
   detectMobilePlatform,
   openAppOrStore,
   type MobilePlatform,
-} from "../helpers/platform"
+} from "../business/platform"
 
 export const OPEN_IN_APP_DISMISSED_KEY = "tc_open_in_app_dismissed"
 

@@ -3,7 +3,7 @@ import fullCalendarThemeCss from "@fullcalendar/react/themes/classic/theme.css?u
 import { createFileRoute } from "@tanstack/react-router"
 import { siteUrl } from "@/lib/env"
 import { LOGO_PATH } from "@/lib/seo"
-import { PublicTimetableSkeleton } from "@/modules/public-calendar/components/PublicTimetableStates"
+import { PublicTimetableSkeletonUI } from "@/modules/public-calendar/components/PublicTimetableStates/PublicTimetableSkeletonUI"
 import { PublicTimetablePage } from "@/modules/public-calendar/pages/PublicTimetablePage"
 
 // A shared timetable (`/c/<token>`): read-only, rendered in the browser, which
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/c/$token")({
       { rel: "stylesheet", href: fullCalendarThemeCss },
     ],
   }),
-  pendingComponent: PublicTimetableSkeleton,
+  pendingComponent: PublicTimetableSkeletonUI,
   component: PublicTimetableRoute,
 })
 

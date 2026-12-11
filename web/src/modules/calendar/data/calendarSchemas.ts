@@ -1,0 +1,67 @@
+import { z } from "zod"
+import { isValidCalendarToken } from "../business/calendarToken"
+import { normalizeIcalUrl } from "../business/icalUrl"
+import { MAX_CALENDARS } from "../store/workspaceReducers"
+
+// Input schemas of the calendar server functions. Their inputs come from the
+// browser: they are checked again on the server before reaching the API.
+
+const SCHOOL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+
+const schoolId = z.string().regex(SCHOOL_ID_RE)
+
+/** Blank or missing → undefined; otherwise a trimmed string of at most `max`. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .nullish()
+    .transform((value) => value?.trim() || undefined)
+
+const icalUrl = z.string().transform((value, ctx) => {
+  const url = normalizeIcalUrl(value)
+  if (url) return url
+  ctx.issues.push({
+    code: "custom",
+    message: "Invalid calendar URL",
+    input: value,
+  })
+  return z.NEVER
+})
+
+const calendarToken = z.string().refine(isValidCalendarToken)
+
+export const syncCalendarsInput = z
+  .object({
+    tokens: z.array(calendarToken).min(1).max(MAX_CALENDARS),
+  })
+  .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
+
+export const sharedCalendarInput = z.object({ token: calendarToken })
+
+export const createCalendarInput = z.object({
+  url: icalUrl,
+  name: optionalText(120),
+  schoolId: schoolId.optional(),
+  schoolName: optionalText(200),
+  gradeName: optionalText(120),
+})
+
+export const findSchoolGroupsInput = z.object({ schoolId })
+
+export const schoolGroupsIcalUrlInput = z.object({
+  schoolId,
+  groups: z.array(z.string().min(1).max(200)).min(1).max(50),
+})
+
+/**
+ * A server-function validator for `schema`. A rejected input throws `message`
+ * only: the error never echoes the input (tokens, links) back.
+ */
+export const validateWith =
+  <S extends z.ZodType>(schema: S, message: string) =>
+  (input: unknown): z.output<S> => {
+    const result = schema.safeParse(input)
+    if (!result.success) throw new Error(message)
+    return result.data
+  }
