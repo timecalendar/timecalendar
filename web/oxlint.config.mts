@@ -123,6 +123,13 @@ const config = {
       },
     ],
   },
+  overrides: [
+    {
+      // node:test's describe()/it() return promises the runner itself awaits.
+      files: ["**/*.test.ts"],
+      rules: { "typescript/no-floating-promises": "off" },
+    },
+  ],
 }
 
 export default config

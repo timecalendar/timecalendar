@@ -10,7 +10,8 @@
     "format:check": "oxfmt --check",
     "lint": "next typegen && oxlint --fix",
     "lint:check": "next typegen && oxlint",
-    "typecheck": "next typegen && node node_modules/typescript7/bin/tsc --noEmit"
+    "typecheck": "next typegen && node node_modules/typescript7/bin/tsc --noEmit",
+    "test": "TZ=Europe/Paris node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'modules/**/*.test.ts'"
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts}": [

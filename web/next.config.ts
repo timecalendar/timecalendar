@@ -12,6 +12,19 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname, ".."),
   },
+  // Shared timetables (/c/<token>) are private-by-link. The header backs up
+  // the page's robots meta for crawlers that skip HTML, and no-referrer keeps
+  // the tokenized URL out of Referer headers sent to other sites.
+  headers: () =>
+    Promise.resolve([
+      {
+        source: "/c/:token*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ]),
 }
 
 export default nextConfig

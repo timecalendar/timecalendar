@@ -15,6 +15,10 @@
   --color-primary-800: #a20f46;
   --color-primary-900: #8a1141;
   --color-primary-950: #4d041f;
+
+  /* TimeCalendar app brand (Material pink 500 / 700). */
+  --color-brand: #e91e63;
+  --color-brand-dark: #c2185b;
 }
 
 html,
