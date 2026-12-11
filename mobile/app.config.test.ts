@@ -581,4 +581,28 @@ describe("Store compliance configuration", () => {
       "perf/",
     ])
   })
+
+  it("keeps mobile-ota.yaml env vars aligned with mobile-release.config.json so OTA fingerprints match store binaries", () => {
+    const workflow = fs.readFileSync(
+      path.join(__dirname, "../.github/workflows/mobile-ota.yaml"),
+      "utf8",
+    )
+
+    for (const channel of ["preview", "production"] as const) {
+      const env = releaseConfig.channels[channel].env
+      for (const [key, value] of Object.entries(env)) {
+        if (key === "OTA_CHANNEL") continue
+        expect(workflow).toContain(`${key}=${value}`)
+      }
+    }
+
+    // preview-binary runs expo-updates fingerprint:generate directly and must
+    // match the preview store lane env vars verbatim.
+    for (const [key, value] of Object.entries(
+      releaseConfig.channels.preview.env,
+    )) {
+      const pattern = new RegExp(`${key}:\\s*["']?${value}["']?`)
+      expect(workflow).toMatch(pattern)
+    }
+  })
 })

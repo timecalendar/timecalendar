@@ -58,7 +58,9 @@ jobs:
       channel: preview
       env-var-name: OTA_CHANNEL
       env-var-value: preview
-      extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
+      extra-env: |
+        BACKEND_ENVIRONMENT_CAPABILITY=preview
+        SCHEDULE_WIDGET_IOS=0
       mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
@@ -98,6 +100,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           OTA_CHANNEL: preview
           BACKEND_ENVIRONMENT_CAPABILITY: preview
+          SCHEDULE_WIDGET_IOS: "0"
         run: |
           set -euo pipefail
 
@@ -318,7 +321,9 @@ jobs:
       channel: preview
       env-var-name: OTA_CHANNEL
       env-var-value: preview
-      extra-env: BACKEND_ENVIRONMENT_CAPABILITY=preview
+      extra-env: |
+        BACKEND_ENVIRONMENT_CAPABILITY=preview
+        SCHEDULE_WIDGET_IOS=0
       mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PREVIEW }}
@@ -338,7 +343,9 @@ jobs:
       rollout-percentage: ${{ needs.target.outputs.rollout }}
       env-var-name: OTA_CHANNEL
       env-var-value: production
-      extra-env: BACKEND_ENVIRONMENT_CAPABILITY=production
+      extra-env: |
+        BACKEND_ENVIRONMENT_CAPABILITY=production
+        SCHEDULE_WIDGET_IOS=0
       mobile-shared-version: 1.3.3
     secrets:
       xprem-token: ${{ secrets.XPREM_TOKEN_PRODUCTION }}
