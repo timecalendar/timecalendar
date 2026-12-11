@@ -1449,8 +1449,8 @@ describe("OwnedCalendarShell", () => {
     expect(monday.getByText("15")).toHaveStyle({
       color: Colors.light.calendarDate,
       width: "100%",
-      height: "100%",
       fontSize: 20,
+      lineHeight: 24,
       fontWeight: 700,
       textAlign: "center",
       textAlignVertical: "center",

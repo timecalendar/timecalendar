@@ -258,6 +258,146 @@ describe("useOwnedCalendarCoordinator", () => {
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 300, animated: false })
     })
 
+    it("commits a pinch that settled on the UI thread when a resize reaches JS before its settlement", async () => {
+      const onZoomSettled = jest.fn()
+      const { result } = await renderMeasured({ onZoomSettled })
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+        handlers.onEnd?.(pinchEvent(1.5), true)
+        handlers.onFinalize?.(pinchEvent(1.5), true)
+      })
+
+      // A rotation reaches JS while the settlement is still queued.
+      await act(async () =>
+        result.current.onViewportGeometryChange({
+          ...geometry,
+          width: 800,
+          height: 400,
+        }),
+      )
+
+      // The surviving scale and the re-anchored offset reach React at once.
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      const [settlement] = onZoomSettled.mock.calls[0]!
+      expect(settlement).toMatchObject({ pixelsPerHour: 90, source: "pinch" })
+
+      // The stale queued settlement (the previous frame's offset) is ignored.
+      await flush()
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+
+      // The committed offset is the re-anchored one the settlement carried.
+      scrollTo.mockClear()
+      await act(async () => appStateListener()("background"))
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        y: settlement.rawOffset,
+        animated: false,
+      })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+    })
+
+    it("keeps an unacknowledged pinch's offset when a newer pinch is held as the app leaves", async () => {
+      const onZoomSettled = jest.fn()
+      const { result } = await renderMeasured({ onZoomSettled })
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+        handlers.onEnd?.(pinchEvent(1.5), true)
+        handlers.onFinalize?.(pinchEvent(1.5), true)
+        // A second pinch starts before the first settlement drains.
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.2))
+      })
+      scrollTo.mockClear()
+
+      await act(async () => appStateListener()("background"))
+
+      // The second pinch rolls back to the first one's settle; the native
+      // ScrollView is not rewound to the offset before the first pinch.
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+
+      await flush()
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      expect(onZoomSettled).toHaveBeenCalledWith(
+        expect.objectContaining({ pixelsPerHour: 90, source: "pinch" }),
+      )
+    })
+
+    it.each(["before", "after"] as const)(
+      "drops a pending drag end a quick pinch interrupted (rAF %s the pinch start reaches JS)",
+      async (frame) => {
+        const frames: FrameRequestCallback[] = []
+        jest
+          .spyOn(globalThis, "requestAnimationFrame")
+          .mockImplementation((callback) => frames.push(callback))
+        jest
+          .spyOn(globalThis, "cancelAnimationFrame")
+          .mockImplementation(() => {})
+        const onVerticalOffsetSettled = jest.fn()
+        const { result } = await renderMeasured({ onVerticalOffsetSettled })
+        frames.length = 0
+        await act(async () => {
+          result.current.onScrollBeginDrag()
+          result.current.onScrollEndDrag(scrollEvent(200))
+        })
+        expect(frames).toHaveLength(1)
+
+        // A pinch starts and ends on the UI thread before JS hears of it.
+        deferScheduleOnRN()
+        const handlers = pinchHandlers(result)
+        await act(async () => {
+          handlers.onBegin?.(pinchEvent())
+          handlers.onStart?.(pinchEvent())
+          handlers.onUpdate?.(pinchEvent(1.5))
+          handlers.onFinalize?.(pinchEvent(1.5), false)
+        })
+        const runFrames = async () =>
+          act(async () => {
+            for (const callback of frames.splice(0)) callback(0)
+          })
+        if (frame === "before") {
+          await runFrames()
+          await flush()
+        } else {
+          await flush()
+          await runFrames()
+        }
+
+        expect(onVerticalOffsetSettled).not.toHaveBeenCalledWith(200)
+        expect(result.current.isVerticalMovementOwned()).toBe(false)
+      },
+    )
+
+    it("re-reports away from now when the app leaves a pinch Today interrupted", async () => {
+      const onTimelineAwayFromNowChange = jest.fn()
+      const { result } = await renderMeasured({ onTimelineAwayFromNowChange })
+      await act(async () => result.current.settleVertical(scrollEvent(0)))
+      expect(onTimelineAwayFromNowChange).toHaveBeenLastCalledWith(true)
+      const calls = onTimelineAwayFromNowChange.mock.calls.length
+
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+      })
+      await act(async () => result.current.scrollToNow())
+      // The finalize that would re-report never runs.
+      await act(async () => appStateListener()("background"))
+
+      expect(onTimelineAwayFromNowChange).toHaveBeenCalledTimes(calls + 1)
+      expect(onTimelineAwayFromNowChange).toHaveBeenLastCalledWith(true)
+    })
+
     it("re-reports away from now when a pinch Today interrupted is cancelled", async () => {
       const onTimelineAwayFromNowChange = jest.fn()
       const { result } = await renderMeasured({ onTimelineAwayFromNowChange })

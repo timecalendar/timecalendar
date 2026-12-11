@@ -744,11 +744,34 @@ describe("calendar zoom settlement", () => {
         })
         expect(result.current.rawOffset.get()).toBe(700)
 
+        // The coordinator's re-anchor commits and releases scroll events.
+        await act(async () =>
+          result.current.verticalCallbacksBlocked.set(false),
+        )
         // Automatic insets on the same frame (mid-drag) keep their offset.
         await act(async () => scroll(result, 640, 300, 34))
         expect(props.onViewportGeometryChange).toHaveBeenLastCalledWith(
           expect.objectContaining({ rawOffset: 640, bottomInset: 34 }),
         )
+      })
+    })
+
+    it("blocks iOS scroll callbacks from a resized frame until JS re-anchors", async () => {
+      await withOs("ios", async () => {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        await act(async () => scroll(result, 700, 600))
+        expect(result.current.rawOffset.get()).toBe(700)
+
+        // Rotating: the resized frame's scroll event blocks the next ones.
+        await act(async () => scroll(result, 650, 300))
+        expect(result.current.verticalCallbacksBlocked.get()).toBe(true)
+
+        // UIKit adjusts the new frame (an automatic inset) before JS drains
+        // the geometry change: its clamped offset must not land.
+        await act(async () => scroll(result, 420, 300))
+        expect(result.current.rawOffset.get()).toBe(700)
       })
     })
 

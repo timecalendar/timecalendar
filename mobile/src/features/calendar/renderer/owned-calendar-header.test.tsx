@@ -156,6 +156,15 @@ describe("OwnedCalendarDateHeader", () => {
     ).toBe(15)
   })
 
+  it("lets the badge centre the day numeral instead of stretching it", async () => {
+    await render(header({ committed: true, registerHeading: jest.fn() }))
+    const style = StyleSheet.flatten(screen.getByText("15").props.style)
+    // A full-height line box pins the numeral to the badge's top on iOS,
+    // where `textAlignVertical` does not exist.
+    expect(style.height).toBeUndefined()
+    expect(style).toMatchObject({ fontSize: 20, lineHeight: 24 })
+  })
+
   describe("all-day lane", () => {
     const pageKey = presentation(INDEX).pageKey
     const laneId = `owned-calendar-all-day-lane-${pageKey}`
