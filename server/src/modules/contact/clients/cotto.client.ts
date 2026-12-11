@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { Logger } from "@nestjs/common"
 import type { CottoFeedbackConfig } from "modules/contact/config/feedback-provider.config"
 import {
@@ -14,6 +15,7 @@ import {
  */
 export type CottoFeedbackBody = {
   text: string
+  external_id: string
   author_email?: string
   author_name?: string
 }
@@ -106,12 +108,13 @@ const contextLines = (
     : lines
 }
 
-export const buildCottoFeedbackBody = ({
-  message,
-  email,
-  name,
-  data,
-}: FeedbackSubmission): CottoFeedbackBody => {
+// Without an external_id Cotto treats an identical body as a repeat and keeps
+// the first, so a user re-reporting the same words later would be dropped. One
+// id per submission keeps Crisp's one-conversation-per-submission behaviour.
+export const buildCottoFeedbackBody = (
+  { message, email, name, data }: FeedbackSubmission,
+  externalId: string,
+): CottoFeedbackBody => {
   const normalizedEmail = email.trim()
   const attributable =
     normalizedEmail.length <= AUTHOR_EMAIL_MAX_LENGTH &&
@@ -134,6 +137,7 @@ export const buildCottoFeedbackBody = ({
 
   return {
     text: `${body}${context}`,
+    external_id: externalId,
     ...(attributable ? { author_email: normalizedEmail } : {}),
     ...(attributable && authorName ? { author_name: authorName } : {}),
   }
@@ -176,7 +180,12 @@ export class CottoClient implements FeedbackProvider {
           Accept: "application/json",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(buildCottoFeedbackBody(submission)),
+        body: JSON.stringify(
+          buildCottoFeedbackBody(
+            submission,
+            `timecalendar-feedback-${randomUUID()}`,
+          ),
+        ),
         // A redirected POST would be replayed as a GET and drop the report.
         redirect: "error",
         signal: AbortSignal.timeout(this.timeoutMs),

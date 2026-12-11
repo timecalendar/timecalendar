@@ -1,9 +1,12 @@
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { Logger } from "@nestjs/common"
 import {
   buildCottoFeedbackBody,
   COTTO_REQUEST_TIMEOUT_MS,
   COTTO_TEXT_MAX_LENGTH,
   CottoClient,
+  type CottoFeedbackBody,
   CottoDeliveryError,
 } from "modules/contact/clients/cotto.client"
 import type { FeedbackSubmission } from "modules/contact/providers/feedback-provider"
@@ -30,8 +33,11 @@ const PRIVATE_PATTERN =
   /secret-webhook-token|cotto\.example\.com|private|example\.fr|Licence/
 
 describe("buildCottoFeedbackBody", () => {
+  const build = (submission: FeedbackSubmission) =>
+    buildCottoFeedbackBody(submission, "feedback-1")
+
   it("maps the message, author and diagnostic context onto the webhook body", () => {
-    expect(buildCottoFeedbackBody(privateSubmission)).toEqual({
+    expect(build(privateSubmission)).toEqual({
       text: [
         "private submitted message",
         "",
@@ -43,6 +49,7 @@ describe("buildCottoFeedbackBody", () => {
         "Calendar URL: webcal://example.fr/calendar.ics",
         "Calendar IDs: calendar-1,calendar-2",
       ].join("\n"),
+      external_id: "feedback-1",
       author_email: "private.person@example.fr",
       author_name: "Private Person",
     })
@@ -50,7 +57,7 @@ describe("buildCottoFeedbackBody", () => {
 
   it("sends the bare message when there is no context, and omits an empty author name", () => {
     expect(
-      buildCottoFeedbackBody({
+      build({
         message: "  Please add dark mode  ",
         email: "123@example.fr",
         name: "",
@@ -58,12 +65,13 @@ describe("buildCottoFeedbackBody", () => {
       }),
     ).toEqual({
       text: "Please add dark mode",
+      external_id: "feedback-1",
       author_email: "123@example.fr",
     })
   })
 
   it("keeps grade names and unknown context keys after the known ones", () => {
-    const { text } = buildCottoFeedbackBody({
+    const { text } = build({
       message: "Message",
       email: "student@example.fr",
       name: "Student",
@@ -76,7 +84,7 @@ describe("buildCottoFeedbackBody", () => {
   it.each(["élève@example.fr", "student@example", "not-an-email", "a@b.c"])(
     "moves an address Cotto would reject (%s) into the text instead of failing the report",
     (email) => {
-      const body = buildCottoFeedbackBody({
+      const body = build({
         message: "Message",
         email,
         name: "Student",
@@ -85,6 +93,7 @@ describe("buildCottoFeedbackBody", () => {
 
       expect(body).toEqual({
         text: `Message\n\n---\nEmail: ${email}\nDevice: Pixel 9`,
+        external_id: "feedback-1",
       })
     },
   )
@@ -93,12 +102,12 @@ describe("buildCottoFeedbackBody", () => {
     const email = `${"a".repeat(250)}@example.fr`
 
     expect(
-      buildCottoFeedbackBody({ message: "Message", email, name: "", data: {} }),
+      build({ message: "Message", email, name: "", data: {} }),
     ).not.toHaveProperty("author_email")
   })
 
   it("caps the author name at Cotto's 200 characters", () => {
-    const body = buildCottoFeedbackBody({
+    const body = build({
       message: "Message",
       email: "student@example.fr",
       name: "N".repeat(300),
@@ -110,7 +119,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it("truncates an oversized message so the text, context included, fits Cotto's 20,000 characters", () => {
-    const { text } = buildCottoFeedbackBody({
+    const { text } = build({
       message: "m".repeat(30_000),
       email: "student@example.fr",
       name: "",
@@ -122,7 +131,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it("never splits a surrogate pair when truncating", () => {
-    const { text } = buildCottoFeedbackBody({
+    const { text } = build({
       message: "😀".repeat(15_000),
       email: "student@example.fr",
       name: "",
@@ -134,7 +143,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it("caps each context value so one field cannot crowd out the message", () => {
-    const { text } = buildCottoFeedbackBody({
+    const { text } = build({
       message: "Message",
       email: "student@example.fr",
       name: "",
@@ -148,7 +157,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it("strips control characters and lone surrogates that would inflate the JSON body", () => {
-    const { text } = buildCottoFeedbackBody({
+    const { text } = build({
       message: "line one\u0000\u0007\nline\ttwo\u001b\ud800",
       email: "student@example.fr",
       name: "",
@@ -159,7 +168,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it("stays under Cotto's 64 kB body limit for a worst-case submission", () => {
-    const body = buildCottoFeedbackBody({
+    const body = build({
       message: "\u0001ह".repeat(40_000),
       email: `${"a".repeat(240)}@example.fr`,
       name: "ह".repeat(500),
@@ -175,7 +184,7 @@ describe("buildCottoFeedbackBody", () => {
 
   it("never sends an empty text, which Cotto rejects", () => {
     expect(
-      buildCottoFeedbackBody({
+      build({
         message: "   ",
         email: "student@example.fr",
         name: "",
@@ -224,10 +233,27 @@ describe("CottoClient", () => {
       },
     })
     expect(init?.signal).toBeInstanceOf(AbortSignal)
-    expect(JSON.parse(init?.body as string)).toEqual(
-      buildCottoFeedbackBody(privateSubmission),
+    const body = JSON.parse(init?.body as string) as CottoFeedbackBody
+    expect(body.external_id).toMatch(
+      /^timecalendar-feedback-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    )
+    expect(body).toEqual(
+      buildCottoFeedbackBody(privateSubmission, body.external_id),
     )
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("gives identical submissions distinct external ids, so Cotto keeps both", async () => {
+    fetchSpy.mockImplementation(async () => new Response(null, { status: 202 }))
+
+    await client().send(privateSubmission)
+    await client().send(privateSubmission)
+
+    const [first, second] = fetchSpy.mock.calls.map(
+      ([, init]) =>
+        (JSON.parse(init?.body as string) as CottoFeedbackBody).external_id,
+    )
+    expect(first).not.toBe(second)
   })
 
   it("defaults the request timeout to ten seconds", async () => {
@@ -325,14 +351,33 @@ describe("CottoClient", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(PRIVATE_PATTERN)
   })
 
-  it("treats a refused redirect as a request failure", async () => {
-    fetchSpy.mockRejectedValueOnce(new TypeError("fetch failed"))
-
-    await expect(client().send(privateSubmission)).rejects.toMatchObject({
-      stage: "request",
+  it("refuses to follow a redirect, which would replay the POST as a GET", async () => {
+    const requests: string[] = []
+    const server = createServer((request, response) => {
+      requests.push(`${request.method} ${request.url}`)
+      request.resume()
+      response.writeHead(302, { Location: "/elsewhere" }).end()
     })
-    expect(warn).toHaveBeenCalledWith(
-      "Cotto feedback webhook request failed: network error",
-    )
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const { port } = server.address() as AddressInfo
+
+    try {
+      const error = await new CottoClient({
+        webhookUrl: `http://127.0.0.1:${port}/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`,
+      })
+        .send(privateSubmission)
+        .catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(CottoDeliveryError)
+      expect(error).toMatchObject({ stage: "request" })
+      expect(requests).toEqual([
+        `POST /hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`,
+      ])
+      expect(warn).toHaveBeenCalledWith(
+        "Cotto feedback webhook request failed: network error",
+      )
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
   })
 })

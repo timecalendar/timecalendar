@@ -44,6 +44,26 @@ export const sanitizedOutgoingHttpAttributes = (
   }
 }
 
+/**
+ * The same bounded attributes for requests made with Node's global `fetch`,
+ * which runs on undici and bypasses instrumentation-http. The request path can
+ * carry a credential (Cotto's feedback webhook token), so it never reaches a
+ * span. This hook must not throw: undici's instrumentation would then keep its
+ * raw URL attributes.
+ */
+export const sanitizedOutgoingFetchAttributes = (request: {
+  origin: string
+}): Attributes => {
+  let target: RequestOptions = { protocol: "https:" }
+  try {
+    const { protocol, hostname } = new URL(request.origin)
+    target = { protocol, hostname }
+  } catch {
+    // An unparseable origin classifies as "invalid" below.
+  }
+  return sanitizedOutgoingHttpAttributes(target)
+}
+
 const isOutgoingHttpRequest = (
   request: ClientRequest | IncomingMessage,
 ): request is ClientRequest =>
@@ -57,6 +77,14 @@ export const createNodeInstrumentations =
       // HTTP spans retain the bounded upstream. Lower-level connect spans expose
       // the original destination hostname and add no causal layer of their own.
       "@opentelemetry/instrumentation-net": { enabled: false },
+      "@opentelemetry/instrumentation-undici": {
+        startSpanHook: sanitizedOutgoingFetchAttributes,
+        // The peer address is recorded once request headers are sent, after
+        // the start hook; the response hook is the first point to replace it.
+        responseHook: (span) => {
+          span.setAttribute("network.peer.address", "[redacted]")
+        },
+      },
       "@opentelemetry/instrumentation-http": {
         startOutgoingSpanHook: sanitizedOutgoingHttpAttributes,
         requestHook: (span, request) => {
