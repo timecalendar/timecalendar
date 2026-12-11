@@ -154,7 +154,7 @@ function collapseCompactStack(): void {
   if (typeof router.canDismiss === "function" && router.canDismiss()) {
     router.dismissAll()
   } else {
-    router.replace("/(tabs)")
+    router.replace("/")
   }
 }
 
