@@ -260,7 +260,7 @@ export function TasksHubScreen() {
                     presentation="section"
                     symbol={{ ios: "checklist", android: "check_circle" }}
                     title={t("tasksHub.empty.title")}
-                    caption={t("tasksHub.empty.noExams")}
+                    caption={t("tasksHub.empty.caption")}
                     action={{
                       label: t("tasksHub.add"),
                       onPress: openAdd,

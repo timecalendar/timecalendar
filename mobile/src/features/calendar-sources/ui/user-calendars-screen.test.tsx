@@ -94,7 +94,9 @@ describe("UserCalendarsScreen", () => {
   it("renders the empty state once the read has resolved with no calendars", async () => {
     await render(<UserCalendarsScreen />)
     expect(screen.getByText("No calendars yet")).toBeTruthy()
-    expect(screen.getByText("No calendars imported.")).toBeTruthy()
+    expect(
+      screen.getByText("Import your timetable to see your classes."),
+    ).toBeTruthy()
     expect(screen.queryByTestId("user-calendars-list")).toBeNull()
   })
 

@@ -69,6 +69,7 @@ export function GalleryIndexScreen() {
           <StatusView
             kind="empty"
             presentation="screen"
+            symbol={{ ios: "magnifyingglass", android: "search" }}
             title={t("gallery.noResults")}
             testID="gallery-no-results"
           />

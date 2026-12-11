@@ -84,7 +84,11 @@ describe("PersonalEventsList", () => {
     const { getByText, getByTestId } = await render(<PersonalEventsList />)
 
     expect(getByText("No personal events")).toBeTruthy()
-    expect(getByText("Events you add appear here.")).toBeTruthy()
+    expect(
+      getByText(
+        "Add appointments, revision sessions or reminders that aren’t in your timetable.",
+      ),
+    ).toBeTruthy()
     expect(getByTestId("personal-events-list")).toHaveProp(
       "contentInsetAdjustmentBehavior",
       "never",

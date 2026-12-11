@@ -57,6 +57,10 @@ export function UserCalendarsScreen() {
             <StatusView
               kind="empty"
               presentation="screen"
+              symbol={{
+                ios: "calendar.badge.plus",
+                android: "calendar_add_on",
+              }}
               title={t("userCalendars.emptyTitle")}
               caption={t("userCalendars.empty")}
               testID="user-calendars-empty"

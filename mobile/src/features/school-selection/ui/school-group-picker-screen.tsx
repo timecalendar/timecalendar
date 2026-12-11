@@ -181,7 +181,10 @@ function SchoolGroupPicker() {
               <StatusView
                 kind="empty"
                 presentation="section"
+                symbol={{ ios: "person.3", android: "group" }}
                 title={t("onboarding.group.empty")}
+                caption={t("onboarding.group.emptyCaption")}
+                testID="onboarding-group-empty"
               />
             )}
 
