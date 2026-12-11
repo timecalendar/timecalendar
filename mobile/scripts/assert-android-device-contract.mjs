@@ -105,6 +105,98 @@ export const verifyReleaseDebugSymbols = (buildGradle) => {
   )
 }
 
+const REQUIRED_ANDROID_BACKUP_INCLUDES = [
+  { domain: "file", path: "SQLite/" },
+  { domain: "file", path: "mmkv/" },
+  { domain: "root", path: "app_flutter/simple_database.db" },
+  { domain: "sharedpref", path: "FlutterSharedPreferences.xml" },
+  { domain: "sharedpref", path: "FlutterSharedPreferences.xml.bak" },
+]
+
+const parseIncludeTags = (label, block) => {
+  const withoutComments = block.replace(/<!--[\s\S]*?-->/g, "")
+  const tags = withoutComments.match(/<include\b[^>]*>/g) ?? []
+  return tags.map((tag) => {
+    const domain = tag.match(/\bdomain="([^"]*)"/)?.[1]
+    const rulePath = tag.match(/\bpath="([^"]*)"/)?.[1]
+    assert.ok(
+      domain && domain.trim().length > 0,
+      `${label} contains an <include> without a domain: ${tag}`,
+    )
+    assert.ok(
+      rulePath !== undefined && !/^(\s*|\.|\/|\.\/)$/.test(rulePath),
+      `${label} must stay an explicit allowlist without empty or catch-all paths: ${tag}`,
+    )
+    assert.doesNotMatch(
+      rulePath,
+      /com\.google\.(android\.gms|firebase)/,
+      `${label} must not include Firebase or GMS shared preferences: ${tag}`,
+    )
+    return `${domain}:${rulePath}`
+  })
+}
+
+const verifyBackupRuleBlock = (label, block) => {
+  assert.ok(block, `${label} must be present`)
+  const actual = parseIncludeTags(label, block)
+  const expected = REQUIRED_ANDROID_BACKUP_INCLUDES.map(
+    ({ domain, path: rulePath }) => `${domain}:${rulePath}`,
+  )
+  for (const entry of expected) {
+    assert.ok(
+      actual.includes(entry),
+      `${label} must include ${entry} for durable local student data`,
+    )
+  }
+  assert.deepEqual(
+    [...actual].sort(),
+    [...expected].sort(),
+    `${label} must declare only the expected allowlist entries`,
+  )
+}
+
+export const verifyAndroidBackupCompliance = (manifest, backupRules) => {
+  const application = manifest.match(/<application\b[^>]*>/)?.[0]
+  assert.ok(
+    application,
+    "Generated Android manifest must declare <application>",
+  )
+  assert.match(
+    application,
+    /android:allowBackup="true"/,
+    'Generated Android manifest must pin android:allowBackup="true"',
+  )
+  assert.match(
+    application,
+    /android:fullBackupContent="@xml\/timecalendar_backup_rules"/,
+    "Generated Android manifest must wire android:fullBackupContent",
+  )
+  assert.match(
+    application,
+    /android:dataExtractionRules="@xml\/timecalendar_data_extraction_rules"/,
+    "Generated Android manifest must wire android:dataExtractionRules",
+  )
+
+  const fullBackup = backupRules["timecalendar_backup_rules.xml"]?.match(
+    /<full-backup-content>([\s\S]*?)<\/full-backup-content>/,
+  )?.[1]
+  verifyBackupRuleBlock(
+    "timecalendar_backup_rules.xml <full-backup-content>",
+    fullBackup,
+  )
+
+  const dataExtraction =
+    backupRules["timecalendar_data_extraction_rules.xml"] ?? ""
+  verifyBackupRuleBlock(
+    "timecalendar_data_extraction_rules.xml <cloud-backup>",
+    dataExtraction.match(/<cloud-backup>([\s\S]*?)<\/cloud-backup>/)?.[1],
+  )
+  verifyBackupRuleBlock(
+    "timecalendar_data_extraction_rules.xml <device-transfer>",
+    dataExtraction.match(/<device-transfer>([\s\S]*?)<\/device-transfer>/)?.[1],
+  )
+}
+
 export const verifyAndroidContract = ({ manifest, gradleProperties }) => {
   const activity = manifest.match(
     /<activity\b[^>]*android:name="\.MainActivity"[^>]*>/,
@@ -148,6 +240,22 @@ export const verifyGeneratedAndroidProject = (androidRoot) => {
   console.log(`Blocked permissions verified=${blockedPermissions}`)
 
   const res = path.join(androidRoot, "app/src/main/res")
+  const backupRuleFiles = [
+    "timecalendar_backup_rules.xml",
+    "timecalendar_data_extraction_rules.xml",
+  ]
+  const backupRules = Object.fromEntries(
+    backupRuleFiles.map((file) => {
+      const rulePath = path.join(res, "xml", file)
+      assert.ok(
+        fs.existsSync(rulePath),
+        `Backup rule XML is missing at ${rulePath}`,
+      )
+      return [file, fs.readFileSync(rulePath, "utf8")]
+    }),
+  )
+  verifyAndroidBackupCompliance(manifest, backupRules)
+  console.log("Android Auto Backup & D2D allowlist=present")
   for (const density of ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]) {
     const icon = path.join(res, `drawable-${density}`, "notification_icon.png")
     assert.ok(fs.existsSync(icon), `Notification icon is missing at ${icon}`)
@@ -283,6 +391,110 @@ const runSelfTest = () => {
   assert.throws(
     () => verifyReleaseDebugSymbols("release {\n}"),
     /FULL native debug symbols/,
+  )
+
+  const backupManifest = `<manifest>
+  <application android:allowBackup="true" android:fullBackupContent="@xml/timecalendar_backup_rules" android:dataExtractionRules="@xml/timecalendar_data_extraction_rules">
+  </application>
+</manifest>`
+  const allIncludes = REQUIRED_ANDROID_BACKUP_INCLUDES.map(
+    ({ domain, path: rulePath }) =>
+      `<include domain="${domain}" path="${rulePath}" />`,
+  ).join("\n    ")
+  const validBackupRules = {
+    "timecalendar_backup_rules.xml": `<full-backup-content>
+    ${allIncludes}
+</full-backup-content>`,
+    "timecalendar_data_extraction_rules.xml": `<data-extraction-rules>
+  <cloud-backup>
+    ${allIncludes}
+  </cloud-backup>
+  <device-transfer>
+    ${allIncludes}
+  </device-transfer>
+</data-extraction-rules>`,
+  }
+  verifyAndroidBackupCompliance(backupManifest, validBackupRules)
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(
+        backupManifest.replace(
+          'android:allowBackup="true"',
+          'android:allowBackup="false"',
+        ),
+        validBackupRules,
+      ),
+    /must pin android:allowBackup="true"/,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_backup_rules.xml":
+          '<full-backup-content><include domain="file" path="mmkv/" /></full-backup-content>',
+      }),
+    /must include file:SQLite\//,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_backup_rules.xml": `<full-backup-content>
+    <!-- <include domain="file" path="SQLite/" /> -->
+    <include domain="file" path="mmkv/" />
+    <include domain="root" path="app_flutter/simple_database.db" />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml.bak" />
+</full-backup-content>`,
+      }),
+    /must include file:SQLite\//,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_data_extraction_rules.xml": `<data-extraction-rules>
+  <cloud-backup>
+    ${allIncludes}
+  </cloud-backup>
+  <device-transfer>
+  </device-transfer>
+</data-extraction-rules>`,
+      }),
+    /<device-transfer> must include/,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_backup_rules.xml": `<full-backup-content>
+    ${allIncludes}
+    <include domain="sharedpref" />
+</full-backup-content>`,
+      }),
+    /must stay an explicit allowlist/,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_backup_rules.xml": `<full-backup-content>
+    ${allIncludes}
+    <include domain="sharedpref" path="" />
+</full-backup-content>`,
+      }),
+    /must stay an explicit allowlist/,
+  )
+  assert.throws(
+    () =>
+      verifyAndroidBackupCompliance(backupManifest, {
+        ...validBackupRules,
+        "timecalendar_backup_rules.xml": `<full-backup-content>
+    ${allIncludes}
+    <include domain="sharedpref" path="." />
+</full-backup-content>`,
+      }),
+    /must stay an explicit allowlist/,
   )
   console.log("Android device-contract parser self-test passed")
 }

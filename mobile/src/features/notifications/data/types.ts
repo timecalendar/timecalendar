@@ -16,9 +16,11 @@ export const NOTIFICATION_KEYS = {
   frequency: "notifications.frequency",
   nbDaysAhead: "notifications.nbDaysAhead",
   isActive: "notifications.isActive",
-  // Device-level record that the OS permission prompt was shown once — the
-  // automatic prompt never repeats (an explicit settings action still may).
+  // Device-level record that the OS permission prompt was shown once.
+  // Paired with permissionRequestedInstallId so a backup restored onto a new
+  // device does not suppress the first OS prompt on the replacement phone.
   permissionRequested: "notifications.permissionRequested",
+  permissionRequestedInstallId: "notifications.permissionRequestedInstallId",
 } as const
 
 // Defaults (Flutter parity + safe-by-default): opt-in, immediate, a conservative

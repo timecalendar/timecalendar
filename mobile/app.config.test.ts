@@ -526,6 +526,19 @@ describe("Store compliance configuration", () => {
     },
   )
 
+  it.each(variants)(
+    "pins Android Auto Backup and wires the backup allowlist plugin (%o)",
+    (environment) => {
+      const config = resolveConfig(environment)
+
+      expect(config.android?.allowBackup).toBe(true)
+      expect(config.plugins).toContain("./plugins/with-android-backup.js")
+      expect(config.plugins).not.toContain(
+        "./modules/legacy-migration-source/app.plugin.js",
+      )
+    },
+  )
+
   it("wires the Android notification plugin and its monochrome icon", () => {
     const config = resolveConfig({ OTA_CHANNEL: "production" })
 

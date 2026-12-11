@@ -49,6 +49,8 @@ export const STORAGE_KEYS = {
   notificationSyncDirty: "notifications.sync.dirty",
   notificationSyncGeneration: "notifications.sync.generation",
   notificationPermissionRequested: "notifications.permissionRequested",
+  notificationPermissionRequestedInstallId:
+    "notifications.permissionRequestedInstallId",
   feedbackLastEmail: "feedback.lastEmail",
   persistedSchoolSelectionQuery: "rq.schoolSelection.cache",
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
@@ -87,6 +89,8 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.notificationSyncDirty]: "backend-bound",
   [STORAGE_KEYS.notificationSyncGeneration]: "backend-bound",
   [STORAGE_KEYS.notificationPermissionRequested]: "environment-independent",
+  [STORAGE_KEYS.notificationPermissionRequestedInstallId]:
+    "environment-independent",
   [STORAGE_KEYS.feedbackLastEmail]: "backend-bound",
   [STORAGE_KEYS.persistedSchoolSelectionQuery]: "backend-bound",
   [STORAGE_KEYS.exportGuideLkgRegistry]: "backend-bound",

@@ -17,10 +17,12 @@ import {
   getIsActive,
   getNbDaysAhead,
   getPermissionRequested,
+  getPermissionRequestedInstallId,
   setFrequency,
   setIsActive,
   setNbDaysAhead,
   setPermissionRequested,
+  setPermissionRequestedInstallId,
   useFrequency,
   useIsActive,
   useNbDaysAhead,
@@ -38,6 +40,7 @@ beforeEach(() => {
   remove(NOTIFICATION_KEYS.nbDaysAhead)
   remove(NOTIFICATION_KEYS.isActive)
   remove(NOTIFICATION_KEYS.permissionRequested)
+  remove(NOTIFICATION_KEYS.permissionRequestedInstallId)
 })
 
 describe("notification pref parsers", () => {
@@ -150,8 +153,11 @@ describe("reactive notification preference reads", () => {
 describe("permission-requested record", () => {
   it("defaults to false and records the prompt without dirtying intent", () => {
     expect(getPermissionRequested()).toBe(false)
+    expect(getPermissionRequestedInstallId()).toBeUndefined()
     setPermissionRequested()
+    setPermissionRequestedInstallId("ios:install-1")
     expect(getPermissionRequested()).toBe(true)
+    expect(getPermissionRequestedInstallId()).toBe("ios:install-1")
     expect(isNotificationIntentDirty()).toBe(false)
   })
 })
