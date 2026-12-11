@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-// lint-format.md → L11. Lints each import form through the real
+// L11 (zone offsets come from the instant). Lints each import form through the real
 // oxlint.config.mts, so the test proves the rule is wired to src/ as well as
 // what it matches. Oxlint runs in a child process: it is a native binary.
 const PROBE_DIR = "src/features/calendar/data"

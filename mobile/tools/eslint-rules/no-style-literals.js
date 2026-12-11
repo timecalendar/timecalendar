@@ -1,6 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Style literals)
-// and ADR 077.
-//
 // Visual style values come from the token layer (`src/theme/`) and the type
 // ramp: colors from `useTheme()`, type from `ThemedText type=` / `TypeRamp`,
 // elevation from `Elevation.raised`, spacing from `Spacing`, corner radii from
@@ -229,16 +226,12 @@ module.exports = {
       },
     ],
     messages: {
-      colorLiteral:
-        "Colors come from useTheme() (lint-format.md → Style literals, ADR 077).",
-      typographyLiteral:
-        "Type comes from ThemedText type= or TypeRamp (lint-format.md → Style literals, ADR 077).",
+      colorLiteral: "Colors come from useTheme().",
+      typographyLiteral: "Type comes from ThemedText type= or TypeRamp.",
       legacyShadow:
-        "Elevation is Elevation.raised as boxShadow, not shadow*/elevation keys or a literal (lint-format.md → Style literals, ADR 077).",
-      spacingLiteral:
-        "Spacing comes from Spacing (lint-format.md → Style literals, ADR 077).",
-      radiusLiteral:
-        "Corner radii come from Radii or ListGeometry (lint-format.md → Style literals, ADR 077).",
+        "Elevation is Elevation.raised as boxShadow, not shadow*/elevation keys or a literal.",
+      spacingLiteral: "Spacing comes from Spacing.",
+      radiusLiteral: "Corner radii come from Radii or ListGeometry.",
     },
   },
 

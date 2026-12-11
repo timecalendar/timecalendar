@@ -9,8 +9,7 @@
  * interpolation anywhere in this file: the harness runs against fixtures today
  * and the shipped repository will run against real tokens tomorrow.
  *
- * Contract this implements — `docs/react-native-migration/05-tech-specs/activity-revival.md`,
- * architecture decision 2:
+ * Contract this implements:
  *
  *   - Tokens resolve through the indexed `calendar.token`.
  *   - Pages are keyset-ordered `createdAt DESC, id DESC`, constrained to

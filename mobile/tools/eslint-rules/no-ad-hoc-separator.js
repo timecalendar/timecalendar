@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Lists) and ADR 073.
-//
 // A list separator is `Separator` or `ListRowSeparator` from `@/design`, which own
 // the platform thickness, the separator color, the inset to the row's text start
 // and the hidden-from-assistive-technology semantics. The rule reports a style
@@ -41,7 +39,7 @@ module.exports = {
     schema: [],
     messages: {
       adHocSeparator:
-        "List separators are Separator / ListRowSeparator from @/design (ADR 073, lint-format.md → Lists).",
+        "List separators are Separator / ListRowSeparator from @/design.",
     },
   },
 

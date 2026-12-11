@@ -100,8 +100,8 @@ step "3/4  API client types"
 # explicitly too rather than leaning on a side effect. Idempotent.
 #
 # Note: this also writes core.hooksPath, which lives in the *shared* git config and
-# is therefore one host-wide value for every worktree. See docs/agent-dev-environment.md
-# §5 if a sibling worktree suddenly stops linting.
+# is therefore one host-wide value for every worktree: if a sibling worktree
+# suddenly stops linting, re-run this script there.
 step "4/4  Git hooks (husky)"
 (cd "$HERE" && pnpm exec husky) && green "✓ pre-commit hook installed"
 

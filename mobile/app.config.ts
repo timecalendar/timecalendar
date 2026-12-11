@@ -188,7 +188,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // fingerprint policy: an OTA JS update is only delivered to a build whose
     // native runtime is compatible; any native-affecting change (new plugin, a
     // dep with native code, an SDK bump) forces a fresh native build instead of a
-    // silently-incompatible OTA. See the Architecture Book "EAS / distribution".
+    // silently-incompatible OTA.
     runtimeVersion: { policy: "fingerprint" },
     ios: {
       // iOS uses the top-level `icon` (the brand 1024² master, opaque, no alpha).
@@ -333,8 +333,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "expo-build-properties",
         {
           // K-2 floors were iOS 15.1 / minSdk 24; SDK 56's own iOS minimum is
-          // 16.4, so that is the effective floor (K-2 revisit recorded in
-          // migration-approach.md §8 and the Architecture Book).
+          // 16.4, so that is the effective floor.
           // useFrameworks "dynamic" is mandatory for @react-native-firebase 27:
           // Firebase Apple SDK 13 ships only through SPM, and RNFB's
           // firebase_spm.rb fails `pod install` on static pod linkage ("SPM +

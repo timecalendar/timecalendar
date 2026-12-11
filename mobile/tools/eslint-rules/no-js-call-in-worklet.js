@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Worklet safety)
-//
 // A worklet may only call functions that were themselves workletized. Calling a
 // plain JS function from the UI thread throws at runtime ("Tried to
 // synchronously call a non-worklet function"), and nothing else catches it:

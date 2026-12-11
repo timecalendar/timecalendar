@@ -54,8 +54,7 @@ UTC day, keeping the negative assertion meaningful if a job crosses midnight.
   `http://10.0.2.2:3005` for Android or `http://localhost:3005` for iOS, with
   `APP_VARIANT=development` and
   `BACKEND_ENVIRONMENT_CAPABILITY=development`.
-- CI disables `apsd` in the iOS simulator with `quiesce-ios-simulator.sh`
-  ([testing.md](../../docs/mobile/architecture-book/testing.md) → E2E); local
+- CI disables `apsd` in the iOS simulator with `quiesce-ios-simulator.sh`; local
   simulators do not need it.
 
 From `mobile/`:
@@ -72,7 +71,7 @@ down once. `--keep-up` retains the stack and prints the log/teardown commands.
 
 ## Retry and static integrity
 
-ADR 038 remains binding. Normal local runs attempt each flow once; Android CI
+Normal local runs attempt each flow once; Android CI
 requests two attempts and iOS CI up to four. Retry classification is structural and reads
 Maestro's per-flow `commands.json`. Assertion evidence, an independent failed
 command, an evaluated assertion, or an interaction in the final restart epoch is
@@ -116,12 +115,12 @@ change.
 Do not mechanically recreate a removed assertion. Add lower-level coverage only
 when a valuable behavior is genuinely absent, and prefer replacing a smoke
 journey over growing the daily pack. More than five top-level business journeys
-requires a new board decision (ADR 057).
+requires an explicit owner decision.
 
 ## CI evidence
 
 The native workflow runs daily on `main` and may be manually dispatched with an
 explicit ref or SHA. Every run resolves one immutable commit, builds the server
-image and runs both platforms against it; nothing is skipped (ADR 071). Android and iOS
+image and runs both platforms against it; nothing is skipped. Android and iOS
 retain Maestro debug output and server logs on failure. Native results are health
 evidence; ordinary pull requests rely on the static and lower-level gates above.

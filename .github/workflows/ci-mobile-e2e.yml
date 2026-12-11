@@ -4,7 +4,7 @@ name: CI mobile E2E
 # daily/manual health signal, not a pull-request gate. Every scheduled and
 # manual run resolves one immutable commit, builds the server image and runs
 # both platforms against it; nothing is skipped, so a run's conclusion is the
-# lane's real state (ADR 071).
+# lane's real state.
 #
 # This workflow is self-contained: it builds its own server image (cache-from
 # type=gha — a fast cache hit when ci-build-deploy already built it for this

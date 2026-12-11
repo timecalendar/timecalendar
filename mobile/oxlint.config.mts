@@ -1,6 +1,4 @@
-// Oxlint config for mobile/. Rule rationale:
-// docs/mobile/architecture-book/lint-format.md (ADR 081 records the move from
-// ESLint + Prettier to Oxlint + Oxfmt).
+// Oxlint config for mobile/. Each rule's rationale sits beside it.
 //
 // Overrides are ordered like the ESLint flat-config blocks they replace, and
 // Oxlint resolves them the same way: for a rule, the LAST override that
@@ -101,7 +99,7 @@ const restrictedImportPaths = [
   },
 ]
 
-// The other half of the Activity seam (TIM-397 / ADR 048): SQLite is the
+// The other half of the Activity seam (TIM-397): SQLite is the
 // authoritative source for rendered Activity history and unread metadata, so the
 // tables have exactly one writer. B-1 lets any feature's data/ import @/db, so
 // only a NAMED-import ban confines these two tables to the Activity data layer.
@@ -111,7 +109,7 @@ const dbActivityTablesImportPath = {
   name: "@/db",
   importNames: ["activityLogs", "activityState"],
   message:
-    "Use the @/features/activity/data seam — the Activity tables are read and written only inside src/features/activity/data/ (TIM-397 / ADR 048).",
+    "Use the @/features/activity/data seam — the Activity tables are read and written only inside src/features/activity/data/ (TIM-397).",
 }
 
 // Storage backends are reachable only through their seams (src/storage/, src/db/).
@@ -159,7 +157,7 @@ const chromeSeamImportPatterns = [
 ]
 
 // The Activity refresh seam is the SINGLE issuer of calendar-log requests
-// (TIM-397 / ADR 048): every trigger — calendar sync, push, screen open,
+// (TIM-397): every trigger — calendar sync, push, screen open,
 // foreground — goes through @/features/activity/data so four triggers can never
 // become four requests. That duplication is the capacity risk that got Activity
 // switched off in the first place.
@@ -172,7 +170,7 @@ const chromeSeamImportPatterns = [
 const activityClientImportPattern = {
   regex: "^@/api/generated/calendar-logs($|/)",
   message:
-    "Use the @/features/activity/data seam — the generated calendar-log client is imported only inside src/features/activity/data/ (TIM-397 / ADR 048).",
+    "Use the @/features/activity/data seam — the generated calendar-log client is imported only inside src/features/activity/data/ (TIM-397).",
 }
 
 const exportGuideClientImportPattern = {
@@ -222,28 +220,27 @@ const developerToolsDeepImportPattern = {
 
 const designDeepImportPattern = {
   group: aliasGroups("design", ["gallery"]),
-  message:
-    "Import the design system through the @/design barrel (design-system-proposal §3, lint-format.md → Design layer).",
+  message: "Import the design system through the @/design barrel.",
 }
 
 // Only the @/components/chrome barrel is public; the design layer and
-// src/components/ reach chrome leaves by path (ADR 068, ADR 077).
+// src/components/ reach chrome leaves by path.
 const chromeDeepImportPattern = {
   regex: "^@/components/chrome/",
   message:
-    "Import the native chrome seam through the @/components/chrome barrel (ADR 077, lint-format.md → Design layer).",
+    "Import the native chrome seam through the @/components/chrome barrel.",
 }
 
 const appShellImportPattern = {
   group: aliasGroups("components", ["chrome"]),
   message:
-    "src/components/ outside chrome is the app shell, composed by routes; shared UI comes from @/design or @/components/chrome (ADR 077, lint-format.md → Design layer).",
+    "src/components/ outside chrome is the app shell, composed by routes; shared UI comes from @/design or @/components/chrome.",
 }
 
 const galleryEntryImportPattern = {
   regex: "^@/design/gallery(/|$)",
   message:
-    "The component gallery is developer-only: import @/design/gallery only from src/features/developer, fixtures and src/design/gallery (ADR 068).",
+    "The component gallery is developer-only: import @/design/gallery only from src/features/developer, fixtures and src/design/gallery.",
 }
 
 // Design primitives and chrome import design leaves by path: the barrel would
@@ -251,12 +248,11 @@ const galleryEntryImportPattern = {
 const designBarrelImportPattern = {
   regex: "^@/design$",
   message:
-    "Import the design module by its leaf path (@/design/<folder>/<file>), not the @/design barrel — the barrel would close a require cycle (ADR 068, lint-format.md → Design layer).",
+    "Import the design module by its leaf path (@/design/<folder>/<file>), not the @/design barrel — the barrel would close a require cycle.",
 }
 
-// L9: every symbol icon declares its text scaling through the Icon primitive
-// (accessibility.md → Icon scaling, ADR 065); the chrome seam wraps native
-// symbol APIs itself (ADR 077). Type imports stay allowed.
+// L9: every symbol icon declares its text scaling through the Icon primitive;
+// the chrome seam wraps native symbol APIs itself. Type imports stay allowed.
 const symbolViewImportPath = {
   name: "expo-symbols",
   importNames: ["SymbolView", "unstable_getMaterialSymbolSourceAsync"],
@@ -269,7 +265,7 @@ const symbolsDeepImportPattern = {
   message: symbolViewImportPath.message,
 }
 
-// Buttons are the shared Button (ADR 067, lint-format.md → Buttons). No file
+// Buttons are the shared Button. No file
 // uses these, so the ban carries no flag and no seam exemption.
 const rawTouchablesImportPath = {
   name: "react-native",
@@ -280,7 +276,7 @@ const rawTouchablesImportPath = {
     "TouchableWithoutFeedback",
     "TouchableNativeFeedback",
   ],
-  message: "Use Button from @/design (ADR 067, lint-format.md → Buttons).",
+  message: "Use Button from @/design.",
 }
 
 // Keyboard avoidance belongs to react-native-keyboard-controller behind
@@ -294,12 +290,12 @@ const rawKeyboardAvoidingImportPath = {
     "Use KeyboardSafeActionLayout from @/design (react-native-keyboard-controller, runtime.md → Native deps).",
 }
 
-// L11: zone offsets come from the instant (lint-format.md → L11). The root and
+// L11: zone offsets come from the instant. The root and
 // `fp` barrels expose getTimezoneOffset (also as a default-import member), and
 // each has its own sub-path export; dynamic import() is banned in
 // restrictedSyntax.
 const zoneOffsetTrapMessage =
-  "getTimezoneOffset reads device-local Date fields; use zoneOffsetMinutes from @/features/calendar/data (lint-format.md → L11)."
+  "getTimezoneOffset reads device-local Date fields; use zoneOffsetMinutes from @/features/calendar/data."
 const zoneOffsetTrapImportPaths = ["date-fns-tz", "date-fns-tz/fp"].map(
   (name) => ({
     name,
@@ -322,7 +318,7 @@ const routeEntrypointImportPattern = {
     "Route files under src/app/ are entrypoints — move shared code to a module and import that instead.",
 }
 
-// The DIRECTION of the Activity ↔ calendar-sources edge (TIM-399 / ADR 049 D7).
+// The DIRECTION of the Activity ↔ calendar-sources edge (TIM-399).
 // `activity/data/request.ts` imports @/features/calendar-sources/data, so an
 // import the other way closes a module require cycle. Its failure mode under
 // Metro is a binding that is `undefined` at module-init time — invisible to tsc,
@@ -336,7 +332,7 @@ const routeEntrypointImportPattern = {
 const activityFeatureImportPattern = {
   regex: "^@/features/activity($|/)",
   message:
-    "calendar-sources is a leaf: it must not import @/features/activity — the Activity data layer imports calendar-sources, so the reverse edge closes a module cycle whose failure mode is an `undefined` binding at Metro module init, invisible to tsc (TIM-399 / ADR 049). Observe the removal from the Activity side (useActivityOwnershipPrune).",
+    "calendar-sources is a leaf: it must not import @/features/activity — the Activity data layer imports calendar-sources, so the reverse edge closes a module cycle whose failure mode is an `undefined` binding at Metro module init, invisible to tsc (TIM-399). Observe the removal from the Activity side (useActivityOwnershipPrune).",
 }
 
 // False options belong only to the exact seam dirs/files that legitimately import
@@ -419,7 +415,7 @@ restrictedSyntax.push(
   ].map((selector) => ({
     selector,
     message:
-      "React Native forwards no described-by relation; fold the error into accessibilityHint with fieldErrorHint (ADR 069)",
+      "React Native forwards no described-by relation; fold the error into accessibilityHint with fieldErrorHint",
   })),
 )
 restrictedSyntax.push(
@@ -429,7 +425,7 @@ restrictedSyntax.push(
   ].map((selector) => ({
     selector,
     message:
-      "Import date-fns-tz statically so L11 can check it; zone offsets come from zoneOffsetMinutes in @/features/calendar/data (lint-format.md → L11).",
+      "Import date-fns-tz statically so L11 can check it; zone offsets come from zoneOffsetMinutes in @/features/calendar/data.",
   })),
 )
 
@@ -712,8 +708,8 @@ export default defineConfig({
         banDeveloperTools: false,
       }),
     ),
-    // Design primitives import each other by leaf path, never the barrel (ADR
-    // 068). Fixtures, tests and the gallery get their own blocks below.
+    // Design primitives import each other by leaf path, never the barrel.
+    // Fixtures, tests and the gallery get their own blocks below.
     importsBlock(
       ["src/design/**"],
       restrictedImports([routeEntrypointImportPattern], {
@@ -749,7 +745,7 @@ export default defineConfig({
     ),
     // The chrome wrappers ARE the seam — each is the single import site for
     // one wrapped native-chrome API. Chrome sits below the design layer: it
-    // may import a design leaf, never the @/design barrel (ADR 068).
+    // may import a design leaf, never the @/design barrel.
     importsBlock(
       ["src/components/chrome/**"],
       restrictedImports([routeEntrypointImportPattern], {
@@ -762,7 +758,7 @@ export default defineConfig({
       ["**/*.gallery.tsx", "**/*.gallery.test.tsx"],
     ),
     // The Activity data sublayer is the single issuer of calendar-log
-    // requests (TIM-397 / ADR 048).
+    // requests (TIM-397).
     importsBlock(
       ["src/features/activity/data/**"],
       restrictedImports([], { banActivitySeam: false }),
@@ -778,7 +774,7 @@ export default defineConfig({
         banDeviceColorScheme: false,
       }),
     ),
-    // Fixtures (ADR 064) import gallery types from @/design/gallery.
+    // Fixtures import gallery types from @/design/gallery.
     importsBlock(
       ["src/**/*.gallery.tsx", "src/**/*.gallery.test.tsx"],
       restrictedImports([routeEntrypointImportPattern], {
@@ -828,7 +824,7 @@ export default defineConfig({
       }),
     ),
     // calendar-sources is a LEAF of the Activity graph and must never import
-    // back into it (TIM-399 / ADR 049 D7). This block ADDS a ban, so it
+    // back into it (TIM-399). This block ADDS a ban, so it
     // re-calls restrictedImports() with every base ban; listing only the
     // Activity pattern would silently switch the others off for the feature.
     importsBlock(
@@ -839,7 +835,7 @@ export default defineConfig({
       ]),
     ),
     {
-      // Feature-module boundaries B-1, B-2, B-3, B-7 (ADR 014); the rule file
+      // Feature-module boundaries B-1, B-2, B-3, B-7; the rule file
       // documents each one. Generated code is not a feature; tests import
       // freely.
       files: srcSource,
@@ -854,12 +850,12 @@ export default defineConfig({
           { safeImports: workletSafeImports },
         ],
         "local/no-swiftui-container-identifier": "error",
-        // The native list seam is NativeList* with no aliases (ADR 072).
+        // The native list seam is NativeList* with no aliases.
         "local/no-retired-list-names": "error",
       },
     },
     {
-      // Text buttons are the shared Button (ADR 067).
+      // Text buttons are the shared Button.
       files: ["src/**/*.tsx"],
       excludeFiles: [
         "src/design/button/button.tsx",
@@ -873,7 +869,7 @@ export default defineConfig({
       rules: { "local/no-raw-button": "error" },
     },
     {
-      // Loading and list-empty states are the shared StatusView (ADR 069).
+      // Loading and list-empty states are the shared StatusView.
       files: ["src/**/*.tsx"],
       excludeFiles: [
         "src/design/**",
@@ -885,7 +881,7 @@ export default defineConfig({
       rules: { "local/no-ad-hoc-status": "error" },
     },
     {
-      // List separators are the shared Separator / ListRowSeparator (ADR 073).
+      // List separators are the shared Separator / ListRowSeparator.
       files: ["src/**/*.{ts,tsx}"],
       excludeFiles: [
         "src/design/**",
@@ -897,7 +893,7 @@ export default defineConfig({
       rules: { "local/no-ad-hoc-separator": "error" },
     },
     {
-      // Navigation-bar actions are declared through useHeaderActions (ADR 075).
+      // Navigation-bar actions are declared through useHeaderActions.
       files: ["src/**/*.{ts,tsx}"],
       excludeFiles: [
         "src/components/chrome/**",
@@ -907,7 +903,7 @@ export default defineConfig({
       rules: { "local/no-ad-hoc-header-action": "error" },
     },
     {
-      // Event colors enter UI through ColorDot and EventSurface (ADR 074, 076).
+      // Event colors enter UI through ColorDot and EventSurface.
       files: ["src/**/*.tsx"],
       excludeFiles: [
         "src/design/**",
@@ -919,7 +915,7 @@ export default defineConfig({
       rules: { "local/no-raw-event-color": "error" },
     },
     {
-      // Text fields are the shared TextField (ADR 070).
+      // Text fields are the shared TextField.
       files: ["src/**/*.tsx"],
       excludeFiles: [
         "src/design/**",
@@ -930,7 +926,7 @@ export default defineConfig({
     },
     {
       // Feature screens render ThemedText and Router sheets, not raw Text or
-      // Modal (ADR 077).
+      // Modal.
       files: ["src/features/*/ui/**/*.{ts,tsx}"],
       excludeFiles: ["**/*.test.{ts,tsx}"],
       rules: { "local/no-raw-primitive": ["error", rawPrimitiveOptions] },
@@ -950,7 +946,7 @@ export default defineConfig({
       },
     })),
     {
-      // Visual-style values come from the tokens and the type ramp (ADR 077).
+      // Visual-style values come from the tokens and the type ramp.
       files: ["src/**/*.{ts,tsx}"],
       excludeFiles: styleLiteralIgnores,
       rules: { "local/no-style-literals": ["error", styleLiteralOptions] },
@@ -964,7 +960,7 @@ export default defineConfig({
       },
     },
     // One block per not-yet-migrated file turns off only the categories it
-    // still violates; every other category stays on (ADR 077).
+    // still violates; every other category stays on.
     ...styleLiteralAllowlist.map(({ path, categories }): OxlintOverride => ({
       files: [path],
       rules: {
@@ -980,7 +976,7 @@ export default defineConfig({
       },
     })),
     {
-      // A single choice is ColorSwatchField or a NativeList choice row (ADR 078).
+      // A single choice is ColorSwatchField or a NativeList choice row.
       files: ["src/features/**/*.tsx", "src/app/**/*.tsx"],
       excludeFiles: ["**/*.test.tsx"],
       rules: { "local/no-raw-radio-group": "error" },

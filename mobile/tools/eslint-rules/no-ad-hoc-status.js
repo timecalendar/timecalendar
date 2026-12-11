@@ -1,5 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Status) and ADR 069.
-//
 // Loading, empty and error states are the shared `StatusView` from `@/design`,
 // which owns layout, scrolling, spinner color, roles and announcements. The rule
 // reports a named `ActivityIndicator` import from React Native, and a list's
@@ -55,10 +53,9 @@ module.exports = {
     },
     schema: [],
     messages: {
-      activityIndicator:
-        "Loading states use StatusView from @/design (ADR 069, lint-format.md → Status).",
+      activityIndicator: "Loading states use StatusView from @/design.",
       listEmpty:
-        "ListEmptyComponent renders StatusView from @/design with the section presentation (ADR 069, lint-format.md → Status).",
+        "ListEmptyComponent renders StatusView from @/design with the section presentation.",
     },
   },
 

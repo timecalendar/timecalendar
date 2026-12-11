@@ -1,4 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/architecture.md (Testing section)
 // The jest-expo preset owns the transform + transformIgnorePatterns that RN/Expo
 // modules need; hand-rolling them is the failure mode the preset exists to prevent.
 
@@ -126,7 +125,7 @@ module.exports = {
     // augmentation, the migrations bundle types) — they would report 0% as pure
     // noise. Excluded with reason, not silently.
     "!src/**/*.d.ts",
-    // E2E-covered, not unit-covered — by design (Architecture Book "Testing"):
+    // E2E-covered, not unit-covered — by design:
     //  - src/api/config.ts: a build-time base-URL constant (no logic to unit);
     //    its resolution is proven end to end by the Maestro round-trip.
     //  - src/app/**: route entrypoints / layout wiring — thin `export default`

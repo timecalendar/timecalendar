@@ -1,6 +1,3 @@
-// Rule rationale: docs/mobile/architecture-book/lint-format.md (Event colors),
-// ADR 074 and ADR 076.
-//
 // An event or calendar color enters the UI through `ColorDot` or `EventSurface`
 // from `@/design`, which own the dot's shape and semantics and the tile's tint,
 // accent stripe and foreground text. The rule reports a fill or border color
@@ -63,9 +60,8 @@ module.exports = {
     schema: [],
     messages: {
       rawEventColor:
-        "Event colors are ColorDot (or EventSurface) from @/design (ADR 074, lint-format.md → Event colors).",
-      eventAppearanceCall:
-        "Event tiles are EventSurface from @/design (ADR 076, lint-format.md → Event colors).",
+        "Event colors are ColorDot (or EventSurface) from @/design.",
+      eventAppearanceCall: "Event tiles are EventSurface from @/design.",
     },
   },
 

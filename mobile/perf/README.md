@@ -90,7 +90,7 @@ npm run test:perf
 
 Raw app logs and `summary.json` live under `<out>/<label>/`. Samples are taken at the start, after at most 25 crossings or 60 seconds, at return checkpoints or mode switches, and at the end. Each sample saves `meminfo`, the activity view hierarchy, native-view class counts and `gfxinfo`. UI witness dumps are raw files; the summary retains only observed mode and date keys. A Week witness accepts the exact seven-day or weekday-only date set; date cells need usable on-screen bounds. Missing mode, missing/partial header, changed mode epoch, or a different page makes a same-state comparison unknown. A mode switch requires a source header matching its settled page, the target-mode mount, and two matching target date-header reads at the converted page. Week converts to its first day, and Day converts to its containing week. The observed date keys establish the new mode's page baseline without counting a crossing. Initial native placement after a mode change may produce no `settle` log, so the runner never claims one. An unobserved transition cannot count as mode coverage. The first numeric `Native Heap` and `Dalvik Heap` fields are **PSS**, not allocated heap; the runner reports allocated native/Dalvik heap only when it recognizes the `Heap Size / Alloc / Free` columns. `dumpsys meminfo` does not expose the Hermes JavaScript heap here, so its measure stays unknown. Android documents [the meaning of PSS and Heap Alloc](https://developer.android.com/tools/dumpsys) and [newer memory columns](https://developer.android.com/topic/performance/memory/guide/tools-overview).
 
-The product requirement is 500 observed crossings or 30 elapsed minutes, with Android views within ±50 throughout. Same-state return deltas diagnose retention but do not replace that global budget. The runner records a **diagnostic** native allocation growth budget of the larger of 32 MiB or 20% of the initial allocation, plus whether the last three samples show sustained growth beyond it. This is an assumption for investigation, not an approved heap-stability criterion. It also records sampled frame histograms and jank, but mixed sampling windows cannot establish the product's separate pinch/fling, UI-thread mount, JS work, or iOS hitch thresholds. Missing or insufficient samples, unavailable JS heap data, unverified stability criteria and missing product frame evidence remain `unknown`; the runner returns a nonpassing `incomplete` verdict rather than claiming E07 acceptance. The owner reviews raw results with the separate performance and iOS checks in [E07 evidence](../../docs/projects/calendar-native-paging/evidence/E07-release.md). No script publishes a build.
+The product requirement is 500 observed crossings or 30 elapsed minutes, with Android views within ±50 throughout. Same-state return deltas diagnose retention but do not replace that global budget. The runner records a **diagnostic** native allocation growth budget of the larger of 32 MiB or 20% of the initial allocation, plus whether the last three samples show sustained growth beyond it. This is an assumption for investigation, not an approved heap-stability criterion. It also records sampled frame histograms and jank, but mixed sampling windows cannot establish the product's separate pinch/fling, UI-thread mount, JS work, or iOS hitch thresholds. Missing or insufficient samples, unavailable JS heap data, unverified stability criteria and missing product frame evidence remain `unknown`; the runner returns a nonpassing `incomplete` verdict rather than claiming E07 acceptance. The owner reviews raw results with the separate performance and iOS checks. No script publishes a build.
 
 ## Scenarios
 
@@ -133,25 +133,4 @@ measure the injector rather than the pager.
 
 ## Samples
 
-`samples/` holds the `summary.md` and `summary.json` of committed runs, one folder per label. Each
-names its revision in the label. The raw dumps stay out of the repository: `gfxinfo` prints window
-and package paths that the disclosure scan rejects.
-
-- `main-a922a6e2`: the Calendar of `main` at a922a6e2 (PagerView renderer), seeded with a
-  588-event dev calendar (about 17 events a week), week mode, OnePlus 6 on Android 15 at 60 Hz.
-- `main-40eb2241`: the same Calendar and data at 40eb2241 with the 30° diagonal starting from rest.
-  Its probe found no label; `main-40eb2241-landing` repeats the swipe scenarios with
-  `--probe owned-calendar-canvas` for the landed weeks.
-- `spike-d5038fad-snap`, `spike-d5038fad-paging`, `spike-d5038fad-small-k`: captured from the E02
-  paging spike at `d5038fad` over fixture weeks, with Android `snapToInterval`, with `pagingEnabled`,
-  and with ±8 pages of content so swipe chains re-base. Read with
-  `docs/perf/E02-spike-evidence.md`.
-- `t08-d569f309`: the production Calendar on the windowed native ScrollView (E04 T08), same
-  device and dev calendar, week mode, `--logcat CALENDAR_PAGING`. In this run the 20-swipe
-  forward chain ended without a settle, so its probe did not move and the backward chain, landing
-  back on the never-settled week, reported no change either; other runs land +15 to +17 and −15
-  to −16 (T08 pull request).
-- `t08b-55574e46-1` through `t08b-55574e46-5`: Android rest-recovery candidate on the same
-  OnePlus 6 and calendar. Each summary includes forward/back 20-swipe chains, reversal-10,
-  diagonal-20 and fling-5. All ten chains settle, but land only +15–16/20 and −16/20; one
-  reversal ends one page behind its start. See `docs/projects/calendar-native-paging/evidence/E04-android-chained-swipes.md`.
+Runs write `samples/<label>/summary.{md,json}`. Name the label after the revision. Past runs live in git history, not in the tree. The raw dumps stay out of the repository: `gfxinfo` prints window and package paths that the disclosure scan rejects.

@@ -21,11 +21,11 @@ import {
 /**
  * The plan regression tripwire (design decision D6).
  *
- * This is NOT the capacity gate. The gate is the full-scale harness run recorded
- * in `docs/react-native-migration/05-tech-specs/activity-capacity-gate.md`. This
- * test does one narrower job that the document cannot: once TIM-395 ships the
- * repository, a query rewrite that loses the index — a reordered `WHERE`, a
- * column wrapped in a function, a join added for `calendarName` — fails here
+ * This is NOT the capacity gate. The gate is the full-scale harness run in this
+ * directory (see README.md). This test does one narrower job that the harness
+ * cannot: once TIM-395 ships the repository, a query rewrite that loses the
+ * index — a reordered `WHERE`, a column wrapped in a function, a join added for
+ * `calendarName` — fails here
  * instead of silently regressing production.
  *
  * Two rules make it honest:

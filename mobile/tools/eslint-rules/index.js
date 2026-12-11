@@ -1,6 +1,5 @@
 // Repo-local lint rules, written against the ESLint rule API and run by
-// Oxlint as a JS plugin (oxlint.config.mts). Rationale per rule lives in its own file; the
-// inventory is in docs/mobile/architecture-book/lint-format.md.
+// Oxlint as a JS plugin (oxlint.config.mts). Rationale per rule lives in its own file.
 const featureBoundaries = require("./feature-boundaries")
 const noAdHocHeaderAction = require("./no-ad-hoc-header-action")
 const noAdHocSeparator = require("./no-ad-hoc-separator")

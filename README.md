@@ -18,8 +18,8 @@ gives each worktree its own project, network, containers, and named volumes. The
 default URLs remain `https://api.timecalendar.host:1443`, Postgres on
 `localhost:37291`, Redis on `127.0.0.1:37292`, and the separately started NestJS
 server on `http://localhost:3005`. The self-signed TLS certificate the proxy
-serves is generated on first use and is not committed — see
-[the dev TLS certificate](docs/agent-dev-environment.md#the-dev-tls-certificate).
+serves is generated on first use by `ci/certificates/ensure-certificates.sh` and
+is not committed.
 
 Choose unoccupied host ports for another worktree with shell-scoped overrides:
 
@@ -107,8 +107,7 @@ The React Native (Expo) app lives in [`mobile/`](./mobile) — see the
 [mobile README](./mobile/README.md) for the toolchain (Node 24, JDK 17, Android
 SDK, Xcode), the dev-client build, and how to point a physical device at the
 server started above on `:3005`. It installs with the rest of the workspace
-(`pnpm install` at the root); the Architecture Book is at
-[`docs/mobile/architecture-book/`](./docs/mobile/architecture-book/).
+(`pnpm install` at the root).
 
 The legacy Flutter app lives in [`app/`](./app). To run it against this local
 dev env (e.g. on an iOS simulator), first run `pnpm run setup` to wire up the
