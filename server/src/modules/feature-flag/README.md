@@ -1,6 +1,6 @@
 # Feature flags
 
-Flags are served by the company Flipt at https://flags.lyrolab.fr, the same way as in lyrochat: OpenFeature on top of Flipt's OFREP API. Each product stage is its own Flipt environment: `timecalendar-preprod` and `timecalendar-production`. The flag state lives in the `lyrolab/flipt-state` repository, and the Flipt deployment is described in `lyrolab/platform` under `kubernetes/clusters/do-fra1-cluster01/20-apps/lyrolab-flipt/`.
+Flags are served by the company Flipt instance through standard OpenFeature over Flipt's OFREP API. Each product stage is its own Flipt environment: `timecalendar-preprod` and `timecalendar-production`. The flag state lives in the Git repository Flipt reads its flags from (the flag-state repository below), and the Flipt deployment itself is managed with the rest of the infrastructure, outside this repository.
 
 ## Evaluating a flag
 
@@ -39,7 +39,7 @@ The provider is chosen once, when the server starts:
 With Flipt:
 
 - Requests go to `FLIPT_URL/ofrep/v1/evaluate/flags/<key>` with `Authorization: Bearer FLIPT_TOKEN` and `X-Flipt-Environment: FLIPT_ENVIRONMENT`, and give up after 2 s, body included.
-- Answers are cached for 5 s per flag and context (Flipt itself picks up changes to `flipt-state` within 5 s), so a flag change reaches every pod within about 10 s.
+- Answers are cached for 5 s per flag and context (Flipt itself picks up changes to the flag-state repository within 5 s), so a flag change reaches every pod within about 10 s.
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
 - Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define export-guides-v1 ...`).
 
@@ -48,16 +48,16 @@ The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for 
 ## Adding a flag
 
 1. Add it to `FEATURE_FLAGS` with a safe default.
-2. Create it in every Flipt environment, in the UI or with a commit to `lyrolab/flipt-state` (`timecalendar/<stage>/default/features.yaml`, see below).
+2. Create it in every Flipt environment, in the UI or with a commit to the flag-state repository (`timecalendar/<stage>/default/features.yaml`, see below).
 3. For local runs on the table, add it to `fixtures/feature-flag.fixtures.yml` if dev and e2e need it on.
 
 ## Enabling Flipt for an environment
 
 The order matters: the moment the server sees FLIPT_*, the table stops counting.
 
-1. **Flipt side**, once for both stages: declare the `timecalendar-preprod` and `timecalendar-production` environments (directories `timecalendar/preprod` and `timecalendar/production`) and a static token for the TimeCalendar servers, following "Adding a product" in the lyrolab-flipt README of `lyrolab/platform`.
+1. **Flipt side**, once for both stages: declare the `timecalendar-preprod` and `timecalendar-production` environments (directories `timecalendar/preprod` and `timecalendar/production`) and a static token for the TimeCalendar servers, following the Flipt deployment's procedure for adding a product.
 
-2. **Flags** (`lyrolab/flipt-state`): copy the environment's current table into `timecalendar/<stage>/default/features.yaml`. Read the rows first (`SELECT key, enabled FROM feature_flag ORDER BY key;` against that environment's database) and keep each `enabled` value as it is:
+2. **Flags** (flag-state repository): copy the environment's current table into `timecalendar/<stage>/default/features.yaml`. Read the rows first (`SELECT key, enabled FROM feature_flag ORDER BY key;` against that environment's database) and keep each `enabled` value as it is:
 
    ```yaml
    version: "1.6"
@@ -72,14 +72,14 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
          enabled: true # the value of the environment's feature_flag row
    ```
 
-3. **TimeCalendar side** (`lyrolab/platform`, `20-apps/timecalendar-<stage>/`): add `FLIPT_TOKEN` (the token from step 1) to `env-sealed-secret.yaml` (`timecalendar-env-secret`), then turn the chart on in `values.yaml`:
+3. **TimeCalendar side** (the environment's deployment values for the `k8s/timecalendar` chart): add `FLIPT_TOKEN` (the token from step 1) to the server's environment secret (`timecalendar-env-secret`), then turn the chart on in the values:
 
    ```yaml
    featureFlags:
      enabled: true
    ```
 
-   The chart then renders `FLIPT_URL=http://flipt.lyrolab-flipt.svc.cluster.local:8080` and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, set in both environments' values in `lyrolab/platform`) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup. A change to `FLIPT_TOKEN` alone, such as a rotation, leaves the ConfigMap unchanged and always needs that restart. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
+   The chart then renders `FLIPT_URL` (its in-cluster Flipt default, `featureFlags.url`) and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, set in both environments' values) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup. A change to `FLIPT_TOKEN` alone, such as a rotation, leaves the ConfigMap unchanged and always needs that restart. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
 
 4. **Check** the new pods log `Feature flags served by Flipt at ..., environment timecalendar-<stage>`, then neither `does not define` nor `cannot evaluate flags`, and that `GET /v1/export-guides?locale=fr&clientSchema=1` still answers as before.
 
@@ -87,4 +87,4 @@ Do preprod first. To roll back, set `featureFlags.enabled: false` (and restart t
 
 ## Locally against Flipt
 
-Set the three variables in `server/.env` (see `.env.sample`), with `FLIPT_URL=https://flags.lyrolab.fr`, `FLIPT_ENVIRONMENT=timecalendar-preprod` and a token Flipt accepts. Without them, the server uses the local table.
+Set the three variables in `server/.env` (see `.env.sample`), with `FLIPT_URL` pointing at the Flipt instance's public URL, `FLIPT_ENVIRONMENT=timecalendar-preprod` and a token Flipt accepts. Without them, the server uses the local table.
