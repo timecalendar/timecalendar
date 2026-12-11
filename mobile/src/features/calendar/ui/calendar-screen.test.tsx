@@ -2049,20 +2049,43 @@ describe("CalendarScreen floating import prompt", () => {
     }
   })
 
-  it("rests above the Add FAB on Android", async () => {
+  it("docks alone on Android, hiding the Add FAB until dismissed", async () => {
     const original = Platform.OS
     Platform.OS = "android"
     try {
       await render(<CalendarScreen />)
 
-      expect(screen.getByTestId("calendar-fab")).toBeOnTheScreen()
+      expect(screen.getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+      expect(screen.queryByTestId("calendar-fab")).toBeNull()
       const lane = screen.getByTestId("calendar-import-prompt-lane")
       expect(lane.props.pointerEvents).toBe("box-none")
-      expect(
-        StyleSheet.flatten(lane.props.style).paddingBottom,
-      ).toBeGreaterThanOrEqual(Layout.fabClearance)
+      expect(StyleSheet.flatten(lane.props.style).paddingBottom).toBeLessThan(
+        Layout.fabClearance,
+      )
       await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))
       expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+      expect(screen.getByTestId("calendar-fab")).toBeOnTheScreen()
+    } finally {
+      Platform.OS = original
+    }
+  })
+
+  it("brings the Add FAB back on Android once a calendar exists", async () => {
+    const original = Platform.OS
+    Platform.OS = "android"
+    try {
+      const view = await render(<CalendarScreen />)
+      expect(screen.queryByTestId("calendar-fab")).toBeNull()
+
+      mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+      await view.rerender(<CalendarScreen />)
+      expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+      expect(screen.getByTestId("calendar-fab")).toBeOnTheScreen()
+
+      mockUseUserCalendars.mockReturnValue([])
+      await view.rerender(<CalendarScreen />)
+      expect(screen.getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+      expect(screen.queryByTestId("calendar-fab")).toBeNull()
     } finally {
       Platform.OS = original
     }

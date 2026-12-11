@@ -305,12 +305,14 @@ export function CalendarScreen() {
           <CalendarImportPrompt
             active={hasNoCalendars}
             onImport={onImportCalendar}
-          />
-          <FloatingAction
-            icon={{ ios: "plus", android: "add" }}
-            label={t("calendar.addLabel")}
-            testID="calendar-fab"
-            onPress={onAdd}
+            floatingAction={
+              <FloatingAction
+                icon={{ ios: "plus", android: "add" }}
+                label={t("calendar.addLabel")}
+                testID="calendar-fab"
+                onPress={onAdd}
+              />
+            }
           />
         </View>
       </SafeAreaView>
