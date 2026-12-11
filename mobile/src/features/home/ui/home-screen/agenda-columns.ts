@@ -68,3 +68,24 @@ export function durationLabel(t: TFunction, totalMinutes: number): string {
   if (minutes === 0) return t("eventDetails.duration.hours", { hours })
   return t("eventDetails.duration.hoursMinutes", { hours, minutes })
 }
+
+// How a row's time column reads: "All day", or the start over the end on the
+// device clock.
+export type AgendaRowTime =
+  | { kind: "allDay" }
+  | {
+      kind: "timed"
+      locale: "fr" | "en"
+      zone: string
+      uses24Hour: boolean | null
+    }
+
+export const ALL_DAY: AgendaRowTime = { kind: "allDay" }
+
+export function timedRowTime(
+  locale: "fr" | "en",
+  zone: string,
+  uses24Hour: boolean | null,
+): AgendaRowTime {
+  return { kind: "timed", locale, zone, uses24Hour }
+}

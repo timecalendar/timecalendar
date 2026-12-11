@@ -1,6 +1,8 @@
 import {
-  formatEventStartDay,
+  formatGapDuration,
   formatHomeDate,
+  formatHomeDayHeading,
+  formatHomeDayName,
   formatHomeDayParts,
   formatUpdatedAt,
 } from "./format"
@@ -34,24 +36,6 @@ describe("home day labels", () => {
     })
   })
 
-  it("keeps an all-day event on its floating UTC day", () => {
-    const allDay = {
-      allDay: true,
-      startsAt: new Date(Date.UTC(2026, 11, 15)),
-    }
-    // Tahiti (UTC−10) would read the 14th off the instant.
-    expect(formatEventStartDay(allDay, "en", "Pacific/Tahiti")).toBe(
-      "Tue 15 Dec",
-    )
-    expect(
-      formatEventStartDay(
-        { allDay: false, startsAt: new Date("2026-12-15T08:00:00.000Z") },
-        "en",
-        PARIS,
-      ),
-    ).toBe("Tue 15 Dec")
-  })
-
   it("names the update time today and the date before", () => {
     const time = () => "09:12"
     expect(
@@ -72,5 +56,38 @@ describe("home day labels", () => {
         time,
       ),
     ).toEqual({ sameDay: false, text: "10 déc." })
+  })
+
+  it("names the next active day by its weekday within the coming week", () => {
+    // Sunday night checking Monday, and the next Thursday six days out.
+    const monday = new Date("2026-12-14T07:00:00.000Z")
+    const thursday = new Date("2026-12-17T07:00:00.000Z")
+    expect(formatHomeDayName(monday, friday, "en", PARIS)).toBe("Monday")
+    expect(formatHomeDayName(monday, friday, "fr", PARIS)).toBe("Lundi")
+    expect(formatHomeDayName(thursday, friday, "en", PARIS)).toBe("Thursday")
+  })
+
+  it("adds the date once the weekday alone could mean this week's", () => {
+    const nextFriday = new Date("2026-12-18T07:00:00.000Z")
+    const twoWeeks = new Date("2026-12-21T07:00:00.000Z")
+    expect(formatHomeDayName(nextFriday, friday, "en", PARIS)).toBe(
+      "Friday 18 Dec",
+    )
+    expect(formatHomeDayName(twoWeeks, friday, "fr", PARIS)).toBe(
+      "Lundi 21 déc.",
+    )
+  })
+
+  it("heads a listed day with its full weekday and date", () => {
+    const monday = new Date("2026-12-14T07:00:00.000Z")
+    expect(formatHomeDayHeading(monday, "en", PARIS)).toBe("Monday 14 Dec")
+    expect(formatHomeDayHeading(monday, "fr", PARIS)).toBe("Lundi 14 déc.")
+  })
+
+  it("writes a free gap in hours and two-digit minutes", () => {
+    expect(formatGapDuration(60)).toBe("1 h")
+    expect(formatGapDuration(105)).toBe("1 h 45")
+    expect(formatGapDuration(65)).toBe("1 h 05")
+    expect(formatGapDuration(120)).toBe("2 h")
   })
 })

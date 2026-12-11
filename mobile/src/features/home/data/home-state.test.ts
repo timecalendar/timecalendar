@@ -1,4 +1,12 @@
-import { homeMode, homeSyncStatus, latestCalendarUpdate } from "./home-state"
+import type { CalendarEvent } from "@/features/calendar/data"
+
+import {
+  classesRemain,
+  homeMode,
+  homeSyncStatus,
+  homeUpdatedAt,
+  latestCalendarUpdate,
+} from "./home-state"
 
 const loaded = {
   calendarsReady: true,
@@ -75,5 +83,68 @@ describe("latestCalendarUpdate", () => {
       ]),
     ).toBe(newer)
     expect(latestCalendarUpdate([])).toBeUndefined()
+  })
+})
+
+function remainingEvent(
+  source: "synced" | "personal",
+  canceled = false,
+): CalendarEvent {
+  return {
+    version: 1,
+    kind: "timed",
+    id: `${source}-${canceled}`,
+    identity: { source, uid: `${source}-${canceled}` },
+    title: "Event",
+    color: "#1E88E5",
+    startsAt: new Date("2026-12-11T17:00:00.000Z"),
+    endsAt: new Date("2026-12-11T18:00:00.000Z"),
+    allDay: false,
+    location: undefined,
+    description: undefined,
+    teachers: [],
+    tags: [],
+    canceled,
+    userCalendarId: undefined,
+  } as CalendarEvent
+}
+
+describe("classesRemain", () => {
+  it("holds the day open only for a class that takes place", () => {
+    expect(classesRemain([remainingEvent("synced")])).toBe(true)
+    // A late personal event stays listed but never delays the end of day.
+    expect(classesRemain([remainingEvent("personal")])).toBe(false)
+    // A canceled class does not take place.
+    expect(classesRemain([remainingEvent("synced", true)])).toBe(false)
+    expect(classesRemain([])).toBe(false)
+  })
+})
+
+describe("homeUpdatedAt", () => {
+  const updatedAt = new Date("2026-12-11T08:38:00.000Z")
+
+  it("confirms a held timetable is fresh, even with nothing ahead", () => {
+    expect(
+      homeUpdatedAt({ syncStatus: undefined, calendarCount: 1, updatedAt }),
+    ).toBe(updatedAt)
+  })
+
+  it("leaves the stale statuses and a missing timetable to speak alone", () => {
+    expect(
+      homeUpdatedAt({ syncStatus: "offline", calendarCount: 1, updatedAt }),
+    ).toBeUndefined()
+    expect(
+      homeUpdatedAt({ syncStatus: "sync-error", calendarCount: 1, updatedAt }),
+    ).toBeUndefined()
+    expect(
+      homeUpdatedAt({ syncStatus: undefined, calendarCount: 0, updatedAt }),
+    ).toBeUndefined()
+    expect(
+      homeUpdatedAt({
+        syncStatus: undefined,
+        calendarCount: 1,
+        updatedAt: undefined,
+      }),
+    ).toBeUndefined()
   })
 })

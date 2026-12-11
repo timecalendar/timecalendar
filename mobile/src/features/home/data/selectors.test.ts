@@ -11,7 +11,9 @@ import {
   agendaFocus,
   dayCounts,
   eventsForDay,
+  freeGaps,
   nextActiveDay,
+  nextDayPreview,
   splitDayEvents,
   splitFinished,
 } from "./selectors"
@@ -321,6 +323,101 @@ describe("home selectors", () => {
       agendaFocus([event("z", start, end), event("a", start, end)], now)?.event
         .id,
     ).toBe("a")
+  })
+})
+
+// A device-local instant on 16 June 2026 (the fixtures' `now` day).
+const june16 = (hour: number, minute = 0) => new Date(2026, 5, 16, hour, minute)
+
+describe("freeGaps", () => {
+  it("names a gap of an hour or more before the event that ends it", () => {
+    const gaps = freeGaps(
+      [
+        event("a", june16(13), june16(14)),
+        event("b", june16(15, 45), june16(17)),
+        event("c", june16(17, 30), june16(18)),
+      ],
+      now,
+    )
+    expect([...gaps]).toEqual([["b", 105]])
+  })
+
+  it("counts a canceled class as free time and an overlap as none", () => {
+    expect([
+      ...freeGaps(
+        [
+          event("a", june16(13), june16(14)),
+          event("x", june16(14), june16(15), { canceled: true }),
+          event("b", june16(16), june16(17)),
+        ],
+        now,
+      ),
+    ]).toEqual([["b", 120]])
+    // The short overlap inside the long class does not end its busy span.
+    expect([
+      ...freeGaps(
+        [
+          event("long", june16(13), june16(15)),
+          event("inside", june16(14), june16(14, 30)),
+          event("d", june16(16), june16(17)),
+        ],
+        now,
+      ),
+    ]).toEqual([["d", 60]])
+  })
+
+  it("leaves out a gap already begun: the focus pill speaks for it", () => {
+    expect(
+      freeGaps(
+        [
+          event("done", june16(9), june16(10)),
+          event("next", june16(13), june16(14)),
+        ],
+        now,
+      ).size,
+    ).toBe(0)
+    // A class running now opens the gap after it.
+    expect([
+      ...freeGaps(
+        [
+          event("live", june16(11), june16(12, 30)),
+          event("next", june16(14), june16(15)),
+        ],
+        now,
+      ),
+    ]).toEqual([["next", 90]])
+  })
+})
+
+describe("nextDayPreview", () => {
+  const day = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      event(`e${index}`, june16(8 + index), june16(9 + index)),
+    )
+
+  it("lists the whole day up to five events", () => {
+    const preview = nextDayPreview({ events: day(5) }, ZONE)
+    expect(preview.timed.map((e) => e.id)).toEqual([
+      "e0",
+      "e1",
+      "e2",
+      "e3",
+      "e4",
+    ])
+    expect(preview.hidden).toBe(0)
+  })
+
+  it("lists four, all-day items first, once a day holds more", () => {
+    const allDay = event(
+      "holiday",
+      new Date(Date.UTC(2026, 5, 16)),
+      new Date(Date.UTC(2026, 5, 17)),
+      { allDay: true },
+    )
+    const preview = nextDayPreview({ events: [...day(5), allDay] }, ZONE)
+    expect(preview.allDay.map((e) => e.id)).toEqual(["holiday"])
+    expect(preview.timed.map((e) => e.id)).toEqual(["e0", "e1", "e2"])
+    expect(preview.hidden).toBe(2)
   })
 })
 

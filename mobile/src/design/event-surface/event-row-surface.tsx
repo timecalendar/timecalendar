@@ -19,6 +19,9 @@ export const EVENT_ACCENT_BAR_WIDTH = 3
 // accent still names the course but reads as secondary.
 const MUTED_BAR_OPACITY = 0.3
 
+// A hollow bar's stroke: a third of the bar, so its empty core still shows.
+const OUTLINE_BAR_BORDER = 1
+
 const AccentContext = createContext<Readonly<EventAppearance> | undefined>(
   undefined,
 )
@@ -91,12 +94,18 @@ export type EventAccentBarProps = {
   progress?: number | undefined
   /** A canceled event: the bar keeps its course color, muted. */
   muted?: boolean | undefined
+  /**
+   * `outline` draws the bar hollow (the accent as its border), so a personal
+   * event reads apart from a synced class at a glance; `solid` by default.
+   */
+  variant?: "solid" | "outline" | undefined
   testID?: string | undefined
 }
 
 export function EventAccentBar({
   progress,
   muted = false,
+  variant = "solid",
   testID,
 }: EventAccentBarProps) {
   const appearance = useContext(AccentContext)
@@ -104,13 +113,17 @@ export function EventAccentBar({
     throw new Error("EventAccentBar must be rendered inside an EventRowSurface")
   }
   const accent = { backgroundColor: appearance.accent }
+  const outline =
+    variant === "outline"
+      ? [styles.outline, { borderColor: appearance.accent }]
+      : null
   if (progress === undefined) {
     return (
       <View
         testID={testID}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.bar, accent, muted && styles.muted]}
+        style={[styles.bar, outline ?? accent, muted && styles.muted]}
       />
     )
   }
@@ -120,9 +133,12 @@ export function EventAccentBar({
       testID={testID}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.bar}
+      style={[styles.bar, outline]}
     >
-      <View style={[StyleSheet.absoluteFill, accent, styles.muted]} />
+      {/* A hollow bar keeps its unfilled share empty. */}
+      {outline === null ? (
+        <View style={[StyleSheet.absoluteFill, accent, styles.muted]} />
+      ) : null}
       <View
         testID={testID === undefined ? undefined : `${testID}-fill`}
         style={[styles.fill, accent, { height: `${filled * 100}%` as const }]}
@@ -145,6 +161,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     overflow: "hidden",
   },
+  outline: { borderWidth: OUTLINE_BAR_BORDER },
   muted: { opacity: MUTED_BAR_OPACITY },
   fill: { position: "absolute", top: 0, start: 0, end: 0 },
 })

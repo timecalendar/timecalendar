@@ -6,6 +6,7 @@ import { Icon, joinRowName, type MaterialGlyph, ThemedText } from "@/design"
 import type { HomeSyncStatus } from "@/features/home/data"
 import {
   IconSize,
+  ListGeometry,
   MinTouchTarget,
   Spacing,
   StateOpacity,
@@ -24,9 +25,10 @@ export type HomeSummaryLineProps = {
 }
 
 // The line under the date title. It states the day's facts, or, when the shown
-// events may be stale, replaces them with one quiet status (with Retry after a
-// failed refresh). It keeps one line height in every state, so the agenda
-// below never moves.
+// events may be stale, replaces them with one quiet status. After a failed
+// refresh that status is itself the Retry control: a full-width row at least
+// 44pt tall, a real touch target (and focus frame), not a link inside a line
+// of text.
 export function HomeSummaryLine({
   summary,
   status,
@@ -66,11 +68,10 @@ export function HomeSummaryLine({
         accessibilityState={{ disabled: isSyncing, busy: isSyncing }}
         disabled={isSyncing}
         onPress={onRetry}
-        // The line keeps its text height; the touch target reaches 44pt.
-        hitSlop={RETRY_HIT_SLOP}
         android_ripple={ios ? undefined : { color: theme.ripple }}
         style={({ pressed }) => [
           styles.line,
+          styles.retry,
           ios && pressed ? styles.pressed : null,
         ]}
       >
@@ -106,6 +107,21 @@ export function HomeSummaryLine({
   )
 }
 
+// The quiet confirmation under the day's events that the timetable is fresh:
+// "Updated 09:38" (or the date when it was before today).
+export function HomeUpdatedLine({ text }: { text: string }) {
+  return (
+    <ThemedText
+      testID="home-updated"
+      type="footnote"
+      tone="secondary"
+      style={styles.updated}
+    >
+      {text}
+    </ThemedText>
+  )
+}
+
 function StatusGlyph({
   ios,
   android,
@@ -126,10 +142,6 @@ function StatusGlyph({
 }
 
 const LINE_HEIGHT = TypeRamp.callout.style.lineHeight ?? MinTouchTarget / 2
-const RETRY_HIT_SLOP = {
-  top: Math.max(0, (MinTouchTarget - LINE_HEIGHT) / 2),
-  bottom: Math.max(0, (MinTouchTarget - LINE_HEIGHT) / 2),
-}
 
 const styles = StyleSheet.create({
   line: {
@@ -139,6 +151,9 @@ const styles = StyleSheet.create({
     gap: Spacing.one + Spacing.half,
     minHeight: LINE_HEIGHT,
   },
+  retry: { alignSelf: "stretch", minHeight: MinTouchTarget },
   text: { flexShrink: 1 },
   pressed: { opacity: StateOpacity.pressed },
+  // The blocks above end with the section gap.
+  updated: { paddingHorizontal: ListGeometry.rowPaddingHorizontal },
 })

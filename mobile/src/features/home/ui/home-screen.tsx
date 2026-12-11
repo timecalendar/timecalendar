@@ -27,8 +27,12 @@ import {
 } from "./home-screen/agenda-columns"
 import { HomeAgenda } from "./home-screen/home-agenda"
 import { HomeComingUp } from "./home-screen/home-coming-up"
+import { HomeNextDay } from "./home-screen/home-next-day"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
-import { HomeSummaryLine } from "./home-screen/home-summary-line"
+import {
+  HomeSummaryLine,
+  HomeUpdatedLine,
+} from "./home-screen/home-summary-line"
 import {
   FUTURE_WINDOW_DAYS,
   type HomeScreenController,
@@ -126,29 +130,46 @@ export function HomeScreen() {
 function summaryText(t: TFunction, home: HomeScreenController): string {
   const counts = countsLabel(t, home.counts)
   if (counts !== undefined) return counts
-  // Nothing today and nothing ahead: one message says both.
+  // Nothing today and nothing ahead: one message says both. With a timetable
+  // held it names the classes, so a holiday import still reads as landed.
   if (home.nextDay === undefined && home.allDay.length === 0) {
-    return t("home.summary.nothingAhead", { count: FUTURE_WINDOW_DAYS })
+    return t(
+      home.hasTimetable
+        ? "home.summary.noClassesAhead"
+        : "home.summary.nothingAhead",
+      { count: FUTURE_WINDOW_DAYS },
+    )
   }
   return t(
     home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
   )
 }
 
-function offlineText(t: TFunction, home: HomeScreenController): string {
-  if (home.updatedAt === undefined) return t("home.status.offline")
+function updatedAtLabel(home: HomeScreenController, updatedAt: Date) {
   const time = (date: Date) =>
     formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
-  const updated = formatUpdatedAt(
-    home.updatedAt,
+  return formatUpdatedAt(
+    updatedAt,
     home.now,
     home.locale,
     home.displayZone,
     time,
   )
+}
+
+function offlineText(t: TFunction, home: HomeScreenController): string {
+  if (home.updatedAt === undefined) return t("home.status.offline")
+  const updated = updatedAtLabel(home, home.updatedAt)
   return updated.sameDay
     ? t("home.status.offlineUpdatedTime", { time: updated.text })
     : t("home.status.offlineUpdatedDay", { date: updated.text })
+}
+
+function freshText(t: TFunction, home: HomeScreenController, freshAt: Date) {
+  const updated = updatedAtLabel(home, freshAt)
+  return updated.sameDay
+    ? t("home.status.updatedTime", { time: updated.text })
+    : t("home.status.updatedDay", { date: updated.text })
 }
 
 function HomeAgendaPage({
@@ -160,13 +181,17 @@ function HomeAgendaPage({
 }) {
   const { t } = useTranslation()
   // Once nothing timed is left today (a free day or its end), what comes next
-  // matters most, so Coming up rises to the top.
+  // matters most, so it rises to the top.
   const comingUpFirst = home.remaining.length === 0
+  const hasTodayRows =
+    home.allDay.length + home.finished.length + home.remaining.length > 0
   const agendaProps = {
     allDay: home.allDay,
     finished: home.finished,
     remaining: home.remaining,
     focus: home.focus,
+    examIds: home.examIds,
+    now: home.now,
     checklistProgress: home.checklistProgress,
     commands: home.eventCommands,
     columns,
@@ -174,16 +199,38 @@ function HomeAgendaPage({
     displayZone: home.displayZone,
     uses24HourClock: home.uses24HourClock,
   }
+  const listed = home.nextDayListed
   const comingUp = (
-    <HomeComingUp
-      nextDay={home.nextDay}
-      columns={columns}
-      locale={home.locale}
-      displayZone={home.displayZone}
-      uses24HourClock={home.uses24HourClock}
-      onOpenDay={home.openCalendar}
-      onOpenTasks={home.openTasks}
-    />
+    <>
+      {listed === undefined ? null : (
+        <View style={styles.block}>
+          <HomeNextDay
+            nextDay={listed.day}
+            preview={listed.preview}
+            now={home.now}
+            examIds={home.examIds}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            columns={columns}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+            onOpenDay={home.openCalendar}
+          />
+        </View>
+      )}
+      <HomeComingUp
+        // Listed above instead, the next day leaves only Tasks & exams here.
+        nextDay={listed === undefined ? home.nextDay : undefined}
+        now={home.now}
+        columns={columns}
+        locale={home.locale}
+        displayZone={home.displayZone}
+        uses24HourClock={home.uses24HourClock}
+        onOpenDay={home.openCalendar}
+        onOpenTasks={home.openTasks}
+      />
+    </>
   )
 
   return (
@@ -210,15 +257,22 @@ function HomeAgendaPage({
       {comingUpFirst ? (
         <>
           {comingUp}
-          <HomeAgenda {...agendaProps} title={t("home.today.title")} />
+          {hasTodayRows ? (
+            <View style={styles.block}>
+              <HomeAgenda {...agendaProps} title={t("home.today.title")} />
+            </View>
+          ) : null}
         </>
       ) : (
         <>
-          <View style={styles.agendaFirst}>
+          <View style={styles.block}>
             <HomeAgenda {...agendaProps} />
           </View>
           {comingUp}
         </>
+      )}
+      {home.freshAt === undefined ? null : (
+        <HomeUpdatedLine text={freshText(t, home, home.freshAt)} />
       )}
     </>
   )
@@ -231,5 +285,6 @@ const styles = StyleSheet.create({
   lane: { flexGrow: 1 },
   androidContent: { paddingBottom: Layout.fabClearance },
   header: { gap: Spacing.twoHalf, marginBottom: Spacing.three },
-  agendaFirst: { marginBottom: PageRhythm.sectionGap },
+  // Every block ends with the section gap, as a ListSection does.
+  block: { marginBottom: PageRhythm.sectionGap },
 })
