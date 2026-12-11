@@ -14,11 +14,27 @@
     { "path": "app/ios/Runner/GoogleService-Info.plist", "id": "derived-identity", "count": 2 },
     { "path": "app/lib/firebase_options.dart", "id": "derived-identity", "count": 4 },
     { "path": "app/lib/modules/about/screens/about_screen.dart", "id": "derived-identity", "count": 6 },
+    { "path": "ci/test-timecalendar-chart.sh", "id": "configured-pattern", "count": 4 },
+    { "path": "k8s/timecalendar/templates/server-configmap.yaml", "id": "configured-pattern", "count": 3 },
+    { "path": "k8s/timecalendar/values.yaml", "id": "configured-pattern", "count": 3 },
     { "path": "LICENSE", "id": "derived-identity", "count": 2 },
     { "path": "mobile/firebase/google-services.json", "id": "derived-identity", "count": 2 },
     { "path": "mobile/firebase/GoogleService-Info.plist", "id": "derived-identity", "count": 2 },
     { "path": "mobile/src/features/about/ui/about-screen.tsx", "id": "derived-identity", "count": 7 },
     { "path": "mobile/src/i18n/locales/en.json", "id": "derived-identity", "count": 3 },
-    { "path": "mobile/src/i18n/locales/fr.json", "id": "derived-identity", "count": 3 }
+    { "path": "mobile/src/i18n/locales/fr.json", "id": "derived-identity", "count": 3 },
+    { "path": "server/.env.sample", "id": "configured-pattern", "count": 3 },
+    { "path": "server/src/config/constants.ts", "id": "configured-pattern", "count": 3 },
+    { "path": "server/src/config/observability/fetch-telemetry.fixture.ts", "id": "configured-pattern", "count": 2 },
+    { "path": "server/src/config/observability/fetch-telemetry.test.ts", "id": "configured-pattern", "count": 2 },
+    { "path": "server/src/config/observability/instrumentations.ts", "id": "configured-pattern", "count": 1 },
+    { "path": "server/src/modules/contact/config/feedback-provider.config.test.ts", "id": "configured-pattern", "count": 32 },
+    { "path": "server/src/modules/contact/config/feedback-provider.config.ts", "id": "configured-pattern", "count": 10 },
+    { "path": "server/src/modules/contact/contact.module.test.ts", "id": "configured-pattern", "count": 17 },
+    { "path": "server/src/modules/contact/providers/create-feedback-provider.ts", "id": "configured-pattern", "count": 3 },
+    { "path": "server/src/modules/contact/services/contact.service.test.ts", "id": "configured-pattern", "count": 4 },
+    { "path": "server/src/modules/feature-flag/providers/flipt.provider.test.ts", "id": "configured-pattern", "count": 11 },
+    { "path": "server/src/modules/feature-flag/README.md", "id": "configured-pattern", "count": 3 },
+    { "path": "server/src/modules/feature-flag/services/feature-flag.service.test.ts", "id": "configured-pattern", "count": 5 }
   ]
 }
