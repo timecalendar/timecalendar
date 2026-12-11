@@ -1,5 +1,5 @@
-import { Colors } from "@/theme"
-import { pairRatio } from "@/theme/contrast"
+import { Colors, readableClassAccent } from "@/theme"
+import { contrastRatio, pairRatio } from "@/theme/contrast"
 
 import { readableClassTint } from "./class-tint"
 
@@ -36,7 +36,44 @@ describe("readableClassTint", () => {
       readableClassTint("#1E5EFF80", light.surfaceGrouped, light.outline),
     ).toBe(light.outline)
   })
+})
 
+describe("readableClassAccent", () => {
+  const light = Colors.light
+  const dark = Colors.dark
+
+  it("preserves hue with >= 3:1 contrast for pastel colors instead of grey fallback", () => {
+    const pastelPink = readableClassAccent(
+      "#F8BBD0",
+      "light",
+      light.surfaceGrouped,
+      light.outline,
+    )
+    expect(pastelPink).not.toBe(light.outline)
+    expect(
+      contrastRatio(pastelPink, light.surfaceGrouped),
+    ).toBeGreaterThanOrEqual(3)
+
+    const darkNavy = readableClassAccent(
+      "#1E293B",
+      "dark",
+      dark.surfaceGrouped,
+      dark.outline,
+    )
+    expect(darkNavy).not.toBe(dark.outline)
+    expect(contrastRatio(darkNavy, dark.surfaceGrouped)).toBeGreaterThanOrEqual(
+      3,
+    )
+  })
+
+  it("falls back for invalid strings", () => {
+    expect(
+      readableClassAccent("red", "light", light.surfaceGrouped, light.outline),
+    ).toBe(light.outline)
+  })
+})
+
+describe("readableClassTint contrast", () => {
   it.each(["light", "dark"] as const)(
     "falls back to an outline that itself reaches 3:1 on the %s card",
     (scheme) => {

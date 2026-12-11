@@ -488,8 +488,8 @@ describe("native list chrome on android", () => {
 
     const corners = (id: string) => view.getByTestId(id).props.shape.params
     expect(corners("first")).toEqual({
-      topStart: 20,
-      topEnd: 20,
+      topStart: 16,
+      topEnd: 16,
       bottomStart: 4,
       bottomEnd: 4,
     })
@@ -502,14 +502,14 @@ describe("native list chrome on android", () => {
     expect(corners("last")).toEqual({
       topStart: 4,
       topEnd: 4,
-      bottomStart: 20,
-      bottomEnd: 20,
+      bottomStart: 16,
+      bottomEnd: 16,
     })
     expect(corners("single")).toEqual({
-      topStart: 20,
-      topEnd: 20,
-      bottomStart: 20,
-      bottomEnd: 20,
+      topStart: 16,
+      topEnd: 16,
+      bottomStart: 16,
+      bottomEnd: 16,
     })
     expect(view.getByTestId("first").props.padding).toEqual({
       start: 16,
@@ -561,7 +561,7 @@ describe("native list chrome on android", () => {
     )
     const card = view.getByTestId("alert")
     expect(card.props.colors.containerColor).toBe("#errorContainer")
-    expect(card.props.shape).toEqual({ type: "roundedCorner", params: 20 })
+    expect(card.props.shape).toEqual({ type: "roundedCorner", params: 16 })
     expect(view.getByText("Title").props.typography).toBe("titleMedium")
     expect(view.getByTestId("alert-message").props.color).toBe(
       "#onErrorContainer",

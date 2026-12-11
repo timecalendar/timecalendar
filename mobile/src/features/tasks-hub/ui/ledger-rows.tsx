@@ -29,16 +29,17 @@ import {
   joinParts,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
+import { useColorScheme } from "@/hooks/use-color-scheme"
 import {
   IconSize,
   ListGeometry,
   MinTouchTarget,
+  readableClassAccent,
   Spacing,
   StateOpacity,
   useTheme,
 } from "@/theme"
 
-import { readableClassTint } from "./class-tint"
 import { useCountdownText } from "./countdown-text"
 
 // The Deadline Ledger's one row grammar, shared by tasks and exams so both
@@ -70,10 +71,11 @@ function useRowFeedback() {
   }
 }
 
-/** The class color when it reads against the card, else the theme outline. */
+/** The class color (preserving hue via OKLCH accent for pastels), else outline. */
 function useClassTint(color: string): string {
   const theme = useTheme()
-  return readableClassTint(color, theme.surfaceGrouped, theme.outline)
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
+  return readableClassAccent(color, scheme, theme.surfaceGrouped, theme.outline)
 }
 
 function RowBody({
@@ -96,7 +98,7 @@ function RowBody({
     <>
       <View style={styles.text}>
         <ThemedText
-          type={emphasis ? "headline" : "body"}
+          type={emphasis ? "label" : "callout"}
           numberOfLines={4}
           style={
             struck
@@ -108,7 +110,7 @@ function RowBody({
           {title}
         </ThemedText>
         <ThemedText
-          type="callout"
+          type="footnote"
           numberOfLines={3}
           style={{ color: palette.textSecondary }}
           testID={`${testID}-subtitle`}
@@ -213,7 +215,7 @@ export function LedgerTaskRow({
               testID={`tasks-hub-content-${id}`}
               trailing={
                 <ThemedText
-                  type="callout"
+                  type="footnote"
                   numberOfLines={1}
                   style={[
                     styles.trailingText,
@@ -428,6 +430,6 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: Spacing.half },
   struck: { textDecorationLine: "line-through" },
   trailingText: { marginStart: Spacing.two, fontVariant: ["tabular-nums"] },
-  trailingBadge: { marginStart: Spacing.two },
+  trailingBadge: { alignSelf: "center", marginStart: Spacing.two },
   pressed: { opacity: StateOpacity.pressed },
 })

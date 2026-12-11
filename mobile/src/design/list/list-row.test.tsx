@@ -113,15 +113,9 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
       />,
     )
     const container = flat(view.getByTestId("row").parent!)
-    expect(container.backgroundColor).toBe(
-      ios ? theme.backgroundElement : "#surfaceContainer",
-    )
-    expect(flat(view.getByText("Grouped")).color).toBe(
-      ios ? theme.text : "#onSurface",
-    )
-    expect(flat(view.getByText("Sub")).color).toBe(
-      ios ? theme.textSecondary : "#onSurfaceVariant",
-    )
+    expect(container.backgroundColor).toBe(theme.backgroundElement)
+    expect(flat(view.getByText("Grouped")).color).toBe(theme.text)
+    expect(flat(view.getByText("Sub")).color).toBe(theme.textSecondary)
   })
 
   it("activates through onPress and pushes an href", async () => {
@@ -524,7 +518,7 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     const divider = view.getByTestId("divider", { includeHiddenElements: true })
     expect(flat(divider).paddingStart).toBe(16 + 40 + 16)
     expect(flat(divider.children[0] as never).backgroundColor).toBe(
-      ios ? Colors.light.separator : "#outlineVariant",
+      Colors.light.separator,
     )
   })
 })
@@ -533,10 +527,10 @@ describe("grouped ListRow geometry on android", () => {
   usePlatform("android")
 
   it.each([
-    ["first", 28, 0, true],
+    ["first", 16, 0, true],
     ["middle", 0, 0, true],
-    ["last", 0, 28, false],
-    ["single", 28, 28, false],
+    ["last", 0, 16, false],
+    ["single", 16, 16, false],
   ] as const)(
     "%s row corners and divider",
     async (position, top, bottom, divided) => {
@@ -552,7 +546,7 @@ describe("grouped ListRow geometry on android", () => {
       expect(container.borderTopLeftRadius).toBe(top)
       expect(container.borderBottomRightRadius).toBe(bottom)
       expect(container.marginBottom).toBeUndefined()
-      expect(container.backgroundColor).toBe("#surfaceContainer")
+      expect(container.backgroundColor).toBe(Colors.light.backgroundElement)
       expect(container.overflow).toBe("hidden")
       expect(
         view.queryByTestId("row-separator", { includeHiddenElements: true }) !==
@@ -584,7 +578,7 @@ describe("grouped ListRow geometry on ios", () => {
   })
 
   it.each([
-    ["26.0", 24],
+    ["26.0", 16],
     ["18.4", 10],
   ])("rounds the group at iOS %s with radius %d", async (version, radius) => {
     versionSpy = jest.spyOn(Platform, "Version", "get").mockReturnValue(version)

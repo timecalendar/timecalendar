@@ -1,9 +1,8 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
 import {
-  Button,
   EventSurface,
   EventSurfaceText,
   Icon,
@@ -29,6 +28,7 @@ import {
   buildHomeTimelineLayout,
   formatEventDuration,
   formatGapDuration,
+  HOME_TIMELINE_PX_PER_HOUR,
   type HomeTimelineTile,
   type NextActiveDay,
   nextDayPreview,
@@ -37,8 +37,8 @@ import {
 import { homeEventOpenLabel } from "@/features/home/ui/event-accessibility"
 import {
   IconSize,
-  MinTouchTarget,
   Spacing,
+  StateOpacity,
   useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
@@ -50,13 +50,20 @@ import {
 } from "./home-event-menu"
 import { nextDayLabels } from "./next-day-labels"
 
-const HOUR_GUTTER_WIDTH = 44
+const HOUR_GUTTER_WIDTH = 40
 const HOUR_GUTTER_GAP = Spacing.two
 const GRID_LEFT_OFFSET = HOUR_GUTTER_WIDTH + HOUR_GUTTER_GAP
+const HOUR_LABEL_HEIGHT = 16
+const HOUR_LABEL_HALF = HOUR_LABEL_HEIGHT / 2
 const NOW_CAP_SIZE = 8
 const TILE_COLUMN_GAP = Spacing.one
-const TILE_COMPACT_HEIGHT = 54
 const MAX_FOCUS_DURATION_MINUTES = 60
+const LINK_HIT_SLOP = {
+  top: Spacing.twoHalf,
+  bottom: Spacing.twoHalf,
+  left: Spacing.two,
+  right: Spacing.two,
+}
 
 function formatFocusDuration(minutes: number): string {
   if (minutes < MAX_FOCUS_DURATION_MINUTES) return `${minutes} min`
@@ -127,7 +134,7 @@ function HomeEventTileBody({
             />
           ) : null}
           <EventSurfaceText
-            type="headline"
+            type="label"
             numberOfLines={1}
             style={styles.tileTitle}
           >
@@ -231,10 +238,11 @@ export function HomeEventTile({
         accessibilityHint={t("home.event.hint.details")}
         onPress={() => commands.open(event)}
         onLongPress={onLongPress}
-        density={compact ? "compact" : "list"}
+        placement={inGrid ? "absolute" : "flow"}
+        density={inGrid || compact ? "compact" : "list"}
         stripe={false}
         dimmed={past}
-        style={inGrid ? styles.tileFill : undefined}
+        style={inGrid ? styles.tileAbsoluteFill : undefined}
       >
         <HomeEventTileBody
           eventId={event.id}
@@ -365,7 +373,8 @@ export function HomeRestOfToday({
         <ThemedText
           accessibilityRole="header"
           testID="home-calendar-preview-title"
-          type="headline"
+          type="label"
+          tone="secondary"
           style={styles.previewTitle}
         >
           {heading}
@@ -398,77 +407,76 @@ export function HomeRestOfToday({
           ))}
         </View>
       ) : (
-        <View
-          testID="home-timeline-grid"
-          onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
-          style={[styles.timelineCanvas, { height: layout.height }]}
-        >
-          {layout.hours.map((hour, index) => (
-            <View
-              key={hour}
-              pointerEvents="none"
-              style={[
-                styles.hourRow,
-                {
-                  top:
-                    index *
-                    (layout.height / Math.max(1, layout.hours.length - 1)),
-                },
-              ]}
-            >
-              <ThemedText
-                type="captionSmall"
-                numberOfLines={1}
-                style={[styles.hourLabel, { color: theme.calendarWeekday }]}
+        <View style={styles.timelineFrame}>
+          <View
+            testID="home-timeline-grid"
+            onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
+            style={[styles.timelineCanvas, { height: layout.height }]}
+          >
+            {layout.hours.map((hour, index) => {
+              const y = index * HOME_TIMELINE_PX_PER_HOUR
+              return (
+                <View key={hour} pointerEvents="none" style={styles.hourLayer}>
+                  <View
+                    style={[styles.hourLabelBox, { top: y - HOUR_LABEL_HALF }]}
+                  >
+                    <ThemedText
+                      type="captionSmall"
+                      numberOfLines={1}
+                      style={[
+                        styles.hourLabel,
+                        { color: theme.calendarWeekday },
+                      ]}
+                    >
+                      {hourLabel(hour, locale, uses24HourClock)}
+                    </ThemedText>
+                  </View>
+                  <View style={[styles.hourRuleBox, { top: y }]}>
+                    <Separator color={theme.calendarGridLine} />
+                  </View>
+                </View>
+              )
+            })}
+
+            {layout.tiles.map((tile) => (
+              <PositionedTimelineTile
+                key={tile.event.id}
+                tile={tile}
+                trackWidth={tilesTrackWidth}
+                exam={examIds.has(tile.event.id)}
+                progress={checklistProgress.get(tile.event.id)}
+                commands={commands}
+                locale={locale}
+                displayZone={displayZone}
+                uses24HourClock={uses24HourClock}
+              />
+            ))}
+
+            {layout.nowTop === undefined ? null : (
+              <View
+                testID="home-timeline-now"
+                pointerEvents="none"
+                style={[styles.nowRuleWrap, { top: layout.nowTop }]}
               >
-                {hourLabel(hour, locale, uses24HourClock)}
-              </ThemedText>
-              <View style={styles.hourRuleWrap}>
-                <Separator />
+                <View
+                  style={[styles.nowCap, { backgroundColor: theme.primary }]}
+                />
+                <View
+                  style={[styles.nowLine, { backgroundColor: theme.primary }]}
+                />
               </View>
-            </View>
-          ))}
-
-          {layout.tiles.map((tile) => (
-            <PositionedTimelineTile
-              key={tile.event.id}
-              tile={tile}
-              trackWidth={tilesTrackWidth}
-              exam={examIds.has(tile.event.id)}
-              progress={checklistProgress.get(tile.event.id)}
-              commands={commands}
-              locale={locale}
-              displayZone={displayZone}
-              uses24HourClock={uses24HourClock}
-            />
-          ))}
-
-          {layout.nowTop === undefined ? null : (
-            <View
-              testID="home-timeline-now"
-              pointerEvents="none"
-              style={[styles.nowRuleWrap, { top: layout.nowTop }]}
-            >
-              <View
-                style={[styles.nowCap, { backgroundColor: theme.primary }]}
-              />
-              <View
-                style={[styles.nowLine, { backgroundColor: theme.primary }]}
-              />
-            </View>
-          )}
+            )}
+          </View>
         </View>
       )}
 
       <View style={styles.footerDivider}>
-        <Separator />
+        <Separator color={theme.calendarGridLine} />
       </View>
       <View style={styles.previewFooter}>
         <View style={styles.footerLeft}>
           {finished.length > 0 ? (
-            <Button
-              variant="text"
-              size="small"
+            <FooterInlineAction
               testID="home-earlier"
               label={
                 showEarlier
@@ -478,6 +486,7 @@ export function HomeRestOfToday({
               accessibilityLabel={t("home.agenda.earlierLabel", {
                 count: finished.length,
               })}
+              tone="secondary"
               onPress={() => setShowEarlier((shown) => !shown)}
             />
           ) : layout.hiddenLaterCount > 0 ? (
@@ -494,14 +503,13 @@ export function HomeRestOfToday({
             </ThemedText>
           ) : null}
         </View>
-        <Button
-          variant="text"
-          size="small"
-          accessibilityRole="link"
+        <FooterInlineAction
           testID="home-open-calendar"
+          accessibilityRole="link"
           label={`${t("home.calendarPreview.openCalendar")} ›`}
           accessibilityLabel={t("home.later.fullDayLabel")}
           accessibilityHint={t("home.comingUp.dayHint")}
+          tone="action"
           onPress={onOpenToday}
         />
       </View>
@@ -575,7 +583,7 @@ function PositionedTimelineTile({
         displayZone={displayZone}
         uses24HourClock={uses24HourClock}
         inGrid
-        compact={tile.height < TILE_COMPACT_HEIGHT}
+        compact
       />
     </View>
   )
@@ -630,6 +638,50 @@ function EventSlotRow({
   )
 }
 
+function FooterInlineAction({
+  testID,
+  label,
+  accessibilityLabel,
+  accessibilityHint,
+  accessibilityRole = "button",
+  tone,
+  onPress,
+}: {
+  testID: string
+  label: string
+  accessibilityLabel: string
+  accessibilityHint?: string | undefined
+  accessibilityRole?: "button" | "link"
+  tone: "secondary" | "action"
+  onPress: () => void
+}) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      hitSlop={LINK_HIT_SLOP}
+      onPress={onPress}
+      android_ripple={
+        Platform.OS === "ios"
+          ? undefined
+          : { color: theme.ripple, borderless: true }
+      }
+      style={({ pressed }) =>
+        pressed && Platform.OS === "ios" ? styles.pressed : null
+      }
+    >
+      <View>
+        <ThemedText type={tone === "action" ? "label" : "footnote"} tone={tone}>
+          {label}
+        </ThemedText>
+      </View>
+    </Pressable>
+  )
+}
+
 export type HomeEveningScheduleProps = {
   remainingPersonal: readonly CalendarEvent[]
   nextDay: NextActiveDay | undefined
@@ -668,6 +720,7 @@ export function HomeEveningSchedule({
   onOpenDay,
 }: HomeEveningScheduleProps) {
   const { t } = useTranslation()
+  const theme = useTheme()
   const [showEarlier, setShowEarlier] = useState(false)
 
   const preview =
@@ -687,7 +740,8 @@ export function HomeEveningSchedule({
             <ThemedText
               accessibilityRole="header"
               testID="home-still-today-title"
-              type="headline"
+              type="label"
+              tone="secondary"
             >
               {t("home.stage.stillToday")}
             </ThemedText>
@@ -717,14 +771,13 @@ export function HomeEveningSchedule({
             <ThemedText
               accessibilityRole="header"
               testID="home-next-day-title"
-              type="headline"
+              type="label"
+              tone="secondary"
               style={styles.previewTitle}
             >
               {labels.title}
             </ThemedText>
-            <Button
-              variant="text"
-              size="small"
+            <FooterInlineAction
               accessibilityRole="link"
               testID="home-next-day-open"
               label={`${t("home.calendarPreview.openCalendar")} ›`}
@@ -732,6 +785,7 @@ export function HomeEveningSchedule({
                 day: labels.dayName,
               })}
               accessibilityHint={t("home.comingUp.dayHint")}
+              tone="action"
               onPress={() => onOpenDay(nextDay.day)}
             />
           </View>
@@ -752,7 +806,7 @@ export function HomeEveningSchedule({
           {preview.hidden > 0 ? (
             <>
               <View style={styles.footerDivider}>
-                <Separator />
+                <Separator color={theme.calendarGridLine} />
               </View>
               <View style={styles.previewFooter}>
                 <ThemedText type="footnote" tone="secondary">
@@ -776,12 +830,10 @@ export function HomeEveningSchedule({
       {finished.length > 0 ? (
         <>
           <View style={styles.footerDivider}>
-            <Separator />
+            <Separator color={theme.calendarGridLine} />
           </View>
           <View style={styles.previewFooter}>
-            <Button
-              variant="text"
-              size="small"
+            <FooterInlineAction
               testID="home-earlier"
               label={
                 showEarlier
@@ -791,6 +843,7 @@ export function HomeEveningSchedule({
               accessibilityLabel={t("home.agenda.earlierLabel", {
                 count: finished.length,
               })}
+              tone="secondary"
               onPress={() => setShowEarlier((shown) => !shown)}
             />
           </View>
@@ -824,33 +877,42 @@ const styles = StyleSheet.create({
   },
   previewHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
     gap: Spacing.two,
     marginBottom: Spacing.two,
   },
   previewTitle: { flex: 1 },
   tabular: { fontVariant: ["tabular-nums"] },
+  timelineFrame: {
+    paddingVertical: HOUR_LABEL_HALF,
+  },
   timelineCanvas: {
     position: "relative",
-    marginTop: Spacing.one,
-    marginBottom: Spacing.one,
   },
-  hourRow: {
+  hourLayer: {
     position: "absolute",
+    top: 0,
     left: 0,
     right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: HOUR_GUTTER_GAP,
-    marginTop: -Spacing.two,
+  },
+  hourLabelBox: {
+    position: "absolute",
+    left: 0,
+    width: HOUR_GUTTER_WIDTH,
+    height: HOUR_LABEL_HEIGHT,
+    justifyContent: "center",
   },
   hourLabel: {
-    width: HOUR_GUTTER_WIDTH,
     textAlign: "right",
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
-  hourRuleWrap: { flex: 1 },
+  hourRuleBox: {
+    position: "absolute",
+    left: GRID_LEFT_OFFSET,
+    right: 0,
+  },
   nowRuleWrap: {
     position: "absolute",
     left: GRID_LEFT_OFFSET - NOW_CAP_SIZE / 2,
@@ -872,9 +934,14 @@ const styles = StyleSheet.create({
   positionedTile: {
     position: "absolute",
     zIndex: 2,
-    paddingVertical: Spacing.half / 2,
   },
   tileFill: { flex: 1 },
+  tileAbsoluteFill: {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   tileTopRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -902,21 +969,22 @@ const styles = StyleSheet.create({
   tileLocation: { flex: 1 },
   spacer: { flex: 1 },
   footerDivider: {
-    marginTop: Spacing.twoHalf,
+    marginTop: Spacing.two,
   },
   previewFooter: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: Spacing.two,
-    paddingTop: Spacing.one,
-    minHeight: MinTouchTarget,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.half,
   },
   footerLeft: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
   },
+  pressed: { opacity: StateOpacity.pressed },
   allDayStrip: {
     marginTop: Spacing.two,
     gap: Spacing.one,

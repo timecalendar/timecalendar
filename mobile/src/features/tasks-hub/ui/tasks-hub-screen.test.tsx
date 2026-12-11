@@ -27,7 +27,7 @@ import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
-import { Colors } from "@/theme"
+import { Colors, readableClassAccent } from "@/theme"
 
 import { TasksHubScreen, UNDO_TIMEOUT_MS } from "./tasks-hub-screen"
 
@@ -354,14 +354,21 @@ describe("TasksHubScreen", () => {
       ).toBe("Partiel BDD, Examen, Jeu 17 à 08:30, Hall C, Dans 3 jours")
     })
 
-    it("falls back to the outline when a class color is too pale for the card", async () => {
+    it("steps a pale class color to its accessible hue accent instead of grey", async () => {
       const pale = { ...todayTask, owner: { ...bdd, color: "#FFF3B0" } }
       const view = await renderHub(hub([pale], [examOf(partiel)]))
       expect(
         view.getByTestId("tasks-hub-check-icon-t1", {
           includeHiddenElements: true,
         }).props.tintColor,
-      ).toBe(Colors.light.outline)
+      ).toBe(
+        readableClassAccent(
+          "#FFF3B0",
+          "light",
+          Colors.light.surfaceGrouped,
+          Colors.light.outline,
+        ),
+      )
     })
 
     it("filters the stream with the segmented control, All first", async () => {

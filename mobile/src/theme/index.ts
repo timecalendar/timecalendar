@@ -1,4 +1,4 @@
-export { readableClassTint } from "@/theme/class-tint"
+export { readableClassAccent, readableClassTint } from "@/theme/class-tint"
 export type {
   EventAppearance,
   EventAppearanceScheme,

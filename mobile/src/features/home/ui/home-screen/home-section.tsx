@@ -1,7 +1,7 @@
-import { StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
-import { Button, joinRowName, ThemedText } from "@/design"
-import { ListGeometry, PageRhythm, Spacing } from "@/theme"
+import { joinRowName, ThemedText } from "@/design"
+import { Spacing, StateOpacity, useTheme } from "@/theme"
 
 export type HomeSectionAction = {
   label: string
@@ -11,9 +11,18 @@ export type HomeSectionAction = {
   testID: string
 }
 
+const ACTION_HIT_SLOP = {
+  top: Spacing.twoHalf,
+  bottom: Spacing.twoHalf,
+  left: Spacing.twoHalf,
+  right: Spacing.twoHalf,
+}
+
 /**
- * Sentence-case header above a grouped Home section card: crisp title on the
- * left, optional trailing text link ("See all") on the right.
+ * Sentence-case header above a grouped Home section card: crisp muted label on
+ * the left, optional compact trailing link ("See all") on the right. Uses
+ * hitSlop instead of a 48dp flex box so the title sits tightly (~8px) over its
+ * card while keeping a full accessible touch target.
  */
 export function HomeSectionHeader({
   title,
@@ -26,13 +35,14 @@ export function HomeSectionHeader({
   flush?: boolean
   testID: string
 }) {
+  const theme = useTheme()
   return (
     <View style={[styles.header, flush ? styles.flush : null]}>
       <ThemedText
         accessibilityRole="header"
         accessibilityLabel={joinRowName([title])}
         testID={testID}
-        type="headline"
+        type="label"
         tone="secondary"
         numberOfLines={2}
         style={styles.title}
@@ -40,16 +50,28 @@ export function HomeSectionHeader({
         {title}
       </ThemedText>
       {action === undefined ? null : (
-        <Button
-          variant="text"
-          size="small"
+        <Pressable
+          testID={action.testID}
           accessibilityRole="link"
-          label={action.label}
           accessibilityLabel={action.accessibilityLabel}
           accessibilityHint={action.hint}
+          hitSlop={ACTION_HIT_SLOP}
           onPress={action.onPress}
-          testID={action.testID}
-        />
+          android_ripple={
+            Platform.OS === "ios"
+              ? undefined
+              : { color: theme.ripple, borderless: true }
+          }
+          style={({ pressed }) =>
+            pressed && Platform.OS === "ios" ? styles.pressed : null
+          }
+        >
+          <View>
+            <ThemedText type="label" tone="action">
+              {action.label}
+            </ThemedText>
+          </View>
+        </Pressable>
       )}
     </View>
   )
@@ -58,16 +80,14 @@ export function HomeSectionHeader({
 const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
     gap: Spacing.two,
     paddingHorizontal: Spacing.one,
-    paddingTop: PageRhythm.sectionGap,
-    paddingBottom: Spacing.one + Spacing.half,
+    paddingTop: Spacing.three + Spacing.half,
+    paddingBottom: Spacing.two,
   },
   flush: { paddingTop: 0 },
-  title: {
-    flex: 1,
-    paddingStart: ListGeometry.rowPaddingHorizontal - Spacing.one - Spacing.two,
-  },
+  title: { flex: 1 },
+  pressed: { opacity: StateOpacity.pressed },
 })

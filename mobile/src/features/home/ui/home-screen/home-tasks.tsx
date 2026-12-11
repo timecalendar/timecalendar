@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
 import {
   haptics,
@@ -17,7 +17,13 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
-import { IconSize, Spacing, useTheme } from "@/theme"
+import {
+  IconSize,
+  ListGeometry,
+  Spacing,
+  StateOpacity,
+  useTheme,
+} from "@/theme"
 
 import { HomeSectionHeader } from "./home-section"
 
@@ -27,6 +33,8 @@ const MAX_HOME_EXAMS = 2
 // Home lists what is due this week; later tasks wait in the hub.
 const HOME_BUCKETS: readonly TaskBucketKey[] = ["overdue", "today", "thisWeek"]
 const UNDO_TIMEOUT_MS = 5000
+const LEADING_GLYPH_WIDTH =
+  Platform.OS === "ios" ? IconSize.large : ListGeometry.android.leadingIcon
 
 export type HomeTaskUndo = {
   kind: "completed" | "deleted"
@@ -35,8 +43,7 @@ export type HomeTaskUndo = {
 
 /**
  * Ticking or deleting a task from Home, with the hub's Undo. The screen owns
- * the state so its banner floats above the page (and the Android FAB steps
- * aside while it shows).
+ * the state so its banner floats above the page.
  */
 export function useHomeTaskUndo() {
   const { setChecked, removeTask, restoreTask } = useTaskActions()
@@ -94,7 +101,7 @@ export type HomeTasksProps = {
  * Harmonized grouped sections on Home, matching Event Details & Tasks Hub:
  * 1. Upcoming exams (separate card with graduation-cap rows, omitted when none)
  * 2. Tasks (pure completable checklist card with event-colored check rings +
- *    inline "Add a task", clearing cleanly to "Nothing due soon" when empty)
+ *    compact brand-accent "Add a task" row, clearing cleanly when empty)
  * 3. Optional unread timetable updates row when changes arrived.
  */
 export function HomeTasks({
@@ -168,7 +175,7 @@ export function HomeTasks({
             {tasks.length === 0 ? (
               <ListCell key="empty" testID="home-tasks-none">
                 <View style={styles.emptyWrap}>
-                  <ThemedText type="headline">
+                  <ThemedText type="label">
                     {t("home.tasks.emptyTitle")}
                   </ThemedText>
                   <ThemedText type="footnote" tone="secondary">
@@ -187,24 +194,42 @@ export function HomeTasks({
                 {...format}
               />
             ))}
-            <ListRow
+            <ListCell
               key="add-task"
-              testID="home-tasks-add"
-              label={t("home.tasks.addTask")}
-              leading={{
-                element: (
+              testID="home-tasks-add-cell"
+              leadingWidth={LEADING_GLYPH_WIDTH}
+            >
+              <Pressable
+                testID="home-tasks-add"
+                accessibilityRole="button"
+                accessibilityLabel={t("home.tasks.addTask")}
+                onPress={onAddTask}
+                android_ripple={
+                  Platform.OS === "ios"
+                    ? undefined
+                    : { color: theme.ripple, foreground: true }
+                }
+                style={({ pressed }) => [
+                  styles.addRow,
+                  pressed && Platform.OS === "ios" ? styles.pressed : null,
+                ]}
+              >
+                <View style={styles.addGlyphWrap}>
                   <Icon
                     ios="plus"
                     android="add"
-                    size={IconSize.medium}
+                    size={IconSize.medium + Spacing.half}
                     color={theme.actionText}
                     scaling="fixed"
                   />
-                ),
-                width: IconSize.large,
-              }}
-              onPress={onAddTask}
-            />
+                </View>
+                <View style={styles.addLabelWrap}>
+                  <ThemedText type="label" tone="action">
+                    {t("home.tasks.addTask")}
+                  </ThemedText>
+                </View>
+              </Pressable>
+            </ListCell>
           </ListSection>
         )}
       </View>
@@ -248,7 +273,20 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     paddingVertical: Spacing.half,
   },
+  addRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ListGeometry.leadingGap,
+    paddingVertical: Spacing.one,
+  },
+  addGlyphWrap: {
+    width: LEADING_GLYPH_WIDTH,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addLabelWrap: { flex: 1 },
+  pressed: { opacity: StateOpacity.pressed },
   activityWrap: {
-    marginTop: Spacing.four,
+    marginTop: Spacing.three + Spacing.half,
   },
 })

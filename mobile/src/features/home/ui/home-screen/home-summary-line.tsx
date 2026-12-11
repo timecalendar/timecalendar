@@ -15,13 +15,28 @@ import {
 } from "@/theme"
 
 export type HomeSummaryLineProps = {
-  /** The day's facts ("3 classes, 1 personal event"). */
+  /** The day's facts ("In Applied Physics until 15:30, free at 17:15"). */
   summary: string
+  /** Optional bolded trailing phrase inside `summary` (e.g. "free at 17:15"). */
+  highlightTail?: boolean
   status: HomeSyncStatus | undefined
   /** "Offline, updated 09:12" when known, else "Offline". */
   offlineText: string
   isSyncing: boolean
   onRetry: () => void
+}
+
+function splitTailPhrase(
+  summary: string,
+): { lead: string; tail: string } | undefined {
+  const comma = summary.lastIndexOf(", ")
+  const period = summary.lastIndexOf(". ")
+  const splitAt = Math.max(comma, period)
+  if (splitAt === -1) return undefined
+  const cut = splitAt + 2
+  const tail = summary.slice(cut)
+  if (tail.length === 0) return undefined
+  return { lead: summary.slice(0, cut), tail }
 }
 
 // The line under the date title. It states the day's facts, or, when the shown
@@ -31,6 +46,7 @@ export type HomeSummaryLineProps = {
 // of text.
 export function HomeSummaryLine({
   summary,
+  highlightTail = false,
   status,
   offlineText,
   isSyncing,
@@ -96,6 +112,8 @@ export function HomeSummaryLine({
     )
   }
 
+  const parts = highlightTail ? splitTailPhrase(summary) : undefined
+
   return (
     <View style={styles.line}>
       <ThemedText
@@ -104,7 +122,16 @@ export function HomeSummaryLine({
         tone="secondary"
         style={styles.text}
       >
-        {summary}
+        {parts === undefined ? (
+          summary
+        ) : (
+          <>
+            {parts.lead}
+            <ThemedText type="label" tone="primary">
+              {parts.tail}
+            </ThemedText>
+          </>
+        )}
       </ThemedText>
     </View>
   )

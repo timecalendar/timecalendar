@@ -73,7 +73,7 @@ describe.each(["ios", "android"] as const)("ListCell on %s", (platform) => {
       </PageSurfaceContext.Provider>,
     )
     expect(flat(view.getByTestId("cell")).backgroundColor).toBe(
-      ios ? Colors.light.surfaceGrouped : "#surfaceContainer",
+      Colors.light.surfaceGrouped,
     )
   })
 })

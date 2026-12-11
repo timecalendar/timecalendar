@@ -158,7 +158,11 @@ export function EventSurface({
           <View
             testID={testID === undefined ? undefined : `${testID}-border`}
             pointerEvents="none"
-            style={[styles.border, { borderColor: appearance.border }]}
+            style={[
+              styles.border,
+              stripe ? styles.borderWithStripe : null,
+              { borderColor: appearance.border },
+            ]}
           />
         )}
         {/* A child, not borderLeftWidth: a leading border on rounded corners tapers into a curved rail. */}
@@ -224,6 +228,8 @@ const styles = StyleSheet.create({
     left: 0,
     borderRadius: Radii.medium,
     borderWidth: 1,
+  },
+  borderWithStripe: {
     borderStartWidth: 0,
   },
   stripe: {

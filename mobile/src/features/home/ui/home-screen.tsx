@@ -1,8 +1,10 @@
 import { router, Stack } from "expo-router"
 import type { TFunction } from "i18next"
+import { useContext } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,11 +12,13 @@ import {
   View,
   type ViewStyle,
 } from "react-native"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
-import { FloatingAction, useHeaderActions } from "@/components/chrome"
+import { useHeaderActions } from "@/components/chrome"
 import {
   ErrorNotice,
   headerScrollProps,
+  Icon,
   pageContentInsets,
   RootPage,
   Separator,
@@ -28,7 +32,14 @@ import {
   isTomorrow,
 } from "@/features/home/data"
 import type { HubTask } from "@/features/tasks-hub/data"
-import { Layout, Spacing, useTheme } from "@/theme"
+import {
+  IconSize,
+  MinTouchTarget,
+  Radii,
+  Spacing,
+  StateOpacity,
+  useTheme,
+} from "@/theme"
 
 import {
   type AgendaColumns,
@@ -50,15 +61,25 @@ import {
 } from "./home-screen/use-home-screen-controller"
 
 const TOP_BOUNCE_EXTEND = 420
+const HEADER_ICON_BUTTON_SIZE = 36
+const HEADER_ICON_HIT_SLOP = Math.ceil(
+  (MinTouchTarget - HEADER_ICON_BUTTON_SIZE) / 2,
+)
 
-// The Home tab root under its own native Stack:
+// The Home tab root:
 // Open clean arrival header + full-width real Calendar preview surface on top,
-// flowing into TimeCalendar's native grouped canvas for split Upcoming exams,
-// Tasks (matching Event Details & Tasks Hub), and Next school day.
+// flowing into TimeCalendar's native grouped canvas (#F2F2F7 light / #000 dark)
+// with crisp white cards for split Upcoming exams, Tasks, and Next school day.
 // Zero gradients, zero glows, zero all-caps, zero stats clutter.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
+  const safeInsets = useContext(SafeAreaInsetsContext) ?? {
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  }
   const home = useHomeScreenController()
   const columns = useAgendaColumns(home.uses24HourClock)
   const headerActions = useHeaderActions({
@@ -81,27 +102,33 @@ export function HomeScreen() {
   })
   const setup = home.mode === "setup"
   const tasks = useHomeTaskUndo()
-  const insets = pageContentInsets("largeTitle")
+  const pageInsets = pageContentInsets("largeTitle")
+  const ios = Platform.OS === "ios"
+  const topInset = ios ? Spacing.one : safeInsets.top + Spacing.twoHalf
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ ...headerActions, title: home.greeting }} />
+      <Stack.Screen
+        options={{
+          ...(ios ? headerActions : { headerShown: false }),
+          title: home.greeting,
+        }}
+      />
       <RootPage
         surface="grouped"
-        scrollsUnderHeader
+        scrollsUnderHeader={ios}
         testID="home-responsive-owner"
       >
         {({ laneStyle }) => (
           <ScrollView
-            {...headerScrollProps(true)}
+            {...headerScrollProps(ios)}
             testID="home-scroll"
             style={styles.scroll}
             scrollEnabled={!setup}
             bounces={!setup}
             contentContainerStyle={[
               styles.content,
-              { paddingBottom: insets.paddingBottom },
-              Platform.OS === "android" && styles.androidContent,
+              { paddingBottom: pageInsets.paddingBottom },
             ]}
             refreshControl={
               home.mode === "agenda" ? (
@@ -118,11 +145,7 @@ export function HomeScreen() {
           >
             {home.mode === "setup" ? (
               <View
-                style={[
-                  laneStyle,
-                  styles.setupLane,
-                  { paddingTop: insets.paddingTop },
-                ]}
+                style={[laneStyle, styles.setupLane, { paddingTop: topInset }]}
               >
                 <HomeSetup
                   onImport={home.importCalendar}
@@ -134,7 +157,9 @@ export function HomeScreen() {
                 home={home}
                 columns={columns}
                 laneStyle={laneStyle}
-                topInset={Number(insets.paddingTop ?? 0)}
+                topInset={topInset}
+                showInlineHeader={!ios}
+                onSearch={() => router.push("/search")}
                 onToggleTask={(task) => void tasks.toggle(task)}
                 onDeleteTask={(task) => void tasks.remove(task)}
               />
@@ -142,14 +167,7 @@ export function HomeScreen() {
           </ScrollView>
         )}
       </RootPage>
-      {tasks.undo === null ? (
-        <FloatingAction
-          icon={{ ios: "plus", android: "add" }}
-          label={t("home.addPersonalEvent")}
-          testID="home-add-personal-event"
-          onPress={home.addEvent}
-        />
-      ) : (
+      {tasks.undo === null ? null : (
         <UndoBanner
           key={`${tasks.undo.kind}-${tasks.undo.item.uuid}`}
           message={t(
@@ -165,7 +183,10 @@ export function HomeScreen() {
   )
 }
 
-function summaryText(t: TFunction, home: HomeScreenController): string {
+function summaryInfo(
+  t: TFunction,
+  home: HomeScreenController,
+): { text: string; highlightTail: boolean } {
   const clock = (date: Date) =>
     formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
 
@@ -183,19 +204,31 @@ function summaryText(t: TFunction, home: HomeScreenController): string {
         home.dayEnd !== undefined &&
         home.dayEnd.getTime() > home.focus.event.endsAt.getTime()
       ) {
-        return t("home.summary.inClassFreeAt", { title, until, freeAt })
+        return {
+          text: t("home.summary.inClassFreeAt", { title, until, freeAt }),
+          highlightTail: true,
+        }
       }
-      return t("home.summary.inLastClassFreeAt", {
-        title,
-        freeAt: freeAt ?? until,
-      })
+      return {
+        text: t("home.summary.inLastClassFreeAt", {
+          title,
+          freeAt: freeAt ?? until,
+        }),
+        highlightTail: true,
+      }
     }
 
     const start = clock(home.focus.event.startsAt)
     if (freeAt !== undefined) {
-      return t("home.summary.nextClassFreeAt", { title, start, freeAt })
+      return {
+        text: t("home.summary.nextClassFreeAt", { title, start, freeAt }),
+        highlightTail: true,
+      }
     }
-    return t("home.summary.nextClassAt", { title, start })
+    return {
+      text: t("home.summary.nextClassAt", { title, start }),
+      highlightTail: false,
+    }
   }
 
   if (home.nextDay !== undefined) {
@@ -209,31 +242,43 @@ function summaryText(t: TFunction, home: HomeScreenController): string {
         )
     if (home.counts.classes > 0) {
       return home.nextDay.firstTimedStart === undefined
-        ? t("home.summary.doneToday")
-        : t("home.summary.doneTodayNext", {
-            day: dayLabel,
-            time: clock(home.nextDay.firstTimedStart),
-          })
+        ? { text: t("home.summary.doneToday"), highlightTail: false }
+        : {
+            text: t("home.summary.doneTodayNext", {
+              day: dayLabel,
+              time: clock(home.nextDay.firstTimedStart),
+            }),
+            highlightTail: true,
+          }
     }
     if (home.nextDay.firstTimedStart !== undefined) {
-      return t("home.summary.noClassesNext", {
-        day: dayLabel,
-        time: clock(home.nextDay.firstTimedStart),
-      })
+      return {
+        text: t("home.summary.noClassesNext", {
+          day: dayLabel,
+          time: clock(home.nextDay.firstTimedStart),
+        }),
+        highlightTail: true,
+      }
     }
   }
 
   if (home.nextDay === undefined && home.allDay.length === 0) {
-    return t(
-      home.hasTimetable
-        ? "home.summary.noClassesAhead"
-        : "home.summary.nothingAhead",
-      { count: FUTURE_WINDOW_DAYS },
-    )
+    return {
+      text: t(
+        home.hasTimetable
+          ? "home.summary.noClassesAhead"
+          : "home.summary.nothingAhead",
+        { count: FUTURE_WINDOW_DAYS },
+      ),
+      highlightTail: false,
+    }
   }
-  return t(
-    home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
-  )
+  return {
+    text: t(
+      home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
+    ),
+    highlightTail: false,
+  }
 }
 
 function updatedAtLabel(home: HomeScreenController, updatedAt: Date) {
@@ -263,11 +308,53 @@ function freshText(t: TFunction, home: HomeScreenController, freshAt: Date) {
     : t("home.status.updatedDay", { date: updated.text })
 }
 
+function HeaderIconButton({
+  icon,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
+  onPress,
+}: {
+  icon: { ios: "magnifyingglass" | "plus"; android: "search" | "add" }
+  accessibilityLabel: string
+  accessibilityHint?: string | undefined
+  testID: string
+  onPress: () => void
+}) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      hitSlop={HEADER_ICON_HIT_SLOP}
+      onPress={onPress}
+      android_ripple={{ color: theme.ripple, foreground: true }}
+      style={({ pressed }) => [
+        styles.headerIconButton,
+        { backgroundColor: theme.backgroundElement },
+        pressed && Platform.OS === "ios" ? styles.pressed : null,
+      ]}
+    >
+      <Icon
+        ios={icon.ios}
+        android={icon.android}
+        size={IconSize.medium + Spacing.half}
+        color={theme.text}
+        scaling="fixed"
+      />
+    </Pressable>
+  )
+}
+
 function HomeAgendaPage({
   home,
   columns,
   laneStyle,
   topInset,
+  showInlineHeader,
+  onSearch,
   onToggleTask,
   onDeleteTask,
 }: {
@@ -275,11 +362,14 @@ function HomeAgendaPage({
   columns: AgendaColumns
   laneStyle: StyleProp<ViewStyle>
   topInset: number
+  showInlineHeader: boolean
+  onSearch: () => void
   onToggleTask: (task: HubTask) => void
   onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const summary = summaryInfo(t, home)
 
   const holidayMessage = t(
     home.hasTimetable
@@ -309,21 +399,39 @@ function HomeAgendaPage({
         />
         <View style={laneStyle}>
           <View style={styles.header}>
-            {home.schoolName === undefined ? null : (
-              <ThemedText
-                testID="home-school"
-                type="footnote"
-                tone="secondary"
-                numberOfLines={1}
-              >
-                {home.schoolName}
-              </ThemedText>
-            )}
+            {showInlineHeader ? (
+              <View style={styles.inlineHeaderRow}>
+                <ThemedText
+                  testID="home-greeting"
+                  type="title"
+                  numberOfLines={2}
+                  style={styles.greeting}
+                >
+                  {home.greeting}
+                </ThemedText>
+                <View style={styles.inlineHeaderActions}>
+                  <HeaderIconButton
+                    icon={{ ios: "magnifyingglass", android: "search" }}
+                    accessibilityLabel={t("search.open")}
+                    accessibilityHint={t("search.open.hint")}
+                    testID="home-search"
+                    onPress={onSearch}
+                  />
+                  <HeaderIconButton
+                    icon={{ ios: "plus", android: "add" }}
+                    accessibilityLabel={t("home.addPersonalEvent")}
+                    testID="home-add-personal-event"
+                    onPress={home.addEvent}
+                  />
+                </View>
+              </View>
+            ) : null}
             <ThemedText testID="home-date" type="callout" tone="secondary">
               {home.fullDate}
             </ThemedText>
             <HomeSummaryLine
-              summary={summaryText(t, home)}
+              summary={summary.text}
+              highlightTail={summary.highlightTail}
               status={home.syncStatus}
               offlineText={offlineText(t, home)}
               isSyncing={home.isSyncing}
@@ -385,7 +493,7 @@ function HomeAgendaPage({
           )}
         </View>
       </View>
-      <Separator />
+      <Separator color={theme.calendarGridLine} />
 
       <View style={[laneStyle, styles.lowerCanvas]}>
         {home.needsCalendar ? (
@@ -423,9 +531,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
   setupLane: { flexGrow: 1 },
-  androidContent: { paddingBottom: Layout.fabClearance },
   topSurface: {
-    paddingBottom: Spacing.two,
+    paddingBottom: Spacing.twoHalf,
     position: "relative",
   },
   topBounceCover: {
@@ -438,7 +545,31 @@ const styles = StyleSheet.create({
   header: {
     gap: Spacing.half,
   },
+  inlineHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.two,
+    marginBottom: Spacing.half,
+  },
+  greeting: {
+    flex: 1,
+  },
+  inlineHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.one + Spacing.half,
+  },
+  headerIconButton: {
+    width: HEADER_ICON_BUTTON_SIZE,
+    height: HEADER_ICON_BUTTON_SIZE,
+    borderRadius: Radii.medium + Spacing.half,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  pressed: { opacity: StateOpacity.pressed },
   lowerCanvas: {
-    paddingTop: Spacing.four,
+    paddingTop: Spacing.three,
   },
 })

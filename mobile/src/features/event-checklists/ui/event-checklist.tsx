@@ -30,12 +30,13 @@ import {
   useChecklist,
   useChecklistActions,
 } from "@/features/event-checklists/data"
+import { useColorScheme } from "@/hooks/use-color-scheme"
 import {
   ChevronMaxFontScale,
   IconSize,
   ListGeometry,
   PageRhythm,
-  readableClassTint,
+  readableClassAccent,
   Spacing,
   StateOpacity,
   TypeRamp,
@@ -75,10 +76,16 @@ export function EventChecklist({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const checkTint =
     eventColor === undefined
       ? undefined
-      : readableClassTint(eventColor, theme.surfaceGrouped, theme.outline)
+      : readableClassAccent(
+          eventColor,
+          scheme,
+          theme.surfaceGrouped,
+          theme.outline,
+        )
   const items = useChecklist(eventUid)
   const {
     add,

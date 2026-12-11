@@ -718,9 +718,7 @@ describe.each(["ios", "android"] as const)(
       expect(StyleSheet.flatten(first.props.style).paddingTop).toBeUndefined()
       expect(StyleSheet.flatten(second.props.style)).toMatchObject({
         paddingTop: Spacing.four,
-        backgroundColor: ios
-          ? Colors.light.backgroundGrouped
-          : Colors.light.background,
+        backgroundColor: Colors.light.backgroundGrouped,
       })
       const title = screen.getAllByText("Computer Science")[0]!
       expect(title.props.accessibilityRole).toBeUndefined()

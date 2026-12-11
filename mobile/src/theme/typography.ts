@@ -74,7 +74,12 @@ const androidRamp = {
     style: { fontSize: 32, lineHeight: 40, fontWeight: 400, letterSpacing: 0 },
   },
   title: {
-    style: { fontSize: 28, lineHeight: 36, fontWeight: 400, letterSpacing: 0 },
+    style: {
+      fontSize: 26,
+      lineHeight: 32,
+      fontWeight: 700,
+      letterSpacing: -0.3,
+    },
   },
   title2: {
     style: { fontSize: 24, lineHeight: 32, fontWeight: 400, letterSpacing: 0 },
@@ -109,9 +114,9 @@ const androidRamp = {
   label: {
     style: {
       fontSize: 14,
-      lineHeight: 20,
-      fontWeight: 500,
-      letterSpacing: 0.1,
+      lineHeight: 19,
+      fontWeight: 600,
+      letterSpacing: 0,
     },
   },
   footnote: {

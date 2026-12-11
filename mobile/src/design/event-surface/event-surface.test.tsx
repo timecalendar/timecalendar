@@ -155,6 +155,17 @@ describe.each(["ios", "android"] as const)("EventSurface on %s", (platform) => {
       expect(EVENT_STRIPE_WIDTH).toBe(3)
     })
 
+    it("draws all four borders when stripe is false", async () => {
+      await render(tile({ stripe: false }))
+      expect(screen.queryByTestId("tile-stripe")).toBeNull()
+      const border = StyleSheet.flatten(
+        screen.getByTestId("tile-border").props.style,
+      ) as Record<string, unknown>
+      expect(border.borderWidth).toBe(1)
+      expect(border.borderStartWidth).toBeUndefined()
+      expect(border.borderColor).toBe(expected.border)
+    })
+
     it("draws every line in the resolved foreground", async () => {
       await render(tile())
       for (const id of ["title", "time"]) {

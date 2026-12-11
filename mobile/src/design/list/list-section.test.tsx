@@ -282,7 +282,7 @@ describe.each(["ios", "android"] as const)(
           </PageSurfaceContext.Provider>,
         )
         expect(flat(view.getByRole("header")).backgroundColor).toBe(
-          ios ? Colors.light.backgroundGrouped : Colors.light.background,
+          Colors.light.backgroundGrouped,
         )
       },
     )
