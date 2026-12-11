@@ -1,0 +1,52 @@
+# TimeCalendar
+
+One pnpm workspace: `web/` (TanStack Start web app), `design/` (its design
+system), `server/` (NestJS API), `mobile/` (Expo app), `openapi/` (generated API
+clients) and `app/` (legacy Flutter app).
+
+## Running the dev environment
+
+Before running the app, read and follow `.claude/rules/worker-env.md`.
+
+```sh
+pnpm worker up      # start this checkout's env and print its URLs
+pnpm worker status  # print the running env
+pnpm worker down    # stop it
+```
+
+`pnpm worker up` works in any fresh clone or worktree, with nothing else to set
+up. It installs dependencies, builds the API client types, creates a database of
+its own on the shared Postgres, migrates and seeds it, and gives the backend its
+own Redis key prefix for BullMQ. It then starts the NestJS `backend` and the Vite
+`frontend` on ports of their own, the frontend on a `*.localhost` origin of its
+own. Shared Postgres and Redis come from `server/docker-compose.worker.yml`, on
+the same ports as `server/docker-compose.yml`; when that stack already runs,
+worker-env uses it. The backend uses a throwaway Firebase key and the local
+`feature_flag` table. Configuration lives in `worker.config.mjs`.
+
+Mobile work still needs `pnpm run setup:worktree` (it links the Expo and
+Firebase secrets from the main checkout and installs the git hooks); see
+`mobile/AGENTS.md`.
+
+## Architecture
+
+- `web/` and `design/` follow `@lyrolab/frontend-shared`: read
+  `web/node_modules/@lyrolab/frontend-shared/GUIDELINES.md` before changing them.
+- `server/` builds on `@lyrolab/nest-shared` (database, Redis, BullMQ queues,
+  health): see `server/node_modules/@lyrolab/nest-shared/README.md`.
+- `web/` reaches the API through `@timecalendar/api-client`
+  (`openapi/javascript`), generated from the server's OpenAPI document.
+
+## Commands
+
+Run from the repository root:
+
+| Command               | What it runs                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `pnpm typecheck`      | TypeScript over server, design and web                       |
+| `pnpm lint:check`     | oxlint over server, design and web                           |
+| `pnpm format:check`   | oxfmt over server, design and web                            |
+| `pnpm test`           | server, design and web test suites                           |
+| `pnpm web:test`       | web unit tests (Vitest)                                      |
+| `pnpm storybook`      | Storybook for web and design on port 6006                    |
+| `pnpm test-storybook` | Storybook interaction tests (needs `pnpm storybook` running) |

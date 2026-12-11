@@ -1,0 +1,76 @@
+// `pnpm worker up`: an isolated web + backend dev env for this checkout, on its
+// own ports, browser origin, Postgres database and Redis key prefix. See
+// .claude/rules/worker-env.md and node_modules/@lyrolab/worker-env/README.md.
+
+const postgresPort = process.env.TIMECALENDAR_POSTGRES_PORT ?? "37291"
+const redisPort = process.env.TIMECALENDAR_REDIS_PORT ?? "37292"
+
+export default {
+  name: "timecalendar",
+  install: ["pnpm install --frozen-lockfile --prefer-offline"],
+  // Postgres and Redis only. When server/docker-compose.yml already serves
+  // their ports, worker-env starts nothing.
+  stack: { compose: "server/docker-compose.worker.yml" },
+  resources: {
+    db: {
+      type: "postgres",
+      url: `postgres://postgres@localhost:${postgresPort}`,
+    },
+    cache: { type: "redis", url: `redis://localhost:${redisPort}` },
+  },
+  setup: [
+    // The web app imports the API client's compiled types and code.
+    {
+      command: "pnpm",
+      args: ["--filter", "@timecalendar/api-client", "run", "tsc"],
+    },
+    // The server reads a Firebase service-account key at boot. A throwaway one
+    // keeps every env off the real Firebase project.
+    "test -f .worker/firebase-service-account.json || bash ci/generate-dummy-firebase-key.sh .worker/firebase-service-account.json",
+    // Each env starts on a new, empty database: migrate it, then load the
+    // fixtures (schools, universities, feature flags).
+    {
+      command: "pnpm",
+      args: ["run", "db:init"],
+      cwd: "server",
+      env: { NODE_ENV: "development", DATABASE_URL: "${db.url}" },
+    },
+  ],
+  services: {
+    backend: {
+      cwd: "server",
+      command: "node_modules/.bin/nest",
+      args: ["start", "--watch", "--preserveWatchOutput"],
+      env: {
+        NODE_ENV: "development",
+        PORT: "${port}",
+        DATABASE_URL: "${db.url}",
+        RUN_MIGRATIONS: "false",
+        REDIS_URL: "${cache.url}",
+        // BullMQ key prefix: this env's queues and jobs stay apart from every
+        // other env on the shared Redis.
+        REDIS_KEY_PREFIX: "${cache.prefix}",
+        CLIENT_URL: "${frontend.origin}",
+        // Relative to server/.
+        SERVICE_ACCOUNT_KEY_PATH: "../.worker/firebase-service-account.json",
+        SYNC_CALENDARS_CRON: "",
+        OTEL_ENABLED: "false",
+        // Feature flags come from this env's feature_flag table, never from a
+        // Flipt server a server/.env may name.
+        FLIPT_URL: "",
+      },
+      health: "/health",
+    },
+    frontend: {
+      cwd: "web",
+      command: "node_modules/.bin/vite",
+      args: ["dev", "--host", "127.0.0.1", "--port", "${port}", "--strictPort"],
+      env: {
+        VITE_BACKEND_URL: "${backend.url}",
+        VITE_FRONTEND_URL: "${frontend.origin}",
+      },
+      health: "/",
+      browser: true,
+    },
+  },
+}
