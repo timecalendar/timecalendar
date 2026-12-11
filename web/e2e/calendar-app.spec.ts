@@ -2,11 +2,11 @@ import { expect, test, type Page } from "@playwright/test"
 
 const SHARED_TOKEN = "shared-e2e-token-2026"
 
-async function importSharedCalendar(page: Page) {
+async function importSharedCalendar(page: Page, token = SHARED_TOKEN) {
   await page.getByRole("button", { name: /Ouvrir un lien partagé/i }).click()
   const addDialog = page.getByRole("dialog", { name: /Ajouter un calendrier/i })
   await expect(addDialog).toBeVisible()
-  await addDialog.getByLabel(/Lien partagé ou code/i).fill(SHARED_TOKEN)
+  await addDialog.getByLabel(/Lien partagé ou code/i).fill(token)
   await addDialog
     .getByRole("button", { name: /Ajouter ce calendrier/i })
     .click()
@@ -214,5 +214,50 @@ test.describe("Event options menu (/app)", () => {
     // The other session follows the subject-wide rule
     await sessions.nth(1).click()
     await expect(page.getByRole("dialog").getByText("Examen")).toBeVisible()
+  })
+})
+
+test.describe("Interactive student web calendar — rename", () => {
+  test("persists calendar renames through the backend and converges on fresh import", async ({
+    page,
+  }, testInfo) => {
+    const errors: string[] = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text())
+    })
+
+    const renameToken = `rename-e2e-${testInfo.workerIndex}-${testInfo.retry}-${Date.now()}`
+    await page.goto("/app")
+    await importSharedCalendar(page, renameToken)
+
+    const sidebar = page.getByRole("complementary", {
+      name: "Calendriers et navigation",
+    })
+    await expect(sidebar.getByText("L3 Informatique · Lyon 1")).toBeVisible()
+
+    await sidebar
+      .getByRole("button", { name: "Options de L3 Informatique · Lyon 1" })
+      .click()
+    await page.getByRole("menuitem", { name: "Renommer" }).click()
+
+    const renameDialog = page.getByRole("dialog", {
+      name: "Renommer le calendrier",
+    })
+    await expect(renameDialog).toBeVisible()
+    const input = renameDialog.getByRole("textbox", { name: "Nom" })
+    await input.fill("  Master 1 MIAGE  ")
+    await renameDialog.getByRole("button", { name: "Enregistrer" }).click()
+    await expect(renameDialog).toBeHidden()
+
+    await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
+
+    // Clearing localStorage and re-importing proves the rename persisted on the backend.
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await importSharedCalendar(page, renameToken)
+    await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
+
+    expect(errors).toEqual([])
   })
 })

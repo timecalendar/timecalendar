@@ -80,7 +80,7 @@ describe("AddCalendarDialog — iCal link", () => {
         return HttpResponse.json({ token: "newtoken123" })
       }),
       http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("newtoken123")]),
+        HttpResponse.json([syncedCalendar("newtoken123", "Mon L3")]),
       ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
@@ -224,7 +224,7 @@ describe("AddCalendarDialog — school", () => {
         HttpResponse.json({ token: "grouptoken1" }),
       ),
       http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("grouptoken1")]),
+        HttpResponse.json([syncedCalendar("grouptoken1", "TD 1")]),
       ),
     )
     const { user, onAdded } = renderDialog("school")

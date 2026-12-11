@@ -5,6 +5,7 @@ import { normalizeIcalUrl } from "../business/icalUrl"
 import {
   createCalendarInput,
   findSchoolGroupsInput,
+  renameCalendarInput,
   schoolGroupsIcalUrlInput,
   sharedCalendarInput,
   syncCalendarsInput,
@@ -32,14 +33,18 @@ const responseStatus = (error: unknown) =>
     ? error.response.status
     : undefined
 
+const DEFAULT_BAD_REQUEST_MESSAGE =
+  "Ce lien n'a pas pu être importé. Vérifiez qu'il s'agit bien d'un lien iCal public."
+
 /** The user-facing message for a backend failure; never the raw response. */
-function toUserError(error: unknown, fallback: string): Error {
+function toUserError(
+  error: unknown,
+  fallback: string,
+  badRequestMessage = DEFAULT_BAD_REQUEST_MESSAGE,
+): Error {
   const status = responseStatus(error)
   if (status === 404) return new Error(CALENDAR_NOT_FOUND_MESSAGE)
-  if (status === 400 || status === 422)
-    return new Error(
-      "Ce lien n'a pas pu être importé. Vérifiez qu'il s'agit bien d'un lien iCal public.",
-    )
+  if (status === 400 || status === 422) return new Error(badRequestMessage)
   if (status === 429)
     return new Error("Trop de requêtes. Réessayez dans un instant.")
   return new Error(fallback)
@@ -118,6 +123,28 @@ export const createCalendarFn = createServerFn({ method: "POST" })
     // caller saves it instead of orphaning a backend calendar on retry.
     const synced = await syncTokens([token]).catch(() => [])
     return { token, synced }
+  })
+
+export const renameCalendarFn = createServerFn({ method: "POST" })
+  .validator(validateWith(renameCalendarInput, "Invalid calendar rename"))
+  .handler(async ({ data }) => {
+    const fallback =
+      "Impossible de renommer ce calendrier pour le moment. Réessayez plus tard."
+    const updated = await createApiInstance(CalendarsApi)
+      .renameCalendar(data.token, { name: data.name })
+      .then(({ data: response }) => response as unknown)
+      .catch((error: unknown) => {
+        throw toUserError(
+          error,
+          fallback,
+          "Ce nom de calendrier n'est pas valide.",
+        )
+      })
+    if (!isRecord(updated) || typeof updated.name !== "string")
+      throw new Error(fallback)
+    const name = updated.name.trim()
+    if (!name) throw new Error(fallback)
+    return { name }
   })
 
 export const findSchoolGroupsFn = createServerFn({ method: "POST" })

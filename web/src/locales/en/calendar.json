@@ -60,6 +60,7 @@
     "title": "My calendars",
     "add": "Add a calendar",
     "removed": "“{name}” removed",
+    "renamed": "Calendar renamed to “{name}”",
     "show": "Show {name}",
     "options": "Options for {name}",
     "menu": {
@@ -81,7 +82,8 @@
       "save": "Save",
       "nameLabel": "Name",
       "nameRequired": "Give this calendar a name.",
-      "nameMax": "120 characters maximum."
+      "nameMax": "100 characters maximum.",
+      "errorFallback": "Could not rename this calendar right now. Please try again later."
     }
   },
   "sidebar": {
