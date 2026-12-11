@@ -3,7 +3,7 @@ import type { BaseAPI } from "@timecalendar/api-client/dist/base"
 import axios from "axios"
 import { getPublicEnv } from "./env"
 
-const axiosInstance = axios.create()
+const axiosInstance = axios.create({ timeout: 10_000 })
 
 /** A generated API client pointed at the backend of the running environment. */
 export const createApiInstance = <T extends typeof BaseAPI>(

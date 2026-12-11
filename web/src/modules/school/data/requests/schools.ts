@@ -13,8 +13,15 @@ export const getSchools = createServerFn({ method: "GET" }).handler(
   },
 )
 
+const SCHOOL_SEO_URL_RE = /^\/(?:ecoles|universites)\/[^/\s]{1,180}$/
+
 export const getSchool = createServerFn({ method: "GET" })
-  .validator((seoUrl: string) => seoUrl)
+  .validator((seoUrl: string) => {
+    if (typeof seoUrl !== "string" || !SCHOOL_SEO_URL_RE.test(seoUrl)) {
+      throw new Error("Invalid school SEO URL")
+    }
+    return seoUrl
+  })
   .handler(async ({ data: seoUrl }) => {
     const { data } = await createApiInstance(SchoolsApi).searchSchools({
       seoUrl,

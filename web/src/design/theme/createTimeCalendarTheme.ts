@@ -12,7 +12,7 @@ import {
 
 /**
  * The TimeCalendar MUI theme: light and dark schemes as CSS variables
- * (`--tc-*`) switched by the `data-mui-color-scheme` attribute, so the server
+ * (`--tc-*`) switched by the `data-light` / `data-dark` attribute, so the server
  * renders one stylesheet and `InitColorSchemeScript` picks the scheme before
  * the first paint.
  */

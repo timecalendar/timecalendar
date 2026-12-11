@@ -2,7 +2,7 @@ import { buttonClasses } from "@mui/material/Button"
 import type { Components, Theme } from "@mui/material/styles"
 import { focusRing, overlaySurface } from "./foundations"
 
-// Company defaults (shared with @cotto/design): no ripple, sentence case,
+// Design defaults: no ripple, sentence case,
 // flat outlined surfaces with elevation only on overlays, one crisp focus ring.
 export const components: Components<Theme> = {
   MuiCssBaseline: {

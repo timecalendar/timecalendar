@@ -32,7 +32,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
           top: 0,
           backdropFilter: "saturate(180%) blur(12px)",
           backgroundColor: (theme) =>
-            `rgba(${(theme.vars ?? theme).palette.background.defaultChannel} / 0.86)`,
+            `color-mix(in srgb, ${(theme.vars ?? theme).palette.background.default} 86%, transparent)`,
         },
         transparent && { borderBottomColor: "transparent" },
       ]}

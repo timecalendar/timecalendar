@@ -2,7 +2,9 @@ import Paper, { type PaperProps } from "@mui/material/Paper"
 import type { SxProps, Theme } from "@mui/material/styles"
 import type { ElementType, ReactNode } from "react"
 
-type SxArray = ReadonlyArray<Exclude<SxProps<Theme>, ReadonlyArray<unknown>>>
+type SxItem = Exclude<SxProps<Theme>, ReadonlyArray<unknown>>
+const toSxArray = (sx?: SxProps<Theme>): ReadonlyArray<SxItem> =>
+  sx ? (Array.isArray(sx) ? (sx as ReadonlyArray<SxItem>) : [sx as SxItem]) : []
 
 const PADDING = { none: 0, md: 5, lg: { xs: 6, md: 10 } } as const
 
@@ -53,7 +55,7 @@ export const SurfaceCard = ({
           }),
         }
       },
-      ...(Array.isArray(sx) ? (sx as SxArray) : [sx]),
+      ...toSxArray(sx),
     ]}
   >
     {children}
