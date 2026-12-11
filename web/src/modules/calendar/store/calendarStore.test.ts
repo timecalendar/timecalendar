@@ -141,6 +141,27 @@ describe("workspace reducers", () => {
     const b = addCalendar(a.state, { token: "token-two", name: "B" })
     expect(b.calendar.color).not.toBe(a.calendar.color)
   })
+
+  it("enforces MAX_CALENDARS for remote calendars while still allowing demo and existing tokens", () => {
+    let state = EMPTY_WORKSPACE
+    for (let i = 0; i < 12; i += 1) {
+      state = addCalendar(state, {
+        token: `token-${String(i).padStart(4, "0")}`,
+        name: `Cal ${i}`,
+      }).state
+    }
+    expect(() =>
+      addCalendar(state, { token: "token-extra-13", name: "Cal 13" }),
+    ).toThrow(/12/)
+    // Re-adding an existing token and adding the demo calendar still succeed.
+    expect(
+      addCalendar(state, { token: "token-0000", name: "Cal 0" }).calendar.token,
+    ).toBe("token-0000")
+    expect(
+      addCalendar(state, { token: "demo", name: "Démo", isDemo: true }).calendar
+        .isDemo,
+    ).toBe(true)
+  })
 })
 
 describe("mergeVisibleEvents", () => {
@@ -224,6 +245,25 @@ describe("parseWorkspace", () => {
     expect(state.preferences).toEqual({ view: "workWeek", sidebarOpen: false })
     expect(Object.keys(state.eventCache)).toEqual(["token-one"])
     expect(state.eventCache["token-one"]?.events).toEqual([event()])
+  })
+
+  it("enforces token === demo <-> isDemo and keeps demo outside the remote cap", () => {
+    const rawCalendars = Array.from({ length: 13 }, (_, i) => ({
+      id: `r-${i}`,
+      token: `token-${String(i).padStart(4, "0")}`,
+      name: `Remote ${i}`,
+      isDemo: i === 0, // tampered flag on a real token
+    }))
+    rawCalendars.push({
+      id: "d-1",
+      token: "demo",
+      name: "Démo",
+      isDemo: false, // tampered missing flag on demo token
+    })
+    const parsed = parseWorkspace(JSON.stringify({ calendars: rawCalendars }))
+    expect(parsed.calendars.filter((c) => !c.isDemo)).toHaveLength(12)
+    expect(parsed.calendars.find((c) => c.id === "r-0")?.isDemo).toBeUndefined()
+    expect(parsed.calendars.find((c) => c.id === "d-1")?.isDemo).toBe(true)
   })
 })
 

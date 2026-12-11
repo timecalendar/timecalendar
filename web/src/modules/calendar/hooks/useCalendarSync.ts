@@ -33,6 +33,7 @@ export function useCalendarSync(
     refetchInterval: 3 * FIVE_MINUTES,
     refetchOnWindowFocus: true,
     retry: 1,
+    meta: { silentError: true },
   })
 
   useEffect(() => {

@@ -67,7 +67,9 @@ export function useKeyboardShortcuts(
       )
         return
       const action =
-        KEY_MAP[event.key] ?? KEY_MAP[event.key.toLowerCase()] ?? undefined
+        KEY_MAP[event.key] ??
+        KEY_MAP[event.key.toLowerCase()] ??
+        (event.code === "Digit5" ? "workWeek" : undefined)
       if (!action || isShortcutBlocked(event)) return
       event.preventDefault()
       latest.current[action]()

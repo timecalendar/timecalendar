@@ -347,6 +347,7 @@ function CalendarWorkspace() {
         sync={{
           visible: sync.hasRemoteCalendars,
           fetching: sync.isFetching,
+          error: sync.isError,
           lastSyncedAt: sync.lastSyncedAt,
           onRefresh: () => void sync.refetch(),
         }}

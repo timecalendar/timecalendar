@@ -70,7 +70,9 @@ export function AgendaView({
         title="Aucun cours cette semaine"
         description={
           target
-            ? "Profitez-en, ou allez directement à la prochaine semaine de cours."
+            ? target < anchorDate
+              ? "Profitez-en, ou allez directement à la dernière semaine de cours."
+              : "Profitez-en, ou allez directement à la prochaine semaine de cours."
             : "Aucun cours dans vos calendriers visibles."
         }
         action={target && <WeekJumpButton target={target} onJump={onJumpTo} />}

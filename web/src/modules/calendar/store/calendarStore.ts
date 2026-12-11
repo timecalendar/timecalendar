@@ -112,14 +112,23 @@ export type NewCalendarInput = {
   isDemo?: boolean
 }
 
+/** Number of synced (non-demo) calendars currently saved. */
+export const countRemoteCalendars = (calendars: readonly SavedCalendar[]) =>
+  calendars.filter((calendar) => !calendar.isDemo).length
+
+export const isCalendarLimitReached = (state: WorkspaceState) =>
+  countRemoteCalendars(state.calendars) >= MAX_CALENDARS
+
 /**
  * Adds a calendar, or shows the existing one when the token is already saved.
+ * Throws if adding a new remote calendar would exceed `MAX_CALENDARS`.
  * Returns the new state and the calendar to focus.
  */
 export function addCalendar(
   state: WorkspaceState,
   input: NewCalendarInput,
 ): { state: WorkspaceState; calendar: SavedCalendar } {
+  const isDemo = input.isDemo === true || input.token === DEMO_TOKEN
   const existing = state.calendars.find((c) => c.token === input.token)
   if (existing) {
     const calendar = { ...existing, visible: true }
@@ -133,6 +142,11 @@ export function addCalendar(
       calendar,
     }
   }
+  if (!isDemo && countRemoteCalendars(state.calendars) >= MAX_CALENDARS) {
+    throw new Error(
+      `Limite de ${MAX_CALENDARS} calendriers atteinte. Supprimez-en un pour en ajouter un autre.`,
+    )
+  }
   const calendar: SavedCalendar = {
     id: newId(),
     token: input.token,
@@ -141,7 +155,7 @@ export function addCalendar(
     visible: true,
     ...(input.schoolId ? { schoolId: input.schoolId } : {}),
     ...(input.schoolName ? { schoolName: input.schoolName } : {}),
-    ...(input.isDemo ? { isDemo: true } : {}),
+    ...(isDemo ? { isDemo: true } : {}),
   }
   return {
     state: { ...state, calendars: [...state.calendars, calendar] },
@@ -298,6 +312,7 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
   const schoolId = optionalString(raw.schoolId, 100)
   const schoolName = optionalString(raw.schoolName)
   const lastSyncedAt = parseInstant(raw.lastSyncedAt)
+  const isDemo = token === DEMO_TOKEN
   return {
     id,
     token,
@@ -306,7 +321,7 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
     visible: raw.visible !== false,
     ...(schoolId ? { schoolId } : {}),
     ...(schoolName ? { schoolName } : {}),
-    ...(raw.isDemo === true ? { isDemo: true } : {}),
+    ...(isDemo ? { isDemo: true } : {}),
     ...(lastSyncedAt ? { lastSyncedAt } : {}),
   }
 }
@@ -344,14 +359,18 @@ export function parseWorkspace(raw: string | null): WorkspaceState {
   if (!isRecord(data)) return EMPTY_WORKSPACE
 
   const seenTokens = new Set<string>()
+  let remoteCount = 0
   const calendars = (Array.isArray(data.calendars) ? data.calendars : [])
     .map(parseSavedCalendar)
     .filter((calendar): calendar is SavedCalendar => {
       if (!calendar || seenTokens.has(calendar.token)) return false
+      if (!calendar.isDemo) {
+        if (remoteCount >= MAX_CALENDARS) return false
+        remoteCount += 1
+      }
       seenTokens.add(calendar.token)
       return true
     })
-    .slice(0, MAX_CALENDARS)
 
   const preferences = isRecord(data.preferences) ? data.preferences : {}
   const view = CALENDAR_VIEW_MODES.includes(

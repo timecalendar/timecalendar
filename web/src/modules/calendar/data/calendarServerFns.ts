@@ -106,12 +106,21 @@ export const createCalendarFn = createServerFn({ method: "POST" })
       if (!isRecord(created) || typeof created.token !== "string")
         throw new Error("Malformed response")
       // The new calendar's metadata and first events, in the same round trip.
-      const { data: synced } = await createApiInstance(
-        CalendarsApi,
-      ).syncCalendars({ tokens: [created.token] })
-      return {
-        token: created.token,
-        synced: parseSyncedCalendars(synced),
+      // If only the follow-up sync fails, still return the created token so the
+      // caller saves it instead of orphaning a backend calendar on retry.
+      try {
+        const { data: synced } = await createApiInstance(
+          CalendarsApi,
+        ).syncCalendars({ tokens: [created.token] })
+        return {
+          token: created.token,
+          synced: parseSyncedCalendars(synced),
+        }
+      } catch {
+        return {
+          token: created.token,
+          synced: [],
+        }
       }
     } catch (error) {
       throw toUserError(

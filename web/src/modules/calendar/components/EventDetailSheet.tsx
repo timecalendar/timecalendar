@@ -134,8 +134,12 @@ function EventDetailBody({ event }: { event: WorkspaceEvent }) {
           color={event.color}
         />
         {event.canceled && <StatusBadge label="Annulé" tone="danger" />}
-        {event.tags.map((tag) => (
-          <EventColorChip key={tag.name} label={tag.name} color={tag.color} />
+        {event.tags.map((tag, index) => (
+          <EventColorChip
+            key={`${tag.name}-${index}`}
+            label={tag.name}
+            color={tag.color}
+          />
         ))}
       </Stack>
 

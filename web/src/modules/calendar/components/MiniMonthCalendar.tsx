@@ -81,7 +81,7 @@ export function MiniMonthCalendar({
         </IconButton>
       </Stack>
       <Box
-        role="grid"
+        role="group"
         aria-label={formatMonthTitle(month)}
         sx={{
           display: "grid",
@@ -89,11 +89,11 @@ export function MiniMonthCalendar({
           rowGap: 0.5,
         }}
       >
-        <Box role="row" sx={{ display: "contents" }}>
+        <Box sx={{ display: "contents" }}>
           {labels.map((label) => (
             <Box
               key={label}
-              role="columnheader"
+              aria-hidden
               sx={{
                 textAlign: "center",
                 fontSize: "0.6875rem",
@@ -107,7 +107,7 @@ export function MiniMonthCalendar({
           ))}
         </Box>
         {Array.from({ length: 6 }, (_, row) => (
-          <Box role="row" key={row} sx={{ display: "contents" }}>
+          <Box key={row} sx={{ display: "contents" }}>
             {Array.from({ length: 7 }, (_, column) => {
               const date = addDays(gridStart, row * 7 + column)
               const inMonth = isSameMonth(date, month)
@@ -118,9 +118,7 @@ export function MiniMonthCalendar({
               const busy = busyDays.has(formatDayKey(date))
               return (
                 <Box
-                  role="gridcell"
                   key={column}
-                  aria-selected={selected}
                   sx={(theme) => {
                     const { palette } = theme.vars ?? theme
                     return {

@@ -14,7 +14,7 @@ import MenuItem from "@mui/material/MenuItem"
 import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@/design/components"
 import { siteUrl } from "@/lib/env"
@@ -38,6 +38,8 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
     calendar: SavedCalendar
   } | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
+  const [lastRemoveName, setLastRemoveName] = useState("")
+  const addButtonRef = useRef<HTMLButtonElement>(null)
   const headingId = useId()
 
   const closeMenu = () => setMenu(null)
@@ -141,6 +143,7 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
         ))}
       </Stack>
       <Button
+        ref={addButtonRef}
         onClick={onAdd}
         startIcon={<AddRounded />}
         variant="text"
@@ -172,7 +175,10 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
         )}
         <MenuItem
           onClick={() => {
-            if (menu) setPending({ type: "remove", calendar: menu.calendar })
+            if (menu) {
+              setLastRemoveName(menu.calendar.name)
+              setPending({ type: "remove", calendar: menu.calendar })
+            }
             closeMenu()
           }}
           sx={{ color: "error.main" }}
@@ -185,7 +191,6 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
       </Menu>
 
       <RenameSheet
-        key={pending?.type === "rename" ? pending.calendar.id : "rename"}
         calendar={pending?.type === "rename" ? pending.calendar : null}
         onClose={() => setPending(null)}
         onRename={(id, name) => {
@@ -212,6 +217,7 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
                   toast.success(`« ${pending.calendar.name} » supprimé`)
                 }
                 setPending(null)
+                requestAnimationFrame(() => addButtonRef.current?.focus())
               }}
             >
               Supprimer
@@ -220,8 +226,10 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
         }
       >
         <Typography sx={{ color: "text.secondary" }}>
-          « {pending?.calendar.name} » disparaîtra de ce navigateur. Vous
-          pourrez l’ajouter à nouveau plus tard avec son lien.
+          «{" "}
+          {pending?.type === "remove" ? pending.calendar.name : lastRemoveName}{" "}
+          » disparaîtra de ce navigateur. Vous pourrez l’ajouter à nouveau plus
+          tard avec son lien.
         </Typography>
       </ResponsiveSheet>
     </Box>
@@ -237,7 +245,12 @@ function RenameSheet({
   onClose: () => void
   onRename: (id: string, name: string) => void
 }) {
-  const [name, setName] = useState(calendar?.name ?? "")
+  const [draft, setDraft] = useState<{ id: string; value: string } | null>(null)
+  const name =
+    calendar && draft?.id === calendar.id ? draft.value : (calendar?.name ?? "")
+  const setName = (value: string) => {
+    if (calendar) setDraft({ id: calendar.id, value })
+  }
   const formId = useId()
   return (
     <ResponsiveSheet

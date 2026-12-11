@@ -47,6 +47,7 @@ export type CalendarToolbarProps = {
   sync: {
     visible: boolean
     fetching: boolean
+    error: boolean
     lastSyncedAt: string | null
     onRefresh: () => void
   }
@@ -77,9 +78,11 @@ export function CalendarToolbar({
 
   const syncLabel = sync.fetching
     ? "Synchronisation…"
-    : sync.lastSyncedAt
-      ? `Synchronisé à ${format(new Date(sync.lastSyncedAt), "HH:mm", { locale: fr })}`
-      : "Synchroniser"
+    : sync.error
+      ? "Synchronisation échouée — cliquez pour réessayer"
+      : sync.lastSyncedAt
+        ? `Synchronisé à ${format(new Date(sync.lastSyncedAt), "HH:mm", { locale: fr })}`
+        : "Synchroniser"
 
   return (
     <Box
@@ -223,26 +226,27 @@ export function CalendarToolbar({
           </ToggleButtonGroup>
           {sync.visible && (
             <Tooltip title={syncLabel}>
-              <span>
-                <IconButton
-                  aria-label={syncLabel}
-                  onClick={sync.onRefresh}
-                  disabled={sync.fetching}
-                  sx={{
-                    "@keyframes tcSpin": {
-                      to: { transform: "rotate(-360deg)" },
-                    },
-                    "& svg": sync.fetching
-                      ? { animation: "tcSpin 900ms linear infinite" }
-                      : {},
-                    "@media (prefers-reduced-motion: reduce)": {
-                      "& svg": { animation: "none" },
-                    },
-                  }}
-                >
-                  <SyncRounded />
-                </IconButton>
-              </span>
+              <IconButton
+                aria-label={syncLabel}
+                aria-disabled={sync.fetching}
+                color={sync.error && !sync.fetching ? "error" : "default"}
+                onClick={() => {
+                  if (!sync.fetching) sync.onRefresh()
+                }}
+                sx={{
+                  "@keyframes tcSpin": {
+                    to: { transform: "rotate(-360deg)" },
+                  },
+                  "& svg": sync.fetching
+                    ? { animation: "tcSpin 900ms linear infinite" }
+                    : {},
+                  "@media (prefers-reduced-motion: reduce)": {
+                    "& svg": { animation: "none" },
+                  },
+                }}
+              >
+                <SyncRounded />
+              </IconButton>
             </Tooltip>
           )}
         </>

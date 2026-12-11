@@ -37,6 +37,8 @@ import { normalizeIcalUrl } from "../helpers/icalUrl"
 import {
   CALENDAR_COLORS,
   extractCalendarToken,
+  isCalendarLimitReached,
+  MAX_CALENDARS,
   type WorkspaceStore,
 } from "../store/calendarStore"
 import type { SavedCalendar, SyncedCalendar } from "../types"
@@ -99,6 +101,7 @@ export function AddCalendarDialog({
 }: AddCalendarDialogProps) {
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()
+  const limitReached = isCalendarLimitReached(store.getSnapshot())
 
   const done = (calendar: SavedCalendar, synced: SyncedCalendar | null) => {
     toast.success(`« ${calendar.name} » ajouté`)
@@ -113,48 +116,58 @@ export function AddCalendarDialog({
       title="Ajouter un calendrier"
       width={560}
     >
-      <Tabs
-        value={tab}
-        onChange={(_, value: AddCalendarTab) => setTab(value)}
-        variant="fullWidth"
-        aria-label="Source du calendrier"
-        sx={{ mb: 4, borderBottom: 1, borderColor: "divider" }}
-      >
-        <Tab
-          value="school"
-          label="Établissement"
-          id={`${tabsId}-school`}
-          aria-controls={`${tabsId}-panel`}
-        />
-        <Tab
-          value="ical"
-          label="Lien iCal"
-          id={`${tabsId}-ical`}
-          aria-controls={`${tabsId}-panel`}
-        />
-        <Tab
-          value="shared"
-          label="Lien partagé"
-          id={`${tabsId}-shared`}
-          aria-controls={`${tabsId}-panel`}
-        />
-      </Tabs>
-      <Box
-        role="tabpanel"
-        id={`${tabsId}-panel`}
-        aria-labelledby={`${tabsId}-${tab}`}
-        sx={{ minHeight: 280, pb: 2 }}
-      >
-        {tab === "school" && <SchoolTab store={store} onDone={done} />}
-        {tab === "ical" && <IcalForm store={store} onDone={done} />}
-        {tab === "shared" && (
-          <SharedForm
-            store={store}
-            onDone={done}
-            initialValue={initialShared}
-          />
-        )}
-      </Box>
+      {limitReached ? (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Vous avez atteint la limite de {MAX_CALENDARS} calendriers
+          synchronisés. Supprimez-en un dans la barre latérale pour en ajouter
+          un nouveau.
+        </Alert>
+      ) : (
+        <>
+          <Tabs
+            value={tab}
+            onChange={(_, value: AddCalendarTab) => setTab(value)}
+            variant="fullWidth"
+            aria-label="Source du calendrier"
+            sx={{ mb: 4, borderBottom: 1, borderColor: "divider" }}
+          >
+            <Tab
+              value="school"
+              label="Établissement"
+              id={`${tabsId}-school`}
+              aria-controls={`${tabsId}-panel`}
+            />
+            <Tab
+              value="ical"
+              label="Lien iCal"
+              id={`${tabsId}-ical`}
+              aria-controls={`${tabsId}-panel`}
+            />
+            <Tab
+              value="shared"
+              label="Lien partagé"
+              id={`${tabsId}-shared`}
+              aria-controls={`${tabsId}-panel`}
+            />
+          </Tabs>
+          <Box
+            role="tabpanel"
+            id={`${tabsId}-panel`}
+            aria-labelledby={`${tabsId}-${tab}`}
+            sx={{ minHeight: 280, pb: 2 }}
+          >
+            {tab === "school" && <SchoolTab store={store} onDone={done} />}
+            {tab === "ical" && <IcalForm store={store} onDone={done} />}
+            {tab === "shared" && (
+              <SharedForm
+                store={store}
+                onDone={done}
+                initialValue={initialShared}
+              />
+            )}
+          </Box>
+        </>
+      )}
     </ResponsiveSheet>
   )
 }
@@ -179,6 +192,7 @@ function SchoolTab({
     queryKey: ["schools"],
     queryFn: () => getSchools(),
     staleTime: 60 * 60_000,
+    meta: { silentError: true },
   })
 
   const fuse = useMemo(

@@ -135,7 +135,7 @@ export function MobileDayView({
           <ChevronLeftRounded />
         </IconButton>
         <Box
-          role="tablist"
+          role="group"
           aria-label="Jours de la semaine"
           sx={{
             flex: 1,
@@ -152,8 +152,8 @@ export function MobileDayView({
             return (
               <ButtonBase
                 key={index}
-                role="tab"
-                aria-selected={selected}
+                aria-pressed={selected}
+                aria-current={today ? "date" : undefined}
                 aria-label={`${format(date, "EEEE d MMMM", { locale: fr })}${busy ? ", cours prévus" : ""}`}
                 onClick={() => onSelectDate(date)}
                 sx={(theme) => {
