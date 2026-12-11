@@ -1642,7 +1642,9 @@ describe("CalendarScreen retained Agenda", () => {
     const style = StyleSheet.flatten(tile.props.style)
     expect(style.backgroundColor).toBe(appearance.surface)
     expect(style.backgroundColor).not.toBe(Colors.light.backgroundElement)
-    expect(style.flexGrow).toBe(1)
+    // Sized by its content: a flexGrow would stretch it to the full height
+    // the iOS context menu's host offers.
+    expect(style.flexGrow).toBeUndefined()
     for (const key of [
       "shadowColor",
       "shadowOpacity",

@@ -72,4 +72,43 @@ describe("FullWidthMenuView", () => {
     })
     expect(ref.current?.show).toEqual(expect.any(Function))
   })
+
+  it("gives the trigger a width only: nothing that stretches it vertically", async () => {
+    await render(
+      <FullWidthMenuView testID="row-menu" actions={ACTIONS}>
+        <Text>Algorithms</Text>
+      </FullWidthMenuView>,
+    )
+    await fireEvent(screen.getByTestId("row-menu-slot"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 64 } },
+    })
+    // The trigger is the hosted Yoga root: a height, flex or flexGrow there
+    // (or on a child) would fill the height SwiftUI offers.
+    expect(flat("row-menu-trigger")).toEqual({ width: 342 })
+  })
+
+  it("does not re-render its row when the slot re-measures to the same width", async () => {
+    let renders = 0
+    function Row() {
+      renders += 1
+      return <Text>Algorithms</Text>
+    }
+    await render(
+      <FullWidthMenuView testID="row-menu" actions={ACTIONS}>
+        <Row />
+      </FullWidthMenuView>,
+    )
+    const slot = screen.getByTestId("row-menu-slot")
+    const layout = (width: number, height: number) =>
+      fireEvent(slot, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width, height } },
+      })
+    await layout(342, 64)
+    const afterFirstMeasure = renders
+    // A list cell lays out again on recycle or a height change: same width.
+    await layout(342, 900)
+    await layout(342.2, 64)
+    expect(flat("row-menu-trigger")).toEqual({ width: 342 })
+    expect(renders).toBe(afterFirstMeasure)
+  })
 })
