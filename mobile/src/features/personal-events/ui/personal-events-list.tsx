@@ -3,7 +3,11 @@ import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
 
-import { FloatingAction, MenuView, useHeaderActions } from "@/components/chrome"
+import {
+  FloatingAction,
+  FullWidthMenuView,
+  useHeaderActions,
+} from "@/components/chrome"
 import {
   ColorDot,
   ErrorNotice,
@@ -318,7 +322,7 @@ function RowContextMenu({
 }) {
   if (Platform.OS !== "ios") return children
   return (
-    <MenuView
+    <FullWidthMenuView
       shouldOpenOnLongPress
       style={styles.menu}
       testID={testID}
@@ -335,7 +339,7 @@ function RowContextMenu({
       }
     >
       {children}
-    </MenuView>
+    </FullWidthMenuView>
   )
 }
 

@@ -81,6 +81,10 @@ export {
   Picker,
 } from "@/components/chrome/expo-ui"
 export {
+  FullWidthMenuView,
+  type FullWidthMenuViewProps,
+} from "@/components/chrome/full-width-menu-view"
+export {
   type ListPalette,
   type PageSurface,
   PageSurfaceContext,

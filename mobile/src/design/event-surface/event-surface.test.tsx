@@ -234,8 +234,21 @@ describe("EventSurface geometry", () => {
     expect(root.minHeight).toBe(MinTouchTarget)
     expect(root.justifyContent).toBe("center")
     expect(root.position).toBeUndefined()
-    expect(root.padding).toBe(Spacing.three)
-    expect(root.paddingStart).toBe(Spacing.three + EVENT_STRIPE_WIDTH)
+    expect(root).toMatchObject({
+      paddingVertical: Spacing.three,
+      paddingHorizontal: Spacing.three,
+      paddingStart: Spacing.three + EVENT_STRIPE_WIDTH,
+    })
+  })
+
+  it("trims a list tile's height and keeps a roomier side inset", async () => {
+    await render(tile({ density: "list" }))
+    expect(surfaceStyle()).toMatchObject({
+      minHeight: MinTouchTarget,
+      paddingVertical: Spacing.two + Spacing.half,
+      paddingHorizontal: Spacing.twoHalf,
+      paddingStart: Spacing.twoHalf + EVENT_STRIPE_WIDTH,
+    })
   })
 
   it("takes the caller's geometry when absolute, with compact padding", async () => {
@@ -253,7 +266,8 @@ describe("EventSurface geometry", () => {
       left: 20,
       width: 120,
       height: 70,
-      padding: Spacing.two,
+      paddingVertical: Spacing.two,
+      paddingHorizontal: Spacing.two,
       paddingStart: Spacing.two + EVENT_STRIPE_WIDTH,
     })
     expect(root.minHeight).toBeUndefined()

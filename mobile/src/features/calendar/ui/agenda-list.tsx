@@ -19,7 +19,11 @@ import {
   type ViewStyle,
 } from "react-native"
 
-import { type MenuComponentRef, MenuView } from "@/components/chrome"
+import {
+  FullWidthMenuView,
+  type MenuComponentRef,
+  MenuView,
+} from "@/components/chrome"
 import {
   Button,
   EventSurface,
@@ -209,6 +213,11 @@ export function AgendaList({
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
   const loadedThrough = useRef<string | undefined>(undefined)
+  // The same for earlier days at the window start. The list opens at its top
+  // before the opening scroll lands on the focus day, so earlier days load on
+  // their own only once the user has dragged the list.
+  const loadedFrom = useRef<string | undefined>(undefined)
+  const userDragged = useRef(false)
   const onRowAction = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
   // The day section the opening scroll is heading for: until it is on screen
@@ -381,9 +390,21 @@ export function AgendaList({
         loadedThrough.current = window.toDay
         onShowLater()
       }}
+      // Scrolling up near the start reads the previous stretch the same way;
+      // maintainVisibleContentPosition keeps the day on screen in place while
+      // the earlier days land above it. "Show earlier days" stays as the
+      // accessible trigger.
+      onStartReachedThreshold={0.5}
+      onStartReached={() => {
+        if (!userDragged.current || loadedFrom.current === window.fromDay)
+          return
+        loadedFrom.current = window.fromDay
+        onShowEarlier()
+      }}
       onViewableItemsChanged={onViewableItemsChanged}
       // A user scroll ends the opening scroll: wherever they go is theirs.
       onScrollBeginDrag={() => {
+        userDragged.current = true
         if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
       onScrollToIndexFailed={(info) => {
@@ -600,16 +621,18 @@ function EventTile({
       onAccessibilityAction={({ nativeEvent }) =>
         onAction(nativeEvent.actionName as AgendaRowAction)
       }
+      // A day's events stack: a short tile fits more of the days on screen.
+      density="list"
       style={styles.fill}
     >
       <EventSurfaceText type="label" numberOfLines={2}>
         {title}
       </EventSurfaceText>
-      <EventSurfaceText type="callout" numberOfLines={2}>
+      <EventSurfaceText type="footnote" numberOfLines={2}>
         {time}
       </EventSurfaceText>
       {location.length > 0 && (
-        <EventSurfaceText type="callout" numberOfLines={1}>
+        <EventSurfaceText type="footnote" numberOfLines={1}>
           {location}
         </EventSurfaceText>
       )}
@@ -629,8 +652,11 @@ function EventTile({
         ]}
       />
       {ios ? (
-        <MenuView
+        // The iOS context menu hosts the card as its own layout root, where
+        // it would shrink to its text: FullWidthMenuView gives it the row's width.
+        <FullWidthMenuView
           ref={menuRef}
+          testID={`agenda-menu-${event.id}`}
           actions={actions}
           shouldOpenOnLongPress
           onPressAction={({ nativeEvent }) =>
@@ -639,7 +665,7 @@ function EventTile({
           style={styles.tile}
         >
           {surface}
-        </MenuView>
+        </FullWidthMenuView>
       ) : (
         // Android's @expo/ui MenuView wraps children in Host(matchContents),
         // which shrink-wraps cards to their text width. Render the card

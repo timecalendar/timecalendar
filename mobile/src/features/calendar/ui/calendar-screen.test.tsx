@@ -1567,6 +1567,39 @@ describe("CalendarScreen retained Agenda", () => {
     ).toBeUndefined()
   })
 
+  it("keeps the days on screen while a grown window's read is pending", async () => {
+    const view = await render(<CalendarScreen />)
+    await openAgenda()
+    const list = () => screen.getByTestId("agenda-section-list")
+    expect(screen.getByText("Algorithms")).toBeOnTheScreen()
+
+    // The grown window's read starts empty and unsettled: the list must not
+    // collapse, or it comes back scrolled to its first day.
+    mockEventsReady = false
+    mockUseCalendarEvents.mockReturnValue([])
+    await fireEvent.press(screen.getByTestId("agenda-show-earlier"))
+    expect(screen.getByText("Algorithms")).toBeOnTheScreen()
+    expect(list().props.maintainVisibleContentPosition).toEqual({
+      minIndexForVisible: 1,
+    })
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
+
+    // Once it settles, the earlier day lands above the held one.
+    mockEventsReady = true
+    mockUseCalendarEvents.mockReturnValue([
+      calendarEvent({
+        id: "earlier",
+        title: "Databases",
+        startsAt: new Date(2026, 5, 3, 9),
+        endsAt: new Date(2026, 5, 3, 10),
+      }),
+      calendarEvent(),
+    ])
+    await view.rerender(<CalendarScreen />)
+    expect(screen.getByText("Databases")).toBeOnTheScreen()
+    expect(screen.getByText("Algorithms")).toBeOnTheScreen()
+  })
+
   it.each([
     ["synced-1", "calendar-1"],
     ["personal-1", undefined],
