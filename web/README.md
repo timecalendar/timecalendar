@@ -11,7 +11,14 @@ It serves:
    (`/ecoles`, `/ecoles/$seoSlug`, `/universites/$seoSlug`, rendered on the
    server with their SEO metadata and JSON-LD), the privacy policy and the
    support pages (French and English).
-2. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
+2. **The student calendar** (`/app`, `/calendar` redirects to it): a read-only
+   timetable workspace (5-day, week, day and agenda views, a phone day
+   timeline). Calendars, preferences and the last synced events live in the
+   browser (`localStorage`); server functions relay sync and import calls to the
+   backend so tokens never travel in a URL. `/c/<token>` share links open it
+   with the import dialog prefilled. The timed grid is FullCalendar Standard
+   (MIT) behind the `TimedCalendarGrid` seam.
+3. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
    to help a student export their timetable from ADE, Hyperplanning, Celcat or
    any iCal source. They talk to the app through `window.NativeApp.postMessage`.
 
@@ -49,15 +56,15 @@ both sides. `VITE_BACKEND_URL` / `VITE_FRONTEND_URL` are accepted as fallbacks.
 | `typecheck`               | Generates the route tree, then TypeScript 7 `--noEmit`         |
 | `lint` / `lint:check`     | Oxlint (type-aware)                                            |
 | `format` / `format:check` | Oxfmt                                                          |
-| `test`                    | Vitest (jsdom): env contract, WCAG contrast of every token     |
+| `test`                    | Vitest (jsdom): env, token contrast, calendar store and dates  |
 | `storybook`               | Storybook on <http://localhost:6006>, light/dark scheme toggle |
 | `build-storybook`         | Static Storybook into `storybook-static/`                      |
 
 ## Project structure
 
 - `src/routes/` — file-based routes (thin: loader, `head`, layout)
-- `src/modules/` — feature modules (home, about, school, assistant, support,
-  privacy-policy, shared chrome)
+- `src/modules/` — feature modules (home, about, school, assistant, calendar,
+  support, privacy-policy, shared chrome)
 - `src/design/` — the design system: tokens (light and dark), the MUI theme
   (`--tc-*` CSS variables), the OKLCH event appearance shared with the mobile
   app, presentational components and their stories

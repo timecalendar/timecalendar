@@ -79,11 +79,11 @@ export function Navbar({ transparent = false }: NavbarProps) {
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <ThemeModeToggle />
             <ButtonLink
-              to="/ecoles"
+              to="/app"
               size="small"
               sx={{ display: { xs: "none", sm: "inline-flex" } }}
             >
-              Démarrer
+              Ouvrir le calendrier
             </ButtonLink>
             <IconButton
               aria-label="Ouvrir le menu"
@@ -148,13 +148,13 @@ export function Navbar({ transparent = false }: NavbarProps) {
           </List>
         </Box>
         <ButtonLink
-          to="/ecoles"
+          to="/app"
           size="large"
           forward
           onClick={() => setMenuOpen(false)}
           sx={{ mt: 4 }}
         >
-          Démarrer
+          Ouvrir le calendrier
         </ButtonLink>
       </Drawer>
     </AppBar>
