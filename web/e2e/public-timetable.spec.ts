@@ -47,7 +47,9 @@ test.describe("Public shareable timetable (/c/$token)", () => {
     })
     await expect(searchDialog).toBeVisible()
     await searchDialog.getByRole("combobox").fill("Compilation")
-    await expect(searchDialog.getByText(/TP Compilation/i)).toBeVisible()
+    await expect(
+      searchDialog.getByText(/TP Compilation/i).first(),
+    ).toBeVisible()
     await page.keyboard.press("Escape")
 
     // Dismiss mobile app bar

@@ -1,11 +1,19 @@
-import type { ExamOverrides } from "../business/examDetection"
+import {
+  type ExamOverrides,
+  type ExamResolution,
+  getSubjectExamRule,
+} from "../business/examDetection"
 import {
   buildSubjectRule,
   normalizeSubjectKey,
   type SubjectExamRule,
   type SubjectRuleInput,
 } from "../business/subjectOverrides"
-import type { SubjectRulesSnapshot, WorkspaceState } from "../types"
+import type {
+  SubjectRulesSnapshot,
+  WorkspaceEvent,
+  WorkspaceState,
+} from "../types"
 
 // Pure reducers for the local subject rules and the tri-state exam overrides.
 
@@ -104,6 +112,42 @@ export const clearExamBySubject = (
   rawTitleOrKey: string,
   uidToClear?: string,
 ) => setSubjectRule(state, rawTitleOrKey, "auto", uidToClear)
+
+/** Which sessions an exam action applies to. */
+export type ExamScope = "occurrence" | "subject"
+
+/**
+ * Makes `event` an exam (or not) for one session or its whole subject. For a
+ * single session, the override is dropped instead when the subject rule or
+ * automatic detection already gives the wanted status.
+ */
+export function setEventExamStatus(
+  state: WorkspaceState,
+  event: Pick<WorkspaceEvent, "uid" | "title" | "originalTitle"> & {
+    examResolution?: Pick<ExamResolution, "autoDetected">
+  },
+  isExam: boolean,
+  scope: ExamScope,
+): WorkspaceState {
+  const rawTitle = event.originalTitle ?? event.title
+  if (scope === "subject" && normalizeSubjectKey(rawTitle)) {
+    // An explicit rule: sibling sessions may not share this one's detection.
+    return setSubjectRule(
+      state,
+      rawTitle,
+      isExam ? "forced" : "dismissed",
+      event.uid,
+    )
+  }
+  const cleared = clearExamByUid(state, event.uid)
+  const fallback = getSubjectExamRule(cleared.examOverrides, rawTitle)
+  const fallsBackTo =
+    fallback === "auto"
+      ? (event.examResolution?.autoDetected ?? false)
+      : fallback === "forced"
+  if (fallsBackTo === isExam) return cleared
+  return setUidRule(state, event.uid, isExam ? "forced" : "dismissed")
+}
 
 export const restoreExamOverrides = (
   state: WorkspaceState,

@@ -181,3 +181,38 @@ test.describe("Interactive student web calendar (/app)", () => {
     expect(errors).toEqual([])
   })
 })
+
+test.describe("Event options menu (/app)", () => {
+  test("asks for the scope when a subject has several sessions", async ({
+    page,
+  }) => {
+    await page.goto("/app")
+    await importSharedCalendar(page)
+    const sessions = page.locator("main").getByText("TP Compilation · Groupe A")
+    await expect(sessions).toHaveCount(2)
+
+    await sessions.first().click()
+    const detailDialog = page.getByRole("dialog")
+    await detailDialog
+      .getByRole("button", { name: /Options du cours/i })
+      .click()
+    await page.getByRole("menuitem", { name: "Marquer comme examen" }).click()
+
+    const scopeDialog = page.getByRole("dialog", {
+      name: "Marquer comme examen",
+    })
+    await expect(scopeDialog).toBeVisible()
+    await expect(
+      scopeDialog.getByRole("radio", { name: "Cette séance" }),
+    ).toBeChecked()
+    await scopeDialog.getByRole("radio", { name: "Toutes les séances" }).check()
+    await page.keyboard.press("Enter")
+    await expect(scopeDialog).toBeHidden()
+    await expect(detailDialog.getByText("Examen")).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    // The other session follows the subject-wide rule
+    await sessions.nth(1).click()
+    await expect(page.getByRole("dialog").getByText("Examen")).toBeVisible()
+  })
+})

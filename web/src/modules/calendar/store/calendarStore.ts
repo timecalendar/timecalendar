@@ -55,6 +55,11 @@ export type WorkspaceActions = {
   dismissExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
   clearExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
   restoreExamOverrides: (snapshot: ExamOverrides) => void
+  setEventExamStatus: (
+    event: Parameters<typeof subjects.setEventExamStatus>[1],
+    isExam: boolean,
+    scope: subjects.ExamScope,
+  ) => void
 }
 
 export type WorkspaceStore = WorkspaceState & { actions: WorkspaceActions }
@@ -117,6 +122,10 @@ const initializer: StateCreator<WorkspaceStore> = (set, get) => {
         apply((state) => subjects.clearExamBySubject(state, key, uid)),
       restoreExamOverrides: (snapshot) =>
         apply((state) => subjects.restoreExamOverrides(state, snapshot)),
+      setEventExamStatus: (event, isExam, scope) =>
+        apply((state) =>
+          subjects.setEventExamStatus(state, event, isExam, scope),
+        ),
     },
   }
 }
