@@ -16,12 +16,24 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
 }))
 
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
+
 const partial = { completed: 1, total: 3, isComplete: false }
 const complete = { completed: 3, total: 3, isComplete: true }
 
 describe("ChecklistProgressIndicator", () => {
   beforeEach(() => {
     mockScheme = "light"
+    mockFontScale = 1
   })
 
   it("omits zero or absent progress", async () => {
@@ -107,6 +119,25 @@ describe("ChecklistProgressIndicator", () => {
     expect(count.props.numberOfLines).toBe(1)
     expect(count.props.adjustsFontSizeToFit).toBe(true)
     expect(count.props.minimumFontScale).toBe(0.75)
+  })
+
+  it("caps the compact badge at the tile's 1.25× Dynamic Type ceiling", async () => {
+    mockFontScale = 2.5
+    try {
+      await render(
+        <ChecklistProgressIndicator progress={partial} variant="compact" />,
+      )
+      expect(
+        screen.getByTestId("checklist-progress-count", hidden).props
+          .maxFontSizeMultiplier,
+      ).toBe(1.25)
+      // 11pt glyph × 1.25, not × 2.5.
+      expect(
+        screen.getByTestId("checklist-progress-glyph", hidden).props.size,
+      ).toBe(13.75)
+    } finally {
+      mockFontScale = 1
+    }
   })
 
   it.each([

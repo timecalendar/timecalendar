@@ -13,6 +13,9 @@ import {
   minutePositionTop,
 } from "@/features/calendar/data"
 
+// A scalar, so worklets capture a number rather than the `StyleSheet` module.
+const HAIRLINE_WIDTH = StyleSheet.hairlineWidth
+
 export function dayRowHeight(pixelsPerHour: number) {
   "worklet"
   return (
@@ -20,7 +23,7 @@ export function dayRowHeight(pixelsPerHour: number) {
       FULL_DAY_START_MINUTE,
       FULL_DAY_END_MINUTE,
       pixelsPerHour,
-    ) + StyleSheet.hairlineWidth
+    ) + HAIRLINE_WIDTH
   )
 }
 

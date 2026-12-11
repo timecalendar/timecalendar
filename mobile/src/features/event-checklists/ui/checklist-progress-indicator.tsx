@@ -27,6 +27,9 @@ export function checklistProgressLabel(
 
 type Density = "compact" | "dense"
 
+/** The compact badge sits in calendar tiles, whose text caps at 1.25×. */
+const COMPACT_MAX_FONT_SCALE = 1.25
+
 const GLYPH_SIZE: Record<Density, number> = {
   compact: 11,
   dense: 7,
@@ -109,12 +112,14 @@ export function ChecklistProgressIndicator({
         size={GLYPH_SIZE[density]}
         color={color}
         scaling="text"
+        maxFontSizeMultiplier={COMPACT_MAX_FONT_SCALE}
       />
       <ThemedText
         testID="checklist-progress-count"
         type="captionSmall"
         style={[styles.count, dense && styles.denseCount, { color }]}
         numberOfLines={1}
+        maxFontSizeMultiplier={COMPACT_MAX_FONT_SCALE}
         adjustsFontSizeToFit
         minimumFontScale={0.75}
       >

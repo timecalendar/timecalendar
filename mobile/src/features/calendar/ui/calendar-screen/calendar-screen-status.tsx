@@ -48,17 +48,21 @@ export function CalendarScreenStatus({
   isSyncing,
   onRetry,
   onManageCalendars,
+  inset = true,
 }: {
   status: CalendarStatus | null
   isSyncing: boolean
   onRetry: () => void
   onManageCalendars?: () => void
+  /** Off when a parent lane already pads the banner horizontally. */
+  inset?: boolean
 }) {
   const { t } = useTranslation()
   if (status === null) return null
+  const bannerStyle = [styles.banners, !inset && styles.flush]
   if (status === "sync-error" || status === "offline") {
     return (
-      <View style={styles.banners}>
+      <View style={bannerStyle}>
         <ErrorNotice
           compact
           testID={
@@ -93,7 +97,7 @@ export function CalendarScreenStatus({
     "all-hidden": { ios: "eye.slash", android: "visibility_off" },
   }
   return (
-    <View style={styles.banners}>
+    <View style={bannerStyle}>
       {manage === undefined ? (
         <StatusView
           kind="empty"
@@ -139,4 +143,5 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     gap: Spacing.two,
   },
+  flush: { paddingHorizontal: 0 },
 })

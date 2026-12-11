@@ -63,8 +63,8 @@ export function useHomeScreenController() {
   )
   const checklistProgress = useChecklistProgress(todayEventUids)
   const { allDay, timed } = useMemo(
-    () => splitDayEvents(todayEvents),
-    [todayEvents],
+    () => splitDayEvents(todayEvents, displayZone),
+    [todayEvents, displayZone],
   )
   const upcoming = useMemo(() => remainingEvents(timed, now), [timed, now])
   const nextDay = useMemo(

@@ -12,6 +12,7 @@ import i18n from "@/i18n"
 
 import {
   ALL_DAY_MAX_ROWS,
+  layoutAllDayLane,
   OwnedCalendarDateHeader,
 } from "./owned-calendar-header"
 
@@ -289,12 +290,103 @@ describe("OwnedCalendarDateHeader", () => {
       )
       const column = presentation(INDEX, events).columns[0]!
       const visible = ALL_DAY_MAX_ROWS - 1
+      // A week's pill names its day: the lane alone does not say which.
       const more = screen.getByRole("button", {
-        name: `${events.length - visible} more all-day events`,
+        name: `${column.header.label}, ${events.length - visible} more all-day events`,
       })
       expect(screen.getByText(`+${events.length - visible}`)).toBeOnTheScreen()
       await fireEvent.press(more)
       expect(onAllDayOverflow).toHaveBeenCalledWith(column.allDayTiles)
+    })
+
+    it("never draws a +N pill over a bar on a column that overflows with two events", () => {
+      // S blocks P's top row on Monday-Tuesday, A takes Wednesday's bottom row
+      // because X holds Thursday's top row: Wednesday holds only A and P, yet P
+      // does not fit, so its "+1" used to land on top of A's bar.
+      const events = [
+        dateOnly("S", "2026-06-15", "2026-06-17"),
+        dateOnly("A", "2026-06-17", "2026-06-19"),
+        dateOnly("X", "2026-06-18", "2026-06-21"),
+        dateOnly("P", "2026-06-16", "2026-06-18"),
+        dateOnly("B", "2026-06-20", "2026-06-21"),
+      ]
+      const { spans, overflows } = layoutAllDayLane(
+        presentation(INDEX, events).columns,
+      )
+      const cells = new Set(
+        spans.flatMap((span) =>
+          Array.from(
+            { length: span.endColumn - span.startColumn + 1 },
+            (_, offset) => `${span.row}:${span.startColumn + offset}`,
+          ),
+        ),
+      )
+      expect(overflows.length).toBeGreaterThan(0)
+      for (const badge of overflows)
+        expect(cells.has(`${badge.row}:${badge.columnIndex}`)).toBe(false)
+      // Every event is either drawn or counted on each day it covers.
+      for (const [col, column] of presentation(
+        INDEX,
+        events,
+      ).columns.entries()) {
+        const drawn = spans.filter(
+          (span) => span.startColumn <= col && col <= span.endColumn,
+        ).length
+        const counted =
+          overflows.find((badge) => badge.columnIndex === col)?.overflow ?? 0
+        expect(drawn + counted).toBe(column.allDayTiles.length)
+      }
+    })
+
+    it("announces the lane in reading order, day by day", async () => {
+      const events = [
+        dateOnly("late", "2026-06-19", "2026-06-20"),
+        dateOnly("long", "2026-06-16", "2026-06-19"),
+        dateOnly("early", "2026-06-15", "2026-06-16"),
+      ]
+      await render(
+        header({ committed: true, registerHeading: jest.fn(), events }),
+      )
+      expect(
+        screen
+          .getAllByRole("button", { name: /^Event / })
+          .map((node) => node.props.accessibilityLabel.split(",")[0]),
+      ).toEqual(["Event early", "Event long", "Event late"])
+    })
+
+    it("names the day of a one-day all-day bar in Week", async () => {
+      await render(
+        header({
+          committed: true,
+          registerHeading: jest.fn(),
+          events: [dateOnly("holiday", "2026-06-17", "2026-06-18")],
+        }),
+      )
+      const label = presentation(INDEX).columns[2]!.header.label
+      expect(
+        screen.getByRole("button", {
+          name: `Event holiday, All day, ${label} `,
+        }),
+      ).toBeOnTheScreen()
+    })
+
+    it("gives the outer rows vertical touch slop without overlapping rows", async () => {
+      await render(
+        header({
+          committed: true,
+          registerHeading: jest.fn(),
+          events: [
+            dateOnly("one", "2026-06-15", "2026-06-16"),
+            dateOnly("two", "2026-06-15", "2026-06-16"),
+          ],
+        }),
+      )
+      const hitSlop = (uid: string) =>
+        screen.getByTestId(`owned-calendar-all-day-2026-06-15-${uid}`).props
+          .hitSlop
+      const slops = [hitSlop("one"), hitSlop("two")]
+      expect(slops).toContainEqual({ top: 6, bottom: 0 })
+      expect(slops).toContainEqual({ top: 0, bottom: 6 })
     })
 
     it("keeps an unsettled page's pills silent and inert", async () => {

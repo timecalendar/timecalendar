@@ -12,6 +12,15 @@ const {
 function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`)
 }
+// Interval edges snap to the device grid (PixelRatio 3), so back-to-back
+// tiles meet exactly; the height is the snapped bottom minus the snapped top.
+const snap = (minute, scale) => Math.round((minute / 60) * scale * 3) / 3
+function intervalHeight(tile, scale) {
+  return Math.max(
+    snap(tile.endMinute, scale) - snap(tile.startMinute, scale),
+    1 / 3,
+  )
+}
 function tileProps(tile, settledPixelsPerHour) {
   return {
     tile,
@@ -33,10 +42,7 @@ function assertLiveTile(runtime, tree, tile, scale) {
   const expectedTop =
     Math.round((tile.startMinute / 60) * scale * 3) / 3 -
     (tile.shape === "point" ? 2 : 0)
-  const height =
-    tile.shape === "point"
-      ? 4
-      : Math.max(((tile.endMinute - tile.startMinute) / 60) * scale, 1 / 3)
+  const height = tile.shape === "point" ? 4 : intervalHeight(tile, scale)
   close(surfaces[0].top, expectedTop)
   close(surfaces[0].height, height)
   const texts = painted.filter((node) => node.type === "Text")
@@ -155,10 +161,7 @@ for (const platform of ["ios", "android"]) {
         )
         const button = find(target, (node) => node.type === "Pressable")
         const observer = find(target, (node) => node.type === "FocusObserver")
-        const height =
-          tile.shape === "point"
-            ? 4
-            : ((tile.endMinute - tile.startMinute) / 60) * scale
+        const height = tile.shape === "point" ? 4 : intervalHeight(tile, scale)
         const top =
           Math.round((tile.startMinute / 60) * scale * 3) / 3 -
           (tile.shape === "point" ? 2 : 0)

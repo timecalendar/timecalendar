@@ -13,4 +13,6 @@ export {
   nextActiveDay,
   remainingEvents,
   splitDayEvents,
+  wallClockSpanInDay,
+  type WallClockSpan,
 } from "./selectors"

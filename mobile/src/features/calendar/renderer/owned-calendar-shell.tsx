@@ -1,13 +1,17 @@
 import {
+  type ComponentRef,
   type Ref,
+  useContext,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useRef,
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
 import { GestureDetector } from "react-native-gesture-handler"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import {
   type AppLocale,
@@ -76,6 +80,8 @@ type OwnedCalendarShellProps = {
   currentDate: Date
   uses24HourClock: boolean | null
   initialVerticalOffset: number
+  /** Keep `initialVerticalOffset` on the first measurement instead of seeking now. */
+  preserveInitialVerticalOffset?: boolean
   initialPixelsPerHour: number
   presentPage: PagePresenter
   routeFocused?: boolean
@@ -106,6 +112,7 @@ export function OwnedCalendarShell({
   currentDate,
   uses24HourClock,
   initialVerticalOffset,
+  preserveInitialVerticalOffset,
   initialPixelsPerHour,
   presentPage,
   routeFocused,
@@ -119,6 +126,11 @@ export function OwnedCalendarShell({
   const { t } = useTranslation()
   const theme = useTheme()
   const reduceMotion = useReducedMotion()
+  const shellRef = useRef<ComponentRef<typeof View>>(null)
+  const { width: windowWidth } = useWindowDimensions()
+  const safeInsets = useContext(SafeAreaInsetsContext)
+  const leftInset = safeInsets?.left ?? 0
+  const rightInset = safeInsets?.right ?? 0
   const space = { mode, firstWeekday }
   const anchorIndex = pageIndexOfInstant(space, anchor, displayZone)
   const coordinator = useOwnedCalendarCoordinator({
@@ -127,6 +139,7 @@ export function OwnedCalendarShell({
     displayZone,
     currentDate,
     initialVerticalOffset,
+    preserveInitialVerticalOffset,
     initialPixelsPerHour,
     onVerticalOffsetSettled,
     onZoomSettled,
@@ -241,8 +254,25 @@ export function OwnedCalendarShell({
   })
   pagingLog.present(pagingLog.now() - presentStartedAt)
 
+  const syncMeasuredShellWidth = useEffectEvent((width: number) => {
+    coordinator.onShellWidthChange(width)
+  })
+  // Android Fabric can drop a secondary onLayout when SafeAreaView removes
+  // landscape cutout insets after rotating back to portrait. Re-measure once
+  // the window width or horizontal safe-area insets settle so 7 columns stay exact.
+  useEffect(() => {
+    if (Platform.OS !== "android") return
+    const frame = requestAnimationFrame(() => {
+      shellRef.current?.measure((_x, _y, width) => {
+        if (width > 0) syncMeasuredShellWidth(width)
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [windowWidth, leftInset, rightInset])
+
   return (
     <View
+      ref={shellRef}
       testID="owned-calendar-shell"
       collapsable={false}
       onLayout={({ nativeEvent }) =>
@@ -281,8 +311,18 @@ export function OwnedCalendarShell({
         }}
         todayKey={todayKey}
         todayLabel={t("calendar.today")}
-        onAllDayPress={onEventPress}
-        onAllDayOverflow={setChooser}
+        // The header sits outside the canvas: the same movement guard as the
+        // tiles, and a fresh activation owns focus restoration from here.
+        onAllDayPress={(uid) => {
+          if (isEventActivationBlocked()) return
+          forgetFocus()
+          onEventPress(uid)
+        }}
+        onAllDayOverflow={(tiles) => {
+          if (isEventActivationBlocked()) return
+          forgetFocus()
+          setChooser(tiles)
+        }}
       />
       <GestureDetector gesture={coordinator.pinchGesture}>
         <OwnedCalendarCanvas

@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { useIsOnline } from "@/api/query-managers"
-import { FloatingAction } from "@/components/chrome"
+import { FloatingAction, useHeaderOverlapInset } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { ThemedView } from "@/design"
 import {
@@ -47,7 +47,10 @@ import {
 } from "@/test-support/owned-calendar/accessibility-probe"
 import { Spacing, useTheme } from "@/theme"
 
-import { CalendarAgendaPane } from "./calendar-agenda-pane"
+import {
+  CalendarAgendaPane,
+  type CalendarAgendaPaneHandle,
+} from "./calendar-agenda-pane"
 import { CalendarScreenHeader } from "./calendar-screen/calendar-screen-header"
 import {
   CalendarScreenStatus,
@@ -68,25 +71,30 @@ export function CalendarScreen() {
   const theme = useTheme()
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
+  const headerInset = useHeaderOverlapInset()
   const {
     view,
     setView,
     now,
     timelineMode,
     selectedDate,
+    agendaFocusDay,
     firstWeekday,
     displayZone,
     canGoToToday,
     goToToday,
     commitDate,
     verticalOffset,
+    hasSettledVerticalOffset,
     pixelsPerHour,
     settleVerticalOffset,
     settleZoom,
+    setAgendaAwayFromToday,
   } = useCalendarScreenController()
   const { showWeekends } = useShowWeekendsPreference()
   const timelineHeading = formatFullDay(selectedDate, locale, displayZone)
   const calendarShellRef = useRef<OwnedCalendarShellHandle>(null)
+  const agendaRef = useRef<CalendarAgendaPaneHandle>(null)
   const isFocused = useIsFocused()
 
   const space = { mode: timelineMode, firstWeekday }
@@ -132,10 +140,6 @@ export function CalendarScreen() {
     visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
       .length,
   })
-  // The Agenda opens on today when the selected period holds it, otherwise on
-  // the period the user navigated to.
-  const agendaFocusDay = canGoToToday ? selectedDate : now
-
   const onPressEvent = (uid: string) => {
     if (isAccessibilityProbe) {
       recordAccessibilityProbeDiagnostic({ kind: "route", uid })
@@ -170,7 +174,11 @@ export function CalendarScreen() {
   )
 
   return (
-    <ThemedView collapsable={false} style={styles.container}>
+    <ThemedView
+      testID="calendar-screen-root"
+      collapsable={false}
+      style={[styles.container, headerInset > 0 && { paddingTop: headerInset }]}
+    >
       <CalendarScreenHeader
         title={formatMonthYear(selectedDate, locale, displayZone)}
         compactTitle={formatCompactMonthYear(selectedDate, locale, displayZone)}
@@ -185,6 +193,9 @@ export function CalendarScreen() {
             ? () => {
                 goToToday()
                 calendarShellRef.current?.scrollToNow()
+                // Already focused on today (only scrolled away): the pane keeps
+                // its key, so it is told to scroll back.
+                agendaRef.current?.scrollToToday()
               }
             : undefined
         }
@@ -210,9 +221,12 @@ export function CalendarScreen() {
           />
           {view === "agenda" ? (
             <CalendarAgendaPane
+              ref={agendaRef}
               key={dayKey(agendaFocusDay, displayZone)}
               focusDay={agendaFocusDay}
               now={now}
+              uses24HourClock={uses24HourClock}
+              onAwayFromTodayChange={setAgendaAwayFromToday}
               displayZone={displayZone}
               locale={locale}
               showEmpty={status === null}
@@ -239,6 +253,9 @@ export function CalendarScreen() {
                 isAccessibilityProbe
                   ? ACCESSIBILITY_PROBE_INITIAL_VERTICAL_OFFSET
                   : verticalOffset
+              }
+              preserveInitialVerticalOffset={
+                isAccessibilityProbe || hasSettledVerticalOffset
               }
               initialPixelsPerHour={pixelsPerHour}
               presentPage={presentPage}

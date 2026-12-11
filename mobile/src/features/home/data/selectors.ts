@@ -1,11 +1,13 @@
 import {
   addDaysInZone,
   type CalendarEvent,
+  classifyTimedEventSupport,
   dayKey,
   dayKeyToDate,
   minuteOfDayInZone,
   startOfDayInZone,
   utcDayKey,
+  zoneOffsetMinutes,
 } from "@/features/calendar/data"
 
 // Day-level selection runs on the DISPLAY zone's calendar (timezone design D4):
@@ -13,8 +15,90 @@ import {
 // and all-day events keep their floating UTC key. Only `greetingSelection`
 // stays device-local (D7 — it is about where the user physically is).
 
-function representedDayKey(event: CalendarEvent, zone: string): string {
-  return event.allDay ? utcDayKey(event.startsAt) : dayKey(event.startsAt, zone)
+const MS_PER_MINUTE = 60_000
+const MINUTES_PER_DAY = 24 * 60
+
+// The FIRST display day after today that `event` covers, if any. A multi-day
+// event covers every day from its start through its last one (the day of its
+// last instant for a timed event, the day before its exclusive end for an
+// all-day one), so an event running on from today makes tomorrow active.
+function firstFutureDayKey(
+  event: CalendarEvent,
+  todayKey: string,
+  tomorrowKey: string,
+  zone: string,
+): string | undefined {
+  const point = event.endsAt.getTime() <= event.startsAt.getTime()
+  const lastInstant = new Date(event.endsAt.getTime() - 1)
+  const startKey = event.allDay
+    ? utcDayKey(event.startsAt)
+    : dayKey(event.startsAt, zone)
+  const lastKey = point
+    ? startKey
+    : event.allDay
+      ? utcDayKey(lastInstant)
+      : dayKey(lastInstant, zone)
+  if (startKey > todayKey) return startKey
+  return lastKey > todayKey ? tomorrowKey : undefined
+}
+
+function isPointEvent(event: CalendarEvent): boolean {
+  return event.startsAt.getTime() === event.endsAt.getTime()
+}
+
+function subMinuteMs(instant: Date): number {
+  return ((instant.getTime() % MS_PER_MINUTE) + MS_PER_MINUTE) % MS_PER_MINUTE
+}
+
+export interface WallClockSpan {
+  startMinute: number
+  endMinute: number
+}
+
+/**
+ * The wall-clock minutes a timed event occupies on one display-zone day
+ * [dayStart, dayEnd) — the same projection as the Calendar timeline
+ * (`timeline-presentation.ts`): the start reads the zone's wall clock (a
+ * midnight-gap day such as America/Santiago 2026-09-06 starts at minute 60),
+ * a segment reaching the day's end ends at 24:00, and an end that crosses an
+ * offset change is drawn on the wall clock it shows unless the fall-back fold
+ * puts it before the start, where the real duration is drawn instead. A point
+ * event spans zero minutes.
+ */
+export function wallClockSpanInDay(
+  event: CalendarEvent,
+  dayStart: Date,
+  dayEnd: Date,
+  zone: string,
+): WallClockSpan {
+  const segStart = new Date(
+    Math.max(event.startsAt.getTime(), dayStart.getTime()),
+  )
+  const segEnd = new Date(Math.min(event.endsAt.getTime(), dayEnd.getTime()))
+  const startMinute = minuteOfDayInZone(segStart, zone)
+  if (segEnd.getTime() <= segStart.getTime()) {
+    return { startMinute, endMinute: startMinute }
+  }
+  if (segEnd.getTime() === dayEnd.getTime()) {
+    return { startMinute, endMinute: MINUTES_PER_DAY }
+  }
+  let end = Math.floor(
+    (startMinute * MS_PER_MINUTE +
+      subMinuteMs(segStart) +
+      (segEnd.getTime() - segStart.getTime())) /
+      MS_PER_MINUTE,
+  )
+  if (
+    zoneOffsetMinutes(segStart, zone) !==
+    zoneOffsetMinutes(new Date(segEnd.getTime() - 1), zone)
+  ) {
+    const wallEnd = minuteOfDayInZone(segEnd, zone)
+    if (wallEnd > startMinute) end = wallEnd
+  }
+  return {
+    startMinute,
+    endMinute: Math.max(startMinute + 1, Math.min(MINUTES_PER_DAY, end)),
+  }
 }
 
 export function eventsForDay(
@@ -30,7 +114,11 @@ export function eventsForDay(
       event.allDay
         ? utcDayKey(event.startsAt) <= floatingKey &&
           utcDayKey(event.endsAt) > floatingKey
-        : event.startsAt < dayEnd && event.endsAt > dayStart,
+        : event.startsAt < dayEnd &&
+          // A zero-duration point event at exactly the day's start belongs
+          // to this day, as on the Calendar timeline.
+          (event.endsAt > dayStart ||
+            (isPointEvent(event) && event.startsAt >= dayStart)),
     )
     .sort((a, b) => {
       const byStart = a.startsAt.getTime() - b.startsAt.getTime()
@@ -45,14 +133,29 @@ export function remainingEvents(
   return events.filter((event) => event.allDay || event.endsAt > now)
 }
 
-export function splitDayEvents(events: CalendarEvent[]): {
+// A timed event lasting 24 hours or more that crosses midnight goes to the
+// all-day lane, exactly as on the Calendar (`classifyTimedEventSupport`):
+// drawn on the timeline it would fill the whole day and hide everything else.
+function isAllDayPlaced(event: CalendarEvent, zone: string): boolean {
+  if (event.allDay) return true
+  const support = classifyTimedEventSupport(event, zone)
+  return support.supported && support.placement === "all-day"
+}
+
+export function splitDayEvents(
+  events: CalendarEvent[],
+  zone: string,
+): {
   allDay: CalendarEvent[]
   timed: CalendarEvent[]
 } {
-  return {
-    allDay: events.filter((event) => event.allDay),
-    timed: events.filter((event) => !event.allDay),
+  const allDay: CalendarEvent[] = []
+  const timed: CalendarEvent[] = []
+  for (const event of events) {
+    if (isAllDayPlaced(event, zone)) allDay.push(event)
+    else timed.push(event)
   }
+  return { allDay, timed }
 }
 
 export interface NextActiveDay {
@@ -67,17 +170,30 @@ export function nextActiveDay(
   zone: string,
 ): NextActiveDay | undefined {
   const todayKey = dayKey(now, zone)
-  const firstKey = events
-    .map((event) => representedDayKey(event, zone))
-    .filter((key) => key > todayKey)
-    .sort()[0]
+  const tomorrowKey = dayKey(
+    addDaysInZone(startOfDayInZone(now, zone), 1, zone),
+    zone,
+  )
+  let firstKey: string | undefined
+  for (const event of events) {
+    const key = firstFutureDayKey(event, todayKey, tomorrowKey, zone)
+    if (key !== undefined && (firstKey === undefined || key < firstKey)) {
+      firstKey = key
+    }
+  }
   if (firstKey === undefined) return undefined
   const day = dayKeyToDate(firstKey, zone)
   const dayEvents = eventsForDay(events, day, zone)
+  // An event continuing from the day before starts, on THIS day, at the day's
+  // start — never at its real (earlier-day) start.
+  const firstTimed = splitDayEvents(dayEvents, zone).timed[0]
   return {
     day,
     events: dayEvents,
-    firstTimedStart: dayEvents.find((event) => !event.allDay)?.startsAt,
+    firstTimedStart:
+      firstTimed === undefined
+        ? undefined
+        : new Date(Math.max(firstTimed.startsAt.getTime(), day.getTime())),
   }
 }
 
@@ -162,21 +278,12 @@ export function dynamicHourRange(
   if (timed.length === 0) return { startHour: 8, endHour: 18 }
   const dayStart = startOfDayInZone(day, zone)
   const dayEnd = addDaysInZone(dayStart, 1, zone)
-  let startMinute = 24 * 60
+  let startMinute = MINUTES_PER_DAY
   let endMinute = 0
   for (const event of timed) {
-    const visibleStart = event.startsAt < dayStart ? dayStart : event.startsAt
-    const visibleEnd = event.endsAt > dayEnd ? dayEnd : event.endsAt
-    const startsAtMinute =
-      visibleStart.getTime() === dayStart.getTime()
-        ? 0
-        : minuteOfDayInZone(visibleStart, zone)
-    const endsAtMinute =
-      visibleEnd.getTime() === dayEnd.getTime()
-        ? 24 * 60
-        : minuteOfDayInZone(visibleEnd, zone)
-    startMinute = Math.min(startMinute, startsAtMinute)
-    endMinute = Math.max(endMinute, endsAtMinute)
+    const span = wallClockSpanInDay(event, dayStart, dayEnd, zone)
+    startMinute = Math.min(startMinute, span.startMinute)
+    endMinute = Math.max(endMinute, span.endMinute)
   }
   return {
     startHour: Math.floor(startMinute / 60),

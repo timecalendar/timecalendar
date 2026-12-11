@@ -197,6 +197,20 @@ describe("calendar zoom geometry", () => {
       ).toBe(250)
     })
 
+    it("lets the late-night anchor reach the scrollable space below 24:00", () => {
+      const at11pm = {
+        minuteOfDay: 23 * 60,
+        pixelsPerHour: 60,
+        geometry: { viewportHeight: 500, topInset: 0, bottomInset: 0 },
+      }
+      // 1440 pt of day in a 500 pt viewport ends at 940; Android's 96 pt FAB
+      // clearance extends the native content, and the clamp, to 1036.
+      expect(nowAnchoredRawOffset(at11pm)).toBe(940)
+      expect(
+        nowAnchoredRawOffset({ ...at11pm, contentBottomClearance: 96 }),
+      ).toBe(1036)
+    })
+
     it("always returns an offset inside the full-day raw bounds", () => {
       for (const pixelsPerHour of [40, 60, 120]) {
         for (const minuteOfDay of [0, 1, 9 * 60, 15 * 60, 23 * 60 + 59, 1440]) {

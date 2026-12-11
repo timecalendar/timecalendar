@@ -278,17 +278,21 @@ export type TimedViewportBounds = Omit<NativeVerticalGeometry, "contentHeight">
  * `viewportFraction` of the usable timed viewport, clamped to the complete
  * 00:00–24:00 day at `pixelsPerHour`. Intl-free: the caller resolves the minute
  * in the display zone, so this stays callable from the UI thread.
+ * `contentBottomClearance` is extra scrollable space below 24:00 (Android's
+ * FAB clearance): the clamp must allow the same end the native content has.
  */
 export function nowAnchoredRawOffset({
   minuteOfDay,
   pixelsPerHour,
   geometry,
   viewportFraction = NOW_VIEWPORT_FRACTION,
+  contentBottomClearance = 0,
 }: {
   minuteOfDay: number
   pixelsPerHour: unknown
   geometry: TimedViewportBounds
   viewportFraction?: number
+  contentBottomClearance?: number
 }): number {
   "worklet"
   const scale = resolvePixelsPerHour(pixelsPerHour)
@@ -309,7 +313,10 @@ export function nowAnchoredRawOffset({
       pixelsPerHour: scale,
       startMinute: FULL_DAY_START_MINUTE,
     }) - anchorY,
-    { ...geometry, contentHeight: fullDayContentHeight(scale) },
+    {
+      ...geometry,
+      contentHeight: fullDayContentHeight(scale) + contentBottomClearance,
+    },
   )
 }
 

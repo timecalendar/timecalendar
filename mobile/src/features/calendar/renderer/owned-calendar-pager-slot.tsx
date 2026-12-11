@@ -3,6 +3,7 @@ import { PixelRatio, StyleSheet } from "react-native"
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
+  useSharedValue,
 } from "react-native-reanimated"
 
 import { HOURS_COLUMN_WIDTH, type PageIndex } from "@/features/calendar/data"
@@ -24,7 +25,14 @@ export type PagerSlotSource = {
   activeGeneration: SharedValue<number>
   generation: number
   origin: PageIndex
+  /** The page width for layout props (`width`). */
   pageWidth: number
+  /**
+   * The same width for the UI thread: the slot's mapper reads it, so a resize
+   * moves the slot without re-creating its animated style. The pager always
+   * provides it; a static source (a header fixture) falls back to `pageWidth`.
+   */
+  pageWidthShared?: SharedValue<number>
 }
 
 /**
@@ -34,10 +42,13 @@ export type PagerSlotSource = {
  * UI thread adopts a new generation, its slots rest at the generation's origin.
  */
 export function usePagerSlotStyle(source: PagerSlotSource, index: PageIndex) {
-  const { livePage, activeGeneration, generation, origin, pageWidth } = source
+  const { livePage, activeGeneration, generation, origin, pageWidthShared } =
+    source
+  const staticWidth = useSharedValue(source.pageWidth)
+  const width = pageWidthShared ?? staticWidth
   return useAnimatedStyle(() => {
     const live = activeGeneration.get() === generation ? livePage.get() : origin
-    return { transform: [{ translateX: (index - live) * pageWidth }] }
+    return { transform: [{ translateX: (index - live) * width.get() }] }
   })
 }
 

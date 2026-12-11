@@ -11,7 +11,7 @@ import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
 
-import { AgendaList } from "./agenda-list"
+import { agendaKeyExtractor, AgendaList } from "./agenda-list"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
 jest.mock("@/design/haptics", () => ({
@@ -171,5 +171,21 @@ describe("AgendaList row menu on android", () => {
       { name: "edit", label: "Edit" },
       { name: "delete", label: "Delete event" },
     ])
+  })
+
+  it("extracts keys for both event rows and VirtualizedSectionList section header tokens", () => {
+    expect(agendaKeyExtractor(event("s", "synced"), 0)).toBe("synced:s")
+    expect(
+      agendaKeyExtractor(
+        {
+          key: "2026-06-16",
+          day: new Date("2026-06-16T00:00:00Z"),
+          isToday: true,
+          monthLabel: "June 2026",
+          data: [],
+        },
+        0,
+      ),
+    ).toBe("2026-06-16")
   })
 })

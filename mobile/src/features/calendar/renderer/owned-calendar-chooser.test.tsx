@@ -133,6 +133,20 @@ describe("EventChooser", () => {
     expect(opacity(true, false)).toBeUndefined()
   })
 
+  it("follows every orientation and draws edge to edge on Android", async () => {
+    await renderChooser([tile("a")])
+    const modal = screen.getByTestId("owned-calendar-event-chooser-modal")
+    expect(modal).toHaveProp("supportedOrientations", [
+      "portrait",
+      "portrait-upside-down",
+      "landscape",
+      "landscape-left",
+      "landscape-right",
+    ])
+    expect(modal).toHaveProp("statusBarTranslucent", true)
+    expect(modal).toHaveProp("navigationBarTranslucent", true)
+  })
+
   it.each([
     [false, "fade"],
     [true, "none"],

@@ -1,4 +1,5 @@
 import { act, render } from "@testing-library/react-native"
+import { StrictMode, useState } from "react"
 import { View } from "react-native"
 import {
   Gesture,
@@ -47,7 +48,8 @@ describe("useOwnedCalendarPager", () => {
   }: HarnessProps) {
     const locked = useSharedValue(false)
     scrollLocked = locked
-    const nativeScrollGesture = Gesture.Native()
+    // Stable, like the coordinator's: the pan is built once per input set.
+    const [nativeScrollGesture] = useState(() => Gesture.Native())
     pager = useOwnedCalendarPager({
       space,
       anchorIndex,
@@ -474,9 +476,10 @@ describe("useOwnedCalendarPager", () => {
   })
 
   it("springs to an anchor it did not report (Today) from its neighbour", async () => {
-    const view = await mount()
+    // The pager's worklets are built once, on mount: spy before it.
     const springs = recordSprings()
     try {
+      const view = await mount()
       await view.rerender(element({ anchorIndex: ANCHOR + 40 }))
       await flushUiThread()
 
@@ -570,6 +573,82 @@ describe("useOwnedCalendarPager", () => {
 
     await swipe(-0.6, -3)
     expect(onSettled.mock.calls).toEqual([[ANCHOR - 1]])
+  })
+
+  it("drops a Week settle that lands after React opened the Day space", async () => {
+    const springs = holdPagerSprings()
+    try {
+      const view = await mount()
+      await swipe(0.6, 3)
+      expect(springs.inFlight()).toBe(1)
+      onCenterChange.mockClear()
+
+      const ui = holdUiThread()
+      try {
+        await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+        // The UI thread has not adopted Day yet: the Week spring lands in its
+        // own (still active) generation and reports a Week page.
+        await springs.land()
+        expect(onSettled).not.toHaveBeenCalled()
+        expect(onCenterChange).not.toHaveBeenCalled()
+        await ui.flush()
+      } finally {
+        ui.restore()
+      }
+      expect(pager.settled).toBe(7_000)
+
+      // The Day anchor was not overwritten by the Week page: re-rendering it
+      // is no jump, and the next swipe pages from the Day origin.
+      await view.rerender(element({ space: DAY, anchorIndex: 7_000 }))
+      await flushUiThread()
+      expect(springs.inFlight()).toBe(0)
+      await swipe(0.6, 3)
+      await springs.land()
+      expect(onSettled.mock.calls).toEqual([[7_001]])
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("reports a dragging finger as motion before any target moves", async () => {
+    await mount()
+    const pan = pagerPanHandlers()
+
+    await act(async () => pan.onBegin({}))
+    expect(pager.moving).toBe(false)
+    await act(async () => {
+      pan.onStart({ translationX: 0 })
+      pan.onUpdate({ translationX: -0.1 * PAGE_WIDTH })
+    })
+    expect(pager.moving).toBe(true)
+
+    await act(async () => {
+      pan.onEnd({ translationX: -0.1 * PAGE_WIDTH, velocityX: 0 }, true)
+      pan.onFinalize({}, true)
+    })
+    await flushUiThread()
+    expect(pager.moving).toBe(false)
+    expect(pager.settled).toBe(ANCHOR)
+  })
+
+  it("keeps reporting settles after a StrictMode effect replay", async () => {
+    await render(<StrictMode>{element()}</StrictMode>)
+    await flushUiThread()
+
+    await swipe(0.6, 3)
+
+    expect(onSettled.mock.calls).toEqual([[ANCHOR + 1]])
+    expect(pager.settled).toBe(ANCHOR + 1)
+  })
+
+  it("reads the page width on the UI thread without re-creating the pan", async () => {
+    const view = await mount()
+    const gesture = pager.panGesture
+    expect(pager.slotSource.pageWidthShared?.get()).toBe(PAGE_WIDTH)
+
+    // A re-render with the same inputs (a target commit) keeps the gesture.
+    await view.rerender(element())
+    expect(pager.panGesture).toBe(gesture)
   })
 
   /** Queues `scheduleOnUI` callbacks so pre-adoption state is asserted deterministically. */

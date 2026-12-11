@@ -8,18 +8,15 @@
 
 ## 1. Current Goal & Active Loop
 
-- **PR #578 (`2e167c11`) + PR #579 (`6d765759`) MERGED & 100% CI GREEN ON `main` (`8c47f4d3`):**
-  - Direction-cone `.manualActivation(true)` (`SLOP = 8pt`, `|dx| >= |dy| * 1.15`) delivered **16/16 (100%)** Android 30° diagonals with 0 vertical drift (`T7-Android`).
-  - Rapid-reversal clamp fix delivered exact `3L, 2R → +1` and `3R, 2L, 4R, 1L → -4` at 125ms spacing on iPhone 17 Pro iOS 26.5 (`T8-iOS`).
-  - Fixed `owned-calendar-pager.test.tsx:526` `scheduleOnUI` macrotask race via `holdUiThread()` (20/20 across `Pacific/Kiritimati`, `Pacific/Pago_Pago`, `UTC`).
-- **Active branch `t3/calendar-perf-gestures-and-showcase` (`dfff9482`):**
-  1. **Fixed `mobile/perf/lib/gestures.mjs`** (`0.0 px/s` release-velocity bug from `easeOut`/`easeInOut` + 8ms pre-lift stall → `flickEase` + 1ms lift) + new `mobile/perf/gestures.test.mjs` (`18/18` perf tests green).
-  2. **Added dev-only `?accessibilityProbe=dense-timetable` showcase fixture** (4-way overlap across color extremes, 4 stacked all-day events + 3-day span + `≥24h` timed all-day + `<24h` overnight split + 11 PM seminar).
-  3. **Fixed iOS Agenda MVCP clipping (`CI mobile E2E 02-personal-event`):** `maintainVisibleContentPosition` disabled when `sections.length === 0` so newly added events aren't scrolled off the top of the viewport.
-  4. **Fixed Android 8-column post-rotation layout bug (caught by `T9-Android`):** added `onShellWidthChange` on `<View testID="owned-calendar-shell">` so `pageWidth` always resizes even when Android Fabric's `Animated.ScrollView` drops a secondary `onLayout` after `SafeAreaView` removes landscape cutout insets.
-  5. **Upgraded All-Day strip & visual polish:** true continuous multi-day spanning bars (`layoutAllDayLane`), 0-height collapse at rest on empty weeks (mounted height preserved mid-swipe), seamless Android grid-tinted FAB clearance row below midnight, and 2-line cap on narrow (`<36pt`) overlap tiles.
-  6. **Live-verified 4/4 on Android API 35 (`T10-Android`)** — spanning bars, 7-column landscape→portrait recovery, 0-height empty-week collapse, seamless FAB footer, 0 Metro Worklets warnings.
-- **Next immediate move:** Wait for `T10-iOS` on `dfff9482` (confirming iOS Agenda MVCP fix + dense spanning bars on iPhone 17 Pro) → merge PR to `main` → run **full adversarial Gemini audit** (zero blockers, zero majors, zero minors bar!) → remove watchdog cron!
+- **PR #603 (`09764ffa`) MERGED & LIVE-VERIFIED (`T10-Android` 4/4, `T10-iOS` 100%):** Fixed iOS Agenda MVCP clipping, Android post-rotation 8-column bug, spanning all-day bars, empty-week collapse, seamless Android FAB footer, 2-line narrow-tile cap, and `perf/lib/gestures.mjs` velocity (`18/18` → `20/20` perf tests).
+- **First 5-Axis Adversarial Gemini Audit (at `09764ffa`)** found **3 Blockers, 18 Majors, 16 Minors** across all 5 axes. All 44 concrete items (plus Samuel's real iOS 26 Liquid Glass header overlap bug `IMG_0455.png` introduced by Wave 3C `#605`) are implemented, integrated, and locally verified on **`t3/calendar-audit-fixes-all`**:
+  - **Brick A (`55c19b42`):** Pager `generationRef`/replay fixes, iOS 2-finger tap `onTouchesUp`/`onTouchesCancelled` + `AppState` `resetInteractionState()`, stabilized gestures + `pageWidthShared`, Android 96pt FAB clearance in resize & now-anchor, `movementOwnedRef` release, dedicated `scrollTargetOffset`, zero-dim layout guard, `preserveInitialVerticalOffset`, `panning` `moving` state, all-day activation guard.
+  - **Brick B (`f97a478c`):** Elementary-region `planTargetConflicts` + conflict press feedback, light accent ≥ 3:1, mount-only frozen iOS `contentOffset`, `PagerSlotsContext` decoupling `<GestureDetector>` from `pages`, hoisted `HAIRLINE_WIDTH` + `liveScale = live ? pixelsPerHour : null`, `ChecklistProgressIndicator` line reservation + bounds + `maxFontSizeMultiplier={1.25}`, single `00:00` + visible `24:00` hairline, `accessibilityElementsHidden` on gutter/lines, `pressed` reset when `!committed`, pixel-snapped interval heights, increased-contrast borders, `NowIndicator` edge clamp.
+  - **Brick C (`7784c1d6`):** Repacked `layoutAllDayLane` (`+N` never overlaps spanning bars), chronological reading order + day labels + 6pt outer `hitSlop`, `EventChooser` `supportedOrientations`, `CalendarAgendaPane` `ready` gate, Agenda multi-day/TZ `"Up next"` + VoiceOver label + `uses24HourClock`, preserved civil `focusedDayKey` across Week↔Day↔Agenda/TZ switches, reachable `Today` button + Agenda `scrollToToday()`, Agenda `CalendarHeaderTitle` compact/cap, `DayHeader` `flexWrap` + `CalendarScreenStatus` `inset={false}`.
+  - **Brick D (`f361e773`):** `dayKeyToDate` midnight fall-back DST fold (`Atlantic/Azores`), SQLite indexed range queries + real `node:sqlite` `EXPLAIN QUERY PLAN` test proving `calendar_events_range_idx` & `personal_events_range_idx`, Home `TodayTimeline`/`selectors`/`upcoming-scroller` parity, UID trimming at sync ingest, contiguous chunk runs, Kotlin `AddChildView`/`RemoveChildViewAt` guards, `soak.mjs`/`run.mjs` fixes.
+  - **iOS 26 Liquid Glass Header Overlap Fix (Samuel's `IMG_0455.png`):** `CalendarStackLayout` now uses `buildCompactRootScreenOptions` (`headerTransparent: true` on iOS + `iosHeaderBlurEffect()` so iOS 26 and iOS 18 behave identically), and `CalendarScreen` pads its root `<ThemedView>` by `useHeaderOverlapInset()`, keeping `OwnedCalendarDateHeader` cleanly below the Liquid Glass navigation bar with zero overlap!
+- **Local verification:** `oxlint` 0/0, `oxfmt` clean, TS7 `typecheck` 0 errors in touched files, `react-compiler:check` 31/31 with 0 bail-outs, `test:perf` 20/20, 80/80 affected Jest suites (1,241 tests) + 3-timezone sweep (`Pacific/Kiritimati`, `Pacific/Pago_Pago`, `Atlantic/Azores`) 100% green!
+- **Next immediate move:** Push PR → live dual-platform verification (`T11-iOS` on iPhone 17 Pro iOS 26.5 + `T11-Android` on API 35) → squash-merge to `main` → run **Second 5-Axis Adversarial Gemini Re-Audit** (must hit **0 Blockers / 0 Majors / 0 Minors**) → remove watchdog cron!
 
 ---
 
@@ -36,6 +33,7 @@
 - **B4B + B2-Tests (`#576`, `ff86908b`) — MERGED & LIVE-VERIFIED (`T6-iOS` 5/5, `T6-Android` 5/6):** All-Day strip UI, clean inner stripe, overnight square corners, Today `scrollToNow()`, Android FAB clearance, Agenda polish, 161/161 Calendar Jest tests green.
 - **Direction-Cone Pan + Rapid Reversal Clamp + CI Fixes (`#578`, `2e167c11`) — MERGED & LIVE-VERIFIED (`T7-Android` 16/16 diagonals, `T8-iOS` 100% rapid reversals):** 0 Worklets warnings on both platforms.
 - **Pager Test Macrotask Determinism (`#579`, `6d765759`) — MERGED & CI GREEN:** `holdUiThread()` makes `owned-calendar-pager.test.tsx` 100% deterministic across all timezones.
+- **Spanning All-Day Bars, iOS Agenda MVCP Fix, Android Rotation Recovery & Perf Gestures (`#603`, `09764ffa`) — MERGED & LIVE-VERIFIED (`T10-Android`, `T10-iOS`):** Continuous multi-day spanning bars, 0-height empty-week collapse, Android 7-column post-rotation sync, iOS Agenda empty-list MVCP fix, 20/20 perf tests.
 
 ---
 
@@ -61,7 +59,7 @@
 
 ## 5. Next Candidates (Dynamic Backlog)
 
-1. **Complete `T10-iOS` on `dfff9482`** (iOS Agenda MVCP fix + dense spanning bars + dark palette + empty-week collapse) → squash-merge PR to `main`.
-2. **Full Adversarial Gemini Audit (Read-Only, 5 Parallel Subagents)** across all Calendar & Agenda code on `main` (performance, fluidity, gestures, data/DST/SQLite, UI/UX, design, accessibility) — fix EVERY blocker, major, and minor found until the adversarial re-check reports **0 blockers / 0 majors / 0 minors**!
+1. **Live-verify `t3/calendar-audit-fixes-all` (`T11-iOS` + `T11-Android`)** — especially iOS 26 header clearance (fixing `IMG_0455.png`), 2-finger tap unlock, rapid reversals, spanning bars/`+N`, conflict tap regions, `00:00`/`24:00` hairlines, and landscape→portrait recovery → squash-merge PR to `main`.
+2. **Second 5-Axis Adversarial Gemini Re-Audit (Read-Only, 5 Parallel Subagents)** on merged `origin/main` — fix any remaining findings until **0 blockers / 0 majors / 0 minors**!
 3. **Delete watchdog cron** and deliver final sign-off report.
-4. *(Post-v4.0)* 3-Day view, iPad side-inspector, greedy overlap column expansion, 12h clock parity in Agenda/Details, prefill `selectedDate` on `+`, `firstWeekday` user setting.
+4. *(Post-v4.0)* 3-Day view, iPad side-inspector, greedy overlap column expansion, prefill `selectedDate` on `+`, `firstWeekday` user setting.

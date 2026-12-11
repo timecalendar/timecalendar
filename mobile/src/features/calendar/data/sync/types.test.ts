@@ -1,7 +1,12 @@
 import type { CalendarEventForPublic } from "@/api/generated/timeCalendar.schemas"
 import { calendarEvents } from "@/db"
 
-import { decodeFields, dtoToRow, rowToCalendarEvent } from "./types"
+import {
+  decodeFields,
+  dtoToRow,
+  rowToCalendarEvent,
+  tryDtoToRow,
+} from "./types"
 
 type CalendarEventRow = typeof calendarEvents.$inferSelect
 
@@ -122,6 +127,21 @@ describe("dtoToRow", () => {
     expect(row.location).toBeNull()
     expect(row.description).toBeNull()
     expect(row.fields).toBeNull()
+  })
+})
+
+describe("uid trimming at ingest", () => {
+  it("stores the trimmed uid so the PK matches the decoder's identity", () => {
+    const row = dtoToRow(dtoEvent({ uid: "  srv-ev-1\t" }), "cal-1")
+    expect(row.uid).toBe("srv-ev-1")
+    expect(tryDtoToRow(dtoEvent({ uid: " srv-ev-1 " }), "cal-1")?.uid).toBe(
+      "srv-ev-1",
+    )
+  })
+
+  it("rejects a whitespace-only uid", () => {
+    expect(tryDtoToRow(dtoEvent({ uid: "   " }), "cal-1")).toBeNull()
+    expect(() => dtoToRow(dtoEvent({ uid: " " }), "cal-1")).toThrow(TypeError)
   })
 })
 

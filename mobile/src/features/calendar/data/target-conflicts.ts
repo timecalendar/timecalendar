@@ -19,6 +19,11 @@ export interface TargetRectangle {
   bottom: number
 }
 
+/**
+ * One rectangle of a day column where two or more targets genuinely overlap.
+ * Every point inside it is covered by exactly `items`; nothing outside the
+ * overlap is ever claimed, so an unrelated tile is never blanketed.
+ */
 export interface TargetConflictComponent<T extends TargetConflictItem> {
   key: string
   items: readonly T[]
@@ -33,15 +38,26 @@ function compareItems(left: TargetConflictItem, right: TargetConflictItem) {
   return left.key < right.key ? -1 : left.key > right.key ? 1 : 0
 }
 
-function intersects(left: TargetRectangle, right: TargetRectangle) {
-  return (
-    left.left < right.right &&
-    right.left < left.right &&
-    left.top < right.bottom &&
-    right.top < left.bottom
-  )
+function uniqueSorted(values: readonly number[]) {
+  return [...new Set(values)].sort((left, right) => left - right)
 }
 
+interface Run {
+  left: number
+  right: number
+  top: number
+  bottom: number
+  members: readonly number[]
+  signature: string
+}
+
+/**
+ * Plans the tap targets that open the conflict chooser. Target rectangles
+ * (with platform minimum heights) are coordinate-compressed into elementary
+ * cells; each cell covered by two or more targets is a conflict. Adjacent
+ * cells with the exact same covering set merge horizontally, then vertically.
+ * Touching edges are not overlap.
+ */
 export function planTargetConflicts<T extends TargetConflictItem>(input: {
   items: readonly T[]
   pixelsPerHour: number
@@ -69,39 +85,92 @@ export function planTargetConflicts<T extends TargetConflictItem>(input: {
       },
     }
   })
-  const seen = new Set<number>()
-  const components: TargetConflictComponent<T>[] = []
+  if (entries.length < 2) return []
 
-  for (let root = 0; root < entries.length; root += 1) {
-    if (seen.has(root)) continue
-    seen.add(root)
-    const pending = [root]
-    const members: typeof entries = []
-    for (let next = 0; next < pending.length; next += 1) {
-      const current = pending[next]!
-      const entry = entries[current]!
-      members.push(entry)
-      for (let candidate = 0; candidate < entries.length; candidate += 1) {
+  const xs = uniqueSorted(
+    entries.flatMap(({ rectangle }) => [rectangle.left, rectangle.right]),
+  )
+  const ys = uniqueSorted(
+    entries.flatMap(({ rectangle }) => [rectangle.top, rectangle.bottom]),
+  )
+
+  // Horizontal pass: one row of elementary cells per pair of Y edges.
+  const rows: Run[][] = []
+  for (let row = 0; row + 1 < ys.length; row += 1) {
+    const top = ys[row]!
+    const bottom = ys[row + 1]!
+    const runs: Run[] = []
+    for (let column = 0; column + 1 < xs.length; column += 1) {
+      const left = xs[column]!
+      const right = xs[column + 1]!
+      const members: number[] = []
+      entries.forEach(({ rectangle }, index) => {
         if (
-          !seen.has(candidate) &&
-          intersects(entry.rectangle, entries[candidate]!.rectangle)
-        ) {
-          seen.add(candidate)
-          pending.push(candidate)
-        }
+          rectangle.left <= left &&
+          rectangle.right >= right &&
+          rectangle.top <= top &&
+          rectangle.bottom >= bottom
+        )
+          members.push(index)
+      })
+      if (members.length < 2) continue
+      const signature = members.join(",")
+      const previous = runs.at(-1)
+      if (
+        previous !== undefined &&
+        previous.right === left &&
+        previous.signature === signature
+      ) {
+        previous.right = right
+      } else {
+        runs.push({ left, right, top, bottom, members, signature })
       }
     }
-    const items = members.map(({ item }) => item).sort(compareItems)
-    components.push({
-      key: items.map(({ key }) => key).join("|"),
-      items,
-      rectangle: {
-        left: Math.min(...members.map(({ rectangle }) => rectangle.left)),
-        right: Math.max(...members.map(({ rectangle }) => rectangle.right)),
-        top: Math.min(...members.map(({ rectangle }) => rectangle.top)),
-        bottom: Math.max(...members.map(({ rectangle }) => rectangle.bottom)),
-      },
-    })
+    rows.push(runs)
   }
-  return components
+
+  // Vertical pass: extend a run downward while the next row repeats it.
+  const open = new Map<string, Run>()
+  const regions: Run[] = []
+  for (const runs of rows) {
+    const next = new Map<string, Run>()
+    for (const run of runs) {
+      const id = `${run.signature}@${run.left}:${run.right}`
+      const above = open.get(id)
+      if (above !== undefined && above.bottom === run.top) {
+        above.bottom = run.bottom
+        next.set(id, above)
+      } else {
+        regions.push(run)
+        next.set(id, run)
+      }
+    }
+    open.clear()
+    for (const [id, run] of next) open.set(id, run)
+  }
+
+  const occurrences = new Map<string, number>()
+  return regions
+    .sort(
+      (left, right) =>
+        left.top - right.top ||
+        left.left - right.left ||
+        (left.signature < right.signature ? -1 : 1),
+    )
+    .map((region) => {
+      const items = region.members.map((index) => entries[index]!.item)
+      const setKey = items.map(({ key }) => key).join("|")
+      const seen = occurrences.get(setKey) ?? 0
+      occurrences.set(setKey, seen + 1)
+      return {
+        key: seen === 0 ? setKey : `${setKey}#${seen}`,
+        items,
+        rectangle: {
+          left: region.left,
+          right: region.right,
+          top: region.top,
+          bottom: region.bottom,
+        },
+      }
+    })
 }

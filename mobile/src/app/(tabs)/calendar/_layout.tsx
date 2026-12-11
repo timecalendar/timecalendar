@@ -1,11 +1,19 @@
 import { Stack } from "expo-router"
 
-// Nested Stack under the Calendar tab so the OS draws a real navigation bar — the
-// calendar screen sets the month title + the view-menu / Today / Add header
-// actions via its own <Stack.Screen options>. The tab's route is now this layout;
-// its index is still /calendar (a layout folder doesn't change the URL), so the
-// timecalendar-dev://calendar deep link + the Maestro flow keep resolving and the
-// NativeTabs "calendar" trigger keeps selecting it.
+import { buildCompactRootScreenOptions } from "@/components/chrome"
+import { useColorScheme } from "@/hooks/use-color-scheme"
+import { Colors } from "@/theme"
+
+// Nested Stack under the Calendar tab so the OS draws a real navigation bar —
+// transparent with Liquid Glass / blur on iOS (matching the root & onboarding
+// stacks so CalendarScreen pads by `useHeaderOverlapInset()` consistently on
+// both iOS 26 and earlier iOS versions) and an opaque themed M3 bar on Android.
+// The calendar screen sets the month title + the view-menu / Today / Add header
+// actions via its own <Stack.Screen options>.
 export default function CalendarStackLayout() {
-  return <Stack screenOptions={{ headerShown: true }} />
+  const colorScheme = useColorScheme()
+  const screenOptions = buildCompactRootScreenOptions(
+    Colors[colorScheme === "dark" ? "dark" : "light"],
+  )
+  return <Stack screenOptions={screenOptions} />
 }

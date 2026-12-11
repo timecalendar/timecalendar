@@ -11,7 +11,6 @@ import { EventSurface, EventSurfaceText, ThemedText } from "@/design"
 import {
   addDaysInZone,
   type AppLocale,
-  atHourInZone,
   type CalendarEvent,
   displayEventTitle,
   eventHeight,
@@ -21,7 +20,6 @@ import {
   HOURS_COLUMN_WIDTH,
   layoutOverlaps,
   MIN_TILE_WIDTH,
-  minuteOfDayInZone,
   minuteToPixel,
   nowIndicatorPosition,
   startOfDayInZone,
@@ -30,7 +28,7 @@ import {
   ChecklistProgressIndicator,
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
-import { type HourRange } from "@/features/home/data"
+import { type HourRange, wallClockSpanInDay } from "@/features/home/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { MinTouchTarget, Radii, Spacing, useTheme } from "@/theme"
 
@@ -61,36 +59,53 @@ function homeHourLabel(
   return formatHourStartLabel(hour % 24, locale, uses24HourClock)
 }
 
-// Day bounds + minute positioning on the DISPLAY zone's wall clock (timezone
-// design D4) — instant arithmetic stays on real timestamps, only the
-// minute-of-day read is zone-projected.
-function visibleGeometry(
+const MS_PER_MINUTE = 60_000
+
+// One placed-or-not Home tile: the event, its VISIBLE wall-clock minutes (the
+// day span clamped to the hour window, which drives top/height), and its
+// wall-clock interval on the day (`startsAt`/`endsAt`, ms since the day's
+// wall-clock midnight) — the shape `layoutOverlaps` packs. Positions read the
+// DISPLAY zone's wall clock exactly like the Calendar timeline
+// (`wallClockSpanInDay`, timezone design D4): on a fall-back day 01:15 before
+// and after the fold occupy the same pixels, so they share the row in two
+// columns instead of being drawn on top of each other.
+interface HomeTile {
+  identity: CalendarEvent["identity"]
+  event: CalendarEvent
+  startsAt: Date
+  endsAt: Date
+  startMinute: number
+  durationMinutes: number
+}
+
+function homeTile(
   event: CalendarEvent,
   day: Date,
   range: HourRange,
   zone: string,
-) {
+): HomeTile {
   const dayStart = startOfDayInZone(day, zone)
   const dayEnd = addDaysInZone(dayStart, 1, zone)
-  const rangeStart = atHourInZone(dayStart, range.startHour, zone)
-  const rangeEnd =
-    range.endHour === 24 ? dayEnd : atHourInZone(dayStart, range.endHour, zone)
-  const start = new Date(
-    Math.max(
-      event.startsAt.getTime(),
-      dayStart.getTime(),
-      rangeStart.getTime(),
-    ),
-  )
-  const end = new Date(
-    Math.min(event.endsAt.getTime(), dayEnd.getTime(), rangeEnd.getTime()),
-  )
-  const startMinute =
-    start.getTime() === dayStart.getTime() ? 0 : minuteOfDayInZone(start, zone)
+  const span = wallClockSpanInDay(event, dayStart, dayEnd, zone)
+  const startMinute = Math.max(span.startMinute, range.startHour * 60)
+  const endMinute = Math.min(span.endMinute, range.endHour * 60)
   return {
+    identity: event.identity,
+    event,
+    startsAt: new Date(span.startMinute * MS_PER_MINUTE),
+    endsAt: new Date(
+      Math.max(
+        span.startMinute * MS_PER_MINUTE + 1,
+        span.endMinute * MS_PER_MINUTE,
+      ),
+    ),
     startMinute,
-    durationMinutes: Math.max(0, (end.getTime() - start.getTime()) / 60000),
+    durationMinutes: Math.max(0, endMinute - startMinute),
   }
+}
+
+function eventKey(event: CalendarEvent): string {
+  return `${event.identity.source}:${event.identity.uid}`
 }
 
 function homeOverlapLayout(input: {
@@ -111,16 +126,16 @@ function homeOverlapLayout(input: {
     return { placed: [], usesReflowedList: true }
   }
   const measuredWidth = input.measuredWidth
-  const placed = [...layoutOverlaps(positiveIntervals).values()]
+  const placed = [
+    ...layoutOverlaps(
+      positiveIntervals.map((event) =>
+        homeTile(event, input.now, input.range, input.displayZone),
+      ),
+    ).values(),
+  ]
   const usesReflowedList = placed.some((entry) => {
     const width = (entry.endX - entry.startX) * measuredWidth
-    const geometry = visibleGeometry(
-      entry.item,
-      input.now,
-      input.range,
-      input.displayZone,
-    )
-    const height = eventHeight(geometry.durationMinutes, HOME_PIXELS_PER_HOUR)
+    const height = eventHeight(entry.item.durationMinutes, HOME_PIXELS_PER_HOUR)
     return width < MinTouchTarget || height < MinTouchTarget
   })
   return { placed, usesReflowedList }
@@ -202,7 +217,7 @@ export function TodayTimeline({
         const progress = checklistProgress.get(event.id)
         return (
           <EventSurface
-            key={event.id}
+            key={eventKey(event)}
             eventColor={event.color}
             density="compact"
             testID={`today-tile-${event.id}`}
@@ -294,8 +309,8 @@ export function TodayTimeline({
 
           {!usesReflowedList &&
             placed.map((entry) => {
-              const event = entry.item
-              const geometry = visibleGeometry(event, now, range, displayZone)
+              const event = entry.item.event
+              const geometry = entry.item
               const top = minuteToPixel(geometry.startMinute, {
                 pixelsPerHour: HOME_PIXELS_PER_HOUR,
                 startMinute,
@@ -319,7 +334,7 @@ export function TodayTimeline({
 
               return (
                 <EventSurface
-                  key={event.id}
+                  key={eventKey(event)}
                   eventColor={event.color}
                   placement="absolute"
                   density="compact"

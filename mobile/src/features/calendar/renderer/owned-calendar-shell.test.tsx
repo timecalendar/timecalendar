@@ -2152,4 +2152,188 @@ describe("OwnedCalendarShell", () => {
       ).width,
     ).toBe(361)
   })
+  describe("audit fixes (Brick A)", () => {
+    const verticalSeeks = (scrollTo: jest.SpyInstance) =>
+      scrollTo.mock.calls
+        .filter(([, x]) => x === 0)
+        .map((call) => call[2] as number)
+
+    it.each([
+      ["keeps a returning timeline's settled offset", true, 345],
+      // 12:00 at 60 px/h, 30% down a 500 pt viewport.
+      ["seeks the current minute on a fresh open", false, 570],
+    ] as const)(
+      "%s on the first measurement",
+      async (_name, preserveInitialVerticalOffset, expected) => {
+        const reactions = recordAnimatedReactions()
+        const scrollTo = jest
+          .spyOn(Reanimated, "scrollTo")
+          .mockImplementation(() => undefined)
+        try {
+          await render(
+            shell({
+              initialVerticalOffset: 345,
+              preserveInitialVerticalOffset,
+            }),
+          )
+          await act(async () => {
+            screen
+              .getByTestId("owned-calendar-canvas")
+              .props.onLayout(timedViewportLayout(300))
+            reactions.flush()
+          })
+          expect(verticalSeeks(scrollTo).at(-1)).toBeCloseTo(expected, 0)
+        } finally {
+          scrollTo.mockRestore()
+          reactions.restore()
+        }
+      },
+    )
+
+    const movementFixture = async () => {
+      const onEventPress = jest.fn()
+      const shellRef = createRef<OwnedCalendarShellHandle>()
+      await renderPlaced(
+        shell({
+          ref: shellRef,
+          presentPage: presenter({
+            events: [
+              timedEvent(
+                "movement-event",
+                "2026-06-15T10:00:00.000Z",
+                "2026-06-15T11:00:00.000Z",
+                "Maths",
+              ),
+            ],
+          }),
+          onEventPress,
+        }),
+      )
+      const press = () =>
+        fireEvent.press(
+          screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
+        )
+      const canvas = screen.getByTestId("owned-calendar-canvas")
+      await fireEvent(canvas, "scrollBeginDrag", scrollEvent(20))
+      await press()
+      expect(onEventPress).not.toHaveBeenCalled()
+      return { onEventPress, press, shellRef, canvas }
+    }
+
+    it("releases a drag's movement claim when a resize interrupts it", async () => {
+      const { onEventPress, press, canvas } = await movementFixture()
+
+      await fireEvent(canvas, "layout", timedViewportLayout(300, 600))
+      await press()
+
+      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+    })
+
+    it("releases a drag's movement claim when Today seeks the current minute", async () => {
+      const { onEventPress, press, shellRef } = await movementFixture()
+
+      await act(async () => shellRef.current?.scrollToNow())
+      await press()
+
+      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+    })
+
+    it("unlocks scrolling when the app leaves the foreground mid-touch", async () => {
+      await renderPlaced(shell())
+      // React Native's Jest setup mocks the subscription: read its listener.
+      const onAppState = jest
+        .mocked(AppState.addEventListener)
+        .mock.calls.findLast(([type]) => type === "change")?.[1] as
+        | ((state: string) => void)
+        | undefined
+      const pinch = getByGestureTestId("owned-calendar-pinch") as unknown as {
+        handlers: {
+          onTouchesDown: (event: Record<string, unknown>) => void
+        }
+      }
+      // A second finger lands, then the app is backgrounded before any
+      // touch-up or finalize arrives.
+      await act(async () =>
+        pinch.handlers.onTouchesDown({ numberOfTouches: 2 }),
+      )
+      await accessiblePage("increment")
+      await flushUiThread()
+      expect(onDateCommitted).not.toHaveBeenCalled()
+
+      await act(async () => onAppState?.("background"))
+      await accessiblePage("increment")
+      await flushUiThread()
+
+      expect(committedDates()).toEqual(["2026-06-22"])
+    })
+
+    describe("all-day lane activation", () => {
+      const allDay = (uid: string) =>
+        ({
+          version: 1,
+          kind: "date-only",
+          allDay: true,
+          identity: { source: "synced", uid },
+          id: uid,
+          title: `Event ${uid}`,
+          color: "#336699",
+          location: undefined,
+          description: undefined,
+          teachers: [],
+          tags: [],
+          canceled: false,
+          userCalendarId: "cal-1",
+          startDay: "2026-06-16",
+          endDay: "2026-06-16",
+          startsAt: new Date("2026-06-16T00:00:00.000Z"),
+          endsAt: new Date("2026-06-17T00:00:00.000Z"),
+        }) as unknown as TimedCalendarEventV1
+
+      const renderAllDay = async (uids: readonly string[]) => {
+        const onEventPress = jest.fn()
+        await renderPlaced(
+          shell({
+            presentPage: presenter({ events: uids.map(allDay) }),
+            onEventPress,
+          }),
+        )
+        return {
+          onEventPress,
+          canvas: screen.getByTestId("owned-calendar-canvas"),
+        }
+      }
+
+      it("ignores an all-day press while the timeline is moving", async () => {
+        const { onEventPress, canvas } = await renderAllDay(["exams"])
+        const pill = screen.getByTestId(
+          "owned-calendar-all-day-2026-06-16-exams",
+        )
+
+        await fireEvent(canvas, "scrollBeginDrag", scrollEvent(20))
+        await fireEvent.press(pill)
+        expect(onEventPress).not.toHaveBeenCalled()
+
+        await fireEvent(canvas, "momentumScrollEnd", scrollEvent(20))
+        await fireEvent.press(pill)
+        expect(onEventPress).toHaveBeenCalledWith("exams")
+      })
+
+      it("opens no overflow chooser while the timeline is moving", async () => {
+        const { canvas } = await renderAllDay(["a", "b", "c", "d"])
+        const more = screen.getByTestId(
+          "owned-calendar-all-day-more-2026-06-16",
+        )
+        const chooserOpen = () =>
+          screen.queryByTestId("owned-calendar-event-chooser", HIDDEN) !== null
+
+        await fireEvent(canvas, "scrollBeginDrag", scrollEvent(20))
+        await fireEvent.press(more)
+        expect(chooserOpen()).toBe(false)
+
+        await fireEvent(canvas, "momentumScrollEnd", scrollEvent(20))
+        await fireEvent.press(more)
+        expect(chooserOpen()).toBe(true)
+      })
+    })
+  })
 })

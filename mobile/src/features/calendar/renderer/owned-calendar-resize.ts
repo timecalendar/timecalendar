@@ -27,7 +27,13 @@ export type CalendarResizeSnapshot = {
 export type CalendarResizePresentation = Pick<
   CalendarResizeSnapshot,
   "dateIdentity" | "mode" | "pixelsPerHour" | "rawOffset"
->
+> & {
+  /**
+   * Scrollable space below 24:00 (Android's FAB clearance). The re-anchored
+   * offset is clamped to the same end the native content has.
+   */
+  contentBottomClearance?: number
+}
 
 /**
  * Viewport measurements closer than this are the same geometry: Android
@@ -72,7 +78,7 @@ const sameGeometry = (
 export function replaceCalendarViewportGeometry(
   previous: CalendarResizeSnapshot | null,
   nextGeometryInput: TimedViewportGeometry,
-  presentation: CalendarResizePresentation,
+  { contentBottomClearance = 0, ...presentation }: CalendarResizePresentation,
 ): CalendarResizeSnapshot {
   const geometry = normalizeTimedViewportGeometry(nextGeometryInput)
   if (previous && sameGeometry(previous.geometry, geometry)) return previous
@@ -101,7 +107,8 @@ export function replaceCalendarViewportGeometry(
     oldPixelsPerHour: pixelsPerHour,
     newPixelsPerHour: pixelsPerHour,
     geometry: {
-      contentHeight: fullDayContentHeight(pixelsPerHour),
+      contentHeight:
+        fullDayContentHeight(pixelsPerHour) + contentBottomClearance,
       viewportHeight: geometry.height,
       topInset: geometry.topInset,
       bottomInset: geometry.bottomInset,

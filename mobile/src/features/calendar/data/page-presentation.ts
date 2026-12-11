@@ -151,20 +151,22 @@ function tileAccessibilityLabel(
 }
 
 // The time part of an all-day tile's label: "All day" for a one-day date-only
-// event, plus the date range for a multi-day one; the full date-time range for
-// a timed event of the all-day lane.
+// event (plus its day on a multi-column page, where the lane alone does not say
+// which day it sits on), plus the date range for a multi-day one; the full
+// date-time range for a timed event of the all-day lane.
 function allDayTime(
   tile: AllDayTileV1,
   formatters: PageFormatters,
   t: TFunction,
+  dayLabel: string | undefined,
 ): string {
   if (tile.kind === "timed") {
     return formatters.dateRange(tile.startsAt, tile.endsAt, false)
   }
   const allDay = t("calendar.allDay")
-  return tile.spanDays > 1
-    ? `${allDay}, ${formatters.dateRange(tile.startsAt, tile.endsAt, true)}`
-    : allDay
+  if (tile.spanDays > 1)
+    return `${allDay}, ${formatters.dateRange(tile.startsAt, tile.endsAt, true)}`
+  return dayLabel === undefined ? allDay : `${allDay}, ${dayLabel}`
 }
 
 // A page reads its whole chunk (four weeks); bucketing every row of it for one
@@ -254,7 +256,9 @@ export function buildPagePresentation(input: {
     ]),
   )
   const accessibilityOrder: PageTileV1[] = []
+  const multiColumn = placed.columns.length > 1
   const pageColumnsV1 = placed.columns.map((column): PageColumnV1 => {
+    const header = formatters.header(column.date, column.key)
     const tiles = column.tiles.map((tile): PageTileV1 => {
       const timeLabel = formatters.timeRange(tile.startsAt, tile.endsAt)
       const pageTile: PageTileV1 = Object.freeze({
@@ -282,7 +286,7 @@ export function buildPagePresentation(input: {
       date: column.date,
       weekday: column.weekday,
       isWeekend: column.isWeekend,
-      header: formatters.header(column.date, column.key),
+      header,
       tiles: Object.freeze(tiles),
       allDayTiles: Object.freeze(
         (allDayByDay.get(column.key) ?? []).map((tile): PageAllDayTileV1 =>
@@ -296,7 +300,14 @@ export function buildPagePresentation(input: {
                 : Object.freeze(tile.checklist),
             accessibilityLabel: tileAccessibilityLabel(
               tile,
-              allDayTime(tile, formatters, environment.t),
+              allDayTime(
+                tile,
+                formatters,
+                environment.t,
+                multiColumn && !tile.continuesBefore && !tile.continuesAfter
+                  ? header.label
+                  : undefined,
+              ),
               environment.t,
             ),
           }),

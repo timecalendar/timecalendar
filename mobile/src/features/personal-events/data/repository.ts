@@ -65,18 +65,14 @@ export function selectPersonalEventRowsInRange(range: {
     .select()
     .from(personalEvents)
     .where(
-      or(
-        and(
-          lt(personalEvents.startsAt, toIso),
+      // One range bound on `starts_at` so `personal_events_range_idx`
+      // (starts_at, ends_at) serves the scan; the `gte` arm keeps a
+      // zero-duration point event starting exactly at `from`.
+      and(
+        lt(personalEvents.startsAt, toIso),
+        or(
           gt(personalEvents.endsAt, fromIso),
-        ),
-        and(
           gte(personalEvents.startsAt, fromIso),
-          lt(personalEvents.startsAt, toIso),
-        ),
-        and(
-          gt(personalEvents.endsAt, fromIso),
-          lt(personalEvents.endsAt, toIso),
         ),
       ),
     )

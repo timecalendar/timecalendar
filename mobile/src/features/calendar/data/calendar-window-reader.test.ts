@@ -65,6 +65,7 @@ const first = chunkRange(20_724, "UTC")
 const second = chunkRange(20_752, "UTC")
 
 beforeEach(() => {
+  jest.clearAllMocks()
   mockDateOnly.mockResolvedValue([])
   mockSynced.mockResolvedValue([
     syncedRow(
@@ -180,6 +181,47 @@ describe("readCalendarWindow", () => {
       expect(chunkUids(read, 20_752)).toEqual(["across", "next-chunk"])
     },
   )
+
+  it("scans each contiguous run separately, never the unrequested gap between", async () => {
+    // A jump of three months: two runs, not one scan over the months between.
+    const far = chunkRange(20_836, "UTC")
+    const farNext = chunkRange(20_864, "UTC")
+    const spanning = syncedRow(
+      "spanning",
+      "2026-09-01T00:00:00.000Z",
+      "2027-03-01T00:00:00.000Z",
+    )
+    mockSynced.mockResolvedValue([spanning])
+    mockPersonal.mockResolvedValue([])
+    const read = await readCalendarWindow({
+      chunks: [farNext, first, far, second],
+      displayZone: "UTC",
+    })
+
+    expect(mockSynced).toHaveBeenCalledTimes(2)
+    expect(mockSynced).toHaveBeenNthCalledWith(1, {
+      from: first.from,
+      to: second.to,
+    })
+    expect(mockSynced).toHaveBeenNthCalledWith(2, {
+      from: far.from,
+      to: farNext.to,
+    })
+    expect(mockDateOnly.mock.calls).toEqual([
+      [{ fromDay: "2026-09-28", toDay: "2026-11-23" }],
+      [{ fromDay: "2027-01-18", toDay: "2027-03-15" }],
+    ])
+    expect(mockPersonal.mock.calls).toEqual([
+      [{ from: first.from, to: second.to }],
+      [{ from: far.from, to: farNext.to }],
+    ])
+    expect(mockFindAll).toHaveBeenCalledTimes(1)
+    // The event spanning the gap comes back from both scans but is read once.
+    expect(mockChecklist).toHaveBeenCalledWith(["spanning"])
+    for (const chunk of [first, second, far, farNext]) {
+      expect(chunkUids(read, chunk.start)).toEqual(["spanning"])
+    }
+  })
 
   it("rejects when a table read fails", async () => {
     mockPersonal.mockRejectedValue(new Error("locked"))

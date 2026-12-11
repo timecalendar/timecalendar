@@ -130,7 +130,16 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
   }
   const jsx = (type, props) => ({ type, props: props ?? {} })
   const imports = {
-    react: { useEffect: () => {}, useState: (value) => [value, () => {}] },
+    react: {
+      createContext: (value) => ({ value }),
+      memo: (component) => component,
+      use: (context) => context.value,
+      useEffect: () => {},
+      useState: (value) => [
+        typeof value === "function" ? value() : value,
+        () => {},
+      ],
+    },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react/compiler-runtime": {
       c: (size) => Array(size).fill(Symbol.for("react.memo_cache_sentinel")),

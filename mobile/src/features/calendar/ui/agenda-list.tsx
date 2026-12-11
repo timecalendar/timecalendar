@@ -1,5 +1,12 @@
 import { router } from "expo-router"
-import { type ReactElement, useEffect, useRef } from "react"
+import {
+  type ReactElement,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   Alert,
@@ -73,13 +80,72 @@ function scrollToSection(
   list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
 }
 
+/** Lets the screen's Today action scroll back to today's section. */
+export type AgendaListHandle = { scrollToToday: () => void }
+
+/**
+ * Whether an event is still running or ahead on `todayKey` at `now`. A
+ * date-only event compares civil days: its stored UTC midnight would end it
+ * hours early or late away from UTC.
+ */
+export function isAgendaEventActive(
+  event: CalendarEvent,
+  todayKey: string,
+  now: Date,
+): boolean {
+  return event.kind === "date-only"
+    ? event.endDay > todayKey
+    : event.endsAt.getTime() > now.getTime()
+}
+
+/**
+ * The "up next" row: the first active event on today's section or later. Keyed
+ * by section too, so a multi-day event is marked on one day only.
+ */
+export function findUpcomingAgendaRow(
+  sections: readonly { key: string; data: readonly CalendarEvent[] }[],
+  todayKey: string,
+  now: Date,
+): { sectionKey: string; rowKey: string } | undefined {
+  for (const section of sections) {
+    if (section.key < todayKey) continue
+    const event = section.data.find((candidate) =>
+      isAgendaEventActive(candidate, todayKey, now),
+    )
+    if (event !== undefined)
+      return { sectionKey: section.key, rowKey: agendaRowKey(event) }
+  }
+  return undefined
+}
+
 /** A row key unique across sources (a synced and a personal uid may collide). */
 export function agendaRowKey(event: CalendarEvent): string {
   return `${event.identity.source}:${event.identity.uid}`
 }
 
+/**
+ * `VirtualizedSectionList._convertViewable` invokes `keyExtractor` for every
+ * viewable token — including section headers, whose item is an `AgendaSection`
+ * without `identity`. Handle both shapes so `onViewableItemsChanged` never throws.
+ */
+export function agendaKeyExtractor(
+  item: CalendarEvent | AgendaSection,
+  index: number,
+): string {
+  if ("identity" in item && item.identity !== undefined) {
+    return agendaRowKey(item)
+  }
+  return "key" in item && typeof item.key === "string"
+    ? item.key
+    : `section:${index}`
+}
+
 export function AgendaList({
+  ref,
   events,
+  ready = true,
+  uses24HourClock = null,
+  onAwayFromTodayChange,
   window,
   focusKey,
   todayKey,
@@ -93,7 +159,14 @@ export function AgendaList({
   onShowEarlier,
   onShowLater,
 }: {
-  events: CalendarEvent[]
+  ref?: Ref<AgendaListHandle> | undefined
+  events: readonly CalendarEvent[]
+  /** False until the local read settles: the opening scroll waits for it. */
+  ready?: boolean
+  /** The device clock preference; `false` formats times on a 12-hour clock. */
+  uses24HourClock?: boolean | null
+  /** Whether today's section has scrolled out of view. */
+  onAwayFromTodayChange?: (away: boolean) => void
   window: { fromDay: string; toDay: string }
   /** The civil day the list scrolls to when it first has sections. */
   focusKey: string
@@ -118,6 +191,35 @@ export function AgendaList({
   // the same content (a re-layout), and the window only grows when it moves.
   const loadedThrough = useRef<string | undefined>(undefined)
   const onRowAction = useAgendaRowActions(onPressEvent)
+  const [openingScrollDone, setOpeningScrollDone] = useState(false)
+  const [visibleSectionKeys, setVisibleSectionKeys] = useState<
+    readonly string[]
+  >([])
+  // Stable for the list's lifetime: VirtualizedList reads the viewability
+  // callback once, so it only records which day sections are on screen.
+  const [onViewableItemsChanged] = useState(
+    () =>
+      ({
+        viewableItems,
+      }: {
+        viewableItems: readonly { section?: AgendaSection }[]
+      }) => {
+        const keys = [
+          ...new Set(
+            viewableItems.flatMap((token) => {
+              const key = token.section?.key
+              return key === undefined ? [] : [key]
+            }),
+          ),
+        ]
+        setVisibleSectionKeys((current) =>
+          current.length === keys.length &&
+          current.every((key, index) => key === keys[index])
+            ? current
+            : keys,
+        )
+      },
+  )
 
   // Plain derivations: the React Compiler memoizes them (no manual useMemo).
   const buckets = groupEventsByDay(events, displayZone, window)
@@ -139,33 +241,47 @@ export function AgendaList({
   const focusSection = sections.findIndex((section) => section.key >= focusKey)
   const targetSection = focusSection === -1 ? sections.length - 1 : focusSection
 
+  // Today's section, or the first day after it when today has no events.
+  const todaySection = sections.findIndex((section) => section.key >= todayKey)
+
   // Opens on the focus day (today, or the day the user navigated to) once the
-  // first sections arrive, not on the week-old days above it. Only once: later
-  // reads and "Show earlier days" must not yank the user back.
+  // read has settled, not on the week-old days above it or on a partial read.
+  // Only once: later reads and "Show earlier days" must not yank the user back.
   useEffect(() => {
-    if (scrolled.current || targetSection <= 0) return
+    if (!ready || scrolled.current) return
     const frame = requestAnimationFrame(() => {
       scrolled.current = true
-      scrollToSection(listRef.current, targetSection)
+      // The first section is already where the list opens.
+      if (targetSection > 0) scrollToSection(listRef.current, targetSection)
+      setOpeningScrollDone(true)
     })
     return () => cancelAnimationFrame(frame)
-  }, [targetSection])
+  }, [ready, targetSection])
 
-  // The "next upcoming" event — the first (chronologically) ending after now. Its
-  // tile carries the now/upcoming indicator. Read from the sorted groups so it
-  // is stable with the rendered order.
-  const upcoming = sections
-    .flatMap((section) => section.data)
-    .find((event) => event.endsAt.getTime() > now.getTime())
-  const upcomingKey =
-    upcoming === undefined ? undefined : agendaRowKey(upcoming)
+  useImperativeHandle(ref, () => ({
+    scrollToToday: () => scrollToSection(listRef.current, todaySection),
+  }))
+
+  const todaySectionKey = sections[todaySection]?.key
+  const awayFromToday =
+    openingScrollDone &&
+    todaySectionKey !== undefined &&
+    visibleSectionKeys.length > 0 &&
+    !visibleSectionKeys.includes(todaySectionKey)
+  useEffect(() => {
+    onAwayFromTodayChange?.(awayFromToday)
+  }, [awayFromToday, onAwayFromTodayChange])
+
+  // The "next upcoming" row carries the now/upcoming indicator. Read from the
+  // sorted groups so it is stable with the rendered order.
+  const upcoming = findUpcomingAgendaRow(sections, todayKey, now)
 
   return (
     <SectionList
       ref={listRef}
       testID="agenda-section-list"
       sections={sections}
-      keyExtractor={agendaRowKey}
+      keyExtractor={agendaKeyExtractor}
       // iOS: clears the translucent tab bar at the bottom. The list starts
       // below any status banner, so no top inset is added.
       contentInsetAdjustmentBehavior="automatic"
@@ -192,6 +308,7 @@ export function AgendaList({
         loadedThrough.current = window.toDay
         onShowLater()
       }}
+      onViewableItemsChanged={onViewableItemsChanged}
       onScrollToIndexFailed={(info) => {
         if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
         scrollRetries.current += 1
@@ -232,13 +349,18 @@ export function AgendaList({
           zone={displayZone}
         />
       )}
-      renderItem={({ item }) => (
+      renderItem={({ item, section }) => (
         <EventTile
           event={item}
           progress={checklistProgress.get(item.id)}
           locale={locale}
           zone={displayZone}
-          upcoming={agendaRowKey(item) === upcomingKey}
+          uses24HourClock={uses24HourClock}
+          upcoming={
+            upcoming !== undefined &&
+            section.key === upcoming.sectionKey &&
+            agendaRowKey(item) === upcoming.rowKey
+          }
           onPress={() => {
             haptics.selection()
             onPressEvent(item)
@@ -323,6 +445,7 @@ function EventTile({
   progress,
   locale,
   zone,
+  uses24HourClock,
   upcoming,
   onPress,
   onAction,
@@ -331,6 +454,7 @@ function EventTile({
   progress: ChecklistProgress | undefined
   locale: AppLocale
   zone: string
+  uses24HourClock: boolean | null
   upcoming: boolean
   onPress: () => void
   onAction: (action: AgendaRowAction) => void
@@ -344,12 +468,18 @@ function EventTile({
   // (an all-day event is stored as UTC midnight — its local time is meaningless).
   const time = event.allDay
     ? t("calendar.allDay")
-    : formatTimeRange(event.startsAt, event.endsAt, locale, zone)
+    : formatTimeRange(
+        event.startsAt,
+        event.endsAt,
+        locale,
+        zone,
+        uses24HourClock,
+      )
   const location = event.location ?? ""
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
 
   const progressLabel = checklistProgressLabel(t, progress)
-  const label =
+  const eventLabel =
     progressLabel === undefined
       ? t("calendar.agenda.event.openLabel", {
           title,
@@ -363,59 +493,88 @@ function EventTile({
           progress: progressLabel,
         })
 
+  // The 4pt bar is decorative: the tile itself announces "up next".
+  const label = upcoming
+    ? `${t("calendar.agenda.nowLabel")}, ${eventLabel}`
+    : eventLabel
+
+  const surface = (
+    <EventSurface
+      eventColor={event.color}
+      testID={
+        progress === undefined
+          ? `agenda-event-${event.id}`
+          : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+      }
+      accessibilityLabel={label}
+      onPress={onPress}
+      // iOS opens a native context menu on long press; Android's anchored
+      // menu opens from here, since the surface owns the touch.
+      onLongPress={ios ? undefined : () => menuRef.current?.show()}
+      accessibilityActions={agendaRowAccessibilityActions(actions)}
+      onAccessibilityAction={({ nativeEvent }) =>
+        onAction(nativeEvent.actionName as AgendaRowAction)
+      }
+      style={styles.fill}
+    >
+      <EventSurfaceText type="label" numberOfLines={2}>
+        {title}
+      </EventSurfaceText>
+      <EventSurfaceText type="callout" numberOfLines={2}>
+        {time}
+      </EventSurfaceText>
+      {location.length > 0 && (
+        <EventSurfaceText type="callout" numberOfLines={1}>
+          {location}
+        </EventSurfaceText>
+      )}
+      <ChecklistProgressIndicator progress={progress} />
+    </EventSurface>
+  )
+
   return (
     <View style={styles.row}>
       <View
-        accessibilityLabel={
-          upcoming ? t("calendar.agenda.nowLabel") : undefined
-        }
-        accessibilityRole={upcoming ? "text" : undefined}
+        accessible={false}
+        importantForAccessibility="no"
+        testID={upcoming ? "agenda-upcoming-indicator" : undefined}
         style={[
           styles.indicatorColumn,
           upcoming && { backgroundColor: theme.primary },
         ]}
       />
-      <MenuView
-        ref={menuRef}
-        actions={actions}
-        shouldOpenOnLongPress
-        onPressAction={({ nativeEvent }) =>
-          onAction(nativeEvent.event as AgendaRowAction)
-        }
-        style={styles.tile}
-      >
-        <EventSurface
-          eventColor={event.color}
-          testID={
-            progress === undefined
-              ? `agenda-event-${event.id}`
-              : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+      {ios ? (
+        <MenuView
+          ref={menuRef}
+          actions={actions}
+          shouldOpenOnLongPress
+          onPressAction={({ nativeEvent }) =>
+            onAction(nativeEvent.event as AgendaRowAction)
           }
-          accessibilityLabel={label}
-          onPress={onPress}
-          // iOS opens a native context menu on long press; Android's anchored
-          // menu opens from here, since the surface owns the touch.
-          onLongPress={ios ? undefined : () => menuRef.current?.show()}
-          accessibilityActions={agendaRowAccessibilityActions(actions)}
-          onAccessibilityAction={({ nativeEvent }) =>
-            onAction(nativeEvent.actionName as AgendaRowAction)
-          }
-          style={styles.fill}
+          style={styles.tile}
         >
-          <EventSurfaceText type="label" numberOfLines={2}>
-            {title}
-          </EventSurfaceText>
-          <EventSurfaceText type="callout" numberOfLines={2}>
-            {time}
-          </EventSurfaceText>
-          {location.length > 0 && (
-            <EventSurfaceText type="callout" numberOfLines={1}>
-              {location}
-            </EventSurfaceText>
-          )}
-          <ChecklistProgressIndicator progress={progress} />
-        </EventSurface>
-      </MenuView>
+          {surface}
+        </MenuView>
+      ) : (
+        // Android's @expo/ui MenuView wraps children in Host(matchContents),
+        // which shrink-wraps cards to their text width. Render the card
+        // full-width and anchor the popup menu beside it for onLongPress.
+        <View style={styles.tile}>
+          {surface}
+          <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
+            <MenuView
+              ref={menuRef}
+              actions={actions}
+              shouldOpenOnLongPress
+              onPressAction={({ nativeEvent }) =>
+                onAction(nativeEvent.event as AgendaRowAction)
+              }
+            >
+              <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
+            </MenuView>
+          </View>
+        </View>
+      )}
     </View>
   )
 }
@@ -492,6 +651,7 @@ const styles = StyleSheet.create({
   monthLabel: { paddingTop: Spacing.two, paddingBottom: Spacing.one },
   dayRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "baseline",
     gap: Spacing.two,
   },
@@ -506,4 +666,13 @@ const styles = StyleSheet.create({
   },
   tile: { flex: 1 },
   fill: { flexGrow: 1 },
+  androidMenuAnchor: {
+    position: "absolute",
+    top: 0,
+    start: 0,
+  },
+  androidMenuAnchorBox: {
+    width: 1,
+    height: 1,
+  },
 })

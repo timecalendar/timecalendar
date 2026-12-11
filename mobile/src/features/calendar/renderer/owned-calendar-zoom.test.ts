@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native"
+import { Platform } from "react-native"
 import { PointerType, State } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
@@ -372,5 +373,228 @@ describe("calendar zoom settlement", () => {
     await rerender({ ...props, initialPixelsPerHour: 90 })
 
     expect(result.current.pixelsPerHour.get()).toBe(90)
+  })
+
+  describe("audit fixes (Brick A)", () => {
+    type TouchHandlers = {
+      onTouchesDown: (event: object, manager?: object) => void
+      onTouchesUp: (event: object, manager?: object) => void
+      onTouchesCancelled: (event: object, manager?: object) => void
+    }
+    const touches = (gesture: { handlers: unknown }) =>
+      gesture.handlers as TouchHandlers
+
+    it("unlocks scrolling after a two-finger tap that never starts the pinch", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const pinch = touches(result.current.pinchGesture)
+
+      await act(async () => pinch.onTouchesDown({ numberOfTouches: 2 }))
+      expect(result.current.scrollLocked.get()).toBe(true)
+      // One finger lifts: still a touch on the pinch.
+      await act(async () => pinch.onTouchesUp({ numberOfTouches: 1 }))
+      expect(result.current.scrollLocked.get()).toBe(true)
+      await act(async () => pinch.onTouchesUp({ numberOfTouches: 0 }))
+      expect(result.current.scrollLocked.get()).toBe(false)
+
+      await act(async () => pinch.onTouchesDown({ numberOfTouches: 2 }))
+      await act(async () => pinch.onTouchesCancelled({ numberOfTouches: 0 }))
+      expect(result.current.scrollLocked.get()).toBe(false)
+    })
+
+    it("keeps the lock while a started pinch owns the fingers", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const { handlers } = result.current.pinchGesture
+      await act(async () => {
+        touches(result.current.pinchGesture).onTouchesDown({
+          numberOfTouches: 2,
+        })
+        handlers.onStart?.(pinchEvent())
+        touches(result.current.pinchGesture).onTouchesUp({
+          numberOfTouches: 0,
+        })
+      })
+      expect(result.current.scrollLocked.get()).toBe(true)
+    })
+
+    it("forgets every in-flight touch on reset", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      await act(async () => {
+        result.current.pinchGesture.handlers.onStart?.(pinchEvent())
+        result.current.trackNativeTouch("vertical", true)
+        result.current.trackNativeTouch("horizontal", true)
+      })
+      expect(result.current.scrollLocked.get()).toBe(true)
+
+      await act(async () => result.current.resetInteractionState())
+
+      expect(result.current.pinchActive.get()).toBe(false)
+      expect(result.current.scrollLocked.get()).toBe(false)
+      expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+      // With no touch remembered, a later release has nothing to wait for.
+      await act(async () => {
+        touches(result.current.pinchGesture).onTouchesDown({
+          numberOfTouches: 2,
+        })
+        touches(result.current.pinchGesture).onTouchesUp({
+          numberOfTouches: 0,
+        })
+      })
+      expect(result.current.scrollLocked.get()).toBe(false)
+    })
+
+    it("seeks a programmatic target that native scroll events cannot redirect", async () => {
+      let react: ((next: number, previous: number | null) => void) | undefined
+      jest
+        .spyOn(Reanimated, "useAnimatedReaction")
+        .mockImplementation((_prepare, reaction) => {
+          react = reaction as typeof react
+        })
+      const nativeScrollTo = jest
+        .spyOn(Reanimated, "scrollTo")
+        .mockImplementation(() => undefined)
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+
+      await act(async () => {
+        result.current.invalidateForGeometry(1, 600, false)
+      })
+      expect(result.current.scrollTargetOffset.get()).toBe(600)
+      // A native scroll event arrives before the seek's frame runs.
+      await act(async () => {
+        result.current.verticalCallbacksBlocked.set(false)
+        ;(result.current.onScroll as unknown as (event: object) => void)({
+          contentOffset: { x: 0, y: 120 },
+          contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+          layoutMeasurement: { width: 0, height: 0 },
+        })
+      })
+      expect(result.current.rawOffset.get()).toBe(120)
+
+      react?.(1, 0)
+      expect(nativeScrollTo).toHaveBeenLastCalledWith(
+        expect.anything(),
+        0,
+        600,
+        false,
+      )
+    })
+
+    it("blocks native scroll callbacks for the first geometry seek too", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+
+      await act(async () => {
+        result.current.invalidateForGeometry(1, 600, false)
+      })
+
+      expect(result.current.verticalCallbacksBlocked.get()).toBe(true)
+    })
+
+    it("ignores collapsed viewport measurements", async () => {
+      const { result } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const layout = (width: number, height: number) =>
+        result.current.onViewportLayout({
+          nativeEvent: { layout: { x: 0, y: 0, width, height } },
+        } as Parameters<typeof result.current.onViewportLayout>[0])
+      const scroll = (width: number, height: number) =>
+        (result.current.onScroll as unknown as (event: object) => void)({
+          contentOffset: { x: 0, y: 200 },
+          contentInset: { top: 0, bottom: 83, left: 0, right: 0 },
+          layoutMeasurement: { width, height },
+        })
+
+      await act(async () => {
+        layout(0, 700)
+        layout(390, 0)
+        scroll(0, 0)
+        scroll(390, 0)
+      })
+      expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
+
+      await act(async () => layout(390, 700))
+      expect(props.onViewportGeometryChange).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps the pinch across re-renders with new callbacks", async () => {
+      const { result, rerender } = await renderHook(useOwnedCalendarZoom, {
+        initialProps: props,
+      })
+      const { pinchGesture, trackNativeTouch } = result.current
+      const onZoomSettled = jest.fn()
+
+      await rerender({ ...props, onZoomSettled })
+      expect(result.current.pinchGesture).toBe(pinchGesture)
+      expect(result.current.trackNativeTouch).toBe(trackNativeTouch)
+
+      const { handlers } = result.current.pinchGesture
+      await act(async () => {
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+        handlers.onEnd?.(pinchEvent(1.5), true)
+      })
+      // The stable pinch reaches the latest callback.
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      expect(props.onZoomSettled).not.toHaveBeenCalled()
+    })
+
+    it("ignores stale Android ScrollView layoutMeasurement width after onShellWidthChange", async () => {
+      const originalOs = Platform.OS
+      Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+      })
+      try {
+        const { result } = await renderHook(useOwnedCalendarZoom, {
+          initialProps: props,
+        })
+        await act(async () => {
+          result.current.onShellWidthChange(363)
+          result.current.onViewportLayout({
+            nativeEvent: { layout: { x: 0, y: 0, width: 363, height: 648 } },
+          } as Parameters<typeof result.current.onViewportLayout>[0])
+          result.current.onShellWidthChange(411)
+        })
+        props.onViewportGeometryChange.mockClear()
+
+        // Stale onScroll carrying the pre-inset-clear width (363) must not
+        // rewind viewportWidth back from 411.
+        await act(async () => {
+          ;(result.current.onScroll as unknown as (event: object) => void)({
+            contentOffset: { x: 0, y: 900 },
+            contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+            layoutMeasurement: { width: 363, height: 648 },
+          })
+        })
+        expect(props.onViewportGeometryChange).not.toHaveBeenCalled()
+        expect(result.current.rawOffset.get()).toBe(900)
+
+        // Android resize-clamp onScroll emitted before onViewportLayout (height
+        // already changed from 648 to 160) must not overwrite rawOffset.
+        await act(async () => {
+          ;(result.current.onScroll as unknown as (event: object) => void)({
+            contentOffset: { x: 0, y: 810 },
+            contentInset: { top: 0, bottom: 0, left: 0, right: 0 },
+            layoutMeasurement: { width: 866, height: 160 },
+          })
+        })
+        expect(result.current.rawOffset.get()).toBe(900)
+      } finally {
+        Object.defineProperty(Platform, "OS", {
+          value: originalOs,
+          configurable: true,
+        })
+      }
+    })
   })
 })

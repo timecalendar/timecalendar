@@ -26,9 +26,11 @@ import {
   accountSettles,
   createLogCursor,
   evaluate,
+  frameWindowsOf,
   parseMountedModes,
   parseMemory,
   parseProcessStart,
+  parseScreenSize,
   parseSettles,
   SOAK_TARGET,
   STRESS_DURATION_MS,
@@ -151,9 +153,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const save = (name, text) => fs.writeFileSync(path.join(rawDir, name), text)
 const pkg = options.package
 const screenText = shell("wm", "size")
-const screenMatch = screenText.match(/(?:Override|Physical) size: (\d+)x(\d+)/)
-if (!screenMatch) throw new Error("cannot read screen size")
-const screen = { width: Number(screenMatch[1]), height: Number(screenMatch[2]) }
+const screen = parseScreenSize(screenText)
+if (!screen) throw new Error("cannot read screen size")
 const device = {
   model: shell("getprop", "ro.product.model").trim(),
   android: shell("getprop", "ro.build.version.release").trim(),
@@ -194,6 +195,9 @@ const checkProcess = (originalPid, originalStart) => {
       `process restarted or exited: original ${originalPid}, now ${current ?? "none"}`,
     )
 }
+// Taps and gestures driven since the last sample: the frames its gfxinfo
+// window can hold (see frameWindowsOf).
+let interactionsSinceSample = 0
 const sample = (name, originalPid, originalStart) => {
   checkProcess(originalPid, originalStart)
   const mem = shell("dumpsys", "meminfo", pkg)
@@ -213,8 +217,10 @@ const sample = (name, originalPid, originalStart) => {
     viewClasses,
     memory: parseMemory(mem),
     frames: parseGfxinfo(gfx),
+    interactions: interactionsSinceSample,
   }
   shell("dumpsys", "gfxinfo", pkg, "reset")
+  interactionsSinceSample = 0
   return result
 }
 const uiDump = (name) => {
@@ -224,12 +230,16 @@ const uiDump = (name) => {
   save(`${name}-ui.xml`, xml)
   return xml
 }
-const tap = ({ x, y }) => shell("input", "tap", String(x), String(y))
+const tap = ({ x, y }) => {
+  interactionsSinceSample += 1
+  return shell("input", "tap", String(x), String(y))
+}
 const play = (frames) => {
   const local = path.join(rawDir, "gesture.json")
   fs.writeFileSync(local, toHidScript(frames, screen))
   adb("push", local, "/data/local/tmp/perf-soak-gesture.json")
   fs.rmSync(local)
+  interactionsSinceSample += 1
   const begin = performance.now()
   shell("hid", "/data/local/tmp/perf-soak-gesture.json")
   const achievedMs = Math.round(performance.now() - begin) - HID_OVERHEAD_MS
@@ -630,9 +640,13 @@ try {
     }
   }
   readNewLogs()
-  const end = sample("final", originalPid, originalStart)
-  end.crossings = state.crossings
-  summary.samples.push(end)
+  // A sample just closed with nothing driven since (the soak's 500-crossing
+  // checkpoint) already is the final state: another one is an empty window.
+  if (interactionsSinceSample > 0 || summary.samples.length < 2) {
+    const end = sample("final", originalPid, originalStart)
+    end.crossings = state.crossings
+    summary.samples.push(end)
+  }
   summary.crossings = state.crossings
   summary.elapsedMs = Math.round(performance.now() - started)
   summary.metrics = evaluate({
@@ -640,7 +654,7 @@ try {
     elapsedMs: summary.elapsedMs,
     state,
     samples: summary.samples,
-    frameWindows: summary.samples.slice(1).map((s) => s.frames),
+    frameWindows: frameWindowsOf(summary.samples),
     failures: summary.failures,
     checkpoints: summary.checkpoints,
     modeSwitches: summary.modeSwitches,

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { createContext, memo, type ReactNode, use, useState } from "react"
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -32,7 +32,9 @@ import {
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 
-const MAJOR_MINUTES = fullDayMajorMinutes()
+// `00:00` is drawn once, by the date header's bottom border across both the
+// gutter and the grid; `24:00` stays inside the day row's closing hairline.
+const MAJOR_MINUTES = fullDayMajorMinutes().filter((minute) => minute !== 0)
 const MINOR_MINUTES = fullDayMinorMinutes()
 const HOURS = Array.from({ length: 23 }, (_, index) => index + 1)
 const IS_IOS = Platform.OS === "ios"
@@ -80,6 +82,11 @@ export function OwnedCalendarCanvas({
   const fullDayRowStyle = useAnimatedStyle(() => ({
     height: dayRowHeight(pixelsPerHour.get()),
   }))
+  // Mount-only: Fabric re-applies a changed `contentOffset` prop, which would
+  // rewind an active scroll or a second pinch after a zoom settles.
+  const [initialContentOffset] = useState(() =>
+    IS_IOS ? { x: 0, y: initialVerticalOffset } : undefined,
+  )
 
   return (
     <GestureDetector gesture={nativeScrollGesture}>
@@ -97,7 +104,7 @@ export function OwnedCalendarCanvas({
         // Android re-applies a `contentOffset` prop whenever the view's props
         // are re-sent, which the animated `scrollEnabled` does on every pinch.
         // There the first viewport measurement seeks instead.
-        contentOffset={IS_IOS ? { x: 0, y: initialVerticalOffset } : undefined}
+        contentOffset={initialContentOffset}
         scrollsToTop={false}
         removeClippedSubviews={false}
         directionalLockEnabled
@@ -112,11 +119,7 @@ export function OwnedCalendarCanvas({
       >
         <Animated.View
           testID="owned-calendar-day"
-          style={[
-            styles.fullDayRow,
-            { borderColor: theme.separator },
-            fullDayRowStyle,
-          ]}
+          style={[styles.fullDayRow, fullDayRowStyle]}
           collapsable={false}
         >
           <HourGutter
@@ -130,9 +133,13 @@ export function OwnedCalendarCanvas({
             color={theme.separator}
           />
           {pager.pageWidth > 0 && (
-            <PagerViewport key={pager.spaceKey} pager={pager}>
-              {children}
-            </PagerViewport>
+            <PagerSlotsContext value={children}>
+              <PagerViewport
+                key={pager.spaceKey}
+                panGesture={pager.panGesture}
+                pageWidth={pager.pageWidth}
+              />
+            </PagerSlotsContext>
           )}
         </Animated.View>
         {Platform.OS === "android" && (
@@ -164,27 +171,38 @@ export function OwnedCalendarCanvas({
   )
 }
 
+/**
+ * The pager's slots reach the viewport through context, so a slot change
+ * (`onTarget`) re-renders only the outlet: the `GestureDetector` keeps the same
+ * props and RNGH never reconfigures the pan recognizer mid-touch.
+ */
+const PagerSlotsContext = createContext<ReactNode>(null)
+
+function PagerSlotsOutlet() {
+  return use(PagerSlotsContext)
+}
+
 /** The pager's viewport: clips the recycled slots and owns the horizontal pan. */
-function PagerViewport({
-  pager,
-  children,
+const PagerViewport = memo(function PagerViewport({
+  panGesture,
+  pageWidth,
 }: {
-  pager: HorizontalPager
-  children: ReactNode
+  panGesture: GestureType
+  pageWidth: number
 }) {
   return (
-    <GestureDetector gesture={pager.panGesture}>
+    <GestureDetector gesture={panGesture}>
       <Animated.View
         testID="owned-calendar-pager"
         collapsable={false}
         accessible={false}
-        style={[styles.pager, { width: pager.pageWidth }]}
+        style={[styles.pager, { width: pageWidth }]}
       >
-        {children}
+        <PagerSlotsOutlet />
       </Animated.View>
     </GestureDetector>
   )
-}
+})
 
 function HourGutter({
   locale,
@@ -205,6 +223,7 @@ function HourGutter({
       <View
         testID="owned-calendar-hour-gutter-labels"
         accessible={false}
+        accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={StyleSheet.absoluteFill}
       >
@@ -237,8 +256,10 @@ function HourLabel({
         type="captionSmall"
         themeColor="textSecondary"
         testID={`owned-calendar-hour-label-${hour}`}
+        accessible={false}
         numberOfLines={1}
         maxFontSizeMultiplier={1.2}
+        style={styles.hourLabelText}
       >
         {label}
       </ThemedText>
@@ -263,6 +284,7 @@ function HourLines({
       testID="owned-calendar-hour-lines"
       pointerEvents="none"
       accessible={false}
+      accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.hourLines, { backgroundColor: background }]}
     >
@@ -327,7 +349,7 @@ const styles = StyleSheet.create({
     width: HOURS_COLUMN_WIDTH,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
-  fullDayRow: { overflow: "hidden", borderTopWidth: StyleSheet.hairlineWidth },
+  fullDayRow: { overflow: "hidden" },
   gutter: {
     position: "absolute",
     top: 0,
@@ -341,6 +363,7 @@ const styles = StyleSheet.create({
     top: 0,
     right: 6,
   },
+  hourLabelText: { includeFontPadding: false },
   hourLines: {
     position: "absolute",
     top: 0,

@@ -190,6 +190,29 @@ export const parseProcessStart = (stat) => {
 
 const known = (value) => Number.isFinite(value) && value >= 0
 
+// `wm size` prints the physical size and, when one is set, an override that
+// is the size the app actually lays out against. Prefer the override.
+export const parseScreenSize = (text) => {
+  const [, width, height] =
+    text.match(/Override size: (\d+)x(\d+)/) ??
+    text.match(/Physical size: (\d+)x(\d+)/) ??
+    []
+  return width && height
+    ? { width: Number(width), height: Number(height) }
+    : null
+}
+
+// The frame windows a run is judged on: every sample after the first that
+// closes a window in which something was driven on screen. A sample taken right
+// after another one (`interactions === 0`, e.g. the final sample after the
+// 500-crossing checkpoint) holds an empty gfxinfo window, which is not evidence
+// of anything and would mark the frame metrics unknown.
+export const frameWindowsOf = (samples) =>
+  samples
+    .slice(1)
+    .filter((sample) => sample.interactions !== 0)
+    .map((sample) => sample.frames)
+
 export const evaluate = ({
   mode,
   elapsedMs,

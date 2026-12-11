@@ -1,4 +1,4 @@
-import { type ReactElement, useState } from "react"
+import { type ReactElement, type Ref, useState } from "react"
 import { type RefreshControlProps, StyleSheet, View } from "react-native"
 
 import { useAdaptiveLayout } from "@/design"
@@ -9,12 +9,12 @@ import {
   epochDayKey,
   epochDayOfInstant,
   epochDayStart,
-  useCalendarEvents,
+  useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import { Spacing } from "@/theme"
 
-import { AgendaList } from "./agenda-list"
+import { AgendaList, type AgendaListHandle } from "./agenda-list"
 import { CalendarScreenStatus } from "./calendar-screen/calendar-screen-status"
 
 /** Days read before the focus day when the Agenda opens. */
@@ -24,6 +24,9 @@ export const AGENDA_FUTURE_DAYS = 45
 const AGENDA_EARLIER_STEP = 14
 const AGENDA_LATER_STEP = 30
 
+/** Lets the screen's Today action scroll an Agenda already focused on today. */
+export type CalendarAgendaPaneHandle = AgendaListHandle
+
 /**
  * The Agenda's own read, mounted only while the Agenda is shown: a window of
  * `[focus − 7 days, focus + 45 days)` that grows on "Show earlier days" /
@@ -31,8 +34,11 @@ const AGENDA_LATER_STEP = 30
  * (Today, a deep link) starts from the default window again.
  */
 export function CalendarAgendaPane({
+  ref,
   focusDay,
   now,
+  uses24HourClock,
+  onAwayFromTodayChange,
   displayZone,
   locale,
   showEmpty,
@@ -41,8 +47,13 @@ export function CalendarAgendaPane({
   refreshControl,
   onPressEvent,
 }: {
+  ref?: Ref<CalendarAgendaPaneHandle>
   focusDay: Date
   now: Date
+  /** The device clock preference; `false` formats times on a 12-hour clock. */
+  uses24HourClock: boolean | null
+  /** Whether today's section has scrolled out of view (Today becomes reachable). */
+  onAwayFromTodayChange: (away: boolean) => void
   displayZone: string
   locale: AppLocale
   showEmpty: boolean
@@ -59,7 +70,7 @@ export function CalendarAgendaPane({
   const first = focus - extent.past
   const end = focus + extent.future
   const window = { fromDay: epochDayKey(first), toDay: epochDayKey(end) }
-  const events = useCalendarEvents({
+  const { events, ready } = useCalendarEventsSnapshot({
     from: epochDayStart(first, displayZone),
     to: epochDayStart(end, displayZone),
     civilFromDay: window.fromDay,
@@ -76,9 +87,10 @@ export function CalendarAgendaPane({
       onLayout={layout.onLayout}
     >
       <View testID="calendar-agenda-responsive-lane" style={styles.lane}>
-        {showEmpty && events.length === 0 && (
+        {ready && showEmpty && events.length === 0 && (
           <View style={layout.laneStyle}>
             <CalendarScreenStatus
+              inset={false}
               status="empty"
               isSyncing={isSyncing}
               onRetry={onSync}
@@ -86,7 +98,11 @@ export function CalendarAgendaPane({
           </View>
         )}
         <AgendaList
+          ref={ref}
           events={events}
+          ready={ready}
+          uses24HourClock={uses24HourClock}
+          onAwayFromTodayChange={onAwayFromTodayChange}
           window={window}
           focusKey={epochDayKey(focus)}
           todayKey={dayKey(now, displayZone)}

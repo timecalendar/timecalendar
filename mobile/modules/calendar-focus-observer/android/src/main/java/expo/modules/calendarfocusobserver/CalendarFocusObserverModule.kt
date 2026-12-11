@@ -24,11 +24,21 @@ class CalendarFocusObserverModule : Module() {
         // the mounting path: insert where asked (clamped), and let Yoga own
         // the frame — the view only observes focus on its one event target.
         AddChildView<android.view.View> { parent, child, index ->
+          // A view still attached elsewhere makes addView throw
+          // IllegalStateException: detach it from its old parent first.
+          if (child.parent != null) {
+            (child.parent as? android.view.ViewGroup)?.removeView(child)
+          }
           parent.addView(child, index.coerceIn(0, parent.childCount))
         }
         GetChildCount { view -> view.childCount }
         GetChildViewAt<android.view.View> { view, index -> view.getChildAt(index) }
-        RemoveChildViewAt { view, index -> view.removeViewAt(index) }
+        RemoveChildViewAt { view, index ->
+          // An out-of-range index (a stale reconcile) must not crash the app.
+          if (index in 0 until view.childCount) {
+            view.removeViewAt(index)
+          }
+        }
       }
     }
   }
