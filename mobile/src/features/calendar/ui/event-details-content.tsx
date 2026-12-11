@@ -159,7 +159,14 @@ function eventWhenLines(
     formatFullDay(endsAt, locale, zone)
   if (!sameDay) {
     return [
-      formatEventDateRange(startsAt, endsAt, locale, false, zone),
+      formatEventDateRange(
+        startsAt,
+        endsAt,
+        locale,
+        false,
+        zone,
+        uses24HourClock,
+      ),
       duration,
     ]
   }

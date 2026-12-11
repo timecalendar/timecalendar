@@ -8,6 +8,7 @@ import {
   type HeaderMenuSection,
   HeaderToolbar,
   type HeaderToolbarProps,
+  useHeaderActions,
 } from "@/components/chrome"
 import { haptics } from "@/design"
 import {
@@ -20,6 +21,7 @@ import {
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 export type EventDetailsFailure = "hide" | "delete"
 
@@ -88,6 +90,7 @@ export function useEventDetailsToolbar(event: EventDetails): {
 function useShareEvent(event: EventDetails) {
   const { t, i18n } = useTranslation()
   const zone = useDisplayZone()
+  const uses24HourClock = useUses24HourClock()
   return () => {
     const lines = [
       displayEventTitle(event.title, t("calendar.event.noTitle")),
@@ -97,6 +100,7 @@ function useShareEvent(event: EventDetails) {
         resolveLocale(i18n.language),
         event.allDay,
         zone,
+        uses24HourClock,
       ),
       event.location,
     ].filter((line): line is string => line !== undefined && line.length > 0)
@@ -244,9 +248,18 @@ export function EventDetailsHeader({
   toolbar?: HeaderToolbarProps
 }) {
   const { t } = useTranslation()
+  // Merged options outlive the toolbar: an event gone mid-view (a sync
+  // removed it) must not keep its Edit / Hide actions, so the right side is
+  // cleared explicitly once there is no toolbar.
+  const clearedRight = useHeaderActions({ right: [] })
   return (
     <>
-      <Stack.Screen options={{ title: t("eventDetails.title") }} />
+      <Stack.Screen
+        options={{
+          title: t("eventDetails.title"),
+          ...(toolbar ? {} : clearedRight),
+        }}
+      />
       {toolbar ? <HeaderToolbar {...toolbar} /> : null}
     </>
   )

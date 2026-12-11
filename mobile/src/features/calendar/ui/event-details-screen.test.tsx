@@ -56,6 +56,11 @@ jest.mock("@/features/event-checklists", () => ({
   },
 }))
 
+let mockUses24HourClock: boolean | null = null
+jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
+  useUses24HourClock: () => mockUses24HourClock,
+}))
+
 let mockScheme: "light" | "dark" = "light"
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
@@ -176,6 +181,7 @@ beforeEach(() => {
   stackToolbarMock.reset()
   mockUseDeleteEvent.mockReturnValue({ ...deletion, failed: false })
   mockScheme = "light"
+  mockUses24HourClock = null
   mockUseLocalSearchParams.mockReturnValue({ uid: "ev-1" })
   mockUseUserCalendars.mockReturnValue([])
   mockUseRouter.mockReturnValue({ back: jest.fn(), push: jest.fn() })
@@ -295,6 +301,23 @@ describe("EventDetailsScreen", () => {
       ),
     ).toBeTruthy()
     expect(screen.getByText("3 h")).toBeTruthy()
+  })
+
+  it("keeps the device's 12-hour clock on a range crossing midnight", async () => {
+    mockUses24HourClock = false
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        startsAt: new Date("2026-06-16T22:00:00.000Z"),
+        endsAt: new Date("2026-06-17T01:00:00.000Z"),
+      }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByText(
+        "Tuesday, June 16th, 2026 10:00 PM – Wednesday, June 17th, 2026 1:00 AM",
+      ),
+    ).toBeTruthy()
   })
 
   it("drops the time and shows the date-only range for an all-day event", async () => {
@@ -670,6 +693,35 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("unhide", "Unhide event")
       expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
       expect(hideActions.unhideUid).not.toHaveBeenCalled()
+    })
+
+    it("clears the header actions when the event disappears mid-view", async () => {
+      const view = await render(<EventDetailsScreen />)
+      expect(await menuItems()).toContain("Share")
+      mockUseEventDetails.mockReturnValue({ event: null, loading: false })
+      await view.rerender(<EventDetailsScreen />)
+      expect(view.getByText("This event is no longer available.")).toBeTruthy()
+      if (platform === "ios") {
+        expect(view.queryAllByRole("menuitem")).toEqual([])
+      } else {
+        expect(stackToolbarMock.screenOptions.headerRight).toBeUndefined()
+        expect(
+          stackToolbarMock.screenOptions.unstable_headerRightItems,
+        ).toBeUndefined()
+      }
+    })
+
+    it("shares the title on the device's 12-hour clock", async () => {
+      mockUses24HourClock = false
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("share", "Share")
+      expect(share).toHaveBeenCalledWith({
+        message:
+          "Algorithms\nTuesday, June 16th, 2026 · 9:00 AM – 10:30 AM\nRoom A1",
+      })
     })
 
     it("shares the title, the time and the location", async () => {

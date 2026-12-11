@@ -146,13 +146,16 @@ function utcDayProxy(date: Date): Date {
 // the DISPLAY zone's calendar days. An ALL-DAY event shows the date(s) with NO
 // time — one full date, or a "<date> – <date>" range for a multi-day all-day
 // event — keyed off the UTC day (`endsAt` is the EXCLUSIVE end, so the last
-// covered day is `endsAt − 1ms`). Display only, locale-aware over `date-fns`.
+// covered day is `endsAt − 1ms`). A device on the 12-hour clock
+// (`uses24HourClock === false`) gets 12-hour times in both shapes.
+// Display only, locale-aware over `date-fns`.
 export function formatEventDateRange(
   start: Date,
   end: Date,
   locale: AppLocale,
   allDay: boolean,
   zone: string,
+  uses24HourClock: boolean | null = null,
 ): string {
   const opts = { locale: LOCALES[locale] }
   if (allDay) {
@@ -171,9 +174,9 @@ export function formatEventDateRange(
     formatInTimeZone(start, zone, "yyyy-MM-dd") ===
     formatInTimeZone(end, zone, "yyyy-MM-dd")
   if (sameDay) {
-    return `${formatInTimeZone(start, zone, "PPPP", opts)} · ${formatTimeRange(start, end, locale, zone)}`
+    return `${formatInTimeZone(start, zone, "PPPP", opts)} · ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
   }
-  return `${formatInTimeZone(start, zone, "PPPP", opts)} ${formatInTimeZone(start, zone, "HH:mm", opts)} – ${formatInTimeZone(end, zone, "PPPP", opts)} ${formatInTimeZone(end, zone, "HH:mm", opts)}`
+  return `${formatInTimeZone(start, zone, "PPPP", opts)} ${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatInTimeZone(end, zone, "PPPP", opts)} ${formatClockTime(end, locale, zone, uses24HourClock)}`
 }
 
 // The "updated" footer's full date + time for `exportedAt` (Flutter

@@ -90,6 +90,7 @@ export function CalendarScreen() {
     settleVerticalOffset,
     settleZoom,
     setAgendaAwayFromToday,
+    focusRequestVersion,
   } = useCalendarScreenController()
   const { showWeekends } = useShowWeekendsPreference()
   const timelineHeading = formatFullDay(selectedDate, locale, displayZone)
@@ -146,6 +147,25 @@ export function CalendarScreen() {
     }
     router.push(eventRoute(uid))
   }
+  // A deep link to the day the Agenda already shows keeps the pane's key, so
+  // it is told to scroll back; a new day remounts the pane, which opens there.
+  const agendaKey = dayKey(agendaFocusDay, displayZone)
+  const handledFocusRequest = useRef({
+    version: focusRequestVersion,
+    key: agendaKey,
+  })
+  useEffect(() => {
+    const previous = handledFocusRequest.current
+    handledFocusRequest.current = {
+      version: focusRequestVersion,
+      key: agendaKey,
+    }
+    if (focusRequestVersion === previous.version || agendaKey !== previous.key)
+      return
+    agendaRef.current?.scrollToFocus()
+  }, [focusRequestVersion, agendaKey])
+  // The Agenda names the month of the day it opens on, not a week's Monday.
+  const headerDate = view === "agenda" ? agendaFocusDay : selectedDate
   const onAdd = () => router.push("/personal-event-form")
   const onSync = () => {
     void sync()
@@ -180,8 +200,8 @@ export function CalendarScreen() {
       style={[styles.container, headerInset > 0 && { paddingTop: headerInset }]}
     >
       <CalendarScreenHeader
-        title={formatMonthYear(selectedDate, locale, displayZone)}
-        compactTitle={formatCompactMonthYear(selectedDate, locale, displayZone)}
+        title={formatMonthYear(headerDate, locale, displayZone)}
+        compactTitle={formatCompactMonthYear(headerDate, locale, displayZone)}
         contextHeading={timelineHeading}
         pageKey={pageKey(space, selectedIndex)}
         titleTargetActive={titleTargetActive}
@@ -222,7 +242,7 @@ export function CalendarScreen() {
           {view === "agenda" ? (
             <CalendarAgendaPane
               ref={agendaRef}
-              key={dayKey(agendaFocusDay, displayZone)}
+              key={agendaKey}
               focusDay={agendaFocusDay}
               now={now}
               uses24HourClock={uses24HourClock}

@@ -221,6 +221,18 @@ describe("formatEventDateRange", () => {
     ).toBe("Tuesday, June 16th, 2026 09:00 – Wednesday, June 17th, 2026 01:00")
   })
 
+  it("formats both shapes on the device's 12-hour clock", () => {
+    const nextDay = new Date("2026-06-16T23:00:00.000Z") // 01:00 Paris, June 17
+    expect(
+      formatEventDateRange(start, nextDay, "en", false, "Europe/Paris", false),
+    ).toBe(
+      "Tuesday, June 16th, 2026 9:00 AM – Wednesday, June 17th, 2026 1:00 AM",
+    )
+    expect(
+      formatEventDateRange(start, end, "en", false, "Europe/Paris", false),
+    ).toBe("Tuesday, June 16th, 2026 · 9:00 AM – 10:30 AM")
+  })
+
   it("judges same-day on the ZONE's calendar days, not the device's", () => {
     // 23:30Z – 00:30Z spans UTC midnight, but in Nouméa it is 10:30 – 11:30 on
     // one single day (June 17) — same-day format, next-day date.

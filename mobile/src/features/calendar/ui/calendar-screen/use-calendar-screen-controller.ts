@@ -26,6 +26,12 @@ export const TIMELINE_AWAY_FROM_NOW = 240
 // The controller never measures the canvas; the now anchor is estimated from
 // the window, which only needs to be close enough to tell "near now" from "away".
 const ESTIMATED_VIEWPORT_FRACTION = 0.6
+/**
+ * How long after Today the next settled offset is trusted as "at now": the
+ * timeline's own now-scroll lands there (synchronously, on the measured
+ * canvas), so the window estimate must not override it.
+ */
+const TODAY_SETTLE_WINDOW_MS = 1500
 
 type CalendarControllerState = {
   view: CalendarView
@@ -37,13 +43,18 @@ type CalendarControllerState = {
    * so a midnight rollover moves the focus with the clock.
    */
   focusedDayKey: string | null
+  /**
+   * Counts handled `focusDate` links, even one naming the day already
+   * focused, so the screen can scroll a kept Agenda back to it.
+   */
+  focusRequests: number
 }
 
 type CalendarControllerAction =
   /** A page the timeline settled on (a swipe, an accessible page step). */
   | { type: "commit"; date: Date }
   /** An exact civil day to show (Today, a deep link). */
-  | { type: "focus"; key: string }
+  | { type: "focus"; key: string; request?: boolean }
   | { type: "view"; view: CalendarView }
 
 // A `focusDate` param is a zone calendar day (`YYYY-MM-DD`); reject malformed
@@ -89,10 +100,21 @@ export function useCalendarScreenController() {
   const verticalOffsetRef = useRef<number | null>(null)
   const [verticalOffset, setVerticalOffsetSnapshot] = useState(0)
   // Flips (and re-renders) only when the timeline crosses the away threshold.
-  const [timelineAwayFromNow, setTimelineAwayFromNow] = useState(false)
+  const [timelineAwayFromNow, setTimelineAwayFromNowState] = useState(false)
+  // Set once the timeline reports its measured answer: from then on the
+  // window estimate below never overrides it.
+  const measuredAwayRef = useRef(false)
+  const [hasMeasuredAway, setHasMeasuredAway] = useState(false)
+  const setTimelineAwayFromNow = (away: boolean) => {
+    measuredAwayRef.current = true
+    setHasMeasuredAway(true)
+    setTimelineAwayFromNowState(away)
+  }
   const [agendaAwayFromToday, setAgendaAwayFromToday] = useState(false)
   const [hasSettledVerticalOffset, setHasSettledVerticalOffset] =
     useState(false)
+  // Until when a settled offset is the landing of Today's now-scroll.
+  const todayScrollUntilRef = useRef(0)
   const [state, dispatch] = useReducer(
     (
       state: CalendarControllerState,
@@ -106,6 +128,12 @@ export function useCalendarScreenController() {
       }
       if (action.type === "focus") {
         const focusedDayKey = action.key === todayKey ? null : action.key
+        if (action.request === true)
+          return {
+            ...state,
+            focusedDayKey,
+            focusRequests: state.focusRequests + 1,
+          }
         return focusedDayKey === state.focusedDayKey
           ? state
           : { ...state, focusedDayKey }
@@ -130,6 +158,7 @@ export function useCalendarScreenController() {
       view: persistedView,
       mode: persistedView === "day" ? "day" : "week",
       focusedDayKey: null,
+      focusRequests: 0,
     }),
   )
   const { view, mode } = state
@@ -155,7 +184,8 @@ export function useCalendarScreenController() {
 
   const goToToday = () => {
     dispatch({ type: "focus", key: todayKey })
-    setTimelineAwayFromNow(false)
+    todayScrollUntilRef.current = Date.now() + TODAY_SETTLE_WINDOW_MS
+    setTimelineAwayFromNowState(false)
     setAgendaAwayFromToday(false)
   }
   const commitDate = (date: Date) => {
@@ -165,7 +195,8 @@ export function useCalendarScreenController() {
   useEffect(() => {
     if (focusDate === undefined) return
     const target = parseFocusDate(focusDate, displayZone)
-    if (target !== undefined) dispatch({ type: "focus", key: target })
+    if (target !== undefined)
+      dispatch({ type: "focus", key: target, request: true })
     router.setParams({ focusDate: undefined })
   }, [focusDate, displayZone])
 
@@ -176,21 +207,63 @@ export function useCalendarScreenController() {
     setAgendaAwayFromToday(false)
     dispatch({ type: "view", view: nextView })
   }
-  const settleVerticalOffset = (offset: number) => {
-    verticalOffsetRef.current = Number.isFinite(offset) ? offset : 0
-    setHasSettledVerticalOffset(true)
-    const nowOffset = nowAnchoredRawOffset({
-      minuteOfDay: minuteOfDayInZone(now, displayZone),
-      pixelsPerHour,
+  // The fallback when the timeline does not report a measured answer. Where
+  // now sits in the viewport (pt below its top) is calibrated from the landing
+  // of Today's own now-scroll, which used the measured canvas; until then it is
+  // estimated from the window, good enough to tell "near now" from "away".
+  // The anchor is scale-independent, so a zoom re-judges the offset against it.
+  const nowViewportAnchorRef = useRef<number | null>(null)
+  const nowOffsetAt = (scale: number) => {
+    const minuteOfDay = minuteOfDayInZone(now, displayZone)
+    const anchor = nowViewportAnchorRef.current
+    if (anchor !== null) return (minuteOfDay * scale) / 60 - anchor
+    return nowAnchoredRawOffset({
+      minuteOfDay,
+      pixelsPerHour: scale,
       geometry: {
         viewportHeight: windowHeight * ESTIMATED_VIEWPORT_FRACTION,
         topInset: 0,
         bottomInset: 0,
       },
     })
-    setTimelineAwayFromNow(
-      Math.abs(verticalOffsetRef.current - nowOffset) > TIMELINE_AWAY_FROM_NOW,
+  }
+  const estimateAwayFromNow = (offset: number, scale: number) =>
+    Math.abs(offset - nowOffsetAt(scale)) > TIMELINE_AWAY_FROM_NOW
+  /**
+   * Records a settled vertical offset. `awayFromNow` is the timeline's own
+   * measured answer and is authoritative; without it, the landing of Today's
+   * now-scroll is "at now" (and calibrates the estimate) and anything else is
+   * estimated.
+   */
+  const settleVerticalOffset = (offset: number, awayFromNow?: boolean) => {
+    verticalOffsetRef.current = Number.isFinite(offset) ? offset : 0
+    setHasSettledVerticalOffset(true)
+    if (awayFromNow !== undefined) {
+      todayScrollUntilRef.current = 0
+      setTimelineAwayFromNow(awayFromNow)
+      return
+    }
+    if (Date.now() <= todayScrollUntilRef.current) {
+      todayScrollUntilRef.current = 0
+      nowViewportAnchorRef.current =
+        (minuteOfDayInZone(now, displayZone) * pixelsPerHour) / 60 -
+        verticalOffsetRef.current
+      setTimelineAwayFromNowState(false)
+      return
+    }
+    if (measuredAwayRef.current) return
+    setTimelineAwayFromNowState(
+      estimateAwayFromNow(verticalOffsetRef.current, pixelsPerHour),
     )
+  }
+  // A display-zone change moves "now" on the timeline by the zone shift, so
+  // an unmeasured judgement no longer holds: Today is offered again (the next
+  // settle re-judges it) while rendering with the new zone.
+  const [judgedZone, setJudgedZone] = useState(displayZone)
+  if (judgedZone !== displayZone) {
+    setJudgedZone(displayZone)
+    if (hasSettledVerticalOffset && !hasMeasuredAway)
+      setTimelineAwayFromNowState(true)
   }
   // A zoom re-renders anyway: its offset travels with its scale, so the
   // timeline can tell an acknowledgement from an outside zoom change.
@@ -204,6 +277,14 @@ export function useCalendarScreenController() {
     setHasSettledVerticalOffset(true)
     setPixelsPerHour(settlement.pixelsPerHour)
     setVerticalOffsetSnapshot(verticalOffsetRef.current)
+    // A zoom rescales both the offset and the now anchor.
+    if (!measuredAwayRef.current)
+      setTimelineAwayFromNowState(
+        estimateAwayFromNow(
+          verticalOffsetRef.current,
+          settlement.pixelsPerHour,
+        ),
+      )
   }
 
   return {
@@ -226,6 +307,9 @@ export function useCalendarScreenController() {
     pixelsPerHour,
     settleVerticalOffset,
     settleZoom,
+    /** The timeline's measured "away from now", authoritative over the estimate. */
+    setTimelineAwayFromNow,
     setAgendaAwayFromToday,
+    focusRequestVersion: state.focusRequests,
   }
 }
