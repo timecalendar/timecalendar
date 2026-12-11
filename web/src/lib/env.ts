@@ -1,50 +1,68 @@
 // Runtime public configuration. The Kubernetes deployment injects
-// NEXT_PUBLIC_BACKEND_URL and NEXT_PUBLIC_FRONTEND_URL into the container, so
-// they are read when a request is served, never inlined at build time. The
-// server reads process.env; the root route serialises the same values into
+// VITE_BACKEND_URL and VITE_FRONTEND_URL into the container, so they are read
+// when a request is served, never inlined at build time. The server reads
+// process.env; the root route serialises the same values into
 // `window.__TIMECALENDAR_ENV__` so browser code reads them synchronously.
+//
+// The deployment used to inject NEXT_PUBLIC_BACKEND_URL and
+// NEXT_PUBLIC_FRONTEND_URL. Both are still accepted as fallbacks, on the server
+// and in an injected script rendered by an older pod, so a rollout or an
+// environment that has not switched names keeps working.
 
 export const PUBLIC_ENV_KEYS = [
-  "NEXT_PUBLIC_BACKEND_URL",
-  "NEXT_PUBLIC_FRONTEND_URL",
+  "VITE_BACKEND_URL",
+  "VITE_FRONTEND_URL",
 ] as const
 
 export type PublicEnvKey = (typeof PUBLIC_ENV_KEYS)[number]
 export type PublicEnv = Record<PublicEnvKey, string>
 
+/** The former name of each key, read only when the canonical one is unset. */
+export const LEGACY_PUBLIC_ENV_KEYS = {
+  VITE_BACKEND_URL: "NEXT_PUBLIC_BACKEND_URL",
+  VITE_FRONTEND_URL: "NEXT_PUBLIC_FRONTEND_URL",
+} as const satisfies Record<PublicEnvKey, string>
+
+type LegacyPublicEnvKey = (typeof LEGACY_PUBLIC_ENV_KEYS)[PublicEnvKey]
+
 export const PUBLIC_ENV_GLOBAL = "__TIMECALENDAR_ENV__"
 
 declare global {
   interface Window {
-    [PUBLIC_ENV_GLOBAL]?: Partial<PublicEnv>
+    [PUBLIC_ENV_GLOBAL]?: Partial<
+      Record<PublicEnvKey | LegacyPublicEnvKey, string>
+    >
   }
 }
 
-/** Reads the public env from the server process (Vite-style names as fallback). */
+/** The canonical value, else the legacy one, else an empty string. */
+const resolvePublicEnv = (
+  source: Partial<Record<string, string | undefined>>,
+): PublicEnv => {
+  const pick = (key: PublicEnvKey) =>
+    source[key] || source[LEGACY_PUBLIC_ENV_KEYS[key]] || ""
+  return {
+    VITE_BACKEND_URL: pick("VITE_BACKEND_URL"),
+    VITE_FRONTEND_URL: pick("VITE_FRONTEND_URL"),
+  }
+}
+
+/** Reads the public env from the server process (legacy NEXT_PUBLIC_* names as fallback). */
 export const readServerPublicEnv = (
   source: Record<string, string | undefined> = process.env,
-): PublicEnv => ({
-  NEXT_PUBLIC_BACKEND_URL:
-    source.NEXT_PUBLIC_BACKEND_URL ?? source.VITE_BACKEND_URL ?? "",
-  NEXT_PUBLIC_FRONTEND_URL:
-    source.NEXT_PUBLIC_FRONTEND_URL ?? source.VITE_FRONTEND_URL ?? "",
-})
+): PublicEnv => resolvePublicEnv(source)
 
 /** The public env on either side: process.env on the server, the injected script in the browser. */
 export const readPublicEnv = (): PublicEnv => {
   if (typeof window === "undefined") return readServerPublicEnv()
-  const injected = window[PUBLIC_ENV_GLOBAL] ?? {}
-  return {
-    NEXT_PUBLIC_BACKEND_URL: injected.NEXT_PUBLIC_BACKEND_URL ?? "",
-    NEXT_PUBLIC_FRONTEND_URL: injected.NEXT_PUBLIC_FRONTEND_URL ?? "",
-  }
+  return resolvePublicEnv(window[PUBLIC_ENV_GLOBAL] ?? {})
 }
 
 export const getPublicEnv = (key: PublicEnvKey): string => readPublicEnv()[key]
 
 /** The absolute site URL for a path, for canonical links, Open Graph and JSON-LD. */
 export const siteUrl = (path = "") =>
-  `${getPublicEnv("NEXT_PUBLIC_FRONTEND_URL")}${path}`
+  `${getPublicEnv("VITE_FRONTEND_URL")}${path}`
 
 /**
  * The inline script that hands the public env to the browser. JSON is valid

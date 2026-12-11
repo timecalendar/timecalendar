@@ -1,5 +1,7 @@
-# Build context: the repository root, which is the pnpm workspace. web depends on
-# the generated @timecalendar/api-client (openapi/javascript) through workspace:*.
+# Build context: the repository root, which is the pnpm workspace.
+# web/Dockerfile.dockerignore narrows that context to the workspace manifests,
+# web/ and the generated @timecalendar/api-client (openapi/javascript), which web
+# depends on through workspace:*.
 #
 # The global virtual store links node_modules into the build user's home
 # directory, and a fresh build has no warm store to reuse, so the image installs
@@ -9,12 +11,16 @@
 FROM node:24.22.1-alpine AS builder
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HUSKY=0 PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
 WORKDIR /app
+# pnpm fetch downloads from the lockfile, so this layer survives every source
+# change. The two project manifests are only here so --filter can select web
+# and the API client, rather than every project in the workspace lockfile.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json ./web/
 COPY openapi/javascript/package.json ./openapi/javascript/
-RUN corepack enable && pnpm install --frozen-lockfile --ignore-scripts --filter @timecalendar/web...
-COPY openapi/javascript ./openapi/javascript
+RUN corepack enable && pnpm fetch --filter @timecalendar/web...
 COPY web ./web
+COPY openapi/javascript ./openapi/javascript
+RUN pnpm install --frozen-lockfile --offline --ignore-scripts --filter @timecalendar/web...
 # The api-client's dist/ is gitignored: compile it from the committed sources.
 RUN pnpm --filter @timecalendar/api-client run tsc
 # TanStack Start + Nitro bundle the server and every dependency it imports into
@@ -27,8 +33,9 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 --ingroup nodejs web
-# NEXT_PUBLIC_BACKEND_URL and NEXT_PUBLIC_FRONTEND_URL are read from the
-# container environment at request time (see web/src/lib/env.ts).
+# VITE_BACKEND_URL and VITE_FRONTEND_URL (or the legacy NEXT_PUBLIC_* names)
+# are read from the container environment at request time (see
+# web/src/lib/env.ts).
 COPY --from=builder --chown=web:nodejs /app/web/.output ./.output
 USER web
 EXPOSE 3000

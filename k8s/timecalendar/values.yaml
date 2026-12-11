@@ -31,6 +31,20 @@ server:
 web:
   replicaCount: 1
   tag: ""
+  # Container resource requests/limits for the web (SSR) server. The CPU limit
+  # leaves headroom for server-side rendering bursts; an environment can
+  # override either.
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "100m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  # Seconds Kubernetes waits after SIGTERM before killing the pod. The preStop
+  # sleep spends the first few letting the Service drop the endpoint, so the
+  # rest is left for in-flight requests to finish.
+  terminationGracePeriodSeconds: 30
 
 nameOverride: ""
 fullnameOverride: ""

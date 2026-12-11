@@ -1,0 +1,26 @@
+# Used by BuildKit for web/Dockerfile, whose context is the repository root.
+# Everything is excluded except the workspace manifests, web/ and the generated
+# TypeScript API client it depends on.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!web
+!openapi/javascript
+**/node_modules
+**/.git
+web/Dockerfile*
+web/npm-debug.log
+web/README.md
+web/.output
+web/.nitro
+web/.tanstack
+web/storybook-static
+web/playwright-report
+web/test-results
+web/coverage
+web/dist
+web/src/routeTree.gen.ts
+web/.env
+web/.env.*
+openapi/javascript/dist

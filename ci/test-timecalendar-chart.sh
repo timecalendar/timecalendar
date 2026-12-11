@@ -303,6 +303,109 @@ assert_server_resources_default_and_override() {
   fi
 }
 
+# The web pod's resources come from web.resources, with a CPU limit that leaves
+# headroom for server-side rendering, and are overridable per environment.
+assert_web_resources_default_and_override() {
+  local default_render override_render
+  default_render="$(render_deployment web-deployment.yaml)"
+
+  for line in '            limits:' '              cpu: 500m' '              memory: 512Mi' '            requests:' '              cpu: 100m' '              memory: 256Mi'; do
+    if ! grep -qx "$line" <<<"$default_render"; then
+      echo "Expected default web resources to contain: $line" >&2
+      return 1
+    fi
+  done
+
+  override_render="$(render_deployment web-deployment.yaml \
+    --set web.resources.limits.cpu=1000m \
+    --set web.resources.requests.memory=384Mi)"
+
+  for line in '              cpu: 1000m' '              memory: 384Mi'; do
+    if ! grep -qx "$line" <<<"$override_render"; then
+      echo "Expected overridden web resources to contain: $line" >&2
+      return 1
+    fi
+  done
+
+  if ! diff <(render_deployment server-deployment.yaml) \
+            <(render_deployment server-deployment.yaml --set web.resources.requests.cpu=900m) >/dev/null; then
+    echo "Expected the server Deployment to be unaffected by web.resources overrides" >&2
+    return 1
+  fi
+}
+
+# Both web probes hit `/` on the named port, and the pod drains before exit:
+# a preStop sleep inside a configurable termination grace period.
+assert_web_probes_and_graceful_shutdown() {
+  local rendered
+  rendered="$(render_deployment web-deployment.yaml)"
+
+  local readiness_block liveness_block
+  readiness_block="$(awk '
+    /^[[:space:]]*readinessProbe:/ { capture = 1; next }
+    /^[[:space:]]*livenessProbe:/ { capture = 0 }
+    capture
+  ' <<<"$rendered")"
+  liveness_block="$(awk '
+    /^[[:space:]]*livenessProbe:/ { capture = 1; next }
+    /^[[:space:]]*lifecycle:/ { capture = 0 }
+    capture
+  ' <<<"$rendered")"
+
+  assert_probe_path "web readinessProbe" "/" "$readiness_block"
+  assert_probe_path "web livenessProbe" "/" "$liveness_block"
+
+  local probe_name probe_block
+  for probe_name in readiness liveness; do
+    probe_block="${probe_name}_block"
+    if ! grep -qx '              port: http' <<<"${!probe_block}"; then
+      echo "Expected the web ${probe_name}Probe to target the named http port" >&2
+      return 1
+    fi
+  done
+
+  if ! grep -qx '      terminationGracePeriodSeconds: 30' <<<"$rendered"; then
+    echo "Expected the web pod to render terminationGracePeriodSeconds: 30" >&2
+    return 1
+  fi
+
+  if ! grep -qx '                command: \["sleep", "5"\]' <<<"$rendered"; then
+    echo "Expected the web container to sleep 5 seconds in preStop" >&2
+    return 1
+  fi
+
+  if ! render_deployment web-deployment.yaml --set web.terminationGracePeriodSeconds=60 \
+      | grep -qx '      terminationGracePeriodSeconds: 60'; then
+    echo "Expected web.terminationGracePeriodSeconds to be overridable" >&2
+    return 1
+  fi
+}
+
+# The web container receives the canonical VITE_* names, and no longer the
+# NEXT_PUBLIC_* ones (the app still reads those only as a fallback).
+assert_web_public_env() {
+  local rendered
+  rendered="$(render_deployment web-deployment.yaml \
+    --set apiUrl=api.example.test --set webUrl=www.example.test)"
+
+  local expected
+  for expected in \
+      'VITE_BACKEND_URL:https://api.example.test' \
+      'VITE_FRONTEND_URL:https://www.example.test'; do
+    local name="${expected%%:*}" value="${expected#*:}"
+    if ! grep -A1 -x "            - name: ${name}" <<<"$rendered" \
+        | grep -qx "              value: \"${value}\""; then
+      echo "Expected the web container to receive ${name}=${value}" >&2
+      return 1
+    fi
+  done
+
+  if grep -q 'NEXT_PUBLIC_' <<<"$rendered"; then
+    echo "Expected no NEXT_PUBLIC_* variable in the web Deployment" >&2
+    return 1
+  fi
+}
+
 render_configmap() {
   helm template timecalendar "$CHART_DIR" --show-only templates/server-configmap.yaml "$@"
 }
@@ -434,3 +537,9 @@ assert_feature_flags_need_environment
 assert_feature_flags_roll_server
 
 echo "TimeCalendar chart feature flag renders passed"
+
+assert_web_resources_default_and_override
+assert_web_probes_and_graceful_shutdown
+assert_web_public_env
+
+echo "TimeCalendar chart web resources, probes, shutdown and env renders passed"

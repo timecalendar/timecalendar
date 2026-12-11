@@ -1,4 +1,11 @@
 {{- $fullName := include "timecalendar.fullname" . -}}
+{{- /*
+Baseline security headers are set by the app itself (Nitro route rules in
+web/vite.config.ts), not here: an ingress-level add_header or more_set_headers
+would apply to every response and replace per-route values such as the shared
+timetable's `Referrer-Policy: no-referrer`, and snippet annotations are refused
+by ingress controllers that disallow them, which would block the whole sync.
+*/}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
