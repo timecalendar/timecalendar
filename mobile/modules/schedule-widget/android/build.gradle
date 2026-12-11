@@ -34,6 +34,10 @@ dependencies {
   // Jetpack Glance (home screen widget) with its Material 3 theme bridge.
   implementation 'androidx.glance:glance-appwidget:1.2.0'
   implementation 'androidx.glance:glance-material3:1.2.0'
+  // lightColorScheme/darkColorScheme for the pre-Android 12 rose palette;
+  // glance-material3 keeps Compose Material 3 off the compile classpath. Same
+  // version as @expo/ui, so Gradle resolves one copy.
+  implementation 'androidx.compose.material3:material3:1.5.0-beta01'
 
   testImplementation 'junit:junit:4.13.2'
   // android.jar's org.json is a stub under local unit tests.
