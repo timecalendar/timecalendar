@@ -1,4 +1,5 @@
 import { router, Stack } from "expo-router"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -9,24 +10,42 @@ import {
 } from "react-native"
 
 import { FloatingAction, useHeaderActions } from "@/components/chrome"
-import { ErrorNotice, headerScrollProps, RootPage } from "@/design"
-import { Layout, Spacing, useTheme } from "@/theme"
+import {
+  ErrorNotice,
+  headerScrollProps,
+  pageContentInsets,
+  RootPage,
+} from "@/design"
+import { formatClockTime } from "@/features/calendar/data"
+import { formatUpdatedAt } from "@/features/home/data"
+import { Layout, PageRhythm, Spacing, useTheme } from "@/theme"
 
-import { HomeImportCallout } from "./home-screen/home-import-callout"
-import { HomeScreenStatus } from "./home-screen/home-screen-status"
-import { TodaySection } from "./home-screen/today-section"
-import { UpcomingSection } from "./home-screen/upcoming-section"
-import { useHomeScreenController } from "./home-screen/use-home-screen-controller"
-import { WelcomeCard } from "./home-screen/welcome-card"
+import {
+  type AgendaColumns,
+  countsLabel,
+  useAgendaColumns,
+} from "./home-screen/agenda-columns"
+import { HomeAgenda } from "./home-screen/home-agenda"
+import { HomeComingUp } from "./home-screen/home-coming-up"
+import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
+import { HomeSummaryLine } from "./home-screen/home-summary-line"
+import {
+  FUTURE_WINDOW_DAYS,
+  type HomeScreenController,
+  useHomeScreenController,
+} from "./home-screen/use-home-screen-controller"
 
-// The Home tab root under its own native Stack: the OS large title ("Home" /
-// "Accueil") collapses into the compact bar as the page scrolls, on the
-// inset-grouped canvas. The create idiom is ADR 075's: a trailing iOS bar item,
-// an Android M3 FAB, one label and one testID for the pair.
+// The Home tab root under its own native Stack. The large title is today's
+// date (the tab keeps its "Home" label); the line below it states the day's
+// facts or why they may be stale. The screen changes shape by state — loading,
+// a first-run setup canvas, or the day's agenda with what comes next — instead
+// of stacking empty sections. The create idiom is ADR 075's: a trailing iOS bar
+// item, an Android M3 FAB, one label and one testID for the pair.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
   const home = useHomeScreenController()
+  const columns = useAgendaColumns(home.uses24HourClock)
   const headerActions = useHeaderActions({
     right: [
       {
@@ -45,87 +64,51 @@ export function HomeScreen() {
       },
     ],
   })
+  const setup = home.mode === "setup"
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={headerActions} />
+      <Stack.Screen options={{ ...headerActions, title: home.title }} />
       <RootPage
         surface="grouped"
         scrollsUnderHeader
         testID="home-responsive-owner"
       >
-        {({ laneStyle, metrics }) => (
+        {({ laneStyle }) => (
           <ScrollView
             {...headerScrollProps(true)}
             testID="home-scroll"
             style={styles.scroll}
+            // The setup canvas is one centered message: nothing to scroll.
+            scrollEnabled={!setup}
+            bounces={!setup}
             contentContainerStyle={[
               styles.content,
+              pageContentInsets("largeTitle"),
               Platform.OS === "android" && styles.androidContent,
             ]}
             refreshControl={
-              <RefreshControl
-                testID="home-refresh"
-                refreshing={home.isSyncing}
-                onRefresh={home.refresh}
-                tintColor={theme.primary}
-                colors={[theme.primary]}
-                accessibilityLabel={t("calendar.sync.refreshingLabel")}
-              />
+              home.mode === "agenda" ? (
+                <RefreshControl
+                  testID="home-refresh"
+                  refreshing={home.isSyncing}
+                  onRefresh={home.refresh}
+                  tintColor={theme.primary}
+                  colors={[theme.primary]}
+                  accessibilityLabel={t("calendar.sync.refreshingLabel")}
+                />
+              ) : undefined
             }
           >
-            <View style={[laneStyle, styles.intro]}>
-              <WelcomeCard
-                now={home.now}
-                locale={home.locale}
-                displayZone={home.displayZone}
-                caption={home.caption}
-                greeting={home.greeting}
-                events={home.todayEvents}
-              />
-              <HomeImportCallout
-                visible={home.needsCalendar}
-                onImport={home.importCalendar}
-              />
-              <HomeScreenStatus
-                isError={home.isError}
-                isSyncing={home.isSyncing}
-                onRetry={home.sync}
-              />
-              {home.hideFailed ? (
-                <ErrorNotice
-                  compact
-                  testID="home-hide-error"
-                  message={t("home.event.hideError")}
+            <View style={[laneStyle, styles.lane]}>
+              {home.mode === "setup" ? (
+                <HomeSetup
+                  onImport={home.importCalendar}
+                  onAddPersonalEvent={home.addEvent}
                 />
+              ) : home.mode === "agenda" ? (
+                <HomeAgendaPage home={home} columns={columns} />
               ) : null}
-            </View>
-            <UpcomingSection
-              laneStyle={laneStyle}
-              contentInset={
-                metrics.isMeasured ? metrics.outerInset : metrics.gutter
-              }
-              now={home.now}
-              locale={home.locale}
-              displayZone={home.displayZone}
-              events={home.upcoming}
-              checklistProgress={home.checklistProgress}
-              todayTimedCount={home.timed.length}
-              nextDay={home.nextDay}
-              onOpenCalendar={home.openCalendar}
-              commands={home.eventCommands}
-            />
-            <View style={laneStyle}>
-              <TodaySection
-                now={home.now}
-                locale={home.locale}
-                displayZone={home.displayZone}
-                allDayEvents={home.allDay}
-                timedEvents={home.timed}
-                checklistProgress={home.checklistProgress}
-                hourRange={home.hourRange}
-                commands={home.eventCommands}
-              />
             </View>
           </ScrollView>
         )}
@@ -140,14 +123,113 @@ export function HomeScreen() {
   )
 }
 
+function summaryText(t: TFunction, home: HomeScreenController): string {
+  const counts = countsLabel(t, home.counts)
+  if (counts !== undefined) return counts
+  // Nothing today and nothing ahead: one message says both.
+  if (home.nextDay === undefined && home.allDay.length === 0) {
+    return t("home.summary.nothingAhead", { count: FUTURE_WINDOW_DAYS })
+  }
+  return t(
+    home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
+  )
+}
+
+function offlineText(t: TFunction, home: HomeScreenController): string {
+  if (home.updatedAt === undefined) return t("home.status.offline")
+  const time = (date: Date) =>
+    formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
+  const updated = formatUpdatedAt(
+    home.updatedAt,
+    home.now,
+    home.locale,
+    home.displayZone,
+    time,
+  )
+  return updated.sameDay
+    ? t("home.status.offlineUpdatedTime", { time: updated.text })
+    : t("home.status.offlineUpdatedDay", { date: updated.text })
+}
+
+function HomeAgendaPage({
+  home,
+  columns,
+}: {
+  home: HomeScreenController
+  columns: AgendaColumns
+}) {
+  const { t } = useTranslation()
+  // Once nothing timed is left today (a free day or its end), what comes next
+  // matters most, so Coming up rises to the top.
+  const comingUpFirst = home.remaining.length === 0
+  const agendaProps = {
+    allDay: home.allDay,
+    finished: home.finished,
+    remaining: home.remaining,
+    focus: home.focus,
+    checklistProgress: home.checklistProgress,
+    commands: home.eventCommands,
+    columns,
+    locale: home.locale,
+    displayZone: home.displayZone,
+    uses24HourClock: home.uses24HourClock,
+  }
+  const comingUp = (
+    <HomeComingUp
+      nextDay={home.nextDay}
+      columns={columns}
+      locale={home.locale}
+      displayZone={home.displayZone}
+      uses24HourClock={home.uses24HourClock}
+      onOpenDay={home.openCalendar}
+      onOpenTasks={home.openTasks}
+    />
+  )
+
+  return (
+    <>
+      <View style={styles.header}>
+        <HomeSummaryLine
+          summary={summaryText(t, home)}
+          status={home.syncStatus}
+          offlineText={offlineText(t, home)}
+          isSyncing={home.isSyncing}
+          onRetry={home.sync}
+        />
+        {home.hideFailed ? (
+          <ErrorNotice
+            compact
+            testID="home-hide-error"
+            message={t("home.event.hideError")}
+          />
+        ) : null}
+      </View>
+      {home.needsCalendar ? (
+        <HomeImportRow columns={columns} onImport={home.importCalendar} />
+      ) : null}
+      {comingUpFirst ? (
+        <>
+          {comingUp}
+          <HomeAgenda {...agendaProps} title={t("home.today.title")} />
+        </>
+      ) : (
+        <>
+          <View style={styles.agendaFirst}>
+            <HomeAgenda {...agendaProps} />
+          </View>
+          {comingUp}
+        </>
+      )}
+    </>
+  )
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
-  intro: { gap: Spacing.three },
-  content: {
-    paddingTop: Spacing.two,
-    paddingBottom: Spacing.four,
-    gap: Spacing.three,
-  },
+  content: { flexGrow: 1 },
+  lane: { flexGrow: 1 },
   androidContent: { paddingBottom: Layout.fabClearance },
+  header: { gap: Spacing.twoHalf, marginBottom: Spacing.three },
+  agendaFirst: { marginBottom: PageRhythm.sectionGap },
 })

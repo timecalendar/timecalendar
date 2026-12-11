@@ -36,6 +36,14 @@ export {
   EventSurfaceContext,
   useEventSurfaceAppearance,
 } from "./event-surface/event-surface-context"
+export {
+  EVENT_ACCENT_BAR_WIDTH,
+  EventAccentBar,
+  type EventAccentBarProps,
+  EventRowSurface,
+  type EventRowSurfaceLayoutStyle,
+  type EventRowSurfaceProps,
+} from "./event-surface/event-row-surface"
 export { UndoBanner, type UndoBannerProps } from "./feedback/undo-banner"
 export {
   ColorSwatchField,
