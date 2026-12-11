@@ -213,11 +213,14 @@ export function AgendaList({
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
   const loadedThrough = useRef<string | undefined>(undefined)
-  // The same for earlier days at the window start. The list opens at its top
-  // before the opening scroll lands on the focus day, so earlier days load on
-  // their own only once the user has dragged the list.
+  // The same for earlier days at the window start, and at most once per user
+  // drag. The list opens at its top before the opening scroll lands on the
+  // focus day, and on iOS maintainVisibleContentPosition shifts the offset
+  // natively after earlier days land: until JS hears of the new offset the
+  // list still reads as at its start. Without a fresh drag per load, each
+  // landing would read the next stretch, a runaway into earlier months.
   const loadedFrom = useRef<string | undefined>(undefined)
-  const userDragged = useRef(false)
+  const earlierArmed = useRef(false)
   const onRowAction = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
   // The day section the opening scroll is heading for: until it is on screen
@@ -356,7 +359,11 @@ export function AgendaList({
 
   // The "next upcoming" row carries the now/upcoming indicator. Read from the
   // sorted groups so it is stable with the rendered order.
+  // Kept as two strings: the minute clock makes a new object every tick, which
+  // would hand the list a new renderItem and re-render every mounted row.
   const upcoming = findUpcomingAgendaRow(sections, todayKey, now)
+  const upcomingSectionKey = upcoming?.sectionKey
+  const upcomingRowKey = upcoming?.rowKey
 
   return (
     <SectionList
@@ -373,6 +380,9 @@ export function AgendaList({
         Platform.OS === "android" && styles.fabClearance,
       ]}
       stickySectionHeadersEnabled
+      // Half the default render window: the rows are cheap to re-measure, and
+      // fewer mounted cells keep long Agenda scrolls smooth on Android.
+      windowSize={11}
       // Only preserve scroll position once sections exist. VirtualizedList
       // adds +1 for ListHeaderComponent ("Show earlier days"), so keeping MVCP
       // enabled on an empty list sets minIndexForVisible=1 on RCTScrollView,
@@ -396,15 +406,16 @@ export function AgendaList({
       // accessible trigger.
       onStartReachedThreshold={0.5}
       onStartReached={() => {
-        if (!userDragged.current || loadedFrom.current === window.fromDay)
+        if (!earlierArmed.current || loadedFrom.current === window.fromDay)
           return
+        earlierArmed.current = false
         loadedFrom.current = window.fromDay
         onShowEarlier()
       }}
       onViewableItemsChanged={onViewableItemsChanged}
       // A user scroll ends the opening scroll: wherever they go is theirs.
       onScrollBeginDrag={() => {
-        userDragged.current = true
+        earlierArmed.current = true
         if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
       onScrollToIndexFailed={(info) => {
@@ -463,9 +474,8 @@ export function AgendaList({
           zone={displayZone}
           uses24HourClock={uses24HourClock}
           upcoming={
-            upcoming !== undefined &&
-            section.key === upcoming.sectionKey &&
-            agendaRowKey(item) === upcoming.rowKey
+            section.key === upcomingSectionKey &&
+            agendaRowKey(item) === upcomingRowKey
           }
           onPress={() => {
             haptics.selection()
@@ -569,6 +579,25 @@ function EventTile({
   const theme = useTheme()
   const menuRef = useRef<MenuComponentRef>(null)
   const ios = Platform.OS === "ios"
+  // Android: the Compose menu (a Host, a ComposeView and a popup) mounts only
+  // once the row is long-pressed and unmounts when it closes, so a scroll
+  // through the list builds no native menu per row.
+  const [androidMenuMounted, setAndroidMenuMounted] = useState(false)
+  const showMenuOnMount = useRef(false)
+  useEffect(() => {
+    if (!androidMenuMounted || !showMenuOnMount.current) return
+    showMenuOnMount.current = false
+    menuRef.current?.show()
+  }, [androidMenuMounted])
+  const openAndroidMenu = () => {
+    if (androidMenuMounted) {
+      menuRef.current?.show()
+      return
+    }
+    showMenuOnMount.current = true
+    setAndroidMenuMounted(true)
+  }
+  const closeAndroidMenu = () => setAndroidMenuMounted(false)
   const actions = agendaRowMenuActions(event, t)
   // An all-day event shows an "all day" label, not a "02:00 – 02:00" time range
   // (an all-day event is stored as UTC midnight — its local time is meaningless).
@@ -616,14 +645,16 @@ function EventTile({
       onPress={onPress}
       // iOS opens a native context menu on long press; Android's anchored
       // menu opens from here, since the surface owns the touch.
-      onLongPress={ios ? undefined : () => menuRef.current?.show()}
+      onLongPress={ios ? undefined : openAndroidMenu}
       accessibilityActions={agendaRowAccessibilityActions(actions)}
       onAccessibilityAction={({ nativeEvent }) =>
         onAction(nativeEvent.actionName as AgendaRowAction)
       }
       // A day's events stack: a short tile fits more of the days on screen.
+      // No flexGrow: inside the iOS context menu's trigger (a column laid out
+      // as its own Yoga root, with an at-most height) it would stretch the
+      // card to the whole height the host offers.
       density="list"
-      style={styles.fill}
     >
       <EventSurfaceText type="label" numberOfLines={2}>
         {title}
@@ -672,18 +703,26 @@ function EventTile({
         // full-width and anchor the popup menu beside it for onLongPress.
         <View style={styles.tile}>
           {surface}
-          <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
-            <MenuView
-              ref={menuRef}
-              actions={actions}
-              shouldOpenOnLongPress
-              onPressAction={({ nativeEvent }) =>
-                onAction(nativeEvent.event as AgendaRowAction)
-              }
-            >
-              <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
-            </MenuView>
-          </View>
+          {androidMenuMounted && (
+            <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
+              <MenuView
+                ref={menuRef}
+                testID={`agenda-menu-${event.id}`}
+                actions={actions}
+                shouldOpenOnLongPress
+                onCloseMenu={closeAndroidMenu}
+                onPressAction={({ nativeEvent }) => {
+                  closeAndroidMenu()
+                  onAction(nativeEvent.event as AgendaRowAction)
+                }}
+              >
+                <View
+                  pointerEvents="none"
+                  style={styles.androidMenuAnchorBox}
+                />
+              </MenuView>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -776,7 +815,6 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   tile: { flex: 1 },
-  fill: { flexGrow: 1 },
   androidMenuAnchor: {
     position: "absolute",
     top: 0,

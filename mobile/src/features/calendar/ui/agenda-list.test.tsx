@@ -153,6 +153,48 @@ describe("AgendaList", () => {
     expect(onShowEarlier).toHaveBeenCalledTimes(2)
   })
 
+  it("loads one earlier stretch per drag, never a runaway as the days land", async () => {
+    const onShowEarlier = jest.fn()
+    const props = {
+      events: [event("a", "synced")],
+      focusKey: "2026-06-16",
+      todayKey: "2026-06-16",
+      now: new Date("2026-06-16T06:00:00Z"),
+      checklistProgress: new Map(),
+      locale: "en" as const,
+      displayZone: ZONE,
+      onPressEvent: jest.fn(),
+      onShowEarlier,
+      onShowLater: jest.fn(),
+    }
+    const view = await render(
+      <AgendaList
+        {...props}
+        window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
+      />,
+    )
+    const list = () => screen.getByTestId("agenda-section-list")
+    await fireEvent(list(), "scrollBeginDrag")
+    await fireEvent(list(), "startReached", { distanceFromStart: 0 })
+    expect(onShowEarlier).toHaveBeenCalledTimes(1)
+
+    // The earlier stretch lands; maintainVisibleContentPosition moves the
+    // offset natively, so the list may report its start again (and again as
+    // each later stretch would land) before JS hears of the new offset.
+    for (const fromDay of ["2026-05-26", "2026-05-12", "2026-04-28"]) {
+      await view.rerender(
+        <AgendaList {...props} window={{ fromDay, toDay: "2026-07-31" }} />,
+      )
+      await fireEvent(list(), "startReached", { distanceFromStart: 0 })
+    }
+    expect(onShowEarlier).toHaveBeenCalledTimes(1)
+
+    // A new drag up reads the next stretch.
+    await fireEvent(list(), "scrollBeginDrag")
+    await fireEvent(list(), "startReached", { distanceFromStart: 0 })
+    expect(onShowEarlier).toHaveBeenCalledTimes(2)
+  })
+
   it("keeps the visible day in place while earlier days land above it", async () => {
     await renderAgenda([event("a", "synced")])
     // The first day section: the scroll view counts the "Show earlier days"
@@ -194,6 +236,12 @@ describe("AgendaList cards on iOS", () => {
       nativeEvent: { layout: { x: 0, y: 0, width: 318, height: 62 } },
     })
     expect(flatStyle("agenda-menu-a-trigger")).toEqual({ width: 318 })
+    // The card sizes its own height: a flex or flexGrow inside the hosted
+    // column would stretch it to the whole height SwiftUI offers.
+    const card = flatStyle("agenda-event-a")
+    expect(card.flex).toBeUndefined()
+    expect(card.flexGrow).toBeUndefined()
+    expect(card.height).toBeUndefined()
     expect(
       within(screen.getByTestId("agenda-menu-a-trigger")).getByTestId(
         "agenda-event-a",
@@ -206,6 +254,18 @@ describe("AgendaList cards on iOS", () => {
 // row in a native context menu the mock cannot long-press.
 describe("AgendaList row menu on android", () => {
   usePlatform("android")
+
+  it("mounts no native menu until a row is long-pressed, and drops it once used", async () => {
+    await renderAgenda([event("s", "synced"), event("t", "synced")])
+    expect(screen.queryByTestId("agenda-menu-s")).toBeNull()
+    expect(screen.queryByTestId("agenda-menu-t")).toBeNull()
+
+    await openRowMenu("s")
+    expect(screen.getByTestId("agenda-menu-s")).toBeOnTheScreen()
+    expect(screen.queryByTestId("agenda-menu-t")).toBeNull()
+    await fireEvent.press(screen.getByTestId("menu-action-hide"))
+    expect(screen.queryByTestId("agenda-menu-s")).toBeNull()
+  })
 
   it("offers Open and Hide for a synced event and hides it", async () => {
     await renderAgenda([event("s", "synced")])

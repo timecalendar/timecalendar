@@ -19,6 +19,12 @@ export type FullWidthMenuViewProps = ComponentProps<typeof MenuView>
  * the same maximum. The trigger is never flattened: SwiftUI sizes the menu's
  * label from the bounds of the first hosted view.
  *
+ * That root has an at-most height (whatever the `Host` may grow to), and the
+ * trigger is a column: a child with `flex` or `flexGrow` grows along it and
+ * stretches to the whole height on offer. Children size their own height.
+ * Re-measures that round to the width already set keep it, so a list cell's
+ * repeated layouts do not re-render the row.
+ *
  * `style` lays out the slot; `ref`, `testID` and the menu props reach the
  * `MenuView`. The slot and the trigger take the `testID` with a `-slot` and a
  * `-trigger` suffix.
@@ -36,7 +42,10 @@ export function FullWidthMenuView({
     <View
       testID={suffixed("slot")}
       style={style}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.width
+        setWidth((current) => (sameWidth(current, next) ? current : next))
+      }}
     >
       <MenuView {...menu} style={styles.fill}>
         <View
@@ -49,6 +58,11 @@ export function FullWidthMenuView({
       </MenuView>
     </View>
   )
+}
+
+/** Widths within half a point lay the trigger out the same. */
+function sameWidth(current: number | undefined, next: number): boolean {
+  return current !== undefined && Math.abs(current - next) < 0.5
 }
 
 const styles = StyleSheet.create({
