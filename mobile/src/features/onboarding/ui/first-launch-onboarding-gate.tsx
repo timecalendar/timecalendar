@@ -16,14 +16,17 @@ import {
 // leaving the journey (Back, swipe, or the import result's finish) lands Home.
 export function FirstLaunchOnboardingGate() {
   const pathname = usePathname()
-  const { calendars, ready } = useUserCalendarsSnapshot()
+  const { calendars, ready, error } = useUserCalendarsSnapshot()
+  // A failed read settles the snapshot with no calendars; that is not a device
+  // holding nothing, so it never presents onboarding.
+  const calendarsReady = ready && error === undefined
   const decided = useRef(false)
   const calendarCount = calendars.length
 
   useEffect(() => {
     if (decided.current) return
     const decision = decideFirstLaunchOnboarding({
-      calendarsReady: ready,
+      calendarsReady,
       calendarCount,
       pathname,
       ...readFirstLaunchFlags(),
@@ -33,7 +36,7 @@ export function FirstLaunchOnboardingGate() {
     decided.current = true
     if (decision === "holds-calendars") markFirstLaunchOnboardingHandled()
     else if (decision === "present") router.push("/onboarding")
-  }, [calendarCount, pathname, ready])
+  }, [calendarCount, calendarsReady, pathname])
 
   return null
 }

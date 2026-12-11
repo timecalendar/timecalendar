@@ -15,7 +15,7 @@ export { hasExamKeyword }
 export const foldText = foldExamText
 
 export function isExamEvent(
-  event: Pick<CalendarEvent, "identity" | "title" | "tags">,
+  event: Pick<CalendarEvent, "identity" | "title" | "originalTitle" | "tags">,
   examTypeUids: ReadonlySet<string>,
 ): boolean {
   return isExamCalendarEvent(event, examTypeUids)

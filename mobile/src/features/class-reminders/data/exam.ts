@@ -14,7 +14,7 @@ export function looksLikeExam(text: string | undefined): boolean {
 }
 
 export function isExamEvent(
-  event: Pick<CalendarEvent, "identity" | "title" | "tags">,
+  event: Pick<CalendarEvent, "identity" | "title" | "originalTitle" | "tags">,
   examUids: ReadonlySet<string>,
 ): boolean {
   return isExamCalendarEvent(event, examUids)

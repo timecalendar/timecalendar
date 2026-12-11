@@ -37,7 +37,17 @@ export interface PagePresenterSource {
   filterRevision: number
   environment: PagePresentationEnvironment
   cache: PagePresentationCache
+  /**
+   * False until the subject overrides are read: every page presents as
+   * loading so a raw feed title never flashes (and is never cached as ready)
+   * before the custom name. Never wedges: the snapshot degrades to ready when
+   * its read fails. Omitted means ready.
+   */
+  subjectsReady?: boolean
 }
+
+const NO_CHECKLIST: Parameters<typeof buildPagePresentation>[0]["checklist"] =
+  new Map()
 
 /**
  * The page's presentation from the cache, keyed by its chunk's status and
@@ -48,7 +58,10 @@ export function presentPage(
   index: PageIndex,
 ): PagePresentationV1 {
   const { snapshot, space, environment } = source
-  const entry = snapshot.chunks.get(chunkOfPage(space, index))
+  const held = source.subjectsReady === false
+  const entry = held
+    ? undefined
+    : snapshot.chunks.get(chunkOfPage(space, index))
   const status = entry?.status ?? "loading"
   const key = pagePresentationCacheKey({
     pageKey: pageKey(space, index),
@@ -60,7 +73,9 @@ export function presentPage(
     environment,
   })
   return source.cache.getOrCreate(key, () => {
-    const page = selectPageEvents(snapshot, space, index, source.filter)
+    const page = held
+      ? { status: "loading" as const, events: [], checklist: NO_CHECKLIST }
+      : selectPageEvents(snapshot, space, index, source.filter)
     return buildPagePresentation({
       space,
       index,
@@ -145,6 +160,7 @@ export function usePagePresenter(input: {
       t,
     },
     cache,
+    subjectsReady: subjects.ready,
   }
   return (index) => presentPage(source, index)
 }

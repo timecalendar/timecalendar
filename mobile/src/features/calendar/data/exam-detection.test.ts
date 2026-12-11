@@ -186,4 +186,21 @@ describe("isExamCalendarEvent", () => {
       false,
     )
   })
+
+  it("still detects an exam a subject override renamed", () => {
+    expect(
+      isExamCalendarEvent(
+        {
+          identity: { source: "synced", uid: "u1" },
+          title: "Algorithmique",
+          originalTitle: "Partiel INF3042",
+          tags: [],
+        },
+        new Set(),
+      ),
+    ).toBe(true)
+    expect(
+      isExamEvent({ title: "Algorithmique", originalTitle: "Cours", tags: [] }),
+    ).toBe(false)
+  })
 })

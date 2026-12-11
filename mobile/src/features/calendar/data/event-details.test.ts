@@ -15,6 +15,8 @@ import { rowToEventDetails, useEventDetails } from "./event-details"
 type MockLive = { data: unknown[]; updatedAt: Date | undefined; error?: Error }
 let mockSyncedLive: MockLive = { data: [], updatedAt: undefined }
 let mockPersonalLive: MockLive = { data: [], updatedAt: undefined }
+// The where clause each table's query was built with, for the uid lookup.
+const mockWhere: Record<string, unknown> = {}
 
 jest.mock("@/db", () => {
   const makeBuilder = (): Record<string, unknown> => {
@@ -23,7 +25,10 @@ jest.mock("@/db", () => {
         builder.__token = t?.__token ?? "calendarEvents"
         return builder
       },
-      where: () => builder,
+      where: (clause: unknown) => {
+        mockWhere[builder.__token as string] = clause
+        return builder
+      },
     }
     return builder
   }
@@ -32,6 +37,12 @@ jest.mock("@/db", () => {
     calendarEvents: { uid: "calendarEvents.uid", __token: "calendarEvents" },
     personalEvents: { uid: "personalEvents.uid", __token: "personalEvents" },
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
+    or: jest.fn((...terms) => ({ op: "or", terms })),
+    sql: jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
+      op: "sql",
+      text: strings.join("?"),
+      values,
+    })),
     useLiveQuery: (query: { __token?: string }) =>
       query?.__token === "personalEvents" ? mockPersonalLive : mockSyncedLive,
     // The row→domain mappers now live on the @/db seam — supply the real impls.
@@ -214,6 +225,44 @@ describe("useEventDetails", () => {
     const { result } = await renderHook(() => useEventDetails("ev-1"))
     expect(result.current.loading).toBe(false)
     expect(result.current.event?.kind).toBe("synced")
+  })
+
+  it("finds a legacy whitespace-padded personal row by its trimmed uid", async () => {
+    mockSyncedLive = { data: [], updatedAt: new Date() }
+    mockPersonalLive = {
+      data: [personalRow({ uid: "  pers-1\t" })],
+      updatedAt: new Date(),
+    }
+    const { result } = await renderHook(() => useEventDetails("pers-1"))
+    expect(result.current.event?.kind).toBe("personal")
+    expect(result.current.event?.title).toBe("Dentist")
+    // Routed onward under the trimmed uid, like every other surface.
+    expect(result.current.event?.id).toBe("pers-1")
+    // The personal lookup matches the exact uid OR the trimmed stored one.
+    expect(mockWhere.personalEvents).toEqual({
+      op: "or",
+      terms: [
+        { op: "eq", col: "personalEvents.uid", val: "pers-1" },
+        {
+          op: "sql",
+          text: "trim(?, ?) = ?",
+          values: ["personalEvents.uid", " \t\n\r", "pers-1"],
+        },
+      ],
+    })
+  })
+
+  it("prefers the exact personal row over a padded duplicate", async () => {
+    mockSyncedLive = { data: [], updatedAt: new Date() }
+    mockPersonalLive = {
+      data: [
+        personalRow({ uid: " pers-1 ", title: "Old" }),
+        personalRow({ uid: "pers-1", title: "Current" }),
+      ],
+      updatedAt: new Date(),
+    }
+    const { result } = await renderHook(() => useEventDetails("pers-1"))
+    expect(result.current.event?.title).toBe("Current")
   })
 
   it("resolves not-found (never loading) for a missing uid", async () => {

@@ -37,6 +37,53 @@ describe("roundUpToHalfHour", () => {
       roundUpToHalfHour(at("2030-03-04T14:37:00", KATHMANDU), KATHMANDU),
     ).toEqual(at("2030-03-04T15:00:00", KATHMANDU))
   })
+
+  it("rounds on the wall clock in a 45-minute-offset zone with DST", () => {
+    // Chatham is UTC+13:45 in December: 14:37 local is 00:52Z.
+    expect(
+      roundUpToHalfHour(new Date("2030-12-04T00:52:00Z"), "Pacific/Chatham"),
+    ).toEqual(new Date("2030-12-04T01:15:00Z")) // 15:00 local
+  })
+
+  it("steps forward across the display zone's spring-forward gap", () => {
+    // 01:45 CET → 03:00 CEST, 15 minutes later (never back to 01:00).
+    expect(roundUpToHalfHour(new Date("2026-03-29T00:45:00Z"), PARIS)).toEqual(
+      new Date("2026-03-29T01:00:00Z"),
+    )
+  })
+
+  it("steps 15 minutes inside the display zone's fall-back fold", () => {
+    // 02:15 CEST → 02:30 CEST, not 02:30 CET 75 minutes later.
+    expect(roundUpToHalfHour(new Date("2026-10-25T00:15:00Z"), PARIS)).toEqual(
+      new Date("2026-10-25T00:30:00Z"),
+    )
+  })
+
+  it("ignores the device zone's DST transition", () => {
+    // March 8 2026 is New York's spring-forward; Paris is still CET:
+    // 01:45 CET → 02:00 CET.
+    expect(roundUpToHalfHour(new Date("2026-03-08T06:45:00Z"), PARIS)).toEqual(
+      new Date("2026-03-08T07:00:00Z"),
+    )
+    expect(roundUpToHalfHour(new Date("2026-03-08T00:45:00Z"), PARIS)).toEqual(
+      new Date("2026-03-08T01:00:00Z"),
+    )
+  })
+
+  it("never moves backwards", () => {
+    for (const iso of [
+      "2026-03-29T00:59:59.999Z",
+      "2026-10-25T00:59:00Z",
+      "2026-10-25T01:15:00Z",
+    ]) {
+      const now = new Date(iso)
+      const rounded = roundUpToHalfHour(now, PARIS)
+      expect(rounded.getTime()).toBeGreaterThan(now.getTime())
+      expect(rounded.getTime() - now.getTime()).toBeLessThanOrEqual(
+        30 * 60 * 1000,
+      )
+    }
+  })
 })
 
 describe("initialEventFormValues", () => {

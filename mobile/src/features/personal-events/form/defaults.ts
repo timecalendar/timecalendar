@@ -1,4 +1,4 @@
-import { fromZonedTime, toZonedTime } from "date-fns-tz"
+import { formatInTimeZone } from "date-fns-tz"
 
 import type { PersonalEvent } from "@/features/personal-events/data"
 
@@ -16,21 +16,27 @@ export const DEFAULT_DURATION_MS = 60 * MINUTE_MS
 /**
  * The next half-hour boundary on the display zone's wall clock, as Apple
  * Calendar seeds a new event: 14:37 → 15:00, 14:30:00 stays. Rounded on the
- * wall clock rather than on epoch time so 45-minute-offset zones land on :00
- * and :30 too.
+ * wall clock rather than on raw epoch time so 45-minute-offset zones land on
+ * :00 and :30 too, but the step itself is added in epoch milliseconds: a
+ * round trip through a device-local wall-clock Date would follow the DEVICE's
+ * DST rules and, across the display zone's own transitions, land in the past
+ * (spring-forward gap) or an hour late (fall-back fold).
  */
+// The zone's UTC offset in minutes at an instant, read in the zone itself (the
+// calendar data barrel's helper is not imported: calendar/data already depends
+// on personal-events, and the reverse edge would be a cycle).
+function zoneOffsetMinutes(instant: Date, zone: string): number {
+  const offset = formatInTimeZone(instant, zone, "xxx")
+  const magnitude = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))
+  return offset.startsWith("-") ? -magnitude : magnitude
+}
+
 export function roundUpToHalfHour(now: Date, zone: string): Date {
-  const wall = toZonedTime(now, zone)
-  const exact =
-    wall.getMinutes() % STEP_MINUTES === 0 &&
-    wall.getSeconds() === 0 &&
-    wall.getMilliseconds() === 0
-  if (exact) return now
-  const rounded = new Date(wall)
-  rounded.setSeconds(0, 0)
-  const minutes = rounded.getMinutes()
-  rounded.setMinutes(minutes - (minutes % STEP_MINUTES) + STEP_MINUTES)
-  return fromZonedTime(rounded, zone)
+  const stepMs = STEP_MINUTES * MINUTE_MS
+  const wallMs = now.getTime() + zoneOffsetMinutes(now, zone) * MINUTE_MS
+  const remainder = ((wallMs % stepMs) + stepMs) % stepMs
+  if (remainder === 0) return now
+  return new Date(now.getTime() + stepMs - remainder)
 }
 
 export function initialEventFormValues(

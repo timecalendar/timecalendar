@@ -255,6 +255,17 @@ describe("presentPage", () => {
     expect(page.accessibilityOrder[0]?.title).toBe("Course a")
   })
 
+  it("holds every page as loading while the subjects are unread", () => {
+    const input = source({ subjectsReady: false })
+    const page = presentPage(input, INDEX)
+    expect(page.status).toBe("loading")
+    expect(page.accessibilityOrder).toEqual([])
+    // Not the ready page from the same cache once subjects arrive.
+    const ready = presentPage({ ...input, subjectsReady: true }, INDEX)
+    expect(ready.status).toBe("ready")
+    expect(uids(ready)).toEqual(["a", "b"])
+  })
+
   it("rebuilds when the filter revision changes", () => {
     const input = source()
     const first = presentPage(input, INDEX)
@@ -340,6 +351,21 @@ describe("usePagePresenter", () => {
 
     await rerender({})
     expect(result.current(INDEX)).toBe(renamed)
+  })
+
+  it("presents loading pages until the subject overrides are read", async () => {
+    mockSubjects = { map: new Map(), ready: false, signature: "" }
+    const { result, rerender } = await renderHook(() => usePagePresenter(props))
+    const held = result.current(INDEX)
+    expect(held.status).toBe("loading")
+    expect(held.accessibilityOrder).toEqual([])
+
+    mockSubjects = { map: SUBJECTS, ready: true, signature: "course a@1" }
+    await rerender({})
+    const ready = result.current(INDEX)
+    expect(ready.status).toBe("ready")
+    // The feed title never reached a ready page: the first one is custom.
+    expect(ready.accessibilityOrder[0]?.title).toBe("💻 Algorithmique")
   })
 
   it("presents tiles in the dark scheme", async () => {

@@ -1,5 +1,5 @@
 import { router } from "expo-router"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Share } from "react-native"
 
@@ -16,7 +16,7 @@ import {
   resolveLocale,
   startOfDayInZone,
   useCalendarClock,
-  useCalendarEvents,
+  useCalendarEventsSnapshot,
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
@@ -54,7 +54,21 @@ export function useHomeScreenController() {
     civilFromDay: dayKey(from, displayZone),
     civilToDay: dayKey(to, displayZone),
   }
-  const events = useCalendarEvents(range)
+  const snapshot = useCalendarEventsSnapshot(range)
+  // Until the snapshot is ready (its subject overrides included) its events
+  // carry raw feed titles, so Home keeps the last ready list instead: a renamed
+  // course never flashes its feed title, and a day rollover does not blank the
+  // screen. The revision (not array identity) marks a new ready read.
+  const [lastReady, setLastReady] = useState<{
+    revision: string | undefined
+    events: readonly CalendarEvent[]
+  }>({ revision: undefined, events: [] })
+  if (snapshot.ready && snapshot.revision !== lastReady.revision) {
+    setLastReady({ revision: snapshot.revision, events: snapshot.events })
+  }
+  // A mutable copy for the home selectors (as the list read returned it).
+  const shown = snapshot.ready ? snapshot.events : lastReady.events
+  const events = useMemo(() => [...shown], [shown])
   const todayEvents = useMemo(
     () => eventsForDay(events, now, displayZone),
     [events, now, displayZone],
@@ -84,9 +98,12 @@ export function useHomeScreenController() {
   const greeting = useMemo(() => greetingSelection(now), [now])
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
   const userCalendars = useUserCalendarsSnapshot()
-  // Gated on the first live read so the callout never flashes before it lands.
+  // Gated on the first live read so the callout never flashes before it lands
+  // (and never on a failed read, which is not a device holding nothing).
   const needsCalendar =
-    userCalendars.ready && userCalendars.calendars.length === 0
+    userCalendars.ready &&
+    userCalendars.error === undefined &&
+    userCalendars.calendars.length === 0
 
   const { hideByUid, failed: hideFailed } = useHideActions()
 

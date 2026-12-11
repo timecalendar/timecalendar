@@ -100,6 +100,10 @@ export function HiddenEventsScreen() {
   })
 
   const isEmpty = namedHiddenEvents.length === 0 && uidEntries.length === 0
+  // With nothing hidden the SearchBar unmounts, and its field comes back empty
+  // and closed when a row reappears (an Undo after "Un-hide all"): drop the
+  // query with it, or the list would still be filtered by text no one sees.
+  if (isEmpty && query !== "") setQuery("")
   const visibleNames = namedHiddenEvents.filter((name) =>
     matchesHiddenQuery([name], query),
   )

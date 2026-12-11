@@ -7,6 +7,11 @@ import {
 } from "@/features/calendar/data"
 import { add, findByEvent, setChecked } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
+import {
+  type SubjectOverride,
+  toSubjectOverrideMap,
+  useSubjectOverrideSnapshot,
+} from "@/features/subject-customization/data"
 import { recordUnknownError } from "@/firebase"
 import { timedEvent } from "@/test-support/tasks-hub-fixtures"
 
@@ -30,6 +35,9 @@ const mockRows = {
   personal: [] as unknown[],
   examTypes: [] as unknown[],
 }
+// Owner tables whose live query has not answered yet (updatedAt undefined).
+const mockPending = new Set<"synced" | "personal">()
+const mockFailed = new Set<"synced" | "personal">()
 
 jest.mock("@/db", () => {
   const actual = jest.requireActual("@/db")
@@ -49,6 +57,18 @@ jest.mock("@/db", () => {
     db: { select },
     newId: jest.fn(() => "new-uuid"),
     useLiveQuery: (query: FakeQuery) => {
+      const owner =
+        query.table === actual.personalEvents
+          ? "personal"
+          : query.table === actual.calendarEvents && !query.projected
+            ? "synced"
+            : undefined
+      if (owner !== undefined && mockFailed.has(owner)) {
+        return { data: [], error: new Error("read"), updatedAt: undefined }
+      }
+      if (owner !== undefined && mockPending.has(owner)) {
+        return { data: [], error: undefined, updatedAt: undefined }
+      }
       const rows =
         query.table === actual.checklistItems
           ? mockRows.checklist
@@ -73,6 +93,10 @@ jest.mock("@/features/calendar-sources/data", () => ({
 jest.mock("@/features/hidden-events/data", () => ({
   useHiddenEvents: jest.fn(),
 }))
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data"),
+  useSubjectOverrideSnapshot: jest.fn(),
+}))
 jest.mock("@/features/settings/prefs", () => ({
   useDisplayZone: () => mockZone,
 }))
@@ -87,6 +111,7 @@ jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 const mockSnapshot = useCalendarEventsSnapshot as jest.Mock
 const mockCalendars = useUserCalendarsSnapshot as jest.Mock
 const mockHidden = useHiddenEvents as jest.Mock
+const mockSubjects = useSubjectOverrideSnapshot as jest.Mock
 const mockAdd = add as jest.Mock
 const mockFindByEvent = findByEvent as jest.Mock
 const mockSetChecked = setChecked as jest.Mock
@@ -153,6 +178,13 @@ beforeEach(() => {
   mockRows.synced = []
   mockRows.personal = []
   mockRows.examTypes = []
+  mockPending.clear()
+  mockFailed.clear()
+  mockSubjects.mockReturnValue({
+    map: new Map(),
+    ready: true,
+    signature: "",
+  })
   mockSnapshot.mockReturnValue(snapshot([]))
   mockCalendars.mockReturnValue({
     calendars: [
@@ -286,6 +318,71 @@ describe("useTasksHub", () => {
       useTasksHub({ pinnedEventUid: "e44" }),
     )
     expect(result.current.pickerEvents.at(-1)?.id).toBe("e44")
+  })
+
+  it("shows the custom subject on a task's owner, still read as an exam", async () => {
+    const override: SubjectOverride = {
+      normalizedKey: "partiel inf3042",
+      rawTitle: "Partiel INF3042",
+      customTitle: "Algorithmique",
+      customColor: "#1565C0",
+      emoji: undefined,
+      note: undefined,
+      updatedAt: new Date("2026-12-11T08:00:00Z"),
+    }
+    mockSubjects.mockReturnValue({
+      map: toSubjectOverrideMap([override]),
+      ready: true,
+      signature: "s",
+    })
+    mockRows.checklist = [itemRow("t1", "exam")]
+    mockRows.synced = [
+      syncedRow("exam", "2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z", {
+        title: "Partiel INF3042",
+      }),
+    ]
+    const { result } = await renderHook(() => useTasksHub())
+    const owner = result.current.groups.open[0]?.tasks[0]?.owner
+    expect(owner?.title).toBe("Algorithmique")
+    expect(owner?.color).toBe("#1565C0")
+    expect(owner?.originalTitle).toBe("Partiel INF3042")
+  })
+
+  it("is not ready until the subject overrides are read", async () => {
+    mockSubjects.mockReturnValue({
+      map: new Map(),
+      ready: false,
+      signature: "",
+    })
+    const { result } = await renderHook(() => useTasksHub())
+    expect(result.current.ready).toBe(false)
+  })
+
+  it.each(["synced", "personal"] as const)(
+    "is not ready while the %s owner query is in flight",
+    async (table) => {
+      mockRows.checklist = [itemRow("t1", "today")]
+      mockRows.synced = [
+        syncedRow("today", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
+      ]
+      mockPending.add(table)
+      const { result } = await renderHook(() => useTasksHub())
+      expect(result.current.ready).toBe(false)
+    },
+  )
+
+  it("does not wait on owner queries when no task exists", async () => {
+    mockPending.add("synced")
+    mockPending.add("personal")
+    const { result } = await renderHook(() => useTasksHub())
+    expect(result.current.ready).toBe(true)
+  })
+
+  it("settles when an owner query fails instead of loading forever", async () => {
+    mockRows.checklist = [itemRow("t1", "today")]
+    mockFailed.add("personal")
+    const { result } = await renderHook(() => useTasksHub())
+    expect(result.current.ready).toBe(true)
   })
 
   it("is not ready until the calendar window is", async () => {

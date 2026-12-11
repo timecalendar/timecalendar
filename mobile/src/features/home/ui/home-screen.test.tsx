@@ -15,7 +15,10 @@ import {
 } from "react-native"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
-import { useCalendarEvents, useSyncCalendars } from "@/features/calendar/data"
+import {
+  useCalendarEventsSnapshot,
+  useSyncCalendars,
+} from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
@@ -39,7 +42,7 @@ jest.mock("@/features/calendar/data", () => {
   const actual = jest.requireActual("@/features/calendar/data")
   return {
     ...actual,
-    useCalendarEvents: jest.fn(),
+    useCalendarEventsSnapshot: jest.fn(),
     useSyncCalendars: jest.fn(),
   }
 })
@@ -88,7 +91,12 @@ jest.mock("expo-router", () => ({
   },
 }))
 
-const mockUseCalendarEvents = useCalendarEvents as jest.Mock
+// Tests set the visible events (as Home's old list read returned them); the
+// snapshot mock wraps them as a ready read unless `mockEventsReady` is false.
+const mockUseCalendarEvents = jest.fn()
+let mockEventsReady = true
+let mockEventsRevision = "r1"
+const mockUseCalendarEventsSnapshot = useCalendarEventsSnapshot as jest.Mock
 const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
 const mockUseUserCalendarsSnapshot = useUserCalendarsSnapshot as jest.Mock
@@ -213,6 +221,14 @@ beforeEach(() => {
   mockScreenOptions.mockClear()
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseCalendarEvents.mockReturnValue([])
+  mockEventsReady = true
+  mockEventsRevision = "r1"
+  mockUseCalendarEventsSnapshot.mockImplementation((range: unknown) => ({
+    events: mockUseCalendarEvents(range),
+    ready: mockEventsReady,
+    revision: mockEventsRevision,
+    error: undefined,
+  }))
   mockUseChecklistProgress.mockReturnValue(new Map())
   mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
   mockUseUses24HourClock.mockImplementation(realUseUses24HourClock)
@@ -311,6 +327,10 @@ describe("HomeScreen", () => {
 
   it.each([
     ["before the first calendar read lands", { calendars: [], ready: false }],
+    [
+      "when the calendar read failed",
+      { calendars: [], ready: true, error: new Error("read") },
+    ],
     ["once a calendar is held", heldCalendars],
   ])("hides the import callout %s", async (_, snapshot) => {
     mockUseUserCalendarsSnapshot.mockReturnValue({ revision: "1", ...snapshot })
@@ -355,6 +375,34 @@ describe("HomeScreen", () => {
     // No scroller / timeline when the day is empty.
     expect(screen.queryByTestId("upcoming-scroller")).toBeNull()
     expect(screen.queryByTestId("today-timeline")).toBeNull()
+  })
+
+  it("never shows an event before its subject override is read", async () => {
+    // Not ready: the snapshot's events still carry the raw feed title.
+    mockEventsReady = false
+    mockUseCalendarEvents.mockReturnValue([
+      todayEvent({ title: "INF3042_GR2_TD_S1", userCalendarId: "cal-1" }),
+    ])
+    const view = await render(<HomeScreen />)
+    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
+
+    // Ready: the renamed course appears.
+    mockEventsReady = true
+    mockEventsRevision = "r2"
+    mockUseCalendarEvents.mockReturnValue([
+      todayEvent({ title: "Algorithmique", userCalendarId: "cal-1" }),
+    ])
+    await view.rerender(<HomeScreen />)
+    expect(screen.getAllByText("Algorithmique").length).toBeGreaterThan(0)
+
+    // A later re-read in flight keeps the last ready list, not the raw one.
+    mockEventsReady = false
+    mockUseCalendarEvents.mockReturnValue([
+      todayEvent({ title: "INF3042_GR2_TD_S1", userCalendarId: "cal-1" }),
+    ])
+    await view.rerender(<HomeScreen />)
+    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
+    expect(screen.getAllByText("Algorithmique").length).toBeGreaterThan(0)
   })
 
   it("renders the scroller and timeline with the day's events", async () => {

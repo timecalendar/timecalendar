@@ -54,8 +54,28 @@ describe("useUserCalendars", () => {
     expect(result.current).toEqual({
       calendars: [],
       ready: true,
+      error: undefined,
       revision: "7",
     })
+  })
+
+  it("settles on a failed read instead of loading forever", async () => {
+    const error = new Error("user_calendars read failed")
+    mockUseLiveQuery.mockReturnValue({ data: [], error, updatedAt: undefined })
+    const { result } = await renderHook(() => useUserCalendarsSnapshot())
+    expect(result.current).toEqual({
+      calendars: [],
+      ready: true,
+      error,
+      revision: "error",
+    })
+  })
+
+  it("is not ready while the first read is in flight", async () => {
+    mockUseLiveQuery.mockReturnValue({ data: [], updatedAt: undefined })
+    const { result } = await renderHook(() => useUserCalendarsSnapshot())
+    expect(result.current.ready).toBe(false)
+    expect(result.current.revision).toBe("pending")
   })
 
   it("keeps a stable array identity across renders (the events-seam memo depends on it)", async () => {
@@ -83,6 +103,16 @@ describe("useUserCalendars", () => {
 describe("useUserCalendarsLoaded", () => {
   it("is false until the reactive read first resolves", async () => {
     mockUseLiveQuery.mockReturnValue({ data: [], updatedAt: undefined })
+    const { result } = await renderHook(() => useUserCalendarsLoaded())
+    expect(result.current).toBe(false)
+  })
+
+  it("stays false on a failed read (an empty list must not read as loaded)", async () => {
+    mockUseLiveQuery.mockReturnValue({
+      data: [],
+      error: new Error("read"),
+      updatedAt: undefined,
+    })
     const { result } = await renderHook(() => useUserCalendarsLoaded())
     expect(result.current).toBe(false)
   })

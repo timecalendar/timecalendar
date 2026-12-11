@@ -4,9 +4,11 @@ import { AppState, type AppStateStatus } from "react-native"
 
 import {
   type CalendarEvent,
+  type DateRange,
   eventRoute,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
+import { intersectsRange } from "@/features/calendar/data/events"
 import { useNotificationPermissionStatus } from "@/features/notifications/data"
 import { recordUnknownError } from "@/firebase"
 import i18n from "@/i18n"
@@ -136,6 +138,32 @@ describe("useClassRemindersSync", () => {
       kind: "first-class",
       fireAt: new Date("2026-12-14T07:30:00+01:00"),
     })
+  })
+
+  it("reads the display zone's civil days, keeping a day +11 all-day exam", async () => {
+    await renderHook(() => useClassRemindersSync())
+    const range = mockSnapshot.mock.lastCall![0] as DateRange
+    // Paris midnight is 23:00Z the day before: the UTC day of each bound
+    // would end the window a day early.
+    expect(range.civilFromDay).toBe("2026-12-14")
+    expect(range.civilToDay).toBe("2026-12-26")
+    const exam: CalendarEvent = {
+      ...firstClass,
+      identity: { source: "synced", uid: "exam" },
+      id: "exam",
+      title: "Partiel Réseaux",
+      kind: "date-only",
+      allDay: true,
+      startDay: "2026-12-25",
+      endDay: "2026-12-26",
+      startsAt: new Date("2026-12-25T00:00:00Z"),
+      endsAt: new Date("2026-12-26T00:00:00Z"),
+    }
+    expect(intersectsRange(exam, range)).toBe(true)
+    // Without the civil bounds the same exam would be dropped.
+    expect(intersectsRange(exam, { from: range.from, to: range.to })).toBe(
+      false,
+    )
   })
 
   it("cancels nothing while the events are only half loaded", async () => {

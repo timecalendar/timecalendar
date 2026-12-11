@@ -4,17 +4,28 @@ import { rowToCalendar, type UserCalendar } from "./types"
 
 export interface UserCalendarsSnapshot {
   calendars: UserCalendar[]
+  /**
+   * The read has settled: answered, OR failed (`error` set). A failed read
+   * degrades to "no calendar filter" instead of holding every event snapshot
+   * (Home, Calendar, Search, Tasks) in its loading state forever. A consumer
+   * that ACTS on an empty list (onboarding, "import a calendar") must also
+   * check `error`: a failed read is not a device holding nothing.
+   */
   ready: boolean
+  error?: Error | undefined
   revision: string
 }
 
 export function useUserCalendarsSnapshot(): UserCalendarsSnapshot {
-  const { data, updatedAt } = useLiveQuery(db.select().from(userCalendars))
+  const { data, error, updatedAt } = useLiveQuery(
+    db.select().from(userCalendars),
+  )
   const calendars = data.map(rowToCalendar)
   return {
     calendars,
-    ready: updatedAt !== undefined,
-    revision: `${updatedAt?.getTime() ?? "pending"}`,
+    ready: updatedAt !== undefined || error !== undefined,
+    error,
+    revision: `${updatedAt?.getTime() ?? (error === undefined ? "pending" : "error")}`,
   }
 }
 
@@ -33,6 +44,9 @@ export function useUserCalendars(): UserCalendar[] {
 // `updatedAt` is undefined until the first query settles. Consumers gate a
 // load-sensitive empty state on this so it does not flash (and false-announce)
 // before the read arrives.
+// Strictly a SUCCESSFUL read: the activity-ownership reconciliation acts on an
+// observed empty set, so a failed read must never count as loaded here.
 export function useUserCalendarsLoaded(): boolean {
-  return useUserCalendarsSnapshot().ready
+  const { ready, error } = useUserCalendarsSnapshot()
+  return ready && error === undefined
 }
