@@ -1,27 +1,12 @@
-# Context for Dockerfile.web (the repository root). server/Dockerfile uses its
-# own server/Dockerfile.dockerignore.
+# Each image narrows its build context (the repository root, the pnpm
+# workspace) with its own <Dockerfile>.dockerignore, which BuildKit prefers over
+# this file: server/Dockerfile.dockerignore and web/Dockerfile.dockerignore.
+# This fallback only applies to a build without a Dockerfile-specific ignore
+# file, and keeps the heaviest and most sensitive paths out of its context.
 **/node_modules
+**/.env
+**/.env.local
 .git
-
-web/Dockerfile
-web/.dockerignore
-web/npm-debug.log
-web/README.md
-web/.output
-web/.nitro
-web/.tanstack
-web/storybook-static
-web/src/routeTree.gen.ts
-web/.git
-web/.env.local
-
-server/dist
-server/npm-debug.log
-server/volumes
-
-openapi/dart
-openapi/javascript/dist
-
 app
 mobile
 docs

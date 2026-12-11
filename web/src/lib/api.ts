@@ -12,6 +12,6 @@ export const createApiInstance = <T extends typeof BaseAPI>(
 ): InstanceType<T> =>
   new BaseApi(
     new Configuration({ baseOptions: headers ? { headers } : {} }),
-    getPublicEnv("NEXT_PUBLIC_BACKEND_URL"),
+    getPublicEnv("VITE_BACKEND_URL"),
     axiosInstance,
   ) as InstanceType<T>

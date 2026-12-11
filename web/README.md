@@ -46,11 +46,26 @@ pnpm --dir web run dev
 
 ## Runtime configuration
 
-`NEXT_PUBLIC_BACKEND_URL` and `NEXT_PUBLIC_FRONTEND_URL` are read from the
-server's environment at request time (the Kubernetes deployment injects them),
-never inlined at build time. The root route serialises them into
+`VITE_BACKEND_URL` and `VITE_FRONTEND_URL` are read from the server's
+environment at request time (the Kubernetes deployment injects them), never
+inlined at build time. The root route serialises them into
 `window.__TIMECALENDAR_ENV__`, so `getPublicEnv()` from `src/lib/env.ts` works on
-both sides. `VITE_BACKEND_URL` / `VITE_FRONTEND_URL` are accepted as fallbacks.
+both sides. The legacy `NEXT_PUBLIC_BACKEND_URL` / `NEXT_PUBLIC_FRONTEND_URL`
+names are still accepted as fallbacks when the `VITE_*` value is unset.
+
+## Container image
+
+`web/Dockerfile` builds from the repository root (the pnpm workspace);
+`web/Dockerfile.dockerignore` narrows the context to the workspace manifests,
+`web/` and the generated API client:
+
+```bash
+docker build -f web/Dockerfile -t timecalendar-web .
+docker run --rm -p 3000:3000 \
+  -e VITE_BACKEND_URL=https://api.timecalendar.app \
+  -e VITE_FRONTEND_URL=http://localhost:3000 \
+  timecalendar-web
+```
 
 ## Scripts
 
