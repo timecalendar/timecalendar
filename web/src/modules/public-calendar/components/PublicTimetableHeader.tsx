@@ -191,9 +191,7 @@ export function PublicTimetableHeader({
                   whiteSpace: "nowrap",
                 }}
               >
-                {mobile
-                  ? [schoolName, updated].filter(Boolean).join(" · ")
-                  : updated}
+                {mobile ? (schoolName ?? updated) : updated}
               </Typography>
             )}
           </Stack>

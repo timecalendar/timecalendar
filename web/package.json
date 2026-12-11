@@ -15,6 +15,8 @@
     "typecheck": "node scripts/generate-route-tree.mjs && node node_modules/typescript7/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "pree2e": "pnpm run build",
+    "e2e": "playwright test",
     "storybook": "storybook dev -p 6006 --no-open",
     "build-storybook": "storybook build"
   },
@@ -50,6 +52,7 @@
     "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@storybook/addon-a11y": "^10.6.2",
     "@storybook/addon-docs": "^10.6.2",
     "@storybook/react-vite": "^10.6.2",
