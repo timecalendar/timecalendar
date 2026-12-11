@@ -142,11 +142,6 @@ describe("buildWidgetSnapshot", () => {
     expect(uids([timed("cancelled", 1, 2, { canceled: true })])).toEqual([])
   })
 
-  it("only shows what the events-source seam returns (hidden events are filtered there)", () => {
-    const visible = [timed("shown", 1, 2)]
-    expect(uids(visible)).toEqual(["shown"])
-  })
-
   it("flags exams from the synced type and never a personal event", () => {
     const personal = timed("mine", 2, 3, {
       identity: { source: "personal", uid: "mine" },

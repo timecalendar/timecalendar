@@ -20,8 +20,9 @@ jest.mock("@/features/calendar/data", () => ({
 jest.mock("@/features/event-checklists", () => ({
   useChecklistProgress: jest.fn(),
 }))
+const mockDisplayZone = { value: "Europe/Paris" }
 jest.mock("@/features/settings/prefs", () => ({
-  useDisplayZone: () => "Europe/Paris",
+  useDisplayZone: () => mockDisplayZone.value,
 }))
 jest.mock("./exam-uids", () => ({ useExamEventUids: jest.fn() }))
 jest.mock("./native-bridge", () => ({ setSnapshot: jest.fn() }))
@@ -55,13 +56,32 @@ function timed(
 const source = (
   events: CalendarEvent[],
   ready = true,
-): CalendarEventsSnapshot =>
-  ({ events, ready, error: undefined, revision: "r" }) as CalendarEventsSnapshot
+): CalendarEventsSnapshot => ({
+  events,
+  ready,
+  error: undefined,
+  revision: "r",
+  rejectedCounts: {
+    "invalid-identity": 0,
+    "invalid-start": 0,
+    "invalid-end": 0,
+    "reversed-range": 0,
+    "invalid-date-range": 0,
+  },
+  counts: {
+    queriedSyncedTimed: events.length,
+    queriedSyncedDateOnly: 0,
+    queriedPersonal: 0,
+    accepted: events.length,
+    filtered: 0,
+  },
+})
 
 const mockedSource = jest.mocked(useCalendarEventsSnapshot)
-const sentUids = (setSnapshot: jest.Mock) =>
+type RecordedSink = { mock: { calls: readonly (readonly [string])[] } }
+const sentUids = (setSnapshot: RecordedSink) =>
   setSnapshot.mock.calls.map(([json]) =>
-    (JSON.parse(json as string) as WidgetSnapshotV1).events.map((e) => e.uid),
+    (JSON.parse(json) as WidgetSnapshotV1).events.map((e) => e.uid),
   )
 
 let appStateListeners: ((state: AppStateStatus) => void)[] = []
@@ -69,6 +89,7 @@ const emitAppState = (state: AppStateStatus) =>
   appStateListeners.forEach((listener) => listener(state))
 
 beforeEach(() => {
+  mockDisplayZone.value = "Europe/Paris"
   jest.useFakeTimers({ now: NOW })
   jest.mocked(useChecklistProgress).mockReturnValue(new Map())
   jest.mocked(useExamEventUids).mockReturnValue(new Set())
@@ -85,7 +106,7 @@ afterEach(() => {
 })
 
 async function mount(events: CalendarEvent[], ready = true) {
-  const setSnapshot = jest.fn(() => Promise.resolve())
+  const setSnapshot = jest.fn((_json: string) => Promise.resolve())
   mockedSource.mockReturnValue(source(events, ready))
   const hook = await renderHook(() =>
     useWidgetSnapshotSync({ sink: { setSnapshot } }),
@@ -108,7 +129,7 @@ describe("useWidgetSnapshotSync", () => {
     await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
     expect(sentUids(setSnapshot)).toEqual([["a"]])
     const sent = JSON.parse(
-      setSnapshot.mock.calls[0]?.[0] as string,
+      setSnapshot.mock.calls[0]?.[0] ?? "{}",
     ) as WidgetSnapshotV1
     expect(sent).toMatchObject({ version: 1, timeZone: "Europe/Paris" })
   })
@@ -155,5 +176,17 @@ describe("useWidgetSnapshotSync", () => {
     jest.setSystemTime(later)
     await act(() => emitAppState("active"))
     expect(mockedSource.mock.lastCall?.[0].from).toEqual(later)
+  })
+
+  it("republishes when the display time zone changes", async () => {
+    const { setSnapshot, hook } = await mount([timed("a", 1, 2)])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    mockDisplayZone.value = "America/Montreal"
+    await hook.rerender({})
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    const zones = setSnapshot.mock.calls.map(
+      ([json]) => (JSON.parse(json) as WidgetSnapshotV1).timeZone,
+    )
+    expect(zones).toEqual(["Europe/Paris", "America/Montreal"])
   })
 })

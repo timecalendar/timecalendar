@@ -1,0 +1,91 @@
+# schedule-widget
+
+Home Screen and Lock Screen schedule widgets: WidgetKit on iOS, Jetpack Glance on Android.
+The app publishes one snapshot (`src/features/widgets`), and these native widgets render it
+without JavaScript running. There are no Live Activities.
+
+## How it fits together
+
+- **The snapshot is the contract between processes.** The app computes the next 16 timed,
+  non-hidden, not-yet-ended events across 7 days. It reads them through the calendar
+  events-source seam, so cancellation, hidden events and calendar visibility apply exactly as on
+  Home. The JSON is `version: 1` and holds:
+  - instants in epoch milliseconds;
+  - the display locale and time zone;
+  - an `isExam` flag (from the synced `type`) and the unchecked checklist count per event;
+  - a deep-link `path` per event, so a tap opens `<scheme>://<path>`.
+
+  The widgets never read SQLite. Changing the shape means bumping `version`. Both native parsers
+  ignore versions they do not know, and the widget then shows its "open TimeCalendar" state.
+
+- **The native side only handles time.** At render it drops ended events and picks the
+  current/next class and the day to show. That is how the widget rolls from class to class, and
+  from today to the next school day, while the app stays closed. After a week of classes without a
+  launch it runs out of events and shows its empty state.
+- **The app publishes.** `useWidgetSnapshotSync` is mounted once in the root layout. It waits for
+  the first reads, publishes at most once per burst (750 ms debounce), skips content that is
+  unchanged, and republishes when the app comes back to the foreground.
+
+### iOS (`ios/` module pod + `widget-ios/` extension sources)
+
+- `ScheduleWidgetModule` writes the JSON to `UserDefaults(suiteName: group.<bundleIdentifier>)`,
+  then calls `WidgetCenter.shared.reloadAllTimelines()`.
+- `app.plugin.js` does the Xcode-side work:
+  - copies `widget-ios/*.swift` into `ios/TimeCalendarWidget/`;
+  - writes the extension's `Info.plist` and entitlements. Versions are literals equal to the
+    host's, because App Store validation requires a match and `agvtool` bumps both;
+  - adds the `TimeCalendarWidget` app-extension target (`<bundleIdentifier>.TimeCalendarWidget`);
+  - embeds it through an "Embed Foundation Extensions" phase placed right after Resources, before
+    the React Native and CocoaPods script phases. This avoids Xcode's "Cycle inside" error;
+  - adds the App Group to both targets.
+
+  Adding the target is idempotent. It is unit-tested against the pristine SDK 58 `project.pbxproj`
+  in `plugins/__fixtures__/sdk58/`.
+
+- Supported families: `systemSmall`, `systemMedium`, `accessoryInline`, `accessoryCircular`,
+  `accessoryRectangular`.
+  - The timeline holds an entry at each class start and end, one hour before each start, and at
+    each midnight, out to 30 hours. Countdowns use `Text(_:style: .relative)`.
+  - `containerBackground(for: .widget)` is used on iOS 17+.
+  - Pills are outlined in the tinted and clear rendering modes.
+  - Lock Screen titles and rooms are `.privacySensitive()`.
+
+### Android (`android/` module library)
+
+- The Glance widget, its receiver and `appwidget-provider` ship in the library, and Gradle merges
+  its manifest. The library uses `glance-appwidget` / `glance-material3` 1.2.0 plus Compose
+  Material 3 at the `@expo/ui` version, with the Compose compiler plugin as in
+  `compose-semantics`.
+- On a snapshot write, the module saves it to `SharedPreferences("timecalendar_widget_snapshot")`.
+  It then bumps a revision in each widget's Glance state and calls `updateAll`. Composition reads
+  the snapshot and the clock keyed on that revision, so a live Glance session never redraws stale
+  values.
+- Redraws happen at class boundaries through an inexact, non-waking `AlarmManager.set`. The
+  exact-alarm permission stays blocked. `updatePeriodMillis` (30 min) is the backstop, and time,
+  time zone and locale broadcasts also trigger a redraw. Because content only changes at those
+  points, Android shows the absolute start time, never a minute countdown.
+- Color is dynamic on Android 12+, with a seeded rose Material 3 palette below that. Corners are
+  26 dp. Below 115 dp of height the widget is a compact "next class" strip; above, it is a list.
+- The plugin only writes the variant's URL scheme into `schedule_widget_url_scheme`.
+
+## Store signing (owner action before enabling iOS in store lanes)
+
+Both store lanes in `mobile-release.config.json` set `SCHEDULE_WIDGET_IOS=0`, and
+`app.config.ts` then passes `{ ios: false }` to the plugin. Store builds therefore contain no
+extension and no App Group entitlement. Development and local iOS builds, and every Android
+build, include the widgets. Before removing that flag:
+
+1. In the Apple Developer portal, register the extension App ID
+   `<bundleIdentifier>.TimeCalendarWidget`. Create the App Group `group.<bundleIdentifier>` and
+   enable it on the app and extension App IDs.
+2. Regenerate the `match` App Store profiles for both bundle ids.
+3. Extend `@lyrolab/mobile-shared`'s Fastlane `match` and `export_options.provisioningProfiles`.
+   Today they handle a single `bundle_identifier`; they must also cover the extension profile.
+
+## Tests
+
+- `app.plugin.test.ts` covers the plugin: App Group, extension target, embed phase order,
+  idempotency, extension plists, Android scheme, library manifest and Gradle.
+- `src/features/widgets/data/*.test.ts(x)` cover the builder, publisher and sync hook.
+- `android/src/test/.../DayScheduleTest.kt` covers day selection, boundaries, DST and corrupt
+  JSON. Run it with `./gradlew :schedule-widget:testDebugUnitTest` after an Android prebuild.

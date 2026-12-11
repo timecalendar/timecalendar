@@ -23,8 +23,6 @@ class ScheduleWidgetStrings(locale: String?) {
   val exam get() = if (isFrench) "Examen" else "Exam"
   val nextClass get() = if (isFrench) "Prochain cours" else "Next class"
 
-  fun inMinutes(minutes: Long) = if (isFrench) "Dans $minutes min" else "In $minutes min"
-
   fun classes(count: Int) = when {
     isFrench -> "$count cours"
     count == 1 -> "1 class"

@@ -15,8 +15,8 @@ const {
 //
 // iOS: a WidgetKit app extension target, added to the generated Xcode project,
 // shares the snapshot with the app through an App Group derived from the bundle
-// identifier — `group.fr.samuelprak.timecalendar.dev` and
-// `group.fr.samuelprak.timecalendar` never collide. Both targets carry the group
+// identifier — `group.com.example.app.dev` and
+// `group.com.example.app` never collide. Both targets carry the group
 // entitlement and an Info.plist key naming it, plus the URL scheme the widget
 // links into.
 //
@@ -32,6 +32,7 @@ const URL_SCHEME_KEY = "TCScheduleWidgetURLScheme"
 const APP_GROUPS_ENTITLEMENT = "com.apple.security.application-groups"
 const SCHEME_STRING = "schedule_widget_url_scheme"
 const DEPLOYMENT_TARGET = "16.4"
+const EMBED_PHASE_NAME = "Embed Foundation Extensions"
 
 const appGroupFor = (bundleIdentifier) => `group.${bundleIdentifier}`
 
@@ -128,6 +129,30 @@ function findWidgetTarget(project) {
   )
 }
 
+/**
+ * xcode appends the host's "Copy Files" embed phase after every script phase
+ * (React Native bundling, CocoaPods). Xcode then reports "Cycle inside
+ * <App>" once a script phase depends on the embedded product, so the phase is
+ * named like Xcode's own and moved right after Resources, as Xcode places it.
+ */
+function embedBeforeScriptPhases(project, hostPhases, phasesBefore) {
+  const index = hostPhases.findIndex((phase) => !phasesBefore.has(phase.value))
+  if (index === -1) return
+  const [embed] = hostPhases.splice(index, 1)
+  embed.comment = EMBED_PHASE_NAME
+  const copyPhases = project.hash.project.objects.PBXCopyFilesBuildPhase
+  copyPhases[embed.value].name = `"${EMBED_PHASE_NAME}"`
+  copyPhases[`${embed.value}_comment`] = EMBED_PHASE_NAME
+  const resources = hostPhases.findIndex(
+    (phase) => phase.comment === "Resources",
+  )
+  hostPhases.splice(
+    resources === -1 ? hostPhases.length : resources + 1,
+    0,
+    embed,
+  )
+}
+
 /** Adds the WidgetKit extension target (idempotent: an existing target wins). */
 function addWidgetExtensionTarget(project, { bundleIdentifier, swiftFiles }) {
   if (findWidgetTarget(project)) return project
@@ -164,12 +189,15 @@ function addWidgetExtensionTarget(project, { bundleIdentifier, swiftFiles }) {
   const mainGroup = project.getFirstProject().firstProject.mainGroup
   project.addToPbxGroup(group.uuid, mainGroup)
 
+  const hostPhases = mainTarget.firstTarget.buildPhases
+  const phasesBefore = new Set(hostPhases.map((phase) => phase.value))
   const target = project.addTarget(
     TARGET_NAME,
     "app_extension",
     TARGET_NAME,
     `${bundleIdentifier}.${BUNDLE_SUFFIX}`,
   )
+  embedBeforeScriptPhases(project, hostPhases, phasesBefore)
 
   // xcode names the product after the target; an app extension is `.appex`.
   const productRef = target.pbxNativeTarget.productReference

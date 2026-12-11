@@ -21,15 +21,18 @@ struct WidgetContext {
 
   var emptyMessage: String { snapshot == nil ? strings.openApp : strings.noUpcoming }
 
-  /// "Now", "In 12 min", "14:00", "Tomorrow" or the weekday.
-  func status(for event: WidgetEvent) -> String {
-    if event.start <= now { return strings.now }
+  /// "Now", a live "In 12 min" during the hour before, "14:00", "Tomorrow" or
+  /// the weekday. The countdown ticks by itself; no timeline entry per minute.
+  func status(for event: WidgetEvent) -> Text {
+    if event.start <= now { return Text(strings.now) }
     switch schedule?.relation {
-    case .tomorrow: return strings.tomorrow
-    case .later: return format.weekdayLong(event.start).capitalized(with: format.locale)
+    case .tomorrow: return Text(strings.tomorrow)
+    case .later: return Text(format.weekdayLong(event.start).capitalized(with: format.locale))
     default:
-      let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
-      return minutes <= 60 ? strings.inMinutes(max(minutes, 1)) : format.time(event.start)
+      if event.start.timeIntervalSince(now) <= ScheduleProvider.countdownWindow {
+        return Text(strings.inPrefix) + Text(event.start, style: .relative)
+      }
+      return Text(format.time(event.start))
     }
   }
 
@@ -85,21 +88,30 @@ struct ScheduleWidgetView: View {
 // MARK: - Shared pieces
 
 struct StatusPill: View {
-  let text: String
+  let text: Text
   let live: Bool
+  @Environment(\.widgetRenderingMode) private var renderingMode
 
   var body: some View {
-    Text(text)
+    // Tinted and clear (accented/vibrant) modes flatten fills to one tint, so a
+    // filled capsule would swallow its own label: outline it there instead.
+    let fullColor = renderingMode == .fullColor
+    text
       .font(.caption2.weight(.semibold))
       .lineLimit(1)
       .minimumScaleFactor(0.8)
       .padding(.horizontal, 6)
       .padding(.vertical, 2)
-      .foregroundStyle(live ? Color.white : Color.timeCalendarAccent)
-      .background(
-        Capsule(style: .continuous)
-          .fill(Color.timeCalendarAccent.opacity(live ? 1 : 0.15))
-      )
+      .foregroundStyle(fullColor && live ? Color.white : Color.timeCalendarAccent)
+      .background {
+        if fullColor {
+          Capsule(style: .continuous)
+            .fill(Color.timeCalendarAccent.opacity(live ? 1 : 0.15))
+        } else {
+          Capsule(style: .continuous)
+            .strokeBorder(Color.timeCalendarAccent, lineWidth: 1)
+        }
+      }
       .widgetAccentable()
   }
 }
@@ -318,7 +330,7 @@ struct InlineScheduleView: View {
           ? "\(context.format.time(focus.start)) · \(title)"
           : "\(context.dayLabel) \(context.format.time(focus.start)) · \(title)"
       Label {
-        Text(text)
+        Text(text).privacySensitive()
       } icon: {
         Image(systemName: focus.isExam ? "exclamationmark.circle" : "graduationcap")
       }
@@ -415,8 +427,8 @@ struct RectangularScheduleView: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 4) {
           Image(systemName: focus.isExam ? "exclamationmark.circle.fill" : "graduationcap.fill")
-          Text(focus.isExam
-            ? "\(context.status(for: focus)) · \(context.strings.exam)"
+          (focus.isExam
+            ? context.status(for: focus) + Text(" · \(context.strings.exam)")
             : context.status(for: focus))
             .lineLimit(1)
         }
@@ -425,10 +437,12 @@ struct RectangularScheduleView: View {
         Text(context.strings.title(focus))
           .font(.headline)
           .lineLimit(1)
+          .privacySensitive()
         Text(context.detail(for: focus))
           .font(.caption)
           .foregroundStyle(.secondary)
           .lineLimit(1)
+          .privacySensitive()
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .widgetURL(SnapshotStore.url(for: focus))

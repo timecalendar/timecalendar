@@ -26,9 +26,8 @@ struct WidgetStrings {
   var untitled: String { isFrench ? "Sans titre" : "Untitled" }
   var exam: String { isFrench ? "Examen" : "Exam" }
 
-  func inMinutes(_ minutes: Int) -> String {
-    isFrench ? "Dans \(minutes) min" : "In \(minutes) min"
-  }
+  /// Followed by a live relative date ("12 min").
+  var inPrefix: String { isFrench ? "Dans " : "In " }
 
   func until(_ time: String) -> String {
     isFrench ? "Jusqu’à \(time)" : "Until \(time)"

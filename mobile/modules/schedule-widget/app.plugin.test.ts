@@ -88,32 +88,26 @@ function targetConfigurations(project: XcodeProject, target: XcodeObject) {
 
 describe("schedule-widget app.plugin", () => {
   it("derives one App Group per bundle identifier so variants never share a snapshot", () => {
-    expect(plugin.appGroupFor("fr.samuelprak.timecalendar")).toBe(
-      "group.fr.samuelprak.timecalendar",
-    )
-    expect(plugin.appGroupFor("fr.samuelprak.timecalendar.dev")).toBe(
-      "group.fr.samuelprak.timecalendar.dev",
+    expect(plugin.appGroupFor("com.example.app")).toBe("group.com.example.app")
+    expect(plugin.appGroupFor("com.example.app.dev")).toBe(
+      "group.com.example.app.dev",
     )
   })
 
   it("adds the App Group to existing entitlements, once", () => {
     const once = plugin.addAppGroup(
       { "aps-environment": "production" },
-      "group.fr.samuelprak.timecalendar",
+      "group.com.example.app",
     )
     expect(once).toEqual({
       "aps-environment": "production",
-      [GROUPS]: ["group.fr.samuelprak.timecalendar"],
+      [GROUPS]: ["group.com.example.app"],
     })
-    expect(
-      plugin.addAppGroup(once, "group.fr.samuelprak.timecalendar"),
-    ).toEqual(once)
+    expect(plugin.addAppGroup(once, "group.com.example.app")).toEqual(once)
   })
 
   it("registers the iOS and Android mods", () => {
-    const config = plugin(
-      baseConfig("fr.samuelprak.timecalendar.dev", "timecalendar-dev"),
-    )
+    const config = plugin(baseConfig("com.example.app.dev", "timecalendar-dev"))
     expect(config.mods?.ios?.entitlements).toBeDefined()
     expect(config.mods?.ios?.infoPlist).toBeDefined()
     expect(config.mods?.ios?.xcodeproj).toBeDefined()
@@ -122,19 +116,16 @@ describe("schedule-widget app.plugin", () => {
   })
 
   it("can leave iOS untouched", () => {
-    const config = plugin(
-      baseConfig("fr.samuelprak.timecalendar", "timecalendar"),
-      {
-        ios: false,
-      },
-    )
+    const config = plugin(baseConfig("com.example.app", "timecalendar"), {
+      ios: false,
+    })
     expect(config.mods?.ios).toBeUndefined()
     expect(config.mods?.android?.strings).toBeDefined()
   })
 
   it("adds the WidgetKit extension target embedded in the app", () => {
     const project = plugin.addWidgetExtensionTarget(loadFixture(), {
-      bundleIdentifier: "fr.samuelprak.timecalendar",
+      bundleIdentifier: "com.example.app",
       swiftFiles: SWIFT_FILES,
     })
     const target = plugin.findWidgetTarget(project)!
@@ -152,8 +143,7 @@ describe("schedule-widget app.plugin", () => {
 
     for (const configuration of targetConfigurations(project, target)) {
       expect(configuration.buildSettings).toMatchObject({
-        PRODUCT_BUNDLE_IDENTIFIER:
-          '"fr.samuelprak.timecalendar.TimeCalendarWidget"',
+        PRODUCT_BUNDLE_IDENTIFIER: '"com.example.app.TimeCalendarWidget"',
         INFOPLIST_FILE: "TimeCalendarWidget/Info.plist",
         CODE_SIGN_ENTITLEMENTS:
           "TimeCalendarWidget/TimeCalendarWidget.entitlements",
@@ -170,9 +160,15 @@ describe("schedule-widget app.plugin", () => {
     expect(embed.files!.map((file) => file.comment)).toEqual([
       "TimeCalendarWidget.appex in Copy Files",
     ])
-    expect(host.buildPhases!.map((phase) => phase.comment)).toContain(
-      "Copy Files",
-    )
+    expect(embed.name).toBe('"Embed Foundation Extensions"')
+    // Right after Resources, before the React Native / CocoaPods script
+    // phases, so Xcode finds no build cycle.
+    const phases = host.buildPhases!.map((phase) => phase.comment)
+    const embedIndex = phases.indexOf("Embed Foundation Extensions")
+    expect(phases[embedIndex - 1]).toBe("Resources")
+    expect(
+      phases.indexOf("Bundle React Native code and images"),
+    ).toBeGreaterThan(embedIndex)
     expect(host.dependencies).toHaveLength(1)
     const productRef =
       objects.PBXFileReference![target.productReference as string]!
@@ -190,12 +186,12 @@ describe("schedule-widget app.plugin", () => {
   it("is idempotent and writes a project xcode can parse back", () => {
     const project = loadFixture()
     plugin.addWidgetExtensionTarget(project, {
-      bundleIdentifier: "fr.samuelprak.timecalendar",
+      bundleIdentifier: "com.example.app",
       swiftFiles: SWIFT_FILES,
     })
     const once = project.writeSync()
     plugin.addWidgetExtensionTarget(project, {
-      bundleIdentifier: "fr.samuelprak.timecalendar",
+      bundleIdentifier: "com.example.app",
       swiftFiles: SWIFT_FILES,
     })
     expect(project.writeSync()).toBe(once)
@@ -207,7 +203,7 @@ describe("schedule-widget app.plugin", () => {
       const reparsed = xcode.project(path).parseSync()
       expect(plugin.findWidgetTarget(reparsed)).toBeDefined()
       plugin.addWidgetExtensionTarget(reparsed, {
-        bundleIdentifier: "fr.samuelprak.timecalendar",
+        bundleIdentifier: "com.example.app",
         swiftFiles: SWIFT_FILES,
       })
       expect(reparsed.writeSync()).toBe(once)
@@ -221,7 +217,7 @@ describe("schedule-widget app.plugin", () => {
     try {
       await plugin.writeExtensionFiles(root, {
         displayName: "TimeCalendar (Dev)",
-        appGroup: "group.fr.samuelprak.timecalendar.dev",
+        appGroup: "group.com.example.app.dev",
         scheme: "timecalendar-dev",
         version: "4.0.0",
         buildNumber: "7",
@@ -236,14 +232,14 @@ describe("schedule-widget app.plugin", () => {
         NSExtension: {
           NSExtensionPointIdentifier: "com.apple.widgetkit-extension",
         },
-        TCScheduleWidgetAppGroup: "group.fr.samuelprak.timecalendar.dev",
+        TCScheduleWidgetAppGroup: "group.com.example.app.dev",
         TCScheduleWidgetURLScheme: "timecalendar-dev",
       })
       expect(
         plist.parse(
           readFileSync(join(dir, `${plugin.TARGET_NAME}.entitlements`), "utf8"),
         ),
-      ).toEqual({ [GROUPS]: ["group.fr.samuelprak.timecalendar.dev"] })
+      ).toEqual({ [GROUPS]: ["group.com.example.app.dev"] })
       expect(readFileSync(join(dir, "ScheduleWidget.swift"), "utf8")).toContain(
         "@main",
       )

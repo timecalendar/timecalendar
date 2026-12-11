@@ -6,11 +6,14 @@ struct ScheduleEntry: TimelineEntry {
   let snapshot: WidgetSnapshot?
 }
 
-/// One timeline per snapshot: an entry at every class start and end, at each
-/// midnight, and a minute-level countdown before each start, so the widget
-/// rolls over on its own. The app reloads the timeline whenever it publishes.
+/// One timeline per snapshot: an entry at every class start and end, an hour
+/// before each start (when the pill switches to a live countdown), and at each
+/// midnight, so the widget rolls over on its own. Countdowns tick through
+/// `Text(_:style: .relative)`, not extra entries. The app reloads the timeline
+/// whenever it publishes.
 struct ScheduleProvider: TimelineProvider {
-  static let horizon: TimeInterval = 8 * 60 * 60
+  static let horizon: TimeInterval = 30 * 60 * 60
+  static let countdownWindow: TimeInterval = 60 * 60
   static let maxEntries = 120
 
   func placeholder(in context: Context) -> ScheduleEntry {
@@ -52,12 +55,8 @@ struct ScheduleProvider: TimelineProvider {
       dates.insert(event.end)
       guard event.start > now else { continue }
       dates.insert(event.start)
-      // "In 12 min": every minute for the last quarter hour, every five
-      // minutes in the hour before.
-      for minutes in stride(from: 1, through: 60, by: 1) where minutes <= 15 || minutes % 5 == 0 {
-        let date = event.start.addingTimeInterval(-Double(minutes) * 60)
-        if date > now { dates.insert(date) }
-      }
+      let countdown = event.start.addingTimeInterval(-countdownWindow)
+      if countdown > now { dates.insert(countdown) }
     }
 
     return Array(dates.filter { $0 <= limit }.sorted().prefix(maxEntries))

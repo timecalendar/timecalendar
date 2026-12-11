@@ -39,20 +39,9 @@ data class WidgetSnapshot(
         val version = root.getInt("version")
         if (version != SUPPORTED_VERSION) return null
         val rawEvents = root.getJSONArray("events")
+        // One malformed event is skipped, not the whole snapshot.
         val events = (0 until rawEvents.length()).mapNotNull { index ->
-          val event = rawEvents.optJSONObject(index) ?: return@mapNotNull null
-          WidgetEvent(
-            uid = event.getString("uid"),
-            title = event.optionalString("title"),
-            location = event.optionalString("location"),
-            startsAt = event.getDouble("startsAt").toLong(),
-            endsAt = event.getDouble("endsAt").toLong(),
-            color = event.optString("color", ""),
-            isExam = event.optBoolean("isExam", false),
-            pendingTasksCount = event.optInt("pendingTasksCount", 0),
-            kind = event.optString("kind", "synced"),
-            path = event.optString("path", ""),
-          )
+          rawEvents.optJSONObject(index)?.let { parseEvent(it) }
         }
         WidgetSnapshot(
           version = version,
@@ -65,6 +54,24 @@ data class WidgetSnapshot(
         null
       }
     }
+
+    private fun parseEvent(event: JSONObject): WidgetEvent? =
+      try {
+        WidgetEvent(
+          uid = event.getString("uid"),
+          title = event.optionalString("title"),
+          location = event.optionalString("location"),
+          startsAt = event.getDouble("startsAt").toLong(),
+          endsAt = event.getDouble("endsAt").toLong(),
+          color = event.optString("color", ""),
+          isExam = event.optBoolean("isExam", false),
+          pendingTasksCount = event.optInt("pendingTasksCount", 0),
+          kind = event.optString("kind", "synced"),
+          path = event.optString("path", ""),
+        )
+      } catch (_: Exception) {
+        null
+      }
 
     private fun JSONObject.optionalString(key: String): String? =
       if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }

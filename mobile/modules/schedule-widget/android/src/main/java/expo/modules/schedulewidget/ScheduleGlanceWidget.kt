@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -15,6 +16,8 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.currentState
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -96,10 +99,19 @@ class ScheduleGlanceWidget : GlanceAppWidget() {
   override val sizeMode: SizeMode = SizeMode.Exact
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
-    val snapshot = ScheduleSnapshotStore.read(context)
-    val now = System.currentTimeMillis()
-    ScheduleRefreshScheduler.scheduleNext(context, snapshot, now)
+    ScheduleRefreshScheduler.scheduleNext(
+      context,
+      ScheduleSnapshotStore.read(context),
+      System.currentTimeMillis(),
+    )
     provideContent {
+      // A Glance session outlives one update: read the snapshot and the clock
+      // during composition, keyed on the revision every publish and boundary
+      // refresh bumps, so a live session never redraws stale values.
+      val revision = currentState<Preferences>()[ScheduleWidgetUpdater.REVISION] ?: 0L
+      val appContext = LocalContext.current
+      val snapshot = remember(revision) { ScheduleSnapshotStore.read(appContext) }
+      val now = remember(revision) { System.currentTimeMillis() }
       val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         GlanceTheme.colors
       } else {
@@ -134,16 +146,17 @@ private class WidgetUi(
 
   fun isLive(event: WidgetEvent) = event.startsAt <= now
 
-  /** "Now", "In 12 min", "Tomorrow" or the weekday, for the featured event. */
+  /**
+   * "Now", the start time, "Tomorrow" or the weekday, for the featured event.
+   * Never a minute countdown: Glance content only changes at class boundaries,
+   * so "In 45 min" would stay on screen long after it stopped being true.
+   */
   fun status(event: WidgetEvent): String {
     if (isLive(event)) return strings.now
     return when (schedule?.relation) {
       DayRelation.TOMORROW -> strings.tomorrow
       DayRelation.LATER -> format.weekdayLong(event.startsAt)
-      else -> {
-        val minutes = (event.startsAt - now + 59_999) / 60_000
-        if (minutes <= 60) strings.inMinutes(minutes.coerceAtLeast(1)) else format.time(event.startsAt)
-      }
+      else -> format.time(event.startsAt)
     }
   }
 

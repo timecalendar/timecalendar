@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
 import {
-  encodeRouteUid,
+  eventRoute,
   resolveLocale,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
@@ -26,8 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const nativeSink: WidgetSnapshotSink = { setSnapshot }
 
+/** The event-details route without its leading slash: `<scheme>://<path>`. */
 export const widgetEventPath = (uid: string) =>
-  `event-details/${encodeRouteUid(uid)}`
+  (eventRoute(uid) as string).slice(1)
 
 /**
  * The read anchor. The native widgets drop ended events on their own, so the

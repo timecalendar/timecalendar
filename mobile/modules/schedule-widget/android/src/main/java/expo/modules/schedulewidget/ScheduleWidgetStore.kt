@@ -4,6 +4,9 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,14 +37,25 @@ object ScheduleSnapshotStore {
   }
 }
 
-/** Redraws every placed schedule widget off the main thread. */
+/**
+ * Redraws every placed schedule widget off the main thread. Each redraw bumps a
+ * revision in the widgets' Glance state: a running Glance session recomposes on
+ * a state change and then re-reads the snapshot and the clock.
+ */
 object ScheduleWidgetUpdater {
+  val REVISION = longPreferencesKey("schedule_snapshot_revision")
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
   fun update(context: Context, onDone: () -> Unit = {}) {
     val appContext = context.applicationContext
     scope.launch {
       try {
+        val now = System.currentTimeMillis()
+        ScheduleRefreshScheduler.scheduleNext(appContext, ScheduleSnapshotStore.read(appContext), now)
+        val ids = GlanceAppWidgetManager(appContext).getGlanceIds(ScheduleGlanceWidget::class.java)
+        for (id in ids) {
+          updateAppWidgetState(appContext, id) { state -> state[REVISION] = now }
+        }
         ScheduleGlanceWidget().updateAll(appContext)
       } catch (_: Exception) {
         // A widget host failure must never surface in the app.
