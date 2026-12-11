@@ -1,22 +1,24 @@
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { FlatList, RefreshControl, StyleSheet } from "react-native"
+import { RefreshControl, ScrollView, StyleSheet } from "react-native"
 
 import {
   haptics,
+  headerScrollProps,
   ListRow,
-  listRowPosition,
+  ListSection,
+  pageBlockStyle,
   pageContentInsets,
   PageIntro,
   RootPage,
   StatusView,
-  Thumbnail,
 } from "@/design"
 import {
   type ExportGuideCatalogue,
   type ExportGuideLoadOutcome,
   type ExportGuideProvider,
+  GENERIC_EXPORT_GUIDE_PROVIDER_SLUG,
   getSelectableExportGuideProviders,
   resolveExportGuideProvider,
 } from "@/features/export-guides/data"
@@ -24,9 +26,11 @@ import {
   useImportDraft,
   useJourneyGateRoute,
 } from "@/features/onboarding/draft"
-import { ThumbnailSize, useTheme } from "@/theme"
+import { useTheme } from "@/theme"
 
 import { GuideBlockingError, GuideProgress } from "./guide-status"
+import { ProviderPreview } from "./provider-preview"
+import { PROVIDER_PREVIEW_SIZE } from "./provider-preview-size"
 import { emitExportGuideEvent } from "./telemetry"
 import { useExportGuideLoad } from "./use-export-guide-load"
 
@@ -116,12 +120,21 @@ export default function ProviderSelectionScreen() {
   const instructions = t("exportGuide.provider.instructions")
   const providerHint = t("exportGuide.provider.hint")
   const needle = fold(query)
+  // The catch-all guide is not a timetable service a student would recognise,
+  // so it sits apart, below the named ones, and stays reachable while the
+  // search finds nothing.
+  const other = list.providers.find(
+    ({ slug }) => slug === GENERIC_EXPORT_GUIDE_PROVIDER_SLUG,
+  )
+  const named = list.providers.filter((provider) => provider !== other)
   const providers =
     needle.length === 0
-      ? list.providers
-      : list.providers.filter((provider) =>
-          labelMatches(provider.label, needle),
-        )
+      ? named
+      : named.filter((provider) => labelMatches(provider.label, needle))
+  const noResults =
+    needle.length > 0 &&
+    providers.length === 0 &&
+    (other === undefined || !labelMatches(other.label, needle))
 
   const refresh = () => {
     haptics.selection()
@@ -169,12 +182,10 @@ export default function ProviderSelectionScreen() {
         style={styles.fill}
       >
         {(layout) => (
-          <FlatList
-            contentInsetAdjustmentBehavior="automatic"
+          <ScrollView
+            {...headerScrollProps(true)}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            data={providers}
-            keyExtractor={(provider) => provider.slug}
             contentContainerStyle={[
               layout.laneStyle,
               pageContentInsets("largeTitle"),
@@ -190,12 +201,43 @@ export default function ProviderSelectionScreen() {
                 accessibilityLabel={t("exportGuide.provider.refreshLabel")}
               />
             }
-            ListHeaderComponent={
-              needle.length === 0 ? (
-                <PageIntro caption={instructions} />
-              ) : undefined
-            }
-            ListEmptyComponent={
+          >
+            {needle.length === 0 ? <PageIntro caption={instructions} /> : null}
+            {providers.length > 0 ? (
+              <ListSection testID="export-guide-providers-named">
+                {providers.map((provider) => (
+                  <ListRow
+                    key={provider.slug}
+                    testID={`export-guide-provider-${provider.slug}`}
+                    label={provider.label}
+                    accessibilityLabel={provider.label}
+                    hint={providerHint}
+                    leading={{
+                      element: (
+                        <ProviderPreview
+                          provider={provider}
+                          testID={`export-guide-provider-${provider.slug}-thumbnail`}
+                          onThumbnailError={() => {
+                            emitExportGuideEvent({
+                              name: "export_guide_image_failed",
+                              params: {
+                                provider_slug: provider.slug,
+                                image_role: "thumbnail",
+                                failure: "load",
+                              },
+                            })
+                          }}
+                        />
+                      ),
+                      width: PROVIDER_PREVIEW_SIZE.width,
+                    }}
+                    trailing="chevron"
+                    onPress={() => select(provider)}
+                  />
+                ))}
+              </ListSection>
+            ) : null}
+            {noResults ? (
               <StatusView
                 kind="empty"
                 presentation="section"
@@ -205,43 +247,26 @@ export default function ProviderSelectionScreen() {
                   query: query.trim(),
                 })}
                 announcementKey="noResults"
+                style={pageBlockStyle}
               />
-            }
-            renderItem={({ item: provider, index }) => (
-              <ListRow
-                testID={`export-guide-provider-${provider.slug}`}
-                label={provider.label}
-                accessibilityLabel={provider.label}
-                hint={providerHint}
-                leading={{
-                  element: (
-                    // A missing or broken logo falls back to the provider's
-                    // monogram inside the same tile, never to a text notice.
-                    <Thumbnail
-                      source={{ light: provider.thumbnail?.url }}
-                      size="large"
-                      monogram={provider.label.trim().charAt(0).toUpperCase()}
-                      testID={`export-guide-provider-${provider.slug}-thumbnail`}
-                      onError={() => {
-                        emitExportGuideEvent({
-                          name: "export_guide_image_failed",
-                          params: {
-                            provider_slug: provider.slug,
-                            image_role: "thumbnail",
-                            failure: "load",
-                          },
-                        })
-                      }}
-                    />
-                  ),
-                  width: ThumbnailSize.large,
-                }}
-                position={listRowPosition(index, providers.length)}
-                trailing="chevron"
-                onPress={() => select(provider)}
-              />
+            ) : null}
+            {other === undefined ? null : (
+              <ListSection testID="export-guide-providers-other">
+                <ListRow
+                  key={other.slug}
+                  testID={`export-guide-provider-${other.slug}`}
+                  label={other.label}
+                  subtitle={t("exportGuide.provider.otherSubtitle")}
+                  hint={providerHint}
+                  leading={{
+                    icon: { ios: "questionmark.circle", android: "help" },
+                  }}
+                  trailing="chevron"
+                  onPress={() => select(other)}
+                />
+              </ListSection>
             )}
-          />
+          </ScrollView>
         )}
       </RootPage>
     </>

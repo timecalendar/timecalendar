@@ -6,6 +6,7 @@ import { haptics } from "@/design"
 import type {
   ExportGuideCatalogue,
   ExportGuidePinnedSnapshot,
+  ExportGuideProvider,
 } from "@/features/export-guides/data"
 import { useImportDraft } from "@/features/onboarding/draft"
 import i18n from "@/i18n"
@@ -61,6 +62,17 @@ jest.mock("./use-export-guide-load", () => ({
 jest.mock("./telemetry", () => ({
   emitExportGuideEvent: jest.fn(),
   recordExportGuideInvariant: jest.fn(),
+}))
+const mockSymbolView = jest.fn()
+jest.mock("expo-symbols", () => ({
+  SymbolView: (props: { testID?: string }) => {
+    mockSymbolView(props)
+    const { createElement } =
+      jest.requireActual<typeof import("react")>("react")
+    const { View } =
+      jest.requireActual<typeof import("react-native")>("react-native")
+    return createElement(View, { testID: props.testID })
+  },
 }))
 jest.mock("expo-image", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -708,7 +720,10 @@ describe("ProviderSelectionScreen", () => {
     expect(view.queryByRole("header")).toBeNull()
     expect(
       view.getAllByRole("button").map((node) => node.props.accessibilityLabel),
-    ).toEqual(["Future Provider", "Generic"])
+    ).toEqual([
+      "Future Provider",
+      "Generic, Another service, or not sure which one",
+    ])
     await fireEvent.press(
       view.getByTestId("export-guide-provider-future-provider"),
     )
@@ -780,6 +795,207 @@ describe("ProviderSelectionScreen", () => {
         includeHiddenElements: true,
       }),
     ).toBeNull()
+  })
+
+  const catalogueProvider = (
+    slug: string,
+    label: string,
+    extra: Partial<ExportGuideProvider> = {},
+  ): ExportGuideProvider => ({
+    slug,
+    label,
+    kind: "pages",
+    selectable: true,
+    compatibility: { minClientSchema: 1, maxClientSchema: 1 },
+    pages: snapshot.pages,
+    ...extra,
+  })
+  const selectingState = (providers: readonly ExportGuideProvider[]) => ({
+    phase: "selecting-provider",
+    draft: {
+      institution: { kind: "unlisted", schoolName: "School" },
+      calendarName: "",
+    },
+    draftRevision: 1,
+    gateProgress: "programme",
+    locale: "en",
+    catalogue: {
+      schemaVersion: 1,
+      catalogueVersion: "v1",
+      locale: "en",
+      providers,
+      rejectedProviders: {},
+    },
+    providers,
+  })
+  const hidden = { includeHiddenElements: true } as const
+  const generic = catalogueProvider("generic", "Other timetable")
+  const schematicProviders = [
+    catalogueProvider("ade", "ADE"),
+    catalogueProvider("hplanning", "Hyperplanning"),
+    catalogueProvider("celcat", "Celcat"),
+  ]
+
+  it("leads each named provider with its recognisable schematic, never a monogram", async () => {
+    mockUseImportDraft.mockReturnValue({
+      state: selectingState([generic, ...schematicProviders]),
+      dispatch,
+    })
+    const view = await render(<ProviderSelectionScreen />)
+    const named = view.getByTestId("export-guide-providers-named")
+
+    for (const { slug } of schematicProviders) {
+      const row = within(named).getByTestId(`export-guide-provider-${slug}`)
+      const image = within(row).getByTestId(
+        `export-guide-provider-${slug}-thumbnail`,
+        hidden,
+      )
+      // Jest stubs a bundled PNG as its path: the provider's own packaged
+      // schematic, not a remote URL and not a letter.
+      expect(image.props.source).toEqual({
+        testUri: expect.stringMatching(
+          new RegExp(`assets/images/export-guides/${slug}\\.png$`),
+        ),
+      })
+      expect(image.props.contentFit).toBe("cover")
+      expect(
+        within(row).queryByTestId(
+          `export-guide-provider-${slug}-thumbnail-monogram`,
+          hidden,
+        ),
+      ).toBeNull()
+    }
+    expect(
+      within(named).queryByTestId("export-guide-provider-generic"),
+    ).toBeNull()
+
+    await fireEvent.press(view.getByTestId("export-guide-provider-ade"))
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "start-guide",
+        snapshot: expect.objectContaining({
+          providerSlug: "ade",
+          reason: "exact",
+        }),
+      }),
+    )
+    expect(router.push).toHaveBeenCalledWith("/onboarding/export-guide/0")
+  })
+
+  it("sets Other timetable apart in its own section with a native icon", async () => {
+    mockUseImportDraft.mockReturnValue({
+      // The catalogue lists the catch-all first; the picker still puts it last.
+      state: selectingState([generic, ...schematicProviders]),
+      dispatch,
+    })
+    const view = await render(<ProviderSelectionScreen />)
+    const section = view.getByTestId("export-guide-providers-other")
+    const row = within(section).getByTestId("export-guide-provider-generic")
+
+    expect(
+      view.getAllByRole("button").map((node) => node.props.testID),
+    ).toEqual([
+      "export-guide-provider-ade",
+      "export-guide-provider-hplanning",
+      "export-guide-provider-celcat",
+      "export-guide-provider-generic",
+    ])
+    expect(row.props.accessibilityLabel).toBe(
+      "Other timetable, Another service, or not sure which one",
+    )
+    expect(within(row).queryByText("O", hidden)).toBeNull()
+    expect(
+      within(row).queryByTestId(
+        "export-guide-provider-generic-thumbnail-tile",
+        hidden,
+      ),
+    ).toBeNull()
+    expect(mockSymbolView).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "questionmark.circle" }),
+    )
+
+    await fireEvent.press(row)
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "start-guide",
+        snapshot: expect.objectContaining({
+          providerSlug: "generic",
+          reason: "generic",
+        }),
+      }),
+    )
+    expect(router.push).toHaveBeenCalledWith("/onboarding/export-guide/0")
+  })
+
+  it("prefers a catalogue thumbnail, then falls back to the bundled schematic", async () => {
+    const url = snapshot.pages[0]!.image!.url
+    mockUseImportDraft.mockReturnValue({
+      state: selectingState([
+        catalogueProvider("ade", "ADE", {
+          thumbnail: { ...snapshot.pages[0]!.image!, altText: "ADE" },
+        }),
+        generic,
+      ]),
+      dispatch,
+    })
+    const view = await render(<ProviderSelectionScreen />)
+    const row = view.getByTestId("export-guide-provider-ade")
+    const remote = within(row).getByTestId(
+      "export-guide-provider-ade-thumbnail",
+      hidden,
+    )
+    expect(remote.props.source).toEqual({ uri: url })
+
+    await fireEvent(remote, "error")
+    expect(emitExportGuideEvent).toHaveBeenCalledWith({
+      name: "export_guide_image_failed",
+      params: {
+        provider_slug: "ade",
+        image_role: "thumbnail",
+        failure: "load",
+      },
+    })
+    const bundled = within(row).getByTestId(
+      "export-guide-provider-ade-thumbnail",
+      hidden,
+    )
+    expect(bundled.props.source).toEqual({
+      testUri: expect.stringMatching(
+        /assets\/images\/export-guides\/ade\.png$/,
+      ),
+    })
+    expect(
+      within(row).queryByTestId(
+        "export-guide-provider-ade-thumbnail-monogram",
+        hidden,
+      ),
+    ).toBeNull()
+  })
+
+  it("keeps Other timetable reachable while the search finds no named service", async () => {
+    mockUseImportDraft.mockReturnValue({
+      state: selectingState([...schematicProviders, generic]),
+      dispatch,
+    })
+    const view = await render(<ProviderSelectionScreen />)
+    const searchBar = Stack.SearchBar as unknown as jest.Mock
+    const onChangeText = searchBar.mock.lastCall?.[0].onChangeText as (event: {
+      nativeEvent: { text: string }
+    }) => void
+
+    await act(async () => onChangeText({ nativeEvent: { text: "hyper" } }))
+    expect(view.getByTestId("export-guide-provider-hplanning")).toBeTruthy()
+    expect(view.queryByTestId("export-guide-provider-ade")).toBeNull()
+    expect(view.getByTestId("export-guide-provider-generic")).toBeTruthy()
+
+    await act(async () => onChangeText({ nativeEvent: { text: "zzz" } }))
+    expect(view.getByTestId("export-guide-providers-no-results")).toBeTruthy()
+    expect(view.queryByTestId("export-guide-providers-named")).toBeNull()
+    expect(view.getByTestId("export-guide-provider-generic")).toBeTruthy()
+
+    await act(async () => onChangeText({ nativeEvent: { text: "other" } }))
+    expect(view.queryByTestId("export-guide-providers-no-results")).toBeNull()
+    expect(view.getByTestId("export-guide-provider-generic")).toBeTruthy()
   })
 
   const providerState = () => {

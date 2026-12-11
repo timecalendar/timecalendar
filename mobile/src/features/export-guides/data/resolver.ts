@@ -29,6 +29,11 @@ const copyPages = (pages: readonly ExportGuidePage[]): ExportGuidePage[] =>
         }),
   }))
 
+// The catch-all guide every validated catalogue carries: an unknown or
+// rejected provider resolves to it, and the picker offers it apart from the
+// named timetable services.
+export const GENERIC_EXPORT_GUIDE_PROVIDER_SLUG = "generic"
+
 export function getSelectableExportGuideProviders(
   catalogue: ExportGuideCatalogue,
 ): readonly ExportGuideProvider[] {
@@ -39,14 +44,16 @@ export function resolveExportGuideProvider(
   catalogue: ExportGuideCatalogue,
   requestedProviderSlug: string,
 ): ExportGuideResolution {
-  const generic = catalogue.providers.find(({ slug }) => slug === "generic")
+  const generic = catalogue.providers.find(
+    ({ slug }) => slug === GENERIC_EXPORT_GUIDE_PROVIDER_SLUG,
+  )
   if (generic === undefined) {
     throw new Error("Validated export-guide catalogue has no Generic provider")
   }
 
   let provider = generic
   let reason: ExportGuideResolutionReason = "missing"
-  if (requestedProviderSlug === "generic") {
+  if (requestedProviderSlug === GENERIC_EXPORT_GUIDE_PROVIDER_SLUG) {
     reason = "generic"
   } else if (EXPORT_GUIDE_PROVIDER_SLUG.test(requestedProviderSlug)) {
     const exact = catalogue.providers.find(
