@@ -1,34 +1,32 @@
 import AddRounded from "@mui/icons-material/AddRounded"
+import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded"
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import KeyboardRounded from "@mui/icons-material/KeyboardRounded"
 import MenuRounded from "@mui/icons-material/MenuRounded"
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded"
+import PrintRounded from "@mui/icons-material/PrintRounded"
 import SyncRounded from "@mui/icons-material/SyncRounded"
 import TodayRounded from "@mui/icons-material/TodayRounded"
+import Badge from "@mui/material/Badge"
 import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
 import IconButton from "@mui/material/IconButton"
+import ListItemIcon from "@mui/material/ListItemIcon"
+import ListItemText from "@mui/material/ListItemText"
+import Menu from "@mui/material/Menu"
+import MenuItem from "@mui/material/MenuItem"
 import Stack from "@mui/material/Stack"
-import ToggleButton from "@mui/material/ToggleButton"
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import { Link } from "@tanstack/react-router"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
+import { useState } from "react"
 import { AppButton, BrandMark, ThemeModeToggle } from "@/design/components"
 import type { CalendarViewMode } from "../types"
-
-const VIEW_OPTIONS: readonly {
-  value: CalendarViewMode
-  label: string
-  shortcut: string
-}[] = [
-  { value: "workWeek", label: "5 jours", shortcut: "5" },
-  { value: "week", label: "Semaine", shortcut: "W" },
-  { value: "day", label: "Jour", shortcut: "D" },
-  { value: "agenda", label: "Agenda", shortcut: "A" },
-]
+import { SearchButton } from "./SearchButton"
+import { ViewSwitcher } from "./ViewSwitcher"
 
 export type CalendarToolbarProps = {
   /** Hides navigation when the workspace is empty. */
@@ -44,6 +42,11 @@ export type CalendarToolbarProps = {
   onChangeView: (view: CalendarViewMode) => void
   onAddCalendar: () => void
   onShowShortcuts: () => void
+  /** Opens the course search (⌘K). */
+  onSearch: () => void
+  /** Downloads the visible calendars as one `.ics` file. */
+  onExport: () => void
+  onPrint: () => void
   sync: {
     visible: boolean
     fetching: boolean
@@ -67,15 +70,13 @@ export function CalendarToolbar({
   onChangeView,
   onAddCalendar,
   onShowShortcuts,
+  onSearch,
+  onExport,
+  onPrint,
   sync,
 }: CalendarToolbarProps) {
-  const options = mobile
-    ? VIEW_OPTIONS.filter(
-        (option) => option.value === "day" || option.value === "agenda",
-      )
-    : VIEW_OPTIONS
-  const selectedView = mobile && view !== "agenda" ? "day" : view
-
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
+  const closeMore = () => setMoreAnchor(null)
   const syncLabel = sync.fetching
     ? "Synchronisation…"
     : sync.error
@@ -97,6 +98,8 @@ export function CalendarToolbar({
         borderBottom: "1px solid",
         borderColor: "divider",
         bgcolor: "background.paper",
+        // Phones: tighter icon buttons leave the title its room.
+        "& .MuiIconButton-root": { padding: { xs: "6px", md: "8px" } },
       }}
     >
       {hasCalendars && (
@@ -179,52 +182,8 @@ export function CalendarToolbar({
               </IconButton>
             </Tooltip>
           )}
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={selectedView}
-            onChange={(_, value: CalendarViewMode | null) => {
-              if (value) onChangeView(value)
-            }}
-            aria-label="Vue du calendrier"
-            sx={(theme) => {
-              const { palette } = theme.vars ?? theme
-              return {
-                bgcolor: palette.bg.sunken,
-                borderRadius: "10px",
-                p: "3px",
-                gap: "2px",
-                "& .MuiToggleButton-root": {
-                  border: 0,
-                  borderRadius: "8px !important",
-                  px: { xs: 2, md: 3 },
-                  py: 1,
-                  fontSize: "0.8125rem",
-                  fontWeight: 650,
-                  lineHeight: 1.4,
-                  color: palette.fg.muted,
-                  textTransform: "none",
-                  "&.Mui-selected": {
-                    color: palette.fg.default,
-                    bgcolor: palette.bg.surface,
-                    boxShadow: palette.elevation.sm,
-                  },
-                  "&.Mui-selected:hover": { bgcolor: palette.bg.surface },
-                },
-              }
-            }}
-          >
-            {options.map((option) => (
-              <ToggleButton
-                key={option.value}
-                value={option.value}
-                aria-keyshortcuts={option.shortcut}
-              >
-                {option.label}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-          {sync.visible && (
+          <ViewSwitcher mobile={mobile} view={view} onChange={onChangeView} />
+          {sync.visible && !mobile && (
             <Tooltip title={syncLabel}>
               <IconButton
                 aria-label={syncLabel}
@@ -254,25 +213,107 @@ export function CalendarToolbar({
 
       {!hasCalendars && <Box sx={{ flex: 1 }} />}
 
-      {hasCalendars &&
-        (mobile ? (
-          <Tooltip title="Ajouter un calendrier">
+      {hasCalendars && <SearchButton compact={mobile} onClick={onSearch} />}
+      {hasCalendars && !mobile && (
+        <AppButton
+          size="small"
+          startIcon={<AddRounded />}
+          onClick={onAddCalendar}
+        >
+          Ajouter
+        </AppButton>
+      )}
+      {hasCalendars && (
+        <>
+          <Tooltip title="Plus d’actions">
             <IconButton
-              aria-label="Ajouter un calendrier"
-              onClick={onAddCalendar}
+              aria-label={
+                mobile && sync.visible && sync.error
+                  ? "Plus d’actions (synchronisation échouée)"
+                  : "Plus d’actions"
+              }
+              aria-haspopup="menu"
+              aria-expanded={moreAnchor !== null}
+              onClick={(event) => setMoreAnchor(event.currentTarget)}
             >
-              <AddRounded />
+              <Badge
+                variant="dot"
+                color="error"
+                invisible={!(mobile && sync.visible && sync.error)}
+              >
+                <MoreHorizRounded />
+              </Badge>
             </IconButton>
           </Tooltip>
-        ) : (
-          <AppButton
-            size="small"
-            startIcon={<AddRounded />}
-            onClick={onAddCalendar}
+          <Menu
+            anchorEl={moreAnchor}
+            open={moreAnchor !== null}
+            onClose={closeMore}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
           >
-            Ajouter
-          </AppButton>
-        ))}
+            {mobile && (
+              <MenuItem
+                onClick={() => {
+                  closeMore()
+                  onAddCalendar()
+                }}
+              >
+                <ListItemIcon>
+                  <AddRounded fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Ajouter un calendrier</ListItemText>
+              </MenuItem>
+            )}
+            {mobile && sync.visible && (
+              <MenuItem
+                disabled={sync.fetching}
+                onClick={() => {
+                  closeMore()
+                  sync.onRefresh()
+                }}
+              >
+                <ListItemIcon
+                  sx={{ color: sync.error ? "error.main" : undefined }}
+                >
+                  <SyncRounded fontSize="small" />
+                </ListItemIcon>
+                <ListItemText
+                  primary="Synchroniser"
+                  secondary={
+                    sync.error ? "Échec de la synchronisation" : syncLabel
+                  }
+                />
+              </MenuItem>
+            )}
+            <MenuItem
+              onClick={() => {
+                closeMore()
+                onExport()
+              }}
+            >
+              <ListItemIcon>
+                <CalendarMonthRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Exporter (.ics)"
+                secondary="Calendriers affichés"
+              />
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                closeMore()
+                onPrint()
+              }}
+            >
+              <ListItemIcon>
+                <PrintRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Imprimer</ListItemText>
+            </MenuItem>
+          </Menu>
+        </>
+      )}
       {!mobile && (
         <>
           {hasCalendars && (

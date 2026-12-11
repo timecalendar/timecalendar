@@ -2,7 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { ResponsiveSheet } from "@/design/components"
-import { SHORTCUTS } from "../hooks/useKeyboardShortcuts"
+import { formatShortcutKey, SHORTCUTS } from "../hooks/useKeyboardShortcuts"
 
 /** The keyboard shortcuts reference (`?`). */
 export function ShortcutsDialog({
@@ -51,7 +51,7 @@ export function ShortcutsDialog({
                     }
                   }}
                 >
-                  {key}
+                  {formatShortcutKey(key)}
                 </Box>
               ))}
             </Box>

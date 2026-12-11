@@ -1,4 +1,5 @@
 import AddRounded from "@mui/icons-material/AddRounded"
+import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import DriveFileRenameOutlineRounded from "@mui/icons-material/DriveFileRenameOutlineRounded"
 import LinkRounded from "@mui/icons-material/LinkRounded"
@@ -25,6 +26,8 @@ export type CalendarListProps = {
   calendars: readonly SavedCalendar[]
   store: WorkspaceStore
   onAdd: () => void
+  /** Downloads one calendar's courses as a `.ics` file. */
+  onExport: (calendar: SavedCalendar) => void
 }
 
 type PendingAction =
@@ -32,7 +35,12 @@ type PendingAction =
   | { type: "remove"; calendar: SavedCalendar }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
-export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
+export function CalendarList({
+  calendars,
+  store,
+  onAdd,
+  onExport,
+}: CalendarListProps) {
   const [menu, setMenu] = useState<{
     anchor: HTMLElement
     calendar: SavedCalendar
@@ -173,6 +181,17 @@ export function CalendarList({ calendars, store, onAdd }: CalendarListProps) {
             <ListItemText>Copier le lien de partage</ListItemText>
           </MenuItem>
         )}
+        <MenuItem
+          onClick={() => {
+            if (menu) onExport(menu.calendar)
+            closeMenu()
+          }}
+        >
+          <ListItemIcon>
+            <CalendarMonthRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Exporter en .ics</ListItemText>
+        </MenuItem>
         <MenuItem
           onClick={() => {
             if (menu) {

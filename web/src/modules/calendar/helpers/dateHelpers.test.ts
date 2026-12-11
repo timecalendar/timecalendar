@@ -4,11 +4,13 @@ import {
   allDayDateKey,
   computeSlotWindow,
   computeWorkWeekHiddenDays,
+  eventsByDay,
   findWeekWithEvents,
   formatCountdown,
   formatDateRange,
   formatDayHeading,
   formatDuration,
+  formatToolbarTitle,
   formatViewTitle,
   shiftAnchor,
   viewRange,
@@ -207,5 +209,56 @@ describe("French formatting", () => {
     expect(formatCountdown(local(14, 8, 30), FRIDAY)).toBe(
       "Lun. 14 déc. à 08:30",
     )
+  })
+})
+
+describe("formatToolbarTitle", () => {
+  const monday = local(14, 9)
+  it("shows the short month on phones and the week for their agenda", () => {
+    expect(formatToolbarTitle("day", monday, [], true)).toBe("Déc. 2026")
+    expect(formatToolbarTitle("agenda", monday, [], true)).toBe(
+      "14 – 20 déc. 2026",
+    )
+  })
+
+  it("drops an empty weekend from the 5-day title on desktop", () => {
+    expect(formatToolbarTitle("workWeek", monday, [], false)).toBe(
+      "14 – 18 déc. 2026",
+    )
+    const saturday = timed(local(19, 9), local(19, 10))
+    expect(formatToolbarTitle("workWeek", monday, [saturday], false)).toBe(
+      "14 – 19 déc. 2026",
+    )
+    expect(formatToolbarTitle("week", monday, [], false)).toBe(
+      "14 – 20 déc. 2026",
+    )
+  })
+})
+
+describe("eventsByDay", () => {
+  it("clips events to each day, all-day first, then by start", () => {
+    const late = timed(local(14, 14), local(14, 16), "late")
+    const early = timed(local(14, 8), local(14, 10), "early")
+    const overnight = timed(local(14, 22), local(15, 2), "night")
+    const allDay: CalendarEventData = {
+      ...timed(local(14), local(15), "all"),
+      allDay: true,
+      start: "2026-12-14T00:00:00.000Z",
+      end: "2026-12-15T00:00:00.000Z",
+    }
+    const days = eventsByDay([late, early, overnight, allDay], {
+      start: local(14),
+      end: local(16),
+    })
+    expect(days).toHaveLength(2)
+    expect(days[0]!.items.map((item) => item.event.uid)).toEqual([
+      "all",
+      "early",
+      "late",
+      "night",
+    ])
+    expect(days[0]!.items[3]!.end).toEqual(local(15))
+    expect(days[1]!.items.map((item) => item.event.uid)).toEqual(["night"])
+    expect(days[1]!.items[0]!.start).toEqual(local(15))
   })
 })

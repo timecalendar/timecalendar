@@ -15,10 +15,16 @@ It serves:
    timetable workspace (5-day, week, day and agenda views, a phone day
    timeline). Calendars, preferences and the last synced events live in the
    browser (`localStorage`); server functions relay sync and import calls to the
-   backend so tokens never travel in a URL. `/c/<token>` share links open it
-   with the import dialog prefilled. The timed grid is FullCalendar Standard
-   (MIT) behind the `TimedCalendarGrid` seam.
-3. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
+   backend so tokens never travel in a URL. Quick course search (`⌘K`, `/`),
+   RFC 5545 `.ics` export (one course, one calendar or everything visible) and
+   a print-only timetable (`@media print`). The timed grid is FullCalendar
+   Standard (MIT) behind the `TimedCalendarGrid` seam.
+3. **The shared timetable** (`/c/<token>`): a read-only public viewer of one
+   calendar with the same views, search, `.ics` download and print, and a way
+   to save it to the browser workspace. It is served with
+   `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy:
+   no-referrer`, and no Open Graph tag repeats the token.
+4. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
    to help a student export their timetable from ADE, Hyperplanning, Celcat or
    any iCal source. They talk to the app through `window.NativeApp.postMessage`.
 
@@ -64,7 +70,8 @@ both sides. `VITE_BACKEND_URL` / `VITE_FRONTEND_URL` are accepted as fallbacks.
 
 - `src/routes/` — file-based routes (thin: loader, `head`, layout)
 - `src/modules/` — feature modules (home, about, school, assistant, calendar,
-  support, privacy-policy, shared chrome)
+  public-calendar, support, privacy-policy, shared chrome); the calendar kit's
+  stories live next to its components
 - `src/design/` — the design system: tokens (light and dark), the MUI theme
   (`--tc-*` CSS variables), the OKLCH event appearance shared with the mobile
   app, presentational components and their stories
