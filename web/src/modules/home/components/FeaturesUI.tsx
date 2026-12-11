@@ -13,7 +13,7 @@ import {
 } from "@/modules/home/components/AppCTAs"
 import { Feature } from "@/modules/shared/components/ui/Feature"
 
-export function Features() {
+export function FeaturesUI() {
   const id = useId()
 
   return (

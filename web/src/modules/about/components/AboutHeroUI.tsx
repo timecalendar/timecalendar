@@ -2,7 +2,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { BrandBand } from "@/modules/shared/components/ui/BrandBand"
 
-export function AboutHero() {
+export function AboutHeroUI() {
   return (
     <BrandBand>
       <Stack spacing={4} sx={{ alignItems: "center", textAlign: "center" }}>

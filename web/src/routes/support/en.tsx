@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { siteUrl } from "@/lib/env"
 import { canonicalLinks } from "@/lib/seo"
-import { SUPPORT_PATHS } from "@/modules/support/SupportLayout"
-import { SupportEn } from "@/modules/support/SupportEn"
+import { SUPPORT_PATHS } from "@/modules/support/constants"
+import { SupportPage } from "@/modules/support/pages/SupportPage"
 import { HomeLayout } from "@/modules/shared/components/layouts/HomeLayout"
 
 export const Route = createFileRoute("/support/en")({
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/support/en")({
 function Page() {
   return (
     <HomeLayout>
-      <SupportEn />
+      <SupportPage lang="en" />
     </HomeLayout>
   )
 }
