@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { Link } from "@tanstack/react-router"
+import { useTranslation } from "react-i18next"
 import { BrandMark, StatusBadge } from "@/design/components"
 
 const ellipsis = {
@@ -24,12 +25,13 @@ export function PublicTimetableIdentityUI({
   /** "Mis à jour il y a…", or null when unknown. */
   updated: string | null
 }) {
+  const { t } = useTranslation()
   return (
     <>
       <Box
         component={Link}
         to="/"
-        aria-label="TimeCalendar, accueil"
+        aria-label={t("navigation.homeLink")}
         sx={{
           display: "inline-flex",
           textDecoration: "none",

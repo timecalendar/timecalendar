@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Check, Plus } from "./mockIcons"
 import type { ScreenUIProps } from "./mockTypes"
 import { PhoneUI } from "./PhoneUI"
@@ -8,48 +9,41 @@ import styles from "../page.module.css"
 
 /** The calendar sources screen mock. */
 export function SourcesScreenUI({ platform, theme }: ScreenUIProps) {
+  const { t } = useTranslation("mockups")
   const sources = [
-    {
-      title: "Master Interaction",
-      subtitle: "12 calendriers",
-      color: "violet",
-    },
-    { title: "Cours communs", subtitle: "8 calendriers", color: "blue" },
-    { title: "Personnel", subtitle: "3 événements", color: "coral" },
-  ]
+    { key: "master", color: "violet" },
+    { key: "shared", color: "blue" },
+    { key: "personal", color: "coral" },
+  ] as const
   return (
-    <PhoneUI
-      label="Sources · color identifies content, pink identifies actions"
-      platform={platform}
-      theme={theme}
-    >
+    <PhoneUI label={t("sources.label")} platform={platform} theme={theme}>
       <StatusBarUI />
       <main className={styles.screen}>
         <header className={styles.pageHeader}>
           <div>
-            <p className={styles.eyebrow}>MES DONNÉES</p>
-            <h2>Calendriers</h2>
+            <p className={styles.eyebrow}>{t("sources.eyebrow")}</p>
+            <h2>{t("sources.title")}</h2>
           </div>
-          <button className={styles.textButton}>Modifier</button>
+          <button className={styles.textButton}>{t("sources.edit")}</button>
         </header>
 
         <section className={styles.sourceSummary}>
           <CalendarMarkUI />
           <div>
-            <strong>23 calendriers synchronisés</strong>
-            <span>Mis à jour il y a 2 min</span>
+            <strong>{t("sources.synced")}</strong>
+            <span>{t("sources.updated")}</span>
           </div>
           <Check size={18} />
         </section>
 
-        <h3 className={styles.listTitle}>Sources actives</h3>
+        <h3 className={styles.listTitle}>{t("sources.active")}</h3>
         <div className={styles.sourceList}>
           {sources.map((source) => (
-            <div className={styles.sourceRow} key={source.title}>
+            <div className={styles.sourceRow} key={source.key}>
               <i className={`${styles.sourceDot} ${styles[source.color]}`} />
               <div>
-                <strong>{source.title}</strong>
-                <span>{source.subtitle}</span>
+                <strong>{t(`sources.items.${source.key}.title`)}</strong>
+                <span>{t(`sources.items.${source.key}.subtitle`)}</span>
               </div>
               <span className={styles.nativeSwitch}>
                 <i />
@@ -59,12 +53,9 @@ export function SourcesScreenUI({ platform, theme }: ScreenUIProps) {
         </div>
 
         <button className={styles.outlineButton}>
-          <Plus size={18} /> Ajouter un calendrier
+          <Plus size={18} /> {t("sources.add")}
         </button>
-        <p className={styles.helper}>
-          Les couleurs servent à reconnaître vos calendriers. Les interrupteurs
-          restent natifs et utilisent la couleur de marque.
-        </p>
+        <p className={styles.helper}>{t("sources.helper")}</p>
       </main>
       <TabBarUI active="settings" />
     </PhoneUI>

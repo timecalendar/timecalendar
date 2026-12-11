@@ -4,6 +4,7 @@ import Box from "@mui/material/Box"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { StatusBadge, SurfaceCard } from "@/design/components"
 import { formatUniversityName } from "@/modules/school/business/school"
 import type { School } from "@/modules/school/types/school"
@@ -19,6 +20,7 @@ type SchoolFormationsUIProps = {
 export function SchoolFormationsUI({
   school: { profile, name },
 }: SchoolFormationsUIProps) {
+  const { t, i18n } = useTranslation("school")
   const formations = profile.formations
   if (formations.length === 0) return null
 
@@ -27,9 +29,10 @@ export function SchoolFormationsUI({
       tone="sunken"
       icon={<SchoolRounded />}
       header={{
-        title: `Emploi du temps par formation à ${formatUniversityName(name)}`,
-        description:
-          "Quelle que soit votre formation, TimeCalendar vous aide à consulter vos cours facilement.",
+        title: t("formations.title", {
+          university: formatUniversityName(name, i18n.language),
+        }),
+        description: t("formations.description"),
       }}
     >
       <Grid container spacing={5}>
@@ -50,7 +53,7 @@ export function SchoolFormationsUI({
                   </Typography>
                 </Stack>
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                  Emploi du temps {formation} – {name}
+                  {t("formations.card", { formation, school: name })}
                 </Typography>
               </Stack>
             </SurfaceCard>
@@ -63,7 +66,7 @@ export function SchoolFormationsUI({
           tone="accent"
           size="medium"
           icon={<SchoolRounded />}
-          label="+ de nombreuses autres formations disponibles"
+          label={t("formations.more")}
         />
       </Box>
 
@@ -73,27 +76,23 @@ export function SchoolFormationsUI({
           component="h3"
           sx={{ textAlign: "center", mb: 8 }}
         >
-          Toutes vos formations {name} dans TimeCalendar
+          {t("formations.allTitle", { school: name })}
         </Typography>
         <Grid container spacing={8}>
           <Grid size={{ xs: 12, md: 6 }}>
             <Typography variant="title" component="h4" sx={{ mb: 2 }}>
-              Formations initiales
+              {t("formations.initial.title")}
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              Retrouvez tous vos cours de première année à la dernière année
-              avec les horaires exacts, les salles et les changements en temps
-              réel. Accessible pour tous types de cursus et spécialisations.
+              {t("formations.initial.description")}
             </Typography>
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
             <Typography variant="title" component="h4" sx={{ mb: 2 }}>
-              Formations spécialisées et avancées
+              {t("formations.advanced.title")}
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              Accédez à vos emplois du temps spécialisés, avec les séminaires,
-              les soutenances, les stages et tous les événements académiques
-              importants. Adapté à votre parcours d&apos;études.
+              {t("formations.advanced.description")}
             </Typography>
           </Grid>
         </Grid>

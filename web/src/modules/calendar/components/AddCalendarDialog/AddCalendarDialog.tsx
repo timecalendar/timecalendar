@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Tab from "@mui/material/Tab"
 import Tabs from "@mui/material/Tabs"
 import { useId, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { ResponsiveSheet } from "@/design/components"
 import { useWorkspaceStore } from "../../store/calendarStore"
@@ -25,11 +26,7 @@ export type AddCalendarDialogProps = {
   initialShared?: string
 }
 
-const TABS: { value: AddCalendarTab; label: string }[] = [
-  { value: "school", label: "Établissement" },
-  { value: "ical", label: "Lien iCal" },
-  { value: "shared", label: "Lien partagé" },
-]
+const TABS: readonly AddCalendarTab[] = ["school", "ical", "shared"]
 
 /** Adds a calendar from a school's groups, an iCal link or a shared link. */
 export function AddCalendarDialog({
@@ -39,12 +36,13 @@ export function AddCalendarDialog({
   initialTab = "school",
   initialShared = "",
 }: AddCalendarDialogProps) {
+  const { t } = useTranslation("calendar")
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()
   const limitReached = useWorkspaceStore(isCalendarLimitReached)
 
   const done: CalendarAddedHandler = (calendar, synced) => {
-    toast.success(`« ${calendar.name} » ajouté`)
+    toast.success(t("addCalendar.added", { name: calendar.name }))
     onAdded(calendar, synced)
     onClose()
   }
@@ -53,14 +51,12 @@ export function AddCalendarDialog({
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title="Ajouter un calendrier"
+      title={t("addCalendar.title")}
       width={560}
     >
       {limitReached ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Vous avez atteint la limite de {MAX_CALENDARS} calendriers
-          synchronisés. Supprimez-en un dans la barre latérale pour en ajouter
-          un nouveau.
+          {t("addCalendar.limitReached", { max: MAX_CALENDARS })}
         </Alert>
       ) : (
         <>
@@ -68,15 +64,15 @@ export function AddCalendarDialog({
             value={tab}
             onChange={(_, value: AddCalendarTab) => setTab(value)}
             variant="fullWidth"
-            aria-label="Source du calendrier"
+            aria-label={t("addCalendar.tabsLabel")}
             sx={{ mb: 4, borderBottom: 1, borderColor: "divider" }}
           >
             {TABS.map((item) => (
               <Tab
-                key={item.value}
-                value={item.value}
-                label={item.label}
-                id={`${tabsId}-${item.value}`}
+                key={item}
+                value={item}
+                label={t(`addCalendar.tabs.${item}`)}
+                id={`${tabsId}-${item}`}
                 aria-controls={`${tabsId}-panel`}
               />
             ))}

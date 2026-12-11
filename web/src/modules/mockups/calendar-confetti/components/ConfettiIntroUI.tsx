@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import styles from "../page.module.css"
 import type { MockPlatform, MockTheme } from "./mockTypes"
 
@@ -15,26 +16,24 @@ export function ConfettiIntroUI({
   onThemeChange,
   onPlatformChange,
 }: ConfettiIntroUIProps) {
+  const { t } = useTranslation("mockups")
   return (
     <header className={styles.intro}>
-      <span className={styles.kicker}>TIMECALENDAR · VISUAL EXPLORATION</span>
-      <h1>Calendar Confetti</h1>
-      <p>
-        Pink says “TimeCalendar.” The spectrum says “your day.” Native surfaces
-        keep both of them calm.
-      </p>
+      <span className={styles.kicker}>{t("intro.kicker")}</span>
+      <h1>{t("intro.title")}</h1>
+      <p>{t("intro.description")}</p>
       <div className={styles.legend}>
         <span>
           <i className={styles.brandSwatch} />
-          Brand & actions
+          {t("intro.legend.brand")}
         </span>
         <span>
           <i className={styles.spectrumSwatch} />
-          Events & context
+          {t("intro.legend.spectrum")}
         </span>
         <span>
           <i className={styles.neutralSwatch} />
-          Native surfaces
+          {t("intro.legend.neutral")}
         </span>
       </div>
       <div className={styles.previewControls}>
@@ -43,13 +42,13 @@ export function ConfettiIntroUI({
             className={theme === "light" ? styles.selectedControl : undefined}
             onClick={() => onThemeChange("light")}
           >
-            Light
+            {t("intro.theme.light")}
           </button>
           <button
             className={theme === "dark" ? styles.selectedControl : undefined}
             onClick={() => onThemeChange("dark")}
           >
-            Dark
+            {t("intro.theme.dark")}
           </button>
         </div>
         <div>
@@ -57,7 +56,7 @@ export function ConfettiIntroUI({
             className={platform === "ios" ? styles.selectedControl : undefined}
             onClick={() => onPlatformChange("ios")}
           >
-            iOS
+            {t("intro.platform.ios")}
           </button>
           <button
             className={
@@ -65,7 +64,7 @@ export function ConfettiIntroUI({
             }
             onClick={() => onPlatformChange("android")}
           >
-            Android
+            {t("intro.platform.android")}
           </button>
         </div>
       </div>

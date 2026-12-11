@@ -1,0 +1,45 @@
+{
+  "notFound": {
+    "title": "Timetable not found",
+    "description": "This share link does not exist or has expired. Ask the person who sent it for a new link, or find your school’s timetable.",
+    "openWebApp": "Open the web app",
+    "findSchool": "Find my school"
+  },
+  "loading": "Loading the timetable",
+  "updated": {
+    "justNow": "Updated just now",
+    "ago": "Updated {distance} ago"
+  },
+  "actions": {
+    "menu": "Menu",
+    "openInWebApp": "Open in the web app",
+    "print": "Print",
+    "copyLink": "Copy link",
+    "shortcuts": "Keyboard shortcuts"
+  },
+  "toast": {
+    "linkCopied": "Link copied",
+    "copyFailed": "Could not copy the link",
+    "alreadySaved": "“{name}” is already in your workspace",
+    "saved": "“{name}” added to your workspace",
+    "saveFailed": "Could not add this calendar"
+  },
+  "period": {
+    "previous": "Previous period",
+    "previousTooltip": "Previous period (←)",
+    "next": "Next period",
+    "nextTooltip": "Next period (→)",
+    "today": "Today",
+    "todayLabel": "Today"
+  },
+  "openInApp": {
+    "region": "TimeCalendar mobile app",
+    "title": "TimeCalendar app",
+    "onAppStore": "On the App Store",
+    "onGooglePlay": "On Google Play",
+    "open": "Open",
+    "openLabel": "Open in TimeCalendar",
+    "desktop": "Get this timetable on your phone with the TimeCalendar app: <appStore>App Store</appStore> and <googlePlay>Google Play</googlePlay>",
+    "dismiss": "Hide the app suggestion"
+  }
+}

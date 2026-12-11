@@ -1,3 +1,5 @@
+import { i18n } from "@/lib/i18n"
+
 export type SupportLanguage = "fr" | "en"
 
 export const SUPPORT_PATHS = {
@@ -10,32 +12,31 @@ export const GITHUB_ISSUES_URL =
 
 export const STATUS_URL = "https://status.timecalendar.app/"
 
-/** The anchored sections of the help page, in page order, per language. */
+/** The anchored sections of the help page, in page order. */
+export const SUPPORT_SECTION_KEYS = [
+  "import",
+  "updates",
+  "notifications",
+  "qrCode",
+  "version4",
+  "report",
+  "contact",
+] as const
+
+export type SupportSectionKey = (typeof SUPPORT_SECTION_KEYS)[number]
+
+const sectionsIn = (lang: SupportLanguage) => {
+  const t = i18n.getFixedT(lang, "support")
+  return SUPPORT_SECTION_KEYS.map((key) => ({
+    id: t(`sections.${key}.id`),
+    title: t(`sections.${key}.title`),
+  }))
+}
+
+/** Each section's anchor and title, per language, from the `support` catalogs. */
 export const SUPPORT_SECTIONS = {
-  fr: [
-    {
-      id: "importer",
-      title: "Importer l’emploi du temps de votre établissement",
-    },
-    { id: "mise-a-jour", title: "Mon emploi du temps ne se met pas à jour" },
-    { id: "notifications", title: "Je ne reçois pas de notifications" },
-    { id: "qr-code", title: "Le scan du QR code ne fonctionne pas" },
-    { id: "version-4", title: "Passer de la version 3 à la version 4" },
-    {
-      id: "signaler",
-      title: "Signaler un établissement manquant ou un bug",
-    },
-    { id: "contact", title: "Nous contacter" },
-  ],
-  en: [
-    { id: "import", title: "Import your school timetable" },
-    { id: "updates", title: "My timetable doesn’t update" },
-    { id: "notifications", title: "I don’t get notifications" },
-    { id: "qr-code", title: "QR code scanning doesn’t work" },
-    { id: "version-4", title: "Upgrading from version 3 to version 4" },
-    { id: "report", title: "Report a missing school or a bug" },
-    { id: "contact", title: "Contact us" },
-  ],
+  fr: sectionsIn("fr"),
+  en: sectionsIn("en"),
 } as const satisfies Record<
   SupportLanguage,
   ReadonlyArray<{ id: string; title: string }>

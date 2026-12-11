@@ -3,29 +3,34 @@ import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { zodResolver } from "@hookform/resolvers/zod"
+import type { TFunction } from "i18next"
+import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { AppButton } from "@/design/components"
 import { extractCalendarToken } from "../../business/calendarToken"
 import type { FormHelpers } from "../../types"
 
-const schema = z
-  .object({
-    link: z.string().transform((value, ctx) => {
-      const token = extractCalendarToken(value)
-      if (token) return token
-      ctx.issues.push({
-        code: "custom",
-        message: "Ce lien de partage n'est pas reconnu.",
-        input: value,
-      })
-      return z.NEVER
-    }),
-  })
-  .transform(({ link }) => ({ token: link }))
+const createSchema = (t: TFunction<"calendar">) =>
+  z
+    .object({
+      link: z.string().transform((value, ctx) => {
+        const token = extractCalendarToken(value)
+        if (token) return token
+        ctx.issues.push({
+          code: "custom",
+          message: t("addCalendar.shared.unrecognized"),
+          input: value,
+        })
+        return z.NEVER
+      }),
+    })
+    .transform(({ link }) => ({ token: link }))
 
-export type SharedFormValues = z.output<typeof schema>
-export type SharedFormFields = z.input<typeof schema>
+type Schema = ReturnType<typeof createSchema>
+export type SharedFormValues = z.output<Schema>
+export type SharedFormFields = z.input<Schema>
 
 export type SharedFormProps = {
   /** Prefills the field (a `/c/<token>` link was opened). */
@@ -43,6 +48,8 @@ export function SharedForm({
   pending,
   onSubmit,
 }: SharedFormProps) {
+  const { t } = useTranslation("calendar")
+  const schema = useMemo(() => createSchema(t), [t])
   const { control, handleSubmit, setError, reset, formState } = useForm<
     SharedFormFields,
     unknown,
@@ -65,8 +72,7 @@ export function SharedForm({
       }
     >
       <Typography variant="body2" sx={{ color: "text.secondary" }}>
-        Collez le lien qu’un camarade vous a partagé (timecalendar.app/c/…) ou
-        directement son code.
+        {t("addCalendar.shared.intro")}
       </Typography>
       <Controller
         control={control}
@@ -77,7 +83,7 @@ export function SharedForm({
             autoFocus
             fullWidth
             required
-            label="Lien partagé ou code"
+            label={t("addCalendar.shared.label")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message ?? " "}
             slotProps={{
@@ -90,7 +96,7 @@ export function SharedForm({
         <Alert severity="error">{formState.errors.root.message}</Alert>
       )}
       <AppButton type="submit" loading={pending}>
-        Ajouter ce calendrier
+        {t("addCalendar.shared.submit")}
       </AppButton>
     </Stack>
   )

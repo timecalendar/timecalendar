@@ -1,26 +1,10 @@
 import type { PropsWithChildren } from "react"
+import { useTranslation } from "react-i18next"
 import { DocumentLayout } from "@/modules/shared/components/layouts/DocumentLayout"
 import {
   SUPPORT_PATHS,
   type SupportLanguage,
 } from "@/modules/support/constants"
-
-const copy = {
-  fr: {
-    title: "Aide et support",
-    intro:
-      "Tout ce qu’il faut pour importer votre emploi du temps dans TimeCalendar, résoudre les problèmes les plus courants et nous contacter.",
-    switchLabel: "Read in English",
-    contents: "Sommaire",
-  },
-  en: {
-    title: "Help and support",
-    intro:
-      "Everything you need to import your timetable into TimeCalendar, fix the most common problems and get in touch.",
-    switchLabel: "Lire en français",
-    contents: "Contents",
-  },
-} as const
 
 export type SupportLayoutUIProps = PropsWithChildren<{
   lang: SupportLanguage
@@ -33,20 +17,20 @@ export function SupportLayoutUI({
   sections,
   children,
 }: SupportLayoutUIProps) {
-  const text = copy[lang]
+  const { t } = useTranslation("support", { lng: lang })
   const otherLang: SupportLanguage = lang === "fr" ? "en" : "fr"
 
   return (
     <DocumentLayout
       lang={lang}
-      title={text.title}
-      intro={text.intro}
+      title={t("layout.title")}
+      intro={t("layout.intro")}
       switchTo={{
         to: SUPPORT_PATHS[otherLang],
         lang: otherLang,
-        label: text.switchLabel,
+        label: t("layout.switchLanguage"),
       }}
-      contents={{ label: text.contents, sections }}
+      contents={{ label: t("layout.contents"), sections }}
     >
       {children}
     </DocumentLayout>

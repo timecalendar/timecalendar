@@ -5,6 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress"
 import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, Suspense } from "react"
 import { ErrorBoundary } from "react-error-boundary"
+import { useTranslation } from "react-i18next"
 import { EmptyState } from "@/design/components"
 
 export type SuspenseErrorBoundaryProps = {
@@ -19,16 +20,6 @@ export type SuspenseErrorBoundaryProps = {
   resetKeys?: unknown[]
 }
 
-const defaultLoadingFallback = (
-  <Box
-    role="status"
-    aria-label="Chargement"
-    sx={{ display: "flex", justifyContent: "center", paddingBlock: 6 }}
-  >
-    <CircularProgress size={32} />
-  </Box>
-)
-
 /**
  * Suspense plus an error boundary for a page or a long-lived layout. Loading
  * shows `fallback`; a thrown error (a failed `useSuspenseQuery`, a render bug)
@@ -37,11 +28,12 @@ const defaultLoadingFallback = (
  */
 export const SuspenseErrorBoundary = ({
   children,
-  fallback = defaultLoadingFallback,
-  errorTitle = "Une erreur est survenue",
-  errorDescription = "Ce contenu n’a pas pu être chargé. Réessayez dans quelques instants.",
+  fallback,
+  errorTitle,
+  errorDescription,
   resetKeys,
 }: SuspenseErrorBoundaryProps) => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
 
   return (
@@ -54,17 +46,35 @@ export const SuspenseErrorBoundary = ({
         <EmptyState
           size="compact"
           icon={<ErrorOutlineRounded />}
-          title={errorTitle}
-          description={errorDescription}
+          title={errorTitle ?? t("error.title")}
+          description={errorDescription ?? t("error.contentDescription")}
           action={
             <Button variant="contained" onClick={resetErrorBoundary}>
-              Réessayer
+              {t("actions.retry")}
             </Button>
           }
         />
       )}
     >
-      <Suspense fallback={fallback}>{children}</Suspense>
+      <Suspense
+        fallback={
+          fallback ?? (
+            <Box
+              role="status"
+              aria-label={t("loading.label")}
+              sx={{
+                display: "flex",
+                justifyContent: "center",
+                paddingBlock: 6,
+              }}
+            >
+              <CircularProgress size={32} />
+            </Box>
+          )
+        }
+      >
+        {children}
+      </Suspense>
     </ErrorBoundary>
   )
 }

@@ -8,6 +8,7 @@ import {
   type GroupPickerFields,
   type GroupPickerValues,
 } from "./GroupPickerForm"
+import { useTranslation } from "react-i18next"
 
 /** Imports the groups picked in a school's list as one calendar. */
 export function GroupImport({
@@ -19,6 +20,7 @@ export function GroupImport({
   groups: readonly FlatSchoolGroup[]
   onDone: CalendarAddedHandler
 }) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const mutation = useImportSchoolGroupsMutation()
 
@@ -47,11 +49,11 @@ export function GroupImport({
             )
             onDone(saved.calendar, saved.result)
           } catch (error) {
-            setError("root", { message: importErrorMessage(error) })
+            setError("root", { message: importErrorMessage(error, t) })
           }
         },
         onError: (error) =>
-          setError("root", { message: importErrorMessage(error) }),
+          setError("root", { message: importErrorMessage(error, t) }),
       },
     )
   }

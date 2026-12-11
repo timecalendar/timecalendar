@@ -2,6 +2,7 @@ import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded"
 import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import type { SchoolOption } from "../../types"
 import { SchoolAvatarUI } from "./SchoolAvatarUI"
 
@@ -13,10 +14,11 @@ export function SchoolHeaderUI({
   school: SchoolOption
   onBack: () => void
 }) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
       <IconButton
-        aria-label="Retour à la liste des établissements"
+        aria-label={t("addCalendar.school.back")}
         onClick={onBack}
         size="small"
       >

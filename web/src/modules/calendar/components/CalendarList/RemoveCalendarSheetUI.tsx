@@ -1,4 +1,5 @@
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@/design/components"
 
 export type RemoveCalendarSheetUIProps = {
@@ -16,26 +17,26 @@ export function RemoveCalendarSheetUI({
   onCancel,
   onConfirm,
 }: RemoveCalendarSheetUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <ResponsiveSheet
       open={open}
       onClose={onCancel}
-      title="Supprimer ce calendrier ?"
+      title={t("calendarList.removeSheet.title")}
       width={420}
       actions={
         <>
           <AppButton variant="text" onClick={onCancel}>
-            Annuler
+            {t("calendarList.removeSheet.cancel")}
           </AppButton>
           <AppButton color="error" onClick={onConfirm}>
-            Supprimer
+            {t("calendarList.removeSheet.confirm")}
           </AppButton>
         </>
       }
     >
       <Typography sx={{ color: "text.secondary" }}>
-        « {name} » disparaîtra de ce navigateur. Vous pourrez l’ajouter à
-        nouveau plus tard avec son lien.
+        {t("calendarList.removeSheet.body", { name })}
       </Typography>
     </ResponsiveSheet>
   )

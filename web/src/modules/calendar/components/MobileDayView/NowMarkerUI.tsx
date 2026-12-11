@@ -1,13 +1,15 @@
 import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { formatTime } from "../../business/dateHelpers"
 
 /** The current time as a separator between today's courses. */
 export function NowMarkerUI({ now }: { now: Date }) {
+  const { t } = useTranslation("calendar")
   return (
     <Box
       role="separator"
-      aria-label={`Maintenant, ${formatTime(now)}`}
+      aria-label={t("dayView.now", { time: formatTime(now) })}
       sx={{
         display: "flex",
         alignItems: "center",

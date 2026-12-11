@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
+import { useTranslation } from "react-i18next"
 import { eventInterval, formatTimeRange } from "../../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 import type { WorkspaceEvent } from "../../types"
@@ -28,9 +29,10 @@ export function SearchResultUI({
   onHover,
   onPick,
 }: SearchResultUIProps) {
+  const { t } = useTranslation("calendar")
   const { start, end } = eventInterval(event)
   const when = `${capitalize(format(start, "EEE d MMM", { locale: fr }))}, ${
-    event.allDay ? "journée" : formatTimeRange(start, end)
+    event.allDay ? t("search.allDay") : formatTimeRange(start, end)
   }`
   const teacherText = event.teachers.join(", ")
   return (
@@ -103,7 +105,7 @@ export function SearchResultUI({
             </>
           )}
           {teacherText && `, ${teacherText}`}
-          {event.canceled && " (Annulé)"}
+          {event.canceled && ` ${t("search.canceled")}`}
         </Typography>
       </Box>
       {showCalendar ? (

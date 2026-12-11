@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import type { Theme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SUBJECT_EMOJIS } from "../../business/subjectOverrides"
 
 const chipSx = (selected: boolean) => (theme: Theme) => {
@@ -23,6 +24,7 @@ export function SubjectEmojiPickerUI({
   value: string
   onChange: (emoji: string) => void
 }) {
+  const { t } = useTranslation("calendar")
   return (
     <Box>
       <Typography
@@ -30,15 +32,15 @@ export function SubjectEmojiPickerUI({
         component="p"
         sx={{ mb: 1.5, color: "text.secondary" }}
       >
-        Emoji
+        {t("subjects.editor.emoji")}
       </Typography>
       <Box
         role="group"
-        aria-label="Emoji de la matière"
+        aria-label={t("subjects.editor.emojiGroup")}
         sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
       >
         <ButtonBase
-          aria-label="Aucun emoji"
+          aria-label={t("subjects.editor.noEmoji")}
           aria-pressed={value === ""}
           onClick={() => onChange("")}
           sx={[
@@ -51,14 +53,14 @@ export function SubjectEmojiPickerUI({
             },
           ]}
         >
-          Aucun
+          {t("subjects.editor.noEmojiShort")}
         </ButtonBase>
         {SUBJECT_EMOJIS.map((item) => (
           <ButtonBase
             key={item.emoji}
-            aria-label={item.label}
+            aria-label={t(`subjects.emojis.${item.name}`)}
             aria-pressed={value === item.emoji}
-            title={item.label}
+            title={t(`subjects.emojis.${item.name}`)}
             onClick={() => onChange(item.emoji)}
             sx={[chipSx(value === item.emoji), { width: 36, fontSize: "1rem" }]}
           >

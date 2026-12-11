@@ -1,18 +1,20 @@
 import EventBusyRounded from "@mui/icons-material/EventBusyRounded"
 import Stack from "@mui/material/Stack"
+import { useTranslation } from "react-i18next"
 import { EmptyState } from "@/design/components"
 import { ButtonLink } from "@/modules/shared/components/RouterLink"
 import { StateShellUI } from "./StateShellUI"
 
 /** The link points to no timetable: an invalid, unknown or expired token. */
 export function PublicTimetableNotFoundUI() {
+  const { t } = useTranslation("publicCalendar")
   return (
     <StateShellUI>
       <EmptyState
         icon={<EventBusyRounded />}
         titleComponent="h1"
-        title="Emploi du temps introuvable"
-        description="Ce lien de partage n’existe pas ou a expiré. Demandez un nouveau lien à la personne qui vous l’a envoyé, ou retrouvez l’emploi du temps de votre école."
+        title={t("notFound.title")}
+        description={t("notFound.description")}
         action={
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -20,10 +22,10 @@ export function PublicTimetableNotFoundUI() {
             sx={{ alignItems: "center" }}
           >
             <ButtonLink to="/app" forward>
-              Ouvrir l’app web
+              {t("notFound.openWebApp")}
             </ButtonLink>
             <ButtonLink to="/ecoles" variant="outlined">
-              Trouver mon école
+              {t("notFound.findSchool")}
             </ButtonLink>
           </Stack>
         }

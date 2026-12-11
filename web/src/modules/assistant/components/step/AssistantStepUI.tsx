@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import AssistantLayoutUI from "@/modules/assistant/components/AssistantLayoutUI"
 import type { StepContent } from "@/modules/assistant/types/StepContent"
 
@@ -12,10 +13,17 @@ type Props = {
   onPrevious: () => void
 }
 
+/** Tags a step's description or legend may hold. */
+const richText = { p: <p />, strong: <strong /> }
+
 const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
+  const { t } = useTranslation("assistant")
   const step = steps[stepIndex]
   if (!step) return null
-  const { image, legend, title, description } = step
+  const { image, title, description } = step
+  const legend = step.legend && (
+    <Trans t={t} i18nKey={step.legend} components={richText} />
+  )
 
   return (
     <AssistantLayoutUI image={image} legend={legend}>
@@ -34,10 +42,13 @@ const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
               component="p"
               sx={{ color: "accent.fg" }}
             >
-              Étape {stepIndex + 1} / {steps.length}
+              {t("step.progress", {
+                current: stepIndex + 1,
+                total: steps.length,
+              })}
             </Typography>
             <Typography variant="h2" component="h2">
-              {title}
+              {t(title)}
             </Typography>
           </Stack>
           <Typography
@@ -48,7 +59,7 @@ const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
               "& strong": { color: "text.primary" },
             }}
           >
-            {description}
+            <Trans t={t} i18nKey={description} components={richText} />
           </Typography>
           {(image || legend) && (
             <Box sx={{ display: { md: "none" } }}>
@@ -84,10 +95,10 @@ const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
             sx={{ justifyContent: "flex-end" }}
           >
             <Button onClick={onPrevious} variant="outlined">
-              Retour
+              {t("step.back")}
             </Button>
             <Button onClick={onNext} variant="contained">
-              Suivant
+              {t("step.next")}
             </Button>
           </Stack>
         </Stack>

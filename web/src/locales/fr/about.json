@@ -1,0 +1,29 @@
+{
+  "hero": {
+    "title": "À propos",
+    "subtitle": "Une interface simple et intuitive pour vos emplois du temps"
+  },
+  "process": {
+    "title": "Fonctionnement",
+    "connection": {
+      "title": "Connexion directe",
+      "body": "Nous nous connectons directement au calendrier de votre établissement, afin de récupérer et d'afficher la dernière version de votre emploi du temps."
+    },
+    "processing": {
+      "title": "Traitement et affichage",
+      "body": "Nous traitons les données de votre établissement afin de proposer un emploi du temps clair et compréhensible."
+    },
+    "sync": {
+      "title": "Synchronisation permanente",
+      "body": "Grâce à notre connexion, nous récupérons en temps réel les dernières modifications de votre emploi du temps."
+    }
+  },
+  "beta": {
+    "title": "Bêta fermée",
+    "heading": "Nous recherchons des bêta testeurs !",
+    "intro": "Pour améliorer la vie universitaire et offrir aux étudiants la meilleure expérience utilisateur, nous recherchons des testeurs pour la nouvelle version de notre application Android et iOS.",
+    "perks": "En tant que testeur de l'application, vous obtiendrez en avant-première les nouvelles fonctionnalités. Vous pourrez ainsi tester les dernières nouveautés et donner vos retours.",
+    "signUp": "S'inscrire à la bêta fermée",
+    "mockupAlt": "Mockup TimeCalendar"
+  }
+}

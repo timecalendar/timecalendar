@@ -4,6 +4,7 @@ import ShareRounded from "@mui/icons-material/ShareRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import type { AddCalendarTab } from "../../types"
 import { ActionCardUI } from "./ActionCardUI"
 import { WelcomePreviewUI } from "./WelcomePreviewUI"
@@ -14,6 +15,7 @@ export type WelcomeEmptyStateUIProps = {
 
 /** The first visit: how to bring a timetable in. */
 export function WelcomeEmptyStateUI({ onAdd }: WelcomeEmptyStateUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Box sx={{ height: "100%", overflowY: "auto" }}>
       <Box
@@ -38,31 +40,30 @@ export function WelcomeEmptyStateUI({ onAdd }: WelcomeEmptyStateUIProps) {
               component="h1"
               sx={{ fontSize: { xs: "2rem", md: "2.5rem" } }}
             >
-              Ajoutez votre emploi du temps
+              {t("welcome.title")}
             </Typography>
             <Typography sx={{ color: "text.secondary", maxWidth: 520 }}>
-              Choisissez votre établissement ou importez le lien de votre
-              calendrier.
+              {t("welcome.subtitle")}
             </Typography>
           </Stack>
           <Stack spacing={2.5}>
             <ActionCardUI
               primary
               icon={<SchoolRounded />}
-              title="Choisir mon établissement"
-              description="Retrouvez votre université et vos groupes."
+              title={t("welcome.school.title")}
+              description={t("welcome.school.description")}
               onClick={() => onAdd("school")}
             />
             <ActionCardUI
               icon={<LinkRounded />}
-              title="Importer un lien iCal"
-              description="Collez le lien .ics exporté depuis votre ENT."
+              title={t("welcome.ical.title")}
+              description={t("welcome.ical.description")}
               onClick={() => onAdd("ical")}
             />
             <ActionCardUI
               icon={<ShareRounded />}
-              title="Ouvrir un lien partagé"
-              description="Un camarade vous a envoyé son calendrier."
+              title={t("welcome.shared.title")}
+              description={t("welcome.shared.description")}
               onClick={() => onAdd("shared")}
             />
           </Stack>

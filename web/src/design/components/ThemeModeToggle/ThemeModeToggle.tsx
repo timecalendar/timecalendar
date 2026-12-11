@@ -11,15 +11,22 @@ import MenuItem from "@mui/material/MenuItem"
 import { useColorScheme } from "@mui/material/styles"
 import Tooltip from "@mui/material/Tooltip"
 import { useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 export type ThemeMode = "light" | "dark" | "system"
 
 export type ThemeModeToggleLabels = Record<ThemeMode, string>
 
-const defaultLabels: ThemeModeToggleLabels = {
-  light: "Clair",
-  dark: "Sombre",
-  system: "Système",
+/** The modes' labels from the `design` catalog, unless the caller passes its own. */
+const useModeLabels = (labels?: ThemeModeToggleLabels) => {
+  const { t } = useTranslation("design")
+  return (
+    labels ?? {
+      light: t("theme.light"),
+      dark: t("theme.dark"),
+      system: t("theme.system"),
+    }
+  )
 }
 
 const ICONS: Record<ThemeMode, ReactNode> = {
@@ -36,14 +43,19 @@ const MODES: readonly ThemeMode[] = ["light", "dark", "system"]
  * natively without an intermediate wrapper.
  */
 export function useThemeModeMenuItems({
-  labels = defaultLabels,
-  heading = "Thème",
+  labels: customLabels,
+  heading: customHeading,
   onSelect,
 }: {
   labels?: ThemeModeToggleLabels
+  /** The list's subheader; `null` hides it. Defaults to the catalog's "Thème". */
   heading?: string | null
   onSelect?: () => void
 } = {}): ReactNode[] {
+  const { t } = useTranslation("design")
+  const labels = useModeLabels(customLabels)
+  const heading =
+    customHeading === undefined ? t("theme.heading") : customHeading
   const { mode, setMode } = useColorScheme()
   const active: ThemeMode = mode ?? "system"
 
@@ -102,10 +114,12 @@ export function useThemeModeMenuItems({
  * MUI's `useColorScheme` (CSS variables, no flash).
  */
 export const ThemeModeToggle = ({
-  labels = defaultLabels,
+  labels: customLabels,
 }: {
   labels?: ThemeModeToggleLabels
 }) => {
+  const { t } = useTranslation("design")
+  const labels = useModeLabels(customLabels)
   const { mode, systemMode } = useColorScheme()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const resolved: "light" | "dark" =
@@ -121,9 +135,9 @@ export const ThemeModeToggle = ({
 
   return (
     <>
-      <Tooltip title="Thème">
+      <Tooltip title={t("theme.heading")}>
         <IconButton
-          aria-label={`Thème : ${labels[current]}`}
+          aria-label={t("theme.current", { mode: labels[current] })}
           aria-haspopup="menu"
           aria-expanded={anchor !== null}
           onClick={(event) => setAnchor(event.currentTarget)}

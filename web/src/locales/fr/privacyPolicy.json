@@ -1,0 +1,133 @@
+{
+  "layout": {
+    "title": "Politique de confidentialité",
+    "updated": "Dernière mise à jour : 10 décembre 2026",
+    "switchLanguage": "Read in English"
+  },
+  "summary": {
+    "id": "resume",
+    "title": "En bref",
+    "intro": "TimeCalendar affiche l’emploi du temps de votre établissement et vous prévient quand un cours change. L’application est fournie gratuitement par son éditeur, responsable du traitement des données décrites ici, que vous pouvez joindre à <contact/>.",
+    "points": {
+      "noAccount": "Aucun compte : l’application ne vous demande ni nom, ni prénom, ni mot de passe.",
+      "noAds": "Aucune publicité, aucun suivi publicitaire, aucune revente de données.",
+      "onDevice": "Vos événements personnels, checklists, événements masqués et préférences restent sur votre appareil.",
+      "serverMinimum": "Nos serveurs ne reçoivent que ce qui est nécessaire pour synchroniser vos calendriers et vous envoyer des notifications."
+    },
+    "scope": "Cette politique s’applique à l’application TimeCalendar (iPhone, iPad et Android) et au site timecalendar.app."
+  },
+  "onDevice": {
+    "id": "donnees-appareil",
+    "title": "Données stockées sur votre appareil",
+    "intro": "Les données suivantes sont enregistrées uniquement dans le stockage local de l’application. Elles ne sont pas envoyées à nos serveurs et sont supprimées quand vous désinstallez l’application :",
+    "items": {
+      "school": "l’établissement et les groupes que vous avez choisis, et la liste de vos calendriers ;",
+      "offlineCopy": "une copie de votre emploi du temps, pour le consulter hors ligne ;",
+      "personalEvents": "vos événements personnels, vos checklists d’événements et les événements que vous avez masqués ;",
+      "preferences": "vos préférences : thème, langue, fuseau horaire, réglages des notifications ;",
+      "contactEmail": "l’adresse e-mail saisie dans le formulaire de contact, si vous l’avez utilisé, pour ne pas avoir à la retaper."
+    }
+  },
+  "server": {
+    "id": "donnees-serveur",
+    "title": "Données traitées par nos serveurs",
+    "calendars": {
+      "title": "Calendriers synchronisés",
+      "body": "Quand vous choisissez votre établissement et vos groupes, ou que vous importez un lien iCal (collé ou scanné depuis un QR code), ce lien est envoyé à nos serveurs. Ils le conservent avec un identifiant de calendrier (token) pour récupérer régulièrement l’emploi du temps, détecter les changements et vous les transmettre. Un lien iCal peut contenir un identifiant personnel attribué par votre établissement : nous ne l’utilisons que pour lire ce calendrier."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "body": "Si vous autorisez les notifications, l’application envoie à nos serveurs le jeton de notification de votre appareil (token Firebase Cloud Messaging), vos réglages de notification et les identifiants de vos calendriers. Ce jeton n’est lié à aucune identité : il sert uniquement à vous prévenir quand un cours est ajouté, modifié ou annulé. Vous pouvez désactiver les notifications à tout moment dans l’application ou dans les réglages de votre appareil."
+    },
+    "contactForm": {
+      "title": "Formulaire de contact",
+      "body": "Le formulaire de contact est facultatif. Si vous l’utilisez, nous recevons votre message, l’adresse e-mail que vous indiquez pour vous répondre, les identifiants de vos calendriers et une description technique de l’appareil (modèle, système d’exploitation, version de l’application). Quand vous signalez un import qui échoue, le lien du calendrier et le nom de l’établissement peuvent être joints pour nous aider à corriger le problème."
+    },
+    "migration": {
+      "title": "Rapport de migration vers la version 4",
+      "body": "Lors du premier lancement de la version 4, l’application reprend les données de la version précédente présentes sur l’appareil, puis envoie une seule fois un rapport technique anonyme : nombre d’éléments repris ou ignorés par catégorie, durée, résultat, plateforme, versions de l’application et du système, et identifiants de calendriers. Ce rapport ne contient ni le contenu de vos événements, ni nom, ni adresse e-mail."
+    },
+    "logs": {
+      "title": "Journaux des serveurs",
+      "body": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques conservés pour une durée limitée, à des fins de sécurité et de diagnostic."
+    }
+  },
+  "diagnostics": {
+    "id": "diagnostics",
+    "title": "Diagnostics et statistiques d’usage",
+    "items": {
+      "crashlytics": "<strong>Firebase Crashlytics</strong> reçoit un rapport quand l’application plante ou rencontre une erreur : modèle de l’appareil, version du système et de l’application, trace de l’erreur et contexte technique. Ces rapports servent uniquement à corriger les bugs.",
+      "analytics": "<strong>Firebase Analytics</strong> mesure l’utilisation des écrans et des fonctionnalités pour améliorer l’application, à l’aide d’un identifiant d’installation aléatoire, sans identifiant publicitaire, sans personnalisation publicitaire et sans suivi entre applications ou sites."
+    },
+    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires."
+  },
+  "camera": {
+    "id": "camera",
+    "title": "Caméra",
+    "body": "L’application demande l’accès à la caméra uniquement pour scanner le QR code d’un calendrier. L’image n’est ni enregistrée ni envoyée : seul le lien contenu dans le QR code est utilisé. Aucune autre permission (position, contacts, photos, micro) n’est demandée."
+  },
+  "hosting": {
+    "id": "hebergement",
+    "title": "Hébergement et sous-traitants",
+    "intro": "Nous ne vendons ni ne partageons vos données. Elles sont traitées pour notre compte par les prestataires suivants :",
+    "providers": {
+      "digitalOcean": "<strong>DigitalOcean</strong> : hébergement de nos serveurs et de notre base de données dans l’Union européenne (centre de données de Francfort, Allemagne). <external>Politique de confidentialité</external>",
+      "cloudflare": "<strong>Cloudflare (R2)</strong> : distribution des mises à jour de l’application. <external>Politique de confidentialité</external>",
+      "firebase": "<strong>Google Firebase</strong> : Cloud Messaging (envoi des notifications), Crashlytics (rapports de plantage) et Analytics (statistiques d’usage sans suivi publicitaire). <external>Confidentialité et sécurité dans Firebase</external>",
+      "apple": "<strong>Apple Push Notification service</strong> : acheminement des notifications sur iPhone et iPad. <external>Politique de confidentialité</external>"
+    },
+    "appleHref": "https://www.apple.com/fr/legal/privacy/",
+    "transfers": "Google et Apple peuvent traiter certaines données hors de l’Union européenne, notamment aux États-Unis, dans le cadre des garanties prévues par le RGPD (clauses contractuelles types ou Data Privacy Framework)."
+  },
+  "legalBases": {
+    "id": "bases-legales",
+    "title": "Finalités et bases légales",
+    "items": {
+      "sync": "Synchroniser vos calendriers et vous envoyer des notifications : exécution du service que vous demandez. Les notifications ne sont envoyées qu’avec votre autorisation.",
+      "messages": "Répondre à vos messages : votre demande, via le formulaire de contact.",
+      "diagnostics": "Diagnostics, statistiques d’usage et rapport de migration : intérêt légitime à faire fonctionner et améliorer l’application."
+    }
+  },
+  "retention": {
+    "id": "conservation",
+    "title": "Durées de conservation",
+    "items": {
+      "local": "Données locales : jusqu’à ce que vous les supprimiez ou désinstalliez l’application.",
+      "identifiers": "Liens et identifiants de calendrier, jetons de notification : tant qu’ils sont utilisés pour synchroniser un calendrier ou envoyer des notifications.",
+      "messages": "Messages envoyés par le formulaire de contact : le temps nécessaire pour traiter votre demande.",
+      "crashReports": "Rapports de plantage : 90 jours, durée fixée par Firebase Crashlytics."
+    }
+  },
+  "rights": {
+    "id": "droits",
+    "title": "Vos droits",
+    "body": "Conformément au RGPD, vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité. Comme l’application n’a pas de compte, nous ne pouvons pas vous identifier sans votre aide : écrivez-nous à <contact/> en précisant l’adresse e-mail utilisée dans le formulaire de contact ou le calendrier concerné. Vous pouvez aussi désactiver les notifications, supprimer vos calendriers dans l’application ou la désinstaller.",
+    "complaint": "Vous pouvez introduire une réclamation auprès de la <external>CNIL</external>.",
+    "cnilHref": "https://www.cnil.fr/fr/plaintes"
+  },
+  "security": {
+    "id": "securite",
+    "title": "Sécurité",
+    "body": "Toutes les communications entre l’application et nos serveurs sont chiffrées (HTTPS). Aucune méthode de transmission ou de stockage n’étant sûre à 100 %, nous ne pouvons toutefois pas garantir une sécurité absolue."
+  },
+  "cookies": {
+    "id": "cookies",
+    "title": "Cookies et liens externes",
+    "body": "L’application n’utilise pas de cookies. Elle peut ouvrir des sites tiers, comme le site de votre établissement : nous ne les exploitons pas et vous invitons à consulter leur propre politique de confidentialité."
+  },
+  "children": {
+    "id": "enfants",
+    "title": "Enfants",
+    "body": "TimeCalendar s’adresse aux élèves et aux étudiants. Nous ne collectons pas sciemment de données personnelles identifiables d’enfants de moins de 15 ans. Si vous êtes parent ou tuteur et pensez que votre enfant nous en a transmis, contactez-nous pour que nous les supprimions."
+  },
+  "changes": {
+    "id": "modifications",
+    "title": "Modifications",
+    "body": "Nous pouvons mettre à jour cette politique, notamment quand l’application évolue. La date de dernière mise à jour figure en haut de cette page."
+  },
+  "contact": {
+    "id": "contact",
+    "title": "Contact",
+    "body": "Pour toute question sur cette politique ou sur vos données, ou pour obtenir de l’aide sur l’application : <contact/>."
+  }
+}

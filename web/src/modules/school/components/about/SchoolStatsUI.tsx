@@ -4,7 +4,9 @@ import PlaceRounded from "@mui/icons-material/PlaceRounded"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import type { SchoolProfile } from "@/modules/school/types/school"
 import { IconTile } from "@/modules/shared/components/ui/PageSection"
 
@@ -14,13 +16,16 @@ type Stat = {
   label: string
 }
 
-const schoolStats = ({ studentCount, campuses }: SchoolProfile): Stat[] => [
+const schoolStats = (
+  { studentCount, campuses }: SchoolProfile,
+  t: TFunction<"school">,
+): Stat[] => [
   ...(studentCount
     ? [
         {
           icon: <GroupsRounded />,
           value: `${Intl.NumberFormat("fr-FR").format(studentCount)}+`,
-          label: "Étudiants",
+          label: t("about.stats.students"),
         },
       ]
     : []),
@@ -29,16 +34,21 @@ const schoolStats = ({ studentCount, campuses }: SchoolProfile): Stat[] => [
         {
           icon: <PlaceRounded />,
           value: String(campuses.length),
-          label: "Campus",
+          label: t("about.stats.campuses"),
         },
       ]
     : []),
-  { icon: <EmojiEventsRounded />, value: "Excellence", label: "Académique" },
+  {
+    icon: <EmojiEventsRounded />,
+    value: t("about.stats.excellence"),
+    label: t("about.stats.academic"),
+  },
 ]
 
 /** The school's key figures; hidden when only the generic one is known. */
 export function SchoolStatsUI({ profile }: { profile: SchoolProfile }) {
-  const stats = schoolStats(profile)
+  const { t } = useTranslation("school")
+  const stats = schoolStats(profile, t)
   if (stats.length <= 1) return null
 
   return (

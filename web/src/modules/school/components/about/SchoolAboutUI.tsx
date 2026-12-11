@@ -1,4 +1,5 @@
 import Grid from "@mui/material/Grid"
+import { useTranslation } from "react-i18next"
 import { formatUniversityName } from "@/modules/school/business/school"
 import type { School } from "@/modules/school/types/school"
 import { PageSection } from "@/modules/shared/components/ui/PageSection"
@@ -14,12 +15,13 @@ type SchoolAboutUIProps = {
 export function SchoolAboutUI({
   school: { profile, name },
 }: SchoolAboutUIProps) {
-  const displayName = formatUniversityName(name)
+  const { t, i18n } = useTranslation("school")
+  const displayName = formatUniversityName(name, i18n.language)
 
   return (
     <PageSection
       header={{
-        title: `À propos de ${displayName}`,
+        title: t("about.title", { university: displayName }),
         description: profile.description?.replace(
           "{universityName}",
           displayName,

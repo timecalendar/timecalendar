@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
+import { useTranslation } from "react-i18next"
 import { PageHeader } from "@/design/components"
 import { useSchoolSearch } from "@/modules/school/business/useSchoolSearch"
 import type { SchoolSummary } from "@/modules/school/types/school"
@@ -16,6 +17,7 @@ type SchoolsGridProps = {
 
 /** The searchable school directory. */
 export function SchoolsGrid({ schools }: SchoolsGridProps) {
+  const { t } = useTranslation("school")
   const { searchTerm, setSearchTerm, resetSearch, filteredSchools } =
     useSchoolSearch(schools)
 
@@ -31,8 +33,8 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
             size="h2"
             titleComponent="h2"
             align="center"
-            title="Toutes les universités et écoles"
-            description="Trouvez votre université parmi plus de 100 établissements d'enseignement supérieur français et accédez facilement à votre emploi du temps personnalisé."
+            title={t("directory.title")}
+            description={t("directory.description")}
           />
           <SchoolSearchFieldUI value={searchTerm} onChange={setSearchTerm} />
         </Stack>
@@ -41,7 +43,9 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
           container
           spacing={6}
           role="list"
-          aria-label={`Liste de ${filteredSchools.length} établissements d'enseignement supérieur`}
+          aria-label={t("directory.listLabel", {
+            count: filteredSchools.length,
+          })}
         >
           {filteredSchools.map((school) => (
             <Grid

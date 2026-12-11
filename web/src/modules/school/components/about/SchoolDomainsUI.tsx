@@ -1,10 +1,12 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 
 /** The school's fields of excellence; hidden when it lists none. */
 export function SchoolDomainsUI({ domains }: { domains: string[] }) {
+  const { t } = useTranslation("school")
   if (domains.length === 0) return null
 
   return (
@@ -14,7 +16,7 @@ export function SchoolDomainsUI({ domains }: { domains: string[] }) {
         component="h3"
         sx={{ textAlign: "center", mb: 8 }}
       >
-        Domaines d&apos;excellence
+        {t("about.domains")}
       </Typography>
       <Box
         sx={{

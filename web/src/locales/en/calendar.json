@@ -1,0 +1,370 @@
+{
+  "addCalendar": {
+    "title": "Add a calendar",
+    "added": "“{name}” added",
+    "limitReached": "You have reached the limit of {max} synced calendars. Remove one from the sidebar to add a new one.",
+    "tabsLabel": "Calendar source",
+    "tabs": {
+      "school": "School",
+      "ical": "iCal link",
+      "shared": "Shared link"
+    },
+    "importError": "Something went wrong. Please try again.",
+    "nameMax": "120 characters maximum.",
+    "assistant": {
+      "usesTool": "Your school uses {tool}.",
+      "getLink": "Get your iCal link.",
+      "instructions": "Export your timetable in iCal format with our step-by-step assistant, then paste the link below.",
+      "open": "Open the export assistant"
+    },
+    "color": {
+      "label": "Color",
+      "option": "Color {index}"
+    },
+    "groups": {
+      "label": "Groups",
+      "intro": "Choose your groups (program, year, tutorial…).",
+      "filter": "Filter groups",
+      "nameLabel": "Calendar name (optional)",
+      "required": "Choose at least one group.",
+      "submit": "{count, plural, =0 {Import this group} =1 {Import this group} other {Import {count} groups}}"
+    },
+    "ical": {
+      "invalidUrl": "Enter a link starting with https://, http:// or webcal://",
+      "urlLabel": "iCal link (.ics)",
+      "urlPlaceholder": "https://… or webcal://…",
+      "urlHelper": "The iCal export link provided by your student portal.",
+      "nameLabel": "Calendar name",
+      "namePlaceholder": "E.g. Computer Science Year 3",
+      "submit": "Import the calendar"
+    },
+    "school": {
+      "back": "Back to the list of schools",
+      "noMatch": "No school matches. Try the “iCal link” tab.",
+      "searchPlaceholder": "Search for your university or school",
+      "searchLabel": "Search for a school",
+      "loadingSchools": "Loading schools",
+      "schoolsError": "Could not load the schools",
+      "icalInstead": "You can import an iCal link instead.",
+      "loadingGroups": "Loading groups",
+      "groupsError": "Could not load the groups"
+    },
+    "shared": {
+      "unrecognized": "This share link is not recognized.",
+      "intro": "Paste the link a classmate shared with you (timecalendar.app/c/…) or just its code.",
+      "label": "Shared link or code",
+      "submit": "Add this calendar"
+    }
+  },
+  "calendarList": {
+    "title": "My calendars",
+    "add": "Add a calendar",
+    "removed": "“{name}” removed",
+    "show": "Show {name}",
+    "options": "Options for {name}",
+    "menu": {
+      "rename": "Rename",
+      "copyLink": "Copy share link",
+      "remove": "Remove"
+    },
+    "linkCopied": "Share link copied",
+    "copyFailed": "Could not copy the link",
+    "removeSheet": {
+      "title": "Remove this calendar?",
+      "cancel": "Cancel",
+      "confirm": "Remove",
+      "body": "“{name}” will disappear from this browser. You can add it again later with its link."
+    },
+    "renameSheet": {
+      "title": "Rename the calendar",
+      "cancel": "Cancel",
+      "save": "Save",
+      "nameLabel": "Name",
+      "nameRequired": "Give this calendar a name.",
+      "nameMax": "120 characters maximum."
+    }
+  },
+  "sidebar": {
+    "label": "Calendars and navigation",
+    "subjects": "{count, plural, =0 {Colors & subjects} other {Subjects ({count} customized)}}"
+  },
+  "toolbar": {
+    "hidePanel": "Hide the panel",
+    "showPanel": "Show the panel",
+    "hidePanelLabel": "Hide the side panel",
+    "showPanelLabel": "Show the side panel",
+    "today": "Today",
+    "todayLabel": "Today",
+    "previous": "Previous period",
+    "previousTooltip": "Previous period (←)",
+    "next": "Next period",
+    "nextTooltip": "Next period (→)",
+    "menu": "Menu",
+    "menuSyncFailed": "Menu (sync failed)",
+    "sync": "Sync",
+    "syncFailed": "Sync failed",
+    "print": "Print",
+    "shortcuts": "Keyboard shortcuts"
+  },
+  "syncStatus": {
+    "fetching": "Syncing…",
+    "error": "Sync failed — click to try again",
+    "syncedAt": "Synced at {time}",
+    "idle": "Sync"
+  },
+  "eventTypes": {
+    "cm": "Lecture",
+    "td": "Tutorial",
+    "tp": "Lab",
+    "tp2": "Lab",
+    "project": "Project",
+    "exam": "Exam",
+    "class": "Class"
+  },
+  "event": {
+    "canceled": "Canceled",
+    "allDay": "All day",
+    "ongoing": "Ongoing"
+  },
+  "search": {
+    "label": "Search for a class",
+    "button": "Search",
+    "tooltip": "Search for a class ({shortcut})",
+    "placeholder": "Class, room, teacher…",
+    "close": "Close the search",
+    "closeKeyPhone": "Close",
+    "closeKey": "Esc",
+    "results": "Results",
+    "resultsLabel": "Search results",
+    "upcomingCourses": "Upcoming classes",
+    "upcomingExams": "Upcoming exams",
+    "examsFilter": "Exams",
+    "noMatch": "Try another word: the class name, a room or a teacher.",
+    "noUpcoming": "No upcoming classes in the calendars shown.",
+    "statusResults": "{count, plural, =0 {No class found} one {# result} other {# results}}",
+    "statusUpcoming": "{count, plural, =0 {No upcoming classes} one {# upcoming class} other {# upcoming classes}}",
+    "allDay": "all day",
+    "canceled": "(Canceled)"
+  },
+  "details": {
+    "options": "Class options",
+    "allDay": "All day",
+    "copyRoom": "Copy the room",
+    "copyRoomLabel": "Copy the room {room}",
+    "roomCopied": "Room copied",
+    "copyFailed": "Could not copy to the clipboard",
+    "subjectNote": "Subject note",
+    "customize": "Customize the subject",
+    "customizeHint": "Color, name, emoji and note"
+  },
+  "examMenu": {
+    "mark": "Mark as exam",
+    "markSubject": "Always mark this subject",
+    "markOccurrence": "Mark this session as exam",
+    "restore": "Restore the exam status",
+    "restoreSubject": "Restore for the whole subject",
+    "unmark": "Remove from exams",
+    "markSubjectAlways": "Always for this subject",
+    "notThisSession": "Not an exam (this session)",
+    "notAnExam": "Not an exam",
+    "resetSubject": "Reset for the whole subject",
+    "neverSubject": "Never an exam for this subject",
+    "toast": {
+      "removed": "Removed from exams",
+      "allRemoved": "All sessions removed from exams",
+      "undo": "Undo",
+      "allMarked": "All sessions marked as exams",
+      "marked": "Marked as exam",
+      "occurrenceMarked": "Session marked as exam",
+      "restored": "Exam status restored",
+      "subjectRestored": "Subject rule restored",
+      "removedOccurrence": "Removed from exams for this session",
+      "subjectReset": "Exam rule reset for the subject"
+    }
+  },
+  "sessionScope": {
+    "occurrence": "This session",
+    "subject": "All sessions",
+    "cancel": "Cancel",
+    "confirm": "OK"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "previous": "Previous period",
+    "next": "Next period",
+    "today": "Today",
+    "workWeek": "5-day view",
+    "week": "Week view",
+    "day": "Day view",
+    "agenda": "Agenda view",
+    "search": "Search for a class",
+    "help": "Show shortcuts"
+  },
+  "views": {
+    "label": "Calendar view",
+    "workWeek": "5 days",
+    "week": "Week",
+    "day": "Day",
+    "agenda": "Agenda"
+  },
+  "weekJump": {
+    "back": "Back to the week of {date}",
+    "forward": "Go to the week of {date}"
+  },
+  "nextCourse": "Next class",
+  "miniMonth": {
+    "previous": "Previous month",
+    "next": "Next month"
+  },
+  "dayView": {
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "weekDays": "Days of the week",
+    "busyDayLabel": "{day}, classes scheduled",
+    "now": "Now, {time}",
+    "emptyTitle": "No classes",
+    "emptyDescription": "Nothing planned that day in your visible calendars."
+  },
+  "agenda": {
+    "emptyTitle": "No classes this week",
+    "noSessionAfter": "No sessions after this date.",
+    "nothingUntilNext": "Nothing planned until the next week with classes.",
+    "noCourses": "No classes in your visible calendars."
+  },
+  "viewport": {
+    "loading": "Loading the calendar",
+    "emptyDay": "No classes that day",
+    "emptyWeek": "No classes this week"
+  },
+  "print": {
+    "week": "Week of {range}",
+    "empty": "No classes in this period.",
+    "footer": "TimeCalendar"
+  },
+  "subjects": {
+    "manager": {
+      "title": "Subjects",
+      "resetAll": "Reset all",
+      "intro": "Rename a class, change its color or add an emoji.",
+      "filter": "Filter subjects…",
+      "filterLabel": "Filter subjects",
+      "empty": "No subjects found in the calendars shown.",
+      "noMatch": "No subject matches your filter.",
+      "resetDone": "Subjects reset",
+      "undo": "Undo"
+    },
+    "row": {
+      "sessions": "{count, plural, =0 {Not in the current calendar} one {# session} other {# sessions}}",
+      "renamed": "{rawTitle} ({sessions})",
+      "exam": "Exam"
+    },
+    "editor": {
+      "title": "Customize the subject",
+      "saved": "Subject saved",
+      "reset": "Subject reset",
+      "undo": "Undo",
+      "nameLabel": "Display name",
+      "originalName": "Original name: {name}",
+      "useOriginal": "Use the original name",
+      "noteLabel": "Subject note (optional)",
+      "notePlaceholder": "Building, things to bring, Moodle link…",
+      "noteHelper": "Shown on every class of this subject.",
+      "resetButton": "Reset",
+      "cancel": "Cancel",
+      "save": "Save",
+      "preview": "Calendar preview",
+      "color": "Color",
+      "colorGroup": "Subject color",
+      "originalColor": "Original color",
+      "emoji": "Emoji",
+      "emojiGroup": "Subject emoji",
+      "noEmoji": "No emoji",
+      "noEmojiShort": "None",
+      "examRule": "Exams (every session of this subject)",
+      "examRuleLabel": "Exam rule for this subject",
+      "examAuto": "Auto",
+      "examForced": "Always an exam",
+      "examDismissed": "Never an exam"
+    },
+    "colors": {
+      "red": "Red",
+      "pink": "Pink",
+      "purple": "Purple",
+      "indigo": "Indigo",
+      "blue": "Blue",
+      "cyan": "Cyan",
+      "teal": "Teal",
+      "green": "Green",
+      "olive": "Olive",
+      "orange": "Orange",
+      "brown": "Brown",
+      "slate": "Slate"
+    },
+    "emojis": {
+      "course": "Class",
+      "computing": "Computing",
+      "lab": "Lab",
+      "maths": "Maths",
+      "law": "Law",
+      "cognitive": "Cognitive science",
+      "statistics": "Statistics",
+      "languages": "Languages & World",
+      "design": "Design & Arts",
+      "engineering": "Engineering",
+      "medicine": "Medicine",
+      "writing": "Tutorials & Writing"
+    }
+  },
+  "exams": {
+    "title": "Upcoming exams",
+    "today": "Today",
+    "tomorrow": "Tmrw",
+    "inDays": "D-{days}",
+    "notAnExam": "This is not an exam",
+    "removeLabel": "Remove {title} from exams",
+    "removed": "Removed from exams",
+    "undo": "Undo",
+    "restoredOccurrence": "Exam restored for this session",
+    "ignored": "Ignored exams ({count})",
+    "restore": "Restore",
+    "restoreLabel": "Restore {title} to exams",
+    "scope": {
+      "label": "Scope of the exam removal",
+      "title": "Remove from exams?",
+      "occurrences": "“{title}” appears {count} times.",
+      "occurrence": "Just this session",
+      "subject": "Every session of this subject",
+      "cancel": "Cancel"
+    }
+  },
+  "welcome": {
+    "title": "Add your timetable",
+    "subtitle": "Choose your school or import your calendar’s link.",
+    "school": {
+      "title": "Choose my school",
+      "description": "Find your university and your groups."
+    },
+    "ical": {
+      "title": "Import an iCal link",
+      "description": "Paste the .ics link exported from your student portal."
+    },
+    "shared": {
+      "title": "Open a shared link",
+      "description": "A classmate sent you their calendar."
+    },
+    "preview": {
+      "algorithms": {
+        "title": "Advanced algorithms",
+        "location": "Lecture hall A"
+      },
+      "databases": {
+        "title": "Databases (tutorial)",
+        "location": "Room B204"
+      },
+      "web": {
+        "title": "Web development (lab)",
+        "location": "Computer lab 3"
+      }
+    }
+  }
+}

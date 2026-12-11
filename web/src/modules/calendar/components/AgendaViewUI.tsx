@@ -4,6 +4,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { isSameDay } from "date-fns"
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { EmptyState } from "@/design/components"
 import {
   eventsByDay,
@@ -34,6 +35,7 @@ export function AgendaViewUI({
   onJumpTo,
   showCalendar,
 }: AgendaViewUIProps) {
+  const { t } = useTranslation("calendar")
   const days = useMemo(
     () =>
       eventsByDay(events, weekRange(anchorDate)).filter(
@@ -47,13 +49,13 @@ export function AgendaViewUI({
     return (
       <EmptyState
         icon={<EventAvailableRounded />}
-        title="Aucun cours cette semaine"
+        title={t("agenda.emptyTitle")}
         description={
           target
             ? target < anchorDate
-              ? "Aucune séance après cette date."
-              : "Rien de prévu d’ici la prochaine semaine de cours."
-            : "Aucun cours dans vos calendriers visibles."
+              ? t("agenda.noSessionAfter")
+              : t("agenda.nothingUntilNext")
+            : t("agenda.noCourses")
         }
         action={
           target && (

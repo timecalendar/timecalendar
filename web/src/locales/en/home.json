@@ -1,0 +1,27 @@
+{
+  "appStores": {
+    "appStoreAlt": "Download on the App Store",
+    "googlePlayAlt": "Get it on Google Play"
+  },
+  "hero": {
+    "title": "Check your <accent>university</accent> timetable",
+    "subtitle": "Check your timetable and get notified when your classes change, with your new assistant.",
+    "openCalendar": "Open the calendar",
+    "schools": "Schools"
+  },
+  "features": {
+    "heading": "TimeCalendar features",
+    "timetable": {
+      "title": "Check your timetable",
+      "body": "Easily access your university timetable. We fetch your calendar straight from your school."
+    },
+    "notifications": {
+      "title": "Get notifications",
+      "body": "Never miss a change again: get notified whenever a class is added, changed or cancelled."
+    },
+    "mobile": {
+      "title": "Available on your phone",
+      "body": "TimeCalendar is also available on <android>Android</android> and <ios>iOS</ios>! Check your timetable on your phone anytime."
+    }
+  }
+}

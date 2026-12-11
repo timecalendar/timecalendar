@@ -13,6 +13,7 @@ import type { CalendarViewMode, WorkspaceEvent } from "../types"
 import { AgendaViewUI } from "./AgendaViewUI"
 import { MobileDayView } from "./MobileDayView/MobileDayView"
 import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
+import { useTranslation } from "react-i18next"
 
 // FullCalendar loads with the desktop grid only: phones and the agenda never
 // download it.
@@ -49,6 +50,7 @@ export function CalendarViewportUI({
   onSelectEvent,
   onJumpTo,
 }: CalendarViewportUIProps) {
+  const { t } = useTranslation("calendar")
   if (view === "agenda")
     return (
       <AgendaViewUI
@@ -82,7 +84,7 @@ export function CalendarViewportUI({
       <Suspense
         fallback={
           <Box sx={{ display: "grid", placeItems: "center", height: "100%" }}>
-            <CircularProgress size={28} aria-label="Chargement du calendrier" />
+            <CircularProgress size={28} aria-label={t("viewport.loading")} />
           </Box>
         }
       >
@@ -120,9 +122,7 @@ export function CalendarViewportUI({
         >
           <EventAvailableRounded sx={{ color: "text.secondary" }} aria-hidden />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {view === "day"
-              ? "Aucun cours ce jour-là"
-              : "Aucun cours cette semaine"}
+            {view === "day" ? t("viewport.emptyDay") : t("viewport.emptyWeek")}
           </Typography>
           {jumpTarget &&
             jumpTarget.getTime() !==

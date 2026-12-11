@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import type { WorkspaceEvent } from "../../types"
 import { SearchResultUI } from "./SearchResultUI"
 
@@ -25,13 +26,12 @@ export function SearchResultsUI({
   onHover,
   onPick,
 }: SearchResultsUIProps) {
+  const { t } = useTranslation("calendar")
   if (results.length === 0)
     return (
       <Box sx={{ px: 4, py: 6, textAlign: "center", color: "text.secondary" }}>
         <Typography variant="body2">
-          {hasQuery
-            ? "Essayez un autre mot : le nom du cours, une salle ou un enseignant."
-            : "Aucun cours à venir dans les calendriers affichés."}
+          {hasQuery ? t("search.noMatch") : t("search.noUpcoming")}
         </Typography>
       </Box>
     )
@@ -40,7 +40,9 @@ export function SearchResultsUI({
       component="ul"
       role="listbox"
       id={listboxId}
-      aria-label={hasQuery ? "Résultats de recherche" : "Prochains cours"}
+      aria-label={
+        hasQuery ? t("search.resultsLabel") : t("search.upcomingCourses")
+      }
       sx={{
         listStyle: "none",
         m: 0,

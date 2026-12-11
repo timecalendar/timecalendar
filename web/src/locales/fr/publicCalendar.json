@@ -1,0 +1,45 @@
+{
+  "notFound": {
+    "title": "Emploi du temps introuvable",
+    "description": "Ce lien de partage n’existe pas ou a expiré. Demandez un nouveau lien à la personne qui vous l’a envoyé, ou retrouvez l’emploi du temps de votre école.",
+    "openWebApp": "Ouvrir l’app web",
+    "findSchool": "Trouver mon école"
+  },
+  "loading": "Chargement de l’emploi du temps",
+  "updated": {
+    "justNow": "Mis à jour à l’instant",
+    "ago": "Mis à jour il y a {distance}"
+  },
+  "actions": {
+    "menu": "Menu",
+    "openInWebApp": "Ouvrir dans l’app web",
+    "print": "Imprimer",
+    "copyLink": "Copier le lien",
+    "shortcuts": "Raccourcis clavier"
+  },
+  "toast": {
+    "linkCopied": "Lien copié",
+    "copyFailed": "Impossible de copier le lien",
+    "alreadySaved": "« {name} » est déjà dans votre espace",
+    "saved": "« {name} » ajouté à votre espace",
+    "saveFailed": "Impossible d’ajouter ce calendrier"
+  },
+  "period": {
+    "previous": "Période précédente",
+    "previousTooltip": "Période précédente (←)",
+    "next": "Période suivante",
+    "nextTooltip": "Période suivante (→)",
+    "today": "Aujourd’hui",
+    "todayLabel": "Aujourd'hui"
+  },
+  "openInApp": {
+    "region": "Application mobile TimeCalendar",
+    "title": "Application TimeCalendar",
+    "onAppStore": "Sur l’App Store",
+    "onGooglePlay": "Sur Google Play",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir dans TimeCalendar",
+    "desktop": "Retrouvez cet emploi du temps sur votre téléphone avec l’application TimeCalendar : <appStore>App Store</appStore> et <googlePlay>Google Play</googlePlay>",
+    "dismiss": "Masquer la suggestion d’application"
+  }
+}

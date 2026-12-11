@@ -1,12 +1,14 @@
 import SyncRounded from "@mui/icons-material/SyncRounded"
 import IconButton from "@mui/material/IconButton"
 import Tooltip from "@mui/material/Tooltip"
+import { useTranslation } from "react-i18next"
 import { syncStatusLabel } from "./syncStatusLabel"
 import type { ToolbarSyncState } from "./types"
 
 /** Desktop sync status and refresh button; spins while syncing. */
 export function SyncButtonUI({ sync }: { sync: ToolbarSyncState }) {
-  const label = syncStatusLabel(sync)
+  const { t } = useTranslation("calendar")
+  const label = syncStatusLabel(sync, t)
   return (
     <Tooltip title={label}>
       <IconButton

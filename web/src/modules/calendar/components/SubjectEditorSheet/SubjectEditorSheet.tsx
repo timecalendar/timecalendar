@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import { SubjectEditor } from "./SubjectEditor"
@@ -17,12 +18,13 @@ export function SubjectEditorSheet({
   open,
   onClose,
 }: SubjectEditorSheetProps) {
+  const { t } = useTranslation("calendar")
   return (
     <ResponsiveSheet
       open={open && subject !== null}
       onClose={onClose}
       width={480}
-      title="Personnaliser la matière"
+      title={t("subjects.editor.title")}
     >
       {subject && (
         <SubjectEditor key={subject.key} subject={subject} onClose={onClose} />

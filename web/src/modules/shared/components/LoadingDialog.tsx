@@ -4,6 +4,7 @@ import DialogContent from "@mui/material/DialogContent"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId } from "react"
+import { useTranslation } from "react-i18next"
 
 type Props = {
   text?: string
@@ -11,7 +12,8 @@ type Props = {
 }
 
 /** A blocking progress dialog: no close button, no backdrop dismissal. */
-const LoadingDialog = ({ text = "Chargement...", open = false }: Props) => {
+const LoadingDialog = ({ text, open = false }: Props) => {
+  const { t } = useTranslation()
   const labelId = useId()
   return (
     <Dialog open={open} aria-labelledby={labelId} maxWidth="xs" fullWidth>
@@ -19,7 +21,7 @@ const LoadingDialog = ({ text = "Chargement...", open = false }: Props) => {
         <Stack direction="row" spacing={4} sx={{ alignItems: "center" }}>
           <CircularProgress size={28} aria-hidden />
           <Typography id={labelId} sx={{ color: "text.secondary" }}>
-            {text}
+            {text ?? t("loading.dialog")}
           </Typography>
         </Stack>
       </DialogContent>

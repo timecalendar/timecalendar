@@ -6,6 +6,7 @@ import Box from "@mui/material/Box"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import appMockup from "@/modules/home/assets/mockup.png"
 import { formatUniversityName } from "@/modules/school/business/school"
 import {
@@ -14,60 +15,41 @@ import {
 } from "@/modules/shared/components/ui/PageSection"
 
 const benefits = [
-  {
-    icon: <ScheduleRounded />,
-    title: "Une expérience claire",
-    description:
-      "Votre emploi du temps présenté dans une interface simple et agréable à utiliser.",
-  },
-  {
-    icon: <SyncRounded />,
-    title: "Toujours à jour",
-    description:
-      "Vos cours, TD et TP sont automatiquement synchronisés, même en cas de changement.",
-  },
-  {
-    icon: <EditCalendarRounded />,
-    title: "Ajoutez vos événements personnels",
-    description:
-      "Complétez votre emploi du temps avec vos propres rendez-vous et activités.",
-  },
-  {
-    icon: <LayersRounded />,
-    title: "Calendriers multiples",
-    description:
-      "Importez plusieurs groupes ou filières et gérez-les facilement au même endroit.",
-  },
-]
+  { icon: <ScheduleRounded />, key: "clear" },
+  { icon: <SyncRounded />, key: "upToDate" },
+  { icon: <EditCalendarRounded />, key: "personal" },
+  { icon: <LayersRounded />, key: "multiple" },
+] as const
 
 type SchoolValueUIProps = {
   universityName: string
 }
 
 export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
-  const name = formatUniversityName(universityName)
+  const { t, i18n } = useTranslation("school")
+  const university = formatUniversityName(universityName, i18n.language)
   return (
     <PageSection
       tone="sunken"
       header={{
-        title: `Utiliser TimeCalendar à ${name}`,
-        description: `Avec TimeCalendar, votre emploi du temps à ${name} est toujours accessible et à jour. Vos cours, TD et CM apparaissent automatiquement sur votre smartphone, même en cas de changement.`,
+        title: t("value.title", { university }),
+        description: t("value.description", { university }),
       }}
     >
       <Grid container spacing={12} sx={{ alignItems: "center" }}>
         <Grid size={{ xs: 12, lg: 7 }}>
           <Stack spacing={8}>
             {benefits.map((benefit) => (
-              <Stack key={benefit.title} direction="row" spacing={5}>
+              <Stack key={benefit.key} direction="row" spacing={5}>
                 <IconTile size={52} tone="solid">
                   {benefit.icon}
                 </IconTile>
                 <Stack spacing={1.5}>
                   <Typography variant="h3" component="h3">
-                    {benefit.title}
+                    {t(`value.benefits.${benefit.key}.title`)}
                   </Typography>
                   <Typography sx={{ color: "text.secondary" }}>
-                    {benefit.description}
+                    {t(`value.benefits.${benefit.key}.description`)}
                   </Typography>
                 </Stack>
               </Stack>
@@ -78,7 +60,7 @@ export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
           <Box
             component="img"
             src={appMockup}
-            alt="App mockup"
+            alt={t("value.mockupAlt")}
             width={918}
             height={1767}
             loading="lazy"

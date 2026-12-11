@@ -1,0 +1,27 @@
+{
+  "appStores": {
+    "appStoreAlt": "Télécharger dans l'App Store",
+    "googlePlayAlt": "Disponible sur Google Play"
+  },
+  "hero": {
+    "title": "Consultez votre emploi du temps <accent>universitaire</accent>",
+    "subtitle": "Consultez votre emploi du temps et recevez des notifications lors de modifications de cours grâce à votre nouvel assistant.",
+    "openCalendar": "Ouvrir le calendrier",
+    "schools": "Établissements"
+  },
+  "features": {
+    "heading": "Fonctionnalités de TimeCalendar",
+    "timetable": {
+      "title": "Consultez votre emploi du temps",
+      "body": "Accédez facilement à votre emploi du temps universitaire. Nous récupérons votre calendrier directement auprès de votre établissement."
+    },
+    "notifications": {
+      "title": "Recevez des notifications",
+      "body": "Pour ne plus rater de changements, soyez notifié lors d'un ajout, d'une modification ou d'une suppression de cours."
+    },
+    "mobile": {
+      "title": "Disponible sur smartphone",
+      "body": "TimeCalendar est aussi disponible sur <android>Android</android> et <ios>iOS</ios> ! Consultez à tout moment votre emploi du temps sur votre smartphone."
+    }
+  }
+}

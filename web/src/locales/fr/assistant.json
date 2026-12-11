@@ -1,0 +1,86 @@
+{
+  "notFound": "Assistant introuvable",
+  "start": {
+    "error": "Impossible d'ouvrir l'assistant"
+  },
+  "select": {
+    "title": "Sélectionnez le logiciel d'emploi du temps de votre établissement",
+    "description": "Pour importer votre emploi du temps, sélectionnez le logiciel de votre établissement.",
+    "other": "Autre / Je ne sais pas",
+    "back": "Retour",
+    "addIcalUrl": "Ajouter une URL ICal"
+  },
+  "step": {
+    "progress": "Étape {current} / {total}",
+    "back": "Retour",
+    "next": "Suivant"
+  },
+  "steps": {
+    "ade": {
+      "selectGroups": {
+        "title": "Sélectionnez vos groupes",
+        "description": "<p>Sélectionnez les groupes auxquels vous appartenez, ou les cours que vous suivez. Vous pouvez en sélectionner plusieurs en maintenant la touche Ctrl.</p><p>Votre emploi du temps devrait s'afficher. Pensez à sélectionner tous vos groupes.</p>",
+        "legend": "Sélectionnez vos groupes dans la partie de gauche."
+      },
+      "export": {
+        "title": "Exportez votre emploi du temps",
+        "description": "<p>Exportez l'emploi du temps en cliquant sur l'icône \"Exporter\" en bas à gauche de la fenêtre.</p>",
+        "legend": "Cliquez sur le calendrier."
+      },
+      "configure": {
+        "title": "Configurez l'exportation",
+        "description": "<p>Dans la fenêtre qui s'ouvre, choisissez les <strong>dates de début et de fin</strong> de votre année universitaire.</p><p>Cliquez ensuite sur <strong>générer l'URL</strong>.</p>",
+        "legend": "Sélectionnez vos dates de début et de fin."
+      },
+      "copyUrl": {
+        "title": "Copiez l'URL générée",
+        "description": "L'URL de votre emploi du temps a été généré. Copiez l'URL qui apparaît. Vous pouvez faire clic droit sur l'URL, puis Copier l'adresse du lien.",
+        "legend": "Copiez l'URL affichée."
+      }
+    },
+    "celcat": {
+      "selectGroup": {
+        "title": "Sélectionnez votre groupe",
+        "description": "En haut à gauche, sélectionnez votre groupe dans le menu déroulant.",
+        "legend": "Sélectionnez votre groupe."
+      },
+      "selectWeeks": {
+        "title": "Sélectionnez toutes les semaines",
+        "description": "En haut à gauche, sélectionnez <strong>Toutes les semaines</strong> dans le menu déroulant.",
+        "legend": "Sélectionnez \"Toutes les semaines\" dans le menu déroulant."
+      },
+      "copyIcs": {
+        "title": "Copiez le lien du calendrier ICS",
+        "description": "En haut à gauche, faites clic droit sur <strong>ICS</strong>, puis cliquez sur <strong>Copier l'adresse du lien</strong> pour copier l'adresse de votre calendrier.",
+        "legend": "Faites clic droit sur ICS, puis <strong>Copier l'adresse du lien</strong>."
+      }
+    },
+    "generic": {
+      "show": {
+        "title": "Affichez votre emploi du temps",
+        "description": "Rendez-vous sur la page de votre emploi du temps pour l'afficher.",
+        "legend": "Affichez votre emploi du temps sur votre intranet."
+      },
+      "export": {
+        "title": "Exportez votre emploi du temps",
+        "description": "Exportez l'emploi du temps au format ICal. Si besoin, configurez l'exportation pour sélectionner votre période universitaire."
+      },
+      "copyUrl": {
+        "title": "Copiez l'URL générée",
+        "description": "Une fois l'URL ICal de votre emploi du temps généré, copiez-le."
+      }
+    },
+    "hplanning": {
+      "export": {
+        "title": "Exportez votre emploi du temps",
+        "description": "<p>Consultez votre emploi du temps en allant dans la rubrique \"Cours\".</p><p>En haut à droite, cliquez sur l'icône Agenda.</p>",
+        "legend": "En haut à droite, cliquez sur le calendrier."
+      },
+      "configure": {
+        "title": "Configurez l'exportation",
+        "description": "<p>Dans la fenêtre qui s'ouvre, laissez coché <strong>Toutes les semaines publiées</strong>.</p><p>Copiez ensuite l'URL qui apparaît dans la zone de texte.</p>",
+        "legend": "Sélectionnez \"Toutes les semaines publiées\" et copiez l'URL."
+      }
+    }
+  }
+}

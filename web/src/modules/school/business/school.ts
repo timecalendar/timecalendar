@@ -1,5 +1,9 @@
-export function formatUniversityName(name: string) {
-  if (name.startsWith("Université")) {
+/**
+ * The school's name as French prose reads it: "l'Université de Lille". Other
+ * languages keep the name as is.
+ */
+export function formatUniversityName(name: string, language = "fr") {
+  if (language === "fr" && name.startsWith("Université")) {
     return "l'" + name
   }
   return name

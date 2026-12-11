@@ -1,0 +1,86 @@
+{
+  "notFound": "Assistant not found",
+  "start": {
+    "error": "Could not open the assistant"
+  },
+  "select": {
+    "title": "Select your school’s timetable software",
+    "description": "To import your timetable, select the software your school uses.",
+    "other": "Other / I don’t know",
+    "back": "Back",
+    "addIcalUrl": "Add an iCal URL"
+  },
+  "step": {
+    "progress": "Step {current} / {total}",
+    "back": "Back",
+    "next": "Next"
+  },
+  "steps": {
+    "ade": {
+      "selectGroups": {
+        "title": "Select your groups",
+        "description": "<p>Select the groups you belong to, or the classes you take. Hold down the Ctrl key to select several.</p><p>Your timetable should appear. Remember to select all your groups.</p>",
+        "legend": "Select your groups in the left-hand panel."
+      },
+      "export": {
+        "title": "Export your timetable",
+        "description": "<p>Export the timetable by clicking the \"Export\" icon at the bottom left of the window.</p>",
+        "legend": "Click the calendar."
+      },
+      "configure": {
+        "title": "Set up the export",
+        "description": "<p>In the window that opens, choose the <strong>start and end dates</strong> of your academic year.</p><p>Then click <strong>generate URL</strong>.</p>",
+        "legend": "Select your start and end dates."
+      },
+      "copyUrl": {
+        "title": "Copy the generated URL",
+        "description": "The URL of your timetable has been generated. Copy the URL that appears. You can right-click the URL, then choose Copy link address.",
+        "legend": "Copy the URL shown."
+      }
+    },
+    "celcat": {
+      "selectGroup": {
+        "title": "Select your group",
+        "description": "At the top left, select your group from the drop-down menu.",
+        "legend": "Select your group."
+      },
+      "selectWeeks": {
+        "title": "Select all weeks",
+        "description": "At the top left, select <strong>All weeks</strong> from the drop-down menu.",
+        "legend": "Select \"All weeks\" from the drop-down menu."
+      },
+      "copyIcs": {
+        "title": "Copy the ICS calendar link",
+        "description": "At the top left, right-click <strong>ICS</strong>, then click <strong>Copy link address</strong> to copy your calendar’s address.",
+        "legend": "Right-click ICS, then <strong>Copy link address</strong>."
+      }
+    },
+    "generic": {
+      "show": {
+        "title": "Open your timetable",
+        "description": "Go to your timetable page to display it.",
+        "legend": "Open your timetable on your school intranet."
+      },
+      "export": {
+        "title": "Export your timetable",
+        "description": "Export the timetable in iCal format. If needed, set up the export to select your academic period."
+      },
+      "copyUrl": {
+        "title": "Copy the generated URL",
+        "description": "Once the iCal URL of your timetable has been generated, copy it."
+      }
+    },
+    "hplanning": {
+      "export": {
+        "title": "Export your timetable",
+        "description": "<p>Open your timetable from the \"Classes\" section.</p><p>At the top right, click the Calendar icon.</p>",
+        "legend": "At the top right, click the calendar."
+      },
+      "configure": {
+        "title": "Set up the export",
+        "description": "<p>In the window that opens, leave <strong>All published weeks</strong> checked.</p><p>Then copy the URL shown in the text box.</p>",
+        "legend": "Select \"All published weeks\" and copy the URL."
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import LinkRounded from "@mui/icons-material/LinkRounded"
 import OpenInNewRounded from "@mui/icons-material/OpenInNewRounded"
 import PrintRounded from "@mui/icons-material/PrintRounded"
+import { useTranslation } from "react-i18next"
 import { AppButton } from "@/design/components"
 import { SearchButtonUI } from "@/modules/calendar/components/SearchButtonUI"
 import { ActionIconUI } from "./ActionIconUI"
@@ -16,15 +17,16 @@ export function PublicTimetableActionsUI({
   onPrint,
   onCopyLink,
 }: PublicTimetableActions & { mobile: boolean }) {
+  const { t } = useTranslation("publicCalendar")
   return (
     <>
       <SearchButtonUI compact={mobile} onClick={onSearch} />
       {!mobile && (
         <>
-          <ActionIconUI label="Imprimer" onClick={onPrint}>
+          <ActionIconUI label={t("actions.print")} onClick={onPrint}>
             <PrintRounded />
           </ActionIconUI>
-          <ActionIconUI label="Copier le lien" onClick={onCopyLink}>
+          <ActionIconUI label={t("actions.copyLink")} onClick={onCopyLink}>
             <LinkRounded />
           </ActionIconUI>
         </>
@@ -43,7 +45,7 @@ export function PublicTimetableActionsUI({
           onClick={onOpenInWebApp}
           sx={{ ml: 1, flexShrink: 0 }}
         >
-          Ouvrir dans l’app web
+          {t("actions.openInWebApp")}
         </AppButton>
       )}
     </>

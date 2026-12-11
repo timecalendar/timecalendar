@@ -3,6 +3,7 @@ import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { AppButton } from "@/design/components"
 import {
@@ -51,6 +52,7 @@ export function SubjectEditorForm({
   onReset,
   onCancel,
 }: SubjectEditorFormProps) {
+  const { t } = useTranslation("calendar")
   const { control, handleSubmit, setError, reset, setValue, formState } =
     useForm<SubjectEditorValues>({
       resolver: zodResolver(schema),
@@ -80,13 +82,15 @@ export function SubjectEditorForm({
               {...field}
               fullWidth
               size="small"
-              label="Nom affiché"
+              label={t("subjects.editor.nameLabel")}
               placeholder={subject.rawTitle}
               error={fieldState.invalid}
               slotProps={{
                 htmlInput: { maxLength: SUBJECT_TITLE_MAX_LENGTH },
               }}
-              helperText={`Nom d’origine : ${subject.rawTitle}`}
+              helperText={t("subjects.editor.originalName", {
+                name: subject.rawTitle,
+              })}
             />
           )}
         />
@@ -97,7 +101,7 @@ export function SubjectEditorForm({
             onClick={() => setValue("customTitle", "", { shouldDirty: true })}
             sx={{ mt: 0.5 }}
           >
-            Utiliser le nom d’origine
+            {t("subjects.editor.useOriginal")}
           </AppButton>
         )}
       </Box>
@@ -137,10 +141,10 @@ export function SubjectEditorForm({
             minRows={2}
             maxRows={4}
             size="small"
-            label="Note de la matière (optionnel)"
-            placeholder="Bâtiment, matériel à apporter, lien Moodle…"
+            label={t("subjects.editor.noteLabel")}
+            placeholder={t("subjects.editor.notePlaceholder")}
             slotProps={{ htmlInput: { maxLength: SUBJECT_NOTE_MAX_LENGTH } }}
-            helperText="Affichée sur chaque cours de cette matière."
+            helperText={t("subjects.editor.noteHelper")}
           />
         )}
       />

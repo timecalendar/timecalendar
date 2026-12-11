@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@/design/components"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"
@@ -16,20 +17,21 @@ export function RenameCalendarSheet({
   onClose,
   onRename,
 }: RenameCalendarSheetProps) {
+  const { t } = useTranslation("calendar")
   const formId = useId()
   return (
     <ResponsiveSheet
       open={calendar !== null}
       onClose={onClose}
-      title="Renommer le calendrier"
+      title={t("calendarList.renameSheet.title")}
       width={420}
       actions={
         <>
           <AppButton variant="text" onClick={onClose}>
-            Annuler
+            {t("calendarList.renameSheet.cancel")}
           </AppButton>
           <AppButton type="submit" form={formId}>
-            Enregistrer
+            {t("calendarList.renameSheet.save")}
           </AppButton>
         </>
       }

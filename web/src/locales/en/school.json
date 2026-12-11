@@ -1,0 +1,195 @@
+{
+  "directory": {
+    "hero": {
+      "title": "Choose your<br/>school",
+      "subtitle": "Select your university and get your personal timetable",
+      "stats": {
+        "students": "Students",
+        "schools": "Schools",
+        "programs": "Programs"
+      }
+    },
+    "title": "All universities and schools",
+    "description": "Find your university among more than 100 French higher education institutions and easily get your personal timetable.",
+    "listLabel": "List of {count} higher education institutions",
+    "search": {
+      "label": "Search for a higher education institution",
+      "placeholder": "Search for a school...",
+      "inputLabel": "Search universities and schools"
+    },
+    "card": {
+      "linkLabel": "See the timetable of {school}",
+      "cta": "See the timetable",
+      "logoAlt": "{school} logo"
+    },
+    "empty": {
+      "title": "No school found",
+      "description": "Try changing your search or <reset>see all schools</reset>",
+      "resetLabel": "Reset the search to see all schools"
+    },
+    "notListed": {
+      "title": "Your school isn’t listed?",
+      "description": "No problem! TimeCalendar works with most schools that offer an iCal export. You can import your timetable straight from your school’s system."
+    }
+  },
+  "hero": {
+    "title": "Check your timetable<br/>at <accent>{university}</accent>",
+    "subtitle": "Easily access your classes and get notified of changes in real time.",
+    "logoAlt": "{school} logo",
+    "phone": {
+      "appName": "TimeCalendar",
+      "today": "3 classes today",
+      "courses": {
+        "maths": {
+          "title": "Mathematics",
+          "location": "Room A201"
+        },
+        "physics": {
+          "title": "Physics",
+          "location": "Lab B105"
+        },
+        "chemistry": {
+          "title": "Chemistry tutorial",
+          "location": "C302"
+        }
+      }
+    }
+  },
+  "value": {
+    "title": "Using TimeCalendar at {university}",
+    "description": "With TimeCalendar, your timetable at {university} is always available and up to date. Your lectures, tutorials and labs show up automatically on your phone, even when they change.",
+    "mockupAlt": "App mockup",
+    "benefits": {
+      "clear": {
+        "title": "A clear experience",
+        "description": "Your timetable in a simple interface that is pleasant to use."
+      },
+      "upToDate": {
+        "title": "Always up to date",
+        "description": "Your lectures, tutorials and labs sync automatically, even when they change."
+      },
+      "personal": {
+        "title": "Add your personal events",
+        "description": "Complete your timetable with your own appointments and activities."
+      },
+      "multiple": {
+        "title": "Multiple calendars",
+        "description": "Import several groups or programs and manage them easily in one place."
+      }
+    }
+  },
+  "tutorial": {
+    "title": "How do you get to your timetable?",
+    "description": "Get to all your classes in just 3 simple steps",
+    "steps": {
+      "download": {
+        "title": "Download the app",
+        "description": "Install TimeCalendar from the App Store or the Play Store"
+      },
+      "select": {
+        "title": "Select your university",
+        "description": "Choose \"{school}\" from the list of universities"
+      },
+      "consult": {
+        "title": "Check your classes",
+        "description": "Go straight to your classes and stay informed of changes"
+      }
+    },
+    "ctaTitle": "Your timetable, always at hand",
+    "ctaDescription": "Join the thousands of students who already use TimeCalendar to manage their timetable."
+  },
+  "faq": {
+    "title": "Frequently asked questions",
+    "description": "Everything you need to know about TimeCalendar for {school}",
+    "items": {
+      "mobile": {
+        "question": "How do I check my {school} timetable on my phone?",
+        "answer": "With TimeCalendar, just choose \"{school}\" in the app. Your timetable appears automatically with all your lectures, tutorials and labs."
+      },
+      "groups": {
+        "question": "Can I see my lectures, tutorials and labs in the app?",
+        "answer": "Yes, TimeCalendar fetches your different groups (lectures, tutorials, labs) and shows them clearly with the matching times and rooms."
+      },
+      "free": {
+        "question": "Is it free for students at {university}?",
+        "answer": "Yes, the TimeCalendar app is completely free to download and use for all students."
+      },
+      "changes": {
+        "question": "What if {university} changes my timetable?",
+        "answer": "The timetable updates automatically in real time. You even get notifications for important changes."
+      },
+      "several": {
+        "question": "Can I add several timetables?",
+        "answer": "Absolutely! You can add several groups, options or even other universities if you take classes at several schools."
+      },
+      "offline": {
+        "question": "Does the app work offline?",
+        "answer": "Yes, once your classes are synced, you can check your timetable even without an internet connection."
+      }
+    },
+    "more": {
+      "title": "Another question?",
+      "description": "Need help or some information? Our team is here to answer you.",
+      "contact": "Contact us →"
+    }
+  },
+  "campuses": {
+    "title": "{count, plural, =1 {The {university} campus} other {The {university} campuses}}",
+    "description": "{university} has {count, plural, =1 {one campus} other {several campuses across the region}}. Easily find your timetable for your campus and your classes.",
+    "descriptionInContext": "{area}, {university} has {count, plural, =1 {one campus} other {several campuses across the region}}. Easily find your timetable for your campus and your classes."
+  },
+  "formations": {
+    "title": "Timetables by program at {university}",
+    "description": "Whatever your program, TimeCalendar helps you check your classes easily.",
+    "card": "{formation} timetable – {school}",
+    "more": "+ many more programs available",
+    "allTitle": "All your {school} programs in TimeCalendar",
+    "initial": {
+      "title": "Undergraduate programs",
+      "description": "Find all your classes from first year to final year, with exact times, rooms and real-time changes. Available for every kind of degree and specialization."
+    },
+    "advanced": {
+      "title": "Specialized and advanced programs",
+      "description": "Access your specialized timetables, with seminars, thesis defenses, internships and every important academic event. Tailored to your studies."
+    }
+  },
+  "about": {
+    "title": "About {university}",
+    "domains": "Areas of excellence",
+    "stats": {
+      "students": "Students",
+      "campuses": "Campuses",
+      "excellence": "Excellence",
+      "academic": "Academic"
+    },
+    "why": {
+      "title": "Why choose TimeCalendar?",
+      "description": "University timetables can quickly become hard to follow. TimeCalendar brings your {school} classes together in a clear, modern interface, so you always have the information you need, right when you need it.",
+      "adopted": "Already used by thousands of students",
+      "designed": "TimeCalendar is designed to support you every day and make your timetable easier to read."
+    }
+  },
+  "cta": {
+    "title": "Get to your classes with ease",
+    "subtitle": "Get your {school} timetable today",
+    "web": "💻 Coming soon to the web too!",
+    "join": "Join the <highlight>thousands of students</highlight> who already use TimeCalendar",
+    "stars": "5 out of 5 stars",
+    "quote": "\"{quote}\"",
+    "author": "— {author}",
+    "testimonials": {
+      "julie": {
+        "quote": "No more struggling with the student portal! My timetable is always up to date on my phone.",
+        "author": "Julie, Law undergraduate"
+      },
+      "thomas": {
+        "quote": "Super handy for planning my week. The notifications are a lifesaver!",
+        "author": "Thomas, Economics master’s student"
+      },
+      "sarah": {
+        "quote": "Clean, modern interface. Exactly what I needed for my studies!",
+        "author": "Sarah, Literature undergraduate"
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@ import InputAdornment from "@mui/material/InputAdornment"
 import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
 import type { SchoolOption } from "../../types"
 import { LoadingSpinnerUI } from "./LoadingSpinnerUI"
@@ -17,17 +18,18 @@ export function SchoolPicker({
 }: {
   onPick: (school: SchoolOption) => void
 }) {
+  const { t } = useTranslation("calendar")
   const [query, setQuery] = useState("")
   return (
     <Stack spacing={3}>
       <TextField
         autoFocus
         fullWidth
-        placeholder="Rechercher votre université ou école"
+        placeholder={t("addCalendar.school.searchPlaceholder")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         slotProps={{
-          htmlInput: { "aria-label": "Rechercher un établissement" },
+          htmlInput: { "aria-label": t("addCalendar.school.searchLabel") },
           input: {
             startAdornment: (
               <InputAdornment position="start">
@@ -38,9 +40,11 @@ export function SchoolPicker({
         }}
       />
       <SuspenseErrorBoundary
-        fallback={<LoadingSpinnerUI label="Chargement des établissements" />}
-        errorTitle="Impossible de charger les établissements"
-        errorDescription="Vous pouvez importer un lien iCal à la place."
+        fallback={
+          <LoadingSpinnerUI label={t("addCalendar.school.loadingSchools")} />
+        }
+        errorTitle={t("addCalendar.school.schoolsError")}
+        errorDescription={t("addCalendar.school.icalInstead")}
       >
         <SchoolResults query={query} onPick={onPick} />
       </SuspenseErrorBoundary>

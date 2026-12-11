@@ -3,6 +3,7 @@ import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 
 export type CustomizeSubjectButtonUIProps = {
@@ -15,6 +16,7 @@ export function CustomizeSubjectButtonUI({
   color,
   onClick,
 }: CustomizeSubjectButtonUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <ButtonBase
       onClick={onClick}
@@ -49,7 +51,7 @@ export function CustomizeSubjectButtonUI({
       />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>
-          Personnaliser la matière
+          {t("details.customize")}
         </Typography>
         <Typography
           variant="caption"
@@ -61,7 +63,7 @@ export function CustomizeSubjectButtonUI({
             whiteSpace: "nowrap",
           }}
         >
-          Couleur, nom, emoji et note
+          {t("details.customizeHint")}
         </Typography>
       </Box>
       <ChevronRightRounded

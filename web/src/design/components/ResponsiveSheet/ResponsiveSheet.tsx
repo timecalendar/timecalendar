@@ -9,6 +9,7 @@ import IconButton from "@mui/material/IconButton"
 import { useTheme } from "@mui/material/styles"
 import useMediaQuery from "@mui/material/useMediaQuery"
 import { useId, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 export type ResponsiveSheetProps = {
   open: boolean
@@ -34,10 +35,11 @@ export const ResponsiveSheet = ({
   children,
   headerActions,
   actions,
-  closeLabel = "Fermer",
+  closeLabel,
   width = 480,
   dismissDisabled = false,
 }: ResponsiveSheetProps) => {
+  const { t } = useTranslation("design")
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
   const titleId = useId()
@@ -67,7 +69,7 @@ export const ResponsiveSheet = ({
         {headerActions}
         {!dismissDisabled && (
           <IconButton
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t("sheet.close")}
             onClick={onClose}
             size="small"
             sx={{ mr: -2 }}

@@ -1,17 +1,20 @@
 import Stack from "@mui/material/Stack"
+import { useTranslation } from "react-i18next"
 import { EventColorChip, StatusBadge } from "@/design/components"
-import { EVENT_TYPE_LABELS } from "../../business/eventStyle"
 import type { WorkspaceEvent } from "../../types"
 
 /** Type, cancellation and tags of a course. */
 export function EventBadgesUI({ event }: { event: WorkspaceEvent }) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
       <EventColorChip
-        label={EVENT_TYPE_LABELS[event.type]}
+        label={t(`eventTypes.${event.type}`)}
         color={event.color}
       />
-      {event.canceled && <StatusBadge label="Annulé" tone="danger" />}
+      {event.canceled && (
+        <StatusBadge label={t("event.canceled")} tone="danger" />
+      )}
       {event.tags.map((tag, index) => (
         <EventColorChip
           key={`${tag.name}-${index}`}

@@ -1,5 +1,4 @@
-import { PrivacyPolicyEnUI } from "@/modules/privacy-policy/components/en/PrivacyPolicyEnUI"
-import { PrivacyPolicyFrUI } from "@/modules/privacy-policy/components/fr/PrivacyPolicyFrUI"
+import { PrivacyPolicyContentUI } from "@/modules/privacy-policy/components/PrivacyPolicyContentUI"
 import { PrivacyPolicyLayoutUI } from "@/modules/privacy-policy/components/PrivacyPolicyLayoutUI"
 import type { PrivacyPolicyLanguage } from "@/modules/privacy-policy/constants"
 
@@ -9,7 +8,7 @@ export type PrivacyPolicyPageProps = { lang: PrivacyPolicyLanguage }
 export function PrivacyPolicyPage({ lang }: PrivacyPolicyPageProps) {
   return (
     <PrivacyPolicyLayoutUI lang={lang}>
-      {lang === "fr" ? <PrivacyPolicyFrUI /> : <PrivacyPolicyEnUI />}
+      <PrivacyPolicyContentUI lang={lang} />
     </PrivacyPolicyLayoutUI>
   )
 }

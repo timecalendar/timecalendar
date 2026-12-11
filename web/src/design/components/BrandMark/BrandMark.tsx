@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import { BrandGlyph } from "./BrandGlyph"
 
 export { BrandGlyph, type BrandGlyphProps } from "./BrandGlyph"
@@ -24,6 +25,7 @@ export const BrandMark = ({
   glyphOnly = false,
   inverse = false,
 }: BrandMarkProps) => {
+  const { t } = useTranslation("design")
   const { glyph, text, gap } = SIZES[size]
   return (
     <Stack
@@ -31,7 +33,7 @@ export const BrandMark = ({
       spacing={gap}
       sx={{ alignItems: "center" }}
       role={glyphOnly ? "img" : undefined}
-      aria-label={glyphOnly ? "TimeCalendar" : undefined}
+      aria-label={glyphOnly ? t("brand.name") : undefined}
     >
       <BrandGlyph size={glyph} />
       {!glyphOnly && (
@@ -45,13 +47,18 @@ export const BrandMark = ({
             color: inverse ? "#FFFFFF" : "fg.default",
           }}
         >
-          Time
-          <Box
-            component="span"
-            sx={{ color: inverse ? "#FFFFFF" : "accent.fg" }}
-          >
-            Calendar
-          </Box>
+          <Trans
+            t={t}
+            i18nKey="brand.wordmark"
+            components={{
+              accent: (
+                <Box
+                  component="span"
+                  sx={{ color: inverse ? "#FFFFFF" : "accent.fg" }}
+                />
+              ),
+            }}
+          />
         </Typography>
       )}
     </Stack>

@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Chip from "@mui/material/Chip"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 
 export type SearchToolbarUIProps = {
   hasQuery: boolean
@@ -18,7 +19,10 @@ export function SearchToolbarUI({
   onToggleExamsOnly,
   status,
 }: SearchToolbarUIProps) {
-  const upcomingHeading = examsOnly ? "Prochains examens" : "Prochains cours"
+  const { t } = useTranslation("calendar")
+  const upcomingHeading = examsOnly
+    ? t("search.upcomingExams")
+    : t("search.upcomingCourses")
   return (
     <Box
       sx={{
@@ -33,12 +37,12 @@ export function SearchToolbarUI({
     >
       <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
         <Typography variant="label" component="h2">
-          {hasQuery ? "Résultats" : upcomingHeading}
+          {hasQuery ? t("search.results") : upcomingHeading}
         </Typography>
         <Chip
           size="small"
           icon={<SchoolRounded sx={{ fontSize: 14 }} />}
-          label="Examens"
+          label={t("search.examsFilter")}
           variant={examsOnly ? "filled" : "outlined"}
           color={examsOnly ? "primary" : "default"}
           aria-pressed={examsOnly}

@@ -1,0 +1,29 @@
+{
+  "hero": {
+    "title": "About",
+    "subtitle": "A simple, intuitive interface for your timetables"
+  },
+  "process": {
+    "title": "How it works",
+    "connection": {
+      "title": "Direct connection",
+      "body": "We connect directly to your school’s calendar to fetch and display the latest version of your timetable."
+    },
+    "processing": {
+      "title": "Processing and display",
+      "body": "We process your school’s data to give you a clear, easy-to-read timetable."
+    },
+    "sync": {
+      "title": "Always in sync",
+      "body": "Thanks to this connection, we pick up the latest changes to your timetable in real time."
+    }
+  },
+  "beta": {
+    "title": "Closed beta",
+    "heading": "We are looking for beta testers!",
+    "intro": "To improve student life and give students the best possible experience, we are looking for testers for the new version of our Android and iOS app.",
+    "perks": "As a tester, you will get early access to new features. You can try out the latest additions and share your feedback.",
+    "signUp": "Join the closed beta",
+    "mockupAlt": "TimeCalendar mockup"
+  }
+}

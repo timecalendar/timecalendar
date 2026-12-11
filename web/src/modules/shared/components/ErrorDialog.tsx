@@ -1,6 +1,7 @@
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@/design/components"
 
 type Props = {
@@ -10,21 +11,24 @@ type Props = {
   onClose: () => void
 }
 
-const ErrorDialog = ({ title, text, open = false, onClose }: Props) => (
-  <ResponsiveSheet
-    open={open}
-    onClose={onClose}
-    title={title ?? "Erreur"}
-    actions={
-      <Button variant="contained" onClick={onClose} autoFocus>
-        Fermer
-      </Button>
-    }
-  >
-    <Typography component="div" sx={{ color: "text.secondary" }}>
-      {text ?? "Une erreur est survenue."}
-    </Typography>
-  </ResponsiveSheet>
-)
+const ErrorDialog = ({ title, text, open = false, onClose }: Props) => {
+  const { t } = useTranslation()
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title={title ?? t("error.dialogTitle")}
+      actions={
+        <Button variant="contained" onClick={onClose} autoFocus>
+          {t("actions.close")}
+        </Button>
+      }
+    >
+      <Typography component="div" sx={{ color: "text.secondary" }}>
+        {text ?? t("error.dialogText")}
+      </Typography>
+    </ResponsiveSheet>
+  )
+}
 
 export default ErrorDialog

@@ -3,6 +3,7 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 
 export type MiniMonthHeaderUIProps = {
   title: string
@@ -16,6 +17,7 @@ export function MiniMonthHeaderUI({
   onPrevious,
   onNext,
 }: MiniMonthHeaderUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack direction="row" sx={{ alignItems: "center", mb: 1, pl: 2 }}>
       <Typography
@@ -26,10 +28,18 @@ export function MiniMonthHeaderUI({
       >
         {title}
       </Typography>
-      <IconButton size="small" aria-label="Mois précédent" onClick={onPrevious}>
+      <IconButton
+        size="small"
+        aria-label={t("miniMonth.previous")}
+        onClick={onPrevious}
+      >
         <ChevronLeftRounded fontSize="small" />
       </IconButton>
-      <IconButton size="small" aria-label="Mois suivant" onClick={onNext}>
+      <IconButton
+        size="small"
+        aria-label={t("miniMonth.next")}
+        onClick={onNext}
+      >
         <ChevronRightRounded fontSize="small" />
       </IconButton>
     </Stack>

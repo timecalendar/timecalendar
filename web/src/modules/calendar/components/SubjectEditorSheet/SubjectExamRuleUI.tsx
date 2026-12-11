@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import type { SubjectExamRule } from "../../business/subjectOverrides"
 
 /** Auto, always or never an exam, for every session of the subject. */
@@ -12,6 +13,7 @@ export function SubjectExamRuleUI({
   value: SubjectExamRule
   onChange: (rule: SubjectExamRule) => void
 }) {
+  const { t } = useTranslation("calendar")
   return (
     <Box>
       <Typography
@@ -19,21 +21,27 @@ export function SubjectExamRuleUI({
         component="p"
         sx={{ mb: 1.5, color: "text.secondary" }}
       >
-        Examens (toutes les séances de cette matière)
+        {t("subjects.editor.examRule")}
       </Typography>
       <ToggleButtonGroup
         exclusive
         fullWidth
         size="small"
-        aria-label="Règle d’examen pour cette matière"
+        aria-label={t("subjects.editor.examRuleLabel")}
         value={value}
         onChange={(_event, rule: SubjectExamRule | null) => {
           if (rule) onChange(rule)
         }}
       >
-        <ToggleButton value="auto">Auto</ToggleButton>
-        <ToggleButton value="forced">Toujours examen</ToggleButton>
-        <ToggleButton value="dismissed">Jamais examen</ToggleButton>
+        <ToggleButton value="auto">
+          {t("subjects.editor.examAuto")}
+        </ToggleButton>
+        <ToggleButton value="forced">
+          {t("subjects.editor.examForced")}
+        </ToggleButton>
+        <ToggleButton value="dismissed">
+          {t("subjects.editor.examDismissed")}
+        </ToggleButton>
       </ToggleButtonGroup>
     </Box>
   )

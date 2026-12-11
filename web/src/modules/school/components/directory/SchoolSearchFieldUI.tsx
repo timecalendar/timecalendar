@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import InputAdornment from "@mui/material/InputAdornment"
 import TextField from "@mui/material/TextField"
 import { visuallyHidden } from "@mui/utils"
+import { useTranslation } from "react-i18next"
 
 type SchoolSearchFieldUIProps = {
   value: string
@@ -13,21 +14,22 @@ export function SchoolSearchFieldUI({
   value,
   onChange,
 }: SchoolSearchFieldUIProps) {
+  const { t } = useTranslation("school")
   return (
     <Box sx={{ width: "100%", maxWidth: 480 }}>
       <Box component="label" htmlFor="school-search" sx={visuallyHidden}>
-        Rechercher un établissement d&apos;enseignement supérieur
+        {t("directory.search.label")}
       </Box>
       <TextField
         id="school-search"
         type="search"
-        placeholder="Rechercher un établissement..."
+        placeholder={t("directory.search.placeholder")}
         fullWidth
         value={value}
         onChange={(event) => onChange(event.target.value)}
         slotProps={{
           htmlInput: {
-            "aria-label": "Rechercher parmi les universités et écoles",
+            "aria-label": t("directory.search.inputLabel"),
           },
           input: {
             startAdornment: (

@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId } from "react"
+import { useTranslation } from "react-i18next"
 import { CALENDAR_COLORS } from "../../store/workspaceReducers"
 
 export type CalendarColor = (typeof CALENDAR_COLORS)[number]
@@ -14,11 +15,12 @@ export function ColorSwatchesUI({
   value: string
   onChange: (color: CalendarColor) => void
 }) {
+  const { t } = useTranslation("calendar")
   const labelId = useId()
   return (
     <Box>
       <Typography id={labelId} variant="label" component="p" sx={{ mb: 1.5 }}>
-        Couleur
+        {t("addCalendar.color.label")}
       </Typography>
       <Stack
         direction="row"
@@ -33,7 +35,7 @@ export function ColorSwatchesUI({
             type="button"
             role="radio"
             aria-checked={value === color}
-            aria-label={`Couleur ${index + 1}`}
+            aria-label={t("addCalendar.color.option", { index: index + 1 })}
             onClick={() => onChange(color)}
             sx={(theme) => ({
               width: 28,

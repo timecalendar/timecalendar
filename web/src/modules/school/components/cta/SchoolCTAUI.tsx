@@ -3,35 +3,21 @@ import Box from "@mui/material/Box"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import { BrandBand } from "@/modules/shared/components/ui/BrandBand"
 import { glass } from "./glass"
 import { StarsUI } from "./StarsUI"
-import { type Testimonial, TestimonialUI } from "./TestimonialUI"
+import { TestimonialUI } from "./TestimonialUI"
 
-const testimonials: Testimonial[] = [
-  {
-    quote:
-      "Enfin fini les galères avec l'ENT ! Mon emploi du temps est toujours à jour sur mon téléphone.",
-    author: "Julie, Licence Droit",
-  },
-  {
-    quote:
-      "Super pratique pour organiser ma semaine. Les notifications me sauvent la vie !",
-    author: "Thomas, Master Économie",
-  },
-  {
-    quote:
-      "Interface claire et moderne. Exactement ce qu'il fallait pour mes études !",
-    author: "Sarah, Licence Lettres",
-  },
-]
+const TESTIMONIALS = ["julie", "thomas", "sarah"] as const
 
 type SchoolCTAUIProps = {
   schoolName: string
 }
 
 export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
+  const { t } = useTranslation("school")
   return (
     <BrandBand>
       <Stack spacing={8} sx={{ alignItems: "center", textAlign: "center" }}>
@@ -42,7 +28,7 @@ export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
             component="h2"
             sx={{ fontSize: { xs: "2rem", md: "3rem" } }}
           >
-            Accédez à vos cours en toute simplicité
+            {t("cta.title")}
           </Typography>
           <Typography
             sx={{
@@ -51,7 +37,7 @@ export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
               opacity: 0.92,
             }}
           >
-            Accédez dès aujourd&apos;hui à votre emploi du temps {schoolName}
+            {t("cta.subtitle", { school: schoolName })}
           </Typography>
         </Stack>
 
@@ -75,23 +61,26 @@ export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
           }}
         >
           <LanguageRounded aria-hidden />
-          <Typography sx={{ fontWeight: 600 }}>
-            💻 Disponible bientôt aussi sur le web !
-          </Typography>
+          <Typography sx={{ fontWeight: 600 }}>{t("cta.web")}</Typography>
         </Stack>
 
         <Typography sx={{ fontSize: "1.125rem", opacity: 0.92 }}>
-          Rejoignez les{" "}
-          <Box component="strong" sx={{ fontWeight: 800 }}>
-            milliers d&apos;étudiants
-          </Box>{" "}
-          qui utilisent déjà TimeCalendar
+          <Trans
+            t={t}
+            i18nKey="cta.join"
+            components={{
+              highlight: <Box component="strong" sx={{ fontWeight: 800 }} />,
+            }}
+          />
         </Typography>
 
         <Grid container spacing={5} sx={{ maxWidth: 1040, width: "100%" }}>
-          {testimonials.map((testimonial) => (
-            <Grid key={testimonial.author} size={{ xs: 12, md: 4 }}>
-              <TestimonialUI {...testimonial} />
+          {TESTIMONIALS.map((testimonial) => (
+            <Grid key={testimonial} size={{ xs: 12, md: 4 }}>
+              <TestimonialUI
+                quote={t(`cta.testimonials.${testimonial}.quote`)}
+                author={t(`cta.testimonials.${testimonial}.author`)}
+              />
             </Grid>
           ))}
         </Grid>

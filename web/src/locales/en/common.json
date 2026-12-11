@@ -1,0 +1,49 @@
+{
+  "actions": {
+    "retry": "Try again",
+    "close": "Close"
+  },
+  "loading": {
+    "label": "Loading",
+    "dialog": "Loading..."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "dialogTitle": "Error",
+    "dialogText": "Something went wrong.",
+    "contentDescription": "This content could not be loaded. Please try again in a moment.",
+    "pageDescription": "We could not load this page. Please try again in a moment."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has been moved.",
+    "backHome": "Back to home"
+  },
+  "navigation": {
+    "homeLink": "TimeCalendar, home",
+    "main": "Main navigation",
+    "openCalendar": "Open the calendar",
+    "openMenu": "Open the menu",
+    "closeMenu": "Close the menu",
+    "menu": "Menu",
+    "items": {
+      "home": "Home",
+      "calendar": "Calendar",
+      "schools": "Schools",
+      "about": "About",
+      "support": "Help"
+    }
+  },
+  "footer": {
+    "label": "Site footer",
+    "copyright": "© TimeCalendar ·",
+    "sourceCode": "Source code",
+    "sourceCodeLabel": "Source code on GitHub (opens in a new tab)",
+    "links": "Footer links",
+    "status": "Status",
+    "statusLabel": "Service status (opens in a new tab)",
+    "about": "About",
+    "support": "Help",
+    "privacyPolicy": "Privacy policy"
+  }
+}

@@ -2,22 +2,21 @@ import GroupsRounded from "@mui/icons-material/GroupsRounded"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 import { IconTile } from "@/modules/shared/components/ui/PageSection"
 
 /** Why students of this school use TimeCalendar. */
 export function WhyTimeCalendarUI({ schoolName }: { schoolName: string }) {
+  const { t } = useTranslation("school")
   return (
     <Grid size={{ xs: 12, md: 6 }}>
       <Stack spacing={5}>
         <Typography variant="h3" component="h3">
-          Pourquoi choisir TimeCalendar ?
+          {t("about.why.title")}
         </Typography>
         <Typography sx={{ color: "text.secondary" }}>
-          Les emplois du temps universitaires peuvent vite devenir difficiles à
-          suivre. TimeCalendar rassemble vos cours de l&apos;
-          {schoolName} dans une interface claire et moderne, pour que vous ayez
-          toujours l&apos;information qu&apos;il vous faut, au bon moment.
+          {t("about.why.description", { school: schoolName })}
         </Typography>
         <SurfaceCard tone="accent">
           <Stack spacing={3}>
@@ -30,12 +29,11 @@ export function WhyTimeCalendarUI({ schoolName }: { schoolName: string }) {
                 component="p"
                 sx={{ color: "text.primary" }}
               >
-                Déjà adopté par des milliers d&apos;étudiants
+                {t("about.why.adopted")}
               </Typography>
             </Stack>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              TimeCalendar est conçu pour vous accompagner au quotidien et
-              rendre votre emploi du temps plus lisible.
+              {t("about.why.designed")}
             </Typography>
           </Stack>
         </SurfaceCard>

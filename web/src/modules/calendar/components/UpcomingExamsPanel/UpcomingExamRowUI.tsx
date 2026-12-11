@@ -11,6 +11,7 @@ import { eventInterval } from "../../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 import type { WorkspaceEvent } from "../../types"
 import { countdownLabel } from "./upcomingExams"
+import { useTranslation } from "react-i18next"
 
 const ellipsis = {
   overflow: "hidden",
@@ -32,6 +33,7 @@ export function UpcomingExamRowUI({
   onOpen,
   onDismiss,
 }: UpcomingExamRowUIProps) {
+  const { t } = useTranslation("calendar")
   const { start } = eventInterval(event)
   return (
     <Box
@@ -87,7 +89,7 @@ export function UpcomingExamRowUI({
               border: "1px solid var(--ev-border)",
             }}
           >
-            {countdownLabel(start, now)}
+            {countdownLabel(start, now, t)}
           </Box>
           <Typography variant="caption" sx={{ fontWeight: 700, ...ellipsis }}>
             {event.title}
@@ -105,10 +107,10 @@ export function UpcomingExamRowUI({
           {format(start, "EEE d MMM 'à' HH:mm", { locale: fr })}
         </Typography>
       </ButtonBase>
-      <Tooltip title="Ce n’est pas un examen">
+      <Tooltip title={t("exams.notAnExam")}>
         <IconButton
           size="small"
-          aria-label={`Retirer ${event.title} des examens`}
+          aria-label={t("exams.removeLabel", { title: event.title })}
           onClick={onDismiss}
           sx={{ color: "text.secondary" }}
         >

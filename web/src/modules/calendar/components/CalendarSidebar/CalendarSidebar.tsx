@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import Drawer from "@mui/material/Drawer"
+import { useTranslation } from "react-i18next"
 import {
   CalendarSidebarContent,
   type CalendarSidebarContentProps,
@@ -15,6 +16,7 @@ export function CalendarSidebar({
   open,
   ...contentProps
 }: CalendarSidebarProps) {
+  const { t } = useTranslation("calendar")
   const content = <CalendarSidebarContent {...contentProps} />
 
   if (contentProps.mobile)
@@ -24,7 +26,7 @@ export function CalendarSidebar({
         open={open}
         onClose={contentProps.onClose}
         slotProps={{
-          paper: { "aria-label": "Calendriers et navigation" },
+          paper: { "aria-label": t("sidebar.label") },
         }}
       >
         {content}
@@ -34,7 +36,7 @@ export function CalendarSidebar({
   return (
     <Box
       component="aside"
-      aria-label="Calendriers et navigation"
+      aria-label={t("sidebar.label")}
       aria-hidden={!open}
       inert={!open}
       sx={(theme) => ({

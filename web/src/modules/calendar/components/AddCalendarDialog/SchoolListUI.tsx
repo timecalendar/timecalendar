@@ -3,6 +3,7 @@ import ListItemAvatar from "@mui/material/ListItemAvatar"
 import ListItemButton from "@mui/material/ListItemButton"
 import ListItemText from "@mui/material/ListItemText"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import type { SchoolOption } from "../../types"
 import { ASSISTANT_LABELS } from "./addCalendarTab"
 import { SchoolAvatarUI } from "./SchoolAvatarUI"
@@ -14,13 +15,14 @@ export type SchoolListUIProps = {
 
 /** The schools to pick from, or a hint when none matches. */
 export function SchoolListUI({ schools, onPick }: SchoolListUIProps) {
+  const { t } = useTranslation("calendar")
   if (schools.length === 0)
     return (
       <Typography
         variant="body2"
         sx={{ color: "text.secondary", textAlign: "center", py: 6 }}
       >
-        Aucun établissement ne correspond. Essayez l’onglet « Lien iCal ».
+        {t("addCalendar.school.noMatch")}
       </Typography>
     )
 

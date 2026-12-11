@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@/design/components"
 import { formatShortcutKey, SHORTCUTS } from "../business/useKeyboardShortcuts"
 
@@ -12,22 +13,23 @@ export function ShortcutsDialogUI({
   open: boolean
   onClose: () => void
 }) {
+  const { t } = useTranslation("calendar")
   return (
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title="Raccourcis clavier"
+      title={t("shortcuts.title")}
       width={400}
     >
       <Stack component="dl" spacing={2} sx={{ m: 0, pb: 2 }}>
         {SHORTCUTS.map((shortcut) => (
           <Stack
-            key={shortcut.label}
+            key={shortcut.action}
             direction="row"
             sx={{ alignItems: "center", justifyContent: "space-between" }}
           >
             <Typography component="dt" variant="body2">
-              {shortcut.label}
+              {t(`shortcuts.${shortcut.action}`)}
             </Typography>
             <Box component="dd" sx={{ m: 0, display: "flex", gap: 1 }}>
               {shortcut.keys.map((key) => (

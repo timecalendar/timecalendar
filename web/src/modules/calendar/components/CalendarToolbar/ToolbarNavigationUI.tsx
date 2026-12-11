@@ -4,6 +4,7 @@ import Button from "@mui/material/Button"
 import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Tooltip from "@mui/material/Tooltip"
+import { useTranslation } from "react-i18next"
 
 export type ToolbarNavigationUIProps = {
   onPrevious: () => void
@@ -17,18 +18,19 @@ export function ToolbarNavigationUI({
   onNext,
   onToday,
 }: ToolbarNavigationUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-      <Tooltip title="Période précédente (←)">
-        <IconButton aria-label="Période précédente" onClick={onPrevious}>
+      <Tooltip title={t("toolbar.previousTooltip")}>
+        <IconButton aria-label={t("toolbar.previous")} onClick={onPrevious}>
           <ChevronLeftRounded />
         </IconButton>
       </Tooltip>
       <Button variant="outlined" size="small" onClick={onToday}>
-        Aujourd’hui
+        {t("toolbar.today")}
       </Button>
-      <Tooltip title="Période suivante (→)">
-        <IconButton aria-label="Période suivante" onClick={onNext}>
+      <Tooltip title={t("toolbar.nextTooltip")}>
+        <IconButton aria-label={t("toolbar.next")} onClick={onNext}>
           <ChevronRightRounded />
         </IconButton>
       </Tooltip>

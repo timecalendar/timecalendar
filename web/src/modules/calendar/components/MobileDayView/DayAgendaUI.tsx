@@ -10,6 +10,7 @@ import { AgendaEventCardUI } from "../AgendaEventCardUI"
 import { WeekJumpButtonUI } from "../WeekJumpButtonUI"
 import type { DayItem } from "./dayItems"
 import { NowMarkerUI } from "./NowMarkerUI"
+import { useTranslation } from "react-i18next"
 
 export type DayAgendaUIProps = {
   date: Date
@@ -38,6 +39,7 @@ export function DayAgendaUI({
   onSelectEvent,
   onJump,
 }: DayAgendaUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Box
       key={formatDayKey(date)}
@@ -57,8 +59,8 @@ export function DayAgendaUI({
         <EmptyState
           size="compact"
           icon={<WbSunnyOutlined />}
-          title="Pas de cours"
-          description="Rien de prévu ce jour-là dans vos calendriers visibles."
+          title={t("dayView.emptyTitle")}
+          description={t("dayView.emptyDescription")}
           action={
             jumpTarget && (
               <WeekJumpButtonUI

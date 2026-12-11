@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import Skeleton from "@mui/material/Skeleton"
+import { useTranslation } from "react-i18next"
 
 const HOURS = 9
 const DAYS = 5
@@ -9,10 +10,11 @@ const DAYS = 5
  * few course blocks. Rendered on the server too, so nothing flashes.
  */
 export function PublicTimetableSkeletonUI() {
+  const { t } = useTranslation("publicCalendar")
   return (
     <Box
       aria-busy="true"
-      aria-label="Chargement de l’emploi du temps"
+      aria-label={t("loading")}
       role="status"
       sx={{
         height: "100dvh",

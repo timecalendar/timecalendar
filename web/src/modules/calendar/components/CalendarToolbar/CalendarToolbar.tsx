@@ -4,6 +4,7 @@ import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"
 import Tooltip from "@mui/material/Tooltip"
 import { Link } from "@tanstack/react-router"
+import { useTranslation } from "react-i18next"
 import { BrandMark } from "@/design/components"
 import type { CalendarViewMode } from "../../types"
 import { SearchButtonUI } from "../SearchButtonUI"
@@ -35,6 +36,7 @@ export type CalendarToolbarProps = {
 
 /** The workspace header: brand, navigation, title, views and actions. */
 export function CalendarToolbar(props: CalendarToolbarProps) {
+  const { t } = useTranslation(["calendar", "common"])
   const { hasCalendars, mobile, sidebarOpen, sync } = props
   return (
     <Box
@@ -55,13 +57,13 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
     >
       {hasCalendars && (
         <Tooltip
-          title={sidebarOpen ? "Masquer le panneau" : "Afficher le panneau"}
+          title={sidebarOpen ? t("toolbar.hidePanel") : t("toolbar.showPanel")}
         >
           <IconButton
             aria-label={
               sidebarOpen
-                ? "Masquer le panneau latéral"
-                : "Afficher le panneau latéral"
+                ? t("toolbar.hidePanelLabel")
+                : t("toolbar.showPanelLabel")
             }
             aria-expanded={sidebarOpen}
             onClick={props.onToggleSidebar}
@@ -73,7 +75,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
       <Box
         component={Link}
         to="/"
-        aria-label="TimeCalendar, accueil"
+        aria-label={t("common:navigation.homeLink")}
         sx={{
           display: {
             xs: hasCalendars ? "none" : "inline-flex",
@@ -98,8 +100,11 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
           )}
           <ToolbarTitleUI title={props.title} />
           {mobile && (
-            <Tooltip title="Aujourd'hui">
-              <IconButton aria-label="Aujourd'hui" onClick={props.onToday}>
+            <Tooltip title={t("toolbar.todayLabel")}>
+              <IconButton
+                aria-label={t("toolbar.todayLabel")}
+                onClick={props.onToday}
+              >
                 <TodayRounded />
               </IconButton>
             </Tooltip>

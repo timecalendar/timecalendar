@@ -11,6 +11,7 @@ import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useThemeModeMenuItems } from "@/design/components"
 import type { PublicTimetableActions } from "./publicTimetableActions"
 
@@ -25,6 +26,7 @@ export function PublicTimetableActionsMenu({
   onPrint,
   onCopyLink,
 }: Omit<PublicTimetableActions, "onSearch"> & { mobile: boolean }) {
+  const { t } = useTranslation("publicCalendar")
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const closeMenu = () => setMenuAnchor(null)
   const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMenu })
@@ -35,24 +37,24 @@ export function PublicTimetableActionsMenu({
   const items = mobile
     ? [
         {
-          label: "Ouvrir dans l’app web",
+          label: t("actions.openInWebApp"),
           icon: <OpenInNewRounded fontSize="small" />,
           action: onOpenInWebApp,
         },
         {
-          label: "Imprimer",
+          label: t("actions.print"),
           icon: <PrintRounded fontSize="small" />,
           action: onPrint,
         },
         {
-          label: "Copier le lien",
+          label: t("actions.copyLink"),
           icon: <LinkRounded fontSize="small" />,
           action: onCopyLink,
         },
       ]
     : [
         {
-          label: "Raccourcis clavier",
+          label: t("actions.shortcuts"),
           icon: <KeyboardRounded fontSize="small" />,
           action: onShowShortcuts,
         },
@@ -60,9 +62,9 @@ export function PublicTimetableActionsMenu({
 
   return (
     <>
-      <Tooltip title="Menu">
+      <Tooltip title={t("actions.menu")}>
         <IconButton
-          aria-label="Menu"
+          aria-label={t("actions.menu")}
           aria-haspopup="menu"
           aria-expanded={menuAnchor !== null}
           onClick={(event) => setMenuAnchor(event.currentTarget)}

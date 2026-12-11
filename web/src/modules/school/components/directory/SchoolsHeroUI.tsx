@@ -5,11 +5,13 @@ import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import { BrandBand } from "@/modules/shared/components/ui/BrandBand"
 import { glassTile } from "./glassTile"
 import { HeroStatUI } from "./HeroStatUI"
 
 export function SchoolsHeroUI() {
+  const { t } = useTranslation("school")
   return (
     <BrandBand py={{ xs: 14, md: 18 }}>
       <Stack spacing={8} sx={{ alignItems: "center", textAlign: "center" }}>
@@ -31,9 +33,7 @@ export function SchoolsHeroUI() {
             component="h1"
             sx={{ fontSize: { xs: "2.5rem", md: "3.75rem" } }}
           >
-            Choisissez votre
-            <br />
-            établissement
+            <Trans t={t} i18nKey="directory.hero.title" />
           </Typography>
           <Typography
             sx={{
@@ -42,8 +42,7 @@ export function SchoolsHeroUI() {
               opacity: 0.92,
             }}
           >
-            Sélectionnez votre université et accédez à votre emploi du temps
-            personnalisé
+            {t("directory.hero.subtitle")}
           </Typography>
         </Stack>
         <Stack
@@ -51,16 +50,20 @@ export function SchoolsHeroUI() {
           spacing={12}
           sx={{ display: { xs: "none", md: "flex" }, pt: 2 }}
         >
-          <HeroStatUI icon={<GroupsRounded />} value="50k+" label="Étudiants" />
+          <HeroStatUI
+            icon={<GroupsRounded />}
+            value="50k+"
+            label={t("directory.hero.stats.students")}
+          />
           <HeroStatUI
             icon={<PlaceRounded />}
             value="100+"
-            label="Établissements"
+            label={t("directory.hero.stats.schools")}
           />
           <HeroStatUI
             icon={<SchoolRounded />}
             value="500+"
-            label="Formations"
+            label={t("directory.hero.stats.programs")}
           />
         </Stack>
         <Box
