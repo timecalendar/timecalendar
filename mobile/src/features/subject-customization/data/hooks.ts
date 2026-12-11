@@ -64,10 +64,12 @@ export interface SubjectOverrideSnapshot {
  * key its cache on.
  */
 export function useSubjectOverrideSnapshot(): SubjectOverrideSnapshot {
-  const { overrides, ready } = useSubjectOverrides()
+  const { overrides, ready, error } = useSubjectOverrides()
   return {
     map: toSubjectOverrideMap(overrides),
-    ready,
+    // A failed read degrades to "no overrides" (as useEventSubject does)
+    // instead of holding every snapshot consumer in its loading state forever.
+    ready: ready || error !== undefined,
     signature: subjectOverrideSignature(overrides),
   }
 }

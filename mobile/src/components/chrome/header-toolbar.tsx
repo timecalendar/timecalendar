@@ -9,7 +9,18 @@ import {
 } from "@expo/ui/jetpack-compose"
 import { testID } from "@expo/ui/jetpack-compose/modifiers"
 import { Stack } from "expo-router"
-import { Fragment, type ReactNode, useState } from "react"
+// expo-router ~58 ships its own React Navigation fork (`@react-navigation/*` is
+// not a dependency and is lint-banned); this is the context its <Stack.Screen>
+// reads the screen's navigation from. Read as an optional context, not through
+// `useNavigation()`, so a toolbar rendered outside a navigator is a no-op.
+import { NavigationContext } from "expo-router/build/react-navigation/core/NavigationContext.js"
+import {
+  Fragment,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useState,
+} from "react"
 import { Platform } from "react-native"
 
 import { SeededComposeHost } from "@/components/chrome/compose-host"
@@ -87,6 +98,34 @@ export function HeaderToolbar({ actions = [], menu }: HeaderToolbarProps) {
         {menu ? renderIosHeaderMenu(menu) : null}
       </Stack.Toolbar>
     )
+  }
+  return <AndroidHeaderToolbar actions={actions} menu={menu} />
+}
+
+// setOptions merges, so clearing a side needs an explicit `undefined` (which
+// exactOptionalPropertyTypes omits on NativeStackNavigationOptions).
+const cleared = undefined as never
+
+// expo-router's <Stack.Screen> calls `navigation.setOptions(options)` and never
+// undoes it, so a screen that conditionally unmounts its <HeaderToolbar> would
+// keep the stale actions (and their stale closures) in the header. iOS has no
+// such leak: <Stack.Toolbar> clears its items on unmount. The cleanup is a
+// LAYOUT effect so it runs in the commit's mutation phase, before a toolbar
+// mounted in the same commit sets its own `headerRight`.
+function AndroidHeaderToolbar({
+  actions,
+  menu,
+}: {
+  actions: readonly HeaderToolbarAction[]
+  menu: HeaderMenu | undefined
+}) {
+  const navigation = useContext(NavigationContext)
+  useLayoutEffect(
+    () => () => navigation?.setOptions({ headerRight: undefined }),
+    [navigation],
+  )
+  if (actions.length === 0 && !menu) {
+    return <Stack.Screen options={{ headerRight: cleared }} />
   }
   return (
     <Stack.Screen

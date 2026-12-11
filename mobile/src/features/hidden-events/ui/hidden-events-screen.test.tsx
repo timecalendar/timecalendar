@@ -37,6 +37,12 @@ jest.mock("@/features/settings/prefs", () => ({
   useDisplayZone: () => "Europe/Paris",
 }))
 
+// The device's 12/24-hour preference; 24-hour unless a case flips it.
+const mockUses24HourClock = jest.fn<boolean | null, []>(() => true)
+jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
+  useUses24HourClock: () => mockUses24HourClock(),
+}))
+
 jest.mock("@/features/hidden-events/data", () => ({
   useHiddenEvents: jest.fn(),
   useHideActions: jest.fn(),
@@ -81,6 +87,7 @@ afterEach(() => stackToolbarMock.reset())
 beforeEach(async () => {
   await i18n.changeLanguage("en")
   jest.clearAllMocks()
+  mockUses24HourClock.mockReturnValue(true)
   mockUseSyncedEvents.mockReturnValue([])
   hideActions.unhideName.mockReturnValue(true)
   hideActions.unhideUid.mockReturnValue(true)
@@ -219,6 +226,23 @@ describe("HiddenEventsScreen", () => {
       nativeEvent: { actionName: "unhide" },
     })
     expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+  })
+
+  it("formats the hidden event's time on a 12-hour device clock", async () => {
+    mockUses24HourClock.mockReturnValue(false)
+    mockUseHiddenEvents.mockReturnValue({
+      uidHiddenEvents: ["ev-1"],
+      namedHiddenEvents: [],
+    })
+    mockUseSyncedEvents.mockReturnValue([syncedEvent("ev-1", "Lecture")])
+    await render(<HiddenEventsScreen />)
+    const row = screen.getByTestId("hidden-events-uid-ev-1")
+    expect(
+      within(row).getByText(
+        /^Tuesday, June 16th, 2026 · 9:00\sAM – 10:30\sAM$/,
+      ),
+    ).toBeTruthy()
+    expect(within(row).queryByText(/09:00/)).toBeNull()
   })
 
   // Regression (G7-#3): uid-hidden rows showed only "HH:mm – HH:mm", so the

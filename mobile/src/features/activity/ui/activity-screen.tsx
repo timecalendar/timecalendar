@@ -32,6 +32,7 @@ import {
   resolveLocale,
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Spacing, useTheme } from "@/theme"
 
 import {
@@ -55,6 +56,7 @@ export function ActivityScreen() {
   const theme = useTheme()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
+  const uses24HourClock = useUses24HourClock()
   const { logs, loaded } = useActivityLogs()
   const { unreadCount, olderPageComplete } = useActivityState()
   const {
@@ -280,6 +282,7 @@ export function ActivityScreen() {
                   section.log.createdAt,
                   locale,
                   displayZone,
+                  uses24HourClock,
                 )
                 return (
                   <StickySectionHeader
@@ -299,7 +302,14 @@ export function ActivityScreen() {
                   item={item}
                   position={listRowPosition(index, section.data.length)}
                   formatTime={(start, end) =>
-                    formatEventDateRange(start, end, locale, false, displayZone)
+                    formatEventDateRange(
+                      start,
+                      end,
+                      locale,
+                      false,
+                      displayZone,
+                      uses24HourClock,
+                    )
                   }
                 />
               )}

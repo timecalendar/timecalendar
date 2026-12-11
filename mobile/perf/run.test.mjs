@@ -1,8 +1,12 @@
 import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 
 import { playWithSingleRetry } from "./lib/gestures.mjs"
-import { withTraceSession } from "./run.mjs"
+import { isDirectExecution, withTraceSession } from "./run.mjs"
 
 // A fake Perfetto: tracks which sessions are running on the "device".
 function fakeTracer() {
@@ -105,5 +109,32 @@ test("a body error propagates even if the cleanup abort throws", async () => {
       throw new Error("gesture failed")
     }),
     /gesture failed/,
+  )
+})
+
+const runUrl = new URL("./run.mjs", import.meta.url).href
+const runPath = fileURLToPath(runUrl)
+
+test("isDirectExecution detects the script run by its own path", () => {
+  assert.equal(isDirectExecution(runPath, runUrl), true)
+})
+
+test("isDirectExecution detects the script run through a symlink", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "perf-run-"))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const linkedDir = path.join(dir, "linked")
+  fs.symlinkSync(path.dirname(runPath), linkedDir, "dir")
+  assert.equal(isDirectExecution(path.join(linkedDir, "run.mjs"), runUrl), true)
+  const linkedFile = path.join(dir, "run.mjs")
+  fs.symlinkSync(runPath, linkedFile)
+  assert.equal(isDirectExecution(linkedFile, runUrl), true)
+})
+
+test("isDirectExecution rejects an importer, a missing argv and a missing path", () => {
+  assert.equal(isDirectExecution(fileURLToPath(import.meta.url), runUrl), false)
+  assert.equal(isDirectExecution(undefined, runUrl), false)
+  assert.equal(
+    isDirectExecution(path.join(os.tmpdir(), "no-such-run.mjs"), runUrl),
+    false,
   )
 })

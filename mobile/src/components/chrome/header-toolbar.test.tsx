@@ -1,4 +1,5 @@
 import { fireEvent, render, within } from "@testing-library/react-native"
+import { NavigationContext } from "expo-router/build/react-navigation/core/NavigationContext.js"
 import {
   Children,
   isValidElement,
@@ -227,5 +228,70 @@ describe("HeaderToolbar on android", () => {
     await fireEvent.press(bar.getByTestId("more-delete"))
     expect(remove).toHaveBeenCalledTimes(1)
     expect(bar.queryByTestId("more-delete")).toBeNull()
+  })
+})
+
+describe("HeaderToolbar on android: unmount cleanup", () => {
+  usePlatform("android")
+
+  type Navigation = NonNullable<
+    Parameters<typeof NavigationContext.Provider>[0]["value"]
+  >
+
+  // One navigation object per screen, as React Navigation hands out.
+  const navigations = new WeakMap<jest.Mock, Navigation>()
+  function withNavigation(setOptions: jest.Mock, children: ReactNode) {
+    const navigation =
+      navigations.get(setOptions) ?? ({ setOptions } as unknown as Navigation)
+    navigations.set(setOptions, navigation)
+    return (
+      <NavigationContext.Provider value={navigation}>
+        {children}
+      </NavigationContext.Provider>
+    )
+  }
+
+  // expo-router's <Stack.Screen> never undoes its setOptions: a screen that
+  // conditionally unmounts its toolbar would keep the stale `•••` menu.
+  it("clears headerRight when the toolbar unmounts", async () => {
+    const setOptions = jest.fn()
+    const view = await render(
+      withNavigation(
+        setOptions,
+        <HeaderToolbar actions={actions} menu={menu} />,
+      ),
+    )
+    expect(stackToolbarMock.screenOptions.headerRight).toBeInstanceOf(Function)
+    expect(setOptions).not.toHaveBeenCalled()
+
+    await view.rerender(withNavigation(setOptions, null))
+    expect(setOptions).toHaveBeenCalledTimes(1)
+    expect(setOptions).toHaveBeenCalledWith({ headerRight: undefined })
+  })
+
+  it("keeps headerRight while the toolbar re-renders", async () => {
+    const setOptions = jest.fn()
+    const view = await render(
+      withNavigation(setOptions, <HeaderToolbar menu={menu} />),
+    )
+    await view.rerender(
+      withNavigation(
+        setOptions,
+        <HeaderToolbar actions={actions} menu={menu} />,
+      ),
+    )
+    expect(setOptions).not.toHaveBeenCalled()
+  })
+
+  it("declares no headerRight for an empty toolbar", async () => {
+    await render(<HeaderToolbar />)
+    expect("headerRight" in stackToolbarMock.screenOptions).toBe(true)
+    expect(stackToolbarMock.screenOptions.headerRight).toBeUndefined()
+  })
+
+  it("is a no-op outside a navigator", async () => {
+    const view = await render(<HeaderToolbar menu={menu} />)
+    await view.unmount()
+    expect(stackToolbarMock.screenOptions.headerRight).toBeInstanceOf(Function)
   })
 })
