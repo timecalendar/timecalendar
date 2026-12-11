@@ -4,24 +4,106 @@
     "googlePlayAlt": "Get it on Google Play"
   },
   "hero": {
-    "title": "Check your <accent>university</accent> timetable",
+    "title": "Check your university timetable",
     "subtitle": "Check your timetable and get notified when your classes change, with your new assistant.",
-    "openCalendar": "Open the calendar",
-    "schools": "Schools"
+    "openWeb": "Open web calendar",
+    "schools": "Browse schools",
+    "calendarAlt": "TimeCalendar week view showing color-coded classes",
+    "homeAlt": "TimeCalendar Home screen showing today's classes and next session"
   },
   "features": {
-    "heading": "TimeCalendar features",
-    "timetable": {
-      "title": "Check your timetable",
-      "body": "Easily access your university timetable. We fetch your calendar straight from your school."
+    "week": {
+      "title": "Your week at a glance",
+      "body": "Browse your schedule by day, week or agenda with one color per subject. Saved on your phone to stay readable offline, including across multiple calendars.",
+      "alt": "TimeCalendar vertical week view showing Monday through Friday classes"
+    },
+    "today": {
+      "title": "Today's schedule on the Home screen",
+      "body": "Today's classes, the current session or countdown to the next one, personal events and when the next day starts.",
+      "alt": "TimeCalendar Home screen showing today's classes and countdown to the next class"
     },
     "notifications": {
-      "title": "Get notifications",
-      "body": "Never miss a change again: get notified whenever a class is added, changed or cancelled."
+      "title": "Notifications when classes change",
+      "body": "Whenever a class is added, moved or cancelled, TimeCalendar sends a notification and keeps the full history in Activity.",
+      "lockDate": "Friday, December 11",
+      "lockDateShort": "Fri, Dec 11",
+      "androidHeader": "TimeCalendar · {time}",
+      "items": {
+        "moved": {
+          "time": "now",
+          "title": "Class changed · [TD] Social Psychology",
+          "body": "Room changed: A102 → B204 (10:00 – 12:00)"
+        },
+        "cancelled": {
+          "time": "4m ago",
+          "title": "Class cancelled · [CM] Clinical Psychology",
+          "body": "Wednesday 13:30 – 15:30 · Hall Janet"
+        },
+        "added": {
+          "time": "18m ago",
+          "title": "New class · Revision seminar",
+          "body": "Friday 15:00 – 17:00 · Hall Ribot"
+        }
+      }
     },
-    "mobile": {
-      "title": "Available on your phone",
-      "body": "TimeCalendar is also available on <android>Android</android> and <ios>iOS</ios>! Check your timetable on your phone anytime."
+    "tasks": {
+      "title": "Class checklists and exam countdowns",
+      "body": "Add assignments, materials to bring or revision notes directly on a class, and track upcoming exam countdowns in the same view.",
+      "screenshotAlt": "TimeCalendar Tasks and exams screen listing coursework tasks and exam countdowns",
+      "startTime": "10:00",
+      "endTime": "12:00",
+      "courseTitle": "[TD] Social Psychology",
+      "courseRoom": "Room B204",
+      "addPlaceholder": "Add item",
+      "addLabel": "Add a task to this class",
+      "initialTasks": {
+        "one": "Submit project report",
+        "two": "Review chapter 4",
+        "three": "Print lab sheet"
+      },
+      "examsHeading": "This week",
+      "exams": {
+        "oneTitle": "Midterm S5 - Cognitive Psychology (PSY301)",
+        "oneWhen": "Exam, Tue 15 at 09:00, Hall Ribot",
+        "oneDays": "D-4",
+        "twoTitle": "Midterm S5 - Social Psychology (PSY302)",
+        "twoWhen": "Exam, Wed 16 at 14:00, Hall Piaget",
+        "twoDays": "D-5",
+        "threeTitle": "Midterm S5 - Behavioral Neurosciences",
+        "threeWhen": "Exam, Thu 17 at 09:00, Hall Janet",
+        "threeDays": "D-6"
+      }
     }
+  },
+  "connect": {
+    "title": "Import your timetable",
+    "subtitle": "Choose your school from the list, or generate an iCal link or QR code from your school intranet and import it into TimeCalendar.",
+    "directoryCta": "Browse schools",
+    "methods": {
+      "directory": {
+        "title": "Pick your school",
+        "body": "Over 100 French universities and schools are already configured in the app."
+      },
+      "ical": {
+        "title": "Import an iCal link",
+        "body": "Export the iCal address from your intranet (ADE, Celcat, Hyperplanning) and paste it into TimeCalendar.",
+        "cta": "View import guides"
+      },
+      "qr": {
+        "title": "Scan a QR code",
+        "body": "Generate or display the QR code from your intranet or the web app, then scan it in the mobile app."
+      }
+    }
+  },
+  "privacy": {
+    "title": "Free, no account, open source",
+    "body": "TimeCalendar is free with no account required, no ads and no ad tracking. Personal events, checklists and preferences stay on your device.",
+    "github": "Source code on GitHub",
+    "status": "Service status"
+  },
+  "closing": {
+    "title": "Download TimeCalendar",
+    "subtitle": "Available on iOS, Android and directly in your browser.",
+    "openWeb": "Open web calendar"
   }
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 
 /**
  * A full-bleed section on the flat brand surface. Text on it is white:
- * `#C2185B` clears WCAG AA (≥ 4.5:1) with white in both light and dark modes.
+ * `#C81E42` clears WCAG AA (≥ 5.7:1) with white in both light and dark modes.
  */
 export function BrandBand({
   children,
@@ -21,7 +21,7 @@ export function BrandBand({
         overflow: "hidden",
         py,
         color: "#FFFFFF",
-        backgroundColor: "#C2185B",
+        backgroundColor: "#C81E42",
       }}
     >
       <Container maxWidth="lg" sx={{ position: "relative" }}>

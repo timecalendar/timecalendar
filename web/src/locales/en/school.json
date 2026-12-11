@@ -29,7 +29,8 @@
     },
     "notListed": {
       "title": "Your school isn’t listed?",
-      "description": "No problem! TimeCalendar works with most schools that offer an iCal export. You can import your timetable straight from your school’s system."
+      "description": "No problem! TimeCalendar works with most schools that offer an iCal export. You can import your timetable straight from your school’s system.",
+      "cta": "View import guides"
     }
   },
   "hero": {
@@ -84,7 +85,7 @@
     "steps": {
       "download": {
         "title": "Download the app",
-        "description": "Install TimeCalendar from the App Store or the Play Store"
+        "description": "Install TimeCalendar from the <ios>App Store</ios> or the <android>Play Store</android>"
       },
       "select": {
         "title": "Select your university",
@@ -165,30 +166,34 @@
     "why": {
       "title": "Why choose TimeCalendar?",
       "description": "University timetables can quickly become hard to follow. TimeCalendar brings your {school} classes together in a clear, modern interface, so you always have the information you need, right when you need it.",
-      "adopted": "Already used by thousands of students",
-      "designed": "TimeCalendar is designed to support you every day and make your timetable easier to read."
+      "highlights": {
+        "free": "Free",
+        "noAccount": "No account needed",
+        "adFree": "Ad-free",
+        "platforms": "iOS, Android & Web"
+      }
     }
   },
   "cta": {
     "title": "Get to your classes with ease",
     "subtitle": "Get your {school} timetable today",
-    "web": "💻 Coming soon to the web too!",
+    "openWeb": "Open web calendar",
     "join": "Join the <highlight>thousands of students</highlight> who already use TimeCalendar",
     "stars": "5 out of 5 stars",
     "quote": "\"{quote}\"",
     "author": "— {author}",
     "testimonials": {
-      "julie": {
-        "quote": "No more struggling with the student portal! My timetable is always up to date on my phone.",
-        "author": "Julie, Law undergraduate"
+      "first": {
+        "quote": "Uncluttered layout, with a distinct color for each subject. You can read your whole week at a glance, much faster than opening the university portal.",
+        "author": "Camille, Computer Science undergraduate"
       },
-      "thomas": {
-        "quote": "Super handy for planning my week. The notifications are a lifesaver!",
-        "author": "Thomas, Economics master’s student"
+      "second": {
+        "quote": "I check it every morning before heading to campus. Whenever a room or class time changes, I get a notification without refreshing the intranet.",
+        "author": "Lucas, Economics master’s student"
       },
-      "sarah": {
-        "quote": "Clean, modern interface. Exactly what I needed for my studies!",
-        "author": "Sarah, Literature undergraduate"
+      "third": {
+        "quote": "Simple to pick up and clean visually. I also add my own study sessions and personal tasks right alongside my classes.",
+        "author": "Manon, Law undergraduate"
       }
     }
   }

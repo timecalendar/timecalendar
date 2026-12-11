@@ -13,7 +13,7 @@ import Typography from "@mui/material/Typography"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { BrandMark, ThemeModeToggle } from "@timecalendar/design/components"
+import { BrandMark } from "@timecalendar/design/components"
 import { ButtonLink } from "@/components/RouterLink"
 import { navigationItems } from "./navigationItems"
 
@@ -77,7 +77,6 @@ export function Navbar({ transparent = false }: NavbarProps) {
           </Stack>
 
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <ThemeModeToggle />
             <ButtonLink
               to="/app"
               size="small"

@@ -1,23 +1,24 @@
-import LanguageRounded from "@mui/icons-material/LanguageRounded"
 import Box from "@mui/material/Box"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { Trans, useTranslation } from "react-i18next"
-import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import { BrandBand } from "@/components/ui/BrandBand"
-import { glass } from "./glass"
+import { ButtonLink } from "@/components/RouterLink"
+import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import { StarsUI } from "./StarsUI"
 import { TestimonialUI } from "./TestimonialUI"
 
-const TESTIMONIALS = ["julie", "thomas", "sarah"] as const
+const TESTIMONIALS = ["first", "second", "third"] as const
 
 type SchoolCTAUIProps = {
   schoolName: string
 }
 
 export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
-  const { t } = useTranslation("school")
+  const { t, i18n } = useTranslation("school")
+  const lang = i18n.language.startsWith("en") ? "en" : "fr"
+
   return (
     <BrandBand>
       <Stack spacing={8} sx={{ alignItems: "center", textAlign: "center" }}>
@@ -41,27 +42,26 @@ export function SchoolCTAUI({ schoolName }: SchoolCTAUIProps) {
           </Typography>
         </Stack>
 
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={3}
-          sx={{ alignItems: "center" }}
-        >
-          <AppCTAs />
-        </Stack>
-
-        <Stack
-          direction="row"
-          spacing={3}
-          sx={{
-            ...glass,
-            alignItems: "center",
-            px: 6,
-            py: 3,
-            borderRadius: 999,
-          }}
-        >
-          <LanguageRounded aria-hidden />
-          <Typography sx={{ fontWeight: 600 }}>{t("cta.web")}</Typography>
+        <Stack spacing={3} sx={{ alignItems: "center" }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={3}
+            sx={{ alignItems: "center" }}
+          >
+            <AppCTAs lang={lang} />
+          </Stack>
+          <ButtonLink
+            to="/app"
+            size="large"
+            forward
+            sx={{
+              backgroundColor: "#FFFFFF",
+              color: "#141416",
+              "&:hover": { backgroundColor: "#F2F2EE" },
+            }}
+          >
+            {t("cta.openWeb")}
+          </ButtonLink>
         </Stack>
 
         <Typography sx={{ fontSize: "1.125rem", opacity: 0.92 }}>

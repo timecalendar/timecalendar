@@ -1,13 +1,13 @@
 import type { SchemeColors } from "./types"
 
-// TimeCalendar's rose-crimson brand (#E91E63, the app icon and mobile `primary`)
-// over an editorial, Notion / Cron-like neutral ramp: warm off-white paper in
-// light mode, a quiet graphite in dark mode. The interactive accent is a deeper
-// rose in light mode so white button labels clear WCAG AA (#E91E63 is 4.35:1 on
-// white), and a lighter rose with dark labels in dark mode.
-// theme.contrast.test.ts checks every text pairing below.
+// TimeCalendar's crimson brand (#F0365A, the flat 2026 app icon) over an
+// editorial, Notion / Cron-like neutral ramp: warm off-white paper in light
+// mode, a quiet graphite in dark mode. The interactive accent is a deeper
+// crimson (#C81E42) in light mode so white button labels clear WCAG AA (5.64:1;
+// #F0365A is 3.90:1 on white), and a lighter crimson with dark labels in dark
+// mode. theme.contrast.test.ts checks every text pairing below.
 
-const BRAND = "#E91E63"
+const BRAND = "#F0365A"
 
 export const lightColors: SchemeColors = {
   bg: {
@@ -28,15 +28,15 @@ export const lightColors: SchemeColors = {
     subtle: "#EDEDEA",
     default: "#E3E2DE",
     strong: "#C9C7C1",
-    focus: "#C2185B",
+    focus: "#C81E42",
   },
   accent: {
     brand: BRAND,
-    default: "#C2185B",
-    hover: "#AD1457",
-    active: "#880E4F",
-    subtle: "#FCE7EF",
-    fg: "#A3124F",
+    default: "#C81E42",
+    hover: "#AE1838",
+    active: "#91132E",
+    subtle: "#FCE7EC",
+    fg: "#A81635",
   },
   feedback: {
     success: {
@@ -99,15 +99,15 @@ export const darkColors: SchemeColors = {
     subtle: "#232327",
     default: "#2D2D32",
     strong: "#46464D",
-    focus: "#FF85AD",
+    focus: "#FF8FA4",
   },
   accent: {
-    brand: "#FF4081",
-    default: "#F2558A",
-    hover: "#F4729E",
-    active: "#E23D76",
-    subtle: "#3B1726",
-    fg: "#FF8FB4",
+    brand: "#FF4468",
+    default: "#FA5776",
+    hover: "#FF7590",
+    active: "#E03B5B",
+    subtle: "#3A151F",
+    fg: "#FF8FA4",
   },
   feedback: {
     success: {
@@ -139,7 +139,7 @@ export const darkColors: SchemeColors = {
     canvas: "#0B0C0F",
     chrome: "#111216",
     gridline: "#1F2026",
-    nowLine: "#FF4081",
+    nowLine: "#FF4468",
   },
   elevation: {
     none: "none",

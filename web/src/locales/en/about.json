@@ -1,29 +1,38 @@
 {
   "hero": {
-    "title": "About",
-    "subtitle": "A simple, intuitive interface for your timetables"
+    "title": "About TimeCalendar",
+    "subtitle": "A clear, fast app to check your university timetable on mobile and desktop.",
+    "openWeb": "Open web calendar",
+    "schools": "Browse schools",
+    "visualAlt": "TimeCalendar Home screen showing today's classes and the next session"
   },
   "process": {
-    "title": "How it works",
+    "title": "How TimeCalendar works",
+    "subtitle": "TimeCalendar connects to the timetable published by your school and makes it easy to read every day.",
     "connection": {
-      "title": "Direct connection",
-      "body": "We connect directly to your school’s calendar to fetch and display the latest version of your timetable."
+      "title": "Connected to your school's calendar",
+      "body": "Pick your university from the built-in directory or import the iCal link or QR code generated from your intranet (ADE, Celcat, Hyperplanning)."
     },
     "processing": {
-      "title": "Processing and display",
-      "body": "We process your school’s data to give you a clear, easy-to-read timetable."
+      "title": "Structured and readable",
+      "body": "Times, rooms, groups and subjects are organized in a clear layout with custom colors and full offline access."
     },
     "sync": {
-      "title": "Always in sync",
-      "body": "Thanks to this connection, we pick up the latest changes to your timetable in real time."
+      "title": "Continuous sync and alerts",
+      "body": "Updates published by your school sync automatically, with notifications and an Activity log whenever a class changes."
     }
   },
-  "beta": {
-    "title": "Closed beta",
-    "heading": "We are looking for beta testers!",
-    "intro": "To improve student life and give students the best possible experience, we are looking for testers for the new version of our Android and iOS app.",
-    "perks": "As a tester, you will get early access to new features. You can try out the latest additions and share your feedback.",
-    "signUp": "Join the closed beta",
-    "mockupAlt": "TimeCalendar mockup"
+  "openSource": {
+    "title": "Free, independent and open source",
+    "body": "TimeCalendar is built for students, with no account required, no ads and no ad tracking. Personal events, checklists and preferences stay on your device.",
+    "github": "Source code on GitHub",
+    "status": "Service status",
+    "contact": "Email hello@timecalendar.app",
+    "visualAlt": "TimeCalendar Week view showing color-coded classes"
+  },
+  "closing": {
+    "title": "Download TimeCalendar",
+    "subtitle": "Available on iOS, Android and directly in your browser.",
+    "openWeb": "Open web calendar"
   }
 }

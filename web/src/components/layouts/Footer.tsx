@@ -4,7 +4,7 @@ import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { BrandMark } from "@timecalendar/design/components"
+import { BrandMark, ThemeModeToggle } from "@timecalendar/design/components"
 import { TextLink } from "@/components/RouterLink"
 
 const linkSx = {
@@ -53,31 +53,39 @@ export function Footer() {
           </Stack>
 
           <Stack
-            component="nav"
-            aria-label={t("footer.links")}
             direction="row"
+            spacing={3}
             useFlexGap
-            spacing={5}
-            sx={{ flexWrap: "wrap", typography: "body2" }}
+            sx={{ alignItems: "center", flexWrap: "wrap" }}
           >
-            <MuiLink
-              href="https://status.timecalendar.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("footer.statusLabel")}
-              sx={linkSx}
+            <Stack
+              component="nav"
+              aria-label={t("footer.links")}
+              direction="row"
+              useFlexGap
+              spacing={5}
+              sx={{ flexWrap: "wrap", typography: "body2" }}
             >
-              {t("footer.status")}
-            </MuiLink>
-            <TextLink to="/about" sx={linkSx}>
-              {t("footer.about")}
-            </TextLink>
-            <TextLink to="/support" sx={linkSx}>
-              {t("footer.support")}
-            </TextLink>
-            <TextLink to="/privacy-policy" sx={linkSx}>
-              {t("footer.privacyPolicy")}
-            </TextLink>
+              <MuiLink
+                href="https://status.timecalendar.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("footer.statusLabel")}
+                sx={linkSx}
+              >
+                {t("footer.status")}
+              </MuiLink>
+              <TextLink to="/about" sx={linkSx}>
+                {t("footer.about")}
+              </TextLink>
+              <TextLink to="/support" sx={linkSx}>
+                {t("footer.support")}
+              </TextLink>
+              <TextLink to="/privacy-policy" sx={linkSx}>
+                {t("footer.privacyPolicy")}
+              </TextLink>
+            </Stack>
+            <ThemeModeToggle />
           </Stack>
         </Stack>
       </Container>

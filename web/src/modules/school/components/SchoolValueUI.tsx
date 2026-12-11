@@ -7,9 +7,13 @@ import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import appMockup from "@/modules/home/assets/mockup.png"
+import { PageSection } from "@/components/ui/PageSection"
+import enHomeShot from "@/modules/home/assets/screenshots/en-home.png"
+import frHomeDarkShot from "@/modules/home/assets/screenshots/fr-home-dark.png"
+import frHomeShot from "@/modules/home/assets/screenshots/fr-home.png"
+import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import { PhoneFrame } from "@/modules/home/components/PhoneFrame"
 import { formatUniversityName } from "@/modules/school/business/school"
-import { IconTile, PageSection } from "@/components/ui/PageSection"
 
 const benefits = [
   { icon: <ScheduleRounded />, key: "clear" },
@@ -25,6 +29,8 @@ type SchoolValueUIProps = {
 export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
   const { t, i18n } = useTranslation("school")
   const university = formatUniversityName(universityName, i18n.language)
+  const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
+
   return (
     <PageSection
       tone="sunken"
@@ -33,19 +39,22 @@ export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
         description: t("value.description", { university }),
       }}
     >
-      <Grid container spacing={12} sx={{ alignItems: "center" }}>
+      <Grid container spacing={{ xs: 8, lg: 10 }} sx={{ alignItems: "center" }}>
         <Grid size={{ xs: 12, lg: 7 }}>
-          <Stack spacing={8}>
+          <Stack spacing={6}>
             {benefits.map((benefit) => (
-              <Stack key={benefit.key} direction="row" spacing={5}>
-                <IconTile size={52} tone="solid">
-                  {benefit.icon}
-                </IconTile>
-                <Stack spacing={1.5}>
+              <Stack
+                key={benefit.key}
+                direction="row"
+                spacing={4}
+                sx={{ alignItems: "flex-start" }}
+              >
+                <SectionIconTile icon={benefit.icon} />
+                <Stack spacing={1.25}>
                   <Typography variant="h3" component="h3">
                     {t(`value.benefits.${benefit.key}.title`)}
                   </Typography>
-                  <Typography sx={{ color: "text.secondary" }}>
+                  <Typography sx={{ color: "text.secondary", lineHeight: 1.6 }}>
                     {t(`value.benefits.${benefit.key}.description`)}
                   </Typography>
                 </Stack>
@@ -53,22 +62,26 @@ export function SchoolValueUI({ universityName }: SchoolValueUIProps) {
             ))}
           </Stack>
         </Grid>
+
         <Grid size={{ xs: 12, lg: 5 }}>
           <Box
-            component="img"
-            src={appMockup}
-            alt={t("value.mockupAlt")}
-            width={918}
-            height={1767}
-            loading="lazy"
-            sx={{
-              display: "block",
-              width: "100%",
-              maxWidth: 320,
-              height: "auto",
-              mx: "auto",
-            }}
-          />
+            sx={(theme) => ({
+              borderRadius: "28px",
+              backgroundColor: "#8DC8FF",
+              px: { xs: 4, sm: 6 },
+              py: { xs: 5, sm: 6 },
+              display: "flex",
+              justifyContent: "center",
+              ...theme.applyStyles("dark", { backgroundColor: "#162E4A" }),
+            })}
+          >
+            <PhoneFrame
+              lightSrc={isEn ? enHomeShot : frHomeShot}
+              darkSrc={frHomeDarkShot}
+              alt={t("value.mockupAlt")}
+              sx={{ width: { xs: "78%", sm: 260 } }}
+            />
+          </Box>
         </Grid>
       </Grid>
     </PageSection>
