@@ -836,6 +836,32 @@ test("excuses a derived identity inside the reverse-DNS application identifier",
   assert.deepEqual(findings, []);
 });
 
+test("excuses a derived identity inside an embedded app-extension identifier", () => {
+  const findings = scanRecords(
+    [record("bundleIdentifier: fr.fixtureowner.timecalendar.TimeCalendarWidget")],
+    {
+      derived: ["fixtureowner"],
+      configured: [],
+      allowlist,
+    },
+  );
+  assert.deepEqual(findings, []);
+});
+
+test("still flags a derived identity appended after the product label", () => {
+  for (const text of [
+    "fr.org.timecalendar.fixtureowner",
+    "fr.org.timecalendar.Fixtureowner",
+  ]) {
+    const findings = scanRecords([record(text)], {
+      derived: ["fixtureowner"],
+      configured: [],
+      allowlist,
+    });
+    assert.deepEqual(classesOf(findings), [FINDING_CLASSES.DERIVED], text);
+  }
+});
+
 test("still flags the same identity as a host name or on its own", () => {
   for (const text of [
     "https://fixtureowner.example/",

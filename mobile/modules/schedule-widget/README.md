@@ -84,12 +84,12 @@ empty state until the app publishes a snapshot from the new backend.
 ## Store signing
 
 Both store lanes (`preview` and `production`) in `mobile-release.config.json` ship the iOS widget
-extension by declaring `TimeCalendarWidget` (`fr.samuelprak.timecalendar.TimeCalendarWidget`) under
+extension by declaring `TimeCalendarWidget` (`<bundleIdentifier>.TimeCalendarWidget`) under
 `ios.extensions`, which `@lyrolab/mobile-shared` (`>=1.4.0`) wires into Fastlane `match`,
 per-target `update_code_signing_settings`, and `export_options.provisioningProfiles`.
 
-- `group.fr.samuelprak.timecalendar` is attached to both `fr.samuelprak.timecalendar` and
-  `fr.samuelprak.timecalendar.TimeCalendarWidget` in the Apple Developer portal.
+- `group.<bundleIdentifier>` is attached to both `<bundleIdentifier>` and
+  `<bundleIdentifier>.TimeCalendarWidget` in the Apple Developer portal.
 - To regenerate both `match` `appstore` profiles (for example after adding an entitlement or
   extension), run `bundle exec fastlane ios sync_signing channel:preview force:true` from `mobile/`
   with `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (or `ASC_KEY_PATH`), `MATCH_GIT_URL`, and

@@ -296,7 +296,7 @@ const HYPHENATED_TOKEN = /[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g;
 function tokenAround(text, index, tokenRe) {
   for (const match of text.matchAll(tokenRe)) {
     if (index >= match.index && index < match.index + match[0].length) {
-      return match[0];
+      return { value: match[0], start: match.index };
     }
   }
   return null;
@@ -304,18 +304,22 @@ function tokenAround(text, index, tokenRe) {
 
 // Some identifiers embed a personal handle and are already published beyond
 // this repository: the reverse-DNS application id is the installed identity of
-// the shipped app, and the mobile backend project id is fixed at creation and
-// sits in committed native config for both platforms. Neither can be renamed
-// without shipping a different app, both appear in dozens of files, and
-// flagging them would keep the gate permanently red over a string nobody can
-// act on.
+// the shipped app (and its embedded iOS app-extension targets carry the same
+// prefix plus a PascalCase target suffix), and the mobile backend project id is
+// fixed at creation and sits in committed native config for both platforms.
+// Neither can be renamed without shipping a different app, both appear in
+// dozens of files, and flagging them would keep the gate permanently red over a
+// string nobody can act on.
 //
 // The two exemptions are deliberately narrow and are defined by *shape*, so
 // that this repository never has to name the handle it is excusing. Both
 // require our own product label to be one of the components:
 //
-//   * a reverse-DNS application id — all lowercase, three or more dotted
-//     labels, first label the size of a top-level domain;
+//   * a reverse-DNS application id — three or more dotted labels, first label
+//     the size of a top-level domain, every label up to and including our
+//     product label all lowercase, with the match itself inside that lowercase
+//     prefix (so trailing app-extension suffixes like `.TimeCalendarWidget` are
+//     permitted without excusing an identity placed after the product label);
 //   * a hyphenated service id — all lowercase, no dots.
 //
 // A host name keeps neither shape, so `<personal-domain>` on its own, a
@@ -326,10 +330,19 @@ export function isExemptPublishedIdentifier(text, index, allowlist) {
     parts.some((part) => allowlist.applicationIdLabels.has(part));
 
   const dotted = tokenAround(text, index, DOTTED_TOKEN);
-  if (dotted && dotted === dotted.toLowerCase()) {
-    const labels = dotted.split(".");
-    if (labels.length >= 3 && labels[0].length <= 3 && hasProductLabel(labels)) {
-      return true;
+  if (dotted) {
+    const labels = dotted.value.split(".");
+    const productIndex = labels.findIndex((part) =>
+      allowlist.applicationIdLabels.has(part),
+    );
+    if (labels.length >= 3 && labels[0].length <= 3 && productIndex >= 1) {
+      const prefix = labels.slice(0, productIndex + 1).join(".");
+      if (
+        prefix === prefix.toLowerCase() &&
+        index < dotted.start + prefix.length
+      ) {
+        return true;
+      }
     }
   }
 
@@ -339,8 +352,8 @@ export function isExemptPublishedIdentifier(text, index, allowlist) {
   const hyphenated = tokenAround(text, index, HYPHENATED_TOKEN);
   return Boolean(
     hyphenated &&
-      hyphenated === hyphenated.toLowerCase() &&
-      hasProductLabel(hyphenated.split("-")),
+      hyphenated.value === hyphenated.value.toLowerCase() &&
+      hasProductLabel(hyphenated.value.split("-")),
   );
 }
 
