@@ -3,8 +3,10 @@
 export const MATERIAL_GLYPHS = {
   add: 0xe145,
   add_circle: 0xe147,
+  alarm: 0xe855,
   arrow_drop_down: 0xe5c5,
   arrow_forward: 0xe5c8,
+  bedtime: 0xef44,
   bolt: 0xea0b,
   calendar_month: 0xebcc,
   calendar_today: 0xe935,
@@ -28,6 +30,7 @@ export const MATERIAL_GLYPHS = {
   location_on: 0xe0c8,
   more_horiz: 0xe5d3,
   notes: 0xe26c,
+  notifications: 0xe7f4,
   open_in_new: 0xe89e,
   palette: 0xe40a,
   qr_code_scanner: 0xf206,

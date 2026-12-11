@@ -2,7 +2,15 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Linking, StyleSheet, View } from "react-native"
 
-import { Button, ButtonRow, haptics, ListRow, ListSection } from "@/design"
+import {
+  Button,
+  ButtonRow,
+  haptics,
+  Icon,
+  ListRow,
+  ListSection,
+  ThemedText,
+} from "@/design"
 import { resolveLocale } from "@/features/calendar/data"
 import {
   formatReminderDuration,
@@ -15,7 +23,7 @@ import {
   useNotificationPermissionStatus,
 } from "@/features/notifications/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { Spacing } from "@/theme"
+import { IconSize, ListGeometry, Spacing, useTheme } from "@/theme"
 
 import { formatBriefingTime } from "./format"
 
@@ -33,10 +41,46 @@ async function notificationsGranted(
   return status === "authorized"
 }
 
+// Names the card for what it is at first glance: a bell and "Notifications",
+// one header element for VoiceOver / TalkBack.
+function OptInHeader() {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const title = t("classReminders.optIn.title")
+  const subtitle = t("classReminders.optIn.subtitle")
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={`${title}. ${subtitle}`}
+      testID="class-reminders-opt-in-header"
+      style={styles.header}
+    >
+      <Icon
+        ios="bell.badge"
+        android="notifications"
+        size={IconSize.large}
+        color={theme.primary}
+        scaling="fixed"
+        testID="class-reminders-opt-in-bell"
+      />
+      <View style={styles.headerText}>
+        <ThemedText type="headline" numberOfLines={4}>
+          {title}
+        </ThemedText>
+        <ThemedText type="footnote" tone="secondary" numberOfLines={4}>
+          {subtitle}
+        </ThemedText>
+      </View>
+    </View>
+  )
+}
+
 // The light opt-in offered once, right after the first calendar import: two
 // pre-selected rows (the first class 30 min before, the 20:30 evening briefing)
-// on the shared grouped list surface, and "Turn on" / "Not now". Nothing is on
-// until the student taps "Turn on" AND the OS grants notifications, and then
+// on the shared grouped list surface under a bell "Notifications" header, and
+// "Enable notifications" / "Not now". Nothing is on until the student taps
+// "Enable notifications" AND the OS grants notifications, and then
 // ONLY what the card showed is on: the other triggers are written off (they
 // stay one switch away in Settings). Either answer retires the card for good
 // (onboardingPromptDismissed). When the OS refuses for good, the primary action
@@ -87,8 +131,8 @@ export function ClassRemindersOptInCard() {
 
   return (
     <View testID="class-reminders-opt-in" style={styles.card}>
+      <OptInHeader />
       <ListSection
-        title={t("classReminders.optIn.title")}
         footer={
           blocked
             ? t("classReminders.optIn.denied")
@@ -100,6 +144,7 @@ export function ClassRemindersOptInCard() {
           label={t("classReminders.optIn.firstClass", {
             duration: formatReminderDuration(OPT_IN_LEAD_MINUTES, t),
           })}
+          leading={{ icon: { ios: "alarm", android: "alarm" } }}
           selected={firstClass}
           testID="class-reminders-opt-in-first-class"
           onPress={() => {
@@ -116,6 +161,7 @@ export function ClassRemindersOptInCard() {
               uses24HourClock,
             ),
           })}
+          leading={{ icon: { ios: "moon", android: "bedtime" } }}
           selected={briefing}
           testID="class-reminders-opt-in-briefing"
           onPress={() => {
@@ -159,4 +205,11 @@ export function ClassRemindersOptInCard() {
 
 const styles = StyleSheet.create({
   card: { alignSelf: "stretch", gap: Spacing.two },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.three,
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+  },
+  headerText: { flex: 1, gap: Spacing.half },
 })
