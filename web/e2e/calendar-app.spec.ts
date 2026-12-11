@@ -1,20 +1,25 @@
 import { expect, test, type Page } from "@playwright/test"
 
-const SHARED_TOKEN = "shared-e2e-token-2026"
+const DEFAULT_ICAL_URL = "https://ent.example.com/l3-info.ics"
+const STORAGE_NOTICE =
+  "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
 
-async function importSharedCalendar(page: Page, token = SHARED_TOKEN) {
-  await page.getByRole("button", { name: /Ouvrir un lien partagé/i }).click()
+async function importIcalCalendar(page: Page, url = DEFAULT_ICAL_URL) {
+  await page.getByRole("button", { name: /Importer un lien iCal/i }).click()
   const addDialog = page.getByRole("dialog", { name: /Ajouter un calendrier/i })
   await expect(addDialog).toBeVisible()
-  await addDialog.getByLabel(/Lien partagé ou code/i).fill(token)
+  await expect(
+    addDialog.getByRole("tab", { name: /Lien partagé/i }),
+  ).toHaveCount(0)
+  await addDialog.getByRole("textbox", { name: /Lien iCal/i }).fill(url)
   await addDialog
-    .getByRole("button", { name: /Ajouter ce calendrier/i })
+    .getByRole("button", { name: /Importer le calendrier/i })
     .click()
   await expect(addDialog).toBeHidden()
 }
 
 test.describe("Interactive student web calendar (/app)", () => {
-  test("redirects /calendar to /app and supports shared import, views, detail sheet, Ctrl+K search, and menu", async ({
+  test("redirects /calendar to /app and supports iCal import, views, detail sheet, Ctrl+K search, and menu", async ({
     page,
   }) => {
     const errors: string[] = []
@@ -26,19 +31,36 @@ test.describe("Interactive student web calendar (/app)", () => {
     await page.goto("/calendar")
     await expect(page).toHaveURL(/\/app$/)
 
-    // Welcome empty state -> import shared calendar
+    // Welcome empty state shows browser-only storage notice and no sharing card
     await expect(
       page.getByRole("heading", { name: /Ajoutez votre emploi du temps/i }),
     ).toBeVisible()
-    await importSharedCalendar(page)
-
-    // Desktop timed grid loads
-    await expect(page.locator(".tc-day-header").first()).toBeVisible()
+    await expect(page.getByText(STORAGE_NOTICE)).toBeVisible()
     await expect(
-      page
-        .getByRole("complementary", { name: "Calendriers et navigation" })
-        .getByText("L3 Informatique · Lyon 1"),
-    ).toBeVisible()
+      page.getByRole("button", { name: /Ouvrir un lien partagé/i }),
+    ).toHaveCount(0)
+    await importIcalCalendar(page)
+
+    // Desktop timed grid loads and sidebar footer shows the storage notice
+    await expect(page.locator(".tc-day-header").first()).toBeVisible()
+    const sidebar = page.getByRole("complementary", {
+      name: "Calendriers et navigation",
+    })
+    await expect(sidebar.getByText("L3 Informatique · Lyon 1")).toBeVisible()
+    await expect(sidebar.getByText(STORAGE_NOTICE)).toBeVisible()
+
+    // Calendar menu has no share link item
+    await sidebar
+      .getByRole("button", { name: "Options de L3 Informatique · Lyon 1" })
+      .click()
+    await expect(page.getByRole("menuitem", { name: "Renommer" })).toBeVisible()
+    await expect(
+      page.getByRole("menuitem", { name: /Copier le lien/i }),
+    ).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(
+      page.locator(".MuiModal-root:not(.MuiModal-hidden)"),
+    ).toHaveCount(0)
 
     // Switch views via keyboard shortcuts (a -> Agenda, 5 -> 5 jours)
     await page.keyboard.press("a")
@@ -103,7 +125,7 @@ test.describe("Interactive student web calendar (/app)", () => {
     })
     const page = await context.newPage()
     await page.goto("/app")
-    await importSharedCalendar(page)
+    await importIcalCalendar(page)
     await expect(
       page.getByRole("group", { name: /Jours de la semaine/i }),
     ).toBeVisible()
@@ -115,7 +137,9 @@ test.describe("Interactive student web calendar (/app)", () => {
     expect(overflow).toBe(false)
     await context.close()
   })
+})
 
+test.describe("Interactive student web calendar: customization", () => {
   test("customizes subject color/name/emoji and toggles local exam overrides with persistence", async ({
     page,
   }) => {
@@ -126,7 +150,7 @@ test.describe("Interactive student web calendar (/app)", () => {
     })
 
     await page.goto("/app")
-    await importSharedCalendar(page)
+    await importIcalCalendar(page)
     await expect(page.locator(".tc-day-header").first()).toBeVisible()
 
     // Open a regular course and mark it as an exam from the overflow menu
@@ -187,7 +211,7 @@ test.describe("Event options menu (/app)", () => {
     page,
   }) => {
     await page.goto("/app")
-    await importSharedCalendar(page)
+    await importIcalCalendar(page)
     const sessions = page.locator("main").getByText("TP Compilation · Groupe A")
     await expect(sessions).toHaveCount(2)
 
@@ -227,9 +251,9 @@ test.describe("Interactive student web calendar — rename", () => {
       if (msg.type() === "error") errors.push(msg.text())
     })
 
-    const renameToken = `rename-e2e-${testInfo.workerIndex}-${testInfo.retry}-${Date.now()}`
+    const renameUrl = `https://ent.example.com/rename-e2e-${testInfo.workerIndex}-${testInfo.retry}-${Date.now()}.ics`
     await page.goto("/app")
-    await importSharedCalendar(page, renameToken)
+    await importIcalCalendar(page, renameUrl)
 
     const sidebar = page.getByRole("complementary", {
       name: "Calendriers et navigation",
@@ -255,7 +279,7 @@ test.describe("Interactive student web calendar — rename", () => {
     // Clearing localStorage and re-importing proves the rename persisted on the backend.
     await page.evaluate(() => localStorage.clear())
     await page.reload()
-    await importSharedCalendar(page, renameToken)
+    await importIcalCalendar(page, renameUrl)
     await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
 
     expect(errors).toEqual([])

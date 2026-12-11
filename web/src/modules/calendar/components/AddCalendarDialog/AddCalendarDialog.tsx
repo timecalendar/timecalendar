@@ -15,26 +15,22 @@ import type { AddCalendarTab } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalImport } from "./IcalImport"
 import { SchoolTab } from "./SchoolTab"
-import { SharedImport } from "./SharedImport"
 
 export type AddCalendarDialogProps = {
   open: boolean
   onClose: () => void
   onAdded: CalendarAddedHandler
   initialTab?: AddCalendarTab
-  /** Prefills the shared-link tab (a `/c/<token>` link was opened). */
-  initialShared?: string
 }
 
-const TABS: readonly AddCalendarTab[] = ["school", "ical", "shared"]
+const TABS: readonly AddCalendarTab[] = ["school", "ical"]
 
-/** Adds a calendar from a school's groups, an iCal link or a shared link. */
+/** Adds a calendar from a school's groups or an iCal link. */
 export function AddCalendarDialog({
   open,
   onClose,
   onAdded,
   initialTab = "school",
-  initialShared = "",
 }: AddCalendarDialogProps) {
   const { t } = useTranslation("calendar")
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
@@ -85,9 +81,6 @@ export function AddCalendarDialog({
           >
             {tab === "school" && <SchoolTab onDone={done} />}
             {tab === "ical" && <IcalImport onDone={done} />}
-            {tab === "shared" && (
-              <SharedImport onDone={done} initialValue={initialShared} />
-            )}
           </Box>
         </>
       )}

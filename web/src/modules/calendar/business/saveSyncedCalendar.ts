@@ -10,7 +10,7 @@ export type SavedCalendarFields = {
 }
 
 /**
- * Saves a created or shared calendar and its first events in the workspace.
+ * Saves a created calendar and its first events in the workspace.
  * Throws when the workspace is full.
  */
 export function saveSyncedCalendar(

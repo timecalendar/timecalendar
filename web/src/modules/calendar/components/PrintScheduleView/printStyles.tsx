@@ -13,8 +13,7 @@ export const printStyles = (
         [`.${PRINT_ONLY_CLASS}`]: { display: "none !important" },
       },
       "@media print": {
-        // Zero page margin suppresses browser URL headers/footers (important
-        // on `/c/<token>` so bearer tokens are never printed onto paper).
+        // Zero page margin suppresses browser URL headers/footers on paper.
         "@page": { margin: 0 },
         ".tc-print-root": { padding: "12mm" },
         ":root, html, body": {

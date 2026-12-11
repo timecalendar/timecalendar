@@ -20,21 +20,31 @@ const at = (dayOffset: number, hour: number, minute = 0): string => {
 }
 
 export const SHARED_TOKEN = "shared-e2e-token-2026"
-const RENAME_TOKEN_PREFIX = "rename-e2e-"
+const DEFAULT_ICAL_URL = "https://ent.example.com/l3-info.ics"
 const INITIAL_CALENDAR_NAME = "L3 Informatique · Lyon 1"
 
 const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
+const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+const requestedSyncTokens = new Set<string>()
+let nextUrlTokenId = 1
+
+function resolveOrCreateTokenForUrl(
+  url: string,
+  requestedName?: string,
+): string {
+  const existing = tokensByUrl.get(url)
+  if (existing) return existing
+  const token = `ical-e2e-${nextUrlTokenId++}-token`
+  tokensByUrl.set(url, token)
+  const name = requestedName?.trim() || INITIAL_CALENDAR_NAME
+  calendarNames.set(token, name)
+  return token
+}
 
 function resolveCalendarName(token: string): string | null {
-  const existing = calendarNames.get(token)
-  if (existing !== undefined) return existing
-  if (token.startsWith(RENAME_TOKEN_PREFIX)) {
-    calendarNames.set(token, INITIAL_CALENDAR_NAME)
-    return INITIAL_CALENDAR_NAME
-  }
-  return null
+  return calendarNames.get(token) ?? null
 }
 
 const schools = [
@@ -139,6 +149,10 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify({ ok: true }))
       return
     }
+    if (req.method === "GET" && req.url === "/__test/sync-tokens") {
+      res.end(JSON.stringify({ tokens: [...requestedSyncTokens] }))
+      return
+    }
     if (req.method === "GET" && req.url === "/schools") {
       res.end(JSON.stringify({ schools }))
       return
@@ -149,11 +163,26 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify(schools.filter((s) => s.seoUrl === seoUrl)))
       return
     }
+    if (req.method === "POST" && req.url === "/calendars") {
+      const parsed = parseJsonRecord(raw)
+      const url = typeof parsed.url === "string" ? parsed.url.trim() : ""
+      if (!url) {
+        res.statusCode = 400
+        res.end(JSON.stringify({ message: "Invalid url" }))
+        return
+      }
+      const requestedName =
+        typeof parsed.name === "string" ? parsed.name : undefined
+      const token = resolveOrCreateTokenForUrl(url, requestedName)
+      res.end(JSON.stringify({ token }))
+      return
+    }
     if (req.method === "POST" && req.url === "/calendars/sync") {
       const parsed = parseJsonRecord(raw)
       const tokens = Array.isArray(parsed.tokens)
         ? parsed.tokens.filter((t): t is string => typeof t === "string")
         : []
+      for (const token of tokens) requestedSyncTokens.add(token)
       const matched = tokens
         .map((token) => ({ token, name: resolveCalendarName(token) }))
         .filter(

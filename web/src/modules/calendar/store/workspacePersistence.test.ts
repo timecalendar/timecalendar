@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { CalendarEventData } from "../types"
-import { parseWorkspace } from "./workspacePersistence"
+import {
+  parseWorkspace,
+  requestPersistentStorage,
+} from "./workspacePersistence"
 import { EMPTY_WORKSPACE } from "./workspaceReducers"
 
 const event = (
@@ -76,5 +79,65 @@ describe("parseWorkspace", () => {
     }))
     const parsed = parseWorkspace(JSON.stringify({ calendars: rawCalendars }))
     expect(parsed.calendars).toHaveLength(12)
+  })
+})
+
+describe("requestPersistentStorage", () => {
+  const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
+    navigator,
+    "storage",
+  )
+
+  afterEach(() => {
+    if (originalStorageDescriptor) {
+      Object.defineProperty(navigator, "storage", originalStorageDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, "storage")
+    }
+  })
+
+  it("calls navigator.storage.persist with navigator.storage as receiver", () => {
+    let receiver: unknown = null
+    const persist = vi.fn(function (this: unknown) {
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
+      receiver = this
+      return Promise.resolve(true)
+    })
+    const storage = { persist }
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: storage,
+    })
+
+    requestPersistentStorage()
+
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(receiver).toBe(storage)
+  })
+
+  it("is a silent no-op when storage or persist is unavailable, throws, or rejects", async () => {
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: undefined,
+    })
+    expect(() => requestPersistentStorage()).not.toThrow()
+
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError")
+      },
+    })
+    expect(() => requestPersistentStorage()).not.toThrow()
+
+    const persist = vi.fn(() => Promise.reject(new Error("Denied")))
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: { persist },
+    })
+    expect(() => requestPersistentStorage()).not.toThrow()
+    expect(persist).toHaveBeenCalledTimes(1)
+    // Flush microtasks so an unhandled rejection would fail the test.
+    await Promise.resolve()
   })
 })

@@ -1,87 +1,76 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "@playwright/test"
 
-const SHARED_TOKEN = "shared-e2e-token-2026"
+const MOCK_BACKEND_URL = "http://127.0.0.1:4199"
 
-test.describe("Public shareable timetable (/c/$token)", () => {
-  test("sends strict privacy headers and token-free SEO tags", async ({
+async function registerCalendar(
+  request: APIRequestContext,
+  suffix: string,
+): Promise<string> {
+  const response = await request.post(`${MOCK_BACKEND_URL}/calendars`, {
+    data: {
+      url: `https://ent.example.com/${suffix}.ics`,
+      name: `Secret Calendar ${suffix}`,
+    },
+  })
+  expect(response.status()).toBe(200)
+  const body = (await response.json()) as { token: string }
+  return body.token
+}
+
+test.describe("Disabled shared calendar routes", () => {
+  test("returns 404 on /c/$token without fetching or rendering calendar data", async ({
+    page,
     request,
-  }) => {
-    const response = await request.get(`/c/${SHARED_TOKEN}`)
-    expect(response.status()).toBe(200)
+  }, testInfo) => {
+    const suffix = `disabled-share-${testInfo.workerIndex}-${Date.now()}`
+    const probeToken = await registerCalendar(request, suffix)
+
+    const response = await request.get(`/c/${probeToken}`)
+    expect(response.status()).toBe(404)
+    expect(response.headers()["referrer-policy"]).toBe("no-referrer")
     expect(response.headers()["x-robots-tag"]).toBe(
       "noindex, nofollow, noarchive",
     )
-    expect(response.headers()["referrer-policy"]).toBe("no-referrer")
-    expect(response.headers()["cache-control"]).toBe("private, no-store")
-
     const html = await response.text()
-    expect(html).toContain(
-      'name="robots" content="noindex, nofollow, noarchive"',
+    expect(html).not.toContain(probeToken)
+    expect(html).not.toContain(`Secret Calendar ${suffix}`)
+
+    const pageResponse = await page.goto(`/c/${probeToken}`)
+    expect(pageResponse?.status()).toBe(404)
+    await expect(
+      page.getByRole("heading", { level: 1, name: /Page introuvable/i }),
+    ).toBeVisible()
+    await expect(page.locator("body")).not.toContainText(probeToken)
+    await expect(page.locator("body")).not.toContainText(
+      `Secret Calendar ${suffix}`,
     )
-    expect(html).toContain('name="referrer" content="no-referrer"')
-    expect(html).not.toContain('property="og:url"')
+    await expect(page.locator(".tc-day-header")).toHaveCount(0)
+
+    const syncLog = await request.get(`${MOCK_BACKEND_URL}/__test/sync-tokens`)
+    expect(syncLog.status()).toBe(200)
+    const body = (await syncLog.json()) as { tokens: string[] }
+    expect(body.tokens).not.toContain(probeToken)
   })
 
-  test("loads shared timetable, supports Ctrl+K search, and imports into /app", async ({
+  test("ignores /app#import=<token> without opening the add-calendar dialog", async ({
     page,
-  }) => {
-    const errors: string[] = []
-    page.on("pageerror", (error) => errors.push(error.message))
-    page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text())
-    })
+    request,
+  }, testInfo) => {
+    const suffix = `disabled-import-${testInfo.workerIndex}-${Date.now()}`
+    const probeToken = await registerCalendar(request, suffix)
 
-    await page.goto(`/c/${SHARED_TOKEN}`)
+    await page.goto(`/app#import=${probeToken}`)
     await expect(
-      page.getByRole("heading", { level: 1, name: "L3 Informatique · Lyon 1" }),
+      page.getByRole("heading", { name: /Ajoutez votre emploi du temps/i }),
     ).toBeVisible()
-    await expect(page.locator(".tc-day-header").first()).toBeVisible()
+    await page.waitForLoadState("networkidle")
     await expect(
-      page.getByText("Université Claude Bernard Lyon 1"),
-    ).toBeVisible()
+      page.getByRole("dialog", { name: /Ajouter un calendrier/i }),
+    ).toHaveCount(0)
 
-    // Ctrl+K quick search works on public viewer too
-    await page.keyboard.press("Control+k")
-    const searchDialog = page.getByRole("dialog", {
-      name: /Rechercher un cours/i,
-    })
-    await expect(searchDialog).toBeVisible()
-    await searchDialog.getByRole("combobox").fill("Compilation")
-    await expect(
-      searchDialog.getByText(/TP Compilation/i).first(),
-    ).toBeVisible()
-    await page.keyboard.press("Escape")
-
-    // Dismiss mobile app bar
-    const appBar = page.getByRole("region", {
-      name: /Application mobile TimeCalendar/i,
-    })
-    await expect(appBar).toBeVisible()
-    await appBar.getByRole("button", { name: /Masquer la suggestion/i }).click()
-    await expect(appBar).toBeHidden()
-
-    // 1-click "Ouvrir dans l’app web" saves to workspace and navigates to /app
-    await page
-      .getByRole("button", { name: /Ouvrir dans l['’]app web/i })
-      .click()
-    await expect(page).toHaveURL(/\/app$/)
-    await expect(
-      page
-        .getByRole("complementary", { name: "Calendriers et navigation" })
-        .getByText("L3 Informatique · Lyon 1"),
-    ).toBeVisible()
-
-    expect(errors).toEqual([])
-  })
-
-  test("shows not-found state for invalid or unknown tokens without echoing the token", async ({
-    page,
-  }) => {
-    const unknown = "unknown-token-999999"
-    await page.goto(`/c/${unknown}`)
-    await expect(
-      page.getByRole("heading", { name: /introuvable/i }),
-    ).toBeVisible()
-    await expect(page.locator("body")).not.toContainText(unknown)
+    const syncLog = await request.get(`${MOCK_BACKEND_URL}/__test/sync-tokens`)
+    expect(syncLog.status()).toBe(200)
+    const body = (await syncLog.json()) as { tokens: string[] }
+    expect(body.tokens).not.toContain(probeToken)
   })
 })

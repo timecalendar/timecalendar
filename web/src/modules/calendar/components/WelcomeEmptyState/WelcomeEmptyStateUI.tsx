@@ -1,6 +1,6 @@
+import InfoOutlined from "@mui/icons-material/InfoOutlined"
 import LinkRounded from "@mui/icons-material/LinkRounded"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
-import ShareRounded from "@mui/icons-material/ShareRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -60,12 +60,23 @@ export function WelcomeEmptyStateUI({ onAdd }: WelcomeEmptyStateUIProps) {
               description={t("welcome.ical.description")}
               onClick={() => onAdd("ical")}
             />
-            <ActionCardUI
-              icon={<ShareRounded />}
-              title={t("welcome.shared.title")}
-              description={t("welcome.shared.description")}
-              onClick={() => onAdd("shared")}
+          </Stack>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            sx={{
+              alignItems: "flex-start",
+              color: "text.secondary",
+              maxWidth: 520,
+            }}
+          >
+            <InfoOutlined
+              aria-hidden
+              sx={{ fontSize: 18, mt: 0.25, flexShrink: 0 }}
             />
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              {t("storage.browserOnly")}
+            </Typography>
           </Stack>
         </Stack>
         <WelcomePreviewUI />

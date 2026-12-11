@@ -10,7 +10,6 @@ import { useWorkspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { CalendarListItemUI } from "./CalendarListItemUI"
 import { CalendarMenuUI } from "./CalendarMenuUI"
-import { copyShareLink } from "./copyShareLink"
 import { RemoveCalendarSheetUI } from "./RemoveCalendarSheetUI"
 import { RenameCalendarSheet } from "./RenameCalendarSheet"
 
@@ -84,12 +83,11 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
 
       <CalendarMenuUI
         anchor={menu?.anchor ?? null}
-        calendar={menu?.calendar ?? null}
+        open={menu !== null}
         onClose={closeMenu}
         onRename={fromMenu((calendar) =>
           setPending({ type: "rename", calendar }),
         )}
-        onCopyLink={fromMenu((calendar) => void copyShareLink(calendar, t))}
         onRemove={fromMenu((calendar) => {
           setLastRemoveName(calendar.name)
           setPending({ type: "remove", calendar })

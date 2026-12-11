@@ -11,7 +11,6 @@ import {
   createCalendarFn,
   findSchoolGroupsFn,
   getSchoolGroupsIcalUrlFn,
-  getSharedCalendarFn,
   renameCalendarFn,
   syncCalendarsFn,
 } from "../calendarServerFns"
@@ -115,17 +114,6 @@ export function useImportSchoolGroupsMutation() {
         data: { schoolId, groups },
       })
       return createCalendarFn({ data: { url, name, schoolId } })
-    },
-  })
-}
-
-/** Looks a shared calendar up by token; fails when the link points to none. */
-export function useSharedCalendarMutation() {
-  return useMutation({
-    mutationFn: async (token: string) => {
-      const synced = await getSharedCalendarFn({ data: { token } })
-      if (!synced) throw new Error("Calendrier introuvable. Vérifiez le lien.")
-      return synced
     },
   })
 }

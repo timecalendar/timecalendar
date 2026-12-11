@@ -62,7 +62,6 @@ export function WorkspaceDialogs({
         key={addDialog.session}
         open={addDialog.open}
         initialTab={addDialog.tab}
-        initialShared={addDialog.shared}
         onClose={dialogs.closeAddDialog}
         onAdded={onAdded}
       />

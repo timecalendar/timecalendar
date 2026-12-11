@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { create, type StateCreator } from "zustand"
 import { persist } from "zustand/middleware"
 import { createStore } from "zustand/vanilla"
@@ -19,6 +19,7 @@ import * as subjects from "./subjectReducers"
 import {
   browserStorage,
   createWorkspaceStorage,
+  requestPersistentStorage,
   type StorageLike,
 } from "./workspacePersistence"
 import * as calendars from "./workspaceReducers"
@@ -170,5 +171,15 @@ export function useWorkspaceTabSync() {
     }
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
+  }, [])
+}
+
+/** Requests persistent browser storage once when the workspace mounts. */
+export function usePersistentStorage() {
+  const requested = useRef(false)
+  useEffect(() => {
+    if (requested.current) return
+    requested.current = true
+    requestPersistentStorage()
   }, [])
 }

@@ -6,8 +6,7 @@
     "tabsLabel": "Source du calendrier",
     "tabs": {
       "school": "Établissement",
-      "ical": "Lien iCal",
-      "shared": "Lien partagé"
+      "ical": "Lien iCal"
     },
     "importError": "Une erreur est survenue. Réessayez.",
     "nameMax": "120 caractères au maximum.",
@@ -48,12 +47,6 @@
       "icalInstead": "Vous pouvez importer un lien iCal à la place.",
       "loadingGroups": "Chargement des groupes",
       "groupsError": "Impossible de charger les groupes"
-    },
-    "shared": {
-      "unrecognized": "Ce lien de partage n'est pas reconnu.",
-      "intro": "Collez le lien qu’un camarade vous a partagé (timecalendar.app/c/…) ou directement son code.",
-      "label": "Lien partagé ou code",
-      "submit": "Ajouter ce calendrier"
     }
   },
   "calendarList": {
@@ -65,11 +58,8 @@
     "options": "Options de {name}",
     "menu": {
       "rename": "Renommer",
-      "copyLink": "Copier le lien de partage",
       "remove": "Supprimer"
     },
-    "linkCopied": "Lien de partage copié",
-    "copyFailed": "Impossible de copier le lien",
     "removeSheet": {
       "title": "Supprimer ce calendrier ?",
       "cancel": "Annuler",
@@ -339,6 +329,9 @@
       "cancel": "Annuler"
     }
   },
+  "storage": {
+    "browserOnly": "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
+  },
   "welcome": {
     "title": "Ajoutez votre emploi du temps",
     "subtitle": "Choisissez votre établissement ou importez le lien de votre calendrier.",
@@ -349,10 +342,6 @@
     "ical": {
       "title": "Importer un lien iCal",
       "description": "Collez le lien .ics exporté depuis votre ENT."
-    },
-    "shared": {
-      "title": "Ouvrir un lien partagé",
-      "description": "Un camarade vous a envoyé son calendrier."
     },
     "preview": {
       "algorithms": {

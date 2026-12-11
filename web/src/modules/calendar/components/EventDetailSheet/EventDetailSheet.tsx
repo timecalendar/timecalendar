@@ -9,10 +9,7 @@ export type EventDetailSheetProps = {
   event: WorkspaceEvent | null
   open: boolean
   onClose: () => void
-  /**
-   * Shows the local exam menu, backed by the workspace store. Off on the
-   * read-only `/c/$token` pages.
-   */
+  /** Shows the local exam menu, backed by the workspace store. */
   editable?: boolean
   /** Number of synced occurrences sharing the event's raw feed title. */
   occurrenceCount?: number

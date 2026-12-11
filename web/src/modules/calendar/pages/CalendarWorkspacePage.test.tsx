@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { useWorkspaceStore } from "../store/calendarStore"
@@ -28,14 +28,59 @@ const renderPage = () =>
 const sidebar = () =>
   screen.getByRole("complementary", { name: "Calendriers et navigation" })
 
+const STORAGE_NOTICE =
+  "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
+
+const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
+  navigator,
+  "storage",
+)
+
 beforeEach(() => {
   localStorage.clear()
   useWorkspaceStore.setState(EMPTY_WORKSPACE)
   pointApiAtTestServer()
+  window.location.hash = ""
+})
+
+afterEach(() => {
+  if (originalStorageDescriptor) {
+    Object.defineProperty(navigator, "storage", originalStorageDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "storage")
+  }
 })
 
 describe("CalendarWorkspacePage", () => {
-  it("welcomes a new student and opens the add-calendar dialog", async () => {
+  it("welcomes a new student with the browser-only storage notice and opens the iCal tab without any shared-link UI", async () => {
+    await renderPage()
+    expect(
+      await screen.findByRole("heading", {
+        name: /Ajoutez votre emploi du temps/i,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(STORAGE_NOTICE)).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: /démo/i }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /Ouvrir un lien partagé/i }),
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /Importer un lien iCal/i }),
+    )
+    expect(
+      await screen.findByRole("textbox", { name: /Lien iCal/i }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("tab", { name: /Lien partagé/i }),
+    ).not.toBeInTheDocument()
+    expect(useWorkspaceStore.getState().calendars).toHaveLength(0)
+  })
+
+  it("ignores #import=<token> hashes without opening the add-calendar dialog", async () => {
+    window.location.hash = "#import=sharedtoken42"
     await renderPage()
     expect(
       await screen.findByRole("heading", {
@@ -43,16 +88,33 @@ describe("CalendarWorkspacePage", () => {
       }),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: /démo/i }),
+      screen.queryByRole("dialog", { name: /Ajouter un calendrier/i }),
     ).not.toBeInTheDocument()
+  })
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /Ouvrir un lien partagé/i }),
+  it("requests persistent browser storage once on mount even under StrictMode", async () => {
+    const persist = vi.fn(() => Promise.resolve(true))
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: { persist },
+    })
+
+    await renderWithProvidersAsync(<CalendarWorkspacePage />, {
+      route: "/app",
+      reactStrictMode: true,
+    })
+
+    expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the browser-only storage notice in the sidebar footer when calendars exist", async () => {
+    server.use(
+      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
     )
-    expect(
-      await screen.findByRole("textbox", { name: /Lien partagé ou code/ }),
-    ).toBeVisible()
-    expect(useWorkspaceStore.getState().calendars).toHaveLength(0)
+    saveCalendar()
+    await renderPage()
+
+    expect(await within(sidebar()).findByText(STORAGE_NOTICE)).toBeVisible()
   })
 
   it("syncs the saved calendars in the background", async () => {

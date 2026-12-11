@@ -6,7 +6,6 @@ import enCommon from "./en/common.json"
 import enHome from "./en/home.json"
 import enMockups from "./en/mockups.json"
 import enPrivacyPolicy from "./en/privacyPolicy.json"
-import enPublicCalendar from "./en/publicCalendar.json"
 import enSchool from "./en/school.json"
 import enSupport from "./en/support.json"
 import frAbout from "./fr/about.json"
@@ -16,7 +15,6 @@ import frCommon from "./fr/common.json"
 import frHome from "./fr/home.json"
 import frMockups from "./fr/mockups.json"
 import frPrivacyPolicy from "./fr/privacyPolicy.json"
-import frPublicCalendar from "./fr/publicCalendar.json"
 import frSchool from "./fr/school.json"
 import frSupport from "./fr/support.json"
 
@@ -42,7 +40,6 @@ const fr = {
   home: frHome,
   mockups: frMockups,
   privacyPolicy: frPrivacyPolicy,
-  publicCalendar: frPublicCalendar,
   school: frSchool,
   support: frSupport,
 }
@@ -58,7 +55,6 @@ const en: Record<Namespace, object> = {
   home: enHome,
   mockups: enMockups,
   privacyPolicy: enPrivacyPolicy,
-  publicCalendar: enPublicCalendar,
   school: enSchool,
   support: enSupport,
 }
