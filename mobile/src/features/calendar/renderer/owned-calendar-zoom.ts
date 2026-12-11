@@ -1,4 +1,10 @@
-import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react"
 import { type LayoutChangeEvent, Platform } from "react-native"
 import { Gesture } from "react-native-gesture-handler"
 import Animated, {
@@ -40,8 +46,13 @@ export type CalendarZoomSettlement = {
   source: "pinch" | "command"
 }
 
+export type ViewportGeometryChange = TimedViewportGeometry & {
+  rawOffset?: number
+}
+
 type ZoomCallbacks = {
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
+  onViewportGeometryChange: (geometry: ViewportGeometryChange) => void
   onInteractionInterrupted: () => void
   onInteractionFinished: () => void
 }
@@ -59,6 +70,8 @@ function useZoomCallbackBridge(latest: ZoomCallbacks) {
     () => ({
       zoomSettled: (settlement: CalendarZoomSettlement) =>
         callbacks.current.onZoomSettled(settlement),
+      viewportGeometryChange: (geometry: ViewportGeometryChange) =>
+        callbacks.current.onViewportGeometryChange(geometry),
       interactionInterrupted: () =>
         callbacks.current.onInteractionInterrupted(),
       interactionFinished: () => callbacks.current.onInteractionFinished(),
@@ -78,9 +91,7 @@ export function useOwnedCalendarZoom({
   initialPixelsPerHour: number
   initialRawOffset: number
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
-  onViewportGeometryChange: (
-    geometry: TimedViewportGeometry & { rawOffset?: number },
-  ) => void
+  onViewportGeometryChange: (geometry: ViewportGeometryChange) => void
   onInteractionInterrupted: () => void
   onInteractionFinished: () => void
 }) {
@@ -122,6 +133,7 @@ export function useOwnedCalendarZoom({
   const scrollTargetOffset = useSharedValue(initialRawOffset)
   const bridge = useZoomCallbackBridge({
     onZoomSettled,
+    onViewportGeometryChange,
     onInteractionInterrupted,
     onInteractionFinished,
   })
@@ -146,6 +158,17 @@ export function useOwnedCalendarZoom({
     rawOffset.set(nextOffset)
     scrollTargetOffset.set(nextOffset)
     scrollRef.current?.scrollTo({ y: nextOffset, animated: false })
+    return nextOffset
+  }
+  /**
+   * Seeks on the UI thread, in the frame the native bounds are read: a JS
+   * `scrollTo` can land before the new content height commits and clamp.
+   */
+  const seekOnUiThread = (requested: number) => {
+    const nextOffset = boundedRawOffset(requested, pixelsPerHour.get())
+    rawOffset.set(nextOffset)
+    scrollTargetOffset.set(nextOffset)
+    scrollRevision.set(scrollRevision.get() + 1)
     return nextOffset
   }
   // Built once: a commit (a page target, a settle) must never re-create the
@@ -325,6 +348,16 @@ export function useOwnedCalendarZoom({
    * fingers' end events (which would unlock scrolling) may never arrive.
    */
   const resetInteractionState = () => {
+    // A pinch the app left mid-gesture never settled: its finalize (which
+    // rolls back) may never arrive, so the baseline is restored here.
+    if (pinchStarted.get() && !pinchSettled.get()) {
+      const scale = pinchBaselineScale.get()
+      const restored = boundedRawOffset(pinchBaselineOffset.get(), scale)
+      pixelsPerHour.set(scale)
+      rawOffset.set(restored)
+      scrollTargetOffset.set(restored)
+      scrollRevision.set(scrollRevision.get() + 1)
+    }
     pinchActive.set(false)
     pinchStarted.set(false)
     scrollLocked.set(false)
@@ -361,10 +394,14 @@ export function useOwnedCalendarZoom({
         const measured = nextWidth > 0 && nextHeight > 0
         // Sub-point noise (layout rounding against the measured frame)
         // is not a resize: re-anchoring on it would scrollTo mid-drag.
+        const sameSize =
+          Math.abs(nextWidth - viewportWidth.get()) <= GEOMETRY_EPSILON &&
+          Math.abs(nextHeight - viewportHeight.get()) <= GEOMETRY_EPSILON
+        // The first measured frame has no previous bounds to be clamped by.
+        const resized = !sameSize && viewportHeight.get() > 0
         const geometryChanged =
           measured &&
-          (Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
-            Math.abs(nextHeight - viewportHeight.get()) > GEOMETRY_EPSILON ||
+          (!sameSize ||
             Math.abs(nextTopInset - topInset.get()) > GEOMETRY_EPSILON ||
             Math.abs(nextBottomInset - bottomInset.get()) > GEOMETRY_EPSILON)
         if (geometryChanged) {
@@ -372,13 +409,19 @@ export function useOwnedCalendarZoom({
           viewportHeight.set(nextHeight)
           topInset.set(nextTopInset)
           bottomInset.set(nextBottomInset)
-          scheduleOnRN(onViewportGeometryChange, {
+          // Only automatic insets arriving on an unchanged frame (mid-drag)
+          // carry the native offset: a resized frame's offset is already
+          // clamped against its new bounds and must not re-anchor the clock.
+          scheduleOnRN(bridge.viewportGeometryChange, {
             width: nextWidth,
             height: nextHeight,
             topInset: nextTopInset,
             bottomInset: nextBottomInset,
-            ...(callbacksBlocked ? {} : { rawOffset: event.contentOffset.y }),
+            ...(callbacksBlocked || resized
+              ? {}
+              : { rawOffset: event.contentOffset.y }),
           })
+          if (resized) return
         }
       }
       if (callbacksBlocked) return
@@ -403,10 +446,22 @@ export function useOwnedCalendarZoom({
     const { width, height } = event.nativeEvent.layout
     // A collapsed frame is not a viewport: anchoring to it would seek nothing.
     if (!(width > 0) || !(height > 0)) return
+    const measuredShellWidth = shellWidth.get()
+    // The shell's width wins only on the same orientation side: a shell width
+    // measured before a rotation would rewind this fresh layout's width.
     const nextWidth =
-      Platform.OS === "android" && shellWidth.get() > 0
-        ? shellWidth.get()
+      Platform.OS === "android" &&
+      measuredShellWidth > 0 &&
+      measuredShellWidth > height === width > height
+        ? measuredShellWidth
         : width
+    const resized =
+      Math.abs(nextWidth - viewportWidth.get()) > GEOMETRY_EPSILON ||
+      Math.abs(height - viewportHeight.get()) > GEOMETRY_EPSILON
+    // Block first: Android's ScrollView.onLayout emits a clamped onScroll for
+    // the new frame, which must not slip in once the height is updated.
+    if (Platform.OS === "android" && resized && viewportHeight.get() > 0)
+      verticalCallbacksBlocked.set(true)
     viewportWidth.set(nextWidth)
     viewportHeight.set(height)
     onViewportGeometryChange({
@@ -457,6 +512,35 @@ export function useOwnedCalendarZoom({
     return interruptionSequence
   }
 
+  // Android clamps a seek against the content height native has: a zoom in
+  // near the day's end lands short until the taller day row commits. Native
+  // scroll events stay blocked until the seek is re-issued against it.
+  const zoomFrames = useRef<number[]>([])
+  const cancelZoomFrames = () => {
+    for (const frame of zoomFrames.current) cancelAnimationFrame(frame)
+    zoomFrames.current = []
+  }
+  useEffect(() => cancelZoomFrames, [])
+  const reseekAfterContentCommit = () => {
+    cancelZoomFrames()
+    verticalCallbacksBlocked.set(true)
+    // A pinch or a user drag that started since owns the offset.
+    const superseded = () =>
+      pinchActive.get() || !verticalCallbacksBlocked.get()
+    zoomFrames.current.push(
+      requestAnimationFrame(() => {
+        if (superseded()) return
+        scrollRevision.set(scrollRevision.get() + 1)
+        zoomFrames.current.push(
+          requestAnimationFrame(() => {
+            zoomFrames.current = []
+            if (!superseded()) verticalCallbacksBlocked.set(false)
+          }),
+        )
+      }),
+    )
+  }
+
   const requestZoom = (nextCommand: CalendarZoomCommand) => {
     const oldScale = pixelsPerHour.get()
     const nextScale =
@@ -488,6 +572,7 @@ export function useOwnedCalendarZoom({
     rawOffset.set(nextOffset)
     scrollTargetOffset.set(nextOffset)
     scrollRevision.set(scrollRevision.get() + 1)
+    if (Platform.OS === "android") reseekAfterContentCommit()
     onZoomSettled({
       geometryRevision: geometryRevision.get(),
       pixelsPerHour: nextScale,
@@ -545,6 +630,7 @@ export function useOwnedCalendarZoom({
     requestZoom,
     resetInteractionState,
     scrollToOffset,
+    seekOnUiThread,
     scrollLocked,
     scrollTargetOffset,
     scrollRef,

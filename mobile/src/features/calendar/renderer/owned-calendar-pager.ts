@@ -93,10 +93,29 @@ export function useOwnedCalendarPager({
   const reported = useRef({ spaceKey, index: anchorIndex })
   const appliedJump = useRef<Jump | null>(null)
   const mounted = useRef(true)
+  // Where the pager rests in the generation React last committed.
+  const restingRef = useRef({ generation, index: state.settled })
+  useLayoutEffect(() => {
+    restingRef.current = { generation, index: state.settled }
+  })
   useEffect(() => {
     // A StrictMode or Fast Refresh replay runs the cleanup then this setup
     // again on the same refs: the pager is mounted once more.
     mounted.current = true
+    // Fast Refresh replays layout effects (the adoption) before this cleanup
+    // retires the pager on the UI thread: a retired pager adopts again, at
+    // rest on its settled page, or it would never page again.
+    const { generation: restingGeneration, index } = restingRef.current
+    const revive = () => {
+      "worklet"
+      if (activeGeneration.get() >= 0) return
+      livePage.set(index)
+      targetPage.set(index)
+      moving.set(false)
+      frozen.set(false)
+      activeGeneration.set(restingGeneration)
+    }
+    scheduleOnUI(revive)
     return () => {
       mounted.current = false
       const retire = () => {
@@ -106,7 +125,7 @@ export function useOwnedCalendarPager({
       }
       scheduleOnUI(retire)
     }
-  }, [activeGeneration, livePage])
+  }, [activeGeneration, frozen, livePage, moving, targetPage])
 
   // Stable across renders: the UI-thread worklets and the gesture capture
   // these once, so a commit never re-creates them mid-touch.
@@ -189,10 +208,26 @@ export function useOwnedCalendarPager({
     return { settleTo: settleToWorklet, jumpTo: jumpToWorklet }
   }, [activeGeneration, bridge, livePage, moving, targetPage])
 
+  const { panGesture, resetPan } = usePagerPanGesture({
+    livePage,
+    targetPage,
+    moving,
+    frozen,
+    activeGeneration,
+    pageWidth: pageWidthShared,
+    scrollLocked,
+    nativeScrollGesture,
+    trackNativeTouch,
+    settleTo,
+    onPanActive: bridge.onPanActive,
+  })
+
   // A new space (Day ↔ Week) starts at rest on its origin, in one UI-thread step.
   useLayoutEffect(() => {
     const adopt = (nextGeneration: number, index: number) => {
       "worklet"
+      // A touch of the retired space no longer holds the pan or the lock.
+      if (activeGeneration.get() !== nextGeneration) resetPan()
       cancelAnimation(livePage)
       livePage.set(index)
       targetPage.set(index)
@@ -209,6 +244,7 @@ export function useOwnedCalendarPager({
     moving,
     frozen,
     activeGeneration,
+    resetPan,
   ])
 
   // An anchor the pager did not report (Today, a date pick) is a jump.
@@ -228,20 +264,6 @@ export function useOwnedCalendarPager({
     if (jump === null || appliedJump.current === jump) return
     appliedJump.current = jump
     scheduleOnUI(jumpTo, jump.index, jump.animated, generation)
-  })
-
-  const panGesture = usePagerPanGesture({
-    livePage,
-    targetPage,
-    moving,
-    frozen,
-    activeGeneration,
-    pageWidth: pageWidthShared,
-    scrollLocked,
-    nativeScrollGesture,
-    trackNativeTouch,
-    settleTo,
-    onPanActive: bridge.onPanActive,
   })
 
   const mountedIndexes = Array.from(

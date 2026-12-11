@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { type ComponentRef, useEffect, useState } from "react"
+import { type ComponentRef, memo, useEffect, useState } from "react"
 import {
   type LayoutChangeEvent,
   PixelRatio,
@@ -111,10 +111,11 @@ function liveEventInteractionGeometry(
 
 /**
  * One timeline page. Its presentation is frozen per page key and its props are
- * stable while it stays in the window, so a page crossing renders only the page
- * that enters the window.
+ * stable while it stays in the window (its handlers included), so a page
+ * crossing renders only the page that enters the window and the pages whose
+ * `committed` flips.
  */
-export function CalendarPage({
+export const CalendarPage = memo(function CalendarPage({
   presentation,
   left,
   width,
@@ -227,7 +228,7 @@ export function CalendarPage({
       </View>
     </View>
   )
-}
+})
 
 function TileColumn({
   pageKey,
@@ -398,6 +399,9 @@ function TileContent({
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
   const allLines = tileLineCount(tile, settledHeight, textLineHeight)
+  // Narrow overlapping tiles (~25pt in portrait Week) wrap into single-letter
+  // columns if given the full vertical line budget; cap to 2 crisp title lines.
+  const narrow = width < 36
   // Reserve the bottom line when the corner progress ring renders so text
   // never collides with the ring tucked into the bottom-right corner.
   const showsChecklist =
@@ -406,9 +410,6 @@ function TileContent({
     settledHeight >= 40 &&
     width >= 28
   const lines = showsChecklist && allLines >= 2 ? allLines - 1 : allLines
-  // Narrow overlapping tiles (~25pt in portrait Week) wrap into single-letter
-  // columns if given the full vertical line budget; cap to 2 crisp title lines.
-  const narrow = width < 36
   const showsLocation = !narrow && tile.location !== undefined && lines >= 2
   const titleLines = narrow
     ? Math.min(lines, 2)

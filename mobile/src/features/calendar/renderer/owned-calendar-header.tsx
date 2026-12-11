@@ -1,4 +1,4 @@
-import type { ComponentRef } from "react"
+import { type ComponentRef, useLayoutEffect } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -7,6 +7,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native"
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated"
 
 import { ThemedText } from "@/design"
 import {
@@ -27,10 +31,14 @@ export const ALL_DAY_MAX_ROWS = 2
 const ALL_DAY_FONT_SIZE = 11
 const ALL_DAY_MAX_FONT_SCALE = 1.25
 const ALL_DAY_ROW_GAP = 2
-const ALL_DAY_LANE_PADDING = 2
+const ALL_DAY_LANE_PADDING = 4
 const ALL_DAY_STRIPE_WIDTH = 2
-/** Extra vertical touch area the lane's outer rows borrow from its edges. */
-const ALL_DAY_VERTICAL_SLOP = 6
+/**
+ * Extra vertical touch area the lane's outer rows borrow from its padding.
+ * Never more than the padding: the header clips the lane, and a touch outside
+ * a parent's bounds never reaches its children on either platform.
+ */
+const ALL_DAY_VERTICAL_SLOP = ALL_DAY_LANE_PADDING
 
 export type AllDaySpan = {
   key: string
@@ -199,25 +207,65 @@ function packAllDaySpans(
   }
 }
 
+/** The all-day rows one page needs (0 when it has no all-day event). */
+export function pageAllDayRows(page: HeaderPage): number {
+  let rows = 0
+  for (const column of page.presentation.columns)
+    rows = Math.max(rows, Math.min(column.allDayTiles.length, ALL_DAY_MAX_ROWS))
+  return rows
+}
+
 /**
- * The lane's row count for the active pages. At rest we size to the committed
- * page so timed-only weeks collapse to zero height; while panning/springing we
- * size across all mounted pages so incoming/outgoing pills never clip mid-swipe.
+ * The lane's row count at rest: the committed page's, so a timed-only week
+ * collapses to zero height. `across` sizes to every given page instead. In
+ * motion the header does not use either: it interpolates each mounted page's
+ * own lane height against the live page position (see the date header).
  */
 export function allDayLaneRows(
   pages: readonly HeaderPage[],
-  moving = false,
+  across = false,
 ): number {
-  const active = moving ? pages : pages.filter((page) => page.committed)
+  const active = across ? pages : pages.filter((page) => page.committed)
   const source = active.length > 0 ? active : pages
   let rows = 0
-  for (const page of source)
-    for (const column of page.presentation.columns)
-      rows = Math.max(
-        rows,
-        Math.min(column.allDayTiles.length, ALL_DAY_MAX_ROWS),
-      )
+  for (const page of source) rows = Math.max(rows, pageAllDayRows(page))
   return rows
+}
+
+function allDayLaneHeight(rows: number, rowHeight: number) {
+  return rows === 0
+    ? 0
+    : rows * rowHeight + (rows - 1) * ALL_DAY_ROW_GAP + 2 * ALL_DAY_LANE_PADDING
+}
+
+type LaneTrack = {
+  /** The page index of `heights[0]`. */
+  base: number
+  /** Each mounted page's own lane height, in page order. */
+  heights: readonly number[]
+  /** The committed page's lane height. */
+  committed: number
+}
+
+/**
+ * The header's lane height at a live page position: linear between the two
+ * pages the position lies between, so it follows the finger and the spring
+ * 1:1, and stays flat between two pages that need the same lane.
+ */
+export function liveAllDayLaneHeight(
+  track: LaneTrack,
+  livePage: number,
+  adopted: boolean,
+): number {
+  "worklet"
+  const last = track.heights.length - 1
+  if (!adopted || last < 0 || !Number.isFinite(livePage)) return track.committed
+  const position = Math.min(Math.max(livePage - track.base, 0), last)
+  const low = Math.floor(position)
+  const high = Math.ceil(position)
+  const lowHeight = track.heights[low] ?? track.committed
+  const highHeight = track.heights[high] ?? track.committed
+  return lowHeight + (highHeight - lowHeight) * (position - low)
 }
 
 function allDayRowHeight(fontScale: number) {
@@ -237,7 +285,6 @@ export type HeaderPage = {
 export function OwnedCalendarDateHeader({
   registerHeading,
   pages,
-  moving = false,
   slotSource,
   heading,
   controlSymbol,
@@ -254,7 +301,6 @@ export function OwnedCalendarDateHeader({
     node: ComponentRef<typeof View>,
   ) => () => void
   pages: readonly HeaderPage[]
-  moving?: boolean
   slotSource: PagerSlotSource
   heading: string
   controlSymbol: string
@@ -268,27 +314,50 @@ export function OwnedCalendarDateHeader({
 }) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
-  const laneRows = allDayLaneRows(pages, moving)
   const rowHeight = allDayRowHeight(fontScale)
-  const laneHeight =
-    laneRows === 0
-      ? 0
-      : laneRows * rowHeight +
-        (laneRows - 1) * ALL_DAY_ROW_GAP +
-        2 * ALL_DAY_LANE_PADDING
+  // The weekday label caps at 1.2× (maxFontSizeMultiplier), so the strip
+  // never grows past what its text can actually use.
+  const datesHeight = Math.max(56, 40 + 13 * Math.min(fontScale, 1.2))
+  const pageLaneHeights = pages.map((page) =>
+    allDayLaneHeight(pageAllDayRows(page), rowHeight),
+  )
+  const committedLaneHeight = allDayLaneHeight(allDayLaneRows(pages), rowHeight)
+  // Each mounted page keeps its own lane; the header's height follows the
+  // live page position on the UI thread. Swiping between two timed-only weeks
+  // stays flat even when a week two pages away has all-day events.
+  const laneTrack = useSharedValue<LaneTrack>({
+    base: pages[0]?.index ?? 0,
+    heights: pageLaneHeights,
+    committed: committedLaneHeight,
+  })
+  useLayoutEffect(() => {
+    laneTrack.set({
+      base: pages[0]?.index ?? 0,
+      heights: pageLaneHeights,
+      committed: committedLaneHeight,
+    })
+  })
+  const { livePage, activeGeneration, generation } = slotSource
+  const heightStyle = useAnimatedStyle(() => ({
+    height:
+      datesHeight +
+      liveAllDayLaneHeight(
+        laneTrack.get(),
+        livePage.get(),
+        activeGeneration.get() === generation,
+      ),
+  }))
   return (
-    <View
+    <Animated.View
       testID="owned-calendar-date-header"
       style={[
         styles.dateHeader,
         {
           backgroundColor: theme.calendarChrome,
           borderColor: theme.calendarGridLine,
-          // The weekday label caps at 1.2× (maxFontSizeMultiplier), so the
-          // strip never grows past what its text can actually use.
-          minHeight:
-            Math.max(56, 40 + 13 * Math.min(fontScale, 1.2)) + laneHeight,
+          minHeight: datesHeight,
         },
+        heightStyle,
       ]}
     >
       <View
@@ -329,7 +398,7 @@ export function OwnedCalendarDateHeader({
           pointerEvents="box-none"
           style={styles.dateHeaderStrip}
         >
-          {pages.map((page) => (
+          {pages.map((page, position) => (
             <PagerSlot
               key={page.presentation.pageKey}
               source={slotSource}
@@ -342,7 +411,8 @@ export function OwnedCalendarDateHeader({
                 todayKey={todayKey}
                 todayLabel={todayLabel}
                 registerHeading={registerHeading}
-                laneHeight={laneHeight}
+                datesHeight={datesHeight}
+                laneHeight={pageLaneHeights[position] ?? 0}
                 rowHeight={rowHeight}
                 onAllDayPress={onAllDayPress}
                 onAllDayOverflow={onAllDayOverflow}
@@ -351,7 +421,7 @@ export function OwnedCalendarDateHeader({
           ))}
         </View>
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -362,6 +432,7 @@ function HeaderSlot({
   todayKey,
   todayLabel,
   registerHeading,
+  datesHeight,
   laneHeight,
   rowHeight,
   onAllDayPress,
@@ -376,6 +447,7 @@ function HeaderSlot({
     dateKey: string,
     node: ComponentRef<typeof View>,
   ) => () => void
+  datesHeight: number
   laneHeight: number
   rowHeight: number
   onAllDayPress: (uid: string) => void
@@ -399,7 +471,7 @@ function HeaderSlot({
       importantForAccessibility={committed ? "auto" : "no-hide-descendants"}
       style={styles.dateHeaderSlotStack}
     >
-      <View style={styles.dateHeaderSlot}>
+      <View style={[styles.dateHeaderSlot, { height: datesHeight }]}>
         {presentation.columns.map((column) => {
           const isToday = column.key === todayKey
           return (
@@ -690,9 +762,12 @@ function itemRow(item: AllDayLaneItem): number {
 }
 
 const styles = StyleSheet.create({
+  // Clipped: its height follows the live page while every page keeps its
+  // own lane below the dates.
   dateHeader: {
     minHeight: 56,
     flexDirection: "row",
+    overflow: "hidden",
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   dateHeaderGutter: {
@@ -712,9 +787,8 @@ const styles = StyleSheet.create({
     left: 0,
   },
   dateHeaderSlotStack: { flex: 1 },
-  dateHeaderSlot: { flex: 1, flexDirection: "row" },
-  // Not clipped: the outer rows' touch slop reaches past the lane's padding.
-  // The header viewport still clips every page horizontally.
+  dateHeaderSlot: { flexDirection: "row" },
+  // The outer rows' touch slop stays inside the lane's own padding.
   allDayLane: { position: "relative" },
   allDaySpanSlot: {
     position: "absolute",

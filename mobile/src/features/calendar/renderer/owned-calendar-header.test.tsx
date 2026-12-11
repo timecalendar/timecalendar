@@ -166,7 +166,7 @@ describe("OwnedCalendarDateHeader", () => {
       expect(
         StyleSheet.flatten(
           screen.getByTestId("owned-calendar-date-header").props.style,
-        ).minHeight,
+        ).height,
       ).toBe(56)
     })
 
@@ -184,7 +184,7 @@ describe("OwnedCalendarDateHeader", () => {
       const style = StyleSheet.flatten(
         screen.getByTestId("owned-calendar-date-header").props.style,
       )
-      expect(style.minHeight).toBeGreaterThan(56)
+      expect(style.height).toBeGreaterThan(56)
 
       const bar = screen.getByTestId("owned-calendar-all-day-2026-06-16-exams")
       expect(StyleSheet.flatten(bar.props.style)).toMatchObject({
@@ -231,7 +231,6 @@ describe("OwnedCalendarDateHeader", () => {
             { presentation: busyWeek, index: INDEX, committed: false },
             { presentation: emptyWeek, index: INDEX + 1, committed: true },
           ]}
-          moving={false}
           slotSource={{
             livePage: shared(INDEX + 1),
             activeGeneration: shared(0),
@@ -253,10 +252,10 @@ describe("OwnedCalendarDateHeader", () => {
       expect(
         StyleSheet.flatten(
           screen.getByTestId("owned-calendar-date-header").props.style,
-        ).minHeight,
+        ).height,
       ).toBe(56)
 
-      // While panning/springing, mounted pages keep lane height so pills never clip.
+      // Halfway to the busy week, the lane is half open: it follows the finger.
       await view.rerender(
         <OwnedCalendarDateHeader
           registerHeading={jest.fn()}
@@ -264,7 +263,6 @@ describe("OwnedCalendarDateHeader", () => {
             { presentation: busyWeek, index: INDEX, committed: false },
             { presentation: emptyWeek, index: INDEX + 1, committed: true },
           ]}
-          moving
           slotSource={{
             livePage: shared(INDEX + 0.5),
             activeGeneration: shared(0),
@@ -286,8 +284,58 @@ describe("OwnedCalendarDateHeader", () => {
       expect(
         StyleSheet.flatten(
           screen.getByTestId("owned-calendar-date-header").props.style,
-        ).minHeight,
+        ).height,
       ).toBeGreaterThan(56)
+    })
+
+    it("stays flat between two timed-only weeks even when a week two pages away has all-day events", async () => {
+      const busy = [
+        dateOnly("before", "2026-06-02", "2026-06-03"),
+        dateOnly("after", "2026-06-30", "2026-07-01"),
+      ]
+      const pages = [-2, -1, 0, 1, 2].map((offset) => ({
+        presentation: presentation(INDEX + offset, busy),
+        index: INDEX + offset,
+        committed: offset === 0,
+      }))
+      const at = (livePage: number) => (
+        <OwnedCalendarDateHeader
+          registerHeading={jest.fn()}
+          pages={pages}
+          slotSource={{
+            livePage: shared(livePage),
+            activeGeneration: shared(0),
+            generation: 0,
+            origin: INDEX,
+            pageWidth: 350,
+          }}
+          heading="Monday, June 15th, 2026"
+          controlSymbol="‹ ›"
+          previousPageLabel="Previous week"
+          nextPageLabel="Next week"
+          onAccessiblePageRequest={jest.fn()}
+          todayKey="2026-06-17"
+          todayLabel="Today"
+          onAllDayPress={jest.fn()}
+          onAllDayOverflow={jest.fn()}
+        />
+      )
+      const height = () =>
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).height
+      const view = await render(at(INDEX))
+      for (const live of [INDEX - 0.7, INDEX - 0.3, INDEX + 0.4, INDEX + 1]) {
+        await view.rerender(at(live))
+        expect(height()).toBe(56)
+      }
+      // Crossing into the busy week opens the lane 1:1 with the position.
+      await view.rerender(at(INDEX + 1.5))
+      const half = height()
+      await view.rerender(at(INDEX + 2))
+      const full = height()
+      expect(full).toBeGreaterThan(56)
+      expect(half).toBeCloseTo(56 + (full - 56) / 2)
     })
 
     it("folds a crowded day into a +N pill that opens the chooser", async () => {
@@ -400,8 +448,18 @@ describe("OwnedCalendarDateHeader", () => {
         screen.getByTestId(`owned-calendar-all-day-2026-06-15-${uid}`).props
           .hitSlop
       const slops = [hitSlop("one"), hitSlop("two")]
-      expect(slops).toContainEqual({ top: 6, bottom: 0 })
-      expect(slops).toContainEqual({ top: 0, bottom: 6 })
+      expect(slops).toContainEqual({ top: 4, bottom: 0 })
+      expect(slops).toContainEqual({ top: 0, bottom: 4 })
+      // The slop never reaches outside the clipped lane, where no touch lands.
+      const lane = StyleSheet.flatten(screen.getByTestId(laneId).props.style)
+      for (const uid of ["one", "two"]) {
+        const slot = StyleSheet.flatten(
+          screen.getByTestId(`owned-calendar-all-day-2026-06-15-${uid}`).parent
+            ?.props.style,
+        )
+        expect(slot.top).toBeGreaterThanOrEqual(0)
+        expect(slot.top + slot.height).toBeLessThanOrEqual(lane.height)
+      }
     })
 
     it("keeps an unsettled page's pills silent and inert", async () => {

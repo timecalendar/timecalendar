@@ -38,8 +38,21 @@ function compareItems(left: TargetConflictItem, right: TargetConflictItem) {
   return left.key < right.key ? -1 : left.key > right.key ? 1 : 0
 }
 
+/**
+ * Edges closer than this are the same edge: pixel-snapped geometry at a
+ * fractional scale carries IEEE-754 noise (one ULP), which must never open a
+ * phantom zero-height conflict between back-to-back targets.
+ */
+const EPSILON = 1e-6
+
 function uniqueSorted(values: readonly number[]) {
-  return [...new Set(values)].sort((left, right) => left - right)
+  const sorted = [...values].sort((left, right) => left - right)
+  const unique: number[] = []
+  for (const value of sorted) {
+    const last = unique.at(-1)
+    if (last === undefined || value - last > EPSILON) unique.push(value)
+  }
+  return unique
 }
 
 interface Run {
@@ -106,10 +119,10 @@ export function planTargetConflicts<T extends TargetConflictItem>(input: {
       const members: number[] = []
       entries.forEach(({ rectangle }, index) => {
         if (
-          rectangle.left <= left &&
-          rectangle.right >= right &&
-          rectangle.top <= top &&
-          rectangle.bottom >= bottom
+          rectangle.left <= left + EPSILON &&
+          rectangle.right >= right - EPSILON &&
+          rectangle.top <= top + EPSILON &&
+          rectangle.bottom >= bottom - EPSILON
         )
           members.push(index)
       })
@@ -118,7 +131,7 @@ export function planTargetConflicts<T extends TargetConflictItem>(input: {
       const previous = runs.at(-1)
       if (
         previous !== undefined &&
-        previous.right === left &&
+        Math.abs(previous.right - left) <= EPSILON &&
         previous.signature === signature
       ) {
         previous.right = right
@@ -137,7 +150,7 @@ export function planTargetConflicts<T extends TargetConflictItem>(input: {
     for (const run of runs) {
       const id = `${run.signature}@${run.left}:${run.right}`
       const above = open.get(id)
-      if (above !== undefined && above.bottom === run.top) {
+      if (above !== undefined && Math.abs(above.bottom - run.top) <= EPSILON) {
         above.bottom = run.bottom
         next.set(id, above)
       } else {

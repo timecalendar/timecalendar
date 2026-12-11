@@ -2,6 +2,7 @@ import {
   type ComponentRef,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -99,6 +100,7 @@ export function useCalendarFocusRestoration({
   committedKey,
   currentColumns,
   contextReady,
+  pageSettled = contextReady,
   routeFocused,
   pageTitleTarget,
   heading,
@@ -108,7 +110,13 @@ export function useCalendarFocusRestoration({
 }: {
   committedKey: string
   currentColumns: readonly PageColumnV1[]
+  /** The committed page settled with its events (`ready`): it can remember focus. */
   contextReady: boolean
+  /**
+   * The committed page settled, its read finished either way: an error page
+   * still takes focus (its title) and announces its context.
+   */
+  pageSettled?: boolean
   routeFocused: boolean | undefined
   pageTitleTarget: CalendarPageTitleTarget | null | undefined
   heading: string
@@ -125,6 +133,13 @@ export function useCalendarFocusRestoration({
   const lastAnnounced = useRef<string | null>(null)
   const visit = useRef(0)
   const wasFocused = useRef(false)
+  const restoredKey = useRef(committedKey)
+  // Read by the stable callbacks, so a commit (a pan start, a settle) never
+  // hands every page new handlers.
+  const live = useRef({ committedKey, contextReady, routeFocused })
+  useLayoutEffect(() => {
+    live.current = { committedKey, contextReady, routeFocused }
+  })
 
   const registerTarget = (
     key: string,
@@ -136,14 +151,18 @@ export function useCalendarFocusRestoration({
     else if (!targets.has(key)) targets.set(key, { node, dateKey, minute })
   }
   const rememberTarget = (key: string, dateKey: string, pageKey: string) => {
+    const current = live.current
     if (
-      pageKey !== committedKey ||
-      !contextReady ||
-      routeFocused === false ||
+      pageKey !== current.committedKey ||
+      !current.contextReady ||
+      current.routeFocused === false ||
       targets.get(key)?.dateKey !== dateKey
     )
       return
     lastFocused.current = { key, dateKey }
+    // The user is already where focus would return: a later update of this
+    // visit (new columns, a page title) must not pull focus or scroll back.
+    lastRestore.current = `${current.committedKey}:${visit.current}`
   }
   // Returns the unregister cleanup (a React 19 ref cleanup), which removes the
   // entry only while it still holds this node: a slot leaving the committed
@@ -162,7 +181,7 @@ export function useCalendarFocusRestoration({
   const isRestorationCurrent = useEffectEvent(
     (restoreKey: string) =>
       routeFocused !== false &&
-      contextReady &&
+      pageSettled &&
       `${committedKey}:${visit.current}` === restoreKey,
   )
 
@@ -192,6 +211,13 @@ export function useCalendarFocusRestoration({
   )
 
   useEffect(() => {
+    // A new committed page (an error or loading one included) restores and
+    // announces afresh: W1 → W2 (error) → W1 must return focus to W1.
+    if (restoredKey.current !== committedKey) {
+      restoredKey.current = committedKey
+      lastRestore.current = null
+      lastAnnounced.current = null
+    }
     if (routeFocused === false) {
       wasFocused.current = false
       return
@@ -200,9 +226,12 @@ export function useCalendarFocusRestoration({
       wasFocused.current = true
       visit.current += 1
     }
-    if (!contextReady) return
+    if (!pageSettled) return
     let active = true
     const restoreKey = `${committedKey}:${visit.current}`
+    // Nothing to return to on arrival: this visit's later updates must not
+    // spontaneously restore a focus the user only gives afterwards.
+    if (lastFocused.current === null) lastRestore.current = restoreKey
     const onFocused = (titleFocused: boolean) => {
       if (lastAnnounced.current === committedKey) return
       lastAnnounced.current = committedKey
@@ -224,10 +253,10 @@ export function useCalendarFocusRestoration({
     onFocused(false)
   }, [
     committedKey,
-    contextReady,
     currentColumns,
     heading,
     onContextSettled,
+    pageSettled,
     pageTitleTarget,
     routeFocused,
   ])

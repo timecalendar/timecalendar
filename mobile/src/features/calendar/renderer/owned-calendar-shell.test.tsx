@@ -11,6 +11,7 @@ import { type ComponentProps, type ComponentRef, createRef } from "react"
 import {
   AccessibilityInfo,
   AppState,
+  Platform,
   type ScrollView,
   StyleSheet,
   Text,
@@ -1589,7 +1590,7 @@ describe("OwnedCalendarShell", () => {
     )
   })
 
-  it("opens each mode switch at rest on its anchor in a fresh pager, without committing", async () => {
+  it("opens each mode switch at rest on its anchor in the same pager viewport, without committing", async () => {
     const weekPages = presenter({ mode: "week" })
     const dayPages = presenter({ mode: "day" })
     const sundayPages = presenter({ mode: "week", firstWeekday: 0 })
@@ -1607,7 +1608,9 @@ describe("OwnedCalendarShell", () => {
     ] as const) {
       const oldPager = screen.getByTestId("owned-calendar-pager")
       await view.rerender(shell({ mode, firstWeekday, presentPage: pages }))
-      expect(screen.getByTestId("owned-calendar-pager")).not.toBe(oldPager)
+      // The pan's detector survives the switch: remounting it would drop a
+      // touch in flight without its finalize (and leak the scroll lock).
+      expect(screen.getByTestId("owned-calendar-pager")).toBe(oldPager)
       expect(screen.getByTestId("owned-calendar-page-control")).toBe(control)
       expect(control.props.accessibilityActions).toEqual(labels(previous, next))
       await flushUiThread()
@@ -1618,6 +1621,35 @@ describe("OwnedCalendarShell", () => {
       expect(onDateCommitted).not.toHaveBeenCalled()
       expect(screen.getAllByRole("header")).toHaveLength(mode === "day" ? 1 : 7)
     }
+  })
+
+  it("never strands the scroll lock when Week → Day switches under a finger", async () => {
+    const { view, pager } = await renderPlaced(shell())
+    // A finger lands on the Week pager; the space switches before it lifts,
+    // and its finalize never arrives.
+    await act(async () => pagerPanHandlers().onBegin({}))
+    await view.rerender(
+      shell({ mode: "day", presentPage: presenter({ mode: "day" }) }),
+    )
+    await flushUiThread()
+
+    // A two-finger tap locks scrolling and must unlock it as it lifts.
+    const touches = (
+      getByGestureTestId("owned-calendar-pinch") as unknown as {
+        handlers: {
+          onTouchesDown: (event: object) => void
+          onTouchesUp: (event: object) => void
+        }
+      }
+    ).handlers
+    await act(async () => {
+      touches.onTouchesDown({ numberOfTouches: 2 })
+      touches.onTouchesUp({ numberOfTouches: 0 })
+    })
+
+    const swipe = await holdPan(0.6, pager.pageWidth)
+    await swipe.release(0.6)
+    expect(committedDates()).toEqual(["2026-06-16"])
   })
 
   it("pages from the latest space after Week to Day to Week within one frame", async () => {
@@ -2468,6 +2500,190 @@ describe("OwnedCalendarShell", () => {
         await fireEvent.press(more)
         expect(chooserOpen()).toBe(true)
       })
+    })
+  })
+
+  describe("audit fixes (pass 2)", () => {
+    const verticalSeeks = (scrollTo: jest.SpyInstance) =>
+      scrollTo.mock.calls
+        .filter(([, x]) => x === 0)
+        .map((call) => call[2] as number)
+    const frameScroll = (
+      y: number,
+      width: number,
+      height: number,
+      bottom = 0,
+    ) => ({
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentInset: { top: 0, bottom, left: 0, right: 0 },
+        contentSize: { width, height: 1441 },
+        layoutMeasurement: { width, height },
+      },
+    })
+    const measured = async (
+      run: (tools: {
+        layout: (width: number, height: number) => Promise<void>
+        seeks: () => number[]
+        flush: () => void
+      }) => Promise<void>,
+    ) => {
+      const reactions = recordAnimatedReactions()
+      const scrollTo = jest
+        .spyOn(Reanimated, "scrollTo")
+        .mockImplementation(() => undefined)
+      try {
+        await run({
+          layout: (width, height) =>
+            act(async () => {
+              screen.getByTestId("owned-calendar-canvas").props.onLayout({
+                nativeEvent: { layout: { x: 0, y: 0, width, height } },
+              })
+              reactions.flush()
+            }),
+          seeks: () => verticalSeeks(scrollTo),
+          flush: reactions.flush,
+        })
+      } finally {
+        scrollTo.mockRestore()
+        reactions.restore()
+      }
+    }
+
+    it("re-anchors repeated rotations from the clock anchor, not a stray native offset", async () => {
+      await measured(async ({ layout, seeks, flush }) => {
+        await render(shell())
+        await layout(400, 800)
+        const portrait = seeks().at(-1)!
+        for (let turn = 0; turn < 3; turn += 1) {
+          await layout(800, 300)
+          // A native scroll event the user never made (a clamp, an inset
+          // pass) lands on the landscape frame before it rotates back.
+          await fireEvent.scroll(
+            screen.getByTestId("owned-calendar-canvas"),
+            frameScroll(12, 800, 300),
+          )
+          await layout(400, 800)
+          await act(async () => flush())
+        }
+        expect(seeks().at(-1)).toBeCloseTo(portrait, 6)
+      })
+    })
+
+    it("follows a user scroll across a rotation", async () => {
+      await measured(async ({ layout, seeks }) => {
+        await render(shell())
+        await layout(400, 800)
+        const canvas = screen.getByTestId("owned-calendar-canvas")
+        await fireEvent(canvas, "scrollBeginDrag", frameScroll(100, 400, 800))
+        await fireEvent.scroll(canvas, frameScroll(100, 400, 800))
+        await fireEvent(canvas, "momentumScrollEnd", frameScroll(100, 400, 800))
+        await layout(800, 300)
+        // 100 + 400 at the portrait centre is 100 + 400 − 150 in landscape.
+        expect(seeks().at(-1)).toBeCloseTo(350, 6)
+      })
+    })
+
+    it("restores an iOS returning offset once the automatic insets arrive", async () => {
+      await measured(async ({ layout, seeks, flush }) => {
+        await render(
+          shell({
+            initialVerticalOffset: 1000,
+            preserveInitialVerticalOffset: true,
+          }),
+        )
+        // 24 h at 60 pt in an 800 pt frame ends at 640 without insets.
+        await layout(400, 800)
+        expect(seeks().at(-1)).toBe(640)
+        await fireEvent.scroll(
+          screen.getByTestId("owned-calendar-canvas"),
+          frameScroll(640, 400, 800, 83),
+        )
+        await act(async () => flush())
+        expect(seeks().at(-1)).toBe(640 + 83)
+      })
+    })
+
+    it("reports when the settled timeline moves away from the current minute", async () => {
+      const onTimelineAwayFromNowChange = jest.fn()
+      const shellRef = createRef<OwnedCalendarShellHandle>()
+      await measured(async ({ layout }) => {
+        await render(shell({ ref: shellRef, onTimelineAwayFromNowChange }))
+        await layout(400, 800)
+        expect(onTimelineAwayFromNowChange.mock.calls).toEqual([[false]])
+
+        const canvas = screen.getByTestId("owned-calendar-canvas")
+        // 240 pt from the 12:00 anchor (480) is still at now; 0 is away.
+        await fireEvent(canvas, "momentumScrollEnd", frameScroll(300, 400, 800))
+        expect(onTimelineAwayFromNowChange.mock.calls).toEqual([[false]])
+        await fireEvent(canvas, "momentumScrollEnd", frameScroll(0, 400, 800))
+        expect(onTimelineAwayFromNowChange.mock.calls).toEqual([
+          [false],
+          [true],
+        ])
+
+        await act(async () => shellRef.current?.scrollToNow())
+        expect(onTimelineAwayFromNowChange.mock.lastCall).toEqual([false])
+      })
+    })
+
+    it("never lets a stale Android momentum event strand a resize's seek", async () => {
+      const originalOs = Platform.OS
+      Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+      })
+      const frames: FrameRequestCallback[] = []
+      const raf = jest
+        .spyOn(global, "requestAnimationFrame")
+        .mockImplementation((callback) => {
+          frames.push(callback)
+          return frames.length
+        })
+      try {
+        const onEventPress = jest.fn()
+        await render(
+          shell({
+            presentPage: presenter({
+              events: [
+                timedEvent(
+                  "momentum-event",
+                  "2026-06-15T10:00:00.000Z",
+                  "2026-06-15T11:00:00.000Z",
+                  "Maths",
+                ),
+              ],
+            }),
+            onEventPress,
+          }),
+        )
+        await measured(async ({ layout }) => {
+          await layout(400, 800)
+          await layout(800, 300)
+          // A momentum begin from before the rotation lands while the
+          // resize's seek is still waiting for its frame.
+          await fireEvent(
+            screen.getByTestId("owned-calendar-canvas"),
+            "momentumScrollBegin",
+            frameScroll(400, 800, 300),
+          )
+          for (let pass = 0; pass < 6 && frames.length > 0; pass += 1)
+            await act(async () => {
+              for (const frame of frames.splice(0)) frame(0)
+            })
+        })
+        await flushUiThread()
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
+        )
+        expect(onEventPress).toHaveBeenCalledWith("momentum-event")
+      } finally {
+        raf.mockRestore()
+        Object.defineProperty(Platform, "OS", {
+          value: originalOs,
+          configurable: true,
+        })
+      }
     })
   })
 })

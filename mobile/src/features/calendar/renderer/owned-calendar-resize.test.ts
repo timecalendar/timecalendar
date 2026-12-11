@@ -147,4 +147,46 @@ describe("owned Calendar resize model", () => {
     expect(resized.rawOffset).toBeLessThanOrEqual(2_160 - 420 + 120)
     expect(resized.rawOffset).toBeGreaterThanOrEqual(-24)
   })
+
+  it("lands on the same offset across repeated rotations from an authoritative anchor", () => {
+    const late = { ...presentation, pixelsPerHour: 60, rawOffset: 1300 }
+    const portrait = geometry(390, 700, 0, 34)
+    const landscape = geometry(844, 300, 0, 21)
+    let snapshot = replaceCalendarViewportGeometry(null, portrait, late)
+    const first = snapshot
+    for (let turn = 0; turn < 4; turn += 1) {
+      for (const next of [landscape, portrait]) {
+        snapshot = replaceCalendarViewportGeometry(snapshot, next, {
+          ...late,
+          rawOffset: snapshot.rawOffset,
+          clockAnchor: snapshot.clockAnchor,
+        })
+      }
+    }
+    expect(snapshot.rawOffset).toBe(first.rawOffset)
+    expect(snapshot.clockAnchor).toBe(first.clockAnchor)
+  })
+
+  it("keeps an authoritative anchor unclamped while the offset is clamped", () => {
+    const start = replaceCalendarViewportGeometry(
+      null,
+      geometry(390, 700),
+      presentation,
+    )
+    const anchor = 23.5
+    const clamped = replaceCalendarViewportGeometry(start, geometry(844, 300), {
+      ...presentation,
+      clockAnchor: anchor,
+    })
+    expect(clamped.clockAnchor).toBe(anchor)
+    // 24 h at 90 pt in a 300 pt viewport ends at 1860.
+    expect(clamped.rawOffset).toBe(24 * 90 - 300)
+    const back = replaceCalendarViewportGeometry(clamped, geometry(390, 700), {
+      ...presentation,
+      rawOffset: clamped.rawOffset,
+      clockAnchor: clamped.clockAnchor,
+    })
+    expect(back.rawOffset).toBe(24 * 90 - 700)
+    expect(back.clockAnchor).toBe(anchor)
+  })
 })

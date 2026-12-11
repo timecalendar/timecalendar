@@ -1,4 +1,4 @@
-import { createContext, memo, type ReactNode, use, useState } from "react"
+import { memo, use, useState } from "react"
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -31,6 +31,7 @@ import {
   type ScrollLockProps,
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
+import { PagerSlotsContext } from "./owned-calendar-pager-slot"
 
 // `00:00` is drawn once, by the date header's bottom border across both the
 // gutter and the grid; `24:00` stays inside the day row's closing hairline.
@@ -40,12 +41,17 @@ const HOURS = Array.from({ length: 23 }, (_, index) => index + 1)
 const IS_IOS = Platform.OS === "ios"
 
 export type HorizontalPager = {
-  spaceKey: string
   panGesture: GestureType
   pageWidth: number
 }
 
-export function OwnedCalendarCanvas({
+/**
+ * The vertical canvas. Memoized, and its pages arrive through
+ * `PagerSlotsContext` rather than as children: a pan start or a settle
+ * re-renders only the slots outlet, never this tree, so RNGH never updates the
+ * pinch or native-scroll recognizers mid-swipe.
+ */
+export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
   locale,
   uses24HourClock,
   initialVerticalOffset,
@@ -60,7 +66,6 @@ export function OwnedCalendarCanvas({
   onMomentumScrollEnd,
   pixelsPerHour,
   pager,
-  children,
 }: {
   locale: AppLocale
   uses24HourClock: boolean | null
@@ -76,7 +81,6 @@ export function OwnedCalendarCanvas({
   onMomentumScrollEnd: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   pixelsPerHour: SharedValue<number>
   pager: HorizontalPager
-  children: ReactNode
 }) {
   const theme = useTheme()
   const fullDayRowStyle = useAnimatedStyle(() => ({
@@ -132,14 +136,14 @@ export function OwnedCalendarCanvas({
             background={theme.calendarCanvas}
             color={theme.calendarGridLine}
           />
+          {/* Not keyed by space: remounting the pan's detector on Week ↔ Day
+              would drop a touch in flight without its finalize. The slots
+              are keyed by page key, which carries the space. */}
           {pager.pageWidth > 0 && (
-            <PagerSlotsContext value={children}>
-              <PagerViewport
-                key={pager.spaceKey}
-                panGesture={pager.panGesture}
-                pageWidth={pager.pageWidth}
-              />
-            </PagerSlotsContext>
+            <PagerViewport
+              panGesture={pager.panGesture}
+              pageWidth={pager.pageWidth}
+            />
           )}
         </Animated.View>
         {Platform.OS === "android" && (
@@ -169,14 +173,7 @@ export function OwnedCalendarCanvas({
       </Animated.ScrollView>
     </GestureDetector>
   )
-}
-
-/**
- * The pager's slots reach the viewport through context, so a slot change
- * (`onTarget`) re-renders only the outlet: the `GestureDetector` keeps the same
- * props and RNGH never reconfigures the pan recognizer mid-touch.
- */
-const PagerSlotsContext = createContext<ReactNode>(null)
+})
 
 function PagerSlotsOutlet() {
   return use(PagerSlotsContext)

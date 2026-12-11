@@ -71,7 +71,7 @@ export function usePagerPanGesture({
   // mid-drag retires the touch: it must not move or page the new space.
   const panGeneration = useSharedValue(-1)
 
-  return useMemo(
+  const panGesture = useMemo(
     () =>
       Gesture.Pan()
         .withTestId("owned-calendar-pager-pan")
@@ -224,4 +224,22 @@ export function usePagerPanGesture({
       trackNativeTouch,
     ],
   )
+
+  // A space switch (Week ↔ Day) retires any touch in flight: its finalize may
+  // never come (the recognizer can be reconfigured or unmounted), so the pan
+  // forgets it, and its native touch no longer holds the scroll lock.
+  const resetPan = useMemo(
+    () => () => {
+      "worklet"
+      directionDecided.set(false)
+      if (panActive.get()) {
+        panActive.set(false)
+        scheduleOnRN(onPanActive, false, panGeneration.get())
+      }
+      trackNativeTouch("horizontal", false)
+    },
+    [directionDecided, onPanActive, panActive, panGeneration, trackNativeTouch],
+  )
+
+  return { panGesture, resetPan }
 }

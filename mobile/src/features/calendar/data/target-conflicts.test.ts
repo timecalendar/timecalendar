@@ -147,4 +147,27 @@ describe("planTargetConflicts", () => {
     const duplicate = item("same", 100, 101)
     expect(plan([duplicate, { ...duplicate }])[0]!.items).toHaveLength(2)
   })
+
+  it("never plans a phantom conflict between back-to-back tall events at a fractional scale", () => {
+    for (let start = 0; start + 120 <= 1440; start += 15) {
+      const regions = planTargetConflicts({
+        items: [
+          item("a", start, start + 60),
+          item("b", start + 60, start + 120),
+        ],
+        pixelsPerHour: 48.713,
+        platform: "android",
+      })
+      expect(regions).toEqual([])
+    }
+    for (const region of planTargetConflicts({
+      items: [item("a", 60, 180), item("b", 120, 240), item("c", 240, 300)],
+      pixelsPerHour: 48.713,
+      platform: "ios",
+    })) {
+      expect(region.rectangle.bottom - region.rectangle.top).toBeGreaterThan(
+        1e-6,
+      )
+    }
+  })
 })

@@ -33,6 +33,14 @@ export type CalendarResizePresentation = Pick<
    * offset is clamped to the same end the native content has.
    */
   contentBottomClearance?: number
+  /**
+   * The authoritative clock hour to keep at the usable centre, from the last
+   * user action. Set, it re-anchors from this hour instead of `rawOffset`,
+   * which a previous resize may have clamped: repeated resizes (rotating back
+   * and forth) then always land on the same offset. The snapshot keeps it
+   * unclamped.
+   */
+  clockAnchor?: number | undefined
 }
 
 /**
@@ -78,7 +86,11 @@ const sameGeometry = (
 export function replaceCalendarViewportGeometry(
   previous: CalendarResizeSnapshot | null,
   nextGeometryInput: TimedViewportGeometry,
-  { contentBottomClearance = 0, ...presentation }: CalendarResizePresentation,
+  {
+    contentBottomClearance = 0,
+    clockAnchor: authoritativeAnchor,
+    ...presentation
+  }: CalendarResizePresentation,
 ): CalendarResizeSnapshot {
   const geometry = normalizeTimedViewportGeometry(nextGeometryInput)
   if (previous && sameGeometry(previous.geometry, geometry)) return previous
@@ -95,13 +107,16 @@ export function replaceCalendarViewportGeometry(
     geometry.topInset,
     geometry.bottomInset,
   )
-  const clockAnchor = clockHourAtFocalPoint(
-    presentation.rawOffset,
-    oldCenter,
-    pixelsPerHour,
-  )
+  const anchored =
+    authoritativeAnchor !== undefined && Number.isFinite(authoritativeAnchor)
+  const clockAnchor = anchored
+    ? authoritativeAnchor
+    : clockHourAtFocalPoint(presentation.rawOffset, oldCenter, pixelsPerHour)
   const rawOffset = focalPreservingRawOffset({
-    rawOffset: presentation.rawOffset,
+    // The anchor's offset at the old centre: the solve puts it at the new one.
+    rawOffset: anchored
+      ? clockAnchor * pixelsPerHour - oldCenter
+      : presentation.rawOffset,
     focalY: oldCenter,
     nextFocalY: nextCenter,
     oldPixelsPerHour: pixelsPerHour,
