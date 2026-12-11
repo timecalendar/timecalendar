@@ -178,7 +178,7 @@ export function AgendaList({
   /** The device clock preference; `false` formats times on a 12-hour clock. */
   uses24HourClock?: boolean | null
   /** Whether today's section has scrolled out of view. */
-  onAwayFromTodayChange?: (away: boolean) => void
+  onAwayFromTodayChange?: ((away: boolean) => void) | undefined
   window: { fromDay: string; toDay: string }
   /** The civil day the list scrolls to when it first has sections. */
   focusKey: string
