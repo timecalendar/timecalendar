@@ -6,7 +6,6 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import {
   ErrorNotice,
-  haptics,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -14,11 +13,8 @@ import {
 import {
   type EventDetails,
   eventUidFromParam,
-  resolveExamStatus,
   resolveLocale,
   useEventDetails,
-  useExamOverrideActions,
-  useExamOverrides,
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
@@ -33,10 +29,8 @@ import {
   useEventDetailsToolbar,
 } from "./event-details-actions"
 import { EventDetailsContent } from "./event-details-content"
-import {
-  type EventExamControl,
-  examMenuSection,
-} from "./event-details-exam-menu"
+import { useExamMenu } from "./event-details-exam-menu"
+import { useSessionScopePicker } from "./event-details-scope"
 import {
   EventDetailsLoading,
   EventDetailsNotFound,
@@ -94,57 +88,19 @@ function ResolvedEventDetails({
           color: subject.color,
         }
       : event
-  const examOverrides = useExamOverrides()
-  const examActions = useExamOverrideActions()
-  const rawTitle = event.kind === "synced" ? event.title : undefined
-  const occurrenceCount = subjectOccurrenceCount
-  const examResolution = resolveExamStatus(
-    {
-      uid: event.id,
-      source: event.kind,
-      type: event.type,
-      title: shown.title,
-      originalTitle: event.title,
-      tags: event.tags.map((tag) => tag.name),
-    },
-    examOverrides,
-  )
-
-  const feedback = (ok: boolean) => {
-    if (ok) haptics.selection()
-    else haptics.error()
-  }
-
-  const examControl: EventExamControl = {
-    resolution: examResolution,
-    rawTitle,
-    displayTitle: shown.title,
-    occurrenceCount,
-    onMarkOccurrence: () => feedback(examActions.markByUid(event.id)),
-    onMarkSubject: () => {
-      if (rawTitle !== undefined) {
-        feedback(examActions.markBySubject(rawTitle, event.id))
-      }
-    },
-    onDismissOccurrence: () => feedback(examActions.dismissByUid(event.id)),
-    onDismissSubject: () => {
-      if (rawTitle !== undefined) {
-        feedback(examActions.dismissBySubject(rawTitle, event.id))
-      }
-    },
-    onResetOccurrence: () => feedback(examActions.clearByUid(event.id)),
-    onResetSubject: () => {
-      if (rawTitle !== undefined) {
-        feedback(examActions.clearBySubject(rawTitle, event.id))
-      }
-    },
-  }
-
-  const { toolbar, failure } = useEventDetailsToolbar(
+  const { chooseScope, scopeDialog } = useSessionScopePicker()
+  const exam = useExamMenu({
     event,
+    shownTitle: shown.title,
+    sessions: subjectOccurrenceCount,
+    chooseScope,
+  })
+  const { toolbar, failure } = useEventDetailsToolbar(event, {
     shown,
-    examMenuSection(examControl, t),
-  )
+    examSection: exam.section,
+    sessions: subjectOccurrenceCount,
+    chooseScope,
+  })
 
   const errorMessage =
     failure !== undefined
@@ -153,7 +109,7 @@ function ResolvedEventDetails({
             ? "eventDetails.hide.error"
             : "eventDetails.delete.error",
         )
-      : examActions.failed
+      : exam.failed
         ? t("eventDetails.exam.error")
         : undefined
   // While a checklist row is lifted the page holds still, so the row never
@@ -198,7 +154,7 @@ function ResolvedEventDetails({
             <EventDetailsContent
               event={shown}
               subject={subject}
-              isExam={examResolution.isExam}
+              isExam={exam.resolution.isExam}
               locale={locale}
               displayZone={displayZone}
               onChecklistReorderActiveChange={setReordering}
@@ -206,6 +162,7 @@ function ResolvedEventDetails({
           </KeyboardAwareScrollView>
         )}
       </RootPage>
+      {scopeDialog}
     </>
   )
 }

@@ -23,20 +23,33 @@ import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
+import type { SessionScopeRequest } from "./event-details-scope"
+
 export type EventDetailsFailure = "hide" | "delete"
 
 // The resolved event's header chrome (decision 3A): a personal event gets an
 // Edit button, and both kinds get the `•••` native menu — Share, the exam
-// overrides, then Hide /
-// Unhide for a synced event or a destructive Delete for a personal one. The
-// hide commands are direct menu items (no chooser alert); a delete still asks
-// for confirmation because it cannot be undone.
+// verb, then Hide / Unhide for a synced event or a destructive Delete for a
+// personal one. Hide is one verb: a recurring course then asks whether it
+// covers this session or all of them; a delete asks for confirmation because
+// it cannot be undone.
 export function useEventDetailsToolbar(
   event: EventDetails,
-  /** What Share sends — the event as displayed (a customized subject's name). */
-  shown: EventDetails = event,
-  /** The exam override commands, between Share and Hide / Delete. */
-  examSection?: HeaderMenuSection | undefined,
+  {
+    shown,
+    examSection,
+    sessions,
+    chooseScope,
+  }: {
+    /** What Share sends — the event as displayed (a customized subject's name). */
+    shown: EventDetails
+    /** The exam override verb, between Share and Hide / Delete. */
+    examSection: HeaderMenuSection
+    /** Synced sessions sharing the feed title, this one included. */
+    sessions: number
+    /** Asks this session / all sessions (applies at once for a lone one). */
+    chooseScope: (request: SessionScopeRequest) => void
+  },
 ): {
   toolbar: HeaderToolbarProps
   failure: EventDetailsFailure | undefined
@@ -44,7 +57,7 @@ export function useEventDetailsToolbar(
   const { t } = useTranslation()
   const router = useRouter()
   const share = useShareEvent(shown)
-  const hide = useHideMenu(event)
+  const hide = useHideMenu(event, sessions, chooseScope)
   const remove = useDeleteMenu(event)
 
   const shareSection: HeaderMenuSection = {
@@ -64,9 +77,7 @@ export function useEventDetailsToolbar(
     testID: "event-details-more",
     sections: [
       shareSection,
-      ...(examSection !== undefined && examSection.actions.length > 0
-        ? [examSection]
-        : []),
+      ...(examSection.actions.length > 0 ? [examSection] : []),
       event.kind === "personal" ? remove.section : hide.section,
     ],
   }
@@ -119,7 +130,11 @@ function useShareEvent(event: EventDetails) {
   }
 }
 
-function useHideMenu(event: EventDetails): {
+function useHideMenu(
+  event: EventDetails,
+  sessions: number,
+  chooseScope: (request: SessionScopeRequest) => void,
+): {
   section: HeaderMenuSection
   failed: boolean
 } {
@@ -166,24 +181,28 @@ function useHideMenu(event: EventDetails): {
     }
   }
 
+  const label = t("eventDetails.hide.action")
+  const hideThis = () => leaveOn(hideByUid(event.id))
+  const hideAll = () => {
+    if (title !== undefined) leaveOn(hideByName(title))
+  }
+  const request: SessionScopeRequest = {
+    title: label,
+    // Hide-by-name matches the exact title: an untitled event has no course.
+    sessions: title === undefined ? 1 : sessions,
+    destructive: true,
+    onThisSession: hideThis,
+    onAllSessions: hideAll,
+  }
   const actions: HeaderMenuAction[] = [
     {
       id: "hide",
-      label: t("eventDetails.hide.occurrence"),
+      label,
       icon: { ios: "eye.slash", android: "visibility_off" },
       destructive: true,
-      onPress: () => leaveOn(hideByUid(event.id)),
+      onPress: () => chooseScope(request),
     },
   ]
-  if (title !== undefined) {
-    actions.push({
-      id: "hide-title",
-      label: t("eventDetails.hide.allWithTitle"),
-      icon: { ios: "eye.slash.fill", android: "visibility_off" },
-      destructive: true,
-      onPress: () => leaveOn(hideByName(title)),
-    })
-  }
   return { section: { id: "visibility", actions }, failed }
 }
 

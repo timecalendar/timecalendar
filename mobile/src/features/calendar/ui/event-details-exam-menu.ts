@@ -1,169 +1,122 @@
-import type { TFunction } from "i18next"
-import { Alert, Platform } from "react-native"
+import { useTranslation } from "react-i18next"
 
-import type { HeaderMenuAction, HeaderMenuSection } from "@/components/chrome"
+import type { HeaderMenuSection } from "@/components/chrome"
 import { haptics } from "@/design"
 import {
-  displayEventTitle,
+  type EventDetails,
   type ExamResolution,
+  type ExamSignals,
+  resolveExamStatus,
+  useExamOverrideActions,
+  useExamOverrides,
 } from "@/features/calendar/data"
 
-export interface EventExamControl {
-  resolution: ExamResolution
-  /** Raw feed title when synced (for subject-scoped exam rules). */
-  rawTitle?: string | undefined
-  /** The title as shown, used to name the course in the dismiss prompt. */
-  displayTitle?: string | undefined
-  /** Total synced occurrences sharing the raw feed title. */
-  occurrenceCount: number
-  onMarkOccurrence: () => void
-  onMarkSubject: () => void
-  onDismissOccurrence: () => void
-  onDismissSubject: () => void
-  onResetOccurrence: () => void
-  onResetSubject: () => void
-}
+import type { SessionScopeRequest } from "./event-details-scope"
 
 const MARK_ICON = { ios: "graduationcap", android: "check_circle" } as const
 const DISMISS_ICON = { ios: "xmark.circle", android: "close" } as const
-const RESET_ICON = {
-  ios: "arrow.counterclockwise",
-  android: "history",
-} as const
 
-// The exam overrides live in the header's `•••` menu, not inline on the page
-// (the details stay a read of the course; the hero's "Exam" badge is the only
-// inline trace). The items mirror the web sheet's menu: what is offered depends
-// on whether the event counts as an exam now and on who decided that.
-export function examMenuSection(
-  control: EventExamControl,
-  t: TFunction,
-): HeaderMenuSection {
-  const { resolution, rawTitle, occurrenceCount } = control
-  const canScopeToSubject = rawTitle !== undefined && rawTitle.trim().length > 0
-  const actions: HeaderMenuAction[] = []
-  const add = (
-    id: string,
-    label: string,
-    icon: HeaderMenuAction["icon"],
-    onPress: () => void,
-  ) => actions.push({ id, label, icon, onPress })
+// The exam override lives in the header's `•••` menu as ONE verb: "Mark as
+// exam" or "Not an exam", whatever decided the current status (a keyword, the
+// server, a session or a course override). The scope is asked afterwards, and
+// only when the course recurs. Each scope writes the smallest override that
+// reaches the target, so undoing a choice restores detection instead of
+// stacking contradicting overrides.
+export function useExamMenu({
+  event,
+  shownTitle,
+  sessions,
+  chooseScope,
+}: {
+  event: EventDetails
+  /** The title as shown (a customized subject's name), matched for keywords. */
+  shownTitle: string | undefined
+  /** Synced sessions sharing the feed title, this one included. */
+  sessions: number
+  chooseScope: (request: SessionScopeRequest) => void
+}): {
+  resolution: ExamResolution
+  section: HeaderMenuSection
+  failed: boolean
+} {
+  const { t } = useTranslation()
+  const overrides = useExamOverrides()
+  const actions = useExamOverrideActions()
+  const signals: ExamSignals = {
+    uid: event.id,
+    source: event.kind,
+    type: event.type,
+    title: shownTitle,
+    originalTitle: event.title,
+    tags: event.tags.map((tag) => tag.name),
+  }
+  const resolution = resolveExamStatus(signals, overrides)
+  // The status this session inherits from its course (subject override, then
+  // detection), without its own override.
+  const inherited = resolveExamStatus({ ...signals, uid: undefined }, overrides)
+  // Course-wide rules key on the feed title, so only a titled synced event
+  // has a course to scope to.
+  const subject =
+    event.kind === "synced" && (event.title?.trim() ?? "").length > 0
+      ? event.title
+      : undefined
+  const target = !resolution.isExam
 
-  if (!resolution.isExam) {
-    if (!resolution.isOverridden) {
-      add(
-        "exam-mark",
-        t("eventDetails.exam.mark"),
-        MARK_ICON,
-        control.onMarkOccurrence,
-      )
-      if (canScopeToSubject && occurrenceCount > 1) {
-        add(
-          "exam-mark-subject",
-          t("eventDetails.exam.markSubject"),
-          MARK_ICON,
-          control.onMarkSubject,
-        )
-      }
-    } else if (resolution.source === "dismissed-subject") {
-      add(
-        "exam-mark",
-        t("eventDetails.exam.restoreThisSession"),
-        MARK_ICON,
-        control.onMarkOccurrence,
-      )
-      if (canScopeToSubject) {
-        add(
-          "exam-reset-subject",
-          t("eventDetails.exam.resetSubject"),
-          RESET_ICON,
-          control.onResetSubject,
-        )
-      }
+  const feedback = (ok: boolean) => {
+    if (ok) haptics.selection()
+    else haptics.error()
+  }
+
+  const thisSession = () => {
+    if (inherited.isExam === target) {
+      feedback(actions.clearByUid(event.id))
     } else {
-      add(
-        "exam-restore",
-        t("eventDetails.exam.restore"),
-        RESET_ICON,
-        control.onResetOccurrence,
+      feedback(
+        target ? actions.markByUid(event.id) : actions.dismissByUid(event.id),
       )
     }
-  } else if (resolution.source === "manual-occurrence") {
-    add(
-      "exam-dismiss",
-      t("eventDetails.exam.notExam"),
-      DISMISS_ICON,
-      resolution.autoDetected
-        ? control.onDismissOccurrence
-        : control.onResetOccurrence,
-    )
-    if (canScopeToSubject) {
-      add(
-        "exam-mark-subject",
-        t("eventDetails.exam.markSubject"),
-        MARK_ICON,
-        control.onMarkSubject,
-      )
-    }
-  } else if (resolution.source === "manual-subject") {
-    add(
-      "exam-dismiss",
-      t("eventDetails.exam.notThisSession"),
-      DISMISS_ICON,
-      control.onDismissOccurrence,
-    )
-    if (canScopeToSubject) {
-      add(
-        "exam-reset-subject",
-        t("eventDetails.exam.resetSubject"),
-        RESET_ICON,
-        control.onResetSubject,
-      )
-    }
-  } else {
-    add("exam-dismiss", t("eventDetails.exam.notExam"), DISMISS_ICON, () =>
-      dismissAutoDetected(control, canScopeToSubject, t),
-    )
   }
 
-  return { id: "exam", actions }
-}
-
-// An auto-detected exam that recurs asks once whether the dismissal covers
-// this session or every session of the course.
-function dismissAutoDetected(
-  control: EventExamControl,
-  canScopeToSubject: boolean,
-  t: TFunction,
-) {
-  const { rawTitle, displayTitle, occurrenceCount } = control
-  if (!canScopeToSubject || occurrenceCount <= 1) {
-    control.onDismissOccurrence()
-    return
+  const allSessions = () => {
+    if (subject === undefined) return
+    // A course override that already says `target` is rewritten (it also
+    // clears this session's own override); otherwise detection is restored
+    // when it agrees, and the course is overridden when it does not.
+    const keepsOverride = inherited.isOverridden && inherited.isExam === target
+    if (!keepsOverride && inherited.autoDetected === target) {
+      feedback(actions.clearBySubject(subject, event.id))
+    } else {
+      feedback(
+        target
+          ? actions.markBySubject(subject, event.id)
+          : actions.dismissBySubject(subject, event.id),
+      )
+    }
   }
-  haptics.selection()
-  Alert.alert(
-    t("eventDetails.exam.dismissScope.title"),
-    t("eventDetails.exam.dismissScope.message", {
-      title: displayEventTitle(
-        displayTitle ?? rawTitle,
-        t("calendar.event.noTitle"),
-      ),
-      count: occurrenceCount,
-    }),
-    [
-      {
-        text: t("eventDetails.exam.dismissScope.onlyThis"),
-        onPress: control.onDismissOccurrence,
-      },
-      {
-        text: t("eventDetails.exam.dismissScope.allSessions", {
-          count: occurrenceCount,
-        }),
-        onPress: control.onDismissSubject,
-      },
-      { text: t("common.cancel"), style: "cancel" },
-    ],
-    Platform.OS === "android" ? { cancelable: true } : undefined,
+
+  const label = t(
+    target ? "eventDetails.exam.mark" : "eventDetails.exam.notExam",
   )
+
+  return {
+    resolution,
+    failed: actions.failed,
+    section: {
+      id: "exam",
+      actions: [
+        {
+          id: target ? "exam-mark" : "exam-dismiss",
+          label,
+          icon: target ? MARK_ICON : DISMISS_ICON,
+          onPress: () =>
+            chooseScope({
+              title: label,
+              sessions: subject === undefined ? 1 : sessions,
+              onThisSession: thisSession,
+              onAllSessions: allSessions,
+            }),
+        },
+      ],
+    },
+  }
 }

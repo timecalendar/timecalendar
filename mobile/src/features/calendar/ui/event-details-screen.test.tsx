@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  type RenderResult,
+  screen,
+} from "@testing-library/react-native"
+import { setRenderResult } from "@testing-library/react-native/dist/screen"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { Alert, Platform, Share, StyleSheet } from "react-native"
@@ -185,6 +192,67 @@ async function hasEdit(): Promise<boolean> {
     return screen.queryByRole("button", { name: "Edit this event" }) !== null
   const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
   return bar.queryByTestId("event-details-edit") !== null
+}
+
+// The scope picker a recurring course opens after Hide / the exam verb: the
+// system alert on iOS, the M3 radio dialog (This session preselected, Cancel /
+// OK) on Android. Expects exactly one picker, then picks `scope`.
+async function pickScope(
+  view: RenderResult,
+  title: string,
+  scope: "this" | "all" | "cancel",
+) {
+  const alert = jest.mocked(Alert.alert)
+  if (Platform.OS === "ios") {
+    expect(alert).toHaveBeenCalledTimes(1)
+    const [shownTitle, message, buttons] = alert.mock.lastCall!
+    expect(shownTitle).toBe(title)
+    expect(message).toBeUndefined()
+    expect(buttons?.map((button) => button.text)).toEqual([
+      "This session",
+      "All sessions",
+      "Cancel",
+    ])
+    expect(buttons?.[2]?.style).toBe("cancel")
+    const index = { this: 0, all: 1, cancel: 2 }[scope]
+    await act(async () => {
+      buttons?.[index]?.onPress?.()
+    })
+    alert.mockClear()
+    return
+  }
+  expect(alert).not.toHaveBeenCalled()
+  // The Android `•••` menu was pressed in its own header render, and RNTL
+  // only dispatches events into the latest root: point it back at the page,
+  // where the dialog lives.
+  setRenderResult(view)
+  expect(view.getByTestId("event-details-scope")).toHaveTextContent(title, {
+    exact: false,
+  })
+  const thisRow = view.getByTestId("event-details-scope-this")
+  expect(thisRow.props.accessibilityRole).toBe("radio")
+  expect(thisRow.props.accessibilityState.selected).toBe(true)
+  if (scope === "cancel") {
+    await fireEvent.press(view.getByTestId("event-details-scope-cancel"))
+  } else {
+    if (scope === "all") {
+      await fireEvent.press(view.getByTestId("event-details-scope-all"))
+      expect(
+        view.getByTestId("event-details-scope-all").props.accessibilityState
+          .selected,
+      ).toBe(true)
+    }
+    await fireEvent.press(view.getByTestId("event-details-scope-confirm"))
+  }
+  expect(view.queryByTestId("event-details-scope")).toBeNull()
+}
+
+function recurring(overrides: Partial<EventDetails> = {}, count = 3) {
+  mockUseEventDetails.mockReturnValue({
+    event: eventDetails(overrides),
+    loading: false,
+    subjectOccurrenceCount: count,
+  })
 }
 
 function eventDetails(overrides: Partial<EventDetails> = {}): EventDetails {
@@ -741,49 +809,83 @@ describe.each(["ios", "android"] as const)(
   (platform) => {
     usePlatform(platform)
 
-    it("offers Share and both hide commands, and no Edit", async () => {
-      await render(<EventDetailsScreen />)
-      expect(await hasEdit()).toBe(false)
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Mark as exam",
-        "Hide this occurrence",
-        "Hide all with this title",
-      ])
+    beforeEach(() => {
+      jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
     })
 
-    it("marks the hide commands destructive on iOS", async () => {
+    it("offers Share, one exam verb and one Hide, and no Edit", async () => {
+      await render(<EventDetailsScreen />)
+      expect(await hasEdit()).toBe(false)
+      expect(await menuItems()).toEqual(["Share", "Mark as exam", "Hide"])
+    })
+
+    it("marks Hide destructive on iOS", async () => {
       if (platform !== "ios") return
       await render(<EventDetailsScreen />)
       expect(
-        screen.getByRole("menuitem", { name: "Hide this occurrence" }).props
-          .destructive,
+        screen.getByRole("menuitem", { name: "Hide" }).props.destructive,
       ).toBe(true)
       expect(
         screen.getByRole("menuitem", { name: "Share" }).props.destructive,
       ).toBe(false)
     })
 
-    it("hides this occurrence directly, with a success haptic, and pops back", async () => {
+    it("hides the course's only session directly, with a success haptic, and pops back", async () => {
       const success = jest.spyOn(haptics, "success")
-      const alert = jest.spyOn(Alert, "alert")
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
       await render(<EventDetailsScreen />)
-      await pressMenuItem("hide", "Hide this occurrence")
+      await pressMenuItem("hide", "Hide")
+      expect(Alert.alert).not.toHaveBeenCalled()
+      expect(screen.queryByTestId("event-details-scope")).toBeNull()
       expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
-      expect(alert).not.toHaveBeenCalled()
+      expect(hideActions.hideByName).not.toHaveBeenCalled()
       expect(success).toHaveBeenCalledTimes(1)
       expect(back).toHaveBeenCalled()
     })
 
-    it("hides every event with this title", async () => {
+    it("asks the scope for a recurring course, then hides this session", async () => {
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
-      await render(<EventDetailsScreen />)
-      await pressMenuItem("hide-title", "Hide all with this title")
-      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("hide", "Hide")
+      if (platform === "ios") {
+        const buttons = jest.mocked(Alert.alert).mock.lastCall?.[2]
+        expect(buttons?.slice(0, 2).map((button) => button.style)).toEqual([
+          "destructive",
+          "destructive",
+        ])
+      }
+      expect(hideActions.hideByUid).not.toHaveBeenCalled()
+      await pickScope(view, "Hide", "this")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.hideByName).not.toHaveBeenCalled()
       expect(back).toHaveBeenCalled()
+    })
+
+    it("hides every session of a recurring course", async () => {
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("hide", "Hide")
+      await pickScope(view, "Hide", "all")
+      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
+      expect(hideActions.hideByUid).not.toHaveBeenCalled()
+      expect(back).toHaveBeenCalled()
+    })
+
+    it("hides nothing when the scope picker is cancelled", async () => {
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("hide", "Hide")
+      await pickScope(view, "Hide", "cancel")
+      expect(hideActions.hideByUid).not.toHaveBeenCalled()
+      expect(hideActions.hideByName).not.toHaveBeenCalled()
+      expect(back).not.toHaveBeenCalled()
     })
 
     it("stays put with an error haptic when the hide write fails", async () => {
@@ -801,23 +903,19 @@ describe.each(["ios", "android"] as const)(
           name: "We couldn't hide this event. Please try again.",
         }),
       ).toBeTruthy()
-      await pressMenuItem("hide", "Hide this occurrence")
+      await pressMenuItem("hide", "Hide")
       expect(back).not.toHaveBeenCalled()
       expect(error).toHaveBeenCalledTimes(1)
     })
 
-    it("offers no hide-by-title without a title", async () => {
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({ title: undefined }),
-        loading: false,
-      })
+    it("hides an untitled event directly, with no course to scope to", async () => {
+      recurring({ title: undefined })
       await render(<EventDetailsScreen />)
       expect(screen.getByRole("header", { name: "(No title)" })).toBeTruthy()
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Mark as exam",
-        "Hide this occurrence",
-      ])
+      expect(await menuItems()).toEqual(["Share", "Mark as exam", "Hide"])
+      await pressMenuItem("hide", "Hide")
+      expect(Alert.alert).not.toHaveBeenCalled()
+      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
     })
 
     it("offers Unhide for a hidden event and un-hides uid and name entries", async () => {
@@ -1063,9 +1161,11 @@ describe.each(["ios", "android"] as const)(
 
     it("shows the effective name and color, keeping hide-by-name on the feed title", async () => {
       mockUseEventSubject.mockReturnValue({ subject: customized, ready: true })
+      jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+      recurring()
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
-      await render(<EventDetailsScreen />)
+      const view = await render(<EventDetailsScreen />)
       expect(screen.getAllByText("💻 Algorithmique").length).toBeGreaterThan(0)
       expect(screen.getByText("Bât. Nautibus, apporter PC")).toBeOnTheScreen()
       expect(
@@ -1082,7 +1182,8 @@ describe.each(["ios", "android"] as const)(
         }).accent,
       )
 
-      await pressMenuItem("hide-title", "Hide all with this title")
+      await pressMenuItem("hide", "Hide")
+      await pickScope(view, "Hide", "all")
       expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
     })
 
@@ -1115,99 +1216,109 @@ describe.each(["ios", "android"] as const)(
       expect(view.queryByText(/by you/i)).toBeNull()
     })
 
-    it("marks a class as an exam, upgrades to the subject, and resets", async () => {
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails(),
-        loading: false,
-        subjectOccurrenceCount: 3,
-      })
+    beforeEach(() => {
+      jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+    })
+
+    it("marks a one-off class directly, then clears its override", async () => {
       const view = await render(<EventDetailsScreen />)
-      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Mark as exam",
-        "Mark all sessions as exams",
-        "Hide this occurrence",
-        "Hide all with this title",
-      ])
-
       await pressMenuItem("exam-mark", "Mark as exam")
+      expect(Alert.alert).not.toHaveBeenCalled()
       expect(getExamOverrides().forcedUids).toEqual(["ev-1"])
-      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Not an exam",
-        "Mark all sessions as exams",
-        "Hide this occurrence",
-        "Hide all with this title",
-      ])
+      expect(await menuItems()).toEqual(["Share", "Not an exam", "Hide"])
 
-      await pressMenuItem("exam-mark-subject", "Mark all sessions as exams")
-      expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
+      await pressMenuItem("exam-dismiss", "Not an exam")
       expect(getExamOverrides().forcedUids).toEqual([])
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Not an exam (this session)",
-        "Reset for this subject",
-        "Hide this occurrence",
-        "Hide all with this title",
-      ])
-
-      await pressMenuItem("exam-reset-subject", "Reset for this subject")
-      expect(getExamOverrides().forcedSubjects).toEqual([])
+      expect(getExamOverrides().dismissedUids).toEqual([])
       expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
     })
 
-    it("asks this session or all sessions when dismissing a recurring auto-detected exam", async () => {
-      const alert = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation(() => undefined)
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({ title: "Partiel Réseaux" }),
-        loading: false,
-        subjectOccurrenceCount: 3,
-      })
+    it("marks one session of a recurring course, then clears it", async () => {
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      expect(await menuItems()).toEqual(["Share", "Mark as exam", "Hide"])
 
+      await pressMenuItem("exam-mark", "Mark as exam")
+      expect(getExamOverrides().forcedUids).toEqual([])
+      await pickScope(view, "Mark as exam", "this")
+      expect(getExamOverrides().forcedUids).toEqual(["ev-1"])
+      expect(getExamOverrides().forcedSubjects).toEqual([])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      await pickScope(view, "Not an exam", "this")
+      expect(getExamOverrides().forcedUids).toEqual([])
+      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+    })
+
+    it("marks every session, excludes one, restores it, then resets the course", async () => {
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+
+      await pressMenuItem("exam-mark", "Mark as exam")
+      await pickScope(view, "Mark as exam", "all")
+      expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      await pickScope(view, "Not an exam", "this")
+      expect(getExamOverrides().dismissedUids).toEqual(["ev-1"])
+      expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+
+      await pressMenuItem("exam-mark", "Mark as exam")
+      await pickScope(view, "Mark as exam", "this")
+      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExamOverrides().forcedUids).toEqual([])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      await pickScope(view, "Not an exam", "all")
+      expect(getExamOverrides().forcedSubjects).toEqual([])
+      expect(getExamOverrides().dismissedSubjects).toEqual([])
+      expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+    })
+
+    it("dismisses a recurring auto-detected exam for every session, then restores detection", async () => {
+      recurring({ title: "Partiel Réseaux" })
       const view = await render(<EventDetailsScreen />)
       expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
 
       await pressMenuItem("exam-dismiss", "Not an exam")
-      expect(alert).toHaveBeenCalledTimes(1)
-      const buttons = alert.mock.lastCall?.[2]
-      await act(async () => {
-        buttons?.[1]?.onPress?.()
-      })
-
+      await pickScope(view, "Not an exam", "all")
       expect(getExamOverrides().dismissedSubjects).toEqual(["partiel réseaux"])
       expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
-      expect(await menuItems()).toEqual([
-        "Share",
-        "Mark this session as exam",
-        "Reset for this subject",
-        "Hide this occurrence",
-        "Hide all with this title",
-      ])
+      expect(await menuItems()).toEqual(["Share", "Mark as exam", "Hide"])
 
-      await pressMenuItem("exam-reset-subject", "Reset for this subject")
+      await pressMenuItem("exam-mark", "Mark as exam")
+      await pickScope(view, "Mark as exam", "all")
+      expect(getExamOverrides().dismissedSubjects).toEqual([])
+      expect(getExamOverrides().forcedSubjects).toEqual([])
+      expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
+    })
+
+    it("leaves the exam status alone when the scope picker is cancelled", async () => {
+      recurring({ title: "Partiel Réseaux" })
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("exam-dismiss", "Not an exam")
+      await pickScope(view, "Not an exam", "cancel")
+      expect(getExamOverrides().dismissedUids).toEqual([])
       expect(getExamOverrides().dismissedSubjects).toEqual([])
       expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
     })
 
     it("dismisses a one-off auto-detected exam directly, then restores it", async () => {
-      const alert = jest.spyOn(Alert, "alert")
-      mockUseEventDetails.mockReturnValue({
-        event: eventDetails({ title: "Partiel Réseaux" }),
-        loading: false,
-        subjectOccurrenceCount: 1,
-      })
+      recurring({ title: "Partiel Réseaux" }, 1)
       const view = await render(<EventDetailsScreen />)
       await pressMenuItem("exam-dismiss", "Not an exam")
-      expect(alert).not.toHaveBeenCalled()
+      expect(Alert.alert).not.toHaveBeenCalled()
       expect(getExamOverrides().dismissedUids).toEqual(["ev-1"])
       expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
 
-      await pressMenuItem("exam-restore", "Restore as exam")
+      await pressMenuItem("exam-mark", "Mark as exam")
       expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExamOverrides().forcedUids).toEqual([])
       expect(view.getByTestId("event-details-exam-badge")).toBeTruthy()
     })
   },
