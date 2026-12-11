@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native"
-import { AppState } from "react-native"
+import { AppState, Platform } from "react-native"
 import { PointerType, State } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 import type * as Worklets from "react-native-worklets"
@@ -77,14 +77,14 @@ describe("useOwnedCalendarCoordinator", () => {
         queued = []
         for (const run of pending) run()
       })
-    const pinchEvent = (scale = 1) => ({
+    const pinchEvent = (scale = 1, focalY = 400) => ({
       handlerTag: 1,
       state: State.ACTIVE,
       oldState: State.BEGAN,
       pointerType: PointerType.TOUCH,
       numberOfPointers: 2,
       focalX: 160,
-      focalY: 400,
+      focalY,
       scale,
       velocity: 0,
     })
@@ -298,6 +298,132 @@ describe("useOwnedCalendarCoordinator", () => {
         animated: false,
       })
       expect(result.current.pixelsPerHour.get()).toBe(90)
+    })
+
+    it("re-anchors an off-centre pinch that settled before a resize reached JS from its own offset", async () => {
+      const onZoomSettled = jest.fn()
+      const portrait = { width: 400, height: 600, topInset: 0, bottomInset: 0 }
+      const { result } = await renderHook(useOwnedCalendarCoordinator, {
+        initialProps: { ...props, onZoomSettled },
+      })
+      await act(async () => result.current.onViewportGeometryChange(portrait))
+      // The student rests the usable centre (300) on 12:00.
+      await act(async () => {
+        result.current.scrollToOffset(420)
+        result.current.settleVertical(scrollEvent(420))
+      })
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      // Doubling around a focal point near the top moves the usable centre's
+      // clock hour by two hours.
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent(1, 60))
+        handlers.onStart?.(pinchEvent(1, 60))
+        handlers.onUpdate?.(pinchEvent(2, 60))
+        handlers.onEnd?.(pinchEvent(2, 60), true)
+        handlers.onFinalize?.(pinchEvent(2, 60), true)
+      })
+      expect(result.current.pixelsPerHour.get()).toBe(120)
+      // 08:00 stays under the focal point: the centre now shows 10:00, 240pt
+      // above the pre-pinch anchor's offset at this scale (12 × 120 − 300).
+      const pinchOffset = 900
+
+      // A width-only resize (same usable centre) reaches JS first.
+      await act(async () =>
+        result.current.onViewportGeometryChange({ ...portrait, width: 700 }),
+      )
+
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      expect(onZoomSettled.mock.calls[0]![0]).toMatchObject({
+        pixelsPerHour: 120,
+        rawOffset: pinchOffset,
+        source: "pinch",
+      })
+      await flush()
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+    })
+
+    it("never rewinds a settled pinch to a returning iOS offset when the automatic insets arrive before its settlement", async () => {
+      jest.replaceProperty(Platform, "OS", "ios")
+      const onZoomSettled = jest.fn()
+      const frame = { width: 400, height: 600, topInset: 0, bottomInset: 0 }
+      const { result } = await renderHook(useOwnedCalendarCoordinator, {
+        initialProps: {
+          ...props,
+          onZoomSettled,
+          initialVerticalOffset: 500,
+          preserveInitialVerticalOffset: true,
+        },
+      })
+      await act(async () => result.current.onViewportGeometryChange(frame))
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 500, animated: false })
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent(1, 60))
+        handlers.onStart?.(pinchEvent(1, 60))
+        handlers.onUpdate?.(pinchEvent(1.5, 60))
+        handlers.onEnd?.(pinchEvent(1.5, 60), true)
+        handlers.onFinalize?.(pinchEvent(1.5, 60), true)
+      })
+      // 09:20 stays under the focal point (560 / 60 × 90 − 60).
+      const pinchOffset = 780
+
+      // iOS reports the automatic insets with the next scroll event, on the
+      // unchanged frame, before the pinch's settlement drains.
+      await act(async () =>
+        result.current.onViewportGeometryChange({
+          ...frame,
+          bottomInset: 34,
+          rawOffset: pinchOffset,
+        }),
+      )
+
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      const [settlement] = onZoomSettled.mock.calls[0]!
+      expect(settlement).toMatchObject({ pixelsPerHour: 90, source: "pinch" })
+      // The pinch's clock anchor at the old usable centre (300) lands at
+      // the new one (283): never the pre-pinch returning offset.
+      expect(settlement.rawOffset).toBe(pinchOffset + 17)
+      await flush()
+
+      // The returning offset is gone: a later inset change keeps the pinch.
+      await act(async () =>
+        result.current.onViewportGeometryChange({ ...frame, bottomInset: 20 }),
+      )
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+      scrollTo.mockClear()
+      await act(async () => appStateListener()("background"))
+      const restored = scrollTo.mock.lastCall![0].y as number
+      expect(Math.abs(restored - settlement.rawOffset)).toBeLessThanOrEqual(17)
+    })
+
+    it("keeps away from now at the committed scale when the clock ticks mid-pinch and the pinch is cancelled", async () => {
+      const onTimelineAwayFromNowChange = jest.fn()
+      const { result, rerender } = await renderMeasured({
+        onTimelineAwayFromNowChange,
+      })
+      // A fresh timeline opens at now.
+      expect(onTimelineAwayFromNowChange).toHaveBeenLastCalledWith(false)
+      onTimelineAwayFromNowChange.mockClear()
+
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(2))
+      })
+      expect(result.current.pixelsPerHour.get()).toBe(120)
+      // A minute passes mid-pinch.
+      await rerender({
+        ...props,
+        onTimelineAwayFromNowChange,
+        currentDate: new Date("2026-06-17T12:01:00.000Z"),
+      })
+      await act(async () => handlers.onFinalize?.(pinchEvent(2), false))
+
+      expect(result.current.pixelsPerHour.get()).toBe(60)
+      expect(onTimelineAwayFromNowChange).not.toHaveBeenCalledWith(true)
     })
 
     it("keeps an unacknowledged pinch's offset when a newer pinch is held as the app leaves", async () => {

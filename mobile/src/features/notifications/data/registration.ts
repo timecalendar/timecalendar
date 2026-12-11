@@ -29,6 +29,10 @@ export function useNotificationSyncRuntime(): void {
   const mayPrompt = calendars.calendars.length > 0 && isActive
 
   useEffect(() => {
+    // A failed user_calendars read surfaces as a "ready" empty list; forwarding
+    // it would POST `calendarIds: []` and unsubscribe the device from every
+    // push. Keep the last valid state until a clean read lands.
+    if (calendars.error !== undefined) return
     notificationSyncRuntime.updateCalendars(calendars)
   }, [calendars])
 

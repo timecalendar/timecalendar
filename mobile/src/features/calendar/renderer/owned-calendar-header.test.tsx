@@ -14,6 +14,7 @@ import {
   ALL_DAY_MAX_ROWS,
   layoutAllDayLane,
   OwnedCalendarDateHeader,
+  pageAllDayRows,
 } from "./owned-calendar-header"
 
 const ZONE = "UTC"
@@ -369,6 +370,60 @@ describe("OwnedCalendarDateHeader", () => {
       // Settling on the busy week opens the lane once.
       await view.rerender(at(INDEX + 2, 2))
       expect(height()).toBeGreaterThan(56)
+    })
+
+    it("sizes to the settled page when a distant jump leaves no mounted page committed", async () => {
+      // Today or the date picker jumped more than two pages: the settled
+      // page is outside the mounted window until the pager settles, and a
+      // mounted neighbour has two all-day rows.
+      const busy = [
+        dateOnly("first", "2026-07-13", "2026-07-15"),
+        dateOnly("second", "2026-07-14", "2026-07-16"),
+      ]
+      const at = (livePage: number) => (
+        <OwnedCalendarDateHeader
+          registerHeading={jest.fn()}
+          pages={[2, 3, 4, 5, 6].map((offset) => ({
+            presentation: presentation(INDEX + offset, busy),
+            index: INDEX + offset,
+            committed: false,
+          }))}
+          committedAllDayRows={0}
+          slotSource={{
+            livePage: shared(livePage),
+            activeGeneration: shared(0),
+            generation: 0,
+            origin: INDEX + 4,
+            pageWidth: 350,
+          }}
+          heading="Monday, June 15th, 2026"
+          controlSymbol="‹ ›"
+          previousPageLabel="Previous week"
+          nextPageLabel="Next week"
+          onAccessiblePageRequest={jest.fn()}
+          todayKey="2026-06-17"
+          todayLabel="Today"
+          onAllDayPress={jest.fn()}
+          onAllDayOverflow={jest.fn()}
+        />
+      )
+      const height = () =>
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).height
+      // The neighbour really has two rows: unsized, it would open the lane.
+      expect(
+        pageAllDayRows({
+          presentation: presentation(INDEX + 4, busy),
+          index: INDEX + 4,
+          committed: false,
+        }),
+      ).toBe(2)
+      const view = await render(at(INDEX + 4))
+      for (const live of [INDEX + 4, INDEX + 3.5, INDEX + 2.2, INDEX + 2]) {
+        await view.rerender(at(live))
+        expect(height()).toBe(56)
+      }
     })
 
     it("folds a crowded day into a +N pill that opens the chooser", async () => {

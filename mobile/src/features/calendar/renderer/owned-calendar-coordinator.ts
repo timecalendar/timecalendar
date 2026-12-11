@@ -137,6 +137,17 @@ export function useOwnedCalendarCoordinator({
   }
 
   /**
+   * Reports the committed offset at the committed scale: mid-pinch, the live
+   * scale belongs to a gesture that may still be cancelled, and mixing it
+   * with the pre-pinch offset would misreport where the timeline rests.
+   */
+  const reportCommittedAwayFromNow = () =>
+    reportAwayFromNow(
+      committedVerticalOffsetRef.current,
+      resizeSnapshotRef.current?.pixelsPerHour,
+    )
+
+  /**
    * A user action (a scroll, a zoom, Today) settled the timeline at `offset`
    * and `scale` (the live one if omitted): the authoritative position the next resize
    * re-anchors from. A zoom passes its settled scale: by the time its
@@ -207,6 +218,16 @@ export function useOwnedCalendarCoordinator({
     // exist and no student scroll can be discarded. That is where a fresh
     // timeline seeks the current minute (a returning one keeps its settled
     // offset); every later revision keeps T07's clock-anchor behaviour.
+    // A pinch that settled on the UI thread, but whose settlement has not
+    // reached React, owns the offset and the scale the UI thread still shows:
+    // neither the pre-pinch clock anchor nor a returning iOS offset may
+    // rewind it. Its surviving offset re-anchors the clock instead, as its
+    // settlement would have.
+    const settledSequence = zoom.pinchSettledSequence.get()
+    const unacknowledgedSettledPinch =
+      settledSequence > settledZoomSequenceRef.current
+    const settledPinchOwnsOffset = resized && unacknowledgedSettledPinch
+    if (settledPinchOwnsOffset) pendingInitialOffsetRef.current = null
     let rawOffset: number
     let clockAnchor: number | undefined
     const pendingInitialOffset = pendingInitialOffsetRef.current
@@ -232,6 +253,7 @@ export function useOwnedCalendarCoordinator({
       // insets after a rotation is no position the student chose: both
       // re-anchor from the preserved clock instead of overwriting it.
       if (
+        !settledPinchOwnsOffset &&
         !hasUserScrollSinceResizeRef.current &&
         (geometry.rawOffset === undefined || viewportResizedRef.current)
       )
@@ -285,9 +307,6 @@ export function useOwnedCalendarCoordinator({
     // settlement has not reached React, is filtered out by revision below:
     // its scale survives on the UI thread (any newer pinch the resize ended
     // returned to it), so the resize commits it with the re-anchored offset.
-    const settledSequence = zoom.pinchSettledSequence.get()
-    const unacknowledgedSettledPinch =
-      settledSequence > settledZoomSequenceRef.current
     // A pinch settled under the previous revision is filtered out: it no
     // longer awaits React (see the foreground exit below).
     settledZoomSequenceRef.current = Math.max(
@@ -295,6 +314,7 @@ export function useOwnedCalendarCoordinator({
       zoom.pinchSequence.get(),
       settledSequence,
     )
+    zoom.acknowledgePinchSequence(settledZoomSequenceRef.current)
     // The resize seeks its own offset: a drag or a pinch it interrupted no
     // longer owns vertical movement (their end events are filtered by
     // revision), and the Android re-seek must never wait on them.
@@ -333,8 +353,7 @@ export function useOwnedCalendarCoordinator({
       movementOwnedRef.current = false
       // Today during the pinch forgot the last answer for its settle to
       // re-report; a cancelled pinch never settles, so report it here.
-      if (awayFromNowRef.current === null)
-        reportAwayFromNow(committedVerticalOffsetRef.current)
+      if (awayFromNowRef.current === null) reportCommittedAwayFromNow()
     },
     onZoomSettled: (settlement) => {
       if (
@@ -344,6 +363,7 @@ export function useOwnedCalendarCoordinator({
         return
       }
       settledZoomSequenceRef.current = settlement.sequence
+      zoom.acknowledgePinchSequence(settlement.sequence)
       // The zoom moved the timeline: a drag's end still waiting for its
       // frame would rewind it to the pre-zoom offset.
       cancelVerticalCandidate()
@@ -577,12 +597,14 @@ export function useOwnedCalendarCoordinator({
     }
   }, [geometryRevision, pinchActive, verticalCallbacksBlocked])
 
+  const reportCommittedAwayFromNowEvent = useEffectEvent(
+    reportCommittedAwayFromNow,
+  )
   const restoreVerticalOffset = useEffectEvent(() => {
     scrollToOffset(committedVerticalOffsetRef.current)
     // Today during a pinch forgot the last answer for its finalize to
     // re-report, and a foreground exit skips that finalize.
-    if (awayFromNowRef.current === null)
-      reportAwayFromNow(committedVerticalOffsetRef.current)
+    if (awayFromNowRef.current === null) reportCommittedAwayFromNow()
   })
   /**
    * Forgets every in-flight touch. Returns whether a pinch settled on the UI
@@ -600,11 +622,8 @@ export function useOwnedCalendarCoordinator({
 
   // The current minute moved (time passed, another display zone): the same
   // settled offset may now be near now, or away from it.
-  const reportCommittedAwayFromNow = useEffectEvent(() =>
-    reportAwayFromNow(committedVerticalOffsetRef.current),
-  )
   useEffect(() => {
-    reportCommittedAwayFromNow()
+    reportCommittedAwayFromNowEvent()
   }, [nowMinuteOfDay, displayZone])
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

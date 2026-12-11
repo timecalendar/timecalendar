@@ -197,7 +197,9 @@ export function useCalendarEventsSnapshot(
   return {
     events,
     ready,
-    error: synced.error ?? personal.error,
+    // A failed user_calendars read empties visibleCalendarIds (every event is
+    // filtered out): surface it so consumers never act on that empty list.
+    error: synced.error ?? personal.error ?? calendarSources.error,
     revision,
     rejectedCounts: decoded.rejectedCounts,
     counts: {

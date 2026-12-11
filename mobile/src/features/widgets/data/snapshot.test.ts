@@ -164,6 +164,31 @@ describe("buildWidgetSnapshot", () => {
     ])
   })
 
+  it("flags a non-exam course renamed to an exam title, like every other surface", () => {
+    const override = buildSubjectOverride(
+      {
+        rawTitle: "ALGO201 - Algorithmique",
+        customTitle: "Partiel Algo",
+        customColor: undefined,
+        emoji: undefined,
+        note: undefined,
+      },
+      NOW,
+    )
+    if (override === null) throw new Error("override expected")
+    const feed = [
+      timed("algo", 1, 2, { title: "ALGO201 - Algorithmique" }),
+      timed("lecture", 2, 3, { title: "Analyse" }),
+    ]
+    // The exam uids come from the raw feed rows, which carry no exam signal.
+    const seen = withSubjectOverrides(feed, toSubjectOverrideMap([override]))
+    const snapshot = build([...seen], { examUids: new Set() })
+    expect(snapshot.events.map((e) => [e.uid, e.title, e.isExam])).toEqual([
+      ["algo", "Partiel Algo", true],
+      ["lecture", "Analyse", false],
+    ])
+  })
+
   it("counts unchecked checklist items as pending tasks", () => {
     const checklistProgress: ChecklistProgressMap = new Map([
       ["lab", { completed: 1, total: 3, isComplete: false }],

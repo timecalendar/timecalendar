@@ -157,6 +157,22 @@ describe("useWidgetSnapshotSync", () => {
     expect(sentUids(setSnapshot)).toEqual([["a", "b"], ["b"]])
   })
 
+  it("keeps the published widget when a read fails (no wipe on a user_calendars error)", async () => {
+    const { setSnapshot, hook } = await mount([timed("a", 1, 2)])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    // A failed user_calendars read filters every event out but stays ready.
+    mockedSource.mockReturnValue({
+      ...source([]),
+      error: new Error("busy"),
+    })
+    await hook.rerender({})
+    await act(() => {
+      emitAppState("background")
+      jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS * 2)
+    })
+    expect(sentUids(setSnapshot)).toEqual([["a"]])
+  })
+
   it("asks checklist progress and exam flags for exactly the published uids", async () => {
     await mount([timed("b", 2, 3), timed("ended", -2, -1), timed("a", 1, 2)])
     expect(jest.mocked(useChecklistProgress)).toHaveBeenLastCalledWith([

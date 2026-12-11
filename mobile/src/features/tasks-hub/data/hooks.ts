@@ -55,6 +55,29 @@ function ownerUidKey(uids: readonly string[]): string {
   return uids.join("\u0000")
 }
 
+// The characters JS `String.prototype.trim` strips that a legacy uid could
+// carry; SQLite's one-argument trim() strips only spaces.
+const UID_PADDING = " \t\n\r"
+
+/**
+ * The personal events owning `ownerUids`, matched on the TRIMMED uid: a legacy
+ * row stored whitespace-padded ("  pers-1  ", before uids were trimmed on
+ * write) still owns the tasks keyed to "pers-1", as useEventDetails resolves
+ * it (the decoder trims the event id too).
+ */
+export function selectOwnerPersonalEvents(ownerUids: readonly string[]) {
+  return db
+    .select()
+    .from(personalEvents)
+    .where(
+      ownerUids.length === 0
+        ? sql`0`
+        : inArray(sql`trim(${personalEvents.uid}, ${UID_PADDING})`, [
+            ...ownerUids,
+          ]),
+    )
+}
+
 // Every checklist item plus its owning event, read reactively. Items attach to
 // EITHER table by uid (a soft reference), so both are read by the uid set; the
 // expo-sqlite build's bound-variable cap (32766) is far above a realistic count
@@ -79,17 +102,7 @@ function useOwnedTasks(): {
       ),
     [key],
   )
-  const personal = useLiveQuery(
-    db
-      .select()
-      .from(personalEvents)
-      .where(
-        ownerUids.length === 0
-          ? sql`0`
-          : inArray(personalEvents.uid, ownerUids),
-      ),
-    [key],
-  )
+  const personal = useLiveQuery(selectOwnerPersonalEvents(ownerUids), [key])
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendars = useUserCalendarsSnapshot()
   const subjects = useSubjectOverrideSnapshot()

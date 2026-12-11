@@ -139,8 +139,20 @@ export function useOwnedCalendarZoom({
   // Where the next programmatic scroll lands. `rawOffset` also follows native
   // scroll events, which must never redirect a seek still waiting for its frame.
   const scrollTargetOffset = useSharedValue(initialRawOffset)
+  // The newest pinch sequence JS has heard of: a pinch settled past it still
+  // owns the scale on the UI thread, whatever React commits meanwhile.
+  const acknowledgedPinchSequence = useRef(0)
+  const acknowledgePinchSequence = (sequence: number) => {
+    acknowledgedPinchSequence.current = Math.max(
+      acknowledgedPinchSequence.current,
+      sequence,
+    )
+  }
   const bridge = useZoomCallbackBridge({
-    onZoomSettled,
+    onZoomSettled: (settlement) => {
+      acknowledgePinchSequence(settlement.sequence)
+      onZoomSettled(settlement)
+    },
     onViewportGeometryChange,
     onInteractionInterrupted,
     onInteractionFinished,
@@ -664,12 +676,15 @@ export function useOwnedCalendarZoom({
     // can rewind a newer gesture before its own settlement reaches React. A
     // pinch that started before React committed the previous one owns the
     // scale until it settles itself: resetting it here would drop its end.
+    // So does one that already settled on the UI thread before this commit,
+    // while its own settlement is still on its way to JS.
     if (
       previous !== null &&
       (previous === nextScale ||
         pixelsPerHour.get() === nextScale ||
         pinchActive.get() ||
-        pinchStarted.get())
+        pinchStarted.get() ||
+        pinchSettledSequence.get() > acknowledgedPinchSequence.current)
     )
       return
     pixelsPerHour.set(nextScale)
@@ -684,11 +699,13 @@ export function useOwnedCalendarZoom({
     pinchActive,
     pinchBaselineOffset,
     pinchBaselineScale,
+    pinchSettledSequence,
     pinchStarted,
     pixelsPerHour,
   ])
 
   return {
+    acknowledgePinchSequence,
     geometryRevision,
     onScroll,
     onShellWidthChange,

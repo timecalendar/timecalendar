@@ -45,7 +45,10 @@ import {
   PAGE_CONTENT_HEIGHT,
   useScrollLockProps,
 } from "./owned-calendar-geometry"
-import { OwnedCalendarDateHeader } from "./owned-calendar-header"
+import {
+  OwnedCalendarDateHeader,
+  pageAllDayRows,
+} from "./owned-calendar-header"
 import { CalendarPage, type PageEventHandlers } from "./owned-calendar-page"
 import { useOwnedCalendarPager } from "./owned-calendar-pager"
 import {
@@ -196,6 +199,13 @@ export function OwnedCalendarShell({
   )
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
+  // The header sizes to the settled page even when a distant jump or stacked
+  // swipes leave it outside the mounted window.
+  const committedAllDayRows = pageAllDayRows({
+    presentation: committed,
+    index: settled,
+    committed: true,
+  })
   const committedKey = committed.pageKey
   // A committed page has settled once it stopped moving and its read finished,
   // whether it succeeded or failed: an error page must not trap the adjustable
@@ -349,6 +359,7 @@ export function OwnedCalendarShell({
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}
         pages={pages}
+        committedAllDayRows={committedAllDayRows}
         slotSource={slotSource}
         heading={heading}
         controlSymbol={t("calendar.pageControlSymbol")}

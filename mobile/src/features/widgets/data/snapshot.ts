@@ -11,7 +11,10 @@
 // events are filtered at that seam, never re-implemented downstream). The
 // builder only selects, caps and projects.
 
-import type { CalendarEvent } from "@/features/calendar/data"
+import {
+  type CalendarEvent,
+  isExamCalendarEvent,
+} from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
 
 export const WIDGET_SNAPSHOT_VERSION = 1
@@ -112,7 +115,12 @@ export function buildWidgetSnapshot({
         startsAt: event.startsAt.getTime(),
         endsAt: event.endsAt.getTime(),
         color: event.color,
-        isExam: event.identity.source === "synced" && examUids.has(event.id),
+        // The event carries its subject override, so the canonical detector
+        // badges a course renamed "Partiel Algo" as Search, the Tasks hub and
+        // reminders do. A personal event is never badged on the widget.
+        isExam:
+          event.identity.source === "synced" &&
+          isExamCalendarEvent(event, examUids),
         pendingTasksCount:
           progress === undefined ? 0 : progress.total - progress.completed,
         kind: event.identity.source,
