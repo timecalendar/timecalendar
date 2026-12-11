@@ -30,13 +30,17 @@ export type EventDetailsFailure = "hide" | "delete"
 // Unhide for a synced event or a destructive Delete for a personal one. The
 // hide commands are direct menu items (no chooser alert); a delete still asks
 // for confirmation because it cannot be undone.
-export function useEventDetailsToolbar(event: EventDetails): {
+export function useEventDetailsToolbar(
+  event: EventDetails,
+  /** What Share sends — the event as displayed (a customized subject's name). */
+  shown: EventDetails = event,
+): {
   toolbar: HeaderToolbarProps
   failure: EventDetailsFailure | undefined
 } {
   const { t } = useTranslation()
   const router = useRouter()
-  const share = useShareEvent(event)
+  const share = useShareEvent(shown)
   const hide = useHideMenu(event)
   const remove = useDeleteMenu(event)
 

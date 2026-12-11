@@ -308,3 +308,50 @@ export const activityState = sqliteTable("activity_state", {
     .notNull()
     .default(false),
 })
+
+// Subject customization (F1-3) — a student's local rename / restyle of a synced
+// course ("INF3042_GR2_TD_S1" → "💻 Algorithmique", in their own color, with a
+// persistent note). Durable USER-AUTHORED data with no server backup, and NOT a
+// Phase-09 importer target (Flutter has no equivalent store), so the column
+// shape is free of the importer-fidelity constraint of the earlier tables.
+//
+// WHY the key is the normalized course TITLE (and not an event uid or a
+// calendar-scoped id):
+//  - calendar_events is DROPPED + REPLACED on every sync (ADR 021). A row-level
+//    key (uid) would be a soft reference to rows that are rewritten every sync,
+//    and university feeds (ADE / Hyperplanning / Celcat) do not promise stable
+//    uids across exports. The title is the one value the feed repeats verbatim.
+//  - A course is a RECURRING series: one title covers every occurrence of the
+//    semester, so a single override restyles all of them, including occurrences
+//    that arrive in a later sync. A uid key would style one occurrence only.
+//  - The key is GLOBAL across calendars (no user_calendar_id in it): the same
+//    course often appears in two imported calendars (a group feed and a promo
+//    feed), and a calendar removed then re-imported gets a NEW id — a scoped key
+//    would silently orphan the student's customization. Two genuinely different
+//    codes ("…_GR1_…" vs "…_GR2_…") stay two subjects; the key never guesses.
+//  - Normalization (NFC, trim, collapse whitespace, lowercase — see
+//    features/subject-customization/data/normalize.ts) absorbs the cosmetic
+//    drift feeds produce between exports (trailing spaces, double spaces,
+//    case changes, decomposed accents) without merging distinct codes.
+//
+// Columns:
+//  - `normalizedKey` is the identity and upsert key — the explicit primary key.
+//  - `rawTitle` is one original title, kept for display in the manager when the
+//    course has no occurrence left in calendar_events (an orphaned override is
+//    still listed so the student can reset it).
+//  - `customTitle` / `customColor` (`#RRGGBB`, ADR 011/D3 posture) / `emoji` /
+//    `note` are each nullable: null means "keep the feed's value". A row whose
+//    four fields are all null is never written — the repository deletes instead.
+//  - `updatedAt` is a canonical UTC ISO-8601 string (ADR 011/D4 posture), the
+//    last-writer-wins stamp a future cross-device sync would merge on.
+//  - No FK and no index beyond the PK: the table is small (one row per course)
+//    and is read whole.
+export const subjectOverrides = sqliteTable("subject_overrides", {
+  normalizedKey: text("normalized_key").primaryKey(),
+  rawTitle: text("raw_title").notNull(),
+  customTitle: text("custom_title"),
+  customColor: text("custom_color"),
+  emoji: text("emoji"),
+  note: text("note"),
+  updatedAt: text("updated_at").notNull(),
+})

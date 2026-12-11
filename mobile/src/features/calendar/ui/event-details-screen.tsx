@@ -11,6 +11,10 @@ import {
   useEventDetails,
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import {
+  subjectDisplayTitle,
+  useEventSubject,
+} from "@/features/subject-customization"
 import { Spacing } from "@/theme"
 
 import {
@@ -40,7 +44,21 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
-  const { toolbar, failure } = useEventDetailsToolbar(event)
+  // A synced course the student customized reads under its own name, emoji
+  // and color (subject customization). The toolbar keeps the feed event for
+  // hide-by-name, which matches the feed title; Share sends what is shown.
+  const subject = useEventSubject(
+    event.kind === "synced" ? event.id : undefined,
+  )
+  const shown: EventDetails =
+    subject?.isCustomized === true
+      ? {
+          ...event,
+          title: subjectDisplayTitle(subject),
+          color: subject.color,
+        }
+      : event
+  const { toolbar, failure } = useEventDetailsToolbar(event, shown)
 
   return (
     <>
@@ -81,7 +99,8 @@ function ResolvedEventDetails({ event }: { event: EventDetails }) {
               />
             )}
             <EventDetailsContent
-              event={event}
+              event={shown}
+              subject={subject}
               locale={locale}
               displayZone={displayZone}
             />

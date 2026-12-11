@@ -9,6 +9,7 @@ import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { useEventSubject } from "@/features/subject-customization"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
@@ -79,6 +80,13 @@ jest.mock("@/features/personal-events", () => ({
   useDeleteEvent: jest.fn(),
 }))
 
+// The subject strip's live read is replaced by a controllable effective
+// subject; the real EventSubjectSection renders from it.
+jest.mock("@/features/subject-customization", () => ({
+  ...jest.requireActual("@/features/subject-customization"),
+  useEventSubject: jest.fn(),
+}))
+
 jest.mock("expo-web-browser", () => ({
   openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
 }))
@@ -91,6 +99,7 @@ const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseHideActions = useHideActions as jest.Mock
 const mockUseDisplayZone = useDisplayZone as jest.Mock
 const mockUseDeleteEvent = useDeleteEvent as jest.Mock
+const mockUseEventSubject = useEventSubject as jest.Mock
 const deletion = { remove: jest.fn(() => Promise.resolve(true)), failed: false }
 
 // The header's `•••` menu: iOS declares every item in the Stack.Toolbar tree;
@@ -191,6 +200,7 @@ beforeEach(() => {
   })
   mockUseHideActions.mockReturnValue({ ...hideActions, failed: false })
   mockUseDisplayZone.mockReturnValue("Etc/UTC")
+  mockUseEventSubject.mockReturnValue(undefined)
   mockUseEventDetails.mockReturnValue({
     event: eventDetails(),
     loading: false,
@@ -832,6 +842,82 @@ describe.each(["ios", "android"] as const)(
       expect(remove).toHaveBeenCalledWith("pers-1")
       expect(error).toHaveBeenCalledTimes(1)
       expect(back).not.toHaveBeenCalled()
+    })
+  },
+)
+
+describe.each(["ios", "android"] as const)(
+  "EventDetailsScreen subject customization on %s",
+  (platform) => {
+    usePlatform(platform)
+
+    const customized = {
+      key: "algorithms",
+      title: "Algorithmique",
+      color: "#1565C0",
+      emoji: "💻",
+      note: "Bât. Nautibus, apporter PC",
+      isCustomized: true,
+      originalTitle: "Algorithms",
+    }
+
+    it("asks the subject only for a synced event", async () => {
+      await render(<EventDetailsScreen />)
+      expect(mockUseEventSubject).toHaveBeenLastCalledWith("ev-1")
+      expect(screen.queryByTestId("event-subject-section")).toBeNull()
+
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ kind: "personal", id: "pers-1" }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(mockUseEventSubject).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it("invites to customize an untouched course", async () => {
+      mockUseEventSubject.mockReturnValue({
+        ...customized,
+        title: "Algorithms",
+        color: "#1E88E5",
+        emoji: undefined,
+        note: undefined,
+        isCustomized: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(screen.getByTestId("event-subject-section")).toBeOnTheScreen()
+      expect(screen.getByText("Customize this subject")).toBeOnTheScreen()
+    })
+
+    it("shows the effective name and color, keeping hide-by-name on the feed title", async () => {
+      mockUseEventSubject.mockReturnValue(customized)
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      await render(<EventDetailsScreen />)
+      expect(screen.getAllByText("💻 Algorithmique").length).toBeGreaterThan(0)
+      expect(screen.getByText("Bât. Nautibus, apporter PC")).toBeOnTheScreen()
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("event-details-accent", {
+            includeHiddenElements: true,
+          }).props.style,
+        ).backgroundColor,
+      ).toBe("#1565C0")
+
+      await pressMenuItem("hide-title", "Hide all with this title")
+      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
+    })
+
+    it("shares the name the student sees", async () => {
+      mockUseEventSubject.mockReturnValue(customized)
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("share", "Share")
+      expect(share).toHaveBeenCalledWith({
+        message:
+          "💻 Algorithmique\nTuesday, June 16th, 2026 · 09:00 – 10:30\nRoom A1",
+      })
     })
   },
 )

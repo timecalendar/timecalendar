@@ -31,6 +31,13 @@ jest.mock("@/features/hidden-events/data", () => ({
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(),
 }))
+// The real pure wiring (withSubjectOverrides) with a controllable snapshot in
+// place of the live subject_overrides read.
+let mockSubjects = { map: new Map(), ready: true, signature: "" }
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data/apply"),
+  useSubjectOverrideSnapshot: () => mockSubjects,
+}))
 
 const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseColorScheme = useColorScheme as jest.Mock
@@ -112,6 +119,33 @@ function source(
 const uids = (page: PagePresentationV1) =>
   page.accessibilityOrder.map((tile) => tile.identity.uid)
 
+const SUBJECTS = new Map([
+  [
+    "course a",
+    {
+      normalizedKey: "course a",
+      rawTitle: "Course a",
+      customTitle: "Algorithmique",
+      customColor: "#1565C0",
+      emoji: "💻",
+      note: undefined,
+      updatedAt: new Date("2026-12-11T08:00:00.000Z"),
+    },
+  ],
+  [
+    "sport",
+    {
+      normalizedKey: "sport",
+      rawTitle: "Sport",
+      customTitle: "Gym",
+      customColor: undefined,
+      emoji: undefined,
+      note: undefined,
+      updatedAt: new Date("2026-12-11T08:00:00.000Z"),
+    },
+  ],
+])
+
 describe("presentPage", () => {
   it("presents a ready page's filtered tiles", () => {
     const page = presentPage(
@@ -176,6 +210,51 @@ describe("presentPage", () => {
     expect(uids(next)).toEqual(["c"])
   })
 
+  it("applies subject overrides after hiding by the FEED title", () => {
+    const page = presentPage(
+      source({
+        filter: {
+          hiddenUids: new Set(),
+          // Hidden by its feed title, so renaming the subject keeps it hidden.
+          hiddenNames: new Set(["Sport"]),
+          subjects: SUBJECTS,
+        },
+      }),
+      INDEX,
+    )
+    expect(uids(page)).toEqual(["a"])
+    const tile = page.accessibilityOrder[0]
+    expect(tile?.title).toBe("💻 Algorithmique")
+    // The custom color goes through the regular event appearance.
+    expect(tile?.appearance).toEqual(
+      resolveEventAppearance({
+        color: "#1565C0",
+        scheme: "light",
+        increasedContrast: false,
+      }),
+    )
+  })
+
+  it("leaves a personal event titled like a course untouched", () => {
+    const personal = {
+      ...event("p", "Course a"),
+      identity: { source: "personal" as const, uid: "p" },
+      userCalendarId: undefined,
+    }
+    const page = presentPage(
+      source({
+        snapshot: snapshot({ status: "ready", events: [personal] }),
+        filter: {
+          hiddenUids: new Set(),
+          hiddenNames: new Set(),
+          subjects: SUBJECTS,
+        },
+      }),
+      INDEX,
+    )
+    expect(page.accessibilityOrder[0]?.title).toBe("Course a")
+  })
+
   it("rebuilds when the filter revision changes", () => {
     const input = source()
     const first = presentPage(input, INDEX)
@@ -202,6 +281,7 @@ describe("usePagePresenter", () => {
   }
 
   beforeEach(() => {
+    mockSubjects = { map: new Map(), ready: true, signature: "" }
     mockUseColorScheme.mockReturnValue("light")
     mockUseHiddenEvents.mockReturnValue({
       uidHiddenEvents: [],
@@ -245,6 +325,21 @@ describe("usePagePresenter", () => {
     const shown = result.current(INDEX)
     expect(shown).not.toBe(first)
     expect(uids(shown)).toEqual(["a", "b"])
+  })
+
+  it("re-presents cached pages when a subject override changes", async () => {
+    const { result, rerender } = await renderHook(() => usePagePresenter(props))
+    const first = result.current(INDEX)
+    expect(first.accessibilityOrder[0]?.title).toBe("Course a")
+
+    mockSubjects = { map: SUBJECTS, ready: true, signature: "course a@1" }
+    await rerender({})
+    const renamed = result.current(INDEX)
+    expect(renamed).not.toBe(first)
+    expect(renamed.accessibilityOrder[0]?.title).toBe("💻 Algorithmique")
+
+    await rerender({})
+    expect(result.current(INDEX)).toBe(renamed)
   })
 
   it("presents tiles in the dark scheme", async () => {

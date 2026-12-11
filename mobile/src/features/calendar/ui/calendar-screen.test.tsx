@@ -104,6 +104,16 @@ jest.mock("@/db", () => ({
   subscribeToTableChanges: jest.fn(() => () => undefined),
 }))
 
+// The pages' subject overrides (none here) without the live SQLite read.
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data/apply"),
+  useSubjectOverrideSnapshot: () => ({
+    map: new Map(),
+    ready: true,
+    signature: "",
+  }),
+}))
+
 jest.mock("@/config/variant", () => ({ isDevVariant: jest.fn(() => false) }))
 
 jest.mock("@/test-support/owned-calendar/accessibility-probe", () => {

@@ -2,6 +2,10 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useHiddenEvents } from "@/features/hidden-events/data"
+import {
+  type SubjectOverrideSnapshot,
+  useSubjectOverrideSnapshot,
+} from "@/features/subject-customization/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -76,15 +80,26 @@ interface FilterState {
 
 type HiddenLists = { uidHiddenEvents: string[]; namedHiddenEvents: string[] }
 
-const hiddenKey = (hidden: HiddenLists) =>
-  JSON.stringify([hidden.uidHiddenEvents, hidden.namedHiddenEvents])
+// The page cache is keyed on the filter revision, so the subject overrides are
+// part of the filter identity: editing a subject re-presents the cached pages.
+const filterKey = (hidden: HiddenLists, subjects: SubjectOverrideSnapshot) =>
+  JSON.stringify([
+    hidden.uidHiddenEvents,
+    hidden.namedHiddenEvents,
+    subjects.signature,
+  ])
 
-function filterState(hidden: HiddenLists, revision: number): FilterState {
+function filterState(
+  hidden: HiddenLists,
+  subjects: SubjectOverrideSnapshot,
+  revision: number,
+): FilterState {
   return {
-    key: hiddenKey(hidden),
+    key: filterKey(hidden, subjects),
     filter: {
       hiddenUids: new Set(hidden.uidHiddenEvents),
       hiddenNames: new Set(hidden.namedHiddenEvents),
+      subjects: subjects.map,
     },
     revision,
   }
@@ -103,14 +118,15 @@ export function usePagePresenter(input: {
   const increasedContrast = useIncreasedContrast()
   const uses24HourClock = useUses24HourClock()
   const hidden = useHiddenEvents()
-  // React Compiler (app.config `reactCompiler`) memoizes this per `hidden`
-  // identity, so the lists are serialized only when they change.
-  const currentHiddenKey = hiddenKey(hidden)
+  const subjects = useSubjectOverrideSnapshot()
+  // React Compiler (app.config `reactCompiler`) memoizes this per `hidden` /
+  // `subjects` identity, so the lists are serialized only when they change.
+  const currentFilterKey = filterKey(hidden, subjects)
   const [cache] = useState(() => createPagePresentationCache())
-  const [filter, setFilter] = useState(() => filterState(hidden, 0))
+  const [filter, setFilter] = useState(() => filterState(hidden, subjects, 0))
   let current = filter
-  if (currentHiddenKey !== filter.key) {
-    current = filterState(hidden, filter.revision + 1)
+  if (currentFilterKey !== filter.key) {
+    current = filterState(hidden, subjects, filter.revision + 1)
     setFilter(current)
   }
   const source: PagePresenterSource = {

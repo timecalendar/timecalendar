@@ -7,6 +7,7 @@ import m0003 from "./0003_soft_iron_fist.sql"
 import m0004 from "./0004_chubby_shard.sql"
 import m0005 from "./0005_misty_calypso.sql"
 import m0006 from "./0006_groovy_terror.sql"
+import m0007 from "./0007_aromatic_donald_blake.sql"
 import journal from "./meta/_journal.json"
 
 export default {
@@ -19,5 +20,6 @@ export default {
     m0004,
     m0005,
     m0006,
+    m0007,
   },
 }

@@ -291,3 +291,81 @@ describe("calendar read-path indexes", () => {
     )
   })
 })
+
+// Subject customization (F1-3): one additive CREATE TABLE. Located by its SQL,
+// not a journal index, like the Activity migration above. The upgrade path is
+// the one that matters — a device already holding synced events, checklists
+// and Activity rows gains the table with every row intact.
+describe("subject_overrides migration", () => {
+  const subjectEntry = entries.find((entry) =>
+    /CREATE TABLE\s+`subject_overrides`/i.test(sqlOf(entry)),
+  )
+
+  it("is a committed migration that only creates subject_overrides", () => {
+    expect(subjectEntry).toBeDefined()
+    const sql = sqlOf(subjectEntry!)
+    expect(sql).not.toMatch(/DROP\s+TABLE|ALTER\s+TABLE/i)
+    expect([...sql.matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1])).toEqual(
+      ["subject_overrides"],
+    )
+  })
+
+  it("creates the table with the expected columns and primary key", () => {
+    for (const entry of entries) applyEntry(db, entry)
+
+    expect(columnNames(db, "subject_overrides")).toEqual([
+      "custom_color",
+      "custom_title",
+      "emoji",
+      "normalized_key",
+      "note",
+      "raw_title",
+      "updated_at",
+    ])
+    const pk = (
+      db.prepare("PRAGMA table_info(subject_overrides)").all() as {
+        name: string
+        pk: number
+        notnull: number
+      }[]
+    ).filter((column) => column.pk === 1 || column.notnull === 1)
+    expect(pk.map((c) => [c.name, c.pk, c.notnull])).toEqual([
+      ["normalized_key", 1, 1],
+      ["raw_title", 0, 1],
+      ["updated_at", 0, 1],
+    ])
+  })
+
+  it("applies over a populated database and keeps every row", () => {
+    for (const entry of entries.filter((e) => e.idx < subjectEntry!.idx)) {
+      applyEntry(db, entry)
+    }
+    db.exec(
+      `INSERT INTO calendar_events (uid, title, color, group_color, starts_at, ends_at, exported_at, location, description, all_day, teachers, tags, fields, type, user_calendar_id)
+       VALUES ('ev-1', 'INF3042_GR2_TD_S1', '#1E88E5', '#0D47A1', '2026-06-16T09:00:00.000Z', '2026-06-16T10:30:00.000Z', '2026-06-15T08:00:00.000Z', NULL, NULL, 0, '[]', '[]', NULL, 'td', 'cal-1')`,
+    )
+    db.exec(
+      `INSERT INTO activity_logs (id, calendar_id, calendar_name, change_json, created_at, updated_at)
+       VALUES ('log-1', 'cal-1', 'L3', '{}', '2026-06-15T08:00:00.000Z', '2026-06-15T08:00:00.000Z')`,
+    )
+    const before = db.prepare("SELECT * FROM calendar_events").all()
+
+    expect(() => applyEntry(db, subjectEntry!)).not.toThrow()
+
+    expect(db.prepare("SELECT * FROM calendar_events").all()).toEqual(before)
+    expect(db.prepare("SELECT COUNT(*) AS n FROM activity_logs").all()).toEqual(
+      [{ n: 1 }],
+    )
+    expect(
+      db.prepare("SELECT COUNT(*) AS n FROM subject_overrides").all(),
+    ).toEqual([{ n: 0 }])
+  })
+
+  it("rejects a second row for the same normalized key", () => {
+    for (const entry of entries) applyEntry(db, entry)
+    const insert = `INSERT INTO subject_overrides (normalized_key, raw_title, updated_at)
+                    VALUES ('inf3042', 'INF3042', '2026-12-11T08:00:00.000Z')`
+    db.exec(insert)
+    expect(() => db.exec(insert)).toThrow(/UNIQUE|PRIMARY KEY/i)
+  })
+})

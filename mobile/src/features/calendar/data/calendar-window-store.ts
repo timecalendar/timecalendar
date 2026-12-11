@@ -1,4 +1,8 @@
 import type { ChecklistProgressMap } from "@/features/event-checklists"
+import {
+  type SubjectOverrideMap,
+  withSubjectOverrides,
+} from "@/features/subject-customization/data"
 
 import type { CalendarEventRejectionCounts } from "./event-decoder"
 import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
@@ -370,7 +374,15 @@ export interface PageEvents {
   revision: number
 }
 
-export type PageEventFilter = HiddenEventFilter
+export type PageEventFilter = HiddenEventFilter & {
+  /**
+   * The student's subject overrides, applied to the SYNCED rows left after the
+   * hidden/visibility filter — after it, because hide-by-name matches the feed
+   * title — and before any presentation, so a custom color goes through the
+   * same event appearance as a feed color.
+   */
+  subjects?: SubjectOverrideMap | undefined
+}
 
 /**
  * The page's chunk rows with the user's filters applied. A page whose chunk
@@ -393,7 +405,7 @@ export function selectPageEvents(
     }
   }
   const visible = snapshot.visibleCalendarIds
-  const events =
+  const selected =
     entry.status === "error"
       ? EMPTY_EVENTS
       : entry.events.filter(
@@ -404,6 +416,10 @@ export function selectPageEvents(
               (event.userCalendarId !== undefined &&
                 visible?.has(event.userCalendarId) === true)),
         )
+  const events =
+    filter.subjects === undefined
+      ? selected
+      : withSubjectOverrides(selected, filter.subjects)
   return {
     status: entry.status,
     events,
