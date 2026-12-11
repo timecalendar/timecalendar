@@ -103,7 +103,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startHour: 11,
     endHour: 12,
     endMinute: 30,
-    location: { fr: "Salle A102", en: "Room A102" },
+    location: { fr: "Salle A102", en: "Hall A102" },
     teacher: { fr: "Prof. Laurent", en: "Dr. Laurent" },
     tag: { fr: "TD", en: "Tutorial" },
     description: {
@@ -135,7 +135,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     day: 13,
     startHour: 9,
     endHour: 11,
-    location: { fr: "Amphi Lovelace", en: "Lovelace Hall" },
+    location: { fr: "Amphi Ada", en: "Ada Hall" },
     teacher: { fr: "Prof. Bernard", en: "Dr. Bernard" },
     tag: { fr: "CM", en: "Lecture" },
     description: {
@@ -145,7 +145,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-tue-algorithms",
-    title: { fr: "Algorithmique", en: "Algorithms" },
+    title: { fr: "Algo & Graphes", en: "Graph Theory" },
     color: PALETTE.algorithms,
     day: 13,
     startHour: 13,
@@ -168,7 +168,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startHour: 16,
     endHour: 17,
     endMinute: 30,
-    location: { fr: "Studio D04", en: "Studio D04" },
+    location: { fr: "Studio D4", en: "Studio D4" },
     teacher: { fr: "Prof. Garnier", en: "Dr. Garnier" },
     tag: { fr: "Projet", en: "Project" },
     description: {
@@ -180,10 +180,11 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   // Wednesday, Oct 14 — TODAY (frozen clock: 09:41)
   {
     uid: "shot-wed-algorithms",
-    title: { fr: "Algorithmique", en: "Algorithms" },
+    title: { fr: "Algo & Graphes", en: "Graph Theory" },
     color: PALETTE.algorithms,
     day: 14,
-    startHour: 9,
+    startHour: 8,
+    startMinute: 30,
     endHour: 10,
     endMinute: 30,
     location: { fr: "Amphi Turing", en: "Turing Hall" },
@@ -202,7 +203,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startHour: 11,
     endHour: 12,
     endMinute: 30,
-    location: { fr: "Salle B204", en: "Room B204" },
+    location: { fr: "Salle B204", en: "Lab B204" },
     teacher: { fr: "Prof. Bernard", en: "Dr. Bernard" },
     tag: { fr: "TD", en: "Tutorial" },
     description: {
@@ -217,7 +218,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     day: 14,
     startHour: 14,
     endHour: 16,
-    location: { fr: "Studio C108", en: "Studio C108" },
+    location: { fr: "Studio C8", en: "Studio C8" },
     teacher: { fr: "Prof. Moreau", en: "Dr. Moreau" },
     tag: { fr: "Atelier", en: "Workshop" },
     description: {
@@ -252,7 +253,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startHour: 11,
     endHour: 12,
     endMinute: 30,
-    location: { fr: "Salle A201", en: "Room A201" },
+    location: { fr: "Salle A201", en: "Hall A201" },
     teacher: { fr: "Prof. Dubois", en: "Dr. Dubois" },
     tag: { fr: "TD", en: "Tutorial" },
     description: {
@@ -302,7 +303,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startMinute: 30,
     endHour: 15,
     endMinute: 30,
-    location: { fr: "Studio D04", en: "Studio D04" },
+    location: { fr: "Studio D4", en: "Studio D4" },
     teacher: { fr: "Prof. Garnier", en: "Dr. Garnier" },
     tag: { fr: "Projet", en: "Project" },
     description: {
@@ -318,7 +319,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
     startHour: 16,
     endHour: 17,
     endMinute: 30,
-    location: { fr: "Salle B105", en: "Room B105" },
+    location: { fr: "Salle B105", en: "Hall B105" },
     teacher: { fr: "Prof. Moreau", en: "Dr. Moreau" },
     tag: { fr: "TD", en: "Tutorial" },
     description: {
@@ -361,7 +362,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-next-fri-exam-algo",
-    title: { fr: "Partiel — Algorithmique", en: "Midterm — Algorithms" },
+    title: { fr: "Partiel — Algo & Graphes", en: "Midterm — Graph Theory" },
     color: PALETTE.algorithms,
     day: 23,
     startHour: 9,

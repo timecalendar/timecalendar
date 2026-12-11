@@ -14,7 +14,7 @@ Default output directory: `web/src/modules/home/assets/screenshots/`
 | Calendar (5-day week) | `fr-calendar.png` | `fr-calendar-dark.png` | `en-calendar.png` | `en-calendar-dark.png` |
 | Tasks & Exams | `fr-tasks.png` | `fr-tasks-dark.png` | `en-tasks.png` | `en-tasks-dark.png` |
 
-Default device: **iPhone 18 Pro** (6.3", crisp readability when scaled inside website `PhoneFrame` and `ScreenshotCrop`).
+Default device: **iPhone 18 Pro** (6.3", `1206 × 2622 @3x`). If the installed Xcode runtime does not yet support iPhone 18 Pro (for example, iOS 26.5 requires iOS 27+ for iPhone 18), the capture script automatically falls back to the newest compatible Pro simulator (**iPhone 17 Pro**, which shares identical `1206 × 2622 @3x` display geometry and status bar chrome).
 
 ## Mock Dataset & Frozen Clock
 
@@ -62,6 +62,6 @@ xcrun simctl openurl booted "timecalendar-dev://dev-screenshot?action=reset"
 
 Once the website redesign PR lands on `main`, wire these iOS captures in `web/`:
 
-1. Update `PhoneFrame.tsx` (`aspectRatio`, `width`, `height`) and `ScreenshotCrop.tsx` (`SHOT_W`, `SHOT_H`) to the exact iPhone 18 Pro pixel dimensions reported by the capture script.
+1. Update `PhoneFrame.tsx` (`aspectRatio: "1206 / 2622"`, `width={1206}`, `height={2622}`) and `ScreenshotCrop.tsx` (`SHOT_W = 1206`, `SHOT_H = 2622`).
 2. Adjust crop coordinates (`x`, `y`, `w`, `h`) in `WeekFeatureSectionUI.tsx`, `TodayAndAlertsSectionUI.tsx`, and `AboutBetaUI.tsx` to frame the iOS week grid and Today preview cleanly.
 3. Pass `darkSrc` for all three screens in both FR and EN (`fr-*-dark.png` and `en-*-dark.png`).
