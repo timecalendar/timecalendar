@@ -118,7 +118,10 @@ jest.mock("@/features/subject-customization/data", () => ({
   }),
 }))
 
-jest.mock("@/config/variant", () => ({ isDevVariant: jest.fn(() => false) }))
+jest.mock("@/config/variant", () => ({
+  isDevVariant: jest.fn(() => false),
+  isPerfVariant: () => false,
+}))
 
 jest.mock("@/test-support/owned-calendar/accessibility-probe", () => {
   const actual = jest.requireActual<
