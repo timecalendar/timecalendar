@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AccessibilityInfo, StyleSheet } from "react-native"
+import { AccessibilityInfo } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import {
@@ -10,6 +10,7 @@ import {
   KeyboardSafeActionLayout,
   ListCell,
   ListSection,
+  pageBlockStyle,
   RootPage,
   TextField,
   type TextFieldRef,
@@ -23,7 +24,6 @@ import {
   type FeedbackFormErrors,
   validateFeedbackForm,
 } from "@/features/feedback/form"
-import { Spacing } from "@/theme"
 
 import { useFeedbackDiscardGuard } from "./use-feedback-discard-guard"
 
@@ -149,14 +149,13 @@ export default function FeedbackScreen() {
           <KeyboardSafeActionLayout
             testID="feedback-keyboard-layout"
             contentTestID="feedback-scroll-owner"
-            contentContainerStyle={styles.form}
           >
             {submitFailed ? (
               <ErrorNotice
                 testID="feedback-submit-error"
                 message={t("feedback.failure")}
                 compact
-                style={styles.notice}
+                style={pageBlockStyle}
               />
             ) : null}
 
@@ -220,10 +219,3 @@ export default function FeedbackScreen() {
     </>
   )
 }
-
-// The sections space themselves (ListSection's bottom margin), as in a
-// SwiftUI Form; the layout's field gap would double it.
-const styles = StyleSheet.create({
-  form: { gap: 0 },
-  notice: { marginBottom: Spacing.three },
-})

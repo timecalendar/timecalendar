@@ -6,6 +6,7 @@ import {
 } from "react"
 import { Platform, type StyleProp, StyleSheet, View } from "react-native"
 
+import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
 import {
   listRowPosition,
@@ -13,7 +14,7 @@ import {
 } from "@/design/list/list-row-position"
 import { joinRowName } from "@/design/list/row-name"
 import { ThemedText } from "@/design/text/themed-text"
-import { ListGeometry, Spacing } from "@/theme"
+import { ListGeometry, PageRhythm } from "@/theme"
 
 export type ListSectionProps = PropsWithChildren<{
   title?: string | undefined
@@ -51,17 +52,33 @@ export function ListSection({
         ))}
       </View>
       {footer ? (
-        <ThemedText
-          type="footnote"
-          tone="secondary"
-          numberOfLines={8}
-          style={styles.footer}
-          {...(testID ? { testID: `${testID}-footer` } : {})}
-        >
-          {footer}
-        </ThemedText>
+        <ListSectionFooter
+          text={footer}
+          testID={testID ? `${testID}-footer` : undefined}
+        />
       ) : null}
     </View>
+  )
+}
+
+export type ListSectionFooterProps = {
+  text: string
+  testID?: string | undefined
+}
+
+// The footnote under a card. ListSection draws it from `footer`; a SectionList
+// draws it from renderSectionFooter so its footers match.
+export function ListSectionFooter({ text, testID }: ListSectionFooterProps) {
+  return (
+    <ThemedText
+      type="footnote"
+      tone="secondary"
+      numberOfLines={8}
+      style={styles.footer}
+      {...(testID ? { testID } : {})}
+    >
+      {text}
+    </ThemedText>
   )
 }
 
@@ -69,6 +86,16 @@ export type ListSectionHeaderProps = {
   title: string
   detail?: string | undefined
   accessibilityLabel?: string | undefined
+  // Set it when the title sits below other content in the same scroll, such as
+  // a card, an earlier section or a notice. The title then opens with the
+  // section gap, so it groups with its own card below and not with the card
+  // above. Leave it off for a list's first title, and inside ListSection,
+  // whose sections already end with that gap.
+  separated?: boolean | undefined
+  // For a sticky header: it paints the page canvas, so the rows scrolling
+  // beneath it never show through. The separated gap is padding for the
+  // same reason.
+  pinned?: boolean | undefined
   testID?: string | undefined
   style?: StyleProp<ButtonLayoutStyle>
 }
@@ -77,13 +104,20 @@ export function ListSectionHeader({
   title,
   detail,
   accessibilityLabel,
+  separated = false,
+  pinned = false,
   testID,
   style,
 }: ListSectionHeaderProps) {
+  const palette = useListPalette()
   const ios = Platform.OS === "ios"
   const titleType = ios ? "footnote" : "label"
   const titleTone = ios ? "secondary" : "action"
-  const inset = ios ? styles.iosTitle : styles.androidTitle
+  const inset = [
+    ios ? styles.iosTitle : styles.androidTitle,
+    separated && styles.separated,
+    pinned && { backgroundColor: palette.canvas },
+  ]
   if (!detail) {
     return (
       <ThemedText
@@ -118,17 +152,18 @@ export function ListSectionHeader({
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: Spacing.four },
+  section: { marginBottom: PageRhythm.sectionGap },
   iosTitle: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingBottom: Spacing.one + Spacing.half,
+    paddingBottom: PageRhythm.sectionHeaderGap.ios,
   },
   androidTitle: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingBottom: Spacing.two,
+    paddingBottom: PageRhythm.sectionHeaderGap.default,
   },
+  separated: { paddingTop: PageRhythm.sectionGap },
   footer: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingTop: Spacing.one + Spacing.half,
+    paddingTop: PageRhythm.sectionFooterGap,
   },
 })

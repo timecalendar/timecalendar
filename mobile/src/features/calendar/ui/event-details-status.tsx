@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { RootPage, StatusView } from "@/design"
-import { Spacing } from "@/theme"
+import { PageRhythm } from "@/theme"
 
 import { EventDetailsHeader } from "./event-details-actions"
 
@@ -63,6 +63,6 @@ function EventDetailsStatus({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   lane: {
     flex: 1,
-    paddingTop: Spacing.four,
+    paddingTop: PageRhythm.contentTop,
   },
 })

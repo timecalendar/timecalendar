@@ -36,6 +36,7 @@ import {
   IconSize,
   ListGeometry,
   MinTouchTarget,
+  PageRhythm,
   Spacing,
   StateOpacity,
   TypeRamp,
@@ -397,8 +398,7 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1 },
   headerProgress: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingBottom:
-      Platform.OS === "ios" ? Spacing.one + Spacing.half : Spacing.two,
+    paddingBottom: Platform.select(PageRhythm.sectionHeaderGap),
     fontVariant: ["tabular-nums"],
   },
   error: { marginBottom: Spacing.two },

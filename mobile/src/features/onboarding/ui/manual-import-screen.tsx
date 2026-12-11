@@ -1,13 +1,12 @@
 import { router, Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { ScrollView, StyleSheet } from "react-native"
+import { ScrollView } from "react-native"
 
-import { ListRow, ListSection, RootPage } from "@/design"
+import { ListRow, ListSection, pageContentInsets, RootPage } from "@/design"
 import {
   useImportDraft,
   useProtectedImportRoute,
 } from "@/features/onboarding/draft"
-import { Spacing } from "@/theme"
 
 // Only orchestrates: the QR and iCal-URL routes it pushes own camera permission,
 // URL validation, pending/error state and failure reporting.
@@ -36,7 +35,7 @@ export default function ManualImportScreen() {
           <ScrollView
             contentInsetAdjustmentBehavior="automatic"
             testID="onboarding-import-scroll"
-            contentContainerStyle={[laneStyle, styles.content]}
+            contentContainerStyle={[laneStyle, pageContentInsets()]}
           >
             <ListSection
               testID="onboarding-import-methods"
@@ -80,10 +79,3 @@ export default function ManualImportScreen() {
     </>
   )
 }
-
-const styles = StyleSheet.create({
-  content: {
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.four,
-  },
-})

@@ -12,10 +12,12 @@ import {
   ListRow,
   type ListRowPosition,
   listRowPosition,
+  ListSectionFooter,
   ListSectionHeader,
+  pageBlockStyle,
+  pageContentInsets,
   RootPage,
   StatusView,
-  ThemedText,
 } from "@/design"
 import {
   filterSubjects,
@@ -24,7 +26,7 @@ import {
   useDistinctSubjects,
   useSubjectActions,
 } from "@/features/subject-customization/data"
-import { ColorDotSize, ListGeometry, Spacing, useTheme } from "@/theme"
+import { ColorDotSize, PageRhythm, useTheme } from "@/theme"
 
 import { subjectEditorRoute } from "./routes"
 
@@ -159,12 +161,16 @@ export function SubjectsScreen() {
               stickySectionHeadersEnabled={false}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[laneStyle, styles.content]}
+              contentContainerStyle={[
+                laneStyle,
+                pageContentInsets(),
+                styles.grow,
+              ]}
               ListHeaderComponent={
                 failed ? (
                   <ErrorNotice
                     message={t("subjects.error")}
-                    style={styles.error}
+                    style={pageBlockStyle}
                     testID="subjects-error"
                   />
                 ) : undefined
@@ -180,23 +186,18 @@ export function SubjectsScreen() {
                 />
               }
               renderSectionHeader={({ section }) => (
-                <View
+                <ListSectionHeader
+                  separated={section !== sections[0]}
+                  title={section.title}
                   testID={`subjects-${section.key}-section`}
-                  style={section === sections[0] ? undefined : styles.gap}
-                >
-                  <ListSectionHeader title={section.title} />
-                </View>
+                />
               )}
               renderSectionFooter={({ section }) =>
                 section.footer === undefined ? null : (
-                  <ThemedText
-                    type="footnote"
-                    tone="secondary"
-                    style={styles.footer}
+                  <ListSectionFooter
+                    text={section.footer}
                     testID={`subjects-${section.key}-section-footer`}
-                  >
-                    {section.footer}
-                  </ThemedText>
+                  />
                 )
               }
               renderItem={({ item, index, section }) => (
@@ -277,17 +278,6 @@ function SubjectRow({
 }
 
 const styles = StyleSheet.create({
-  content: {
-    flexGrow: 1,
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.five,
-  },
-  state: { flex: 1, paddingTop: Spacing.four },
-  gap: { paddingTop: Spacing.four },
-  // ListSection's own footer geometry, for the section footer of the list.
-  footer: {
-    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingTop: Spacing.one + Spacing.half,
-  },
-  error: { marginBottom: Spacing.three },
+  grow: { flexGrow: 1 },
+  state: { flex: 1, paddingTop: PageRhythm.contentTop },
 })

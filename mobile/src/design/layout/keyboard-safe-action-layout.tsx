@@ -12,7 +12,7 @@ import {
   KeyboardAwareScrollView,
 } from "react-native-keyboard-controller"
 
-import { type ResponsiveLane, Spacing } from "@/theme"
+import { PageRhythm, type ResponsiveLane, Spacing } from "@/theme"
 
 import { useAdaptiveLayout } from "./adaptive-content"
 import { headerScrollProps } from "./header-scroll-props"
@@ -117,8 +117,11 @@ export function KeyboardSafeActionLayout({
 const styles = StyleSheet.create({
   owner: { flex: 1 },
   scroller: { flex: 1 },
-  content: { paddingTop: Spacing.four, gap: Spacing.three },
-  centered: { flexGrow: 1, justifyContent: "center" },
+  // No gap: the form's ListSections space themselves (a section gap each, as
+  // in a SwiftUI Form), and a gap on top would double it.
+  content: { paddingTop: PageRhythm.contentTop },
+  // Centred content is free blocks (a status, a button), not sections.
+  centered: { flexGrow: 1, justifyContent: "center", gap: Spacing.three },
   actions: {
     gap: Spacing.two,
     paddingTop: Spacing.three,

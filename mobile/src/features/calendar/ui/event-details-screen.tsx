@@ -3,7 +3,12 @@ import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
-import { ErrorNotice, RootPage } from "@/design"
+import {
+  ErrorNotice,
+  pageBlockStyle,
+  pageContentInsets,
+  RootPage,
+} from "@/design"
 import {
   type EventDetails,
   eventUidFromParam,
@@ -95,7 +100,7 @@ function ResolvedEventDetails({
             bottomOffset={Spacing.four}
             testID="event-details-content"
             style={styles.scroll}
-            contentContainerStyle={[layout.laneStyle, styles.content]}
+            contentContainerStyle={[layout.laneStyle, pageContentInsets()]}
           >
             {failure !== undefined && (
               <ErrorNotice
@@ -104,7 +109,7 @@ function ResolvedEventDetails({
                     ? "eventDetails.hide.error"
                     : "eventDetails.delete.error",
                 )}
-                style={styles.error}
+                style={pageBlockStyle}
                 testID="event-details-error"
               />
             )}
@@ -123,9 +128,4 @@ function ResolvedEventDetails({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: {
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.five,
-  },
-  error: { marginBottom: Spacing.four },
 })

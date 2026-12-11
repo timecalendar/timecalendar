@@ -374,7 +374,10 @@ describe("PersonalEventFormScreen", () => {
       expect(
         within(sections[3]!).getByTestId("personal-event-description-input"),
       ).toBeTruthy()
-      expect(StyleSheet.flatten(body.props.contentContainerStyle).gap).toBe(0)
+      // The sections space themselves; the layout adds no gap on top.
+      expect(
+        StyleSheet.flatten(body.props.contentContainerStyle),
+      ).not.toHaveProperty("gap")
     })
 
     it("names the borderless inputs and chains the keyboard to the next field", async () => {

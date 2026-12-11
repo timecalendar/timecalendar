@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native"
 
-import { Spacing } from "@/theme"
+import { PageRhythm, Spacing } from "@/theme"
 
 // The shared frame of the Connect and manual-import steps, which are seen back
 // to back in one sitting: a padding that drifts on one of them reads as a layout
@@ -12,8 +12,8 @@ import { Spacing } from "@/theme"
 export const stepStyles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.four,
+    paddingTop: PageRhythm.contentTop,
+    paddingBottom: PageRhythm.contentBottom,
   },
   content: {
     justifyContent: "center",

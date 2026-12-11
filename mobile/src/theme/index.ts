@@ -41,6 +41,7 @@ export {
   MaxContentWidth,
   MinTouchTarget,
   Motion,
+  PageRhythm,
   Radii,
   Spacing,
   StateOpacity,

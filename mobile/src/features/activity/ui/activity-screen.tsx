@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
 
-import { HeaderToolbar, useListPalette } from "@/components/chrome"
+import { HeaderToolbar } from "@/components/chrome"
 import {
   ErrorNotice,
   haptics,
@@ -13,7 +13,8 @@ import {
   type ListRowPosition,
   listRowPosition,
   ListSectionHeader,
-  type ListSectionHeaderProps,
+  pageBlockStyle,
+  pageContentInsets,
   RootPage,
   StatusView,
 } from "@/design"
@@ -33,7 +34,7 @@ import {
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { Spacing, useTheme } from "@/theme"
+import { PageRhythm, useTheme } from "@/theme"
 
 import {
   type ActivityFilter,
@@ -230,7 +231,7 @@ export function ActivityScreen() {
                 refreshFailed ? (
                   <ErrorNotice
                     compact
-                    style={styles.noticeGap}
+                    style={pageBlockStyle}
                     testID="activity-cached-error"
                     message={t("activity.error.cached")}
                     action={{
@@ -276,7 +277,11 @@ export function ActivityScreen() {
                   onRetry={loadOlder}
                 />
               }
-              contentContainerStyle={[laneStyle, styles.content]}
+              contentContainerStyle={[
+                laneStyle,
+                pageContentInsets(),
+                styles.grow,
+              ]}
               renderSectionHeader={({ section }) => {
                 const time = formatFullDateTime(
                   section.log.createdAt,
@@ -285,15 +290,17 @@ export function ActivityScreen() {
                   uses24HourClock,
                 )
                 return (
-                  <StickySectionHeader
+                  // Sticky: it pins over the rows scrolling beneath it.
+                  <ListSectionHeader
+                    pinned
+                    separated={section !== visibleSections[0]}
                     title={section.log.calendarName}
                     detail={time}
                     accessibilityLabel={t("activity.group.accessibilityLabel", {
                       calendar: section.log.calendarName,
                       time,
                     })}
-                    first={section === visibleSections[0]}
-                    groupTestID={`activity-group-${section.log.id}`}
+                    testID={`activity-group-${section.log.id}`}
                   />
                 )
               }}
@@ -318,27 +325,6 @@ export function ActivityScreen() {
         }
       </RootPage>
     </>
-  )
-}
-
-// A sticky header pins over the rows scrolling beneath it, so it carries the
-// page canvas instead of staying transparent.
-function StickySectionHeader({
-  first,
-  groupTestID,
-  ...header
-}: { first: boolean; groupTestID: string } & ListSectionHeaderProps) {
-  const palette = useListPalette()
-  return (
-    <View
-      testID={groupTestID}
-      style={[
-        { backgroundColor: palette.canvas },
-        first ? undefined : styles.sectionGap,
-      ]}
-    >
-      <ListSectionHeader {...header} />
-    </View>
   )
 }
 
@@ -448,13 +434,7 @@ function OlderFooter({
 }
 
 const styles = StyleSheet.create({
-  content: {
-    flexGrow: 1,
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.four,
-  },
-  stateLane: { flex: 1, paddingTop: Spacing.four },
-  sectionGap: { paddingTop: Spacing.four },
-  noticeGap: { marginBottom: Spacing.four },
-  footer: { marginVertical: Spacing.four },
+  grow: { flexGrow: 1 },
+  stateLane: { flex: 1, paddingTop: PageRhythm.contentTop },
+  footer: { marginVertical: PageRhythm.sectionGap },
 })

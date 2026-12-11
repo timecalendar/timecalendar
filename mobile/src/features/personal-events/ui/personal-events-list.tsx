@@ -11,6 +11,8 @@ import {
   headerScrollProps,
   ListRow,
   ListSection,
+  pageBlockStyle,
+  pageContentInsets,
   RootPage,
   StatusView,
   SwipeableRow,
@@ -31,7 +33,7 @@ import {
 import { useDeleteEvent } from "@/features/personal-events/form"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { ColorDotSize, Layout, Spacing } from "@/theme"
+import { ColorDotSize, Layout } from "@/theme"
 
 import {
   matchesPersonalEventQuery,
@@ -138,14 +140,15 @@ export function PersonalEventsList() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 layout.laneStyle,
-                styles.list,
+                pageContentInsets(),
+                styles.grow,
                 Platform.OS === "android" && styles.fabClearance,
               ]}
             >
               {deletion.failed ? (
                 <ErrorNotice
                   message={t("personalEvents.list.deleteFailed")}
-                  style={styles.notice}
+                  style={pageBlockStyle}
                   testID="personal-events-delete-error"
                 />
               ) : null}
@@ -337,11 +340,7 @@ function RowContextMenu({
 }
 
 const styles = StyleSheet.create({
-  list: {
-    flexGrow: 1,
-    paddingVertical: Spacing.four,
-  },
-  notice: { marginBottom: Spacing.three },
+  grow: { flexGrow: 1 },
   fabClearance: { paddingBottom: Layout.fabClearance },
   menu: { width: "100%" },
 })

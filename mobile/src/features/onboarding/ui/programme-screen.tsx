@@ -1,7 +1,6 @@
 import { router, Stack } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
 
 import {
   Button,
@@ -97,7 +96,6 @@ export default function ProgrammeScreen() {
         {() => (
           <KeyboardSafeActionLayout
             testID="onboarding-programme-keyboard-layout"
-            contentContainerStyle={styles.form}
             actions={
               <>
                 <Button
@@ -154,9 +152,3 @@ export default function ProgrammeScreen() {
     </>
   )
 }
-
-// The section spaces itself (ListSection's bottom margin), as in a SwiftUI
-// Form; the layout's field gap would double it.
-const styles = StyleSheet.create({
-  form: { gap: 0 },
-})

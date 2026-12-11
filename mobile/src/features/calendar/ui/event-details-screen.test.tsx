@@ -13,7 +13,7 @@ import { useEventSubject } from "@/features/subject-customization"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { Colors, resolveResponsiveLayout, Spacing } from "@/theme"
+import { Colors, PageRhythm, resolveResponsiveLayout, Spacing } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventDetailsScreen } from "./event-details-screen"
@@ -237,8 +237,8 @@ describe("EventDetailsScreen", () => {
       screen.getByTestId("event-details-content").props.contentContainerStyle,
     )
     expect(pageStyle.paddingTop ?? 0).toBe(0)
-    expect(contentStyle.paddingTop).toBe(Spacing.four)
-    expect(contentStyle.paddingBottom).toBe(Spacing.five)
+    expect(contentStyle.paddingTop).toBe(PageRhythm.contentTop)
+    expect(contentStyle.paddingBottom).toBe(PageRhythm.contentBottom)
   })
 
   it.each([

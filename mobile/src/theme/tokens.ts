@@ -317,6 +317,30 @@ export const ListGeometry = {
   },
 } as const
 
+// The vertical rhythm of every page React Native draws (the SwiftUI Form and
+// Compose lists keep their platform spacing). It follows Gestalt proximity, as
+// iOS inset-grouped lists and Material 3 lists do. Blocks stand `sectionGap`
+// apart: an intro, a notice, a card or a whole section. A section title hugs its
+// own card (`sectionHeaderGap`) and a footer hugs the card above it
+// (`sectionFooterGap`). A title must never sit closer to the card above it than
+// to the card it names.
+export const PageRhythm = {
+  // Top padding of a page's scroll content below a compact navigation bar.
+  contentTop: Spacing.four,
+  // Below an iOS large title and its header search field, which brings its own
+  // bottom margin. Android never draws a large title.
+  contentTopLargeTitle: Spacing.three,
+  // Bottom clearance past the last block of a page's scroll content.
+  contentBottom: Spacing.four,
+  // Between two blocks or sections. `ListSection` ends with it, so stacked
+  // sections need no gap of their own.
+  sectionGap: Spacing.four,
+  // A section title → its own card. Read it with Platform.select.
+  sectionHeaderGap: { ios: Spacing.one + Spacing.half, default: Spacing.two },
+  // A card → its own footer.
+  sectionFooterGap: Spacing.one + Spacing.half,
+} as const
+
 export const Radii = {
   small: 4,
   medium: 8,
@@ -373,5 +397,7 @@ export const Motion = {
 } as const
 
 export const Layout = {
+  // Bottom scroll room under a floating control (a FAB, an undo banner), so
+  // the last row can scroll clear of it.
   fabClearance: 96,
 } as const

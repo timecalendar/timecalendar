@@ -17,7 +17,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme"
 import { headerBarItem } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
-import { resolveResponsiveLayout, Spacing } from "@/theme"
+import { PageRhythm, resolveResponsiveLayout, Spacing } from "@/theme"
 
 import SchoolPickerScreen from "./school-picker-screen"
 
@@ -266,6 +266,56 @@ describe("SchoolPickerScreen", () => {
     )
     fireEvent.press(action)
     expect(mockPush).toHaveBeenCalledWith("/onboarding/institution-name")
+  })
+
+  describe.each(["ios", "android"] as const)("rhythm on %s", (os) => {
+    usePlatform(os)
+    const headerGap =
+      os === "ios"
+        ? PageRhythm.sectionHeaderGap.ios
+        : PageRhythm.sectionHeaderGap.default
+
+    it("sets the All schools title clear of the manual card and tight to its list", async () => {
+      mockUseSchools.mockReturnValue(
+        ready([{ id: "a", name: "Alpha University", imageUrl: "" }]),
+      )
+      const { getByTestId } = await render(<SchoolPickerScreen />)
+      const title = StyleSheet.flatten(
+        getByTestId("onboarding-school-list-header").props.style,
+      )
+      // The title names the schools below it: a full section gap separates it
+      // from the "I can't find my school" card above, and only the header gap
+      // separates it from its own list (it used to sit flush on the card).
+      expect(title.paddingTop).toBe(PageRhythm.sectionGap)
+      expect(title.paddingBottom).toBe(headerGap)
+      expect(title.paddingTop).toBeGreaterThan(title.paddingBottom as number)
+    })
+
+    it("pads the list below the large title and the cached-error notice", async () => {
+      mockUseSchools.mockReturnValue({
+        ...ready([{ id: "a", name: "Alpha University", imageUrl: "" }]),
+        isError: true,
+      })
+      const { getByTestId } = await render(<SchoolPickerScreen />)
+      const list = getByTestId("onboarding-school-content")
+        .children[0] as unknown as {
+        props: { contentContainerStyle: StyleProp<ViewStyle> }
+      }
+      expect(
+        StyleSheet.flatten(list.props.contentContainerStyle),
+      ).toMatchObject({
+        paddingTop:
+          os === "ios"
+            ? PageRhythm.contentTopLargeTitle
+            : PageRhythm.contentTop,
+        paddingBottom: PageRhythm.contentBottom,
+      })
+      expect(
+        StyleSheet.flatten(
+          getByTestId("onboarding-school-cached-error").props.style,
+        ).marginBottom,
+      ).toBe(PageRhythm.sectionGap)
+    })
   })
 
   it("shows the loading state", async () => {

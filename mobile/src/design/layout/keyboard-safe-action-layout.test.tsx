@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native"
 import { StyleSheet, Text, View } from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
-import { Spacing } from "@/theme"
+import { PageRhythm, Spacing } from "@/theme"
 
 import { KeyboardSafeActionLayout } from "./keyboard-safe-action-layout"
 
@@ -59,7 +59,11 @@ describe.each(["ios" as const, "android" as const])(
       const content = view.getByTestId("form-content")
       expect(
         StyleSheet.flatten(content.props.contentContainerStyle),
-      ).toMatchObject({ paddingTop: Spacing.four, gap: Spacing.three })
+      ).toMatchObject({ paddingTop: PageRhythm.contentTop })
+      // The form's sections space themselves: a gap would double theirs.
+      expect(
+        StyleSheet.flatten(content.props.contentContainerStyle),
+      ).not.toHaveProperty("gap")
       expect(
         StyleSheet.flatten(content.props.contentContainerStyle),
       ).not.toHaveProperty("justifyContent")
@@ -257,7 +261,10 @@ describe.each([
       expect(view.queryByTestId("editor-actions")).toBeNull()
       expect(
         StyleSheet.flatten(content.props.contentContainerStyle),
-      ).toMatchObject({ paddingTop: Spacing.four, gap: Spacing.three })
+      ).toMatchObject({ paddingTop: PageRhythm.contentTop })
+      expect(
+        StyleSheet.flatten(content.props.contentContainerStyle),
+      ).not.toHaveProperty("gap")
     })
   },
 )

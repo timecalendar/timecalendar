@@ -2,18 +2,18 @@ import { Stack } from "expo-router"
 import { useTranslation } from "react-i18next"
 import { SectionList, StyleSheet, View } from "react-native"
 
-import { FilterChipRow, useListPalette } from "@/components/chrome"
+import { FilterChipRow } from "@/components/chrome"
 import {
   ErrorNotice,
   headerScrollProps,
   listRowPosition,
+  ListSectionFooter,
   ListSectionHeader,
   RootPage,
   StatusView,
-  ThemedText,
 } from "@/design"
 import { recordRecentSearch } from "@/features/search/store"
-import { ListGeometry, Spacing } from "@/theme"
+import { PageRhythm, Spacing } from "@/theme"
 
 import { searchEmptyStatus } from "./search-empty-state"
 import { SearchRow } from "./search-row"
@@ -105,22 +105,18 @@ export function SearchScreen() {
               />
             }
             renderSectionHeader={({ section }) => (
-              <SectionHeader
+              <ListSectionHeader
+                separated={section !== sections[0]}
                 title={section.title}
-                first={section === sections[0]}
                 testID={`search-section-${section.key}`}
               />
             )}
             renderSectionFooter={({ section }) =>
               section.footer ? (
-                <ThemedText
-                  type="footnote"
-                  tone="secondary"
-                  style={styles.footer}
+                <ListSectionFooter
+                  text={section.footer}
                   testID={`search-section-${section.key}-footer`}
-                >
-                  {section.footer}
-                </ThemedText>
+                />
               ) : null
             }
             renderItem={({ item, index, section }) => (
@@ -137,38 +133,13 @@ export function SearchScreen() {
   )
 }
 
-function SectionHeader({
-  title,
-  first,
-  testID,
-}: {
-  title: string
-  first: boolean
-  testID: string
-}) {
-  const palette = useListPalette()
-  return (
-    <View
-      style={[
-        { backgroundColor: palette.canvas },
-        first ? undefined : styles.sectionGap,
-      ]}
-    >
-      <ListSectionHeader title={title} testID={testID} />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
+    // The filter chips act as the search field's scope bar, so they sit
+    // closer to it than a page's first block would.
     paddingTop: Spacing.two,
-    paddingBottom: Spacing.four,
+    paddingBottom: PageRhythm.contentBottom,
   },
-  header: { gap: Spacing.three, marginBottom: Spacing.three },
-  sectionGap: { paddingTop: Spacing.four },
-  footer: {
-    marginTop: Spacing.two,
-    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-  },
+  header: { gap: Spacing.three, marginBottom: PageRhythm.sectionGap },
 })

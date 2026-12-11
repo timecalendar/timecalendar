@@ -11,6 +11,8 @@ import {
   haptics,
   ListRow,
   ListSection,
+  pageBlockStyle,
+  pageContentInsets,
   RootPage,
   StatusView,
 } from "@/design"
@@ -137,7 +139,7 @@ function SchoolGroupPicker() {
             contentInsetAdjustmentBehavior="automatic"
             testID="onboarding-group-scroll"
             style={styles.fill}
-            contentContainerStyle={[laneStyle, styles.list]}
+            contentContainerStyle={[laneStyle, pageContentInsets()]}
           >
             {isLoading && (
               <StatusView
@@ -151,6 +153,7 @@ function SchoolGroupPicker() {
               (groups.length > 0 ? (
                 <ErrorNotice
                   compact
+                  style={pageBlockStyle}
                   testID="onboarding-group-cached-error"
                   message={t("onboarding.group.error")}
                   action={{
@@ -185,6 +188,7 @@ function SchoolGroupPicker() {
             {showGuard && (
               <FieldError
                 message={t("onboarding.group.empty.selectionGuard")}
+                style={styles.guard}
               />
             )}
 
@@ -243,8 +247,6 @@ const styles = StyleSheet.create({
   fill: {
     flex: 1,
   },
-  list: {
-    paddingVertical: Spacing.four,
-    gap: Spacing.two,
-  },
+  // The guard is about the list right below it, so it stays close.
+  guard: { marginBottom: Spacing.two },
 })

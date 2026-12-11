@@ -1,7 +1,6 @@
 import { router, Stack } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet } from "react-native"
 
 import {
   Button,
@@ -10,6 +9,7 @@ import {
   KeyboardSafeActionLayout,
   ListCell,
   ListSection,
+  pageBlockStyle,
   RootPage,
   TextField,
 } from "@/design"
@@ -23,7 +23,6 @@ import {
   useProtectedImportRoute,
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
-import { Spacing } from "@/theme"
 
 import { showImportResult } from "./show-import-result"
 
@@ -162,7 +161,6 @@ export default function IcalUrlScreen() {
         {() => (
           <KeyboardSafeActionLayout
             testID="ical-url-keyboard-layout"
-            contentContainerStyle={styles.form}
             actions={
               <Button
                 variant="filled"
@@ -179,7 +177,7 @@ export default function IcalUrlScreen() {
               <ErrorNotice
                 testID="ical-url-error"
                 compact
-                style={styles.notice}
+                style={pageBlockStyle}
                 {...reportAction}
                 message={t("calendarSources.icalUrl.serverError")}
               />
@@ -226,10 +224,3 @@ export default function IcalUrlScreen() {
     </>
   )
 }
-
-// The sections space themselves (ListSection's bottom margin), as in a
-// SwiftUI Form; the layout's field gap would double it.
-const styles = StyleSheet.create({
-  form: { gap: 0 },
-  notice: { marginBottom: Spacing.three },
-})
