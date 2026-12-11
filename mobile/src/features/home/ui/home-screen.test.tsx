@@ -337,9 +337,9 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(lastOptions?.title).toBe("Good afternoon")
     expect(screen.queryByTestId("home-school")).toBeNull()
 
-    // Unambiguous orientation summary ("free at 17:15").
+    // Unambiguous orientation summary ("free at 17:15", without repeating raw course codes).
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "In Applied Physics until 15:30, free at 17:15",
+      "In class until 15:30, free at 17:15",
     )
 
     // Real calendar preview with proportional grid, live now rule, and stripeless tiles.
@@ -553,7 +553,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     await render(<HomeScreen />)
 
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "En Physique appliquée jusqu’à 15:30, libre à 17:15",
+      "En cours jusqu’à 15:30, libre à 17:15",
     )
     expect(screen.getByTestId("home-tasks-title")).toHaveTextContent("Tâches")
   })

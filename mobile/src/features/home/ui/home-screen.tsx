@@ -1,8 +1,10 @@
 import { router, Stack } from "expo-router"
 import type { TFunction } from "i18next"
-import { useContext } from "react"
+import { useContext, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
@@ -25,7 +27,7 @@ import {
   ThemedText,
   UndoBanner,
 } from "@/design"
-import { displayEventTitle, formatClockTime } from "@/features/calendar/data"
+import { formatClockTime } from "@/features/calendar/data"
 import {
   formatHomeDayName,
   formatUpdatedAt,
@@ -65,6 +67,8 @@ const HEADER_ICON_BUTTON_SIZE = 36
 const HEADER_ICON_HIT_SLOP = Math.ceil(
   (MinTouchTarget - HEADER_ICON_BUTTON_SIZE) / 2,
 )
+const STICKY_HEADER_SCROLL_Y = 40
+const STICKY_BAR_HEIGHT = 52
 
 // The Home tab root:
 // Open clean arrival header + full-width real Calendar preview surface on top,
@@ -105,6 +109,16 @@ export function HomeScreen() {
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
   const topInset = ios ? Spacing.one : safeInsets.top + Spacing.twoHalf
+  const [scrolled, setScrolled] = useState(false)
+
+  const onScroll = ios
+    ? undefined
+    : (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const next = event.nativeEvent.contentOffset.y > STICKY_HEADER_SCROLL_Y
+        if (next !== scrolled) setScrolled(next)
+      }
+
+  const onSearch = () => router.push("/search")
 
   return (
     <View style={styles.container}>
@@ -120,51 +134,105 @@ export function HomeScreen() {
         testID="home-responsive-owner"
       >
         {({ laneStyle }) => (
-          <ScrollView
-            {...headerScrollProps(ios)}
-            testID="home-scroll"
-            style={styles.scroll}
-            scrollEnabled={!setup}
-            bounces={!setup}
-            contentContainerStyle={[
-              styles.content,
-              { paddingBottom: pageInsets.paddingBottom },
-            ]}
-            refreshControl={
-              home.mode === "agenda" ? (
-                <RefreshControl
-                  testID="home-refresh"
-                  refreshing={home.isSyncing}
-                  onRefresh={home.refresh}
-                  tintColor={theme.primary}
-                  colors={[theme.primary]}
-                  accessibilityLabel={t("calendar.sync.refreshingLabel")}
+          <>
+            <ScrollView
+              {...headerScrollProps(ios)}
+              testID="home-scroll"
+              style={styles.scroll}
+              scrollEnabled={!setup}
+              bounces={!setup}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+              contentContainerStyle={[
+                styles.content,
+                { paddingBottom: pageInsets.paddingBottom },
+              ]}
+              refreshControl={
+                home.mode === "agenda" ? (
+                  <RefreshControl
+                    testID="home-refresh"
+                    refreshing={home.isSyncing}
+                    onRefresh={home.refresh}
+                    tintColor={theme.primary}
+                    colors={[theme.primary]}
+                    accessibilityLabel={t("calendar.sync.refreshingLabel")}
+                  />
+                ) : undefined
+              }
+            >
+              {home.mode === "setup" ? (
+                <View
+                  style={[
+                    laneStyle,
+                    styles.setupLane,
+                    { paddingTop: topInset },
+                  ]}
+                >
+                  <HomeSetup
+                    onImport={home.importCalendar}
+                    onAddPersonalEvent={home.addEvent}
+                  />
+                </View>
+              ) : home.mode === "agenda" ? (
+                <HomeAgendaPage
+                  home={home}
+                  columns={columns}
+                  laneStyle={laneStyle}
+                  topInset={topInset}
+                  showInlineHeader={!ios}
+                  onSearch={onSearch}
+                  onToggleTask={(task) => void tasks.toggle(task)}
+                  onDeleteTask={(task) => void tasks.remove(task)}
                 />
-              ) : undefined
-            }
-          >
-            {home.mode === "setup" ? (
+              ) : null}
+            </ScrollView>
+            {!ios && home.mode === "agenda" ? (
               <View
-                style={[laneStyle, styles.setupLane, { paddingTop: topInset }]}
+                testID="home-android-top-chrome"
+                pointerEvents={scrolled ? "auto" : "none"}
+                style={[
+                  styles.stickyChrome,
+                  {
+                    backgroundColor: theme.calendarCanvas,
+                    paddingTop: safeInsets.top,
+                  },
+                ]}
               >
-                <HomeSetup
-                  onImport={home.importCalendar}
-                  onAddPersonalEvent={home.addEvent}
-                />
+                {scrolled ? (
+                  <>
+                    <View
+                      testID="home-sticky-header"
+                      style={[laneStyle, styles.stickyBar]}
+                    >
+                      <ThemedText
+                        type="headline"
+                        numberOfLines={1}
+                        style={styles.greeting}
+                      >
+                        {home.greeting}
+                      </ThemedText>
+                      <View style={styles.inlineHeaderActions}>
+                        <HeaderIconButton
+                          icon={{ ios: "magnifyingglass", android: "search" }}
+                          accessibilityLabel={t("search.open")}
+                          accessibilityHint={t("search.open.hint")}
+                          testID="home-sticky-search"
+                          onPress={onSearch}
+                        />
+                        <HeaderIconButton
+                          icon={{ ios: "plus", android: "add" }}
+                          accessibilityLabel={t("home.addPersonalEvent")}
+                          testID="home-sticky-add"
+                          onPress={home.addEvent}
+                        />
+                      </View>
+                    </View>
+                    <Separator color={theme.calendarGridLine} />
+                  </>
+                ) : null}
               </View>
-            ) : home.mode === "agenda" ? (
-              <HomeAgendaPage
-                home={home}
-                columns={columns}
-                laneStyle={laneStyle}
-                topInset={topInset}
-                showInlineHeader={!ios}
-                onSearch={() => router.push("/search")}
-                onToggleTask={(task) => void tasks.toggle(task)}
-                onDeleteTask={(task) => void tasks.remove(task)}
-              />
             ) : null}
-          </ScrollView>
+          </>
         )}
       </RootPage>
       {tasks.undo === null ? null : (
@@ -191,10 +259,6 @@ function summaryInfo(
     formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
 
   if (home.activeToday && home.focus !== undefined) {
-    const title = displayEventTitle(
-      home.focus.event.title,
-      t("calendar.event.noTitle"),
-    )
     const freeAt = home.dayEnd === undefined ? undefined : clock(home.dayEnd)
 
     if (home.focus.kind === "live") {
@@ -205,13 +269,12 @@ function summaryInfo(
         home.dayEnd.getTime() > home.focus.event.endsAt.getTime()
       ) {
         return {
-          text: t("home.summary.inClassFreeAt", { title, until, freeAt }),
+          text: t("home.summary.inClassFreeAt", { until, freeAt }),
           highlightTail: true,
         }
       }
       return {
         text: t("home.summary.inLastClassFreeAt", {
-          title,
           freeAt: freeAt ?? until,
         }),
         highlightTail: true,
@@ -221,12 +284,12 @@ function summaryInfo(
     const start = clock(home.focus.event.startsAt)
     if (freeAt !== undefined) {
       return {
-        text: t("home.summary.nextClassFreeAt", { title, start, freeAt }),
+        text: t("home.summary.nextClassFreeAt", { start, freeAt }),
         highlightTail: true,
       }
     }
     return {
-      text: t("home.summary.nextClassAt", { title, start }),
+      text: t("home.summary.nextClassAt", { start }),
       highlightTail: false,
     }
   }
@@ -455,43 +518,45 @@ function HomeAgendaPage({
             displayZone={home.displayZone}
             uses24HourClock={home.uses24HourClock}
           />
-
-          {home.activeToday ? (
-            <HomeRestOfToday
-              remaining={home.remaining}
-              finished={home.finished}
-              focus={home.focus}
-              examIds={home.examIds}
-              now={home.now}
-              checklistProgress={home.checklistProgress}
-              commands={home.eventCommands}
-              locale={home.locale}
-              displayZone={home.displayZone}
-              uses24HourClock={home.uses24HourClock}
-              onOpenToday={() => home.openCalendar(home.now)}
-            />
-          ) : (
-            <HomeEveningSchedule
-              remainingPersonal={home.remainingPersonal}
-              nextDay={home.nextDay}
-              finished={home.finished}
-              holidayMessage={holidayMessage}
-              updatedText={
-                home.freshAt === undefined
-                  ? undefined
-                  : freshText(t, home, home.freshAt)
-              }
-              examIds={home.examIds}
-              now={home.now}
-              checklistProgress={home.checklistProgress}
-              commands={home.eventCommands}
-              locale={home.locale}
-              displayZone={home.displayZone}
-              uses24HourClock={home.uses24HourClock}
-              onOpenDay={home.openCalendar}
-            />
-          )}
         </View>
+
+        {home.activeToday ? (
+          <HomeRestOfToday
+            remaining={home.remaining}
+            finished={home.finished}
+            focus={home.focus}
+            examIds={home.examIds}
+            now={home.now}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+            laneStyle={laneStyle}
+            onOpenToday={() => home.openCalendar(home.now)}
+          />
+        ) : (
+          <HomeEveningSchedule
+            remainingPersonal={home.remainingPersonal}
+            nextDay={home.nextDay}
+            finished={home.finished}
+            holidayMessage={holidayMessage}
+            updatedText={
+              home.freshAt === undefined
+                ? undefined
+                : freshText(t, home, home.freshAt)
+            }
+            examIds={home.examIds}
+            now={home.now}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+            laneStyle={laneStyle}
+            onOpenDay={home.openCalendar}
+          />
+        )}
       </View>
       <Separator color={theme.calendarGridLine} />
 
@@ -532,7 +597,6 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1 },
   setupLane: { flexGrow: 1 },
   topSurface: {
-    paddingBottom: Spacing.twoHalf,
     position: "relative",
   },
   topBounceCover: {
@@ -541,6 +605,20 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: TOP_BOUNCE_EXTEND,
+  },
+  stickyChrome: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+  },
+  stickyBar: {
+    height: STICKY_BAR_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.two,
   },
   header: {
     gap: Spacing.half,

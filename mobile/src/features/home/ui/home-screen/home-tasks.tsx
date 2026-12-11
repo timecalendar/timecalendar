@@ -20,6 +20,7 @@ import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
 import {
   IconSize,
   ListGeometry,
+  MinTouchTarget,
   Spacing,
   StateOpacity,
   useTheme,
@@ -35,6 +36,10 @@ const HOME_BUCKETS: readonly TaskBucketKey[] = ["overdue", "today", "thisWeek"]
 const UNDO_TIMEOUT_MS = 5000
 const LEADING_GLYPH_WIDTH =
   Platform.OS === "ios" ? IconSize.large : ListGeometry.android.leadingIcon
+const ROW_PADDING_VERTICAL =
+  Platform.OS === "ios"
+    ? ListGeometry.ios.rowPaddingVertical
+    : ListGeometry.android.rowPaddingVertical
 
 export type HomeTaskUndo = {
   kind: "completed" | "deleted"
@@ -198,6 +203,7 @@ export function HomeTasks({
               key="add-task"
               testID="home-tasks-add-cell"
               leadingWidth={LEADING_GLYPH_WIDTH}
+              padded={false}
             >
               <Pressable
                 testID="home-tasks-add"
@@ -276,8 +282,10 @@ const styles = StyleSheet.create({
   addRow: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: MinTouchTarget,
     gap: ListGeometry.leadingGap,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+    paddingVertical: ROW_PADDING_VERTICAL,
   },
   addGlyphWrap: {
     width: LEADING_GLYPH_WIDTH,

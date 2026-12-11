@@ -1,11 +1,19 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, Pressable, StyleSheet, View } from "react-native"
+import {
+  Platform,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native"
 
 import {
   EventSurface,
   EventSurfaceText,
   Icon,
+  type MaterialGlyph,
   Separator,
   ThemedText,
   useEventSurfaceAppearance,
@@ -320,6 +328,7 @@ export type HomeRestOfTodayProps = {
   locale: AppLocale
   displayZone: string
   uses24HourClock: boolean | null
+  laneStyle?: StyleProp<ViewStyle>
   onOpenToday: () => void
 }
 
@@ -339,6 +348,7 @@ export function HomeRestOfToday({
   locale,
   displayZone,
   uses24HourClock,
+  laneStyle,
   onOpenToday,
 }: HomeRestOfTodayProps) {
   const { t } = useTranslation()
@@ -369,153 +379,171 @@ export function HomeRestOfToday({
 
   return (
     <View testID="home-calendar-preview" style={styles.previewWrap}>
-      <View style={styles.previewHeader}>
-        <ThemedText
-          accessibilityRole="header"
-          testID="home-calendar-preview-title"
-          type="label"
-          tone="secondary"
-          style={styles.previewTitle}
-        >
-          {heading}
-        </ThemedText>
-        {focusNote === undefined ? null : (
+      <View style={laneStyle}>
+        <View style={styles.previewHeader}>
           <ThemedText
-            testID="home-focus-note"
-            type="footnote"
+            accessibilityRole="header"
+            testID="home-calendar-preview-title"
+            type="label"
             tone="secondary"
-            style={styles.tabular}
+            style={styles.previewTitle}
           >
-            {focusNote}
+            {heading}
           </ThemedText>
-        )}
-      </View>
-
-      {accessibilityTextSize ? (
-        <View style={styles.slotList}>
-          {remaining.map((event) => (
-            <EventSlotRow
-              key={event.id}
-              event={event}
-              exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
-              commands={commands}
-              locale={locale}
-              displayZone={displayZone}
-              uses24HourClock={uses24HourClock}
-            />
-          ))}
+          {focusNote === undefined ? null : (
+            <ThemedText
+              testID="home-focus-note"
+              type="footnote"
+              tone="secondary"
+              style={styles.tabular}
+            >
+              {focusNote}
+            </ThemedText>
+          )}
         </View>
-      ) : (
-        <View style={styles.timelineFrame}>
-          <View
-            testID="home-timeline-grid"
-            onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
-            style={[styles.timelineCanvas, { height: layout.height }]}
-          >
-            {layout.hours.map((hour, index) => {
-              const y = index * HOME_TIMELINE_PX_PER_HOUR
-              return (
-                <View key={hour} pointerEvents="none" style={styles.hourLayer}>
-                  <View
-                    style={[styles.hourLabelBox, { top: y - HOUR_LABEL_HALF }]}
-                  >
-                    <ThemedText
-                      type="captionSmall"
-                      numberOfLines={1}
-                      style={[
-                        styles.hourLabel,
-                        { color: theme.calendarWeekday },
-                      ]}
-                    >
-                      {hourLabel(hour, locale, uses24HourClock)}
-                    </ThemedText>
-                  </View>
-                  <View style={[styles.hourRuleBox, { top: y }]}>
-                    <Separator color={theme.calendarGridLine} />
-                  </View>
-                </View>
-              )
-            })}
 
-            {layout.tiles.map((tile) => (
-              <PositionedTimelineTile
-                key={tile.event.id}
-                tile={tile}
-                trackWidth={tilesTrackWidth}
-                exam={examIds.has(tile.event.id)}
-                progress={checklistProgress.get(tile.event.id)}
+        {accessibilityTextSize ? (
+          <View style={styles.slotList}>
+            {remaining.map((event) => (
+              <EventSlotRow
+                key={event.id}
+                event={event}
+                exam={examIds.has(event.id)}
+                progress={checklistProgress.get(event.id)}
                 commands={commands}
                 locale={locale}
                 displayZone={displayZone}
                 uses24HourClock={uses24HourClock}
               />
             ))}
-
-            {layout.nowTop === undefined ? null : (
-              <View
-                testID="home-timeline-now"
-                pointerEvents="none"
-                style={[styles.nowRuleWrap, { top: layout.nowTop }]}
-              >
-                <View
-                  style={[styles.nowCap, { backgroundColor: theme.primary }]}
-                />
-                <View
-                  style={[styles.nowLine, { backgroundColor: theme.primary }]}
-                />
-              </View>
-            )}
           </View>
-        </View>
-      )}
-
-      <View style={styles.footerDivider}>
-        <Separator color={theme.calendarGridLine} />
-      </View>
-      <View style={styles.previewFooter}>
-        <View style={styles.footerLeft}>
-          {finished.length > 0 ? (
-            <FooterInlineAction
-              testID="home-earlier"
-              label={
-                showEarlier
-                  ? t("home.later.hideMore")
-                  : t("home.agenda.earlier", { count: finished.length })
-              }
-              accessibilityLabel={t("home.agenda.earlierLabel", {
-                count: finished.length,
-              })}
-              tone="secondary"
-              onPress={() => setShowEarlier((shown) => !shown)}
-            />
-          ) : layout.hiddenLaterCount > 0 ? (
-            <ThemedText
-              testID="home-timeline-more"
-              type="footnote"
-              tone="secondary"
+        ) : (
+          <View style={styles.timelineFrame}>
+            <View
+              testID="home-timeline-grid"
+              onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
+              style={[styles.timelineCanvas, { height: layout.height }]}
             >
-              {t("home.comingUp.more", { count: layout.hiddenLaterCount })}
-            </ThemedText>
-          ) : remaining.length === 1 ? (
-            <ThemedText type="footnote" tone="secondary">
-              {t("home.calendarPreview.nothingElseToday")}
-            </ThemedText>
-          ) : null}
+              {layout.hours.map((hour, index) => {
+                const y = index * HOME_TIMELINE_PX_PER_HOUR
+                return (
+                  <View
+                    key={hour}
+                    pointerEvents="none"
+                    style={styles.hourLayer}
+                  >
+                    <View
+                      style={[
+                        styles.hourLabelBox,
+                        { top: y - HOUR_LABEL_HALF },
+                      ]}
+                    >
+                      <ThemedText
+                        type="captionSmall"
+                        numberOfLines={1}
+                        style={[
+                          styles.hourLabel,
+                          { color: theme.calendarWeekday },
+                        ]}
+                      >
+                        {hourLabel(hour, locale, uses24HourClock)}
+                      </ThemedText>
+                    </View>
+                    <View style={[styles.hourRuleBox, { top: y }]}>
+                      <Separator color={theme.calendarGridLine} />
+                    </View>
+                  </View>
+                )
+              })}
+
+              {layout.tiles.map((tile) => (
+                <PositionedTimelineTile
+                  key={tile.event.id}
+                  tile={tile}
+                  trackWidth={tilesTrackWidth}
+                  exam={examIds.has(tile.event.id)}
+                  progress={checklistProgress.get(tile.event.id)}
+                  commands={commands}
+                  locale={locale}
+                  displayZone={displayZone}
+                  uses24HourClock={uses24HourClock}
+                />
+              ))}
+
+              {layout.nowTop === undefined ? null : (
+                <View
+                  testID="home-timeline-now"
+                  pointerEvents="none"
+                  style={[styles.nowRuleWrap, { top: layout.nowTop }]}
+                >
+                  <View
+                    style={[styles.nowCap, { backgroundColor: theme.primary }]}
+                  />
+                  <View
+                    style={[styles.nowLine, { backgroundColor: theme.primary }]}
+                  />
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.footerBar}>
+        <Separator color={theme.calendarGridLine} />
+        <View style={[laneStyle, styles.previewFooter]}>
+          <View style={styles.footerLeft}>
+            {finished.length > 0 ? (
+              <FooterInlineAction
+                testID="home-earlier"
+                label={
+                  showEarlier
+                    ? t("home.later.hideMore")
+                    : t("home.agenda.earlier", { count: finished.length })
+                }
+                accessibilityLabel={t("home.agenda.earlierLabel", {
+                  count: finished.length,
+                })}
+                expanded={showEarlier}
+                trailingIcon={
+                  showEarlier
+                    ? { ios: "chevron.up", android: "expand_less" }
+                    : { ios: "chevron.down", android: "expand_more" }
+                }
+                tone="secondary"
+                onPress={() => setShowEarlier((shown) => !shown)}
+              />
+            ) : layout.hiddenLaterCount > 0 ? (
+              <ThemedText
+                testID="home-timeline-more"
+                type="footnote"
+                tone="secondary"
+              >
+                {t("home.comingUp.more", { count: layout.hiddenLaterCount })}
+              </ThemedText>
+            ) : remaining.length === 1 ? (
+              <ThemedText type="footnote" tone="secondary">
+                {t("home.calendarPreview.nothingElseToday")}
+              </ThemedText>
+            ) : null}
+          </View>
+          <FooterInlineAction
+            testID="home-open-calendar"
+            accessibilityRole="link"
+            label={`${t("home.calendarPreview.openCalendar")} ›`}
+            accessibilityLabel={t("home.later.fullDayLabel")}
+            accessibilityHint={t("home.comingUp.dayHint")}
+            tone="action"
+            onPress={onOpenToday}
+          />
         </View>
-        <FooterInlineAction
-          testID="home-open-calendar"
-          accessibilityRole="link"
-          label={`${t("home.calendarPreview.openCalendar")} ›`}
-          accessibilityLabel={t("home.later.fullDayLabel")}
-          accessibilityHint={t("home.comingUp.dayHint")}
-          tone="action"
-          onPress={onOpenToday}
-        />
       </View>
 
       {showEarlier && finished.length > 0 ? (
-        <View testID="home-earlier-list" style={styles.earlierList}>
+        <View
+          testID="home-earlier-list"
+          style={[laneStyle, styles.earlierList]}
+        >
           {finished.map((event) => (
             <EventSlotRow
               key={event.id}
@@ -644,6 +672,8 @@ function FooterInlineAction({
   accessibilityLabel,
   accessibilityHint,
   accessibilityRole = "button",
+  expanded,
+  trailingIcon,
   tone,
   onPress,
 }: {
@@ -652,16 +682,23 @@ function FooterInlineAction({
   accessibilityLabel: string
   accessibilityHint?: string | undefined
   accessibilityRole?: "button" | "link"
+  expanded?: boolean | undefined
+  trailingIcon?: {
+    ios: "chevron.down" | "chevron.up"
+    android: MaterialGlyph
+  }
   tone: "secondary" | "action"
   onPress: () => void
 }) {
   const theme = useTheme()
+  const iconColor = tone === "action" ? theme.actionText : theme.textSecondary
   return (
     <Pressable
       testID={testID}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       hitSlop={LINK_HIT_SLOP}
       onPress={onPress}
       android_ripple={
@@ -673,10 +710,19 @@ function FooterInlineAction({
         pressed && Platform.OS === "ios" ? styles.pressed : null
       }
     >
-      <View>
+      <View style={styles.footerActionRow}>
         <ThemedText type={tone === "action" ? "label" : "footnote"} tone={tone}>
           {label}
         </ThemedText>
+        {trailingIcon === undefined ? null : (
+          <Icon
+            ios={trailingIcon.ios}
+            android={trailingIcon.android}
+            size={IconSize.small}
+            color={iconColor}
+            scaling="fixed"
+          />
+        )}
       </View>
     </Pressable>
   )
@@ -695,6 +741,7 @@ export type HomeEveningScheduleProps = {
   locale: AppLocale
   displayZone: string
   uses24HourClock: boolean | null
+  laneStyle?: StyleProp<ViewStyle>
   onOpenDay: (day: Date) => void
 }
 
@@ -717,6 +764,7 @@ export function HomeEveningSchedule({
   locale,
   displayZone,
   uses24HourClock,
+  laneStyle,
   onOpenDay,
 }: HomeEveningScheduleProps) {
   const { t } = useTranslation()
@@ -734,124 +782,134 @@ export function HomeEveningSchedule({
 
   return (
     <View testID="home-evening-schedule" style={styles.previewWrap}>
-      {remainingPersonal.length > 0 ? (
-        <View testID="home-still-today" style={styles.eveningBlock}>
-          <View style={styles.previewHeader}>
-            <ThemedText
-              accessibilityRole="header"
-              testID="home-still-today-title"
-              type="label"
-              tone="secondary"
-            >
-              {t("home.stage.stillToday")}
-            </ThemedText>
+      <View style={laneStyle}>
+        {remainingPersonal.length > 0 ? (
+          <View testID="home-still-today" style={styles.eveningBlock}>
+            <View style={styles.previewHeader}>
+              <ThemedText
+                accessibilityRole="header"
+                testID="home-still-today-title"
+                type="label"
+                tone="secondary"
+              >
+                {t("home.stage.stillToday")}
+              </ThemedText>
+            </View>
+            <View style={styles.slotList}>
+              {remainingPersonal.map((event) => (
+                <EventSlotRow
+                  key={event.id}
+                  event={event}
+                  exam={examIds.has(event.id)}
+                  progress={checklistProgress.get(event.id)}
+                  commands={commands}
+                  locale={locale}
+                  displayZone={displayZone}
+                  uses24HourClock={uses24HourClock}
+                />
+              ))}
+            </View>
           </View>
-          <View style={styles.slotList}>
-            {remainingPersonal.map((event) => (
-              <EventSlotRow
-                key={event.id}
-                event={event}
-                exam={examIds.has(event.id)}
-                progress={checklistProgress.get(event.id)}
-                commands={commands}
-                locale={locale}
-                displayZone={displayZone}
-                uses24HourClock={uses24HourClock}
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
+        ) : null}
 
-      {nextDay !== undefined &&
-      preview !== undefined &&
-      labels !== undefined ? (
-        <View testID="home-next-day-preview" style={styles.eveningBlock}>
-          <View style={styles.previewHeader}>
-            <ThemedText
-              accessibilityRole="header"
-              testID="home-next-day-title"
-              type="label"
-              tone="secondary"
-              style={styles.previewTitle}
-            >
-              {labels.title}
-            </ThemedText>
-            <FooterInlineAction
-              accessibilityRole="link"
-              testID="home-next-day-open"
-              label={`${t("home.calendarPreview.openCalendar")} ›`}
-              accessibilityLabel={t("home.nextDay.openLabel", {
-                day: labels.dayName,
-              })}
-              accessibilityHint={t("home.comingUp.dayHint")}
-              tone="action"
-              onPress={() => onOpenDay(nextDay.day)}
-            />
-          </View>
-          <View style={styles.slotList}>
-            {[...preview.allDay, ...preview.timed].map((event) => (
-              <EventSlotRow
-                key={event.id}
-                event={event}
-                exam={examIds.has(event.id)}
-                progress={checklistProgress.get(event.id)}
-                commands={commands}
-                locale={locale}
-                displayZone={displayZone}
-                uses24HourClock={uses24HourClock}
+        {nextDay !== undefined &&
+        preview !== undefined &&
+        labels !== undefined ? (
+          <View testID="home-next-day-preview" style={styles.eveningBlock}>
+            <View style={styles.previewHeader}>
+              <ThemedText
+                accessibilityRole="header"
+                testID="home-next-day-title"
+                type="label"
+                tone="secondary"
+                style={styles.previewTitle}
+              >
+                {labels.title}
+              </ThemedText>
+              <FooterInlineAction
+                accessibilityRole="link"
+                testID="home-next-day-open"
+                label={`${t("home.calendarPreview.openCalendar")} ›`}
+                accessibilityLabel={t("home.nextDay.openLabel", {
+                  day: labels.dayName,
+                })}
+                accessibilityHint={t("home.comingUp.dayHint")}
+                tone="action"
+                onPress={() => onOpenDay(nextDay.day)}
               />
-            ))}
+            </View>
+            <View style={styles.slotList}>
+              {[...preview.allDay, ...preview.timed].map((event) => (
+                <EventSlotRow
+                  key={event.id}
+                  event={event}
+                  exam={examIds.has(event.id)}
+                  progress={checklistProgress.get(event.id)}
+                  commands={commands}
+                  locale={locale}
+                  displayZone={displayZone}
+                  uses24HourClock={uses24HourClock}
+                />
+              ))}
+            </View>
           </View>
-          {preview.hidden > 0 ? (
-            <>
-              <View style={styles.footerDivider}>
-                <Separator color={theme.calendarGridLine} />
-              </View>
-              <View style={styles.previewFooter}>
-                <ThemedText type="footnote" tone="secondary">
-                  {t("home.comingUp.more", { count: preview.hidden })}
-                </ThemedText>
-              </View>
-            </>
-          ) : null}
-        </View>
-      ) : (
-        <View testID="home-holiday-empty" style={styles.holidayWrap}>
-          <ThemedText type="headline">{holidayMessage}</ThemedText>
-          {updatedText === undefined ? null : (
-            <ThemedText testID="home-updated" type="footnote" tone="secondary">
-              {updatedText}
-            </ThemedText>
-          )}
-        </View>
-      )}
+        ) : (
+          <View testID="home-holiday-empty" style={styles.holidayWrap}>
+            <ThemedText type="headline">{holidayMessage}</ThemedText>
+            {updatedText === undefined ? null : (
+              <ThemedText
+                testID="home-updated"
+                type="footnote"
+                tone="secondary"
+              >
+                {updatedText}
+              </ThemedText>
+            )}
+          </View>
+        )}
+      </View>
 
-      {finished.length > 0 ? (
-        <>
-          <View style={styles.footerDivider}>
-            <Separator color={theme.calendarGridLine} />
+      {(preview !== undefined && preview.hidden > 0) || finished.length > 0 ? (
+        <View style={styles.footerBar}>
+          <Separator color={theme.calendarGridLine} />
+          <View style={[laneStyle, styles.previewFooter]}>
+            <View style={styles.footerLeft}>
+              {finished.length > 0 ? (
+                <FooterInlineAction
+                  testID="home-earlier"
+                  label={
+                    showEarlier
+                      ? t("home.later.hideMore")
+                      : t("home.agenda.earlier", { count: finished.length })
+                  }
+                  accessibilityLabel={t("home.agenda.earlierLabel", {
+                    count: finished.length,
+                  })}
+                  expanded={showEarlier}
+                  trailingIcon={
+                    showEarlier
+                      ? { ios: "chevron.up", android: "expand_less" }
+                      : { ios: "chevron.down", android: "expand_more" }
+                  }
+                  tone="secondary"
+                  onPress={() => setShowEarlier((shown) => !shown)}
+                />
+              ) : null}
+            </View>
+            {preview !== undefined && preview.hidden > 0 ? (
+              <ThemedText type="footnote" tone="secondary">
+                {t("home.comingUp.more", { count: preview.hidden })}
+              </ThemedText>
+            ) : null}
           </View>
-          <View style={styles.previewFooter}>
-            <FooterInlineAction
-              testID="home-earlier"
-              label={
-                showEarlier
-                  ? t("home.later.hideMore")
-                  : t("home.agenda.earlier", { count: finished.length })
-              }
-              accessibilityLabel={t("home.agenda.earlierLabel", {
-                count: finished.length,
-              })}
-              tone="secondary"
-              onPress={() => setShowEarlier((shown) => !shown)}
-            />
-          </View>
-        </>
+        </View>
       ) : null}
 
       {showEarlier && finished.length > 0 ? (
-        <View testID="home-earlier-list" style={styles.earlierList}>
+        <View
+          testID="home-earlier-list"
+          style={[laneStyle, styles.earlierList]}
+        >
           {finished.map((event) => (
             <EventSlotRow
               key={event.id}
@@ -968,7 +1026,7 @@ const styles = StyleSheet.create({
   },
   tileLocation: { flex: 1 },
   spacer: { flex: 1 },
-  footerDivider: {
+  footerBar: {
     marginTop: Spacing.two,
   },
   previewFooter: {
@@ -976,8 +1034,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: Spacing.two,
-    paddingTop: Spacing.two,
-    paddingBottom: Spacing.half,
+    paddingVertical: Spacing.twoHalf,
+  },
+  footerActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.one,
   },
   footerLeft: {
     flex: 1,
@@ -1004,7 +1066,7 @@ const styles = StyleSheet.create({
   },
   slotTile: { flex: 1 },
   earlierList: {
-    marginTop: Spacing.two,
+    paddingBottom: Spacing.twoHalf,
     gap: Spacing.two,
   },
   eveningBlock: {

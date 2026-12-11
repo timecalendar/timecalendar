@@ -52,6 +52,13 @@ import { useCountdownText } from "./countdown-text"
 const GLYPH =
   Platform.OS === "ios" ? IconSize.large : ListGeometry.android.leadingIcon
 const LEAD_OVERHANG = (MinTouchTarget - GLYPH) / 2
+const ROW_PADDING_VERTICAL =
+  Platform.OS === "ios"
+    ? ListGeometry.ios.rowPaddingVertical
+    : ListGeometry.android.rowPaddingVertical
+// Exams within 2 days (today, tomorrow, in 2 days) get the brand accent badge;
+// further-out exams stay calm in a neutral badge.
+const URGENT_EXAM_MAX_DAYS = 2
 
 export interface LedgerFormat {
   now: Date
@@ -81,14 +88,12 @@ function useClassTint(color: string): string {
 function RowBody({
   title,
   subtitle,
-  emphasis,
   struck,
   trailing,
   testID,
 }: {
   title: string
   subtitle: string
-  emphasis: boolean
   struck: boolean
   trailing: ReactNode
   testID: string
@@ -98,7 +103,7 @@ function RowBody({
     <>
       <View style={styles.text}>
         <ThemedText
-          type={emphasis ? "label" : "callout"}
+          type="label"
           numberOfLines={4}
           style={
             struck
@@ -167,8 +172,12 @@ export function LedgerTaskRow({
         },
       ]}
     >
-      <ListCell testID={`tasks-hub-task-${id}`} leadingWidth={GLYPH}>
-        <View style={styles.row}>
+      <ListCell
+        testID={`tasks-hub-task-${id}`}
+        leadingWidth={GLYPH}
+        padded={false}
+      >
+        <View style={styles.taskRow}>
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: item.isChecked }}
@@ -178,7 +187,7 @@ export function LedgerTaskRow({
             android_ripple={
               ripple && { ...ripple, borderless: true, foreground: false }
             }
-            style={({ pressed }) => [styles.lead, pressedStyle(pressed)]}
+            style={({ pressed }) => [styles.taskLead, pressedStyle(pressed)]}
             testID={`tasks-hub-check-${id}`}
           >
             <Icon
@@ -204,13 +213,12 @@ export function LedgerTaskRow({
             }}
             onPress={() => router.push(eventRoute(owner.id))}
             android_ripple={ripple}
-            style={({ pressed }) => [styles.body, pressedStyle(pressed)]}
+            style={({ pressed }) => [styles.taskBody, pressedStyle(pressed)]}
             testID={`tasks-hub-owner-${id}`}
           >
             <RowBody
               title={item.content}
               subtitle={className}
-              emphasis={false}
               struck={item.isChecked}
               testID={`tasks-hub-content-${id}`}
               trailing={
@@ -271,11 +279,17 @@ export function LedgerExamRow({
     .filter((part): part is string => part !== undefined && part.length > 0)
     .join(", ")
   const { short, spoken } = countdownText(countdown)
+  const urgent =
+    countdown.kind !== "days" || countdown.days <= URGENT_EXAM_MAX_DAYS
   const id = event.id
   const dismissLabel = t("tasksHub.exam.dismiss")
 
   const cell = (
-    <ListCell testID={`tasks-hub-exam-cell-${id}`} leadingWidth={GLYPH}>
+    <ListCell
+      testID={`tasks-hub-exam-cell-${id}`}
+      leadingWidth={GLYPH}
+      padded={false}
+    >
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={joinParts([title, subtitle, spoken])}
@@ -294,10 +308,10 @@ export function LedgerExamRow({
         }
         onPress={() => router.push(eventRoute(id))}
         android_ripple={ripple}
-        style={({ pressed }) => [styles.row, pressedStyle(pressed)]}
+        style={({ pressed }) => [styles.examRow, pressedStyle(pressed)]}
         testID={`tasks-hub-exam-${id}`}
       >
-        <View style={styles.lead}>
+        <View style={styles.examLead}>
           <Icon
             ios="graduationcap.fill"
             android="school"
@@ -311,13 +325,12 @@ export function LedgerExamRow({
           <RowBody
             title={title}
             subtitle={subtitle}
-            emphasis
             struck={false}
             testID={`tasks-hub-exam-${id}`}
             trailing={
               <Badge
                 label={short}
-                tone="brand"
+                tone={urgent ? "brand" : "neutral"}
                 size="small"
                 accessibilityLabel={null}
                 style={styles.trailingBadge}
@@ -409,17 +422,43 @@ export function LedgerAddRow({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center" },
-  // The glyph stays on the row's leading inset while its target spans
-  // MinTouchTarget; the text then starts where the ListCell divider does.
-  lead: {
+  taskRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: MinTouchTarget,
+  },
+  // The check ring sits aligned with the standard 16px leading inset while its
+  // 44/48pt circular hit target spans the left edge cleanly.
+  taskLead: {
     width: MinTouchTarget,
     minHeight: MinTouchTarget,
     alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
-    marginStart: -LEAD_OVERHANG,
-    marginEnd: ListGeometry.leadingGap - LEAD_OVERHANG,
+    marginStart: ListGeometry.rowPaddingHorizontal - LEAD_OVERHANG,
+    marginEnd: -LEAD_OVERHANG,
+  },
+  taskBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+    paddingStart: ListGeometry.leadingGap,
+    paddingEnd: ListGeometry.rowPaddingHorizontal,
+    paddingVertical: ROW_PADDING_VERTICAL,
+  },
+  examRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: MinTouchTarget,
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+    paddingVertical: ROW_PADDING_VERTICAL,
+    gap: ListGeometry.leadingGap,
+  },
+  examLead: {
+    width: GLYPH,
+    alignItems: "center",
+    justifyContent: "center",
   },
   body: {
     flex: 1,

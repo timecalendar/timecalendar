@@ -16,6 +16,7 @@ export const MATERIAL_GLYPHS = {
   check_box_outline_blank: 0xe835,
   check_circle: 0xe86c,
   checklist: 0xe6b1,
+  chevron_right: 0xe5cc,
   close: 0xe5cd,
   delete: 0xe872,
   edit: 0xe3c9,

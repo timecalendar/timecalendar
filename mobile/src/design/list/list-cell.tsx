@@ -25,6 +25,9 @@ export type ListCellProps = {
   // The divider below the cell starts at the text, past a leading element of
   // this width (as on a ListRow with `leading`).
   leadingWidth?: number | undefined
+  // Set false when the child Pressable owns the row's padding so Android
+  // ripples fill the entire cell edge-to-edge and clip to its rounded corners.
+  padded?: boolean | undefined
   style?: StyleProp<ButtonLayoutStyle>
 }
 
@@ -38,6 +41,7 @@ export function ListCell({
   testID,
   position: ownPosition,
   leadingWidth,
+  padded = true,
   style,
 }: ListCellProps) {
   const palette = useListPalette()
@@ -46,11 +50,15 @@ export function ListCell({
   const plain = useContext(ListPlainContext)
   const geometry =
     Platform.OS === "ios" ? ListGeometry.ios : ListGeometry.android
-  const content: ViewStyle = {
-    minHeight: geometry.rowMinHeight,
-    paddingVertical: geometry.rowPaddingVertical,
-    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-  }
+  const content: ViewStyle = padded
+    ? {
+        minHeight: geometry.rowMinHeight,
+        paddingVertical: geometry.rowPaddingVertical,
+        paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+      }
+    : {
+        minHeight: geometry.rowMinHeight,
+      }
   return (
     <View
       testID={testID}
