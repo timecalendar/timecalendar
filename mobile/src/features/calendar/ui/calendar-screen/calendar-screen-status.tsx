@@ -1,15 +1,22 @@
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
+import { useIsOnline } from "@/api/query-managers"
 import { ErrorNotice, type StatusSymbol, StatusView } from "@/design"
+import {
+  useUserCalendars,
+  useUserCalendarsLoaded,
+} from "@/features/calendar-sources"
 import { Spacing } from "@/theme"
 
 /**
- * What the calendar should tell the user above its content, most urgent first:
+ * What the calendar should tell the user, most urgent first:
  * - `offline`: the device has no network; the shown events are the last update.
  * - `sync-error`: the last refresh failed (offline or server); the shown events
  *   are the last good update.
  * - `no-calendars`: nothing is subscribed, so a refresh cannot bring events.
+ *   The screen's floating import prompt says so, over the grid instead of
+ *   above it, so this banner stays out of the flow.
  * - `all-hidden`: calendars exist but every one is hidden.
  * - `empty`: the visible period has no events (Agenda only — an empty grid
  *   already says so in Day and Week).
@@ -43,6 +50,25 @@ export function resolveCalendarStatus({
   return null
 }
 
+/**
+ * The screen-wide status, plus whether no calendar exists at all. The latter is
+ * its own fact, not the status: an offline or failed refresh outranks it in the
+ * banner, yet the floating import prompt still offers the way in.
+ */
+export function useCalendarScreenStatus(isError: boolean) {
+  const calendars = useUserCalendars()
+  const calendarsLoaded = useUserCalendarsLoaded()
+  const status = resolveCalendarStatus({
+    isOnline: useIsOnline(),
+    isError,
+    calendarsLoaded,
+    calendarCount: calendars.length,
+    visibleCalendarCount: calendars.filter((calendar) => calendar.visible)
+      .length,
+  })
+  return { status, hasNoCalendars: calendarsLoaded && calendars.length === 0 }
+}
+
 export function CalendarScreenStatus({
   status,
   isSyncing,
@@ -58,7 +84,7 @@ export function CalendarScreenStatus({
   inset?: boolean
 }) {
   const { t } = useTranslation()
-  if (status === null) return null
+  if (status === null || status === "no-calendars") return null
   const bannerStyle = [styles.banners, !inset && styles.flush]
   if (status === "sync-error" || status === "offline") {
     return (
@@ -87,13 +113,11 @@ export function CalendarScreenStatus({
   const manage = status === "empty" ? undefined : onManageCalendars
   const message = {
     empty: t("calendar.empty"),
-    "no-calendars": t("calendar.status.noCalendars"),
     "all-hidden": t("calendar.status.allHidden"),
   }[status]
   const testID = status === "empty" ? "calendar-empty" : `calendar-${status}`
   const symbols: Record<typeof status, StatusSymbol> = {
     empty: { ios: "calendar", android: "event_busy" },
-    "no-calendars": { ios: "calendar.badge.plus", android: "calendar_month" },
     "all-hidden": { ios: "eye.slash", android: "visibility_off" },
   }
   return (

@@ -8,6 +8,7 @@ export const MATERIAL_GLYPHS = {
   arrow_forward: 0xe5c8,
   bedtime: 0xef44,
   bolt: 0xea0b,
+  calendar_add_on: 0xef85,
   calendar_month: 0xebcc,
   calendar_today: 0xe935,
   check: 0xe5ca,

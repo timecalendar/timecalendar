@@ -55,6 +55,7 @@ export {
   type SheetHeaderAction,
   type SheetHeaderProps,
 } from "@/components/chrome/sheet-header"
+export { TabBarOverlay } from "@/components/chrome/tab-bar-overlay"
 
 // @expo/ui — wrapper landed (A2 / TIM-131). The Settings screen is the first
 // `@expo/ui` consumer (discharging the theming-D6 deferral), so the boundary-only

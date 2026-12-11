@@ -205,23 +205,26 @@ describe("SchoolPickerScreen", () => {
     expect(searchBar().placeholder).toBe("Search schools")
   })
 
-  it("closes the presented add-school flow with a native xmark", async () => {
-    mockUseLocalSearchParams.mockReturnValue({ source: "calendar-management" })
-    mockUseSchools.mockReturnValue(ready([]))
-    await render(<SchoolPickerScreen />)
+  it.each(["calendar-management", "home", "calendar"])(
+    "closes the add-school flow presented from %s with a native xmark",
+    async (source) => {
+      mockUseLocalSearchParams.mockReturnValue({ source })
+      mockUseSchools.mockReturnValue(ready([]))
+      await render(<SchoolPickerScreen />)
 
-    const close = headerBarItem(
-      screenOptions(),
-      "left",
-      "onboarding-school-close",
-    )
-    expect(close).toMatchObject({
-      accessibilityLabel: "Close",
-      icon: { type: "sfSymbol", name: "xmark" },
-    })
-    close?.onPress()
-    expect(mockDismiss).toHaveBeenCalledTimes(1)
-  })
+      const close = headerBarItem(
+        screenOptions(),
+        "left",
+        "onboarding-school-close",
+      )
+      expect(close).toMatchObject({
+        accessibilityLabel: "Close",
+        icon: { type: "sfSymbol", name: "xmark" },
+      })
+      close?.onPress()
+      expect(mockDismiss).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it("renders a row per school with the subtitle context line", async () => {
     mockUseSchools.mockReturnValue(

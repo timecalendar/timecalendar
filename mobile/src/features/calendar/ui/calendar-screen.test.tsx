@@ -6,6 +6,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native"
 import * as Localization from "expo-localization"
 import { router, useIsFocused, useLocalSearchParams } from "expo-router"
@@ -24,6 +25,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
 import { isDevVariant } from "@/config/variant"
+import { haptics } from "@/design"
 import {
   useUserCalendars,
   useUserCalendarsLoaded,
@@ -68,6 +70,7 @@ import {
 } from "@/test-support/owned-calendar/pager-driver"
 import {
   Colors,
+  Layout,
   resolveEventAppearance,
   resolveResponsiveLayout,
 } from "@/theme"
@@ -1836,29 +1839,35 @@ describe("CalendarScreen retained Agenda", () => {
     expect(mockSync).toHaveBeenCalledTimes(1)
   })
 
-  it.each([
-    ["no-calendars", []],
-    ["all-hidden", [false, false]],
-  ] as const)(
-    "explains %s in Week and opens calendar management",
-    async (status, visibility) => {
-      mockUseUserCalendars.mockReturnValue(
-        visibility.map((visible, index) =>
-          userCalendar(`calendar-${index}`, visible),
-        ),
-      )
-      await render(<CalendarScreen />)
+  it("explains all-hidden in Week and opens calendar management", async () => {
+    mockUseUserCalendars.mockReturnValue([
+      userCalendar("calendar-0", false),
+      userCalendar("calendar-1", false),
+    ])
+    await render(<CalendarScreen />)
 
-      expect(screen.getByTestId(`calendar-${status}`)).toBeOnTheScreen()
-      await fireEvent.press(screen.getByTestId("calendar-manage"))
-      expect(mockPush).toHaveBeenCalledWith("/user-calendars")
-    },
-  )
+    expect(screen.getByTestId("calendar-all-hidden")).toBeOnTheScreen()
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+    await fireEvent.press(screen.getByTestId("calendar-manage"))
+    expect(mockPush).toHaveBeenCalledWith("/user-calendars")
+  })
 
   it("waits for the calendars read before explaining a missing calendar", async () => {
     mockUseUserCalendars.mockReturnValue([])
     mockUseUserCalendarsLoaded.mockReturnValue(false)
     await render(<CalendarScreen />)
+    expect(screen.queryByTestId("calendar-no-calendars")).toBeNull()
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+  })
+
+  it("floats the import prompt in Agenda without the empty-period notice", async () => {
+    mockUseUserCalendars.mockReturnValue([])
+    mockUseCalendarEvents.mockReturnValue([])
+    await render(<CalendarScreen />)
+    await openAgenda()
+
+    expect(screen.getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+    expect(screen.queryByTestId("calendar-empty")).toBeNull()
     expect(screen.queryByTestId("calendar-no-calendars")).toBeNull()
   })
 
@@ -1917,6 +1926,113 @@ describe("CalendarScreen retained Agenda", () => {
 
     expect(screen.getByText("Algorithms")).toBeOnTheScreen()
     expect(screen.getByText("Personal")).toBeOnTheScreen()
+  })
+})
+
+describe("CalendarScreen floating import prompt", () => {
+  const mockSelectionHaptic = jest.spyOn(haptics, "selection")
+
+  beforeEach(() => {
+    mockUseUserCalendars.mockReturnValue([])
+    mockSelectionHaptic.mockClear()
+  })
+
+  it("floats over the full-screen grid instead of pushing it down", async () => {
+    await render(<CalendarScreen />)
+
+    // The old in-flow block above the weekday strip is gone…
+    expect(screen.queryByTestId("calendar-no-calendars")).toBeNull()
+    expect(screen.getByTestId("owned-calendar-canvas")).toBeOnTheScreen()
+    // …and the prompt rides an absolute, touch-transparent lane inside the
+    // calendar's own area, so the grid keeps every gesture around the card.
+    const owner = screen.getByTestId("calendar-full-bleed-owner")
+    const lane = within(owner).getByTestId("calendar-import-prompt-lane")
+    expect(StyleSheet.flatten(lane.props.style)).toMatchObject({
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+    })
+    expect(lane.props.pointerEvents).toBe("box-none")
+    expect(within(lane).getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+    expect(screen.getByText("No timetable yet")).toBeOnTheScreen()
+    expect(screen.getByText("Import it to see your classes")).toBeOnTheScreen()
+  })
+
+  it("opens the import journey straight at the institution step", async () => {
+    await render(<CalendarScreen />)
+
+    const importButton = screen.getByRole("button", {
+      name: "Import your timetable",
+    })
+    expect(importButton.props.accessibilityHint).toBe(
+      "Choose your school and import your timetable",
+    )
+    await fireEvent.press(importButton)
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/onboarding/school",
+      params: { source: "calendar" },
+    })
+  })
+
+  it("dismisses with a haptic and stays dismissed across views", async () => {
+    await render(<CalendarScreen />)
+
+    await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))
+    expect(mockSelectionHaptic).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+    expect(mockPush).not.toHaveBeenCalled()
+
+    await chooseCalendarView("agenda")
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+  })
+
+  it("offers the import again once calendars come and go", async () => {
+    const view = await render(<CalendarScreen />)
+    await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+
+    mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+    await view.rerender(<CalendarScreen />)
+    expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+
+    mockUseUserCalendars.mockReturnValue([])
+    await view.rerender(<CalendarScreen />)
+    expect(screen.getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+  })
+
+  it("keeps the compact offline banner and still offers the import", async () => {
+    onlineManager.setOnline(false)
+    try {
+      await render(<CalendarScreen />)
+
+      expect(screen.getByTestId("calendar-offline")).toBeOnTheScreen()
+      expect(screen.getByTestId("calendar-import-prompt")).toBeOnTheScreen()
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true)
+      })
+    }
+  })
+
+  it("rests above the Add FAB on Android", async () => {
+    const original = Platform.OS
+    Platform.OS = "android"
+    try {
+      await render(<CalendarScreen />)
+
+      expect(screen.getByTestId("calendar-fab")).toBeOnTheScreen()
+      const lane = screen.getByTestId("calendar-import-prompt-lane")
+      expect(lane.props.pointerEvents).toBe("box-none")
+      expect(
+        StyleSheet.flatten(lane.props.style).paddingBottom,
+      ).toBeGreaterThanOrEqual(Layout.fabClearance)
+      await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))
+      expect(screen.queryByTestId("calendar-import-prompt")).toBeNull()
+    } finally {
+      Platform.OS = original
+    }
   })
 })
 
