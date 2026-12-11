@@ -57,7 +57,11 @@ import {
 import { LocaleSynchronizer } from "@/i18n/locale-synchronizer"
 import { buildNavTheme, Colors } from "@/theme"
 import { OtaUpdateRuntime } from "@/updates"
-import { WorkspaceProvider } from "@/workspace"
+import {
+  NativeLayoutObserver,
+  WorkspaceContinuityCoordinator,
+  WorkspaceProvider,
+} from "@/workspace"
 
 // Anchor the back stack at the tab group so a cold deep link into a non-tab
 // route (e.g. timecalendar-dev://personal-event-form, or a notification target)
@@ -199,6 +203,8 @@ export default function RootLayout() {
               <ClassRemindersRuntime />
               <LocaleSynchronizer />
               <WorkspaceProvider>
+                <NativeLayoutObserver />
+                <WorkspaceContinuityCoordinator />
                 <ThemeProvider value={navTheme}>
                   {/* Not style="auto": "auto" reads the DEVICE scheme, while the
                 app may run a Settings theme override (C1) — light glyphs on

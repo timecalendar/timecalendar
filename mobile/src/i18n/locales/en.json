@@ -1379,6 +1379,8 @@
   "home.summary.doneToday": "Classes are done for today",
   "home.summary.doneTodayNext": "Classes are done. {{day}} starts at {{time}}",
   "home.summary.noClassesNext": "No classes today. {{day}} starts at {{time}}",
+  "home.summary.noClassesNextWithTasks_one": "No classes today. {{day}} at {{time}} · {{count}} task due",
+  "home.summary.noClassesNextWithTasks_other": "No classes today. {{day}} at {{time}} · {{count}} tasks due",
   "home.calendarPreview.restOfToday": "Rest of today",
   "home.calendarPreview.openCalendar": "Open calendar",
   "home.calendarPreview.nothingElseToday": "Nothing else today",

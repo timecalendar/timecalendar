@@ -1,4 +1,10 @@
 export {
+  type ContinuityTransition,
+  resolveContinuityTransition,
+  WorkspaceContinuityCoordinator,
+} from "./continuity"
+export { NativeLayoutObserver } from "./native-layout-observer"
+export {
   useWorkspaceActions,
   useWorkspaceLayout,
   useWorkspaceState,

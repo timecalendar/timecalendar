@@ -1379,6 +1379,8 @@
   "home.summary.doneToday": "Vos cours sont terminés pour aujourd’hui",
   "home.summary.doneTodayNext": "Journée terminée. {{day}} débute à {{time}}",
   "home.summary.noClassesNext": "Pas de cours aujourd’hui. {{day}} débute à {{time}}",
+  "home.summary.noClassesNextWithTasks_one": "Pas de cours aujourd’hui. {{day}} à {{time}} · {{count}} tâche à faire",
+  "home.summary.noClassesNextWithTasks_other": "Pas de cours aujourd’hui. {{day}} à {{time}} · {{count}} tâches à faire",
   "home.calendarPreview.restOfToday": "Reste de la journée",
   "home.calendarPreview.openCalendar": "Ouvrir le calendrier",
   "home.calendarPreview.nothingElseToday": "Rien d’autre aujourd’hui",
