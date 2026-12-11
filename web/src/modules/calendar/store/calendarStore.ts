@@ -422,7 +422,34 @@ export function resetSubjectRule(
 }
 
 export function resetAllSubjectRules(state: WorkspaceState): WorkspaceState {
-  return { ...state, subjects: {} }
+  return {
+    ...state,
+    subjects: {},
+    examOverrides: {
+      ...state.examOverrides,
+      forcedSubjects: [],
+      dismissedSubjects: [],
+    },
+  }
+}
+
+export function restoreSubjectRulesSnapshot(
+  state: WorkspaceState,
+  snapshot: {
+    subjects: Record<string, SubjectRule>
+    examOverrides: ExamOverrides
+  },
+): WorkspaceState {
+  return {
+    ...state,
+    subjects: { ...snapshot.subjects },
+    examOverrides: {
+      forcedUids: [...snapshot.examOverrides.forcedUids],
+      dismissedUids: [...snapshot.examOverrides.dismissedUids],
+      forcedSubjects: [...snapshot.examOverrides.forcedSubjects],
+      dismissedSubjects: [...snapshot.examOverrides.dismissedSubjects],
+    },
+  }
 }
 
 /**
@@ -635,7 +662,10 @@ function parseSubjects(raw: unknown): Record<string, SubjectRule> {
   const subjects: Record<string, SubjectRule> = {}
   for (const [entryKey, value] of Object.entries(raw)) {
     if (!isRecord(value)) continue
-    const rawTitle = optionalString(value.rawTitle, 200) ?? entryKey
+    const rawTitle =
+      typeof value.rawTitle === "string" && value.rawTitle.trim()
+        ? value.rawTitle.trim()
+        : entryKey
     const rule = buildSubjectRule({
       rawTitle,
       customTitle:
@@ -810,6 +840,10 @@ export function createWorkspaceStore(
     resetSubjectRule: (rawTitleOrKey: string) =>
       update(resetSubjectRule(state, rawTitleOrKey)),
     resetAllSubjectRules: () => update(resetAllSubjectRules(state)),
+    restoreSubjectRulesSnapshot: (snapshot: {
+      subjects: Record<string, SubjectRule>
+      examOverrides: ExamOverrides
+    }) => update(restoreSubjectRulesSnapshot(state, snapshot)),
     markExamByUid: (uid: string) => update(markExamByUid(state, uid)),
     dismissExamByUid: (uid: string) => update(dismissExamByUid(state, uid)),
     clearExamByUid: (uid: string) => update(clearExamByUid(state, uid)),

@@ -49,10 +49,7 @@ export function UpcomingExamsPanel({
   store,
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
-  const [scopeTarget, setScopeTarget] = useState<{
-    event: WorkspaceEvent
-    count: number
-  } | null>(null)
+  const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
   const [ignoredOpen, setIgnoredOpen] = useState(false)
 
   const { upcoming, dismissed, subjectCounts } = useMemo(() => {
@@ -88,23 +85,39 @@ export function UpcomingExamsPanel({
 
   if (upcoming.length === 0 && dismissed.length === 0) return null
 
+  const scopeTargetEvent = scopeTargetKey
+    ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
+    : null
+  const scopeTargetCount = scopeTargetEvent
+    ? (subjectCounts.get(
+        normalizeSubjectKey(
+          scopeTargetEvent.originalTitle ?? scopeTargetEvent.title,
+        ),
+      ) ?? 0)
+    : 0
+
   const dismissWithUndo = (
     event: WorkspaceEvent,
     scope: "occurrence" | "subject",
   ) => {
     const snapshot = examOverrides
     const rawTitle = event.originalTitle ?? event.title
-    const source = event.examResolution?.source
-    if (source === "manual-occurrence") {
+    const resolution = event.examResolution
+    if (scope === "subject") {
+      if (resolution?.source === "manual-subject" && !resolution.autoDetected) {
+        store.clearExamBySubject(rawTitle, event.uid)
+      } else {
+        store.dismissExamBySubject(rawTitle, event.uid)
+      }
+    } else if (
+      resolution?.source === "manual-occurrence" &&
+      !resolution.autoDetected
+    ) {
       store.clearExamByUid(event.uid)
-    } else if (source === "manual-subject") {
-      store.clearExamBySubject(rawTitle, event.uid)
-    } else if (scope === "subject") {
-      store.dismissExamBySubject(rawTitle, event.uid)
     } else {
       store.dismissExamByUid(event.uid)
     }
-    setScopeTarget(null)
+    setScopeTargetKey(null)
     toast("Retiré des examens", {
       action: {
         label: "Annuler",
@@ -115,27 +128,28 @@ export function UpcomingExamsPanel({
 
   const handleDismissClick = (event: WorkspaceEvent) => {
     const source = event.examResolution?.source
-    if (source === "manual-occurrence" || source === "manual-subject") {
+    if (source === "manual-occurrence") {
       dismissWithUndo(event, "occurrence")
       return
     }
     const key = normalizeSubjectKey(event.originalTitle ?? event.title)
     const count = key ? (subjectCounts.get(key) ?? 0) : 0
     if (count > 1) {
-      setScopeTarget({ event, count })
+      setScopeTargetKey(event.key)
       return
     }
     dismissWithUndo(event, "occurrence")
   }
 
   const handleRestore = (event: WorkspaceEvent) => {
-    const rawTitle = event.originalTitle ?? event.title
     if (event.examResolution?.source === "dismissed-subject") {
-      store.clearExamBySubject(rawTitle, event.uid)
+      // Restoring a single row in the drawer adds an occurrence-level override
+      // without silently clearing the subject-wide rule for other sessions.
+      store.markExamByUid(event.uid)
     } else {
       store.clearExamByUid(event.uid)
     }
-    toast.success("Examen rétabli")
+    toast.success("Examen rétabli pour cette séance")
   }
 
   return (
@@ -267,8 +281,10 @@ export function UpcomingExamsPanel({
         </Stack>
       )}
 
-      {scopeTarget && (
+      {scopeTargetEvent && scopeTargetCount > 1 && (
         <Box
+          role="region"
+          aria-label="Portée du retrait d’examen"
           sx={(theme) => {
             const { palette } = theme.vars ?? theme
             return {
@@ -290,14 +306,14 @@ export function UpcomingExamsPanel({
             variant="caption"
             sx={{ color: "text.secondary", display: "block", mb: 1.5 }}
           >
-            « {scopeTarget.event.title} » apparaît {scopeTarget.count} fois.
+            « {scopeTargetEvent.title} » apparaît {scopeTargetCount} fois.
           </Typography>
           <Stack spacing={1}>
             <AppButton
               size="small"
               variant="soft"
               fullWidth
-              onClick={() => dismissWithUndo(scopeTarget.event, "occurrence")}
+              onClick={() => dismissWithUndo(scopeTargetEvent, "occurrence")}
             >
               Juste cette séance
             </AppButton>
@@ -305,15 +321,15 @@ export function UpcomingExamsPanel({
               size="small"
               variant="soft"
               fullWidth
-              onClick={() => dismissWithUndo(scopeTarget.event, "subject")}
+              onClick={() => dismissWithUndo(scopeTargetEvent, "subject")}
             >
-              Toutes les {scopeTarget.count} séances
+              Toutes les séances de cette matière
             </AppButton>
             <AppButton
               size="small"
               variant="text"
               fullWidth
-              onClick={() => setScopeTarget(null)}
+              onClick={() => setScopeTargetKey(null)}
             >
               Annuler
             </AppButton>
@@ -379,6 +395,7 @@ export function UpcomingExamsPanel({
                   <AppButton
                     size="small"
                     variant="text"
+                    aria-label={`Rétablir ${event.title} dans les examens`}
                     onClick={() => handleRestore(event)}
                   >
                     Rétablir

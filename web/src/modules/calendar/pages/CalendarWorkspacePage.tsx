@@ -253,11 +253,18 @@ function CalendarWorkspace() {
           ? visibleCalendars[0]!.name
           : "Mon emploi du temps",
     })
-  const exportCalendar = (calendar: SavedCalendar) =>
-    exportIcs(
-      calendar.isDemo ? demoEvents : (eventCache[calendar.token]?.events ?? []),
-      { name: calendar.name },
+  const exportCalendar = (calendar: SavedCalendar) => {
+    const raw = calendar.isDemo
+      ? demoEvents
+      : (eventCache[calendar.token]?.events ?? [])
+    const merged = mergeVisibleEvents(
+      [{ ...calendar, visible: true }],
+      () => raw,
     )
+    exportIcs(applyWorkspaceOverrides(merged, subjects, examOverrides), {
+      name: calendar.name,
+    })
+  }
 
   const content = hasCalendars ? (
     <CalendarViewport

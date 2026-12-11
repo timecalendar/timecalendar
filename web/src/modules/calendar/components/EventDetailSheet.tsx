@@ -15,7 +15,7 @@ import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
   AppButton,
@@ -196,6 +196,7 @@ function EventDetailBody({
   onCustomizeSubject?: (event: WorkspaceEvent) => void
 }) {
   const [dismissScopeOpen, setDismissScopeOpen] = useState(false)
+  const scopePanelId = useId()
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
   const multiDay = start.toDateString() !== lastDay.toDateString()
@@ -283,30 +284,47 @@ function EventDetailBody({
           )}
 
           {!resolution.isExam && resolution.isOverridden && (
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "center", justifyContent: "space-between" }}
-            >
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                {resolution.source === "dismissed-subject"
-                  ? "Jamais compté comme examen (par toi)"
-                  : "Retiré des examens (par toi)"}
-              </Typography>
-              <AppButton
-                size="small"
-                variant="text"
-                onClick={() => {
-                  if (resolution.source === "dismissed-subject") {
-                    store.clearExamBySubject(rawTitle, event.uid)
-                  } else {
-                    store.clearExamByUid(event.uid)
-                  }
-                  toast.success("Statut d’examen rétabli")
-                }}
+            <Stack spacing={1.5}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{ alignItems: "center", justifyContent: "space-between" }}
               >
-                Rétablir
-              </AppButton>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  {resolution.source === "dismissed-subject"
+                    ? "Jamais compté comme examen (par toi)"
+                    : "Retiré des examens (par toi)"}
+                </Typography>
+                <AppButton
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    if (resolution.source === "dismissed-subject") {
+                      store.markExamByUid(event.uid)
+                      toast.success("Séance marquée comme examen")
+                    } else {
+                      store.clearExamByUid(event.uid)
+                      toast.success("Statut d’examen rétabli")
+                    }
+                  }}
+                >
+                  {resolution.source === "dismissed-subject"
+                    ? "Juste cette séance"
+                    : "Rétablir"}
+                </AppButton>
+              </Stack>
+              {resolution.source === "dismissed-subject" && rawTitle.trim() && (
+                <AppButton
+                  size="small"
+                  variant="soft"
+                  onClick={() => {
+                    store.clearExamBySubject(rawTitle, event.uid)
+                    toast.success("Règle de matière rétablie")
+                  }}
+                >
+                  Rétablir toute la matière
+                </AppButton>
+              )}
             </Stack>
           )}
 
@@ -324,11 +342,15 @@ function EventDetailBody({
                   size="small"
                   variant="text"
                   onClick={() => {
-                    store.clearExamByUid(event.uid)
-                    toast("Statut d’examen rétabli")
+                    if (resolution.autoDetected) {
+                      store.dismissExamByUid(event.uid)
+                    } else {
+                      store.clearExamByUid(event.uid)
+                    }
+                    toast("Retiré des examens")
                   }}
                 >
-                  Rétablir
+                  Pas un examen
                 </AppButton>
               </Stack>
               {rawTitle.trim() && (
@@ -347,24 +369,38 @@ function EventDetailBody({
           )}
 
           {resolution.isExam && resolution.source === "manual-subject" && (
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "center", justifyContent: "space-between" }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                Toujours compté comme examen (par toi)
-              </Typography>
-              <AppButton
-                size="small"
-                variant="text"
-                onClick={() => {
-                  store.clearExamBySubject(rawTitle, event.uid)
-                  toast("Statut d’examen rétabli")
-                }}
+            <Stack spacing={1.5}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{ alignItems: "center", justifyContent: "space-between" }}
               >
-                Rétablir
-              </AppButton>
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  Toujours compté comme examen (par toi)
+                </Typography>
+                <AppButton
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    store.dismissExamByUid(event.uid)
+                    toast("Retiré des examens pour cette séance")
+                  }}
+                >
+                  Pas cette séance
+                </AppButton>
+              </Stack>
+              {rawTitle.trim() && (
+                <AppButton
+                  size="small"
+                  variant="soft"
+                  onClick={() => {
+                    store.clearExamBySubject(rawTitle, event.uid)
+                    toast("Règle d’examen réinitialisée pour la matière")
+                  }}
+                >
+                  Réinitialiser pour toute la matière
+                </AppButton>
+              )}
             </Stack>
           )}
 
@@ -383,6 +419,10 @@ function EventDetailBody({
                 <AppButton
                   size="small"
                   variant="text"
+                  aria-expanded={
+                    occurrenceCount > 1 ? dismissScopeOpen : undefined
+                  }
+                  aria-controls={occurrenceCount > 1 ? scopePanelId : undefined}
                   onClick={() => {
                     if (occurrenceCount > 1) {
                       setDismissScopeOpen((open) => !open)
@@ -395,7 +435,7 @@ function EventDetailBody({
                 </AppButton>
               </Stack>
               {dismissScopeOpen && (
-                <Stack spacing={1}>
+                <Stack id={scopePanelId} spacing={1}>
                   <AppButton
                     size="small"
                     variant="soft"

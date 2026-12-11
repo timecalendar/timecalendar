@@ -157,4 +157,38 @@ describe("web subjectOverrides & store persistence", () => {
     expect(store.getSnapshot().subjects).toEqual({})
     expect(store.getSnapshot().examOverrides.forcedSubjects).toEqual([])
   })
+
+  it("clears subject exam rules on resetAllSubjectRules and preserves >200-char rawTitle keys", () => {
+    const storage = memoryStorage()
+    const store = createWorkspaceStore(storage)
+    const longTitle = `${"UE-INF-".repeat(35)}LONG-TITLE`
+    store.saveSubjectRule({
+      rawTitle: longTitle,
+      customTitle: "Court",
+      examRule: "forced",
+    })
+    store.markExamByUid("ev-keep")
+
+    const reloaded = parseWorkspace(storage.getItem(WORKSPACE_STORAGE_KEY))
+    expect(reloaded.subjects[normalizeSubjectKey(longTitle)]?.customTitle).toBe(
+      "Court",
+    )
+
+    const beforeReset = store.getSnapshot()
+    store.resetAllSubjectRules()
+    expect(store.getSnapshot().subjects).toEqual({})
+    expect(store.getSnapshot().examOverrides.forcedSubjects).toEqual([])
+    expect(store.getSnapshot().examOverrides.forcedUids).toEqual(["ev-keep"])
+
+    store.restoreSubjectRulesSnapshot({
+      subjects: beforeReset.subjects,
+      examOverrides: beforeReset.examOverrides,
+    })
+    expect(
+      store.getSnapshot().subjects[normalizeSubjectKey(longTitle)]?.customTitle,
+    ).toBe("Court")
+    expect(store.getSnapshot().examOverrides.forcedSubjects).toEqual([
+      normalizeSubjectKey(longTitle),
+    ])
+  })
 })

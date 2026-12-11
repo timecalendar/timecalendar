@@ -50,7 +50,7 @@ export function SubjectEditorSheet({
     >
       {subject && (
         <SubjectEditorForm
-          key={`${subject.key}:${subject.effectiveColor}:${subject.displayTitle}:${subject.examRule}:${subject.rule?.note ?? ""}`}
+          key={subject.key}
           subject={subject}
           store={store}
           onClose={onClose}
@@ -132,8 +132,18 @@ function SubjectEditorForm({
   }
 
   const handleReset = () => {
+    const snapshot = store.getSnapshot()
     store.resetSubjectRule(subject.key)
-    toast.success("Matière réinitialisée")
+    toast("Matière réinitialisée", {
+      action: {
+        label: "Annuler",
+        onClick: () =>
+          store.restoreSubjectRulesSnapshot({
+            subjects: snapshot.subjects,
+            examOverrides: snapshot.examOverrides,
+          }),
+      },
+    })
     onClose()
   }
 

@@ -57,8 +57,18 @@ export function SubjectsManagerSheet({
             size="small"
             startIcon={<RestartAltRounded />}
             onClick={() => {
+              const snapshot = store.getSnapshot()
               store.resetAllSubjectRules()
-              toast.success("Couleurs et noms des matières réinitialisés")
+              toast("Matières réinitialisées", {
+                action: {
+                  label: "Annuler",
+                  onClick: () =>
+                    store.restoreSubjectRulesSnapshot({
+                      subjects: snapshot.subjects,
+                      examOverrides: snapshot.examOverrides,
+                    }),
+                },
+              })
             }}
           >
             Tout réinitialiser
