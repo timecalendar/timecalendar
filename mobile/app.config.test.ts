@@ -216,8 +216,6 @@ describe("Expo distribution configuration", () => {
       expect(releaseConfig.channels[channel].env).toEqual({
         OTA_CHANNEL: channel,
         BACKEND_ENVIRONMENT_CAPABILITY: channel,
-        // Store signing does not provision the widget extension yet.
-        SCHEDULE_WIDGET_IOS: "0",
       })
       expect(releaseConfig.channels[channel].ios).toMatchObject({
         bundleIdentifier: "fr.samuelprak.timecalendar",
@@ -226,6 +224,12 @@ describe("Expo distribution configuration", () => {
         xcodeproj: "ios/TimeCalendar.xcodeproj",
         matchType: "appstore",
         exportMethod: "app-store",
+        extensions: [
+          {
+            target: "TimeCalendarWidget",
+            bundleIdentifier: "fr.samuelprak.timecalendar.TimeCalendarWidget",
+          },
+        ],
       })
       // Both preview and production upload to Play's internal track first so
       // a production-channel build is verified on real devices before Play
@@ -600,5 +604,9 @@ describe("Store compliance configuration", () => {
       const pattern = new RegExp(`${key}:\\s*["']?${value}["']?`)
       expect(workflow).toMatch(pattern)
     }
+
+    // Store lanes enable the iOS widget extension by default, so OTA workflows
+    // must not override SCHEDULE_WIDGET_IOS.
+    expect(workflow).not.toContain("SCHEDULE_WIDGET_IOS")
   })
 })
