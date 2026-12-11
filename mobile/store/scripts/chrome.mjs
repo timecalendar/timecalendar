@@ -13,6 +13,7 @@ import {
 } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 
 let chrome
 
@@ -80,7 +81,7 @@ export function screenshotHtml(html, width, height) {
         "--default-background-color=00000000",
         `--window-size=${width},${height}`,
         `--screenshot=${shot}`,
-        `file://${page}`,
+        pathToFileURL(page).href,
       ],
       { stdio: "ignore" },
     )

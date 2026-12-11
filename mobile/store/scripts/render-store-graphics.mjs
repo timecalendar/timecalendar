@@ -147,13 +147,14 @@ function renderGraphics() {
   const icon = decodePng(
     readFileSync(join(mobile, "assets", "images", "icon.png")),
   )
-  write(join(store, "graphics", "play-icon-512.png"), resize(icon, 512, 512))
-
+  // Drawn before either file is written, so a failed render (no Chrome, no
+  // web font) never leaves one graphic newer than the other.
   const feature = decodePng(screenshotHtml(featureGraphicHtml(), 1024, 500))
   if (feature.width !== 1024 || feature.height !== 500)
     throw new Error(
       `Chrome drew the feature graphic at ${feature.width}×${feature.height}, not 1024×500`,
     )
+  write(join(store, "graphics", "play-icon-512.png"), resize(icon, 512, 512))
   write(join(store, "graphics", "feature-graphic.png"), feature)
 }
 
