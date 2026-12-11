@@ -6,7 +6,7 @@ import {
   type RenderResult,
 } from "@testing-library/react-native"
 import { router, useLocalSearchParams } from "expo-router"
-import { Alert } from "react-native"
+import { Alert, StyleSheet } from "react-native"
 
 import { EXAM_OVERRIDES_KEYS, getExamOverrides } from "@/features/calendar/data"
 import {
@@ -265,5 +265,21 @@ describe("SubjectEditorScreen", () => {
     })
     expect(getExamOverrides().forcedSubjects).toEqual(["mat101"])
     expect(router.back).toHaveBeenCalled()
+  })
+
+  it("gives the emoji and exam menu rows the section's width on iOS", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    for (const menu of [
+      "subject-editor-emoji-menu",
+      "subject-editor-exam-menu",
+    ]) {
+      // FullWidthMenuView: the trigger spans the slot instead of shrinking
+      // the grouped row to its text inside the context menu's host.
+      expect(view.getByTestId(`${menu}-slot`)).toBeTruthy()
+      expect(
+        StyleSheet.flatten(view.getByTestId(`${menu}-trigger`).props.style)
+          .width,
+      ).toBe("100%")
+    }
   })
 })

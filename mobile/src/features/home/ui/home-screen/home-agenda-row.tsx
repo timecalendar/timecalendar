@@ -189,6 +189,7 @@ export function HomeAgendaRow({
       event={event}
       commands={commands}
       menuRef={menuRef}
+      testID={`${testIDPrefix}-menu-${event.id}`}
       style={styles.menu}
     >
       <EventRowSurface

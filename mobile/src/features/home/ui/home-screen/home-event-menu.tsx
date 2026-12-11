@@ -1,8 +1,18 @@
 import { type ReactNode, type RefObject, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, type StyleProp, type ViewStyle } from "react-native"
+import {
+  Platform,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native"
 
-import { type MenuComponentRef, MenuView } from "@/components/chrome"
+import {
+  FullWidthMenuView,
+  type MenuComponentRef,
+  MenuView,
+} from "@/components/chrome"
 import { haptics } from "@/design"
 import { type CalendarEvent } from "@/features/calendar/data"
 
@@ -47,12 +57,14 @@ export function HomeEventMenu({
   commands,
   menuRef,
   style,
+  testID,
   children,
 }: {
   event: CalendarEvent
   commands: HomeEventCommands
   menuRef: RefObject<MenuComponentRef | null>
   style?: StyleProp<ViewStyle>
+  testID?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -86,17 +98,54 @@ export function HomeEventMenu({
         },
   ].filter((action) => action !== null)
 
+  const onPressAction = ({
+    nativeEvent,
+  }: {
+    nativeEvent: { event: string }
+  }) => {
+    if (isCommandId(nativeEvent.event)) commands[nativeEvent.event](event)
+  }
+
+  if (Platform.OS === "ios") {
+    // The iOS context menu hosts the row as its own layout root, where it
+    // would shrink to its shortest text (a time column and a clipped ring):
+    // FullWidthMenuView gives it the lane's width.
+    return (
+      <FullWidthMenuView
+        ref={menuRef}
+        {...(testID === undefined ? {} : { testID })}
+        shouldOpenOnLongPress
+        actions={actions}
+        onPressAction={onPressAction}
+        {...(style === undefined ? {} : { style })}
+      >
+        {children}
+      </FullWidthMenuView>
+    )
+  }
+
+  // Android's MenuView wraps its child in Host(matchContents), which
+  // shrink-wraps the row to its text. The row renders full width instead, and
+  // the M3 dropdown hangs off a 1pt anchor at its leading edge; the row's own
+  // onLongPress opens it through the ref.
   return (
-    <MenuView
-      ref={menuRef}
-      shouldOpenOnLongPress
-      actions={actions}
-      onPressAction={({ nativeEvent }) => {
-        if (isCommandId(nativeEvent.event)) commands[nativeEvent.event](event)
-      }}
-      style={style}
-    >
+    <View testID={testID} style={style}>
       {children}
-    </MenuView>
+      <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
+        <MenuView
+          ref={menuRef}
+          shouldOpenOnLongPress
+          actions={actions}
+          onPressAction={onPressAction}
+        >
+          <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
+        </MenuView>
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  androidMenuAnchor: { position: "absolute", top: 0, start: 0 },
+  androidMenuAnchorBox: { width: 1, height: 1 },
+})

@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native"
 
 import {
   ColorDot,
-  EVENT_ACCENT_BAR_WIDTH,
+  Icon,
   joinRowName,
   ListRow,
   ListSection,
@@ -18,13 +18,12 @@ import {
   type TasksSummary,
   useTasksHub,
 } from "@/features/tasks-hub/data"
-import { ColorDotSize, Spacing } from "@/theme"
+import { IconSize, Spacing, useTheme } from "@/theme"
 
-import { AGENDA_COLUMN_GAP, type AgendaColumns } from "./agenda-columns"
-import { ColumnGlyph, ColumnLeading } from "./column-leading"
+import type { AgendaColumns } from "./agenda-columns"
 import { nextDayLabels } from "./next-day-labels"
 
-// The day's course colors drawn on the agenda's bar axis, at most this many.
+// The day's course colors under its badge, at most this many.
 const MAX_DAY_DOTS = 4
 
 export type HomeComingUpProps = {
@@ -81,9 +80,9 @@ function dayColors(nextDay: NextActiveDay): string[] {
   return [...colors]
 }
 
-// The next active day folded into one row while today still has classes: the
-// first class's start over the weekday in the time column ("08:00" / "Mon"),
-// "Monday · 4 classes until 17:00", then where the day starts.
+// The next active day folded into one row while today still has classes: a
+// compact day badge ("Mon" over "14", the day's course dots under it), the
+// day's span ("4 classes · 08:00 – 17:00"), then where the day starts.
 function NextDayRow({
   nextDay,
   now,
@@ -114,28 +113,28 @@ function NextDayRow({
   return (
     <ListRow
       testID="home-next-day"
-      // At accessibility sizes the time column gives way to the text, which
-      // then names the whole span itself.
-      label={joinDot([
-        labels.dayName,
-        columns.stacked ? labels.spokenSummary : labels.summary,
-      ])}
+      // The badge names the day; at accessibility sizes it gives way to the
+      // text, which then names the day itself.
+      label={
+        columns.stacked
+          ? joinDot([labels.dayName, labels.spokenSummary])
+          : labels.spokenSummary
+      }
       subtitle={labels.subtitle}
       leading={
         columns.stacked
           ? undefined
           : {
               element: (
-                <DayColumn
+                <DayBadge
                   day={nextDay.day}
-                  start={labels.start}
                   colors={colors}
-                  columns={columns}
+                  width={columns.badgeWidth}
                   locale={locale}
                   displayZone={displayZone}
                 />
               ),
-              width: columns.leadingWidth,
+              width: columns.badgeWidth,
             }
       }
       accessibilityLabel={joinRowName([
@@ -199,14 +198,8 @@ function TasksRow({
         columns.stacked
           ? undefined
           : {
-              element: (
-                <ColumnGlyph
-                  ios="checklist"
-                  android="checklist"
-                  columns={columns}
-                />
-              ),
-              width: columns.leadingWidth,
+              element: <TasksGlyph width={columns.badgeWidth} />,
+              width: columns.badgeWidth,
             }
       }
       hint={t("tasksHub.summary.hint")}
@@ -216,54 +209,72 @@ function TasksRow({
   )
 }
 
-// The time column of the next day's row: the first class's start over the
-// weekday ("08:00" / "Mon"), or the weekday over the date for a day of
-// all-day items.
-function DayColumn({
+// The next day's row leads with a compact badge, like a calendar date tile:
+// the weekday over the day of the month, then the day's course colors in one
+// line of small dots.
+function DayBadge({
   day,
-  start,
   colors,
-  columns,
+  width,
   locale,
   displayZone,
 }: {
   day: Date
-  start: string | undefined
   colors: readonly string[]
-  columns: AgendaColumns
+  width: number
   locale: "fr" | "en"
   displayZone: string
 }) {
-  const { weekday, date } = formatHomeDayParts(day, locale, displayZone)
+  const { weekday, dayOfMonth } = formatHomeDayParts(day, locale, displayZone)
   return (
-    <ColumnLeading columns={columns}>
-      <View style={{ width: columns.timeWidth }}>
-        <ThemedText
-          testID="home-next-day-start"
-          type="label"
-          numberOfLines={1}
-          style={start === undefined ? undefined : styles.tabular}
-        >
-          {start ?? weekday}
-        </ThemedText>
-        <ThemedText type="footnote" tone="secondary" numberOfLines={1}>
-          {start === undefined ? date : weekday}
-        </ThemedText>
-      </View>
-      {/* The day's course colors, centered on the agenda's bar axis. */}
-      <View testID="home-next-day-dots" style={styles.dots}>
-        {colors.map((color) => (
-          <ColorDot key={color} color={color} size="small" />
-        ))}
-      </View>
-    </ColumnLeading>
+    <View testID="home-next-day-badge" style={[styles.slot, { width }]}>
+      <ThemedText
+        type="footnote"
+        tone="secondary"
+        numberOfLines={1}
+        style={styles.centered}
+      >
+        {weekday}
+      </ThemedText>
+      <ThemedText
+        testID="home-next-day-date"
+        type="headline"
+        numberOfLines={1}
+        style={[styles.centered, styles.tabular]}
+      >
+        {dayOfMonth}
+      </ThemedText>
+      {colors.length === 0 ? null : (
+        <View testID="home-next-day-dots" style={styles.dots}>
+          {colors.map((color) => (
+            <ColorDot key={color} color={color} size="small" />
+          ))}
+        </View>
+      )}
+    </View>
   )
 }
 
-const DOT_OFFSET =
-  AGENDA_COLUMN_GAP - (ColorDotSize.small - EVENT_ACCENT_BAR_WIDTH) / 2
+// The Tasks & exams glyph, centered in the same slot as the day badge so both
+// rows' text starts on one column.
+function TasksGlyph({ width }: { width: number }) {
+  const theme = useTheme()
+  return (
+    <View testID="home-tasks-glyph" style={[styles.slot, { width }]}>
+      <Icon
+        ios="checklist"
+        android="checklist"
+        size={IconSize.large}
+        color={theme.textSecondary}
+        scaling="fixed"
+      />
+    </View>
+  )
+}
 
 const styles = StyleSheet.create({
-  dots: { marginStart: DOT_OFFSET, gap: Spacing.half },
+  slot: { alignItems: "center", justifyContent: "center" },
+  centered: { textAlign: "center" },
+  dots: { flexDirection: "row", gap: Spacing.half, marginTop: Spacing.half },
   tabular: { fontVariant: ["tabular-nums"] },
 })

@@ -1,9 +1,10 @@
 import { router } from "expo-router"
-import { useRef, useState } from "react"
+import { type ComponentProps, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, StyleSheet, View } from "react-native"
 
 import {
+  FullWidthMenuView,
   type MenuComponentRef,
   MenuView,
   SheetHeader,
@@ -227,8 +228,9 @@ function SubjectMetaSection({
 
   return (
     <ListSection testID="subject-editor-emoji-section">
-      <MenuView
+      <RowMenuView
         key="emoji-menu"
+        testID="subject-editor-emoji-menu"
         ref={emojiMenu}
         actions={emojiActions}
         onPressAction={({ nativeEvent }) => {
@@ -247,9 +249,10 @@ function SubjectMetaSection({
           hint={t("subjects.editor.emojiHint")}
           onPress={() => emojiMenu.current?.show()}
         />
-      </MenuView>
-      <MenuView
+      </RowMenuView>
+      <RowMenuView
         key="exam-menu"
+        testID="subject-editor-exam-menu"
         ref={examMenu}
         actions={examActionsList}
         onPressAction={({ nativeEvent }) => {
@@ -267,7 +270,7 @@ function SubjectMetaSection({
           hint={t("subjects.editor.examHint")}
           onPress={() => examMenu.current?.show()}
         />
-      </MenuView>
+      </RowMenuView>
     </ListSection>
   )
 }
@@ -486,6 +489,17 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         ) : null}
       </KeyboardSafeActionLayout>
     </>
+  )
+}
+
+// The emoji and exam rows open their menus on tap. On iOS the context menu
+// hosts its trigger as its own layout root, where a grouped row would shrink
+// to its text, so FullWidthMenuView gives it the section's width.
+function RowMenuView(props: ComponentProps<typeof MenuView>) {
+  return Platform.OS === "ios" ? (
+    <FullWidthMenuView {...props} />
+  ) : (
+    <MenuView {...props} />
   )
 }
 

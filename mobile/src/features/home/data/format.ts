@@ -74,15 +74,15 @@ export function formatGapDuration(totalMinutes: number): string {
     : `${hours} h ${String(minutes).padStart(2, "0")}`
 }
 
-/** The two lines of a day in the agenda's time column: "Mon" over "14 Dec". */
+/** A compact day badge's two lines: "Mon" over "14" / "lun." over "14". */
 export function formatHomeDayParts(
   day: Date,
   locale: AppLocale,
   zone: string,
-): { weekday: string; date: string } {
+): { weekday: string; dayOfMonth: string } {
   return {
     weekday: format(day, zone, "EEE", locale),
-    date: format(day, zone, "d MMM", locale),
+    dayOfMonth: format(day, zone, "d", locale),
   }
 }
 
