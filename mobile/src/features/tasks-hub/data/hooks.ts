@@ -24,7 +24,9 @@ import {
 } from "@/features/calendar/data"
 import {
   add as addChecklistItem,
+  type ChecklistItem,
   findByEvent,
+  remove as removeChecklistItem,
   rowToChecklistItem,
   setChecked as setChecklistItemChecked,
 } from "@/features/event-checklists/data"
@@ -217,6 +219,13 @@ export interface TaskActions {
   setChecked: (uuid: string, isChecked: boolean) => Promise<boolean>
   /** Append a task to an event's checklist; `true` when it persisted. */
   addTask: (eventUid: string, content: string) => Promise<boolean>
+  /** Delete a task (a hard delete); `true` when it persisted. */
+  removeTask: (uuid: string) => Promise<boolean>
+  /**
+   * Put a deleted task back exactly as it was (same uuid, order and dates),
+   * the Undo of `removeTask`; `true` when it persisted.
+   */
+  restoreTask: (item: ChecklistItem) => Promise<boolean>
   /** True after a write threw — the screen shows an accessible notice. */
   failed: boolean
 }
@@ -246,5 +255,14 @@ export function useTaskActions(): TaskActions {
       })
     })
 
-  return { setChecked, addTask, failed }
+  // The hub deletes one task at a time and offers Undo, so the remaining items
+  // keep their `order` (a gap is harmless: the event checklist sorts by it, and
+  // the restored item slots back into its own place).
+  const removeTask = (uuid: string) =>
+    run("remove", () => removeChecklistItem(uuid))
+
+  const restoreTask = (item: ChecklistItem) =>
+    run("restore", () => addChecklistItem(item))
+
+  return { setChecked, addTask, removeTask, restoreTask, failed }
 }

@@ -46,6 +46,28 @@ describe("FloatingAction on android", () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it("spells its label out beside the icon when extended", async () => {
+    const onPress = jest.fn()
+    const view = await render(
+      <FloatingAction
+        icon={{ ios: "plus", android: "add" }}
+        label="Add task"
+        testID="fab"
+        extended
+        onPress={onPress}
+      />,
+    )
+    const fab = view.getByTestId("fab")
+    expect(fab.props.extended).toBe(true)
+    expect(fab.props.accessibilityRole).toBe("button")
+    expect(view.getByText("Add task")).toBeTruthy()
+    expect(
+      view.getByTestId("compose-icon").props.accessibilityLabel,
+    ).toBeUndefined()
+    await fireEvent.press(fab)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it.each(["light", "dark"] as const)(
     "seeds its host from the %s scheme",
     async (scheme) => {

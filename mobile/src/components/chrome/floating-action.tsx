@@ -1,6 +1,8 @@
 import {
+  ExtendedFloatingActionButton,
   FloatingActionButton,
   Icon as MaterialIcon,
+  Text as MaterialText,
 } from "@expo/ui/jetpack-compose"
 import { testID } from "@expo/ui/jetpack-compose/modifiers"
 import { Platform, StyleSheet } from "react-native"
@@ -20,6 +22,9 @@ export type FloatingActionProps = {
   label: string
   testID: string
   onPress: () => void
+  // The M3 extended FAB: the label shows beside the icon. For a screen whose
+  // one primary action is worth spelling out ("Add task").
+  extended?: boolean | undefined
 }
 
 // iOS adds through the navigation bar; only Material pages carry a FAB.
@@ -28,6 +33,7 @@ export function FloatingAction({
   label,
   testID: fabTestID,
   onPress,
+  extended = false,
 }: FloatingActionProps) {
   const bottomInset = useBottomSystemInset()
   if (Platform.OS === "ios") return null
@@ -37,15 +43,33 @@ export function FloatingAction({
       // Lift above Android's edge-to-edge gesture bar.
       style={[styles.floatingAction, { bottom: Spacing.three + bottomInset }]}
     >
-      <FloatingActionButton onClick={onPress} modifiers={[testID(fabTestID)]}>
-        <FloatingActionButton.Icon>
-          <MaterialIcon
-            source={materialSymbolSource(icon.android)}
-            contentDescription={label}
-            size={24}
-          />
-        </FloatingActionButton.Icon>
-      </FloatingActionButton>
+      {extended ? (
+        <ExtendedFloatingActionButton
+          onClick={onPress}
+          modifiers={[testID(fabTestID)]}
+        >
+          <ExtendedFloatingActionButton.Icon>
+            {/* The visible label names the button; the icon stays silent. */}
+            <MaterialIcon
+              source={materialSymbolSource(icon.android)}
+              size={24}
+            />
+          </ExtendedFloatingActionButton.Icon>
+          <ExtendedFloatingActionButton.Text>
+            <MaterialText maxLines={1}>{label}</MaterialText>
+          </ExtendedFloatingActionButton.Text>
+        </ExtendedFloatingActionButton>
+      ) : (
+        <FloatingActionButton onClick={onPress} modifiers={[testID(fabTestID)]}>
+          <FloatingActionButton.Icon>
+            <MaterialIcon
+              source={materialSymbolSource(icon.android)}
+              contentDescription={label}
+              size={24}
+            />
+          </FloatingActionButton.Icon>
+        </FloatingActionButton>
+      )}
     </SeededComposeHost>
   )
 }

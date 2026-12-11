@@ -3,13 +3,15 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, ScrollView, StyleSheet } from "react-native"
 
-import { FloatingAction, useHeaderActions } from "@/components/chrome"
+import {
+  FloatingAction,
+  pageRoute,
+  useHeaderActions,
+} from "@/components/chrome"
 import {
   ErrorNotice,
   haptics,
   headerScrollProps,
-  ListRow,
-  ListSection,
   RootPage,
   StatusView,
   UndoBanner,
@@ -21,38 +23,44 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { Layout, Spacing } from "@/theme"
+import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
-import { ExamStrip } from "./exam-strip"
-import { overdueWindow } from "./overdue-window"
-import { TaskRow } from "./task-row"
+import { streamState } from "./deadline-stream"
+import type { LedgerFormat } from "./ledger-rows"
+import { LedgerStream } from "./ledger-stream"
 
-// The Tasks & exams hub: the exam countdown strip on top, then every open
-// checklist item across the user's classes grouped by when the class happens
-// (Overdue / Today / This week / Later), then a collapsible Completed card.
-// Overdue reads most recent first and shows only its latest few tasks, so a
-// backlog from past semesters never pushes Today off screen.
-// Ticking a task moves it to Completed and offers Undo for a few seconds.
+// The Tasks screen as a Deadline Ledger: ONE chronological stream of what is
+// due. Open tasks and the exams of the next 30 days share the Overdue / Today /
+// This week / Later buckets and one row grammar; a native segmented control
+// (All · Tasks · Exams) filters the stream when both kinds exist; ticked tasks
+// fold into a Completed row at the end. Overdue shows only its latest few
+// tasks, so a backlog never pushes Today off screen.
+//
+// States: A (tasks and exams) adds the filter. B (no exams) closes on one quiet
+// line. C (exams, no task) leads with the exams and one inline Add row. C′ (all
+// ticked) reads "No open tasks" above the Completed row. D (nothing at all) is
+// one centered empty state that neither scrolls nor bounces.
 
 export const UNDO_TIMEOUT_MS = 5000
 
 const addIcon = { ios: "plus", android: "add" } as const
 
+type Undo = { kind: "completed" | "deleted"; item: HubTask["item"] }
+
 export function TasksHubScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
+  const accessibilityTextSize = useIsAccessibilityTextSize()
   const hub = useTasksHub()
-  const { setChecked, failed } = useTaskActions()
-  const [showCompleted, setShowCompleted] = useState(false)
-  const [showAllOverdue, setShowAllOverdue] = useState(false)
-  const [justCompleted, setJustCompleted] = useState<string | null>(null)
+  const { setChecked, removeTask, restoreTask, failed } = useTaskActions()
+  const [undo, setUndo] = useState<Undo | null>(null)
 
   useEffect(() => {
-    if (justCompleted === null) return
-    const timer = setTimeout(() => setJustCompleted(null), UNDO_TIMEOUT_MS)
+    if (undo === null) return
+    const timer = setTimeout(() => setUndo(null), UNDO_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [justCompleted])
+  }, [undo])
 
   const openAdd = () => router.push("/task-add")
   const headerActions = useHeaderActions({
@@ -75,51 +83,69 @@ export function TasksHubScreen() {
       haptics.error()
       return
     }
-    setJustCompleted(next ? task.item.uuid : null)
+    setUndo(next ? { kind: "completed", item: task.item } : null)
   }
 
-  const undo = () => {
-    if (justCompleted === null) return
+  const remove = async (task: HubTask) => {
+    haptics.impactMedium()
+    const ok = await removeTask(task.item.uuid)
+    if (!ok) {
+      haptics.error()
+      return
+    }
+    setUndo({ kind: "deleted", item: task.item })
+  }
+
+  const undoLast = () => {
+    if (undo === null) return
     haptics.selection()
-    void setChecked(justCompleted, false)
-    setJustCompleted(null)
+    if (undo.kind === "completed") void setChecked(undo.item.uuid, false)
+    else void restoreTask(undo.item)
+    setUndo(null)
   }
 
-  const { groups } = hub
-  const hasTasks = groups.openCount > 0 || groups.completed.length > 0
-
-  const renderTask = (task: HubTask) => (
-    <TaskRow
-      key={task.item.uuid}
-      task={task}
-      now={hub.now}
-      locale={locale}
-      zone={hub.zone}
-      uses24HourClock={uses24HourClock}
-      onToggle={() => void toggle(task)}
-    />
-  )
+  const state = streamState(hub.groups, hub.exams)
+  // Loading and State D are one centered block between the header and the
+  // bottom inset: laid out below the header (no automatic insets), no bounce,
+  // no indicator. Scrolling stays on only at accessibility text sizes, where
+  // the block can outgrow the screen.
+  const locked = !hub.ready || state.empty
+  const android = Platform.OS === "android"
+  const format: LedgerFormat = {
+    now: hub.now,
+    locale,
+    zone: hub.zone,
+    uses24HourClock,
+  }
 
   return (
     <>
       <Stack.Screen
-        options={{ title: t("tasksHub.title"), ...headerActions }}
+        options={{
+          title: t("tasksHub.title"),
+          ...pageRoute({ largeTitle: true }),
+          ...headerActions,
+        }}
       />
       <RootPage
         surface="grouped"
-        scrollsUnderHeader
+        scrollsUnderHeader={!locked}
         testID="tasks-hub-layout-owner"
         lane="standard"
       >
         {({ laneStyle }) => (
           <>
             <ScrollView
-              {...headerScrollProps(true)}
+              {...headerScrollProps(!locked)}
+              scrollEnabled={!locked || accessibilityTextSize}
+              bounces={!locked}
+              overScrollMode={locked ? "never" : "auto"}
+              showsVerticalScrollIndicator={!locked}
               testID="tasks-hub-scroll"
               contentContainerStyle={[
                 laneStyle,
-                styles.content,
-                Platform.OS === "android" && styles.fabClearance,
+                locked ? styles.centered : styles.content,
+                android && !locked && styles.fabClearance,
               ]}
             >
               {failed ? (
@@ -137,121 +163,51 @@ export function TasksHubScreen() {
                   title={t("tasksHub.loading")}
                   testID="tasks-hub-loading"
                 />
+              ) : state.empty ? (
+                <StatusView
+                  kind="empty"
+                  presentation="section"
+                  symbol={{ ios: "checklist", android: "check_circle" }}
+                  title={t("tasksHub.empty.title")}
+                  caption={t("tasksHub.empty.noExams")}
+                  action={{
+                    label: t("tasksHub.add"),
+                    onPress: openAdd,
+                    testID: "tasks-hub-empty-add",
+                  }}
+                  testID="tasks-hub-empty"
+                />
               ) : (
-                <>
-                  <ExamStrip
-                    exams={hub.exams}
-                    locale={locale}
-                    zone={hub.zone}
-                    uses24HourClock={uses24HourClock}
-                  />
-
-                  {!hasTasks ? (
-                    <StatusView
-                      kind="empty"
-                      presentation="section"
-                      symbol={{ ios: "checklist", android: "check_circle" }}
-                      title={t("tasksHub.empty.title")}
-                      caption={t("tasksHub.empty.caption")}
-                      action={{
-                        label: t("tasksHub.add"),
-                        onPress: openAdd,
-                        testID: "tasks-hub-empty-add",
-                      }}
-                      testID="tasks-hub-empty"
-                    />
-                  ) : groups.openCount === 0 ? (
-                    <StatusView
-                      kind="empty"
-                      presentation="section"
-                      symbol={{
-                        ios: "checkmark.seal.fill",
-                        android: "check_circle",
-                      }}
-                      title={t("tasksHub.allDone.title")}
-                      caption={t("tasksHub.allDone.caption")}
-                      testID="tasks-hub-all-done"
-                    />
-                  ) : (
-                    groups.open.map((bucket) => {
-                      if (bucket.key !== "overdue") {
-                        return (
-                          <ListSection
-                            key={bucket.key}
-                            title={t(`tasksHub.bucket.${bucket.key}`)}
-                            testID={`tasks-hub-bucket-${bucket.key}`}
-                          >
-                            {bucket.tasks.map(renderTask)}
-                          </ListSection>
-                        )
-                      }
-                      const overdue = overdueWindow(
-                        bucket.tasks,
-                        showAllOverdue,
-                      )
-                      return (
-                        <ListSection
-                          key={bucket.key}
-                          title={t("tasksHub.bucket.overdue")}
-                          testID="tasks-hub-bucket-overdue"
-                        >
-                          {overdue.shown.map(renderTask)}
-                          {overdue.collapsible ? (
-                            <ListRow
-                              key="overdue-toggle"
-                              label={
-                                showAllOverdue
-                                  ? t("tasksHub.overdue.showFewer")
-                                  : t("tasksHub.overdue.showMore", {
-                                      count: overdue.hiddenCount,
-                                    })
-                              }
-                              expanded={showAllOverdue}
-                              hint={t("tasksHub.overdue.hint")}
-                              onPress={() => {
-                                haptics.selection()
-                                setShowAllOverdue((shown) => !shown)
-                              }}
-                              testID="tasks-hub-overdue-toggle"
-                            />
-                          ) : null}
-                        </ListSection>
-                      )
-                    })
-                  )}
-
-                  {groups.completed.length > 0 ? (
-                    <ListSection testID="tasks-hub-completed">
-                      <ListRow
-                        key="completed-toggle"
-                        label={t("tasksHub.completed.title")}
-                        value={String(groups.completed.length)}
-                        expanded={showCompleted}
-                        hint={t("tasksHub.completed.hint")}
-                        onPress={() => setShowCompleted((shown) => !shown)}
-                        testID="tasks-hub-completed-toggle"
-                      />
-                      {showCompleted ? groups.completed.map(renderTask) : null}
-                    </ListSection>
-                  ) : null}
-                </>
+                <LedgerStream
+                  hub={hub}
+                  format={format}
+                  onToggle={(task) => void toggle(task)}
+                  onDelete={(task) => void remove(task)}
+                  onAdd={openAdd}
+                />
               )}
             </ScrollView>
             {/* The Undo banner and the Android FAB share the bottom edge:
-            the FAB steps aside while Undo is on screen so Undo stays tappable. */}
-            {justCompleted === null ? (
+            the FAB steps aside while Undo is on screen so Undo stays
+            tappable. State D's own button is the one Add action there. */}
+            {undo === null && !locked ? (
               <FloatingAction
                 icon={addIcon}
                 label={t("tasksHub.add")}
                 testID="tasks-hub-add"
+                extended
                 onPress={openAdd}
               />
             ) : null}
-            {justCompleted === null ? null : (
+            {undo === null ? null : (
               <UndoBanner
-                key={justCompleted}
-                message={t("tasksHub.undo.message")}
-                action={{ label: t("tasksHub.undo.action"), onPress: undo }}
+                key={`${undo.kind}-${undo.item.uuid}`}
+                message={
+                  undo.kind === "completed"
+                    ? t("tasksHub.undo.message")
+                    : t("tasksHub.undo.deleted")
+                }
+                action={{ label: t("tasksHub.undo.action"), onPress: undoLast }}
                 testID="tasks-hub-undo"
               />
             )}
@@ -264,9 +220,17 @@ export function TasksHubScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    flexGrow: 1,
-    paddingVertical: Spacing.four,
+    // iOS sits below its large title; Android's compact bar has none.
+    paddingTop: Platform.select({
+      ios: PageRhythm.contentTopLargeTitle,
+      default: PageRhythm.contentTop,
+    }),
+    paddingBottom: PageRhythm.contentBottom,
   },
-  notice: { marginBottom: Spacing.three },
+  centered: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  notice: { marginBottom: PageRhythm.sectionGap },
   fabClearance: { paddingBottom: Layout.fabClearance },
 })

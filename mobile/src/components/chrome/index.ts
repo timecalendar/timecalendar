@@ -51,6 +51,11 @@ export {
   sheetRoute,
 } from "@/components/chrome/route-presets"
 export {
+  SegmentedControl,
+  type SegmentedControlOption,
+  type SegmentedControlProps,
+} from "@/components/chrome/segmented-control"
+export {
   SheetHeader,
   type SheetHeaderAction,
   type SheetHeaderProps,

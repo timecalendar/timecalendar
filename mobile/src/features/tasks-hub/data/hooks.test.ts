@@ -5,7 +5,12 @@ import {
   type CalendarEvent,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
-import { add, findByEvent, setChecked } from "@/features/event-checklists/data"
+import {
+  add,
+  findByEvent,
+  remove,
+  setChecked,
+} from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   type SubjectOverride,
@@ -104,6 +109,7 @@ jest.mock("@/features/event-checklists/data", () => ({
   ...jest.requireActual("@/features/event-checklists/data"),
   add: jest.fn(),
   findByEvent: jest.fn(),
+  remove: jest.fn(),
   setChecked: jest.fn(),
 }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
@@ -115,6 +121,7 @@ const mockSubjects = useSubjectOverrideSnapshot as jest.Mock
 const mockAdd = add as jest.Mock
 const mockFindByEvent = findByEvent as jest.Mock
 const mockSetChecked = setChecked as jest.Mock
+const mockRemove = remove as jest.Mock
 const mockRecord = recordUnknownError as jest.Mock
 
 function syncedRow(
@@ -458,6 +465,49 @@ describe("useTaskActions", () => {
     })
     expect(item.createdAt).toBeInstanceOf(Date)
     expect(item.updatedAt).toBe(item.createdAt)
+  })
+
+  it("deletes a task, then restores it exactly as it was", async () => {
+    mockRemove.mockResolvedValue(undefined)
+    mockAdd.mockResolvedValue(undefined)
+    const item = {
+      uuid: "u-1",
+      eventUid: "ev-1",
+      content: "Rendre le TP",
+      isChecked: false,
+      order: 2,
+      createdAt: new Date("2026-12-01T08:00:00Z"),
+      updatedAt: new Date("2026-12-02T08:00:00Z"),
+      deletedAt: undefined,
+    }
+    const { result } = await renderHook(() => useTaskActions())
+    let removed: boolean | undefined
+    let restored: boolean | undefined
+    await act(async () => {
+      removed = await result.current.removeTask("u-1")
+    })
+    expect(removed).toBe(true)
+    expect(mockRemove).toHaveBeenCalledWith("u-1")
+    await act(async () => {
+      restored = await result.current.restoreTask(item)
+    })
+    expect(restored).toBe(true)
+    expect(mockAdd).toHaveBeenCalledWith(item)
+  })
+
+  it("records a failed delete under its own context", async () => {
+    mockRemove.mockRejectedValue(new Error("locked"))
+    const { result } = await renderHook(() => useTaskActions())
+    let ok: boolean | undefined
+    await act(async () => {
+      ok = await result.current.removeTask("u-1")
+    })
+    expect(ok).toBe(false)
+    expect(mockRecord).toHaveBeenCalledWith(
+      expect.any(Error),
+      "tasks-hub/remove",
+    )
+    expect(result.current.failed).toBe(true)
   })
 
   it("records a failed write and flips the failure flag", async () => {

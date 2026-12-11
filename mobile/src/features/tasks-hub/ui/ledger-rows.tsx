@@ -1,0 +1,362 @@
+import { router } from "expo-router"
+import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import {
+  type AccessibilityActionEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native"
+
+import { useListPalette } from "@/components/chrome"
+import {
+  Badge,
+  Icon,
+  ListCell,
+  ListRow,
+  SwipeableRow,
+  ThemedText,
+} from "@/design"
+import {
+  type AppLocale,
+  displayEventTitle,
+  eventRoute,
+} from "@/features/calendar/data"
+import {
+  eventWhen,
+  type HubTask,
+  joinDot,
+  type UpcomingExam,
+} from "@/features/tasks-hub/data"
+import {
+  IconSize,
+  ListGeometry,
+  MinTouchTarget,
+  Spacing,
+  StateOpacity,
+  useTheme,
+} from "@/theme"
+
+import { readableClassTint } from "./class-tint"
+import { useCountdownText } from "./countdown-text"
+
+// The Deadline Ledger's one row grammar, shared by tasks and exams so both
+// read as one list: a leading shape names the kind (a check ring for a task, a
+// graduation cap for an exam) and its color names the class; the body holds
+// the title over the class or the exam details; the trailing column says when.
+// Only the ring toggles; the rest of the row opens the class or the exam.
+
+// The leading glyph, and the 44/48 pt hit target the ring sits centered in.
+const GLYPH =
+  Platform.OS === "ios" ? IconSize.large : ListGeometry.android.leadingIcon
+const LEAD_OVERHANG = (MinTouchTarget - GLYPH) / 2
+
+export interface LedgerFormat {
+  now: Date
+  locale: AppLocale
+  zone: string
+  uses24HourClock: boolean | null
+}
+
+function useRowFeedback() {
+  const theme = useTheme()
+  // Android presses ripple (the M3 state layer); iOS dims the pressed content.
+  const android = Platform.OS === "android"
+  return {
+    ripple: android ? { color: theme.ripple, foreground: true } : undefined,
+    pressedStyle: (pressed: boolean) =>
+      pressed && !android ? styles.pressed : null,
+  }
+}
+
+/** The class color when it reads against the card, else the theme outline. */
+function useClassTint(color: string): string {
+  const theme = useTheme()
+  return readableClassTint(color, theme.surfaceGrouped, theme.outline)
+}
+
+function RowBody({
+  title,
+  subtitle,
+  emphasis,
+  struck,
+  trailing,
+  testID,
+}: {
+  title: string
+  subtitle: string
+  emphasis: boolean
+  struck: boolean
+  trailing: ReactNode
+  testID: string
+}) {
+  const palette = useListPalette()
+  return (
+    <>
+      <View style={styles.text}>
+        <ThemedText
+          type={emphasis ? "headline" : "body"}
+          numberOfLines={4}
+          style={
+            struck
+              ? [styles.struck, { color: palette.textSecondary }]
+              : { color: palette.text }
+          }
+          testID={`${testID}-title`}
+        >
+          {title}
+        </ThemedText>
+        <ThemedText
+          type="callout"
+          numberOfLines={3}
+          style={{ color: palette.textSecondary }}
+          testID={`${testID}-subtitle`}
+        >
+          {subtitle}
+        </ThemedText>
+      </View>
+      {trailing}
+    </>
+  )
+}
+
+export interface LedgerTaskRowProps extends LedgerFormat {
+  task: HubTask
+  /** An overdue task shows its past day in the destructive tone. */
+  overdue: boolean
+  onToggle: () => void
+  onDelete: () => void
+}
+
+export function LedgerTaskRow({
+  task,
+  overdue,
+  onToggle,
+  onDelete,
+  now,
+  locale,
+  zone,
+  uses24HourClock,
+}: LedgerTaskRowProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const palette = useListPalette()
+  const tint = useClassTint(task.owner.color)
+  const { ripple, pressedStyle } = useRowFeedback()
+  const { item, owner } = task
+  const className = displayEventTitle(owner.title, t("calendar.event.noTitle"))
+  const when = eventWhen(owner, now, locale, zone, uses24HourClock)
+  // Today's tasks show the class time; any other bucket shows the class day.
+  const whenText = when.day ?? when.time ?? t("calendar.allDay")
+  const deleteLabel = t("tasksHub.task.delete")
+  const id = item.uuid
+
+  return (
+    <SwipeableRow
+      testID={`tasks-hub-swipe-${id}`}
+      trailingActions={[
+        {
+          id: "delete",
+          label: deleteLabel,
+          icon: { ios: "trash", android: "delete" },
+          tone: "destructive",
+          onPress: onDelete,
+        },
+      ]}
+    >
+      <ListCell testID={`tasks-hub-task-${id}`} leadingWidth={GLYPH}>
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: item.isChecked }}
+            accessibilityLabel={item.content}
+            accessibilityHint={t("tasksHub.task.hint")}
+            onPress={onToggle}
+            android_ripple={
+              ripple && { ...ripple, borderless: true, foreground: false }
+            }
+            style={({ pressed }) => [styles.lead, pressedStyle(pressed)]}
+            testID={`tasks-hub-check-${id}`}
+          >
+            <Icon
+              ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
+              android={
+                item.isChecked ? "check_circle" : "radio_button_unchecked"
+              }
+              size={GLYPH}
+              color={tint}
+              scaling="fixed"
+              testID={`tasks-hub-check-icon-${id}`}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={t("tasksHub.task.ownerLabel", {
+              owner: joinDot([className, whenText]),
+            })}
+            accessibilityHint={t("tasksHub.task.ownerHint")}
+            accessibilityActions={[{ name: "delete", label: deleteLabel }]}
+            onAccessibilityAction={(event: AccessibilityActionEvent) => {
+              if (event.nativeEvent.actionName === "delete") onDelete()
+            }}
+            onPress={() => router.push(eventRoute(owner.id))}
+            android_ripple={ripple}
+            style={({ pressed }) => [styles.body, pressedStyle(pressed)]}
+            testID={`tasks-hub-owner-${id}`}
+          >
+            <RowBody
+              title={item.content}
+              subtitle={className}
+              emphasis={false}
+              struck={item.isChecked}
+              testID={`tasks-hub-content-${id}`}
+              trailing={
+                <ThemedText
+                  type="callout"
+                  numberOfLines={1}
+                  style={[
+                    styles.trailingText,
+                    {
+                      color:
+                        overdue && !item.isChecked
+                          ? theme.destructive
+                          : palette.textSecondary,
+                    },
+                  ]}
+                  testID={`tasks-hub-when-${id}`}
+                >
+                  {whenText}
+                </ThemedText>
+              }
+            />
+          </Pressable>
+        </View>
+      </ListCell>
+    </SwipeableRow>
+  )
+}
+
+export interface LedgerExamRowProps extends LedgerFormat {
+  exam: UpcomingExam
+}
+
+export function LedgerExamRow({
+  exam: { event, countdown },
+  now,
+  locale,
+  zone,
+  uses24HourClock,
+}: LedgerExamRowProps) {
+  const { t } = useTranslation()
+  const tint = useClassTint(event.color)
+  const countdownText = useCountdownText()
+  const { ripple, pressedStyle } = useRowFeedback()
+  const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
+  const when = eventWhen(event, now, locale, zone, uses24HourClock)
+  // "Exam · Thu 17 · 08:30 · Hall C": the kind is spelled out, never carried by
+  // the glyph or its color alone.
+  const subtitle = joinDot([
+    t("tasksHub.exam.kind"),
+    when.day,
+    when.time ?? t("calendar.allDay"),
+    event.location,
+  ])
+  const { short, spoken } = countdownText(countdown)
+  const id = event.id
+
+  return (
+    <ListCell testID={`tasks-hub-exam-cell-${id}`} leadingWidth={GLYPH}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={joinDot([title, subtitle, spoken])}
+        accessibilityHint={t("tasksHub.exam.hint")}
+        onPress={() => router.push(eventRoute(id))}
+        android_ripple={ripple}
+        style={({ pressed }) => [styles.row, pressedStyle(pressed)]}
+        testID={`tasks-hub-exam-${id}`}
+      >
+        <View style={styles.lead}>
+          <Icon
+            ios="graduationcap.fill"
+            android="school"
+            size={GLYPH}
+            color={tint}
+            scaling="fixed"
+            testID={`tasks-hub-exam-glyph-${id}`}
+          />
+        </View>
+        <View style={styles.body}>
+          <RowBody
+            title={title}
+            subtitle={subtitle}
+            emphasis
+            struck={false}
+            testID={`tasks-hub-exam-${id}`}
+            trailing={
+              <Badge
+                label={short}
+                tone="brand"
+                size="small"
+                accessibilityLabel={null}
+                style={styles.trailingBadge}
+                testID={`tasks-hub-exam-countdown-${id}`}
+              />
+            }
+          />
+        </View>
+      </Pressable>
+    </ListCell>
+  )
+}
+
+/** State C's one inline affordance: no second empty state, just a row. */
+export function LedgerAddRow({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  return (
+    <ListRow
+      label={t("tasksHub.addToClass")}
+      leading={{
+        element: (
+          <Icon
+            ios="plus.circle.fill"
+            android="add_circle"
+            size={GLYPH}
+            color={theme.primaryStrong}
+            scaling="fixed"
+          />
+        ),
+        width: GLYPH,
+      }}
+      onPress={onPress}
+      testID="tasks-hub-add-inline"
+    />
+  )
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center" },
+  // The glyph stays on the row's leading inset while its target spans
+  // MinTouchTarget; the text then starts where the ListCell divider does.
+  lead: {
+    width: MinTouchTarget,
+    minHeight: MinTouchTarget,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    marginStart: -LEAD_OVERHANG,
+    marginEnd: ListGeometry.leadingGap - LEAD_OVERHANG,
+  },
+  body: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+  },
+  text: { flex: 1, gap: Spacing.half },
+  struck: { textDecorationLine: "line-through" },
+  trailingText: { marginStart: Spacing.two, fontVariant: ["tabular-nums"] },
+  trailingBadge: { marginStart: Spacing.two },
+  pressed: { opacity: StateOpacity.pressed },
+})
