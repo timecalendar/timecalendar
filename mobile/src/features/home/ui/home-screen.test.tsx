@@ -330,11 +330,11 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
 
     await render(<HomeScreen />)
 
-    // Native header uses warm time-of-day greeting; university name is omitted.
+    // Native header uses the brand app title; university name is omitted.
     const lastOptions = mockScreenOptions.mock.calls.at(-1)?.[0] as {
       title?: string
     }
-    expect(lastOptions?.title).toBe("Good afternoon")
+    expect(lastOptions?.title).toBe("TimeCalendar")
     expect(screen.queryByTestId("home-school")).toBeNull()
 
     // Unambiguous orientation summary ("free at 17:15", without repeating raw course codes).

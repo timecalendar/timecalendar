@@ -3,12 +3,10 @@ import type { TFunction } from "i18next"
 import { useContext, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  Animated,
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   type StyleProp,
   View,
@@ -67,8 +65,13 @@ const HEADER_ICON_BUTTON_SIZE = 36
 const HEADER_ICON_HIT_SLOP = Math.ceil(
   (MinTouchTarget - HEADER_ICON_BUTTON_SIZE) / 2,
 )
-const STICKY_HEADER_SCROLL_Y = 40
+const STICKY_FADE_START_Y = 20
+const STICKY_FADE_END_Y = 44
 const STICKY_BAR_HEIGHT = 52
+// Reserve room on the right of the inline title for the pinned Search + Add
+// icon buttons so long titles never collide with them at y = 0.
+const HEADER_ACTIONS_CLEARANCE =
+  HEADER_ICON_BUTTON_SIZE * 2 + Spacing.one + Spacing.half + Spacing.two
 
 // The Home tab root:
 // Open clean arrival header + full-width real Calendar preview surface on top,
@@ -108,15 +111,20 @@ export function HomeScreen() {
   const tasks = useHomeTaskUndo()
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
-  const topInset = ios ? Spacing.one : safeInsets.top + Spacing.twoHalf
-  const [scrolled, setScrolled] = useState(false)
+  const appTitle = t("app.name")
+  const topInset = ios ? Spacing.one : safeInsets.top + Spacing.two
+  const [scrollY] = useState(() => new Animated.Value(0))
+  const stickyOpacity = scrollY.interpolate({
+    inputRange: [STICKY_FADE_START_Y, STICKY_FADE_END_Y],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  })
 
   const onScroll = ios
     ? undefined
-    : (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const next = event.nativeEvent.contentOffset.y > STICKY_HEADER_SCROLL_Y
-        if (next !== scrolled) setScrolled(next)
-      }
+    : Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+      })
 
   const onSearch = () => router.push("/search")
 
@@ -125,7 +133,7 @@ export function HomeScreen() {
       <Stack.Screen
         options={{
           ...(ios ? headerActions : { headerShown: false }),
-          title: home.greeting,
+          title: appTitle,
         }}
       />
       <RootPage
@@ -135,7 +143,7 @@ export function HomeScreen() {
       >
         {({ laneStyle }) => (
           <>
-            <ScrollView
+            <Animated.ScrollView
               {...headerScrollProps(ios)}
               testID="home-scroll"
               style={styles.scroll}
@@ -176,60 +184,73 @@ export function HomeScreen() {
               ) : home.mode === "agenda" ? (
                 <HomeAgendaPage
                   home={home}
+                  appTitle={appTitle}
                   columns={columns}
                   laneStyle={laneStyle}
                   topInset={topInset}
                   showInlineHeader={!ios}
-                  onSearch={onSearch}
                   onToggleTask={(task) => void tasks.toggle(task)}
                   onDeleteTask={(task) => void tasks.remove(task)}
                 />
               ) : null}
-            </ScrollView>
+            </Animated.ScrollView>
             {!ios && home.mode === "agenda" ? (
               <View
                 testID="home-android-top-chrome"
-                pointerEvents={scrolled ? "auto" : "none"}
-                style={[
-                  styles.stickyChrome,
-                  {
-                    backgroundColor: theme.calendarCanvas,
-                    paddingTop: safeInsets.top,
-                  },
-                ]}
+                pointerEvents="box-none"
+                style={styles.stickyChrome}
               >
-                {scrolled ? (
-                  <>
-                    <View
-                      testID="home-sticky-header"
-                      style={[laneStyle, styles.stickyBar]}
-                    >
+                <View
+                  pointerEvents="none"
+                  style={{
+                    height: safeInsets.top,
+                    backgroundColor: theme.calendarCanvas,
+                  }}
+                />
+                <View pointerEvents="box-none" style={styles.stickyBarSlot}>
+                  <Animated.View
+                    testID="home-sticky-header"
+                    pointerEvents="none"
+                    style={[
+                      styles.stickyBackdrop,
+                      {
+                        backgroundColor: theme.calendarCanvas,
+                        opacity: stickyOpacity,
+                      },
+                    ]}
+                  >
+                    <View style={[laneStyle, styles.stickyTitleRow]}>
                       <ThemedText
                         type="headline"
                         numberOfLines={1}
-                        style={styles.greeting}
+                        style={styles.stickyTitle}
                       >
-                        {home.greeting}
+                        {appTitle}
                       </ThemedText>
-                      <View style={styles.inlineHeaderActions}>
-                        <HeaderIconButton
-                          icon={{ ios: "magnifyingglass", android: "search" }}
-                          accessibilityLabel={t("search.open")}
-                          accessibilityHint={t("search.open.hint")}
-                          testID="home-sticky-search"
-                          onPress={onSearch}
-                        />
-                        <HeaderIconButton
-                          icon={{ ios: "plus", android: "add" }}
-                          accessibilityLabel={t("home.addPersonalEvent")}
-                          testID="home-sticky-add"
-                          onPress={home.addEvent}
-                        />
-                      </View>
                     </View>
                     <Separator color={theme.calendarGridLine} />
-                  </>
-                ) : null}
+                  </Animated.View>
+                  <View
+                    pointerEvents="box-none"
+                    style={[laneStyle, styles.pinnedActionsRow]}
+                  >
+                    <View style={styles.inlineHeaderActions}>
+                      <HeaderIconButton
+                        icon={{ ios: "magnifyingglass", android: "search" }}
+                        accessibilityLabel={t("search.open")}
+                        accessibilityHint={t("search.open.hint")}
+                        testID="home-search"
+                        onPress={onSearch}
+                      />
+                      <HeaderIconButton
+                        icon={{ ios: "plus", android: "add" }}
+                        accessibilityLabel={t("home.addPersonalEvent")}
+                        testID="home-add-personal-event"
+                        onPress={home.addEvent}
+                      />
+                    </View>
+                  </View>
+                </View>
               </View>
             ) : null}
           </>
@@ -413,20 +434,20 @@ function HeaderIconButton({
 
 function HomeAgendaPage({
   home,
+  appTitle,
   columns,
   laneStyle,
   topInset,
   showInlineHeader,
-  onSearch,
   onToggleTask,
   onDeleteTask,
 }: {
   home: HomeScreenController
+  appTitle: string
   columns: AgendaColumns
   laneStyle: StyleProp<ViewStyle>
   topInset: number
   showInlineHeader: boolean
-  onSearch: () => void
   onToggleTask: (task: HubTask) => void
   onDeleteTask: (task: HubTask) => void
 }) {
@@ -467,26 +488,11 @@ function HomeAgendaPage({
                 <ThemedText
                   testID="home-greeting"
                   type="title"
-                  numberOfLines={2}
+                  numberOfLines={1}
                   style={styles.greeting}
                 >
-                  {home.greeting}
+                  {appTitle}
                 </ThemedText>
-                <View style={styles.inlineHeaderActions}>
-                  <HeaderIconButton
-                    icon={{ ios: "magnifyingglass", android: "search" }}
-                    accessibilityLabel={t("search.open")}
-                    accessibilityHint={t("search.open.hint")}
-                    testID="home-search"
-                    onPress={onSearch}
-                  />
-                  <HeaderIconButton
-                    icon={{ ios: "plus", android: "add" }}
-                    accessibilityLabel={t("home.addPersonalEvent")}
-                    testID="home-add-personal-event"
-                    onPress={home.addEvent}
-                  />
-                </View>
               </View>
             ) : null}
             <ThemedText testID="home-date" type="callout" tone="secondary">
@@ -613,25 +619,43 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 10,
   },
-  stickyBar: {
+  stickyBarSlot: {
     height: STICKY_BAR_HEIGHT,
+    position: "relative",
+    justifyContent: "center",
+  },
+  stickyBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: "space-between",
+  },
+  stickyTitleRow: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: Spacing.two,
+  },
+  stickyTitle: {
+    flex: 1,
+    paddingEnd: HEADER_ACTIONS_CLEARANCE,
+  },
+  pinnedActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
   },
   header: {
     gap: Spacing.half,
   },
   inlineHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: Spacing.two,
+    height: STICKY_BAR_HEIGHT - Spacing.two,
+    justifyContent: "center",
     marginBottom: Spacing.half,
   },
   greeting: {
-    flex: 1,
+    paddingEnd: HEADER_ACTIONS_CLEARANCE,
   },
   inlineHeaderActions: {
     flexDirection: "row",

@@ -1,3 +1,4 @@
+import { formatInTimeZone } from "date-fns-tz"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -58,9 +59,9 @@ import {
 } from "./home-event-menu"
 import { nextDayLabels } from "./next-day-labels"
 
-const HOUR_GUTTER_WIDTH = 40
+const HOUR_GUTTER_WIDTH_24H = 44
+const HOUR_GUTTER_WIDTH_12H = 56
 const HOUR_GUTTER_GAP = Spacing.two
-const GRID_LEFT_OFFSET = HOUR_GUTTER_WIDTH + HOUR_GUTTER_GAP
 const HOUR_LABEL_HEIGHT = 16
 const HOUR_LABEL_HALF = HOUR_LABEL_HEIGHT / 2
 const NOW_CAP_SIZE = 8
@@ -71,6 +72,28 @@ const LINK_HIT_SLOP = {
   bottom: Spacing.twoHalf,
   left: Spacing.two,
   right: Spacing.two,
+}
+
+function gutterWidthFor(uses24HourClock: boolean | null): number {
+  return uses24HourClock === false
+    ? HOUR_GUTTER_WIDTH_12H
+    : HOUR_GUTTER_WIDTH_24H
+}
+
+function formatSlotStartTime(
+  date: Date,
+  locale: AppLocale,
+  zone: string,
+  uses24HourClock: boolean | null,
+): string {
+  if (uses24HourClock === false) {
+    const minutes = Number(formatInTimeZone(date, zone, "m"))
+    if (minutes === 0) {
+      const hour = Number(formatInTimeZone(date, zone, "H"))
+      return formatHourStartLabel(hour, locale, false)
+    }
+  }
+  return formatClockTime(date, locale, zone, uses24HourClock)
 }
 
 function formatFocusDuration(minutes: number): string {
@@ -287,15 +310,16 @@ export function HomeAllDayStrip({
 }: HomeAllDayStripProps) {
   const { t } = useTranslation()
   if (events.length === 0) return null
+  const gutterWidth = gutterWidthFor(uses24HourClock)
   return (
     <View testID="home-all-day" style={styles.allDayStrip}>
       {events.map((event) => (
         <View key={event.id} style={styles.slotRow}>
           <ThemedText
-            type="caption"
+            type="captionSmall"
             tone="secondary"
             numberOfLines={1}
-            style={styles.slotTime}
+            style={[styles.slotTime, { width: gutterWidth }]}
           >
             {t("home.agenda.allDay")}
           </ThemedText>
@@ -375,7 +399,9 @@ export function HomeRestOfToday({
             duration: formatFocusDuration(focus.minutesUntil),
           })
 
-  const tilesTrackWidth = Math.max(0, gridWidth - GRID_LEFT_OFFSET)
+  const gutterWidth = gutterWidthFor(uses24HourClock)
+  const gridLeftOffset = gutterWidth + HOUR_GUTTER_GAP
+  const tilesTrackWidth = Math.max(0, gridWidth - gridLeftOffset)
 
   return (
     <View testID="home-calendar-preview" style={styles.previewWrap}>
@@ -435,7 +461,7 @@ export function HomeRestOfToday({
                     <View
                       style={[
                         styles.hourLabelBox,
-                        { top: y - HOUR_LABEL_HALF },
+                        { top: y - HOUR_LABEL_HALF, width: gutterWidth },
                       ]}
                     >
                       <ThemedText
@@ -449,7 +475,12 @@ export function HomeRestOfToday({
                         {hourLabel(hour, locale, uses24HourClock)}
                       </ThemedText>
                     </View>
-                    <View style={[styles.hourRuleBox, { top: y }]}>
+                    <View
+                      style={[
+                        styles.hourRuleBox,
+                        { top: y, left: gridLeftOffset },
+                      ]}
+                    >
                       <Separator color={theme.calendarGridLine} />
                     </View>
                   </View>
@@ -460,6 +491,7 @@ export function HomeRestOfToday({
                 <PositionedTimelineTile
                   key={tile.event.id}
                   tile={tile}
+                  gridLeftOffset={gridLeftOffset}
                   trackWidth={tilesTrackWidth}
                   exam={examIds.has(tile.event.id)}
                   progress={checklistProgress.get(tile.event.id)}
@@ -474,7 +506,13 @@ export function HomeRestOfToday({
                 <View
                   testID="home-timeline-now"
                   pointerEvents="none"
-                  style={[styles.nowRuleWrap, { top: layout.nowTop }]}
+                  style={[
+                    styles.nowRuleWrap,
+                    {
+                      top: layout.nowTop,
+                      left: gridLeftOffset - NOW_CAP_SIZE / 2,
+                    },
+                  ]}
                 >
                   <View
                     style={[styles.nowCap, { backgroundColor: theme.primary }]}
@@ -565,6 +603,7 @@ export function HomeRestOfToday({
 
 function PositionedTimelineTile({
   tile,
+  gridLeftOffset,
   trackWidth,
   exam,
   progress,
@@ -574,6 +613,7 @@ function PositionedTimelineTile({
   uses24HourClock,
 }: {
   tile: HomeTimelineTile
+  gridLeftOffset: number
   trackWidth: number
   exam: boolean
   progress: ChecklistProgress | undefined
@@ -589,11 +629,11 @@ function PositionedTimelineTile({
       : undefined
   const left =
     columnWidth === undefined
-      ? GRID_LEFT_OFFSET
-      : GRID_LEFT_OFFSET + tile.column * (columnWidth + TILE_COLUMN_GAP)
+      ? gridLeftOffset
+      : gridLeftOffset + tile.column * (columnWidth + TILE_COLUMN_GAP)
   const positionStyle =
     columnWidth === undefined
-      ? { top: tile.top, height: tile.height, left: GRID_LEFT_OFFSET, right: 0 }
+      ? { top: tile.top, height: tile.height, left: gridLeftOffset, right: 0 }
       : {
           top: tile.top,
           height: tile.height,
@@ -637,16 +677,21 @@ function EventSlotRow({
   past?: boolean
 }) {
   const { t } = useTranslation()
+  const theme = useTheme()
+  const gutterWidth = gutterWidthFor(uses24HourClock)
   const startLabel = event.allDay
     ? t("home.agenda.allDay")
-    : formatClockTime(event.startsAt, locale, displayZone, uses24HourClock)
+    : formatSlotStartTime(event.startsAt, locale, displayZone, uses24HourClock)
   return (
     <View style={styles.slotRow}>
       <ThemedText
-        type="caption"
-        tone="secondary"
+        type="captionSmall"
         numberOfLines={1}
-        style={[styles.slotTime, styles.tabular]}
+        style={[
+          styles.slotTime,
+          styles.tabular,
+          { width: gutterWidth, color: theme.calendarWeekday },
+        ]}
       >
         {startLabel}
       </ThemedText>
@@ -957,7 +1002,6 @@ const styles = StyleSheet.create({
   hourLabelBox: {
     position: "absolute",
     left: 0,
-    width: HOUR_GUTTER_WIDTH,
     height: HOUR_LABEL_HEIGHT,
     justifyContent: "center",
   },
@@ -968,12 +1012,10 @@ const styles = StyleSheet.create({
   },
   hourRuleBox: {
     position: "absolute",
-    left: GRID_LEFT_OFFSET,
     right: 0,
   },
   nowRuleWrap: {
     position: "absolute",
-    left: GRID_LEFT_OFFSET - NOW_CAP_SIZE / 2,
     right: 0,
     flexDirection: "row",
     alignItems: "center",
@@ -1060,9 +1102,9 @@ const styles = StyleSheet.create({
     gap: HOUR_GUTTER_GAP,
   },
   slotTime: {
-    width: HOUR_GUTTER_WIDTH,
     textAlign: "right",
     paddingTop: Spacing.two,
+    includeFontPadding: false,
   },
   slotTile: { flex: 1 },
   earlierList: {
