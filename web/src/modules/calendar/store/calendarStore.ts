@@ -1,4 +1,20 @@
 import {
+  EMPTY_EXAM_OVERRIDES,
+  type ExamOverrides,
+  getSubjectExamRule,
+  resolveExamStatus,
+  toExamOverridesLookup,
+} from "../helpers/examDetection"
+import {
+  buildSubjectRule,
+  type DistinctSubject,
+  formatSubjectDisplayTitle,
+  normalizeSubjectKey,
+  type SubjectExamRule,
+  type SubjectRule,
+  type SubjectRuleInput,
+} from "../helpers/subjectOverrides"
+import {
   CALENDAR_VIEW_MODES,
   type CalendarEventData,
   type CalendarViewMode,
@@ -37,6 +53,10 @@ export type WorkspaceState = {
   preferences: WorkspacePreferences
   /** The last synced events of each calendar, by token. */
   eventCache: Record<string, CachedCalendarEvents>
+  /** Local-first subject rules keyed by `normalizeSubjectKey(rawTitle)`. */
+  subjects: Record<string, SubjectRule>
+  /** Local-first tri-state exam overrides (occurrence and subject scope). */
+  examOverrides: ExamOverrides
 }
 
 export const DEFAULT_PREFERENCES: WorkspacePreferences = {
@@ -48,6 +68,8 @@ export const EMPTY_WORKSPACE: WorkspaceState = Object.freeze({
   calendars: [],
   preferences: DEFAULT_PREFERENCES,
   eventCache: {},
+  subjects: {},
+  examOverrides: EMPTY_EXAM_OVERRIDES,
 }) as WorkspaceState
 
 /** Calendar colours offered in the picker and assigned in turn. */
@@ -258,6 +280,282 @@ export const setPreferences = (
   preferences: { ...state.preferences, ...patch },
 })
 
+// ── Local subject rules & tri-state exam overrides ──────────────────────────
+
+const addUnique = (list: readonly string[], value: string) =>
+  list.includes(value) ? [...list] : [...list, value]
+
+const removeItem = (list: readonly string[], value: string) =>
+  list.filter((item) => item !== value)
+
+function setExamOverrides(
+  state: WorkspaceState,
+  examOverrides: ExamOverrides,
+): WorkspaceState {
+  return { ...state, examOverrides }
+}
+
+export function markExamByUid(
+  state: WorkspaceState,
+  uid: string,
+): WorkspaceState {
+  const clean = uid.trim()
+  if (!clean) return state
+  return setExamOverrides(state, {
+    ...state.examOverrides,
+    forcedUids: addUnique(state.examOverrides.forcedUids, clean),
+    dismissedUids: removeItem(state.examOverrides.dismissedUids, clean),
+  })
+}
+
+export function dismissExamByUid(
+  state: WorkspaceState,
+  uid: string,
+): WorkspaceState {
+  const clean = uid.trim()
+  if (!clean) return state
+  return setExamOverrides(state, {
+    ...state.examOverrides,
+    forcedUids: removeItem(state.examOverrides.forcedUids, clean),
+    dismissedUids: addUnique(state.examOverrides.dismissedUids, clean),
+  })
+}
+
+export function clearExamByUid(
+  state: WorkspaceState,
+  uid: string,
+): WorkspaceState {
+  const clean = uid.trim()
+  if (!clean) return state
+  return setExamOverrides(state, {
+    ...state.examOverrides,
+    forcedUids: removeItem(state.examOverrides.forcedUids, clean),
+    dismissedUids: removeItem(state.examOverrides.dismissedUids, clean),
+  })
+}
+
+export function markExamBySubject(
+  state: WorkspaceState,
+  rawTitleOrKey: string,
+  uidToClear?: string,
+): WorkspaceState {
+  const key = normalizeSubjectKey(rawTitleOrKey)
+  if (!key) return state
+  const base = uidToClear ? clearExamByUid(state, uidToClear) : state
+  return setExamOverrides(base, {
+    ...base.examOverrides,
+    forcedSubjects: addUnique(base.examOverrides.forcedSubjects, key),
+    dismissedSubjects: removeItem(base.examOverrides.dismissedSubjects, key),
+  })
+}
+
+export function dismissExamBySubject(
+  state: WorkspaceState,
+  rawTitleOrKey: string,
+  uidToClear?: string,
+): WorkspaceState {
+  const key = normalizeSubjectKey(rawTitleOrKey)
+  if (!key) return state
+  const base = uidToClear ? clearExamByUid(state, uidToClear) : state
+  return setExamOverrides(base, {
+    ...base.examOverrides,
+    forcedSubjects: removeItem(base.examOverrides.forcedSubjects, key),
+    dismissedSubjects: addUnique(base.examOverrides.dismissedSubjects, key),
+  })
+}
+
+export function clearExamBySubject(
+  state: WorkspaceState,
+  rawTitleOrKey: string,
+  uidToClear?: string,
+): WorkspaceState {
+  const key = normalizeSubjectKey(rawTitleOrKey)
+  if (!key) return state
+  const base = uidToClear ? clearExamByUid(state, uidToClear) : state
+  return setExamOverrides(base, {
+    ...base.examOverrides,
+    forcedSubjects: removeItem(base.examOverrides.forcedSubjects, key),
+    dismissedSubjects: removeItem(base.examOverrides.dismissedSubjects, key),
+  })
+}
+
+export function restoreExamOverrides(
+  state: WorkspaceState,
+  snapshot: ExamOverrides,
+): WorkspaceState {
+  return setExamOverrides(state, {
+    forcedUids: [...snapshot.forcedUids],
+    dismissedUids: [...snapshot.dismissedUids],
+    forcedSubjects: [...snapshot.forcedSubjects],
+    dismissedSubjects: [...snapshot.dismissedSubjects],
+  })
+}
+
+export function saveSubjectRule(
+  state: WorkspaceState,
+  input: SubjectRuleInput & { examRule?: SubjectExamRule },
+): WorkspaceState {
+  const key = normalizeSubjectKey(input.rawTitle)
+  if (!key) return state
+  const rule = buildSubjectRule(input)
+  const subjects = { ...state.subjects }
+  if (rule) subjects[key] = rule
+  else delete subjects[key]
+
+  let next: WorkspaceState = { ...state, subjects }
+  if (input.examRule === "forced") next = markExamBySubject(next, key)
+  else if (input.examRule === "dismissed")
+    next = dismissExamBySubject(next, key)
+  else if (input.examRule === "auto") next = clearExamBySubject(next, key)
+  return next
+}
+
+export function resetSubjectRule(
+  state: WorkspaceState,
+  rawTitleOrKey: string,
+): WorkspaceState {
+  const key = normalizeSubjectKey(rawTitleOrKey)
+  if (!key) return state
+  const subjects = { ...state.subjects }
+  delete subjects[key]
+  return clearExamBySubject({ ...state, subjects }, key)
+}
+
+export function resetAllSubjectRules(state: WorkspaceState): WorkspaceState {
+  return {
+    ...state,
+    subjects: {},
+    examOverrides: {
+      ...state.examOverrides,
+      forcedSubjects: [],
+      dismissedSubjects: [],
+    },
+  }
+}
+
+export function restoreSubjectRulesSnapshot(
+  state: WorkspaceState,
+  snapshot: {
+    subjects: Record<string, SubjectRule>
+    examOverrides: ExamOverrides
+  },
+): WorkspaceState {
+  return {
+    ...state,
+    subjects: { ...snapshot.subjects },
+    examOverrides: {
+      forcedUids: [...snapshot.examOverrides.forcedUids],
+      dismissedUids: [...snapshot.examOverrides.dismissedUids],
+      forcedSubjects: [...snapshot.examOverrides.forcedSubjects],
+      dismissedSubjects: [...snapshot.examOverrides.dismissedSubjects],
+    },
+  }
+}
+
+/**
+ * Applies local subject rules (custom title, OKLCH color, emoji, note) and
+ * tri-state exam overrides onto merged workspace events. Pure and instant.
+ */
+export function applyWorkspaceOverrides(
+  events: readonly WorkspaceEvent[],
+  subjects: Readonly<Record<string, SubjectRule>>,
+  examOverrides: ExamOverrides,
+): WorkspaceEvent[] {
+  const lookup = toExamOverridesLookup(examOverrides)
+  return events.map((event) => {
+    const rawTitle = event.originalTitle ?? event.title
+    const key = normalizeSubjectKey(rawTitle)
+    const rule = key ? subjects[key] : undefined
+    const displayTitle = formatSubjectDisplayTitle(rawTitle, rule)
+    const resolution = resolveExamStatus(
+      {
+        uid: event.uid,
+        type: event.type,
+        title: rule?.customTitle ?? rawTitle,
+        originalTitle: rawTitle,
+        tags: event.tags.map((tag) => tag.name),
+      },
+      lookup,
+    )
+    const effectiveType = resolution.isExam
+      ? "exam"
+      : event.type === "exam"
+        ? "class"
+        : event.type
+    return {
+      ...event,
+      title: displayTitle,
+      color: rule?.customColor ?? event.color,
+      type: effectiveType,
+      ...(displayTitle !== rawTitle ? { originalTitle: rawTitle } : {}),
+      ...(rule?.note ? { subjectNote: rule.note } : {}),
+      isCustomized: rule !== undefined,
+      examResolution: resolution,
+    }
+  })
+}
+
+/**
+ * Builds the sorted list of distinct subjects across visible events plus any
+ * orphaned saved subject rules so the student can always manage or reset them.
+ */
+export function collectDistinctSubjects(
+  rawEvents: readonly WorkspaceEvent[],
+  subjects: Readonly<Record<string, SubjectRule>>,
+  examOverrides: ExamOverrides,
+): DistinctSubject[] {
+  const byKey = new Map<
+    string,
+    { rawTitle: string; feedColor: string; occurrences: number }
+  >()
+  for (const event of rawEvents) {
+    const rawTitle = event.originalTitle ?? event.title
+    const key = normalizeSubjectKey(rawTitle)
+    if (!key) continue
+    const existing = byKey.get(key)
+    if (existing) {
+      existing.occurrences += 1
+    } else {
+      byKey.set(key, {
+        rawTitle,
+        feedColor: event.color,
+        occurrences: 1,
+      })
+    }
+  }
+  for (const [key, rule] of Object.entries(subjects)) {
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        rawTitle: rule.rawTitle,
+        feedColor: rule.customColor ?? CALENDAR_COLORS[0],
+        occurrences: 0,
+      })
+    }
+  }
+
+  return [...byKey.entries()]
+    .map(([key, info]): DistinctSubject => {
+      const rule = subjects[key]
+      const examRule = getSubjectExamRule(examOverrides, key)
+      return {
+        key,
+        rawTitle: info.rawTitle,
+        displayTitle: formatSubjectDisplayTitle(info.rawTitle, rule),
+        feedColor: info.feedColor,
+        effectiveColor: rule?.customColor ?? info.feedColor,
+        occurrences: info.occurrences,
+        ...(rule ? { rule } : {}),
+        examRule,
+        isCustomized: rule !== undefined || examRule !== "auto",
+      }
+    })
+    .sort(
+      (a, b) =>
+        Number(b.isCustomized) - Number(a.isCustomized) ||
+        a.displayTitle.localeCompare(b.displayTitle, "fr"),
+    )
+}
+
 // ── Merging ──────────────────────────────────────────────────────────────────
 
 /**
@@ -347,6 +645,59 @@ function parseCachedEvents(raw: unknown): CachedCalendarEvents | null {
   return { events, syncedAt }
 }
 
+function parseStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return [
+    ...new Set(
+      raw
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ]
+}
+
+function parseSubjects(raw: unknown): Record<string, SubjectRule> {
+  if (!isRecord(raw)) return {}
+  const subjects: Record<string, SubjectRule> = {}
+  for (const [entryKey, value] of Object.entries(raw)) {
+    if (!isRecord(value)) continue
+    const rawTitle =
+      typeof value.rawTitle === "string" && value.rawTitle.trim()
+        ? value.rawTitle.trim()
+        : entryKey
+    const rule = buildSubjectRule({
+      rawTitle,
+      customTitle:
+        typeof value.customTitle === "string" ? value.customTitle : undefined,
+      customColor:
+        typeof value.customColor === "string" ? value.customColor : undefined,
+      emoji: typeof value.emoji === "string" ? value.emoji : undefined,
+      note: typeof value.note === "string" ? value.note : undefined,
+    })
+    const key = normalizeSubjectKey(rawTitle)
+    if (key && rule) subjects[key] = rule
+  }
+  return subjects
+}
+
+function parseExamOverrides(raw: unknown): ExamOverrides {
+  if (!isRecord(raw)) return EMPTY_EXAM_OVERRIDES
+  const normalizedList = (list: unknown) => [
+    ...new Set(
+      parseStringList(list)
+        .map((item) => normalizeSubjectKey(item))
+        .filter(Boolean),
+    ),
+  ]
+  return {
+    forcedUids: parseStringList(raw.forcedUids),
+    dismissedUids: parseStringList(raw.dismissedUids),
+    forcedSubjects: normalizedList(raw.forcedSubjects),
+    dismissedSubjects: normalizedList(raw.dismissedSubjects),
+  }
+}
+
 /** The workspace stored under `WORKSPACE_STORAGE_KEY`; empty when unreadable. */
 export function parseWorkspace(raw: string | null): WorkspaceState {
   if (!raw) return EMPTY_WORKSPACE
@@ -398,6 +749,8 @@ export function parseWorkspace(raw: string | null): WorkspaceState {
           : DEFAULT_PREFERENCES.sidebarOpen,
     },
     eventCache,
+    subjects: parseSubjects(data.subjects),
+    examOverrides: parseExamOverrides(data.examOverrides),
   }
 }
 
@@ -481,5 +834,26 @@ export function createWorkspaceStore(
       update(applySyncResults(state, results, syncedAt)),
     setPreferences: (patch: Partial<WorkspacePreferences>) =>
       update(setPreferences(state, patch)),
+    saveSubjectRule: (
+      input: SubjectRuleInput & { examRule?: SubjectExamRule },
+    ) => update(saveSubjectRule(state, input)),
+    resetSubjectRule: (rawTitleOrKey: string) =>
+      update(resetSubjectRule(state, rawTitleOrKey)),
+    resetAllSubjectRules: () => update(resetAllSubjectRules(state)),
+    restoreSubjectRulesSnapshot: (snapshot: {
+      subjects: Record<string, SubjectRule>
+      examOverrides: ExamOverrides
+    }) => update(restoreSubjectRulesSnapshot(state, snapshot)),
+    markExamByUid: (uid: string) => update(markExamByUid(state, uid)),
+    dismissExamByUid: (uid: string) => update(dismissExamByUid(state, uid)),
+    clearExamByUid: (uid: string) => update(clearExamByUid(state, uid)),
+    markExamBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      update(markExamBySubject(state, rawTitleOrKey, uidToClear)),
+    dismissExamBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      update(dismissExamBySubject(state, rawTitleOrKey, uidToClear)),
+    clearExamBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      update(clearExamBySubject(state, rawTitleOrKey, uidToClear)),
+    restoreExamOverrides: (snapshot: ExamOverrides) =>
+      update(restoreExamOverrides(state, snapshot)),
   }
 }

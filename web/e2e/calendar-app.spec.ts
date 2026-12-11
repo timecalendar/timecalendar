@@ -108,4 +108,66 @@ test.describe("Interactive student web calendar (/app)", () => {
     expect(overflow).toBe(false)
     await context.close()
   })
+
+  test("customizes subject color/name/emoji and toggles local exam overrides with persistence", async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text())
+    })
+
+    await page.goto("/app")
+    await page.getByRole("button", { name: /Essayer la démo/i }).click()
+    await expect(page.locator(".tc-day-header").first()).toBeVisible()
+
+    // Open a regular course and mark it as an exam in 1 click (no modal)
+    await page
+      .locator("main")
+      .getByText("Algorithmique avancée")
+      .first()
+      .click()
+    const detailDialog = page.getByRole("dialog")
+    await expect(detailDialog).toBeVisible()
+    await detailDialog.getByRole("button", { name: "Marquer examen" }).click()
+    await expect(detailDialog.getByText("Examen · Par toi")).toBeVisible()
+
+    // Customize the subject right from the detail sheet
+    await detailDialog
+      .getByRole("button", { name: /Personnaliser la matière/i })
+      .click()
+    const editorDialog = page.getByRole("dialog", {
+      name: /Personnaliser la matière/i,
+    })
+    await expect(editorDialog).toBeVisible()
+    await editorDialog.getByLabel("Nom affiché").fill("Algo L3")
+    await editorDialog.getByRole("button", { name: "Vert" }).click()
+    await editorDialog.getByRole("button", { name: "Informatique" }).click()
+    await editorDialog.getByRole("button", { name: "Enregistrer" }).click()
+    await expect(editorDialog).toBeHidden()
+
+    // The tile updates immediately and survives a full page reload
+    await page.keyboard.press("Escape")
+    await expect(
+      page.locator("main").getByText("💻 Algo L3").first(),
+    ).toBeVisible()
+
+    await page.reload()
+    await expect(
+      page.locator("main").getByText("💻 Algo L3").first(),
+    ).toBeVisible()
+
+    // Open the Matières manager from the sidebar
+    const sidebar = page.getByRole("complementary", {
+      name: "Calendriers et navigation",
+    })
+    await sidebar.getByRole("button", { name: /Matières \(1 perso\)/i }).click()
+    const managerDialog = page.getByRole("dialog", { name: "Matières" })
+    await expect(managerDialog).toBeVisible()
+    await expect(managerDialog.getByText("💻 Algo L3")).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    expect(errors).toEqual([])
+  })
 })

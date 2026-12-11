@@ -18,6 +18,8 @@ import {
   SCREEN_ONLY_CLASS,
 } from "../components/PrintScheduleView"
 import { ShortcutsDialog } from "../components/ShortcutsDialog"
+import { SubjectEditorSheet } from "../components/SubjectEditorSheet"
+import { SubjectsManagerSheet } from "../components/SubjectsManagerSheet"
 import { WelcomeEmptyState } from "../components/WelcomeEmptyState"
 import {
   DEMO_CALENDAR_NAME,
@@ -32,11 +34,17 @@ import {
   startOfCalendarWeek,
 } from "../helpers/dateHelpers"
 import { exportIcs } from "../helpers/exportIcs"
+import {
+  normalizeSubjectKey,
+  type DistinctSubject,
+} from "../helpers/subjectOverrides"
 import { useCalendarSync } from "../hooks/useCalendarSync"
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts"
 import { useNow } from "../hooks/useNow"
 import { useWorkspace, WorkspaceProvider } from "../hooks/useWorkspace"
 import {
+  applyWorkspaceOverrides,
+  collectDistinctSubjects,
   DEMO_TOKEN,
   extractCalendarToken,
   mergeVisibleEvents,
@@ -74,7 +82,8 @@ export function CalendarWorkspacePage() {
 
 function CalendarWorkspace() {
   const [workspace, store] = useWorkspace()
-  const { calendars, eventCache, preferences } = workspace
+  const { calendars, eventCache, preferences, subjects, examOverrides } =
+    workspace
   const theme = useTheme()
   const mobile = useMediaQuery(theme.breakpoints.down("md"), { noSsr: true })
   const now = useNow()
@@ -87,6 +96,10 @@ function CalendarWorkspace() {
   }>({ event: null, open: false })
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [subjectsManagerOpen, setSubjectsManagerOpen] = useState(false)
+  const [editingSubjectKey, setEditingSubjectKey] = useState<string | null>(
+    null,
+  )
   const [dialog, setDialog] = useState<DialogState>(() => {
     const shared = readSharedImport()
     return shared
@@ -107,7 +120,7 @@ function CalendarWorkspace() {
   const sync = useCalendarSync(calendars, store)
 
   const [demoEvents] = useState(() => generateDemoEvents(new Date()))
-  const events = useMemo(
+  const rawEvents = useMemo(
     () =>
       mergeVisibleEvents(calendars, (calendar) =>
         calendar.isDemo
@@ -116,6 +129,39 @@ function CalendarWorkspace() {
       ),
     [calendars, eventCache, demoEvents],
   )
+  const events = useMemo(
+    () => applyWorkspaceOverrides(rawEvents, subjects, examOverrides),
+    [rawEvents, subjects, examOverrides],
+  )
+  const distinctSubjects = useMemo(
+    () => collectDistinctSubjects(rawEvents, subjects, examOverrides),
+    [rawEvents, subjects, examOverrides],
+  )
+  const subjectByKey = useMemo(
+    () => new Map(distinctSubjects.map((subject) => [subject.key, subject])),
+    [distinctSubjects],
+  )
+  const customizedSubjectCount = useMemo(
+    () => distinctSubjects.filter((subject) => subject.isCustomized).length,
+    [distinctSubjects],
+  )
+
+  const selectedEvent = useMemo(() => {
+    if (!selected.event) return null
+    return (
+      events.find((item) => item.key === selected.event?.key) ?? selected.event
+    )
+  }, [events, selected.event])
+  const selectedSubjectOccurrenceCount = useMemo(() => {
+    if (!selectedEvent) return 1
+    const key = normalizeSubjectKey(
+      selectedEvent.originalTitle ?? selectedEvent.title,
+    )
+    return key ? (subjectByKey.get(key)?.occurrences ?? 1) : 1
+  }, [selectedEvent, subjectByKey])
+  const editingSubject: DistinctSubject | null = editingSubjectKey
+    ? (subjectByKey.get(editingSubjectKey) ?? null)
+    : null
 
   const view = preferences.view
   const timelineView: CalendarViewMode =
@@ -207,11 +253,18 @@ function CalendarWorkspace() {
           ? visibleCalendars[0]!.name
           : "Mon emploi du temps",
     })
-  const exportCalendar = (calendar: SavedCalendar) =>
-    exportIcs(
-      calendar.isDemo ? demoEvents : (eventCache[calendar.token]?.events ?? []),
-      { name: calendar.name },
+  const exportCalendar = (calendar: SavedCalendar) => {
+    const raw = calendar.isDemo
+      ? demoEvents
+      : (eventCache[calendar.token]?.events ?? [])
+    const merged = mergeVisibleEvents(
+      [{ ...calendar, visible: true }],
+      () => raw,
     )
+    exportIcs(applyWorkspaceOverrides(merged, subjects, examOverrides), {
+      name: calendar.name,
+    })
+  }
 
   const content = hasCalendars ? (
     <CalendarViewport
@@ -279,10 +332,13 @@ function CalendarWorkspace() {
               events={events}
               calendars={calendars}
               nextCourse={nextCourse}
+              examOverrides={examOverrides}
+              customizedSubjectCount={customizedSubjectCount}
               store={store}
               onSelectDate={goTo}
               onOpenEvent={revealEvent}
               onAddCalendar={() => openDialog("school")}
+              onOpenSubjects={() => setSubjectsManagerOpen(true)}
               onExportCalendar={exportCalendar}
             />
           )}
@@ -292,9 +348,29 @@ function CalendarWorkspace() {
         </Box>
 
         <EventDetailSheet
-          event={selected.event}
+          event={selectedEvent}
           open={selected.open}
           onClose={closeEvent}
+          store={store}
+          examOverrides={examOverrides}
+          occurrenceCount={selectedSubjectOccurrenceCount}
+          onCustomizeSubject={(event) => {
+            const key = normalizeSubjectKey(event.originalTitle ?? event.title)
+            if (key) setEditingSubjectKey(key)
+          }}
+        />
+        <SubjectsManagerSheet
+          open={subjectsManagerOpen}
+          subjects={distinctSubjects}
+          store={store}
+          onSelectSubject={(subject) => setEditingSubjectKey(subject.key)}
+          onClose={() => setSubjectsManagerOpen(false)}
+        />
+        <SubjectEditorSheet
+          subject={editingSubject}
+          open={editingSubject !== null}
+          store={store}
+          onClose={() => setEditingSubjectKey(null)}
         />
         <ShortcutsDialog
           open={shortcutsOpen}
