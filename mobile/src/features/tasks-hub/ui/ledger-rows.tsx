@@ -239,10 +239,12 @@ export function LedgerTaskRow({
 
 export interface LedgerExamRowProps extends LedgerFormat {
   exam: UpcomingExam
+  onDismiss?: (() => void) | undefined
 }
 
 export function LedgerExamRow({
   exam: { event, countdown },
+  onDismiss,
   now,
   locale,
   zone,
@@ -264,13 +266,26 @@ export function LedgerExamRow({
   ])
   const { short, spoken } = countdownText(countdown)
   const id = event.id
+  const dismissLabel = t("tasksHub.exam.dismiss")
 
-  return (
+  const cell = (
     <ListCell testID={`tasks-hub-exam-cell-${id}`} leadingWidth={GLYPH}>
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={joinDot([title, subtitle, spoken])}
         accessibilityHint={t("tasksHub.exam.hint")}
+        accessibilityActions={
+          onDismiss === undefined
+            ? undefined
+            : [{ name: "dismiss", label: dismissLabel }]
+        }
+        onAccessibilityAction={
+          onDismiss === undefined
+            ? undefined
+            : (a11yEvent: AccessibilityActionEvent) => {
+                if (a11yEvent.nativeEvent.actionName === "dismiss") onDismiss()
+              }
+        }
         onPress={() => router.push(eventRoute(id))}
         android_ripple={ripple}
         style={({ pressed }) => [styles.row, pressedStyle(pressed)]}
@@ -307,6 +322,58 @@ export function LedgerExamRow({
         </View>
       </Pressable>
     </ListCell>
+  )
+
+  if (onDismiss === undefined) return cell
+
+  return (
+    <SwipeableRow
+      testID={`tasks-hub-exam-swipe-${id}`}
+      trailingActions={[
+        {
+          id: "dismiss",
+          label: dismissLabel,
+          icon: { ios: "xmark.circle", android: "close" },
+          tone: "neutral",
+          onPress: onDismiss,
+        },
+      ]}
+    >
+      {cell}
+    </SwipeableRow>
+  )
+}
+
+export interface LedgerDismissedExamRowProps extends LedgerFormat {
+  exam: UpcomingExam
+  onRestore: () => void
+}
+
+export function LedgerDismissedExamRow({
+  exam: { event },
+  onRestore,
+  now,
+  locale,
+  zone,
+  uses24HourClock,
+}: LedgerDismissedExamRowProps) {
+  const { t } = useTranslation()
+  const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
+  const when = eventWhen(event, now, locale, zone, uses24HourClock)
+  const subtitle = joinDot([
+    when.day,
+    when.time ?? t("calendar.allDay"),
+    event.location,
+  ])
+  return (
+    <ListRow
+      label={title}
+      subtitle={subtitle}
+      value={t("tasksHub.ignoredExams.restore")}
+      hint={t("tasksHub.ignoredExams.restoreHint")}
+      onPress={onRestore}
+      testID={`tasks-hub-restore-exam-${event.id}`}
+    />
   )
 }
 

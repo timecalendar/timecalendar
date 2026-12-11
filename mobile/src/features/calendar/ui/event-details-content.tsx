@@ -2,12 +2,15 @@ import type { SFSymbol } from "expo-symbols"
 import * as WebBrowser from "expo-web-browser"
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet, View } from "react-native"
+import { Alert, Platform, StyleSheet, View } from "react-native"
 
 import {
+  Badge,
+  haptics,
   Icon,
   ListCell,
   type MaterialGlyph,
+  ListRow,
   ListSection,
   ThemedText,
 } from "@/design"
@@ -20,6 +23,7 @@ import {
   displayEventTitle,
   type EventDetails,
   type EventDetailsTag,
+  type ExamResolution,
   formatEventDateRange,
   formatFullDateTime,
   formatFullDay,
@@ -42,19 +46,35 @@ import {
   useTheme,
 } from "@/theme"
 
+export interface EventExamControl {
+  resolution: ExamResolution
+  /** Raw feed title when synced (for subject-scoped exam rules). */
+  rawTitle?: string | undefined
+  /** Total synced occurrences sharing the raw feed title. */
+  occurrenceCount: number
+  onMarkOccurrence: () => void
+  onMarkSubject: () => void
+  onDismissOccurrence: () => void
+  onDismissSubject: () => void
+  onReset: () => void
+}
+
 // The event-details canvas on the inset-grouped surface, Apple Calendar style:
 // an unboxed hero (accent bar, title, when, tags), then grouped cards for the
-// details (location, calendar, teachers), the notes, and the checklist, closed
-// by a quiet "Updated …" footnote for a synced event.
+// details (location, calendar, teachers), the exam control, the subject, the
+// notes, and the checklist, closed by a quiet "Updated …" footnote for a synced
+// event.
 export function EventDetailsContent({
   event,
   subject,
+  examControl,
   locale,
   displayZone,
 }: {
   event: EventDetails
   /** A synced event's course (subject customization); absent otherwise. */
   subject?: EffectiveSubject | undefined
+  examControl?: EventExamControl | undefined
   locale: AppLocale
   displayZone: string
 }) {
@@ -67,8 +87,16 @@ export function EventDetailsContent({
 
   return (
     <>
-      <Hero event={event} locale={locale} zone={displayZone} />
+      <Hero
+        event={event}
+        isExam={examControl?.resolution.isExam === true}
+        locale={locale}
+        zone={displayZone}
+      />
       <EventInfo event={event} />
+      {examControl !== undefined && (
+        <EventExamSection control={examControl} displayTitle={event.title} />
+      )}
       {subject !== undefined && <EventSubjectSection subject={subject} />}
       {description !== undefined && (
         <ListSection
@@ -214,12 +242,162 @@ function formatDuration(milliseconds: number, t: TFunction): string {
   return t("eventDetails.duration.hoursMinutes", { hours, minutes })
 }
 
+function EventExamSection({
+  control,
+  displayTitle,
+}: {
+  control: EventExamControl
+  displayTitle: string | undefined
+}) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const { resolution, rawTitle, occurrenceCount } = control
+  const canScopeToSubject = rawTitle !== undefined && rawTitle.trim().length > 0
+
+  const onDismissAuto = () => {
+    if (canScopeToSubject && occurrenceCount > 1) {
+      haptics.selection()
+      const label = displayEventTitle(
+        displayTitle ?? rawTitle,
+        t("calendar.event.noTitle"),
+      )
+      Alert.alert(
+        t("eventDetails.exam.dismissScope.title"),
+        t("eventDetails.exam.dismissScope.message", {
+          title: label,
+          count: occurrenceCount,
+        }),
+        [
+          {
+            text: t("eventDetails.exam.dismissScope.onlyThis"),
+            onPress: control.onDismissOccurrence,
+          },
+          {
+            text: t("eventDetails.exam.dismissScope.allSessions", {
+              count: occurrenceCount,
+            }),
+            onPress: control.onDismissSubject,
+          },
+          { text: t("common.cancel"), style: "cancel" },
+        ],
+        Platform.OS === "android" ? { cancelable: true } : undefined,
+      )
+      return
+    }
+    control.onDismissOccurrence()
+  }
+
+  const leadingExamIcon = {
+    element: (
+      <Icon
+        ios="graduationcap.fill"
+        android="school"
+        size={DETAIL_ICON}
+        color={resolution.isExam ? theme.primaryStrong : theme.textSecondary}
+        scaling="fixed"
+      />
+    ),
+    width: DETAIL_ICON,
+  }
+
+  if (!resolution.isExam) {
+    if (resolution.isOverridden) {
+      const subtitle =
+        resolution.source === "dismissed-subject"
+          ? t("eventDetails.exam.dismissedSubjectByYou")
+          : t("eventDetails.exam.dismissedByYou")
+      return (
+        <ListSection testID="event-details-exam-section">
+          <ListRow
+            testID="event-details-exam-restore"
+            leading={leadingExamIcon}
+            label={t("eventDetails.exam.restore")}
+            subtitle={subtitle}
+            onPress={control.onReset}
+          />
+        </ListSection>
+      )
+    }
+    return (
+      <ListSection testID="event-details-exam-section">
+        <ListRow
+          testID="event-details-exam-mark"
+          leading={leadingExamIcon}
+          label={t("eventDetails.exam.mark")}
+          hint={t("eventDetails.exam.markHint")}
+          onPress={control.onMarkOccurrence}
+        />
+      </ListSection>
+    )
+  }
+
+  if (resolution.source === "manual-occurrence") {
+    return (
+      <ListSection testID="event-details-exam-section">
+        <ListRow
+          key="reset"
+          testID="event-details-exam-reset"
+          leading={leadingExamIcon}
+          label={t("eventDetails.exam.notExam")}
+          subtitle={t("eventDetails.exam.markedByYou")}
+          hint={t("eventDetails.exam.notExamHint")}
+          onPress={control.onReset}
+        />
+        {canScopeToSubject ? (
+          <ListRow
+            key="always-subject"
+            testID="event-details-exam-always-subject"
+            label={t("eventDetails.exam.alwaysForSubject")}
+            onPress={control.onMarkSubject}
+          />
+        ) : null}
+      </ListSection>
+    )
+  }
+
+  if (resolution.source === "manual-subject") {
+    return (
+      <ListSection testID="event-details-exam-section">
+        <ListRow
+          testID="event-details-exam-reset"
+          leading={leadingExamIcon}
+          label={t("eventDetails.exam.reset")}
+          subtitle={t("eventDetails.exam.markedSubjectByYou")}
+          onPress={control.onReset}
+        />
+      </ListSection>
+    )
+  }
+
+  const autoSubtitle =
+    resolution.source === "keyword" && resolution.matchedKeyword !== undefined
+      ? t("eventDetails.exam.detectedKeyword", {
+          keyword: resolution.matchedKeyword,
+        })
+      : t("eventDetails.exam.detectedAuto")
+
+  return (
+    <ListSection testID="event-details-exam-section">
+      <ListRow
+        testID="event-details-exam-dismiss"
+        leading={leadingExamIcon}
+        label={t("eventDetails.exam.notExam")}
+        subtitle={autoSubtitle}
+        hint={t("eventDetails.exam.notExamHint")}
+        onPress={onDismissAuto}
+      />
+    </ListSection>
+  )
+}
+
 function Hero({
   event,
+  isExam,
   locale,
   zone,
 }: {
   event: EventDetails
+  isExam: boolean
   locale: AppLocale
   zone: string
 }) {
@@ -244,7 +422,21 @@ function Hero({
           <ThemedText type="headline">{day}</ThemedText>
           <ThemedText tone="secondary">{time}</ThemedText>
         </View>
-        <EventTags tags={event.tags} />
+        {isExam || event.tags.length > 0 ? (
+          <View style={styles.tagRow}>
+            {isExam ? (
+              <Badge
+                testID="event-details-exam-badge"
+                label={t("eventDetails.exam.badge")}
+                tone="brand"
+                size="small"
+                icon={{ ios: "graduationcap.fill", android: "school" }}
+                accessibilityLabel={t("eventDetails.exam.badge")}
+              />
+            ) : null}
+            <EventTags tags={event.tags} />
+          </View>
+        ) : null}
       </View>
     </View>
   )
@@ -256,7 +448,7 @@ function EventTags({ tags }: { tags: EventDetailsTag[] }) {
   const occurrences = new Map<string, number>()
 
   return (
-    <View style={styles.tagRow}>
+    <>
       {tags.map((tag) => {
         const valueKey = `${tag.name}\u0000${tag.color}\u0000${tag.icon}`
         const occurrence = occurrences.get(valueKey) ?? 0
@@ -264,7 +456,7 @@ function EventTags({ tags }: { tags: EventDetailsTag[] }) {
 
         return <TagPill key={`${valueKey}\u0000${occurrence}`} tag={tag} />
       })}
-    </View>
+    </>
   )
 }
 

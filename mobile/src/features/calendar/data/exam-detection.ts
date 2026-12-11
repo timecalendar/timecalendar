@@ -1,3 +1,9 @@
+import {
+  type ExamOverridesLookup,
+  type ExamOverridesSet,
+  normalizeExamSubjectKey,
+  toExamOverridesLookup,
+} from "./exam-overrides"
 import type { CalendarEvent } from "./types"
 
 // The ONE exam detector (Search's "Exams" filter, the Tasks hub countdown, the
@@ -158,13 +164,21 @@ function isAboutTheExam(list: readonly string[], index: number): boolean {
   return at >= 0 && PREPARATION.test(list[at] ?? "")
 }
 
+/** Returns the matched exam keyword token when free text reads as an exam. */
+export function findExamKeyword(
+  text: string | null | undefined,
+): string | undefined {
+  if (text === null || text === undefined || text.length === 0) return undefined
+  const list = words(text)
+  const index = list.findIndex(
+    (_, at) => isAssessmentAt(list, at) && !isAboutTheExam(list, at),
+  )
+  return index === -1 ? undefined : list[index]
+}
+
 /** Whether free text (a title or a tag name) reads as an exam. */
 export function hasExamKeyword(text: string | null | undefined): boolean {
-  if (text === null || text === undefined || text.length === 0) return false
-  const list = words(text)
-  return list.some(
-    (_, index) => isAssessmentAt(list, index) && !isAboutTheExam(list, index),
-  )
+  return findExamKeyword(text) !== undefined
 }
 
 /** Whether a server `calendar_events.type` marks an exam. */
@@ -172,7 +186,31 @@ export function isExamType(type: string | null | undefined): boolean {
   return type?.trim().toLowerCase() === EXAM_EVENT_TYPE
 }
 
+export type ExamResolutionSource =
+  | "manual-occurrence"
+  | "dismissed-occurrence"
+  | "manual-subject"
+  | "dismissed-subject"
+  | "server-type"
+  | "keyword"
+  | "none"
+
+export interface ExamResolution {
+  isExam: boolean
+  source: ExamResolutionSource
+  /** True when automatic detection alone (server type or keyword) matches. */
+  autoDetected: boolean
+  /** True when a user override (occurrence or subject) is actively applied. */
+  isOverridden: boolean
+  /** The matched keyword token when automatic detection matched a keyword. */
+  matchedKeyword?: string | undefined
+}
+
 export interface ExamSignals {
+  /** Event uid, when evaluating occurrence-level local overrides. */
+  uid?: string | undefined
+  /** Event origin; subject-level exam rules apply only to synced events. */
+  source?: "synced" | "personal" | undefined
   /** The server type, when known (synced events only). */
   type?: string | null | undefined
   title: string | null | undefined
@@ -181,18 +219,142 @@ export interface ExamSignals {
   tags: readonly string[]
 }
 
-/** Whether an event is an exam: the server type first, then keywords. */
-export function isExamEvent({
-  type,
-  title,
-  originalTitle,
-  tags,
-}: ExamSignals): boolean {
-  if (isExamType(type)) return true
-  return (
-    hasExamKeyword(title) ||
-    hasExamKeyword(originalTitle) ||
-    tags.some((tag) => hasExamKeyword(tag))
+export type ExamOverridesInput = ExamOverridesSet | ExamOverridesLookup
+
+function isLookup(
+  overrides: ExamOverridesInput,
+): overrides is ExamOverridesLookup {
+  return overrides.forcedUids instanceof Set
+}
+
+function asLookup(
+  overrides: ExamOverridesInput | undefined,
+): ExamOverridesLookup | undefined {
+  if (overrides === undefined) return undefined
+  return isLookup(overrides) ? overrides : toExamOverridesLookup(overrides)
+}
+
+/**
+ * Resolves an event's effective exam status in priority order:
+ *   1. Occurrence override (`uid`): forced → exam, dismissed → not exam.
+ *   2. Subject override (`normalizedTitle`, synced events only): forced / dismissed.
+ *   3. Automatic detection: server `type === "exam"`, then title/tag keywords.
+ */
+export function resolveExamStatus(
+  { uid, source, type, title, originalTitle, tags }: ExamSignals,
+  overrides?: ExamOverridesInput | undefined,
+): ExamResolution {
+  const byServerType = isExamType(type)
+  let matchedKeyword: string | undefined
+  if (!byServerType) {
+    matchedKeyword =
+      findExamKeyword(title) ??
+      findExamKeyword(originalTitle) ??
+      tags.map((tag) => findExamKeyword(tag)).find((word) => word !== undefined)
+  }
+  const autoDetected = byServerType || matchedKeyword !== undefined
+
+  const lookup = asLookup(overrides)
+  if (lookup !== undefined) {
+    const cleanUid = uid?.trim()
+    if (cleanUid !== undefined && cleanUid.length > 0) {
+      if (lookup.forcedUids.has(cleanUid)) {
+        return {
+          isExam: true,
+          source: "manual-occurrence",
+          autoDetected,
+          isOverridden: true,
+          matchedKeyword,
+        }
+      }
+      if (lookup.dismissedUids.has(cleanUid)) {
+        return {
+          isExam: false,
+          source: "dismissed-occurrence",
+          autoDetected,
+          isOverridden: true,
+          matchedKeyword,
+        }
+      }
+    }
+
+    if (source !== "personal") {
+      const feedTitle = originalTitle ?? title ?? undefined
+      const subjectKey = normalizeExamSubjectKey(feedTitle)
+      if (subjectKey.length > 0) {
+        if (lookup.forcedSubjects.has(subjectKey)) {
+          return {
+            isExam: true,
+            source: "manual-subject",
+            autoDetected,
+            isOverridden: true,
+            matchedKeyword,
+          }
+        }
+        if (lookup.dismissedSubjects.has(subjectKey)) {
+          return {
+            isExam: false,
+            source: "dismissed-subject",
+            autoDetected,
+            isOverridden: true,
+            matchedKeyword,
+          }
+        }
+      }
+    }
+  }
+
+  if (byServerType) {
+    return {
+      isExam: true,
+      source: "server-type",
+      autoDetected: true,
+      isOverridden: false,
+    }
+  }
+  if (matchedKeyword !== undefined) {
+    return {
+      isExam: true,
+      source: "keyword",
+      autoDetected: true,
+      isOverridden: false,
+      matchedKeyword,
+    }
+  }
+  return {
+    isExam: false,
+    source: "none",
+    autoDetected: false,
+    isOverridden: false,
+  }
+}
+
+/** Whether an event is an exam: overrides first, then server type, then keywords. */
+export function isExamEvent(
+  signals: ExamSignals,
+  overrides?: ExamOverridesInput | undefined,
+): boolean {
+  return resolveExamStatus(signals, overrides).isExam
+}
+
+/** Domain-event form returning the full resolution (effective flag + source). */
+export function resolveExamCalendarEvent(
+  event: Pick<CalendarEvent, "identity" | "title" | "originalTitle" | "tags">,
+  examTypeUids: ReadonlySet<string>,
+  overrides?: ExamOverridesInput | undefined,
+): ExamResolution {
+  const typed =
+    event.identity.source === "synced" && examTypeUids.has(event.identity.uid)
+  return resolveExamStatus(
+    {
+      uid: event.identity.uid,
+      source: event.identity.source,
+      type: typed ? EXAM_EVENT_TYPE : undefined,
+      title: event.title,
+      originalTitle: event.originalTitle,
+      tags: event.tags,
+    },
+    overrides,
   )
 }
 
@@ -204,13 +366,7 @@ export function isExamEvent({
 export function isExamCalendarEvent(
   event: Pick<CalendarEvent, "identity" | "title" | "originalTitle" | "tags">,
   examTypeUids: ReadonlySet<string>,
+  overrides?: ExamOverridesInput | undefined,
 ): boolean {
-  const typed =
-    event.identity.source === "synced" && examTypeUids.has(event.identity.uid)
-  return isExamEvent({
-    type: typed ? EXAM_EVENT_TYPE : undefined,
-    title: event.title,
-    originalTitle: event.originalTitle,
-    tags: event.tags,
-  })
+  return resolveExamCalendarEvent(event, examTypeUids, overrides).isExam
 }

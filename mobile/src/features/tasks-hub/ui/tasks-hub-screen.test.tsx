@@ -5,8 +5,14 @@ import {
   render,
   within,
 } from "@testing-library/react-native"
+import { Alert } from "react-native"
 
 import { haptics } from "@/design"
+import {
+  EXAM_OVERRIDES_KEYS,
+  getExamOverrides,
+  markExamByUid,
+} from "@/features/calendar/data"
 import {
   countdownFor,
   groupTasks,
@@ -17,6 +23,7 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
+import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
@@ -145,6 +152,7 @@ const sectionKeys = (view: Awaited<ReturnType<typeof renderHub>>) =>
 beforeEach(async () => {
   jest.useRealTimers()
   jest.clearAllMocks()
+  remove(EXAM_OVERRIDES_KEYS.set)
   mockFontScale = 1
   stackToolbarMock.reset()
   for (const action of [setChecked, removeTask, restoreTask]) {
@@ -633,6 +641,70 @@ describe("TasksHubScreen", () => {
       expect(segment.props.accessibilityRole).toBe("radio")
       await fireEvent.press(segment)
       expect(view.queryByTestId("tasks-hub-owner-t1")).toBeNull()
+    })
+  })
+
+  describe("exam overrides & ignored exams recovery", () => {
+    it("dismisses a single auto-detected exam with Undo", async () => {
+      const view = await renderHub(hub([todayTask], [examOf(partiel)]))
+      await act(async () => {
+        fireEvent(
+          view.getByTestId("tasks-hub-exam-partiel"),
+          "accessibilityAction",
+          {
+            nativeEvent: { actionName: "dismiss" },
+          },
+        )
+      })
+      expect(getExamOverrides().dismissedUids).toEqual(["partiel"])
+      expect(view.getByText("Removed from exams")).toBeTruthy()
+
+      await act(async () => {
+        fireEvent.press(view.getByText("Undo"))
+      })
+      expect(getExamOverrides().dismissedUids).toEqual([])
+    })
+
+    it("prompts occurrence vs all sessions for recurring auto-detected exams", async () => {
+      const alert = jest
+        .spyOn(Alert, "alert")
+        .mockImplementation(() => undefined)
+      const view = await renderHub({
+        ...hub([todayTask], [examOf(partiel)]),
+        examSubjectCounts: new Map([["partiel bdd", 4]]),
+      })
+      await act(async () => {
+        fireEvent(
+          view.getByTestId("tasks-hub-exam-partiel"),
+          "accessibilityAction",
+          {
+            nativeEvent: { actionName: "dismiss" },
+          },
+        )
+      })
+      expect(alert).toHaveBeenCalledTimes(1)
+      const buttons = alert.mock.lastCall?.[2]
+      await act(async () => {
+        buttons?.[1]?.onPress?.()
+      })
+      expect(getExamOverrides().dismissedSubjects).toEqual(["partiel bdd"])
+      alert.mockRestore()
+    })
+
+    it("reveals and restores dismissed exams from the Ignored exams drawer", async () => {
+      markExamByUid("other")
+      const dismissedExam: UpcomingExam = {
+        ...examOf(partiel),
+        source: "dismissed-occurrence",
+      }
+      const view = await renderHub({
+        ...hub([todayTask], []),
+        dismissedExams: [dismissedExam],
+      })
+      expect(view.getByTestId("tasks-hub-ignored-exams")).toBeTruthy()
+      await fireEvent.press(view.getByTestId("tasks-hub-ignored-exams-toggle"))
+      await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-partiel"))
+      expect(getExamOverrides().dismissedUids).toEqual([])
     })
   })
 })

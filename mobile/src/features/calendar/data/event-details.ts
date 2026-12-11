@@ -16,6 +16,7 @@ import {
 } from "@/db"
 import { parseJsonArray } from "@/storage"
 
+import { normalizeExamSubjectKey } from "./exam-overrides"
 import { decodeFields } from "./sync/types"
 
 // The RICH event-details read — the FIRST consumer of the verbatim calendar_events
@@ -176,6 +177,8 @@ export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
 export interface UseEventDetails {
   event: EventDetails | null
   loading: boolean
+  /** Number of synced rows sharing the event's normalized feed title. */
+  subjectOccurrenceCount?: number | undefined
 }
 
 // Reactive read over the seam's useLiveQuery (mirroring useSyncedEvents): the
@@ -228,8 +231,13 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
     !failed &&
     (synced.updatedAt === undefined || personal.updatedAt === undefined)
   const syncedRow = synced.data[0]
+  const subjectOccurrenceCount = useSubjectOccurrenceCount(syncedRow?.title)
   if (syncedRow !== undefined) {
-    return { event: rowToEventDetails(syncedRow), loading: false }
+    return {
+      event: rowToEventDetails(syncedRow),
+      loading: false,
+      subjectOccurrenceCount,
+    }
   }
   const personalRow =
     personal.data.find((row) => row.uid === trimmedUid) ?? personal.data[0]
@@ -237,5 +245,36 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
     event:
       personalRow === undefined ? null : personalRowToEventDetails(personalRow),
     loading,
+    subjectOccurrenceCount: 1,
   }
+}
+
+/**
+ * Counts how many synced calendar_events rows share `rawTitle`'s normalized
+ * subject key, so Event Details knows whether dismissing a false-positive exam
+ * affects one occurrence or a recurring series.
+ */
+export function useSubjectOccurrenceCount(
+  rawTitle: string | undefined,
+): number {
+  const targetKey = normalizeExamSubjectKey(rawTitle)
+  const grouped = useLiveQuery(
+    db
+      .select({
+        title: calendarEvents.title,
+        occurrences: sql<number>`count(*)`,
+      })
+      .from(calendarEvents)
+      .where(targetKey === "" ? sql`0` : sql`1 = 1`)
+      .groupBy(calendarEvents.title),
+    [targetKey],
+  )
+  if (targetKey === "") return 0
+  let total = 0
+  for (const row of grouped.data) {
+    if (normalizeExamSubjectKey(row.title) === targetKey) {
+      total += Number(row.occurrences)
+    }
+  }
+  return total
 }

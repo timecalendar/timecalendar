@@ -3,9 +3,12 @@ import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
 import {
+  encodeExamOverrides,
   eventRoute,
+  parseExamOverrides,
   resolveLocale,
   useCalendarEventsSnapshot,
+  useExamOverrides,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -71,6 +74,7 @@ export function useWidgetSnapshotSync({
   )
   const checklistProgress = useChecklistProgress(selectedUids)
   const examUids = useExamEventUids(selectedUids)
+  const examOverridesKey = encodeExamOverrides(useExamOverrides())
 
   const [publisher] = useState(() => createWidgetSnapshotPublisher(sink))
   useEffect(() => () => publisher.dispose(), [publisher])
@@ -94,6 +98,7 @@ export function useWidgetSnapshotSync({
         events: source.events,
         checklistProgress,
         examUids,
+        examOverrides: parseExamOverrides(examOverridesKey),
         locale,
         timeZone,
         eventPath: widgetEventPath,
@@ -106,6 +111,7 @@ export function useWidgetSnapshotSync({
     source.events,
     checklistProgress,
     examUids,
+    examOverridesKey,
     locale,
     timeZone,
     now,

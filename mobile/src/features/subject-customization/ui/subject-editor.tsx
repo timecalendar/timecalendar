@@ -1,7 +1,7 @@
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform } from "react-native"
+import { Alert, Platform, StyleSheet, View } from "react-native"
 
 import {
   type MenuComponentRef,
@@ -9,9 +9,13 @@ import {
   SheetHeader,
 } from "@/components/chrome"
 import {
+  Badge,
   ColorSwatchField,
   type ColorSwatchOption,
   ErrorNotice,
+  EventAccentBar,
+  EventRowSurface,
+  EventSurfaceText,
   haptics,
   KeyboardSafeActionLayout,
   ListCell,
@@ -21,6 +25,12 @@ import {
   TextField,
 } from "@/design"
 import {
+  getSubjectExamOverride,
+  type SubjectExamOverride,
+  useExamOverrideActions,
+  useExamOverrides,
+} from "@/features/calendar/data"
+import {
   normalizeHexColor,
   SUBJECT_EMOJIS,
   SUBJECT_NOTE_MAX_LENGTH,
@@ -28,6 +38,7 @@ import {
   type SubjectEntry,
   useSubjectActions,
 } from "@/features/subject-customization/data"
+import { Spacing } from "@/theme"
 
 import { SUBJECT_PALETTE, SUBJECT_SWATCH_NAME_KEYS } from "./subject-palette"
 
@@ -36,6 +47,7 @@ type EditorValues = {
   color: string
   emoji: string
   note: string
+  examRule: SubjectExamOverride
 }
 
 const NO_EMOJI = "none"
@@ -46,12 +58,16 @@ function canonicalColor(value: string | undefined): string {
   return normalizeHexColor(value) ?? ""
 }
 
-function initialValues(entry: SubjectEntry): EditorValues {
+function initialValues(
+  entry: SubjectEntry,
+  examRule: SubjectExamOverride,
+): EditorValues {
   return {
     customTitle: entry.override?.customTitle ?? "",
     color: canonicalColor(entry.override?.customColor ?? entry.feedColor),
     emoji: entry.override?.emoji ?? "",
     note: entry.override?.note ?? "",
+    examRule,
   }
 }
 
@@ -60,23 +76,187 @@ function isDirty(values: EditorValues, initial: EditorValues): boolean {
     values.customTitle.trim() !== initial.customTitle.trim() ||
     values.color !== initial.color ||
     values.emoji !== initial.emoji ||
-    values.note.trim() !== initial.note.trim()
+    values.note.trim() !== initial.note.trim() ||
+    values.examRule !== initial.examRule
+  )
+}
+
+function applySubjectExamRule(
+  rule: SubjectExamOverride,
+  key: string,
+  actions: ReturnType<typeof useExamOverrideActions>,
+): boolean {
+  if (rule === "forced") return actions.markBySubject(key)
+  if (rule === "dismissed") return actions.dismissBySubject(key)
+  return actions.clearBySubject(key)
+}
+
+function SubjectTilePreview({
+  color,
+  title,
+  showExamBadge,
+}: {
+  color: string
+  title: string
+  showExamBadge: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <ListSection
+      title={t("subjects.editor.previewSection")}
+      testID="subject-editor-preview-section"
+    >
+      <ListCell testID="subject-editor-preview-cell">
+        <EventRowSurface
+          eventColor={color}
+          tinted
+          testID="subject-editor-preview-tile"
+          style={styles.previewTile}
+        >
+          <EventAccentBar testID="subject-editor-preview-bar" />
+          <View style={styles.previewText}>
+            <EventSurfaceText
+              type="headline"
+              numberOfLines={2}
+              testID="subject-editor-preview-title"
+            >
+              {title}
+            </EventSurfaceText>
+            <View style={styles.previewMeta}>
+              <EventSurfaceText type="footnote" numberOfLines={1}>
+                {t("subjects.editor.previewSampleTime")}
+              </EventSurfaceText>
+              {showExamBadge ? (
+                <Badge
+                  testID="subject-editor-preview-exam-badge"
+                  label={t("eventDetails.exam.badge")}
+                  tone="onEventSurface"
+                  size="small"
+                  accessibilityLabel={t("eventDetails.exam.badge")}
+                />
+              ) : null}
+            </View>
+          </View>
+        </EventRowSurface>
+      </ListCell>
+    </ListSection>
+  )
+}
+
+function SubjectMetaSection({
+  emoji,
+  examRule,
+  onEmojiChange,
+  onExamRuleChange,
+}: {
+  emoji: string
+  examRule: SubjectExamOverride
+  onEmojiChange: (emoji: string) => void
+  onExamRuleChange: (rule: SubjectExamOverride) => void
+}) {
+  const { t } = useTranslation()
+  const emojiMenu = useRef<MenuComponentRef>(null)
+  const examMenu = useRef<MenuComponentRef>(null)
+
+  const selectedEmoji = SUBJECT_EMOJIS.find((item) => item.emoji === emoji)
+  const emojiActions = [
+    {
+      id: NO_EMOJI,
+      title: t("subjects.editor.emojiNone"),
+      state: emoji === "" ? ("on" as const) : ("off" as const),
+    },
+    ...SUBJECT_EMOJIS.map((item) => ({
+      id: item.emoji,
+      title: `${item.emoji}  ${t(item.nameKey)}`,
+      state: item.emoji === emoji ? ("on" as const) : ("off" as const),
+    })),
+  ]
+
+  const examActionsList = [
+    {
+      id: "auto",
+      title: t("subjects.editor.examAuto"),
+      state: examRule === "auto" ? ("on" as const) : ("off" as const),
+    },
+    {
+      id: "forced",
+      title: t("subjects.editor.examAlways"),
+      state: examRule === "forced" ? ("on" as const) : ("off" as const),
+    },
+    {
+      id: "dismissed",
+      title: t("subjects.editor.examNever"),
+      state: examRule === "dismissed" ? ("on" as const) : ("off" as const),
+    },
+  ]
+
+  const examRuleLabel =
+    examRule === "forced"
+      ? t("subjects.editor.examAlways")
+      : examRule === "dismissed"
+        ? t("subjects.editor.examNever")
+        : t("subjects.editor.examAuto")
+
+  return (
+    <ListSection testID="subject-editor-emoji-section">
+      <MenuView
+        key="emoji-menu"
+        ref={emojiMenu}
+        actions={emojiActions}
+        onPressAction={({ nativeEvent }) => {
+          haptics.selection()
+          onEmojiChange(nativeEvent.event === NO_EMOJI ? "" : nativeEvent.event)
+        }}
+      >
+        <ListRow
+          testID="subject-editor-emoji"
+          label={t("subjects.editor.emojiLabel")}
+          value={
+            selectedEmoji === undefined
+              ? t("subjects.editor.emojiNone")
+              : `${selectedEmoji.emoji} ${t(selectedEmoji.nameKey)}`
+          }
+          hint={t("subjects.editor.emojiHint")}
+          onPress={() => emojiMenu.current?.show()}
+        />
+      </MenuView>
+      <MenuView
+        key="exam-menu"
+        ref={examMenu}
+        actions={examActionsList}
+        onPressAction={({ nativeEvent }) => {
+          const next = nativeEvent.event
+          if (next === "auto" || next === "forced" || next === "dismissed") {
+            haptics.selection()
+            onExamRuleChange(next)
+          }
+        }}
+      >
+        <ListRow
+          testID="subject-editor-exam-rule"
+          label={t("subjects.editor.examLabel")}
+          value={examRuleLabel}
+          hint={t("subjects.editor.examHint")}
+          onPress={() => examMenu.current?.show()}
+        />
+      </MenuView>
+    </ListSection>
   )
 }
 
 // The subject editor sheet (the personal-event editor's posture): Cancel and
-// Save in the native header, an inset-grouped form kept above the keyboard —
-// name (with the feed code as the placeholder and footer, plus a one-tap
-// "use the original name"), the curated swatch palette (the feed's own color
-// first when it is not one of them), a native emoji menu, a persistent note,
-// and a destructive "Reset" for a customized subject.
+// Save in the native header, a live calendar tile preview, then an inset-grouped
+// form kept above the keyboard — name, curated color swatches, emoji & exam
+// rule menus, a persistent note, and a destructive "Reset".
 export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
   const { t } = useTranslation()
-  const [initial] = useState(() => initialValues(entry))
+  const examOverrides = useExamOverrides()
+  const examActions = useExamOverrideActions()
+  const initialExamRule = getSubjectExamOverride(examOverrides, entry.key)
+  const [initial] = useState(() => initialValues(entry, initialExamRule))
   const [values, setValues] = useState(initial)
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
-  const emojiMenu = useRef<MenuComponentRef>(null)
   const { save, reset, failed } = useSubjectActions()
   const dirty = isDirty(values, initial)
 
@@ -113,19 +293,31 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
   }
 
   const onSave = () =>
-    void write(() =>
-      save({
-        rawTitle: entry.rawTitle,
-        customTitle: values.customTitle,
-        // Picking the feed's own color back is "no custom color".
-        customColor:
-          values.color === "" || values.color === feedColor
-            ? undefined
-            : values.color,
-        emoji: values.emoji,
-        note: values.note,
-      }),
-    )
+    void write(async () => {
+      const subjectChanged =
+        values.customTitle.trim() !== initial.customTitle.trim() ||
+        values.color !== initial.color ||
+        values.emoji !== initial.emoji ||
+        values.note.trim() !== initial.note.trim()
+      const subjectOk = subjectChanged
+        ? await save({
+            rawTitle: entry.rawTitle,
+            customTitle: values.customTitle,
+            // Picking the feed's own color back is "no custom color".
+            customColor:
+              values.color === "" || values.color === feedColor
+                ? undefined
+                : values.color,
+            emoji: values.emoji,
+            note: values.note,
+          })
+        : true
+      if (!subjectOk) return false
+      if (values.examRule !== initial.examRule) {
+        return applySubjectExamRule(values.examRule, entry.key, examActions)
+      }
+      return true
+    })
 
   const confirmReset = () => {
     haptics.warning()
@@ -137,28 +329,30 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         {
           text: t("subjects.editor.reset.confirm"),
           style: "destructive",
-          onPress: () => void write(() => reset(entry.key)),
+          onPress: () =>
+            void write(async () => {
+              const ok = await reset(entry.key)
+              if (ok && initialExamRule !== "auto") {
+                return examActions.clearBySubject(entry.key)
+              }
+              return ok
+            }),
         },
       ],
       Platform.OS === "android" ? { cancelable: true } : undefined,
     )
   }
 
-  const selectedEmoji = SUBJECT_EMOJIS.find(
-    (item) => item.emoji === values.emoji,
-  )
-  const emojiActions = [
-    {
-      id: NO_EMOJI,
-      title: t("subjects.editor.emojiNone"),
-      state: values.emoji === "" ? ("on" as const) : ("off" as const),
-    },
-    ...SUBJECT_EMOJIS.map((item) => ({
-      id: item.emoji,
-      title: `${item.emoji}  ${t(item.nameKey)}`,
-      state: item.emoji === values.emoji ? ("on" as const) : ("off" as const),
-    })),
-  ]
+  const previewColor =
+    values.color || entry.feedColor || entry.color || SUBJECT_PALETTE[4]
+  const previewTitleBase =
+    values.customTitle.trim().length > 0
+      ? values.customTitle.trim()
+      : entry.rawTitle
+  const previewTitle =
+    values.emoji !== ""
+      ? `${values.emoji} ${previewTitleBase}`
+      : previewTitleBase
 
   return (
     <>
@@ -178,7 +372,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         dismissDisabled={dirty || saving}
       />
       <KeyboardSafeActionLayout testID="subject-editor-responsive-owner">
-        {failed ? (
+        {failed || examActions.failed ? (
           <ErrorNotice
             testID="subject-editor-error"
             message={t("subjects.error")}
@@ -186,6 +380,12 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
             style={pageBlockStyle}
           />
         ) : null}
+
+        <SubjectTilePreview
+          color={previewColor}
+          title={previewTitle}
+          showExamBadge={values.examRule === "forced"}
+        />
 
         <ListSection
           title={t("subjects.editor.nameSection")}
@@ -232,31 +432,12 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
           </ListCell>
         </ListSection>
 
-        <ListSection testID="subject-editor-emoji-section">
-          <MenuView
-            ref={emojiMenu}
-            actions={emojiActions}
-            onPressAction={({ nativeEvent }) => {
-              haptics.selection()
-              update(
-                "emoji",
-                nativeEvent.event === NO_EMOJI ? "" : nativeEvent.event,
-              )
-            }}
-          >
-            <ListRow
-              testID="subject-editor-emoji"
-              label={t("subjects.editor.emojiLabel")}
-              value={
-                selectedEmoji === undefined
-                  ? t("subjects.editor.emojiNone")
-                  : `${selectedEmoji.emoji} ${t(selectedEmoji.nameKey)}`
-              }
-              hint={t("subjects.editor.emojiHint")}
-              onPress={() => emojiMenu.current?.show()}
-            />
-          </MenuView>
-        </ListSection>
+        <SubjectMetaSection
+          emoji={values.emoji}
+          examRule={values.examRule}
+          onEmojiChange={(next) => update("emoji", next)}
+          onExamRuleChange={(next) => update("examRule", next)}
+        />
 
         <ListSection
           title={t("subjects.editor.noteSection")}
@@ -278,7 +459,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
           </ListCell>
         </ListSection>
 
-        {entry.customized ? (
+        {entry.customized || initialExamRule !== "auto" ? (
           <ListSection testID="subject-editor-reset-section">
             <ListRow
               testID="subject-editor-reset"
@@ -293,3 +474,22 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  previewTile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.twoHalf,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.twoHalf,
+  },
+  previewText: {
+    flex: 1,
+    gap: Spacing.half,
+  },
+  previewMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+  },
+})

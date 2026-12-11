@@ -19,8 +19,10 @@ import {
   decodePersonalEventRows,
   decodeSyncedEventRows,
   startOfDayInZone,
+  toExamOverridesLookup,
   useCalendarClock,
   useCalendarEventsSnapshot,
+  useExamOverrides,
 } from "@/features/calendar/data"
 import {
   add as addChecklistItem,
@@ -39,9 +41,11 @@ import {
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
+  countUpcomingExamSubjects,
   groupTasks,
   isVisibleOwner,
   joinTasks,
+  selectDismissedUpcomingExams,
   selectPickerEvents,
   selectUpcomingExams,
   summarizeTasks,
@@ -151,6 +155,10 @@ export interface TasksHub {
   zone: string
   groups: TaskGroups
   exams: UpcomingExam[]
+  /** Upcoming auto-detected exams the student dismissed (recovery drawer). */
+  dismissedExams?: UpcomingExam[] | undefined
+  /** Count of upcoming exams per normalized feed title (scope chooser). */
+  examSubjectCounts?: ReadonlyMap<string, number> | undefined
   /** Upcoming events a new task can attach to. */
   pickerEvents: CalendarEvent[]
   summary: TasksSummary
@@ -192,9 +200,24 @@ export function useTasksHub({
     [fromIso],
   )
   const examTypeUids = new Set(examRows.data.map((row) => row.uid))
+  const examOverrides = toExamOverridesLookup(useExamOverrides())
 
   const groups = groupTasks(owned.tasks, now, zone)
-  const exams = selectUpcomingExams(upcoming.events, examTypeUids, now, zone)
+  const exams = selectUpcomingExams(
+    upcoming.events,
+    examTypeUids,
+    now,
+    zone,
+    examOverrides,
+  )
+  const dismissedExams = selectDismissedUpcomingExams(
+    upcoming.events,
+    examTypeUids,
+    now,
+    zone,
+    examOverrides,
+  )
+  const examSubjectCounts = countUpcomingExamSubjects(exams)
   const pickerEvents = selectPickerEvents(
     upcoming.events,
     now,
@@ -209,6 +232,8 @@ export function useTasksHub({
     zone,
     groups,
     exams,
+    dismissedExams,
+    examSubjectCounts,
     pickerEvents,
     summary,
   }
