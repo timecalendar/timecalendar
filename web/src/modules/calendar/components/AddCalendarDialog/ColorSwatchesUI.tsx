@@ -1,0 +1,59 @@
+import Box from "@mui/material/Box"
+import Stack from "@mui/material/Stack"
+import Typography from "@mui/material/Typography"
+import { useId } from "react"
+import { CALENDAR_COLORS } from "../../store/workspaceReducers"
+
+export type CalendarColor = (typeof CALENDAR_COLORS)[number]
+
+/** A radio group of the calendar palette. */
+export function ColorSwatchesUI({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (color: CalendarColor) => void
+}) {
+  const labelId = useId()
+  return (
+    <Box>
+      <Typography id={labelId} variant="label" component="p" sx={{ mb: 1.5 }}>
+        Couleur
+      </Typography>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        role="radiogroup"
+        aria-labelledby={labelId}
+      >
+        {CALENDAR_COLORS.map((color, index) => (
+          <Box
+            key={color}
+            component="button"
+            type="button"
+            role="radio"
+            aria-checked={value === color}
+            aria-label={`Couleur ${index + 1}`}
+            onClick={() => onChange(color)}
+            sx={(theme) => ({
+              width: 28,
+              height: 28,
+              borderRadius: "50%",
+              border: 0,
+              cursor: "pointer",
+              backgroundColor: color,
+              boxShadow:
+                value === color
+                  ? `0 0 0 2px ${(theme.vars ?? theme).palette.bg.surface}, 0 0 0 4px ${color}`
+                  : "none",
+              "&:focus-visible": {
+                outline: `2px solid ${(theme.vars ?? theme).palette.border.focus}`,
+                outlineOffset: 4,
+              },
+            })}
+          />
+        ))}
+      </Stack>
+    </Box>
+  )
+}

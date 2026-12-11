@@ -1,0 +1,103 @@
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
+import Box from "@mui/material/Box"
+import Divider from "@mui/material/Divider"
+import { startOfMonth } from "date-fns"
+import { useMemo } from "react"
+import { AppButton } from "@/design/components"
+import type { SavedCalendar, WorkspaceEvent } from "../../types"
+import { CalendarList } from "../CalendarList/CalendarList"
+import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
+import { findNextCourse } from "../../business/nextCourse"
+import { NextCourseCardUI } from "../NextCourseCardUI"
+import { UpcomingExamsPanel } from "../UpcomingExamsPanel/UpcomingExamsPanel"
+import { SIDEBAR_WIDTH } from "./sidebarWidth"
+
+export type CalendarSidebarContentProps = {
+  /** Phone layout: every action also closes the drawer. */
+  mobile: boolean
+  onClose: () => void
+  anchorDate: Date
+  now: Date
+  events: readonly WorkspaceEvent[]
+  calendars: readonly SavedCalendar[]
+  customizedSubjectCount: number
+  onSelectDate: (date: Date) => void
+  onOpenEvent: (event: WorkspaceEvent) => void
+  onAddCalendar: () => void
+  onOpenSubjects: () => void
+}
+
+/** Mini month, "Mes calendriers", subjects, upcoming exams and the next course. */
+export function CalendarSidebarContent({
+  mobile,
+  onClose,
+  anchorDate,
+  now,
+  events,
+  calendars,
+  customizedSubjectCount,
+  onSelectDate,
+  onOpenEvent,
+  onAddCalendar,
+  onOpenSubjects,
+}: CalendarSidebarContentProps) {
+  const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
+
+  /** Runs `action`, closing the phone drawer first. */
+  const closing =
+    <A extends unknown[]>(action: (...args: A) => void) =>
+    (...args: A) => {
+      if (mobile) onClose()
+      action(...args)
+    }
+
+  return (
+    <Box
+      sx={{
+        width: SIDEBAR_WIDTH,
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        gap: 5,
+        px: 3,
+        py: 4,
+        overflowY: "auto",
+      }}
+    >
+      <MiniMonthCalendar
+        key={startOfMonth(anchorDate).getTime()}
+        anchorDate={anchorDate}
+        now={now}
+        events={events}
+        onSelectDate={closing(onSelectDate)}
+      />
+      <Divider />
+      <CalendarList calendars={calendars} onAdd={closing(onAddCalendar)} />
+      <AppButton
+        variant="soft"
+        size="small"
+        fullWidth
+        startIcon={<PaletteOutlined />}
+        onClick={closing(onOpenSubjects)}
+        sx={{ justifyContent: "flex-start" }}
+      >
+        {customizedSubjectCount > 0
+          ? `Matières (${customizedSubjectCount} perso)`
+          : "Couleurs & matières"}
+      </AppButton>
+      <UpcomingExamsPanel
+        events={events}
+        now={now}
+        onOpenEvent={closing(onOpenEvent)}
+      />
+      <Box sx={{ flex: 1 }} />
+      {nextCourse && (
+        <NextCourseCardUI
+          event={nextCourse}
+          now={now}
+          onOpen={closing(onOpenEvent)}
+        />
+      )}
+    </Box>
+  )
+}

@@ -1,0 +1,154 @@
+import { CALENDAR_COLORS } from "../store/workspaceReducers"
+import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
+import {
+  getSubjectExamRule,
+  resolveExamStatus,
+  toExamOverridesLookup,
+  type ExamOverrides,
+} from "./examDetection"
+import {
+  formatSubjectDisplayTitle,
+  normalizeSubjectKey,
+  type DistinctSubject,
+  type SubjectRule,
+} from "./subjectOverrides"
+
+// Derived, pure views of the workspace: the merged events of the visible
+// calendars, restyled by the student's local subject rules.
+
+/**
+ * Applies local subject rules (custom title, OKLCH color, emoji, note) and
+ * tri-state exam overrides onto merged workspace events. Pure and instant.
+ */
+export function applyWorkspaceOverrides(
+  events: readonly WorkspaceEvent[],
+  subjects: Readonly<Record<string, SubjectRule>>,
+  examOverrides: ExamOverrides,
+): WorkspaceEvent[] {
+  const lookup = toExamOverridesLookup(examOverrides)
+  return events.map((event) => {
+    const rawTitle = event.originalTitle ?? event.title
+    const key = normalizeSubjectKey(rawTitle)
+    const rule = key ? subjects[key] : undefined
+    const displayTitle = formatSubjectDisplayTitle(rawTitle, rule)
+    const resolution = resolveExamStatus(
+      {
+        uid: event.uid,
+        type: event.type,
+        title: rule?.customTitle ?? rawTitle,
+        originalTitle: rawTitle,
+        tags: event.tags.map((tag) => tag.name),
+      },
+      lookup,
+    )
+    const effectiveType = resolution.isExam
+      ? "exam"
+      : event.type === "exam"
+        ? "class"
+        : event.type
+    return {
+      ...event,
+      title: displayTitle,
+      color: rule?.customColor ?? event.color,
+      type: effectiveType,
+      ...(displayTitle !== rawTitle ? { originalTitle: rawTitle } : {}),
+      ...(rule?.note ? { subjectNote: rule.note } : {}),
+      isCustomized: rule !== undefined,
+      examResolution: resolution,
+    }
+  })
+}
+
+/**
+ * Builds the sorted list of distinct subjects across visible events plus any
+ * orphaned saved subject rules so the student can always manage or reset them.
+ */
+export function collectDistinctSubjects(
+  rawEvents: readonly WorkspaceEvent[],
+  subjects: Readonly<Record<string, SubjectRule>>,
+  examOverrides: ExamOverrides,
+): DistinctSubject[] {
+  const byKey = new Map<
+    string,
+    { rawTitle: string; feedColor: string; occurrences: number }
+  >()
+  for (const event of rawEvents) {
+    const rawTitle = event.originalTitle ?? event.title
+    const key = normalizeSubjectKey(rawTitle)
+    if (!key) continue
+    const existing = byKey.get(key)
+    if (existing) {
+      existing.occurrences += 1
+    } else {
+      byKey.set(key, {
+        rawTitle,
+        feedColor: event.color,
+        occurrences: 1,
+      })
+    }
+  }
+  for (const [key, rule] of Object.entries(subjects)) {
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        rawTitle: rule.rawTitle,
+        feedColor: rule.customColor ?? CALENDAR_COLORS[0],
+        occurrences: 0,
+      })
+    }
+  }
+
+  return [...byKey.entries()]
+    .map(([key, info]): DistinctSubject => {
+      const rule = subjects[key]
+      const examRule = getSubjectExamRule(examOverrides, key)
+      return {
+        key,
+        rawTitle: info.rawTitle,
+        displayTitle: formatSubjectDisplayTitle(info.rawTitle, rule),
+        feedColor: info.feedColor,
+        effectiveColor: rule?.customColor ?? info.feedColor,
+        occurrences: info.occurrences,
+        ...(rule ? { rule } : {}),
+        examRule,
+        isCustomized: rule !== undefined || examRule !== "auto",
+      }
+    })
+    .sort(
+      (a, b) =>
+        Number(b.isCustomized) - Number(a.isCustomized) ||
+        a.displayTitle.localeCompare(b.displayTitle, "fr"),
+    )
+}
+
+/**
+ * The events of every visible calendar, each tagged with its calendar, without
+ * duplicates (`${calendarId}:${uid}:${start}`), sorted by start.
+ */
+export function mergeVisibleEvents(
+  calendars: readonly SavedCalendar[],
+  eventsFor: (calendar: SavedCalendar) => readonly CalendarEventData[],
+): WorkspaceEvent[] {
+  const seen = new Set<string>()
+  const merged: WorkspaceEvent[] = []
+  for (const calendar of calendars) {
+    if (!calendar.visible) continue
+    for (const event of eventsFor(calendar)) {
+      const key = `${calendar.id}:${event.uid}:${event.start}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push({
+        ...event,
+        key,
+        calendarId: calendar.id,
+        calendarName: calendar.name,
+        calendarColor: calendar.color,
+      })
+    }
+  }
+  return merged.sort(
+    (a, b) =>
+      a.start.localeCompare(b.start) ||
+      a.end.localeCompare(b.end) ||
+      a.title.localeCompare(b.title),
+  )
+}
