@@ -1,5 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing"
 import { Client, getOpenFeatureClientToken } from "@openfeature/nestjs-sdk"
+import { InMemoryProvider, OpenFeature } from "@openfeature/server-sdk"
+import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import { FeatureFlagService } from "./feature-flag.service"
 
 describe("FeatureFlagService", () => {
@@ -226,6 +228,125 @@ describe("FeatureFlagService", () => {
         false,
         context,
       )
+    })
+  })
+})
+
+describe("FeatureFlagService with a real OpenFeature client", () => {
+  const variantFlag = {
+    key: "onboarding-copy",
+    variants: ["short", "long"],
+    defaultValue: "long",
+  } as const
+  let service: FeatureFlagService
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FeatureFlagService,
+        {
+          provide: getOpenFeatureClientToken(),
+          useValue: OpenFeature.getClient(),
+        },
+      ],
+    }).compile()
+    service = module.get(FeatureFlagService)
+  })
+
+  afterEach(async () => {
+    await OpenFeature.clearProviders()
+  })
+
+  const useFlags = (flags: ConstructorParameters<typeof InMemoryProvider>[0]) =>
+    OpenFeature.setProviderAndWait(new InMemoryProvider(flags))
+
+  describe("isEnabled", () => {
+    it("returns an enabled flag's value", async () => {
+      await useFlags({
+        "export-guides-v1": {
+          disabled: false,
+          variants: { on: true, off: false },
+          defaultVariant: "on",
+        },
+      })
+
+      expect(await service.isEnabled(FEATURE_FLAGS.exportGuidesV1)).toBe(true)
+    })
+
+    it("returns the registry default for a disabled flag", async () => {
+      await useFlags({
+        "cotto-feedback": {
+          disabled: true,
+          variants: { on: true, off: false },
+          defaultVariant: "on",
+        },
+      })
+
+      expect(
+        await service.isEnabled({ key: "cotto-feedback", defaultValue: false }),
+      ).toBe(false)
+      expect(
+        await service.isEnabled({ key: "cotto-feedback", defaultValue: true }),
+      ).toBe(true)
+    })
+
+    it("targets on the evaluation context", async () => {
+      await useFlags({
+        "cotto-feedback": {
+          disabled: false,
+          variants: { on: true, off: false },
+          defaultVariant: "off",
+          contextEvaluator: (context) =>
+            context.targetingKey === "calendar-1" ? "on" : "off",
+        },
+      })
+      const flag = { key: "cotto-feedback", defaultValue: false }
+
+      expect(
+        await service.isEnabled(flag, { targetingKey: "calendar-1" }),
+      ).toBe(true)
+      expect(
+        await service.isEnabled(flag, { targetingKey: "calendar-2" }),
+      ).toBe(false)
+    })
+
+    it("returns the registry default when no provider is set", async () => {
+      expect(
+        await service.isEnabled({ key: "unknown", defaultValue: true }),
+      ).toBe(true)
+      expect(await service.isEnabled(FEATURE_FLAGS.exportGuidesV1)).toBe(false)
+    })
+  })
+
+  describe("getVariant", () => {
+    it("returns the matched variant", async () => {
+      await useFlags({
+        "onboarding-copy": {
+          disabled: false,
+          variants: { short: "short", long: "long" },
+          defaultVariant: "short",
+        },
+      })
+
+      expect(await service.getVariant(variantFlag)).toBe("short")
+    })
+
+    it("returns the default for a variant the code does not know", async () => {
+      await useFlags({
+        "onboarding-copy": {
+          disabled: false,
+          variants: { experimental: "experimental" },
+          defaultVariant: "experimental",
+        },
+      })
+
+      expect(await service.getVariant(variantFlag)).toBe("long")
+    })
+
+    it("returns the default for a missing flag", async () => {
+      await useFlags({})
+
+      expect(await service.getVariant(variantFlag)).toBe("long")
     })
   })
 })

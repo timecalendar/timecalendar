@@ -92,4 +92,15 @@ export const EGRESS_RELAY_CLIENT_SECRET = env.EGRESS_RELAY_CLIENT_SECRET ?? ""
 
 export const OTEL_ENABLED = isEnvTrue(env.OTEL_ENABLED)
 
+// Feature flags (Flipt, the company flag server). With all three set, flags are
+// evaluated by Flipt; with any of them unset or empty, by the local
+// `feature_flag` table. See modules/feature-flag/README.md. Tests always use
+// the table: a server/.env pointing at Flipt must not reach Jest (whatever
+// NODE_ENV a shell exported) or CI e2e.
+const fliptEnv: Record<string, string | undefined> =
+  NODE_ENV === "test" || process.env.JEST_WORKER_ID !== undefined ? {} : env
+export const FLIPT_URL = fliptEnv.FLIPT_URL ?? ""
+export const FLIPT_ENVIRONMENT = fliptEnv.FLIPT_ENVIRONMENT ?? ""
+export const FLIPT_TOKEN = fliptEnv.FLIPT_TOKEN ?? ""
+
 export const OPENAI_API_KEY = env.OPENAI_API_KEY ?? ""
