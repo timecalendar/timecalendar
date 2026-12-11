@@ -7,6 +7,7 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
+  type ExamOverridesInput,
   formatTime,
   startOfDayInZone,
   type TimedCalendarEventV1,
@@ -81,6 +82,8 @@ export interface PlanClassRemindersInput {
   checklistsByEventUid: ReadonlyMap<string, readonly ChecklistItemSummary[]>
   /** Synced event uids whose server-side type is `exam`. */
   examUids?: ReadonlySet<string> | undefined
+  /** Local tri-state exam overrides (occurrence and subject scope). */
+  examOverrides?: ExamOverridesInput | undefined
   prefs: ClassReminderPrefs
   locale: AppLocale
   /** The display time zone (day boundaries, briefing time, printed times). */
@@ -243,7 +246,8 @@ export function planClassReminders(
         ? uncheckedItems(event, input.checklistsByEventUid)
         : []
       const exam =
-        prefs.examsAndChecklistsEnabled && isExamEvent(event, examUids)
+        prefs.examsAndChecklistsEnabled &&
+        isExamEvent(event, examUids, input.examOverrides)
 
       const triggers: Trigger[] = []
       if (exam) triggers.push({ kind: "exam", lead: EXAM_LEAD_MINUTES })
@@ -311,7 +315,9 @@ export function planClassReminders(
   if (prefs.eveningBriefingEnabled) {
     const allDayExams = prefs.examsAndChecklistsEnabled
       ? visible.filter(
-          (event) => event.kind === "date-only" && isExamEvent(event, examUids),
+          (event) =>
+            event.kind === "date-only" &&
+            isExamEvent(event, examUids, input.examOverrides),
         )
       : []
     const hh = String(prefs.eveningBriefingHour).padStart(2, "0")
@@ -390,7 +396,9 @@ function planBriefing({
   const examTitles = [
     ...exams,
     ...(prefs.examsAndChecklistsEnabled
-      ? classes.filter((event) => isExamEvent(event, examUids))
+      ? classes.filter((event) =>
+          isExamEvent(event, examUids, input.examOverrides),
+        )
       : []),
   ].map(title)
   const examCallout =

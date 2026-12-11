@@ -10,7 +10,7 @@ import {
   ListSectionHeader,
   ThemedText,
 } from "@/design"
-import type { HubTask, TasksHub } from "@/features/tasks-hub/data"
+import type { HubTask, TasksHub, UpcomingExam } from "@/features/tasks-hub/data"
 import { ListGeometry, PageRhythm } from "@/theme"
 
 import {
@@ -22,6 +22,7 @@ import {
 } from "./deadline-stream"
 import {
   LedgerAddRow,
+  LedgerDismissedExamRow,
   LedgerExamRow,
   type LedgerFormat,
   LedgerTaskRow,
@@ -34,10 +35,12 @@ import {
 // owns the writes and the Undo banner.
 
 export interface LedgerStreamProps {
-  hub: Pick<TasksHub, "groups" | "exams" | "now" | "zone">
+  hub: Pick<TasksHub, "groups" | "exams" | "dismissedExams" | "now" | "zone">
   format: LedgerFormat
   onToggle: (task: HubTask) => void
   onDelete: (task: HubTask) => void
+  onDismissExam?: ((exam: UpcomingExam) => void) | undefined
+  onRestoreExam?: ((exam: UpcomingExam) => void) | undefined
   onAdd: () => void
 }
 
@@ -46,13 +49,17 @@ export function LedgerStream({
   format,
   onToggle,
   onDelete,
+  onDismissExam,
+  onRestoreExam,
   onAdd,
 }: LedgerStreamProps) {
   const { t } = useTranslation()
   const [selectedFilter, setSelectedFilter] = useState<StreamFilter>("all")
   const [showCompleted, setShowCompleted] = useState(false)
+  const [showIgnoredExams, setShowIgnoredExams] = useState(false)
   const [showAllOverdue, setShowAllOverdue] = useState(false)
   const { groups, exams } = hub
+  const dismissedExams = hub.dismissedExams ?? []
   const state = streamState(groups, exams)
   // A filter left on Tasks or Exams never outlives the control showing it.
   const filter = state.showFilter ? selectedFilter : "all"
@@ -110,6 +117,7 @@ export function LedgerStream({
             setShowAllOverdue((shown) => !shown)
           }}
           renderTask={renderTask}
+          onDismissExam={onDismissExam}
           format={format}
         />
       ))}
@@ -127,6 +135,30 @@ export function LedgerStream({
           />
           {showCompleted
             ? stream.completed.map((task) => renderTask(task, false))
+            : null}
+        </ListSection>
+      ) : null}
+
+      {dismissedExams.length > 0 && onRestoreExam !== undefined ? (
+        <ListSection testID="tasks-hub-ignored-exams">
+          <ListRow
+            key="ignored-exams-toggle"
+            label={t("tasksHub.ignoredExams.title")}
+            value={String(dismissedExams.length)}
+            expanded={showIgnoredExams}
+            hint={t("tasksHub.ignoredExams.hint")}
+            onPress={() => setShowIgnoredExams((shown) => !shown)}
+            testID="tasks-hub-ignored-exams-toggle"
+          />
+          {showIgnoredExams
+            ? dismissedExams.map((exam) => (
+                <LedgerDismissedExamRow
+                  key={exam.event.id}
+                  exam={exam}
+                  onRestore={() => onRestoreExam(exam)}
+                  {...format}
+                />
+              ))
             : null}
         </ListSection>
       ) : null}
@@ -183,6 +215,7 @@ function LedgerSection({
   showAllOverdue,
   onToggleOverdue,
   renderTask,
+  onDismissExam,
   format,
 }: {
   section: StreamSection
@@ -190,6 +223,7 @@ function LedgerSection({
   showAllOverdue: boolean
   onToggleOverdue: () => void
   renderTask: (task: HubTask, overdue: boolean) => ReactElement
+  onDismissExam: ((exam: UpcomingExam) => void) | undefined
   format: LedgerFormat
 }) {
   const { t } = useTranslation()
@@ -220,7 +254,16 @@ function LedgerSection({
           entry.kind === "task" ? (
             renderTask(entry.task, section.key === "overdue")
           ) : (
-            <LedgerExamRow key={entry.key} exam={entry.exam} {...format} />
+            <LedgerExamRow
+              key={entry.key}
+              exam={entry.exam}
+              onDismiss={
+                onDismissExam === undefined
+                  ? undefined
+                  : () => onDismissExam(entry.exam)
+              }
+              {...format}
+            />
           ),
         )}
         {section.collapsible ? (

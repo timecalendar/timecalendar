@@ -1,15 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react-native"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { Alert, Platform, Share, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
-import { type EventDetails, useEventDetails } from "@/features/calendar/data"
+import {
+  EXAM_OVERRIDES_KEYS,
+  type EventDetails,
+  getExamOverrides,
+  useEventDetails,
+} from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useEventSubject } from "@/features/subject-customization"
+import { remove } from "@/storage"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
@@ -204,6 +210,7 @@ const hideActions = {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  remove(EXAM_OVERRIDES_KEYS.set)
   stackToolbarMock.reset()
   mockUseDeleteEvent.mockReturnValue({ ...deletion, failed: false })
   mockScheme = "light"
@@ -983,3 +990,57 @@ describe.each(["ios", "android"] as const)(
     })
   },
 )
+
+describe("EventDetailsScreen manual exam overrides", () => {
+  it("marks a regular class as an exam in one tap, upgrades to subject, and resets", async () => {
+    await render(<EventDetailsScreen />)
+    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
+
+    await fireEvent.press(screen.getByTestId("event-details-exam-mark"))
+    expect(getExamOverrides().forcedUids).toEqual(["ev-1"])
+    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
+    expect(screen.getByText("Marked as exam · By you")).toBeOnTheScreen()
+
+    await fireEvent.press(
+      screen.getByTestId("event-details-exam-always-subject"),
+    )
+    expect(getExamOverrides().forcedSubjects).toEqual(["algorithms"])
+    expect(getExamOverrides().forcedUids).toEqual([])
+    expect(
+      screen.getByText("Always counted as exam · By you"),
+    ).toBeOnTheScreen()
+
+    await fireEvent.press(screen.getByTestId("event-details-exam-reset"))
+    expect(getExamOverrides().forcedSubjects).toEqual([])
+    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
+  })
+
+  it("prompts for occurrence vs all sessions when dismissing a recurring auto-detected exam", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ title: "Partiel Réseaux" }),
+      loading: false,
+      subjectOccurrenceCount: 3,
+    })
+
+    await render(<EventDetailsScreen />)
+    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
+    expect(screen.getByText("Detected via “partiel”")).toBeOnTheScreen()
+
+    await fireEvent.press(screen.getByTestId("event-details-exam-dismiss"))
+    expect(alert).toHaveBeenCalledTimes(1)
+    const buttons = alert.mock.lastCall?.[2]
+    await act(async () => {
+      buttons?.[1]?.onPress?.()
+    })
+
+    expect(getExamOverrides().dismissedSubjects).toEqual(["partiel réseaux"])
+    expect(screen.queryByTestId("event-details-exam-badge")).toBeNull()
+    expect(screen.getByTestId("event-details-exam-restore")).toBeOnTheScreen()
+
+    await fireEvent.press(screen.getByTestId("event-details-exam-restore"))
+    expect(getExamOverrides().dismissedSubjects).toEqual([])
+    expect(screen.getByTestId("event-details-exam-badge")).toBeOnTheScreen()
+    alert.mockRestore()
+  })
+})

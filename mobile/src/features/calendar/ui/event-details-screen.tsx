@@ -6,6 +6,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import {
   ErrorNotice,
+  haptics,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -13,8 +14,11 @@ import {
 import {
   type EventDetails,
   eventUidFromParam,
+  resolveExamStatus,
   resolveLocale,
   useEventDetails,
+  useExamOverrideActions,
+  useExamOverrides,
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
@@ -28,7 +32,10 @@ import {
   EventDetailsHeader,
   useEventDetailsToolbar,
 } from "./event-details-actions"
-import { EventDetailsContent } from "./event-details-content"
+import {
+  EventDetailsContent,
+  type EventExamControl,
+} from "./event-details-content"
 import {
   EventDetailsLoading,
   EventDetailsNotFound,
@@ -39,7 +46,11 @@ import {
 // feature-internal UI concerns.
 export function EventDetailsScreen() {
   const { uid: param } = useLocalSearchParams<{ uid?: string | string[] }>()
-  const { event, loading } = useEventDetails(eventUidFromParam(param))
+  const {
+    event,
+    loading,
+    subjectOccurrenceCount = 1,
+  } = useEventDetails(eventUidFromParam(param))
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the
@@ -51,15 +62,23 @@ export function EventDetailsScreen() {
   if (loading || !ready) return <EventDetailsLoading />
   if (event === null) return <EventDetailsNotFound />
 
-  return <ResolvedEventDetails event={event} subject={subject} />
+  return (
+    <ResolvedEventDetails
+      event={event}
+      subject={subject}
+      subjectOccurrenceCount={subjectOccurrenceCount}
+    />
+  )
 }
 
 function ResolvedEventDetails({
   event,
   subject,
+  subjectOccurrenceCount,
 }: {
   event: EventDetails
   subject: EffectiveSubject | undefined
+  subjectOccurrenceCount: number
 }) {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -75,6 +94,61 @@ function ResolvedEventDetails({
         }
       : event
   const { toolbar, failure } = useEventDetailsToolbar(event, shown)
+  const examOverrides = useExamOverrides()
+  const examActions = useExamOverrideActions()
+  const rawTitle = event.kind === "synced" ? event.title : undefined
+  const occurrenceCount = subjectOccurrenceCount
+  const examResolution = resolveExamStatus(
+    {
+      uid: event.id,
+      source: event.kind,
+      type: event.type,
+      title: shown.title,
+      originalTitle: event.title,
+      tags: event.tags.map((tag) => tag.name),
+    },
+    examOverrides,
+  )
+
+  const feedback = (ok: boolean) => {
+    if (ok) haptics.selection()
+    else haptics.error()
+  }
+
+  const examControl: EventExamControl = {
+    resolution: examResolution,
+    rawTitle,
+    occurrenceCount,
+    onMarkOccurrence: () => feedback(examActions.markByUid(event.id)),
+    onMarkSubject: () => {
+      if (rawTitle !== undefined) {
+        feedback(examActions.markBySubject(rawTitle, event.id))
+      }
+    },
+    onDismissOccurrence: () => feedback(examActions.dismissByUid(event.id)),
+    onDismissSubject: () => {
+      if (rawTitle !== undefined) {
+        feedback(examActions.dismissBySubject(rawTitle, event.id))
+      }
+    },
+    onResetOccurrence: () => feedback(examActions.clearByUid(event.id)),
+    onResetSubject: () => {
+      if (rawTitle !== undefined) {
+        feedback(examActions.clearBySubject(rawTitle, event.id))
+      }
+    },
+  }
+
+  const errorMessage =
+    failure !== undefined
+      ? t(
+          failure === "hide"
+            ? "eventDetails.hide.error"
+            : "eventDetails.delete.error",
+        )
+      : examActions.failed
+        ? t("eventDetails.exam.error")
+        : undefined
   // While a checklist row is lifted the page holds still, so the row never
   // slides out from under the finger dragging it.
   const [reordering, setReordering] = useState(false)
@@ -107,13 +181,9 @@ function ResolvedEventDetails({
             style={styles.scroll}
             contentContainerStyle={[layout.laneStyle, pageContentInsets()]}
           >
-            {failure !== undefined && (
+            {errorMessage !== undefined && (
               <ErrorNotice
-                message={t(
-                  failure === "hide"
-                    ? "eventDetails.hide.error"
-                    : "eventDetails.delete.error",
-                )}
+                message={errorMessage}
                 style={pageBlockStyle}
                 testID="event-details-error"
               />
@@ -121,6 +191,7 @@ function ResolvedEventDetails({
             <EventDetailsContent
               event={shown}
               subject={subject}
+              examControl={examControl}
               locale={locale}
               displayZone={displayZone}
               onChecklistReorderActiveChange={setReordering}

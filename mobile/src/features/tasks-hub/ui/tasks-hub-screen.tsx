@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, ScrollView, StyleSheet } from "react-native"
+import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
 
 import {
   FloatingAction,
@@ -12,13 +12,23 @@ import {
   ErrorNotice,
   haptics,
   headerScrollProps,
+  ListRow,
+  ListSection,
   RootPage,
   StatusView,
   UndoBanner,
 } from "@/design"
-import { resolveLocale } from "@/features/calendar/data"
+import {
+  displayEventTitle,
+  type ExamOverridesSet,
+  normalizeExamSubjectKey,
+  resolveLocale,
+  useExamOverrideActions,
+  useExamOverrides,
+} from "@/features/calendar/data"
 import {
   type HubTask,
+  type UpcomingExam,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -26,7 +36,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
 import { streamState } from "./deadline-stream"
-import type { LedgerFormat } from "./ledger-rows"
+import { LedgerDismissedExamRow, type LedgerFormat } from "./ledger-rows"
 import { LedgerStream } from "./ledger-stream"
 
 // The Tasks screen as a Deadline Ledger: ONE chronological stream of what is
@@ -45,7 +55,9 @@ export const UNDO_TIMEOUT_MS = 5000
 
 const addIcon = { ios: "plus", android: "add" } as const
 
-type Undo = { kind: "completed" | "deleted"; item: HubTask["item"] }
+type Undo =
+  | { kind: "completed" | "deleted"; item: HubTask["item"] }
+  | { kind: "exam-dismissed"; id: string; snapshot: ExamOverridesSet }
 
 export function TasksHubScreen() {
   const { t, i18n } = useTranslation()
@@ -54,7 +66,10 @@ export function TasksHubScreen() {
   const accessibilityTextSize = useIsAccessibilityTextSize()
   const hub = useTasksHub()
   const { setChecked, removeTask, restoreTask, failed } = useTaskActions()
+  const examOverrides = useExamOverrides()
+  const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
+  const [showEmptyIgnored, setShowEmptyIgnored] = useState(false)
 
   useEffect(() => {
     if (undo === null) return
@@ -96,20 +111,93 @@ export function TasksHubScreen() {
     setUndo({ kind: "deleted", item: task.item })
   }
 
+  const dismissExam = (exam: UpcomingExam) => {
+    const snapshot = examOverrides
+    const { event, source, autoDetected } = exam
+    const rawTitle =
+      event.identity.source === "synced"
+        ? (event.originalTitle ?? event.title)
+        : undefined
+    const applyDismiss = (ok: boolean) => {
+      if (!ok) {
+        haptics.error()
+        return
+      }
+      haptics.selection()
+      setUndo({ kind: "exam-dismissed", id: event.id, snapshot })
+    }
+
+    if (source === "manual-occurrence") {
+      applyDismiss(
+        autoDetected === true
+          ? examActions.dismissByUid(event.id)
+          : examActions.clearByUid(event.id),
+      )
+      return
+    }
+
+    const subjectKey = normalizeExamSubjectKey(rawTitle)
+    const count =
+      subjectKey.length > 0 ? (hub.examSubjectCounts?.get(subjectKey) ?? 0) : 0
+    if (rawTitle !== undefined && count > 1) {
+      haptics.selection()
+      const label = displayEventTitle(event.title, t("calendar.event.noTitle"))
+      Alert.alert(
+        t("tasksHub.exam.dismissScope.title"),
+        t("tasksHub.exam.dismissScope.message", { title: label, count }),
+        [
+          {
+            text: t("tasksHub.exam.dismissScope.onlyThis"),
+            onPress: () => applyDismiss(examActions.dismissByUid(event.id)),
+          },
+          {
+            text: t("tasksHub.exam.dismissScope.allSessions", { count }),
+            onPress: () =>
+              applyDismiss(
+                source === "manual-subject" && autoDetected !== true
+                  ? examActions.clearBySubject(rawTitle, event.id)
+                  : examActions.dismissBySubject(rawTitle, event.id),
+              ),
+          },
+          { text: t("common.cancel"), style: "cancel" },
+        ],
+        Platform.OS === "android" ? { cancelable: true } : undefined,
+      )
+      return
+    }
+
+    applyDismiss(examActions.dismissByUid(event.id))
+  }
+
+  const restoreExam = (exam: UpcomingExam) => {
+    const { event, source } = exam
+    // Per-row restore always targets just this session (markByUid overrides a
+    // subject-wide dismissal without silently clearing the subject rule).
+    const ok =
+      source === "dismissed-subject"
+        ? examActions.markByUid(event.id)
+        : examActions.clearByUid(event.id)
+    if (ok) haptics.selection()
+    else haptics.error()
+  }
+
   const undoLast = () => {
     if (undo === null) return
     haptics.selection()
     if (undo.kind === "completed") void setChecked(undo.item.uuid, false)
-    else void restoreTask(undo.item)
+    else if (undo.kind === "deleted") void restoreTask(undo.item)
+    else if (undo.kind === "exam-dismissed")
+      examActions.restoreSnapshot(undo.snapshot)
     setUndo(null)
   }
 
+  const dismissedExams = hub.dismissedExams ?? []
   const state = streamState(hub.groups, hub.exams)
   // Loading and State D are one centered block between the header and the
   // bottom inset: laid out below the header (no automatic insets), no bounce,
-  // no indicator. Scrolling stays on only at accessibility text sizes, where
-  // the block can outgrow the screen.
-  const locked = !hub.ready || state.empty
+  // no indicator. Scrolling stays on only at accessibility text sizes or when
+  // ignored exams are present below the empty state.
+  const locked = !hub.ready || (state.empty && dismissedExams.length === 0)
   const android = Platform.OS === "android"
   const format: LedgerFormat = {
     now: hub.now,
@@ -148,9 +236,11 @@ export function TasksHubScreen() {
                 android && !locked && styles.fabClearance,
               ]}
             >
-              {failed ? (
+              {failed || examActions.failed ? (
                 <ErrorNotice
-                  message={t("tasksHub.error.write")}
+                  message={t(
+                    failed ? "tasksHub.error.write" : "eventDetails.exam.error",
+                  )}
                   style={styles.notice}
                   testID="tasks-hub-error"
                 />
@@ -164,25 +254,52 @@ export function TasksHubScreen() {
                   testID="tasks-hub-loading"
                 />
               ) : state.empty ? (
-                <StatusView
-                  kind="empty"
-                  presentation="section"
-                  symbol={{ ios: "checklist", android: "check_circle" }}
-                  title={t("tasksHub.empty.title")}
-                  caption={t("tasksHub.empty.noExams")}
-                  action={{
-                    label: t("tasksHub.add"),
-                    onPress: openAdd,
-                    testID: "tasks-hub-empty-add",
-                  }}
-                  testID="tasks-hub-empty"
-                />
+                <>
+                  <StatusView
+                    kind="empty"
+                    presentation="section"
+                    symbol={{ ios: "checklist", android: "check_circle" }}
+                    title={t("tasksHub.empty.title")}
+                    caption={t("tasksHub.empty.noExams")}
+                    action={{
+                      label: t("tasksHub.add"),
+                      onPress: openAdd,
+                      testID: "tasks-hub-empty-add",
+                    }}
+                    testID="tasks-hub-empty"
+                  />
+                  {dismissedExams.length > 0 ? (
+                    <ListSection testID="tasks-hub-ignored-exams">
+                      <ListRow
+                        key="ignored-exams-toggle"
+                        label={t("tasksHub.ignoredExams.title")}
+                        value={String(dismissedExams.length)}
+                        expanded={showEmptyIgnored}
+                        hint={t("tasksHub.ignoredExams.hint")}
+                        onPress={() => setShowEmptyIgnored((shown) => !shown)}
+                        testID="tasks-hub-ignored-exams-toggle"
+                      />
+                      {showEmptyIgnored
+                        ? dismissedExams.map((exam) => (
+                            <LedgerDismissedExamRow
+                              key={exam.event.id}
+                              exam={exam}
+                              onRestore={() => restoreExam(exam)}
+                              {...format}
+                            />
+                          ))
+                        : null}
+                    </ListSection>
+                  ) : null}
+                </>
               ) : (
                 <LedgerStream
                   hub={hub}
                   format={format}
                   onToggle={(task) => void toggle(task)}
                   onDelete={(task) => void remove(task)}
+                  onDismissExam={dismissExam}
+                  onRestoreExam={restoreExam}
                   onAdd={openAdd}
                 />
               )}
@@ -201,11 +318,17 @@ export function TasksHubScreen() {
             ) : null}
             {undo === null ? null : (
               <UndoBanner
-                key={`${undo.kind}-${undo.item.uuid}`}
+                key={
+                  undo.kind === "exam-dismissed"
+                    ? `exam-dismissed-${undo.id}`
+                    : `${undo.kind}-${undo.item.uuid}`
+                }
                 message={
                   undo.kind === "completed"
                     ? t("tasksHub.undo.message")
-                    : t("tasksHub.undo.deleted")
+                    : undo.kind === "deleted"
+                      ? t("tasksHub.undo.deleted")
+                      : t("tasksHub.undo.examDismissed")
                 }
                 action={{ label: t("tasksHub.undo.action"), onPress: undoLast }}
                 testID="tasks-hub-undo"

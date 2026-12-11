@@ -8,11 +8,13 @@ import {
 import { router, useLocalSearchParams } from "expo-router"
 import { Alert } from "react-native"
 
+import { EXAM_OVERRIDES_KEYS, getExamOverrides } from "@/features/calendar/data"
 import {
   useDistinctSubjects,
   useSubjectActions,
 } from "@/features/subject-customization/data"
 import i18n from "@/i18n"
+import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { customizedEntry, subjectEntry } from "@/test-support/subject-entries"
@@ -44,6 +46,7 @@ const saveButton = (view: RenderResult) =>
 beforeEach(async () => {
   await i18n.changeLanguage("en")
   jest.clearAllMocks()
+  remove(EXAM_OVERRIDES_KEYS.set)
   stackToolbarMock.reset()
   mockUseSubjectActions.mockReturnValue({ save, reset, failed: false })
   mockUseDistinctSubjects.mockReturnValue({
@@ -229,6 +232,38 @@ describe("SubjectEditorScreen", () => {
     await view.rerender(<SubjectEditorScreen />)
     expect(screen.getByTestId("subject-editor-not-found")).toBeOnTheScreen()
     await fireEvent.press(screen.getByTestId("subject-editor-go-back"))
+    expect(router.back).toHaveBeenCalled()
+  })
+
+  it("updates the live calendar tile preview and saves a subject exam rule", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-preview-title")).toHaveTextContent(
+      "MAT101",
+    )
+    expect(view.queryByTestId("subject-editor-preview-exam-badge")).toBeNull()
+
+    await act(async () => {
+      fireEvent.changeText(
+        view.getByTestId("subject-editor-name-input"),
+        "Analyse",
+      )
+    })
+    await fireEvent.press(view.getByTestId("subject-editor-emoji"))
+    await fireEvent.press(view.getByTestId("menu-action-📐"))
+    expect(view.getByTestId("subject-editor-preview-title")).toHaveTextContent(
+      "📐 Analyse",
+    )
+
+    await fireEvent.press(view.getByTestId("subject-editor-exam-rule"))
+    await fireEvent.press(view.getByTestId("menu-action-forced"))
+    expect(
+      view.getByTestId("subject-editor-preview-exam-badge"),
+    ).toBeOnTheScreen()
+
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(getExamOverrides().forcedSubjects).toEqual(["mat101"])
     expect(router.back).toHaveBeenCalled()
   })
 })

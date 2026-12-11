@@ -4,13 +4,16 @@ import {
   type CalendarVisibilityFilter,
   dayKey,
   epochDayOfKey,
+  type ExamOverridesInput,
+  type ExamResolutionSource,
   isShownByUser,
+  normalizeExamSubjectKey,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
 import type { ChecklistItem } from "@/features/event-checklists/data"
 
-import { isExamEvent } from "./exam-detection"
+import { resolveExamEvent } from "./exam-detection"
 
 // The pure half of the Tasks hub: join checklist items to their owning event,
 // bucket the open ones by when that event happens, list the upcoming exams with
@@ -166,9 +169,42 @@ export function countdownFor(
 export interface UpcomingExam {
   event: CalendarEvent
   countdown: Countdown
+  source?: ExamResolutionSource | undefined
+  autoDetected?: boolean | undefined
 }
 
 export const MAX_EXAMS = 12
+
+/** All upcoming non-canceled exams (uncapped) so subject counts stay accurate. */
+export function selectAllUpcomingExams(
+  events: readonly CalendarEvent[],
+  examTypeUids: ReadonlySet<string>,
+  now: Date,
+  zone: string,
+  overrides?: ExamOverridesInput | undefined,
+): UpcomingExam[] {
+  return events
+    .flatMap((event) => {
+      if (event.canceled || !isNotFinished(event, now, zone)) return []
+      const resolution = resolveExamEvent(event, examTypeUids, overrides)
+      return resolution.isExam
+        ? [
+            {
+              event,
+              source: resolution.source,
+              autoDetected: resolution.autoDetected,
+            },
+          ]
+        : []
+    })
+    .sort((a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime())
+    .map(({ event, source, autoDetected }) => ({
+      event,
+      countdown: countdownFor(event, now, zone),
+      source,
+      autoDetected,
+    }))
+}
 
 /** Exams not yet over, soonest first, each with its countdown. */
 export function selectUpcomingExams(
@@ -176,17 +212,58 @@ export function selectUpcomingExams(
   examTypeUids: ReadonlySet<string>,
   now: Date,
   zone: string,
+  overrides?: ExamOverridesInput | undefined,
 ): UpcomingExam[] {
+  return selectAllUpcomingExams(
+    events,
+    examTypeUids,
+    now,
+    zone,
+    overrides,
+  ).slice(0, MAX_EXAMS)
+}
+
+/**
+ * Upcoming auto-detected exams that the student dismissed (by occurrence or by
+ * subject), soonest first — backs the quiet "Ignored exams" recovery drawer.
+ */
+export function selectDismissedUpcomingExams(
+  events: readonly CalendarEvent[],
+  examTypeUids: ReadonlySet<string>,
+  now: Date,
+  zone: string,
+  overrides?: ExamOverridesInput | undefined,
+): UpcomingExam[] {
+  if (overrides === undefined) return []
   return events
-    .filter(
-      (event) =>
-        !event.canceled &&
-        isNotFinished(event, now, zone) &&
-        isExamEvent(event, examTypeUids),
-    )
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .flatMap((event) => {
+      if (event.canceled || !isNotFinished(event, now, zone)) return []
+      const resolution = resolveExamEvent(event, examTypeUids, overrides)
+      return resolution.autoDetected && !resolution.isExam
+        ? [{ event, source: resolution.source }]
+        : []
+    })
+    .sort((a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime())
     .slice(0, MAX_EXAMS)
-    .map((event) => ({ event, countdown: countdownFor(event, now, zone) }))
+    .map(({ event, source }) => ({
+      event,
+      countdown: countdownFor(event, now, zone),
+      source,
+    }))
+}
+
+/** Counts how many upcoming exams share each normalized feed title. */
+export function countUpcomingExamSubjects(
+  exams: readonly UpcomingExam[],
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>()
+  for (const { event } of exams) {
+    if (event.identity.source !== "synced") continue
+    const key = normalizeExamSubjectKey(event.originalTitle ?? event.title)
+    if (key.length === 0) continue
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return counts
 }
 
 // About three weeks of a full timetable inside the 30-day window, so a task

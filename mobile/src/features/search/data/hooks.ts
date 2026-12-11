@@ -7,6 +7,11 @@ import {
 } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
+  encodeExamOverrides,
+  parseExamOverrides,
+  useExamOverrides,
+} from "@/features/calendar/data"
+import {
   encodeHiddenEvents,
   parseHiddenEvents,
   useHiddenEvents,
@@ -46,6 +51,7 @@ export function useSearchIndex(): SearchIndex {
   // The hidden set is re-parsed on every render; its encoded form is the
   // stable value the index depends on.
   const hiddenKey = encodeHiddenEvents(useHiddenEvents())
+  const examOverridesKey = encodeExamOverrides(useExamOverrides())
   const calendars = useUserCalendarsSnapshot()
   // Renamed subjects are searched and shown as the calendar shows them. The
   // map is derived from the subject_overrides live rows, so its identity only
@@ -69,6 +75,7 @@ export function useSearchIndex(): SearchIndex {
       visibleKey.length > 0 ? visibleKey.split("\n") : [],
     ),
     subjects: subjects.map,
+    examOverrides: parseExamOverrides(examOverridesKey),
   })
 
   return {

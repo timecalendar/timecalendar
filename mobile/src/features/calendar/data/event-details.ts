@@ -176,6 +176,8 @@ export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
 export interface UseEventDetails {
   event: EventDetails | null
   loading: boolean
+  /** Number of synced rows sharing the event's normalized feed title. */
+  subjectOccurrenceCount?: number | undefined
 }
 
 // Reactive read over the seam's useLiveQuery (mirroring useSyncedEvents): the
@@ -228,8 +230,13 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
     !failed &&
     (synced.updatedAt === undefined || personal.updatedAt === undefined)
   const syncedRow = synced.data[0]
+  const subjectOccurrenceCount = useSubjectOccurrenceCount(syncedRow?.title)
   if (syncedRow !== undefined) {
-    return { event: rowToEventDetails(syncedRow), loading: false }
+    return {
+      event: rowToEventDetails(syncedRow),
+      loading: false,
+      subjectOccurrenceCount,
+    }
   }
   const personalRow =
     personal.data.find((row) => row.uid === trimmedUid) ?? personal.data[0]
@@ -237,5 +244,29 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
     event:
       personalRow === undefined ? null : personalRowToEventDetails(personalRow),
     loading,
+    subjectOccurrenceCount: 1,
   }
+}
+
+/**
+ * Counts synced calendar_events rows matching `rawTitle`, so Event Details
+ * knows whether dismissing a false-positive exam affects one session or a
+ * recurring series without a full-table GROUP BY scan.
+ */
+export function useSubjectOccurrenceCount(
+  rawTitle: string | undefined,
+): number {
+  const trimmed = rawTitle?.trim() ?? ""
+  const matching = useLiveQuery(
+    db
+      .select({ uid: calendarEvents.uid })
+      .from(calendarEvents)
+      .where(
+        trimmed === "" || rawTitle === undefined
+          ? sql`0`
+          : eq(calendarEvents.title, rawTitle),
+      ),
+    [rawTitle ?? ""],
+  )
+  return trimmed === "" ? 0 : matching.data.length
 }

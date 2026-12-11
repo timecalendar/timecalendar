@@ -13,6 +13,7 @@
 
 import {
   type CalendarEvent,
+  type ExamOverridesInput,
   isExamCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
@@ -61,6 +62,7 @@ export interface BuildWidgetSnapshotInput {
   events: readonly CalendarEvent[]
   checklistProgress: ChecklistProgressMap
   examUids: ReadonlySet<string>
+  examOverrides?: ExamOverridesInput | undefined
   locale: "fr" | "en"
   timeZone: string
   /** Builds the deep-link path for an event uid (the event-details route). */
@@ -97,6 +99,7 @@ export function buildWidgetSnapshot({
   events,
   checklistProgress,
   examUids,
+  examOverrides,
   locale,
   timeZone,
   eventPath,
@@ -120,7 +123,7 @@ export function buildWidgetSnapshot({
         // reminders do. A personal event is never badged on the widget.
         isExam:
           event.identity.source === "synced" &&
-          isExamCalendarEvent(event, examUids),
+          isExamCalendarEvent(event, examUids, examOverrides),
         pendingTasksCount:
           progress === undefined ? 0 : progress.total - progress.completed,
         kind: event.identity.source,

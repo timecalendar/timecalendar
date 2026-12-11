@@ -34,7 +34,11 @@ jest.mock("@/db", () => {
   }
   return {
     db: { select: () => makeBuilder() },
-    calendarEvents: { uid: "calendarEvents.uid", __token: "calendarEvents" },
+    calendarEvents: {
+      uid: "calendarEvents.uid",
+      title: "calendarEvents.title",
+      __token: "calendarEvents",
+    },
     personalEvents: { uid: "personalEvents.uid", __token: "personalEvents" },
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
     or: jest.fn((...terms) => ({ op: "or", terms })),

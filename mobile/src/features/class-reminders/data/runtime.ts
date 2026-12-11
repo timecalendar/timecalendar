@@ -9,7 +9,9 @@ import {
   eventRoute,
   resolveLocale,
   startOfDayInZone,
+  toExamOverridesLookup,
   useCalendarEventsSnapshot,
+  useExamOverrides,
 } from "@/features/calendar/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import { useNotificationPermissionStatus } from "@/features/notifications/data"
@@ -154,6 +156,7 @@ export function useClassRemindersSync(): void {
     civilToDay,
   })
   const { uidHiddenEvents } = useHiddenEvents()
+  const examOverrides = toExamOverridesLookup(useExamOverrides())
   const checklists = useUncheckedChecklistItems()
   const exams = useExamEventUids({
     fromIso: from.toISOString(),
@@ -191,6 +194,7 @@ export function useClassRemindersSync(): void {
           hiddenUids,
           checklistsByEventUid: checklists.byEventUid,
           examUids: exams.uids,
+          examOverrides,
           prefs,
           locale,
           zone,

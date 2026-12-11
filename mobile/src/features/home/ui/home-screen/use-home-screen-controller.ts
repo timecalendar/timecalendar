@@ -17,8 +17,10 @@ import {
   personalEventFormRoute,
   resolveLocale,
   startOfDayInZone,
+  toExamOverridesLookup,
   useCalendarClock,
   useCalendarEventsSnapshot,
+  useExamOverrides,
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
@@ -103,11 +105,14 @@ export function useHomeScreenController() {
   const checklistProgress = useChecklistProgress(
     listedEvents.map((event) => event.id),
   )
-  // The canonical exam detector: the server's `exam` type, then keywords.
+  // The canonical exam detector: local overrides first, then server type/keywords.
   const examTypeUids = useExamTypeUids(from, to)
+  const examOverrides = toExamOverridesLookup(useExamOverrides())
   const examIds = new Set<string>()
   for (const event of listedEvents) {
-    if (isExamCalendarEvent(event, examTypeUids)) examIds.add(event.id)
+    if (isExamCalendarEvent(event, examTypeUids, examOverrides)) {
+      examIds.add(event.id)
+    }
   }
 
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()

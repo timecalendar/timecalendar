@@ -1,7 +1,12 @@
 // The tasks-hub data sub-barrel: the pure join / bucketing / exam selectors and
 // the reactive hub read + the checklist writes it issues (through the
 // event-checklists repository, never its own table writes).
-export { foldText, hasExamKeyword, isExamEvent } from "./exam-detection"
+export {
+  foldText,
+  hasExamKeyword,
+  isExamEvent,
+  resolveExamEvent,
+} from "./exam-detection"
 export {
   type TaskActions,
   type TasksHub,
@@ -12,6 +17,7 @@ export {
 } from "./hooks"
 export {
   bucketOf,
+  countUpcomingExamSubjects,
   type Countdown,
   countdownFor,
   groupTasks,
@@ -22,6 +28,7 @@ export {
   joinTasks,
   MAX_EXAMS,
   MAX_PICKER_EVENTS,
+  selectDismissedUpcomingExams,
   selectPickerEvents,
   selectUpcomingExams,
   summarizeTasks,

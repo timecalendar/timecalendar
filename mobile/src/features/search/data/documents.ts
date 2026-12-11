@@ -3,7 +3,9 @@ import {
   type CalendarEvent,
   decodePersonalEventRows,
   decodeSyncedEventRows,
+  type ExamOverridesInput,
   isVisibleCalendarEvent,
+  toExamOverridesLookup,
 } from "@/features/calendar/data"
 import {
   applySubjectOverride,
@@ -11,7 +13,7 @@ import {
   type SubjectOverrideMap,
 } from "@/features/subject-customization/data"
 
-import { hasExamKeyword, isExamEvent } from "./exam"
+import { isExamEvent } from "./exam"
 import { type FoldedText, foldText } from "./fold"
 
 export type SyncedEventRow = typeof calendarEvents.$inferSelect
@@ -86,6 +88,8 @@ export interface SearchSources {
   visibleCalendarIds: ReadonlySet<string>
   /** The student's subject overrides, keyed by normalized feed title. */
   subjects: SubjectOverrideMap
+  /** Optional local tri-state exam overrides (occurrence and subject scope). */
+  examOverrides?: ExamOverridesInput | undefined
 }
 
 function joined(values: readonly string[]): string | undefined {
@@ -194,6 +198,10 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
   const checklist = groupChecklist(sources.checklistRows)
   const hiddenUids = new Set(sources.hidden.uidHiddenEvents)
   const hiddenNames = new Set(sources.hidden.namedHiddenEvents)
+  const examOverrides =
+    sources.examOverrides === undefined
+      ? undefined
+      : toExamOverridesLookup(sources.examOverrides)
   const events = [
     ...decodeSyncedEventRows(sources.syncedRows).accepted,
     ...decodePersonalEventRows(sources.personalRows).accepted,
@@ -229,14 +237,19 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
         endDay: event.kind === "date-only" ? event.endDay : undefined,
         fields,
         folded: foldFields(fields),
-        // The feed title decides (a renamed "Partiel INF3042" is still an
-        // exam); a custom name that reads as one counts too.
-        isExam:
-          isExamEvent({
+        // Local overrides win first; otherwise the server type, custom title
+        // or feed title/tags decide.
+        isExam: isExamEvent(
+          {
+            uid,
+            source: event.identity.source,
             type: types.get(uid),
-            title: event.title,
+            title: subject.customTitle ?? event.title,
+            originalTitle: event.title,
             tags: event.tags,
-          }) || hasExamKeyword(subject.customTitle),
+          },
+          examOverrides,
+        ),
         checklist: items,
         openTaskCount: items.reduce(
           (count, item) => (item.checked ? count : count + 1),
