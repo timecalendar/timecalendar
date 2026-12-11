@@ -15,6 +15,8 @@ import { useFocusEffect } from "expo-router"
 import { useState } from "react"
 import { AppState } from "react-native"
 
+import { getScreenshotClockOverride } from "@/config/screenshot-mode"
+
 const MINUTE_MS = 60_000
 // A 50 ms cushion past the boundary, so a timer that fires a hair early still
 // reads the new minute (the cadence `use-home-screen-controller` already runs).
@@ -25,7 +27,7 @@ function msToNextMinute(): number {
   return MINUTE_MS + BOUNDARY_GUARD_MS - (Date.now() % MINUTE_MS)
 }
 
-const systemNow = () => new Date()
+const systemNow = () => getScreenshotClockOverride() ?? new Date()
 
 export function useCalendarClock({
   now = systemNow,

@@ -332,6 +332,14 @@ export default function RootLayout() {
                     name="dev-import"
                     options={{ headerShown: false }}
                   />
+                  {/* Dev-only deterministic screenshot showcase seeder. Always
+                runtime-gated on isDevVariant() so it leaves for Home in
+                production builds. Deep-linkable:
+                timecalendar-dev://dev-screenshot?locale=fr&theme=light&screen=home. */}
+                  <Stack.Screen
+                    name="dev-screenshot"
+                    options={{ headerShown: false }}
+                  />
                 </Stack>
                 {/* Renders nothing: fades the native splash out (or cuts it under
               reduced motion) once the gates above have settled. */}

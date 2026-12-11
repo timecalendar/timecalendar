@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { useCalendarSyncControllerSyncCalendars } from "@/api/generated/calendars/calendars"
+import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
@@ -78,6 +79,9 @@ export function useSyncCalendars(): UseSyncCalendars {
   const [isError, setIsError] = useState(false)
 
   const runPass = async (): Promise<CalendarSyncOutcome> => {
+    if (isScreenshotDemoActive()) {
+      return { status: "events-ready", metadata: "current" }
+    }
     try {
       const calendars = await findAllUserCalendars()
       const tokens = calendars.map((calendar) => calendar.token)
