@@ -1,16 +1,18 @@
-import type { SchoolForList } from "@timecalendar/api-client"
-import { SchoolsGrid } from "@/modules/school/components/SchoolsGrid"
-import { SchoolsHero } from "@/modules/school/components/SchoolsHero"
+import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
+import { SchoolsHeroUI } from "@/modules/school/components/directory/SchoolsHeroUI"
+import { SchoolsGrid } from "@/modules/school/components/directory/SchoolsGrid"
+import type { SchoolSummary } from "@/modules/school/types/school"
 
 type SchoolsListingPageProps = {
-  schools: SchoolForList[]
+  schools: SchoolSummary[]
 }
 
+/** The school directory; the route loader fetched the schools for SSR and SEO. */
 export function SchoolsListingPage({ schools }: SchoolsListingPageProps) {
   return (
-    <>
-      <SchoolsHero />
+    <SuspenseErrorBoundary>
+      <SchoolsHeroUI />
       <SchoolsGrid schools={schools} />
-    </>
+    </SuspenseErrorBoundary>
   )
 }

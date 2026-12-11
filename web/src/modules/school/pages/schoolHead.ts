@@ -1,6 +1,6 @@
-import type { SchoolForSeo } from "@timecalendar/api-client"
 import { siteUrl } from "@/lib/env"
 import { canonicalLinks, seoMeta } from "@/lib/seo"
+import type { School } from "@/modules/school/types/school"
 
 const BASE_KEYWORDS = [
   "universités France",
@@ -14,7 +14,7 @@ const BASE_KEYWORDS = [
 ]
 
 /** The <head> of a school page, from the school the loader fetched. */
-export function schoolHead(school: SchoolForSeo | null | undefined) {
+export function schoolHead(school: School | null | undefined) {
   if (!school) return {}
   const universityName = school.name
   const title = `Emploi du temps ${universityName} - TimeCalendar`
@@ -27,7 +27,7 @@ export function schoolHead(school: SchoolForSeo | null | undefined) {
         "emploi du temps",
         universityName.toLocaleLowerCase(),
         "écoles françaises",
-        ...(school.profile?.campusLocationContext
+        ...(school.profile.campusLocationContext
           ? [
               "universités " +
                 school.profile.campusLocationContext.toLocaleLowerCase(),
