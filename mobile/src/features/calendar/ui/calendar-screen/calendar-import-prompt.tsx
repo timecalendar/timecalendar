@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 import Animated, {
@@ -31,10 +31,15 @@ const DISMISS_SIZE = Platform.select({ ios: 28, default: 40 })
 const DISMISS_SLOP = (MinTouchTarget - DISMISS_SIZE) / 2
 
 /**
- * The Calendar's no-timetable prompt: one compact card floating just above the
- * tab bar (and, on Android, above the Add FAB). It overlays the calendar and
- * never joins its flow, so the weekday strip stays pinned under the navigation
- * bar and the grid keeps the full screen whether the card shows or not.
+ * The Calendar's no-timetable prompt: one compact card docked just above the
+ * tab bar. It overlays the calendar and never joins its flow, so the weekday
+ * strip stays pinned under the navigation bar and the grid keeps the full
+ * screen whether the card shows or not.
+ *
+ * The card takes the page's `floatingAction` slot while it shows: on Android
+ * the Add FAB steps aside so two floating elements never compete, and returns
+ * as soon as the card is dismissed or a calendar exists. (iOS has no FAB; its
+ * Add lives in the header.)
  *
  * `active` while no calendar exists. A dismissal lasts as long as that holds:
  * adding a calendar unmounts the prompt with its dismissal, so removing them
@@ -43,25 +48,43 @@ const DISMISS_SLOP = (MinTouchTarget - DISMISS_SIZE) / 2
 export function CalendarImportPrompt({
   active,
   onImport,
+  floatingAction,
 }: {
   active: boolean
   onImport: () => void
+  floatingAction: ReactNode
 }) {
-  return active ? <DismissibleImportPrompt onImport={onImport} /> : null
+  return active ? (
+    <DismissibleImportPrompt
+      onImport={onImport}
+      floatingAction={floatingAction}
+    />
+  ) : (
+    floatingAction
+  )
 }
 
-function DismissibleImportPrompt({ onImport }: { onImport: () => void }) {
+function DismissibleImportPrompt({
+  onImport,
+  floatingAction,
+}: {
+  onImport: () => void
+  floatingAction: ReactNode
+}) {
   const [dismissed, setDismissed] = useState(false)
   const dismiss = () => {
     haptics.selection()
     setDismissed(true)
   }
   return (
-    <TabBarOverlay reservesFloatingAction testID="calendar-import-prompt-lane">
-      {dismissed ? null : (
-        <ImportCard onImport={onImport} onDismiss={dismiss} />
-      )}
-    </TabBarOverlay>
+    <>
+      <TabBarOverlay testID="calendar-import-prompt-lane">
+        {dismissed ? null : (
+          <ImportCard onImport={onImport} onDismiss={dismiss} />
+        )}
+      </TabBarOverlay>
+      {dismissed ? floatingAction : null}
+    </>
   )
 }
 
