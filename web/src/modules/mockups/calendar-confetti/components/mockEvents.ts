@@ -1,10 +1,10 @@
-/** The courses shown across the mock screens. */
+/** The courses shown across the mock screens, named by `mockups:events.<key>`. */
 export const mockEvents = [
-  { name: "Algorithmique", meta: "08:30–10:00 · B204", color: "blue" },
+  { key: "algorithms", meta: "08:30–10:00 · B204", color: "blue" },
   {
-    name: "Design d’interface",
+    key: "interfaceDesign",
     meta: "10:15–11:45 · Studio 3",
     color: "violet",
   },
-  { name: "Anglais", meta: "13:30–15:00 · A113", color: "coral" },
-]
+  { key: "english", meta: "13:30–15:00 · A113", color: "coral" },
+] as const

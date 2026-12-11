@@ -4,6 +4,7 @@ import { useWorkspaceActions } from "../../store/calendarStore"
 import type { FormHelpers, SchoolOption } from "../../types"
 import { importErrorMessage, type CalendarAddedHandler } from "./addCalendarTab"
 import { IcalForm, type IcalFormFields, type IcalFormValues } from "./IcalForm"
+import { useTranslation } from "react-i18next"
 
 /** Imports a calendar from an iCal link, optionally for a picked school. */
 export function IcalImport({
@@ -13,6 +14,7 @@ export function IcalImport({
   onDone: CalendarAddedHandler
   school?: SchoolOption
 }) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const mutation = useCreateCalendarMutation()
 
@@ -39,11 +41,11 @@ export function IcalImport({
             )
             onDone(saved.calendar, saved.result)
           } catch (error) {
-            setError("root", { message: importErrorMessage(error) })
+            setError("root", { message: importErrorMessage(error, t) })
           }
         },
         onError: (error) =>
-          setError("root", { message: importErrorMessage(error) }),
+          setError("root", { message: importErrorMessage(error, t) }),
       },
     )
   }

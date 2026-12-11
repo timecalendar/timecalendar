@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import type { KeyboardEvent } from "react"
 
 export type SearchKeyAction =
@@ -34,11 +35,12 @@ export function searchKeyAction(
 }
 
 /** The live status line: how many results or upcoming courses. */
-export function searchStatus(count: number, hasQuery: boolean): string {
-  const plural = count > 1 ? "s" : ""
-  if (count === 0)
-    return hasQuery ? "Aucun cours trouvé" : "Aucun cours à venir"
+export function searchStatus(
+  count: number,
+  hasQuery: boolean,
+  t: TFunction<"calendar">,
+): string {
   return hasQuery
-    ? `${count} résultat${plural}`
-    : `${count} prochain${plural} cours`
+    ? t("search.statusResults", { count })
+    : t("search.statusUpcoming", { count })
 }

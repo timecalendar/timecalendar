@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box"
+import { useTranslation } from "react-i18next"
 import { formatUpdatedAt } from "../../business/formatUpdatedAt"
 import type { PublicTimetableActions } from "./publicTimetableActions"
 import { PublicTimetableActionsUI } from "./PublicTimetableActionsUI"
@@ -31,6 +32,7 @@ export function PublicTimetableHeaderUI({
   onCopyLink,
   ...periodBar
 }: PublicTimetableHeaderUIProps) {
+  const { t, i18n } = useTranslation("publicCalendar")
   return (
     <Box
       component="header"
@@ -54,7 +56,9 @@ export function PublicTimetableHeaderUI({
           mobile={mobile}
           name={name}
           schoolName={schoolName}
-          updated={updatedAt ? formatUpdatedAt(updatedAt, now) : null}
+          updated={
+            updatedAt ? formatUpdatedAt(updatedAt, now, t, i18n.language) : null
+          }
         />
         <PublicTimetableActionsUI
           mobile={mobile}

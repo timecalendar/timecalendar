@@ -1,0 +1,49 @@
+{
+  "actions": {
+    "retry": "Réessayer",
+    "close": "Fermer"
+  },
+  "loading": {
+    "label": "Chargement",
+    "dialog": "Chargement..."
+  },
+  "error": {
+    "title": "Une erreur est survenue",
+    "dialogTitle": "Erreur",
+    "dialogText": "Une erreur est survenue.",
+    "contentDescription": "Ce contenu n’a pas pu être chargé. Réessayez dans quelques instants.",
+    "pageDescription": "Nous n’avons pas pu charger cette page. Réessayez dans quelques instants."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "description": "La page que vous cherchez n’existe pas ou a été déplacée.",
+    "backHome": "Retour à l’accueil"
+  },
+  "navigation": {
+    "homeLink": "TimeCalendar, accueil",
+    "main": "Navigation principale",
+    "openCalendar": "Ouvrir le calendrier",
+    "openMenu": "Ouvrir le menu",
+    "closeMenu": "Fermer le menu",
+    "menu": "Menu",
+    "items": {
+      "home": "Accueil",
+      "calendar": "Calendrier",
+      "schools": "Établissements",
+      "about": "À propos",
+      "support": "Aide"
+    }
+  },
+  "footer": {
+    "label": "Site footer",
+    "copyright": "© TimeCalendar ·",
+    "sourceCode": "Code source",
+    "sourceCodeLabel": "Code source sur GitHub (ouvre dans un nouvel onglet)",
+    "links": "Liens du pied de page",
+    "status": "Statut",
+    "statusLabel": "Statut du service (ouvre dans un nouvel onglet)",
+    "about": "À propos",
+    "support": "Aide",
+    "privacyPolicy": "Politique de confidentialité"
+  }
+}

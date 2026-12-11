@@ -2,6 +2,7 @@ import Checkbox from "@mui/material/Checkbox"
 import List from "@mui/material/List"
 import ListItemButton from "@mui/material/ListItemButton"
 import ListItemText from "@mui/material/ListItemText"
+import { useTranslation } from "react-i18next"
 import type { FlatSchoolGroup } from "../../types"
 
 export type GroupChecklistUIProps = {
@@ -17,6 +18,7 @@ export function GroupChecklistUI({
   selected,
   onChange,
 }: GroupChecklistUIProps) {
+  const { t } = useTranslation("calendar")
   const checked = new Set(selected)
   const toggle = (value: string) =>
     onChange(
@@ -29,7 +31,7 @@ export function GroupChecklistUI({
     <List
       dense
       sx={{ maxHeight: 260, overflowY: "auto", mx: -2 }}
-      aria-label="Groupes"
+      aria-label={t("addCalendar.groups.label")}
     >
       {groups.map((group) => (
         <ListItemButton

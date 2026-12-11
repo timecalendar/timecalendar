@@ -1,11 +1,8 @@
 import Box from "@mui/material/Box"
 import type { SxProps, Theme } from "@mui/material/styles"
-import {
-  EVENT_TYPE_LABELS,
-  eventColorVars,
-  eventVarsSx,
-} from "../business/eventStyle"
+import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
+import { useTranslation } from "react-i18next"
 
 export type CalendarEventTileUIProps = {
   event: WorkspaceEvent
@@ -110,11 +107,12 @@ export function CalendarEventTileUI({
   allDay = false,
   isPast = false,
 }: CalendarEventTileUIProps) {
+  const { t } = useTranslation("calendar")
   const flag =
     event.type === "exam"
-      ? EVENT_TYPE_LABELS.exam
+      ? t("eventTypes.exam")
       : event.canceled
-        ? "Annulé"
+        ? t("event.canceled")
         : null
   return (
     <Box

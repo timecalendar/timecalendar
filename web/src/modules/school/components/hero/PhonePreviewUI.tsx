@@ -1,10 +1,12 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { PhoneScheduleUI } from "./PhoneScheduleUI"
 
 /** A phone showing today's courses at the school. */
 export function PhonePreviewUI({ schoolName }: { schoolName: string }) {
+  const { t } = useTranslation("school")
   return (
     <Box
       aria-hidden
@@ -70,7 +72,7 @@ export function PhonePreviewUI({ schoolName }: { schoolName: string }) {
           <Typography
             sx={{ fontWeight: 800, color: "accent.fg", fontSize: "1rem" }}
           >
-            TimeCalendar
+            {t("hero.phone.appName")}
           </Typography>
           <Typography
             noWrap
@@ -79,7 +81,7 @@ export function PhonePreviewUI({ schoolName }: { schoolName: string }) {
             {schoolName}
           </Typography>
           <Typography sx={{ fontSize: "0.8125rem", fontWeight: 700, mb: 3 }}>
-            3 cours aujourd&apos;hui
+            {t("hero.phone.today")}
           </Typography>
           <PhoneScheduleUI />
         </Box>

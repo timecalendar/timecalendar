@@ -7,6 +7,7 @@ import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { ViewSwitcherUI } from "@/modules/calendar/components/ViewSwitcherUI"
 import type { CalendarViewMode } from "@/modules/calendar/types"
 
@@ -31,6 +32,7 @@ export function PublicTimetablePeriodBarUI({
   onNext,
   onToday,
 }: PublicTimetablePeriodBarUIProps) {
+  const { t } = useTranslation("publicCalendar")
   return (
     <Box
       sx={{
@@ -45,16 +47,16 @@ export function PublicTimetablePeriodBarUI({
     >
       {!mobile && (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-          <Tooltip title="Période précédente (←)">
-            <IconButton aria-label="Période précédente" onClick={onPrevious}>
+          <Tooltip title={t("period.previousTooltip")}>
+            <IconButton aria-label={t("period.previous")} onClick={onPrevious}>
               <ChevronLeftRounded />
             </IconButton>
           </Tooltip>
           <Button variant="outlined" size="small" onClick={onToday}>
-            Aujourd’hui
+            {t("period.today")}
           </Button>
-          <Tooltip title="Période suivante (→)">
-            <IconButton aria-label="Période suivante" onClick={onNext}>
+          <Tooltip title={t("period.nextTooltip")}>
+            <IconButton aria-label={t("period.next")} onClick={onNext}>
               <ChevronRightRounded />
             </IconButton>
           </Tooltip>
@@ -77,8 +79,8 @@ export function PublicTimetablePeriodBarUI({
         {title}
       </Typography>
       {mobile && (
-        <Tooltip title="Aujourd'hui">
-          <IconButton aria-label="Aujourd'hui" onClick={onToday}>
+        <Tooltip title={t("period.todayLabel")}>
+          <IconButton aria-label={t("period.todayLabel")} onClick={onToday}>
             <TodayRounded />
           </IconButton>
         </Tooltip>

@@ -7,6 +7,7 @@ import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 import { formatUniversityName } from "@/modules/school/business/school"
 import { PageSection } from "@/modules/shared/components/ui/PageSection"
@@ -15,45 +16,27 @@ type SchoolFAQUIProps = {
   universityName: string
 }
 
-type FAQItem = {
-  question: string
-  answer: string
-}
+const FAQ_ITEMS = [
+  "mobile",
+  "groups",
+  "free",
+  "changes",
+  "several",
+  "offline",
+] as const
 
 export function SchoolFAQUI({ universityName }: SchoolFAQUIProps) {
+  const { t, i18n } = useTranslation("school")
   const [openIndex, setOpenIndex] = useState<number | null>(null)
 
-  const faqs: FAQItem[] = [
-    {
-      question: `Comment consulter mon emploi du temps ${universityName} sur mobile ?`,
-      answer: `Avec TimeCalendar, choisissez simplement "${universityName}" dans l'app. Votre emploi du temps s'affiche automatiquement avec tous vos cours, TD et TP.`,
-    },
-    {
-      question: "Puis-je voir mes cours, TD et TP dans l'application ?",
-      answer:
-        "Oui, TimeCalendar récupère vos différents groupes (cours magistraux, TD, TP) et les affiche clairement avec les horaires et salles correspondantes.",
-    },
-    {
-      question: `Est-ce gratuit pour les étudiants de ${formatUniversityName(universityName)} ?`,
-      answer:
-        "Oui, l'application TimeCalendar est entièrement gratuite au téléchargement et à l'utilisation pour tous les étudiants.",
-    },
-    {
-      question: `Et si ${formatUniversityName(universityName)} modifie mon emploi du temps ?`,
-      answer:
-        "L'emploi du temps se met à jour automatiquement en temps réel. Vous recevez même des notifications pour les changements importants.",
-    },
-    {
-      question: "Puis-je ajouter plusieurs emplois du temps ?",
-      answer:
-        "Absolument ! Vous pouvez ajouter plusieurs groupes, options ou même d'autres universités si vous suivez des cours dans plusieurs établissements.",
-    },
-    {
-      question: "L'application fonctionne-t-elle hors ligne ?",
-      answer:
-        "Oui, une fois vos cours synchronisés, vous pouvez consulter votre emploi du temps même sans connexion internet.",
-    },
-  ]
+  const values = {
+    school: universityName,
+    university: formatUniversityName(universityName, i18n.language),
+  }
+  const faqs = FAQ_ITEMS.map((item) => ({
+    question: t(`faq.items.${item}.question`, values),
+    answer: t(`faq.items.${item}.answer`, values),
+  }))
 
   return (
     <PageSection
@@ -61,8 +44,8 @@ export function SchoolFAQUI({ universityName }: SchoolFAQUIProps) {
       maxWidth="md"
       icon={<HelpOutlineRounded />}
       header={{
-        title: "Questions fréquentes",
-        description: `Tout ce que vous devez savoir sur TimeCalendar pour ${universityName}`,
+        title: t("faq.title"),
+        description: t("faq.description", { school: universityName }),
       }}
     >
       <Stack spacing={3}>
@@ -95,14 +78,13 @@ export function SchoolFAQUI({ universityName }: SchoolFAQUIProps) {
             sx={{ fontSize: 44, color: "accent.fg" }}
           />
           <Typography variant="h3" component="h3">
-            Une autre question ?
+            {t("faq.more.title")}
           </Typography>
           <Typography sx={{ color: "text.secondary" }}>
-            Besoin d&apos;aide ou d&apos;un renseignement ? Notre équipe est
-            disponible pour vous répondre.
+            {t("faq.more.description")}
           </Typography>
           <MuiLink href="mailto:hello@timecalendar.app">
-            Nous contacter →
+            {t("faq.more.contact")}
           </MuiLink>
         </Stack>
       </SurfaceCard>

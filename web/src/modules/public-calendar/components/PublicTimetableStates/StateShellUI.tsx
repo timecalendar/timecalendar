@@ -1,10 +1,12 @@
 import Box from "@mui/material/Box"
 import { Link } from "@tanstack/react-router"
+import { useTranslation } from "react-i18next"
 import type { ReactNode } from "react"
 import { BrandMark, ThemeModeToggle } from "@/design/components"
 
 /** A bare header and a centred body, for the states without a timetable. */
 export function StateShellUI({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   return (
     <Box
       sx={{
@@ -30,7 +32,7 @@ export function StateShellUI({ children }: { children: ReactNode }) {
         <Box
           component={Link}
           to="/"
-          aria-label="TimeCalendar, accueil"
+          aria-label={t("navigation.homeLink")}
           sx={{ display: "inline-flex", textDecoration: "none" }}
         >
           <BrandMark size="sm" />

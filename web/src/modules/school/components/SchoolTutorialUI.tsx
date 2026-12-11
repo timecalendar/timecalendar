@@ -6,6 +6,7 @@ import Box from "@mui/material/Box"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import {
@@ -18,30 +19,18 @@ type SchoolTutorialUIProps = {
 }
 
 export function SchoolTutorialUI({ universityName }: SchoolTutorialUIProps) {
+  const { t } = useTranslation("school")
   const steps = [
-    {
-      icon: <DownloadRounded />,
-      title: "Téléchargez l'application",
-      description: "Installez TimeCalendar depuis l'App Store ou le Play Store",
-    },
-    {
-      icon: <SearchRounded />,
-      title: "Sélectionnez votre université",
-      description: `Choisissez "${universityName}" dans la liste des universités`,
-    },
-    {
-      icon: <CalendarMonthRounded />,
-      title: "Consultez vos cours",
-      description:
-        "Accédez directement à vos cours et soyez informé des changements",
-    },
-  ]
+    { icon: <DownloadRounded />, key: "download" },
+    { icon: <SearchRounded />, key: "select" },
+    { icon: <CalendarMonthRounded />, key: "consult" },
+  ] as const
 
   return (
     <PageSection
       header={{
-        title: "Comment accéder à votre emploi du temps ?",
-        description: "En seulement 3 étapes simples, accédez à tous vos cours",
+        title: t("tutorial.title"),
+        description: t("tutorial.description"),
       }}
     >
       <Grid
@@ -51,7 +40,7 @@ export function SchoolTutorialUI({ universityName }: SchoolTutorialUIProps) {
         sx={{ listStyle: "none", p: 0, m: 0, mb: { xs: 14, md: 20 } }}
       >
         {steps.map((step, index) => (
-          <Grid key={step.title} size={{ xs: 12, md: 4 }} component="li">
+          <Grid key={step.key} size={{ xs: 12, md: 4 }} component="li">
             <SurfaceCard padding="lg">
               <Stack
                 spacing={5}
@@ -85,10 +74,12 @@ export function SchoolTutorialUI({ universityName }: SchoolTutorialUIProps) {
                   </Box>
                 </Box>
                 <Typography variant="h3" component="h3">
-                  {step.title}
+                  {t(`tutorial.steps.${step.key}.title`)}
                 </Typography>
                 <Typography sx={{ color: "text.secondary" }}>
-                  {step.description}
+                  {t(`tutorial.steps.${step.key}.description`, {
+                    school: universityName,
+                  })}
                 </Typography>
               </Stack>
             </SurfaceCard>
@@ -103,7 +94,7 @@ export function SchoolTutorialUI({ universityName }: SchoolTutorialUIProps) {
             sx={{ fontSize: 56, color: "feedback.success.fg" }}
           />
           <Typography variant="h2" component="h3">
-            Votre emploi du temps toujours à portée de main
+            {t("tutorial.ctaTitle")}
           </Typography>
           <Typography
             sx={{
@@ -112,8 +103,7 @@ export function SchoolTutorialUI({ universityName }: SchoolTutorialUIProps) {
               fontSize: "1.125rem",
             }}
           >
-            Rejoignez les milliers d&apos;étudiants qui utilisent déjà
-            TimeCalendar pour gérer leur emploi du temps.
+            {t("tutorial.ctaDescription")}
           </Typography>
           <Stack
             direction="row"

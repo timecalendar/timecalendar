@@ -4,6 +4,7 @@ import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useWorkspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
@@ -26,6 +27,7 @@ type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
 export function CalendarList({ calendars, onAdd }: CalendarListProps) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
@@ -42,7 +44,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const confirmRemove = () => {
     if (pending?.type === "remove") {
       actions.removeCalendar(pending.calendar.id)
-      toast.success(`« ${pending.calendar.name} » supprimé`)
+      toast.success(t("calendarList.removed", { name: pending.calendar.name }))
     }
     setPending(null)
     requestAnimationFrame(() => addButtonRef.current?.focus())
@@ -56,7 +58,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         component="h2"
         sx={{ display: "block", px: 2, mb: 1 }}
       >
-        Mes calendriers
+        {t("calendarList.title")}
       </Typography>
       <Stack component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
         {calendars.map((calendar) => (
@@ -77,7 +79,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         size="small"
         sx={{ mt: 1, ml: 1 }}
       >
-        Ajouter un calendrier
+        {t("calendarList.add")}
       </Button>
 
       <CalendarMenuUI
@@ -87,7 +89,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         onRename={fromMenu((calendar) =>
           setPending({ type: "rename", calendar }),
         )}
-        onCopyLink={fromMenu((calendar) => void copyShareLink(calendar))}
+        onCopyLink={fromMenu((calendar) => void copyShareLink(calendar, t))}
         onRemove={fromMenu((calendar) => {
           setLastRemoveName(calendar.name)
           setPending({ type: "remove", calendar })

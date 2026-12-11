@@ -3,6 +3,7 @@ import Container from "@mui/material/Container"
 import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { BrandMark } from "@/design/components"
 import { TextLink } from "@/modules/shared/components/RouterLink"
 
@@ -14,10 +15,11 @@ const linkSx = {
 } as const
 
 export function Footer() {
+  const { t } = useTranslation()
   return (
     <Box
       component="footer"
-      aria-label="Site footer"
+      aria-label={t("footer.label")}
       sx={{
         borderTop: 1,
         borderColor: "border.subtle",
@@ -37,22 +39,22 @@ export function Footer() {
           <Stack spacing={2}>
             <BrandMark size="sm" />
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              © TimeCalendar ·{" "}
+              {t("footer.copyright")}{" "}
               <MuiLink
                 href="https://github.com/timecalendar/timecalendar"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Code source sur GitHub (ouvre dans un nouvel onglet)"
+                aria-label={t("footer.sourceCodeLabel")}
                 sx={linkSx}
               >
-                Code source
+                {t("footer.sourceCode")}
               </MuiLink>
             </Typography>
           </Stack>
 
           <Stack
             component="nav"
-            aria-label="Liens du pied de page"
+            aria-label={t("footer.links")}
             direction="row"
             useFlexGap
             spacing={5}
@@ -62,19 +64,19 @@ export function Footer() {
               href="https://status.timecalendar.app/"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Statut du service (ouvre dans un nouvel onglet)"
+              aria-label={t("footer.statusLabel")}
               sx={linkSx}
             >
-              Statut
+              {t("footer.status")}
             </MuiLink>
             <TextLink to="/about" sx={linkSx}>
-              À propos
+              {t("footer.about")}
             </TextLink>
             <TextLink to="/support" sx={linkSx}>
-              Aide
+              {t("footer.support")}
             </TextLink>
             <TextLink to="/privacy-policy" sx={linkSx}>
-              Politique de confidentialité
+              {t("footer.privacyPolicy")}
             </TextLink>
           </Stack>
         </Stack>

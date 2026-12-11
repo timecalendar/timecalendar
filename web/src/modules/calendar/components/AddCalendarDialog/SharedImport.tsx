@@ -8,6 +8,7 @@ import {
   type SharedFormFields,
   type SharedFormValues,
 } from "./SharedForm"
+import { useTranslation } from "react-i18next"
 
 /** Adds a calendar a classmate shared (a `/c/<token>` link or its code). */
 export function SharedImport({
@@ -17,6 +18,7 @@ export function SharedImport({
   onDone: CalendarAddedHandler
   initialValue: string
 }) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const mutation = useSharedCalendarMutation()
 
@@ -30,11 +32,11 @@ export function SharedImport({
           const saved = saveSyncedCalendar(actions, token, [synced])
           onDone(saved.calendar, saved.result)
         } catch (error) {
-          setError("root", { message: importErrorMessage(error) })
+          setError("root", { message: importErrorMessage(error, t) })
         }
       },
       onError: (error) =>
-        setError("root", { message: importErrorMessage(error) }),
+        setError("root", { message: importErrorMessage(error, t) }),
     })
 
   return (

@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Divider from "@mui/material/Divider"
 import { startOfMonth } from "date-fns"
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { AppButton } from "@/design/components"
 import type { SavedCalendar, WorkspaceEvent } from "../../types"
 import { CalendarList } from "../CalendarList/CalendarList"
@@ -41,6 +42,7 @@ export function CalendarSidebarContent({
   onAddCalendar,
   onOpenSubjects,
 }: CalendarSidebarContentProps) {
+  const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
 
   /** Runs `action`, closing the phone drawer first. */
@@ -81,9 +83,7 @@ export function CalendarSidebarContent({
         onClick={closing(onOpenSubjects)}
         sx={{ justifyContent: "flex-start" }}
       >
-        {customizedSubjectCount > 0
-          ? `Matières (${customizedSubjectCount} perso)`
-          : "Couleurs & matières"}
+        {t("sidebar.subjects", { count: customizedSubjectCount })}
       </AppButton>
       <UpcomingExamsPanel
         events={events}

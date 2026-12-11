@@ -2,6 +2,7 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 import type { SchoolSummary } from "@/modules/school/types/school"
 import { SchoolCardLinkUI } from "./SchoolCardLinkUI"
@@ -9,10 +10,11 @@ import { SchoolLogoUI } from "./SchoolLogoUI"
 
 /** A school of the directory, linking to its landing page. */
 export function SchoolCardUI({ school }: { school: SchoolSummary }) {
+  const { t } = useTranslation("school")
   return (
     <SchoolCardLinkUI
       seoUrl={school.seoUrl}
-      label={`Voir l'emploi du temps de ${school.name}`}
+      label={t("directory.card.linkLabel", { school: school.name })}
     >
       <SurfaceCard interactive padding="lg" component="article">
         <Stack
@@ -30,7 +32,7 @@ export function SchoolCardUI({ school }: { school: SchoolSummary }) {
             endIcon={<ChevronRightRounded />}
             tabIndex={-1}
           >
-            Voir l&apos;emploi du temps
+            {t("directory.card.cta")}
           </Button>
         </Stack>
       </SurfaceCard>

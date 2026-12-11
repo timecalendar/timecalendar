@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
   normalizeHexColor,
@@ -21,6 +22,7 @@ export function SubjectEditor({
   subject: DistinctSubject
   onClose: () => void
 }) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const feedColor =
     normalizeHexColor(subject.feedColor) ?? SUBJECT_PALETTE[4].hex
@@ -34,16 +36,16 @@ export function SubjectEditor({
       note: values.note,
       examRule: values.examRule,
     })
-    toast.success("Matière enregistrée")
+    toast.success(t("subjects.editor.saved"))
     onClose()
   }
 
   const reset = () => {
     const { subjects, examOverrides } = useWorkspaceStore.getState()
     actions.resetSubjectRule(subject.key)
-    toast("Matière réinitialisée", {
+    toast(t("subjects.editor.reset"), {
       action: {
-        label: "Annuler",
+        label: t("subjects.editor.undo"),
         onClick: () =>
           actions.restoreSubjectRulesSnapshot({ subjects, examOverrides }),
       },

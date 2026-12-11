@@ -2,12 +2,9 @@ import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import type { SxProps, Theme } from "@mui/material/styles"
+import { useTranslation } from "react-i18next"
 import { formatTime } from "../business/dateHelpers"
-import {
-  EVENT_TYPE_LABELS,
-  eventColorVars,
-  eventVarsSx,
-} from "../business/eventStyle"
+import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
 
 export type AgendaEventCardUIProps = {
@@ -116,6 +113,7 @@ export function AgendaEventCardUI({
   ongoing = false,
   showCalendar = false,
 }: AgendaEventCardUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <ButtonBase
       onClick={() => onSelect(event)}
@@ -125,7 +123,7 @@ export function AgendaEventCardUI({
     >
       <Box>
         {event.allDay ? (
-          <div className="tc-agenda-time">Journée</div>
+          <div className="tc-agenda-time">{t("event.allDay")}</div>
         ) : (
           <>
             <div className="tc-agenda-time">{formatTime(start)}</div>
@@ -142,10 +140,14 @@ export function AgendaEventCardUI({
             alignItems: "center",
           }}
         >
-          {ongoing && <span className="tc-agenda-pill">En cours</span>}
-          {event.canceled && <span className="tc-agenda-pill">Annulé</span>}
+          {ongoing && (
+            <span className="tc-agenda-pill">{t("event.ongoing")}</span>
+          )}
+          {event.canceled && (
+            <span className="tc-agenda-pill">{t("event.canceled")}</span>
+          )}
           <span className="tc-agenda-secondary">
-            {EVENT_TYPE_LABELS[event.type]}
+            {t(`eventTypes.${event.type}`)}
           </span>
         </Box>
         <div className="tc-agenda-title">{event.title}</div>

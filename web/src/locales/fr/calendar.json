@@ -1,0 +1,370 @@
+{
+  "addCalendar": {
+    "title": "Ajouter un calendrier",
+    "added": "« {name} » ajouté",
+    "limitReached": "Vous avez atteint la limite de {max} calendriers synchronisés. Supprimez-en un dans la barre latérale pour en ajouter un nouveau.",
+    "tabsLabel": "Source du calendrier",
+    "tabs": {
+      "school": "Établissement",
+      "ical": "Lien iCal",
+      "shared": "Lien partagé"
+    },
+    "importError": "Une erreur est survenue. Réessayez.",
+    "nameMax": "120 caractères au maximum.",
+    "assistant": {
+      "usesTool": "Votre établissement utilise {tool}.",
+      "getLink": "Récupérez votre lien iCal.",
+      "instructions": "Exportez votre emploi du temps au format iCal avec notre assistant pas à pas, puis collez le lien obtenu ci-dessous.",
+      "open": "Ouvrir l’assistant d’export"
+    },
+    "color": {
+      "label": "Couleur",
+      "option": "Couleur {index}"
+    },
+    "groups": {
+      "label": "Groupes",
+      "intro": "Choisissez vos groupes (formation, année, TD…).",
+      "filter": "Filtrer les groupes",
+      "nameLabel": "Nom du calendrier (facultatif)",
+      "required": "Choisissez au moins un groupe.",
+      "submit": "{count, plural, =0 {Importer ce groupe} =1 {Importer ce groupe} other {Importer {count} groupes}}"
+    },
+    "ical": {
+      "invalidUrl": "Entrez un lien commençant par https://, http:// ou webcal://",
+      "urlLabel": "Lien iCal (.ics)",
+      "urlPlaceholder": "https://… ou webcal://…",
+      "urlHelper": "Le lien d'export iCal fourni par votre ENT.",
+      "nameLabel": "Nom du calendrier",
+      "namePlaceholder": "Ex. L3 Informatique",
+      "submit": "Importer le calendrier"
+    },
+    "school": {
+      "back": "Retour à la liste des établissements",
+      "noMatch": "Aucun établissement ne correspond. Essayez l’onglet « Lien iCal ».",
+      "searchPlaceholder": "Rechercher votre université ou école",
+      "searchLabel": "Rechercher un établissement",
+      "loadingSchools": "Chargement des établissements",
+      "schoolsError": "Impossible de charger les établissements",
+      "icalInstead": "Vous pouvez importer un lien iCal à la place.",
+      "loadingGroups": "Chargement des groupes",
+      "groupsError": "Impossible de charger les groupes"
+    },
+    "shared": {
+      "unrecognized": "Ce lien de partage n'est pas reconnu.",
+      "intro": "Collez le lien qu’un camarade vous a partagé (timecalendar.app/c/…) ou directement son code.",
+      "label": "Lien partagé ou code",
+      "submit": "Ajouter ce calendrier"
+    }
+  },
+  "calendarList": {
+    "title": "Mes calendriers",
+    "add": "Ajouter un calendrier",
+    "removed": "« {name} » supprimé",
+    "show": "Afficher {name}",
+    "options": "Options de {name}",
+    "menu": {
+      "rename": "Renommer",
+      "copyLink": "Copier le lien de partage",
+      "remove": "Supprimer"
+    },
+    "linkCopied": "Lien de partage copié",
+    "copyFailed": "Impossible de copier le lien",
+    "removeSheet": {
+      "title": "Supprimer ce calendrier ?",
+      "cancel": "Annuler",
+      "confirm": "Supprimer",
+      "body": "« {name} » disparaîtra de ce navigateur. Vous pourrez l’ajouter à nouveau plus tard avec son lien."
+    },
+    "renameSheet": {
+      "title": "Renommer le calendrier",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "nameLabel": "Nom",
+      "nameRequired": "Donnez un nom à ce calendrier.",
+      "nameMax": "120 caractères au maximum."
+    }
+  },
+  "sidebar": {
+    "label": "Calendriers et navigation",
+    "subjects": "{count, plural, =0 {Couleurs & matières} other {Matières ({count} perso)}}"
+  },
+  "toolbar": {
+    "hidePanel": "Masquer le panneau",
+    "showPanel": "Afficher le panneau",
+    "hidePanelLabel": "Masquer le panneau latéral",
+    "showPanelLabel": "Afficher le panneau latéral",
+    "today": "Aujourd’hui",
+    "todayLabel": "Aujourd'hui",
+    "previous": "Période précédente",
+    "previousTooltip": "Période précédente (←)",
+    "next": "Période suivante",
+    "nextTooltip": "Période suivante (→)",
+    "menu": "Menu",
+    "menuSyncFailed": "Menu (synchronisation échouée)",
+    "sync": "Synchroniser",
+    "syncFailed": "Échec de la synchronisation",
+    "print": "Imprimer",
+    "shortcuts": "Raccourcis clavier"
+  },
+  "syncStatus": {
+    "fetching": "Synchronisation…",
+    "error": "Synchronisation échouée — cliquez pour réessayer",
+    "syncedAt": "Synchronisé à {time}",
+    "idle": "Synchroniser"
+  },
+  "eventTypes": {
+    "cm": "CM",
+    "td": "TD",
+    "tp": "TP",
+    "tp2": "TP",
+    "project": "Projet",
+    "exam": "Examen",
+    "class": "Cours"
+  },
+  "event": {
+    "canceled": "Annulé",
+    "allDay": "Journée",
+    "ongoing": "En cours"
+  },
+  "search": {
+    "label": "Rechercher un cours",
+    "button": "Rechercher",
+    "tooltip": "Rechercher un cours ({shortcut})",
+    "placeholder": "Cours, salle, enseignant…",
+    "close": "Fermer la recherche",
+    "closeKeyPhone": "Fermer",
+    "closeKey": "Échap",
+    "results": "Résultats",
+    "resultsLabel": "Résultats de recherche",
+    "upcomingCourses": "Prochains cours",
+    "upcomingExams": "Prochains examens",
+    "examsFilter": "Examens",
+    "noMatch": "Essayez un autre mot : le nom du cours, une salle ou un enseignant.",
+    "noUpcoming": "Aucun cours à venir dans les calendriers affichés.",
+    "statusResults": "{count, plural, =0 {Aucun cours trouvé} one {# résultat} other {# résultats}}",
+    "statusUpcoming": "{count, plural, =0 {Aucun cours à venir} one {# prochain cours} other {# prochains cours}}",
+    "allDay": "journée",
+    "canceled": "(Annulé)"
+  },
+  "details": {
+    "options": "Options du cours",
+    "allDay": "Toute la journée",
+    "copyRoom": "Copier la salle",
+    "copyRoomLabel": "Copier la salle {room}",
+    "roomCopied": "Salle copiée",
+    "copyFailed": "Impossible de copier dans le presse-papiers",
+    "subjectNote": "Note de la matière",
+    "customize": "Personnaliser la matière",
+    "customizeHint": "Couleur, nom, emoji et note"
+  },
+  "examMenu": {
+    "mark": "Marquer comme examen",
+    "markSubject": "Toujours marquer cette matière",
+    "markOccurrence": "Marquer cette séance comme examen",
+    "restore": "Rétablir le statut d’examen",
+    "restoreSubject": "Rétablir pour toute la matière",
+    "unmark": "Retirer des examens",
+    "markSubjectAlways": "Toujours pour cette matière",
+    "notThisSession": "Pas un examen (cette séance)",
+    "notAnExam": "Pas un examen",
+    "resetSubject": "Réinitialiser pour toute la matière",
+    "neverSubject": "Jamais un examen pour cette matière",
+    "toast": {
+      "removed": "Retiré des examens",
+      "allRemoved": "Toutes les séances retirées des examens",
+      "undo": "Annuler",
+      "allMarked": "Toutes les séances marquées comme examens",
+      "marked": "Marqué comme examen",
+      "occurrenceMarked": "Séance marquée comme examen",
+      "restored": "Statut d’examen rétabli",
+      "subjectRestored": "Règle de matière rétablie",
+      "removedOccurrence": "Retiré des examens pour cette séance",
+      "subjectReset": "Règle d’examen réinitialisée pour la matière"
+    }
+  },
+  "sessionScope": {
+    "occurrence": "Cette séance",
+    "subject": "Toutes les séances",
+    "cancel": "Annuler",
+    "confirm": "OK"
+  },
+  "shortcuts": {
+    "title": "Raccourcis clavier",
+    "previous": "Période précédente",
+    "next": "Période suivante",
+    "today": "Aujourd'hui",
+    "workWeek": "Vue 5 jours",
+    "week": "Vue semaine",
+    "day": "Vue jour",
+    "agenda": "Vue agenda",
+    "search": "Rechercher un cours",
+    "help": "Afficher les raccourcis"
+  },
+  "views": {
+    "label": "Vue du calendrier",
+    "workWeek": "5 jours",
+    "week": "Semaine",
+    "day": "Jour",
+    "agenda": "Agenda"
+  },
+  "weekJump": {
+    "back": "Revenir à la semaine du {date}",
+    "forward": "Aller à la semaine du {date}"
+  },
+  "nextCourse": "Prochain cours",
+  "miniMonth": {
+    "previous": "Mois précédent",
+    "next": "Mois suivant"
+  },
+  "dayView": {
+    "previousWeek": "Semaine précédente",
+    "nextWeek": "Semaine suivante",
+    "weekDays": "Jours de la semaine",
+    "busyDayLabel": "{day}, cours prévus",
+    "now": "Maintenant, {time}",
+    "emptyTitle": "Pas de cours",
+    "emptyDescription": "Rien de prévu ce jour-là dans vos calendriers visibles."
+  },
+  "agenda": {
+    "emptyTitle": "Aucun cours cette semaine",
+    "noSessionAfter": "Aucune séance après cette date.",
+    "nothingUntilNext": "Rien de prévu d’ici la prochaine semaine de cours.",
+    "noCourses": "Aucun cours dans vos calendriers visibles."
+  },
+  "viewport": {
+    "loading": "Chargement du calendrier",
+    "emptyDay": "Aucun cours ce jour-là",
+    "emptyWeek": "Aucun cours cette semaine"
+  },
+  "print": {
+    "week": "Semaine du {range}",
+    "empty": "Aucun cours sur cette période.",
+    "footer": "TimeCalendar"
+  },
+  "subjects": {
+    "manager": {
+      "title": "Matières",
+      "resetAll": "Tout réinitialiser",
+      "intro": "Renommez un cours, changez sa couleur ou ajoutez un emoji.",
+      "filter": "Filtrer les matières…",
+      "filterLabel": "Filtrer les matières",
+      "empty": "Aucune matière trouvée dans les calendriers affichés.",
+      "noMatch": "Aucune matière ne correspond à votre filtre.",
+      "resetDone": "Matières réinitialisées",
+      "undo": "Annuler"
+    },
+    "row": {
+      "sessions": "{count, plural, =0 {Absent du calendrier actuel} one {# séance} other {# séances}}",
+      "renamed": "{rawTitle} ({sessions})",
+      "exam": "Examen"
+    },
+    "editor": {
+      "title": "Personnaliser la matière",
+      "saved": "Matière enregistrée",
+      "reset": "Matière réinitialisée",
+      "undo": "Annuler",
+      "nameLabel": "Nom affiché",
+      "originalName": "Nom d’origine : {name}",
+      "useOriginal": "Utiliser le nom d’origine",
+      "noteLabel": "Note de la matière (optionnel)",
+      "notePlaceholder": "Bâtiment, matériel à apporter, lien Moodle…",
+      "noteHelper": "Affichée sur chaque cours de cette matière.",
+      "resetButton": "Réinitialiser",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "preview": "Aperçu sur le calendrier",
+      "color": "Couleur",
+      "colorGroup": "Couleur de la matière",
+      "originalColor": "Couleur d’origine",
+      "emoji": "Emoji",
+      "emojiGroup": "Emoji de la matière",
+      "noEmoji": "Aucun emoji",
+      "noEmojiShort": "Aucun",
+      "examRule": "Examens (toutes les séances de cette matière)",
+      "examRuleLabel": "Règle d’examen pour cette matière",
+      "examAuto": "Auto",
+      "examForced": "Toujours examen",
+      "examDismissed": "Jamais examen"
+    },
+    "colors": {
+      "red": "Rouge",
+      "pink": "Rose",
+      "purple": "Violet",
+      "indigo": "Indigo",
+      "blue": "Bleu",
+      "cyan": "Cyan",
+      "teal": "Sarcelle",
+      "green": "Vert",
+      "olive": "Olive",
+      "orange": "Orange",
+      "brown": "Marron",
+      "slate": "Ardoise"
+    },
+    "emojis": {
+      "course": "Cours",
+      "computing": "Informatique",
+      "lab": "Labo",
+      "maths": "Maths",
+      "law": "Droit",
+      "cognitive": "Sciences cognitives",
+      "statistics": "Statistiques",
+      "languages": "Langues & Monde",
+      "design": "Design & Arts",
+      "engineering": "Ingénierie",
+      "medicine": "Médecine",
+      "writing": "TD & Rédaction"
+    }
+  },
+  "exams": {
+    "title": "Examens à venir",
+    "today": "Auj.",
+    "tomorrow": "Dem.",
+    "inDays": "J-{days}",
+    "notAnExam": "Ce n’est pas un examen",
+    "removeLabel": "Retirer {title} des examens",
+    "removed": "Retiré des examens",
+    "undo": "Annuler",
+    "restoredOccurrence": "Examen rétabli pour cette séance",
+    "ignored": "Examens ignorés ({count})",
+    "restore": "Rétablir",
+    "restoreLabel": "Rétablir {title} dans les examens",
+    "scope": {
+      "label": "Portée du retrait d’examen",
+      "title": "Retirer des examens ?",
+      "occurrences": "« {title} » apparaît {count} fois.",
+      "occurrence": "Juste cette séance",
+      "subject": "Toutes les séances de cette matière",
+      "cancel": "Annuler"
+    }
+  },
+  "welcome": {
+    "title": "Ajoutez votre emploi du temps",
+    "subtitle": "Choisissez votre établissement ou importez le lien de votre calendrier.",
+    "school": {
+      "title": "Choisir mon établissement",
+      "description": "Retrouvez votre université et vos groupes."
+    },
+    "ical": {
+      "title": "Importer un lien iCal",
+      "description": "Collez le lien .ics exporté depuis votre ENT."
+    },
+    "shared": {
+      "title": "Ouvrir un lien partagé",
+      "description": "Un camarade vous a envoyé son calendrier."
+    },
+    "preview": {
+      "algorithms": {
+        "title": "Algorithmique avancée",
+        "location": "Amphi A"
+      },
+      "databases": {
+        "title": "Bases de données (TD)",
+        "location": "Salle B204"
+      },
+      "web": {
+        "title": "Développement web (TP)",
+        "location": "Labo info 3"
+      }
+    }
+  }
+}

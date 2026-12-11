@@ -6,6 +6,7 @@ import Stack from "@mui/material/Stack"
 import { addDays, isSameDay } from "date-fns"
 import { formatDayKey } from "../../business/dateHelpers"
 import { WeekStripDayUI } from "./WeekStripDayUI"
+import { useTranslation } from "react-i18next"
 
 export type WeekStripUIProps = {
   weekStart: Date
@@ -24,6 +25,7 @@ export function WeekStripUI({
   busyDays,
   onSelectDate,
 }: WeekStripUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack
       direction="row"
@@ -37,7 +39,7 @@ export function WeekStripUI({
       }}
     >
       <IconButton
-        aria-label="Semaine précédente"
+        aria-label={t("dayView.previousWeek")}
         onClick={() => onSelectDate(addDays(selectedDate, -7))}
         size="small"
       >
@@ -45,7 +47,7 @@ export function WeekStripUI({
       </IconButton>
       <Box
         role="group"
-        aria-label="Jours de la semaine"
+        aria-label={t("dayView.weekDays")}
         sx={{
           flex: 1,
           display: "grid",
@@ -68,7 +70,7 @@ export function WeekStripUI({
         })}
       </Box>
       <IconButton
-        aria-label="Semaine suivante"
+        aria-label={t("dayView.nextWeek")}
         onClick={() => onSelectDate(addDays(selectedDate, 7))}
         size="small"
       >

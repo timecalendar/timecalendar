@@ -1,16 +1,16 @@
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
+import { useTranslation } from "react-i18next"
 import type { CalendarViewMode } from "../types"
 
 const VIEW_OPTIONS: readonly {
   value: CalendarViewMode
-  label: string
   shortcut: string
 }[] = [
-  { value: "workWeek", label: "5 jours", shortcut: "5" },
-  { value: "week", label: "Semaine", shortcut: "W" },
-  { value: "day", label: "Jour", shortcut: "D" },
-  { value: "agenda", label: "Agenda", shortcut: "A" },
+  { value: "workWeek", shortcut: "5" },
+  { value: "week", shortcut: "W" },
+  { value: "day", shortcut: "D" },
+  { value: "agenda", shortcut: "A" },
 ]
 
 /** The segmented view control: four views on desktop, day and agenda on phones. */
@@ -23,6 +23,7 @@ export function ViewSwitcherUI({
   view: CalendarViewMode
   onChange: (view: CalendarViewMode) => void
 }) {
+  const { t } = useTranslation("calendar")
   const options = mobile
     ? VIEW_OPTIONS.filter(
         (option) => option.value === "day" || option.value === "agenda",
@@ -38,7 +39,7 @@ export function ViewSwitcherUI({
       onChange={(_, value: CalendarViewMode | null) => {
         if (value) onChange(value)
       }}
-      aria-label="Vue du calendrier"
+      aria-label={t("views.label")}
       sx={(theme) => {
         const { palette } = theme.vars ?? theme
         return {
@@ -73,7 +74,7 @@ export function ViewSwitcherUI({
           value={option.value}
           aria-keyshortcuts={option.shortcut}
         >
-          {option.label}
+          {t(`views.${option.value}`)}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

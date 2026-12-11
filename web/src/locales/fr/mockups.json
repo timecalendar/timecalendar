@@ -1,0 +1,124 @@
+{
+  "intro": {
+    "kicker": "TIMECALENDAR · VISUAL EXPLORATION",
+    "title": "Calendar Confetti",
+    "description": "Pink says “TimeCalendar.” The spectrum says “your day.” Native surfaces keep both of them calm.",
+    "legend": {
+      "brand": "Brand & actions",
+      "spectrum": "Events & context",
+      "neutral": "Native surfaces"
+    },
+    "theme": {
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "platform": {
+      "ios": "iOS",
+      "android": "Android"
+    }
+  },
+  "rules": {
+    "dot": {
+      "name": "Dot",
+      "role": "Identity"
+    },
+    "edge": {
+      "name": "Edge",
+      "role": "Association"
+    },
+    "wash": {
+      "name": "Wash",
+      "role": "Context"
+    },
+    "block": {
+      "name": "Block",
+      "role": "Calendar content"
+    },
+    "pink": {
+      "name": "Pink",
+      "role": "Brand and action"
+    }
+  },
+  "tabs": {
+    "label": "Mock mobile navigation",
+    "home": "Accueil",
+    "calendar": "Calendrier",
+    "settings": "Réglages"
+  },
+  "events": {
+    "algorithms": "Algorithmique",
+    "interfaceDesign": "Design d’interface",
+    "english": "Anglais"
+  },
+  "home": {
+    "label": "Home · pastel event surfaces, without decorative borders",
+    "brand": "TimeCalendar",
+    "notifications": "Notifications",
+    "date": "JEUDI 6 AOÛT",
+    "greeting": "Bonjour Camille",
+    "summary": "Une journée bien remplie, mais tout est sous contrôle.",
+    "today": "3 cours aujourd’hui",
+    "upNext": "À suivre",
+    "seeAll": "Tout voir",
+    "todayHeading": "Aujourd’hui",
+    "edit": "Modifier"
+  },
+  "agenda": {
+    "label": "Agenda · native action placement changes by platform",
+    "month": "AOÛT 2026",
+    "title": "Calendrier",
+    "options": "Calendar options",
+    "days": {
+      "mon": "L",
+      "tue": "M",
+      "wed": "M",
+      "thu": "J",
+      "fri": "V",
+      "sat": "S",
+      "sun": "D"
+    },
+    "day": "Jeudi 6",
+    "events": "3 événements",
+    "add": "Ajouter un événement"
+  },
+  "details": {
+    "label": "Event details · one contextual pastel, never a rainbow",
+    "back": "Calendrier",
+    "more": "More options",
+    "next": "PROCHAIN COURS",
+    "description": "Une couleur douce donne le contexte. Le texte reste neutre et lisible.",
+    "time": "Horaire",
+    "place": "Lieu",
+    "placeValue": "Studio 3 · Bâtiment Création",
+    "calendar": "Calendrier",
+    "calendarValue": "Master Interaction",
+    "prepare": "À préparer",
+    "prepareNote": "Apporter les premiers wireframes et les retours utilisateurs.",
+    "edit": "Modifier l’événement"
+  },
+  "sources": {
+    "label": "Sources · color identifies content, pink identifies actions",
+    "eyebrow": "MES DONNÉES",
+    "title": "Calendriers",
+    "edit": "Modifier",
+    "synced": "23 calendriers synchronisés",
+    "updated": "Mis à jour il y a 2 min",
+    "active": "Sources actives",
+    "add": "Ajouter un calendrier",
+    "helper": "Les couleurs servent à reconnaître vos calendriers. Les interrupteurs restent natifs et utilisent la couleur de marque.",
+    "items": {
+      "master": {
+        "title": "Master Interaction",
+        "subtitle": "12 calendriers"
+      },
+      "shared": {
+        "title": "Cours communs",
+        "subtitle": "8 calendriers"
+      },
+      "personal": {
+        "title": "Personnel",
+        "subtitle": "3 événements"
+      }
+    }
+  }
+}

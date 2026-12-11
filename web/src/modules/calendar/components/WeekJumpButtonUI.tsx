@@ -1,6 +1,7 @@
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
+import { useTranslation } from "react-i18next"
 import { AppButton } from "@/design/components"
 import { startOfCalendarWeek } from "../business/dateHelpers"
 
@@ -17,6 +18,7 @@ export function WeekJumpButtonUI({
   anchorDate: Date
   onJump: (date: Date) => void
 }) {
+  const { t } = useTranslation("calendar")
   const isPast = target.getTime() < startOfCalendarWeek(anchorDate).getTime()
   const pattern =
     target.getFullYear() !== anchorDate.getFullYear() ? "d MMMM yyyy" : "d MMMM"
@@ -29,14 +31,14 @@ export function WeekJumpButtonUI({
         startIcon={<ArrowBackRounded />}
         onClick={() => onJump(target)}
       >
-        Revenir à la semaine du {dateLabel}
+        {t("weekJump.back", { date: dateLabel })}
       </AppButton>
     )
   }
 
   return (
     <AppButton variant="soft" forward onClick={() => onJump(target)}>
-      Aller à la semaine du {dateLabel}
+      {t("weekJump.forward", { date: dateLabel })}
     </AppButton>
   )
 }

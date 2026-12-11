@@ -12,6 +12,7 @@ import Toolbar from "@mui/material/Toolbar"
 import Typography from "@mui/material/Typography"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { BrandMark, ThemeModeToggle } from "@/design/components"
 import { ButtonLink } from "@/modules/shared/components/RouterLink"
 import { navigationItems } from "./navigationItems"
@@ -22,6 +23,7 @@ type NavbarProps = {
 }
 
 export function Navbar({ transparent = false }: NavbarProps) {
+  const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -40,7 +42,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
           <Box
             component={Link}
             to="/"
-            aria-label="TimeCalendar, accueil"
+            aria-label={t("navigation.homeLink")}
             sx={{
               display: "inline-flex",
               textDecoration: "none",
@@ -53,7 +55,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
 
           <Stack
             component="nav"
-            aria-label="Navigation principale"
+            aria-label={t("navigation.main")}
             direction="row"
             spacing={1}
             sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}
@@ -69,7 +71,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
                   sx: { color: "text.primary" },
                 }}
               >
-                {item.label}
+                {t(item.labelKey)}
               </ButtonLink>
             ))}
           </Stack>
@@ -81,10 +83,10 @@ export function Navbar({ transparent = false }: NavbarProps) {
               size="small"
               sx={{ display: { xs: "none", sm: "inline-flex" } }}
             >
-              Ouvrir le calendrier
+              {t("navigation.openCalendar")}
             </ButtonLink>
             <IconButton
-              aria-label="Ouvrir le menu"
+              aria-label={t("navigation.openMenu")}
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
               onClick={() => setMenuOpen(true)}
@@ -113,16 +115,16 @@ export function Navbar({ transparent = false }: NavbarProps) {
           sx={{ alignItems: "center", justifyContent: "space-between", mb: 4 }}
         >
           <Typography id="mobile-menu-title" variant="title" component="h2">
-            Menu
+            {t("navigation.menu")}
           </Typography>
           <IconButton
-            aria-label="Fermer le menu"
+            aria-label={t("navigation.closeMenu")}
             onClick={() => setMenuOpen(false)}
           >
             <CloseRounded />
           </IconButton>
         </Stack>
-        <Box component="nav" aria-label="Navigation principale">
+        <Box component="nav" aria-label={t("navigation.main")}>
           <List disablePadding>
             {navigationItems.map((item) => (
               <ListItem key={item.to} disablePadding sx={{ mb: 1 }}>
@@ -139,7 +141,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
                   }}
                   sx={{ justifyContent: "flex-start" }}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </ButtonLink>
               </ListItem>
             ))}
@@ -152,7 +154,7 @@ export function Navbar({ transparent = false }: NavbarProps) {
           onClick={() => setMenuOpen(false)}
           sx={{ mt: 4 }}
         >
-          Ouvrir le calendrier
+          {t("navigation.openCalendar")}
         </ButtonLink>
       </Drawer>
     </AppBar>

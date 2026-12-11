@@ -7,6 +7,7 @@ import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { ExamResolution } from "../../business/examDetection"
 import {
@@ -24,9 +25,6 @@ export type EventExamMenuProps = {
   occurrenceCount: number
 }
 
-const labelFor = (makeExam: boolean) =>
-  makeExam ? "Marquer comme examen" : "Pas un examen"
-
 /**
  * "Options du cours": one exam action. When the subject has several sessions,
  * a dialog asks whether it applies to this one or to all of them.
@@ -36,11 +34,15 @@ export function EventExamMenu({
   resolution,
   occurrenceCount,
 }: EventExamMenuProps) {
+  const { t } = useTranslation("calendar")
   const examOverrides = useWorkspaceStore((state) => state.examOverrides)
   const actions = useWorkspaceActions()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   // Frozen while the dialog is open so its title survives the status change.
   const [prompt, setPrompt] = useState({ open: false, makeExam: true })
+
+  const labelFor = (makeExam: boolean) =>
+    makeExam ? t("examMenu.mark") : t("examMenu.notAnExam")
 
   const makeExamNow = !resolution.isExam
   const rawTitle = event.originalTitle ?? event.title
@@ -53,14 +55,14 @@ export function EventExamMenu({
     const all = scope === "subject"
     const message = makeExam
       ? all
-        ? "Toutes les séances marquées comme examens"
-        : "Marqué comme examen"
+        ? t("examMenu.toast.allMarked")
+        : t("examMenu.toast.marked")
       : all
-        ? "Toutes les séances retirées des examens"
-        : "Retiré des examens"
+        ? t("examMenu.toast.allRemoved")
+        : t("examMenu.toast.removed")
     toast.success(message, {
       action: {
-        label: "Annuler",
+        label: t("examMenu.toast.undo"),
         onClick: () => actions.restoreExamOverrides(snapshot),
       },
     })
@@ -68,10 +70,10 @@ export function EventExamMenu({
 
   return (
     <>
-      <Tooltip title="Options du cours">
+      <Tooltip title={t("details.options")}>
         <IconButton
           size="small"
-          aria-label="Options du cours"
+          aria-label={t("details.options")}
           aria-haspopup="menu"
           aria-expanded={anchor !== null}
           onClick={(e) => setAnchor(e.currentTarget)}

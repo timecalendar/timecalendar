@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import IconButton from "@mui/material/IconButton"
 import Tooltip from "@mui/material/Tooltip"
+import { useTranslation } from "react-i18next"
 import { formatShortcutKey, MOD_KEY } from "../business/useKeyboardShortcuts"
 
 /**
@@ -16,11 +17,12 @@ export function SearchButtonUI({
   compact?: boolean
   onClick: () => void
 }) {
+  const { t } = useTranslation("calendar")
   const shortcut = formatShortcutKey(`${MOD_KEY} K`)
   const icon = (
-    <Tooltip title={`Rechercher un cours (${shortcut})`}>
+    <Tooltip title={t("search.tooltip", { shortcut })}>
       <IconButton
-        aria-label="Rechercher un cours"
+        aria-label={t("search.label")}
         aria-keyshortcuts="Control+K Meta+K /"
         aria-haspopup="dialog"
         onClick={onClick}
@@ -35,7 +37,7 @@ export function SearchButtonUI({
       <Box sx={{ display: { xs: "inline-flex", lg: "none" } }}>{icon}</Box>
       <ButtonBase
         onClick={onClick}
-        aria-label="Rechercher un cours"
+        aria-label={t("search.label")}
         aria-keyshortcuts="Control+K Meta+K /"
         aria-haspopup="dialog"
         sx={(theme) => {
@@ -74,7 +76,7 @@ export function SearchButtonUI({
         }}
       >
         <SearchRounded sx={{ fontSize: 18 }} aria-hidden />
-        Rechercher
+        {t("search.button")}
         <kbd aria-hidden>{shortcut}</kbd>
       </ButtonBase>
     </>

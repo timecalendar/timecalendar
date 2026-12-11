@@ -1,6 +1,7 @@
 import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import adeImage from "@/modules/assistant/assets/images/select/ade.png"
 import celcatImage from "@/modules/assistant/assets/images/select/celcat.png"
 import hplanningImage from "@/modules/assistant/assets/images/select/hplanning.png"
@@ -16,40 +17,42 @@ type SelectAssistantUIProps = {
 const SelectAssistantUI = ({
   onBack,
   onAddIcalUrl,
-}: SelectAssistantUIProps) => (
-  <AssistantLayoutUI>
-    <Stack spacing={5} sx={{ my: 8 }}>
-      <Typography variant="h2" component="h1">
-        Sélectionnez le logiciel d&apos;emploi du temps de votre établissement
-      </Typography>
-      <Typography sx={{ color: "text.secondary" }}>
-        Pour importer votre emploi du temps, sélectionnez le logiciel de votre
-        établissement.
-      </Typography>
-      <Stack spacing={3}>
-        <AssistantCardUI title="ADE" name="ade" image={adeImage} />
-        <AssistantCardUI
-          title="Hyperplanning"
-          name="hplanning"
-          image={hplanningImage}
-        />
-        <AssistantCardUI title="Celcat" name="celcat" image={celcatImage} />
-        <AssistantCardUI title="Autre / Je ne sais pas" name="generic" />
+}: SelectAssistantUIProps) => {
+  const { t } = useTranslation("assistant")
+  return (
+    <AssistantLayoutUI>
+      <Stack spacing={5} sx={{ my: 8 }}>
+        <Typography variant="h2" component="h1">
+          {t("select.title")}
+        </Typography>
+        <Typography sx={{ color: "text.secondary" }}>
+          {t("select.description")}
+        </Typography>
+        <Stack spacing={3}>
+          <AssistantCardUI title="ADE" name="ade" image={adeImage} />
+          <AssistantCardUI
+            title="Hyperplanning"
+            name="hplanning"
+            image={hplanningImage}
+          />
+          <AssistantCardUI title="Celcat" name="celcat" image={celcatImage} />
+          <AssistantCardUI title={t("select.other")} name="generic" />
+        </Stack>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ justifyContent: "space-between" }}
+        >
+          <Button variant="text" onClick={onBack}>
+            {t("select.back")}
+          </Button>
+          <Button variant="outlined" onClick={onAddIcalUrl}>
+            {t("select.addIcalUrl")}
+          </Button>
+        </Stack>
       </Stack>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ justifyContent: "space-between" }}
-      >
-        <Button variant="text" onClick={onBack}>
-          Retour
-        </Button>
-        <Button variant="outlined" onClick={onAddIcalUrl}>
-          Ajouter une URL ICal
-        </Button>
-      </Stack>
-    </Stack>
-  </AssistantLayoutUI>
-)
+    </AssistantLayoutUI>
+  )
+}
 
 export default SelectAssistantUI

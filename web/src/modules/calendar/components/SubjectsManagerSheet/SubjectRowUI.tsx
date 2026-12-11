@@ -2,6 +2,7 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { StatusBadge } from "@/design/components"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 import type { DistinctSubject } from "../../business/subjectOverrides"
@@ -12,11 +13,6 @@ const ellipsis = {
   whiteSpace: "nowrap",
 } as const
 
-const sessionsLabel = (occurrences: number) =>
-  occurrences > 0
-    ? `${occurrences} séance${occurrences > 1 ? "s" : ""}`
-    : "Absent du calendrier actuel"
-
 /** One subject: its colour, display title, original title and sessions. */
 export function SubjectRowUI({
   subject,
@@ -25,6 +21,8 @@ export function SubjectRowUI({
   subject: DistinctSubject
   onSelect: () => void
 }) {
+  const { t } = useTranslation("calendar")
+  const sessions = t("subjects.row.sessions", { count: subject.occurrences })
   return (
     <ButtonBase
       onClick={onSelect}
@@ -73,12 +71,15 @@ export function SubjectRowUI({
           sx={{ ...ellipsis, color: "text.secondary", display: "block" }}
         >
           {subject.displayTitle !== subject.rawTitle
-            ? `${subject.rawTitle} (${sessionsLabel(subject.occurrences)})`
-            : sessionsLabel(subject.occurrences)}
+            ? t("subjects.row.renamed", {
+                rawTitle: subject.rawTitle,
+                sessions,
+              })
+            : sessions}
         </Typography>
       </Box>
       {subject.examRule === "forced" && (
-        <StatusBadge label="Examen" tone="info" />
+        <StatusBadge label={t("subjects.row.exam")} tone="info" />
       )}
       <ChevronRightRounded
         aria-hidden

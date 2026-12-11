@@ -1,4 +1,7 @@
-import type { ReactNode } from "react"
+import type { ParseKeys } from "i18next"
+
+/** A key of the `assistant` namespace. */
+export type AssistantKey = ParseKeys<"assistant">
 
 /** A step-by-step assistant for one timetable software. */
 export type AssistantStepContent = {
@@ -6,10 +9,11 @@ export type AssistantStepContent = {
   steps: StepContent[]
 }
 
+/** A step's copy, as `assistant` keys; descriptions and legends may hold `<p>` and `<strong>`. */
 export type StepContent = {
-  title: ReactNode
-  description: ReactNode
+  title: AssistantKey
+  description: AssistantKey
   /** An image URL (a Vite asset import). */
   image?: string
-  legend?: ReactNode
+  legend?: AssistantKey
 }

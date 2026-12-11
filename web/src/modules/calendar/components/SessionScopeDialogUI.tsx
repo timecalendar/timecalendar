@@ -6,6 +6,7 @@ import FormControlLabel from "@mui/material/FormControlLabel"
 import Radio from "@mui/material/Radio"
 import RadioGroup from "@mui/material/RadioGroup"
 import { useId, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { AppButton } from "@/design/components"
 import type { ExamScope } from "../store/subjectReducers"
 
@@ -28,6 +29,7 @@ export function SessionScopeDialogUI({
   onCancel,
   onConfirm,
 }: SessionScopeDialogUIProps) {
+  const { t } = useTranslation("calendar")
   const titleId = useId()
   const [scope, setScope] = useState<ExamScope>("occurrence")
   // "Cette séance" is selected again on every opening.
@@ -68,18 +70,18 @@ export function SessionScopeDialogUI({
             <FormControlLabel
               value="occurrence"
               control={<Radio autoFocus />}
-              label="Cette séance"
+              label={t("sessionScope.occurrence")}
             />
             <FormControlLabel
               value="subject"
               control={<Radio />}
-              label="Toutes les séances"
+              label={t("sessionScope.subject")}
             />
           </RadioGroup>
         </DialogContent>
         <DialogActions>
           <AppButton variant="text" onClick={onCancel}>
-            Annuler
+            {t("sessionScope.cancel")}
           </AppButton>
           <AppButton
             type="submit"
@@ -88,7 +90,7 @@ export function SessionScopeDialogUI({
               borderRadius: `${theme.design.radius.full}px`,
             })}
           >
-            OK
+            {t("sessionScope.confirm")}
           </AppButton>
         </DialogActions>
       </form>

@@ -1,4 +1,5 @@
 import Stack from "@mui/material/Stack"
+import { useTranslation } from "react-i18next"
 import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
 import type { SchoolOption } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
@@ -16,13 +17,16 @@ export function SchoolSetup({
   onBack: () => void
   onDone: CalendarAddedHandler
 }) {
+  const { t } = useTranslation("calendar")
   return (
     <Stack spacing={4}>
       <SchoolHeaderUI school={school} onBack={onBack} />
       <SuspenseErrorBoundary
-        fallback={<LoadingSpinnerUI label="Chargement des groupes" />}
-        errorTitle="Impossible de charger les groupes"
-        errorDescription="Vous pouvez importer un lien iCal à la place."
+        fallback={
+          <LoadingSpinnerUI label={t("addCalendar.school.loadingGroups")} />
+        }
+        errorTitle={t("addCalendar.school.groupsError")}
+        errorDescription={t("addCalendar.school.icalInstead")}
         resetKeys={[school.id]}
       >
         <SchoolGroups school={school} onDone={onDone} />

@@ -1,0 +1,133 @@
+{
+  "layout": {
+    "title": "Privacy policy",
+    "updated": "Last updated: December 10, 2026",
+    "switchLanguage": "Lire en français"
+  },
+  "summary": {
+    "id": "summary",
+    "title": "Summary",
+    "intro": "TimeCalendar shows your school’s timetable and tells you when a class changes. The app is free. Its publisher is the data controller for the data described here and can be reached at <contact/>.",
+    "points": {
+      "noAccount": "No account: the app never asks for your name or a password.",
+      "noAds": "No ads, no advertising tracking, no sale of data.",
+      "onDevice": "Your personal events, checklists, hidden events and preferences stay on your device.",
+      "serverMinimum": "Our servers only receive what they need to sync your calendars and send you notifications."
+    },
+    "scope": "This policy covers the TimeCalendar app (iPhone, iPad and Android) and the timecalendar.app website."
+  },
+  "onDevice": {
+    "id": "on-device",
+    "title": "Data stored on your device",
+    "intro": "The following data is saved only in the app’s local storage. It is not sent to our servers and is deleted when you uninstall the app:",
+    "items": {
+      "school": "the school and groups you picked, and your list of calendars;",
+      "offlineCopy": "a copy of your timetable, so you can read it offline;",
+      "personalEvents": "your personal events, event checklists and the events you hid;",
+      "preferences": "your preferences: theme, language, time zone, notification settings;",
+      "contactEmail": "the email address you typed in the contact form, if you used it, so you don’t have to type it again."
+    }
+  },
+  "server": {
+    "id": "server",
+    "title": "Data processed by our servers",
+    "calendars": {
+      "title": "Synced calendars",
+      "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "body": "If you allow notifications, the app sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. The token is not linked to any identity: it is used only to tell you when a class is added, changed or cancelled. You can turn notifications off at any time in the app or in your device settings."
+    },
+    "contactForm": {
+      "title": "Contact form",
+      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link and the school name may be attached to help us fix it."
+    },
+    "migration": {
+      "title": "Version 4 migration report",
+      "body": "The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a single anonymous technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. The report contains no event content, no name and no email address."
+    },
+    "logs": {
+      "title": "Server logs",
+      "body": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs kept for a limited time, for security and troubleshooting."
+    }
+  },
+  "diagnostics": {
+    "id": "diagnostics",
+    "title": "Diagnostics and usage statistics",
+    "items": {
+      "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs.",
+      "analytics": "<strong>Firebase Analytics</strong> measures how screens and features are used to improve the app, using a random installation identifier, without an advertising identifier, without ad personalization and without tracking across apps or websites."
+    },
+    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising."
+  },
+  "camera": {
+    "id": "camera",
+    "title": "Camera",
+    "body": "The app asks for camera access only to scan a calendar’s QR code. The image is neither saved nor sent: only the link inside the QR code is used. The app asks for no other permission (location, contacts, photos, microphone)."
+  },
+  "hosting": {
+    "id": "hosting",
+    "title": "Hosting and service providers",
+    "intro": "We do not sell or share your data. It is processed on our behalf by the following providers:",
+    "providers": {
+      "digitalOcean": "<strong>DigitalOcean</strong>: hosting of our servers and database in the European Union (Frankfurt data center, Germany). <external>Privacy policy</external>",
+      "cloudflare": "<strong>Cloudflare (R2)</strong>: delivery of app updates. <external>Privacy policy</external>",
+      "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery), Crashlytics (crash reports) and Analytics (usage statistics without advertising tracking). <external>Privacy and security in Firebase</external>",
+      "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>"
+    },
+    "appleHref": "https://www.apple.com/legal/privacy/",
+    "transfers": "Google and Apple may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework)."
+  },
+  "legalBases": {
+    "id": "legal-bases",
+    "title": "Purposes and legal bases",
+    "items": {
+      "sync": "Syncing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
+      "messages": "Answering your messages: your request, through the contact form.",
+      "diagnostics": "Diagnostics, usage statistics and the migration report: legitimate interest in running and improving the app."
+    }
+  },
+  "retention": {
+    "id": "retention",
+    "title": "Retention",
+    "items": {
+      "local": "On-device data: until you delete it or uninstall the app.",
+      "identifiers": "Calendar links and identifiers, notification tokens: as long as they are used to sync a calendar or send notifications.",
+      "messages": "Messages sent through the contact form: as long as needed to handle your request.",
+      "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics."
+    }
+  },
+  "rights": {
+    "id": "rights",
+    "title": "Your rights",
+    "body": "Under the GDPR, you have the right to access, correct, erase, restrict and port your data, and to object to its processing. Because the app has no account, we cannot identify you without your help: write to <contact/> with the email address you used in the contact form or the calendar concerned. You can also turn notifications off, remove your calendars in the app or uninstall it.",
+    "complaint": "You can lodge a complaint with your data protection authority, in France the <external>CNIL</external>.",
+    "cnilHref": "https://www.cnil.fr/en/home"
+  },
+  "security": {
+    "id": "security",
+    "title": "Security",
+    "body": "All communication between the app and our servers is encrypted (HTTPS). No transmission or storage method is 100% secure, so we cannot guarantee absolute security."
+  },
+  "cookies": {
+    "id": "cookies",
+    "title": "Cookies and external links",
+    "body": "The app uses no cookies. It can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies."
+  },
+  "children": {
+    "id": "children",
+    "title": "Children",
+    "body": "TimeCalendar is meant for pupils and students. We do not knowingly collect personally identifiable data from children under 15. If you are a parent or guardian and believe your child sent us some, contact us and we will delete it."
+  },
+  "changes": {
+    "id": "changes",
+    "title": "Changes",
+    "body": "We may update this policy, in particular when the app changes. The date of the last update is shown at the top of this page."
+  },
+  "contact": {
+    "id": "contact",
+    "title": "Contact",
+    "body": "For any question about this policy or your data, or for help with the app: <contact/>."
+  }
+}

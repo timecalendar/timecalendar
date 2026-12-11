@@ -3,12 +3,12 @@ import { defineConfig } from "oxlint"
 
 // The shared Lyrolab frontend preset (recommended + type-aware rules, React
 // Query wrapper boundaries, react-hooks v7, Storybook) plus the jsx-a11y and
-// import rules this site has always run. `i18n` stays off until the user-facing
-// strings move to translation catalogs.
+// import rules this site has always run. `i18n` flags literal JSX text: every
+// user-facing string comes from the `src/locales` catalogs through `t()`.
 const preset = lyrolabFrontend({
   typeChecked: true,
   storybook: true,
-  i18n: false,
+  i18n: true,
   ignores: [
     "src/routeTree.gen.ts",
     ".output/",

@@ -1,8 +1,10 @@
 import Box from "@mui/material/Box"
+import { useTranslation } from "react-i18next"
 import { EventTilePreview } from "@/design/components"
 
 /** A decorative stack of course tiles beside the welcome text (desktop). */
 export function WelcomePreviewUI() {
+  const { t } = useTranslation("calendar")
   return (
     <Box
       aria-hidden
@@ -21,23 +23,23 @@ export function WelcomePreviewUI() {
       }}
     >
       <EventTilePreview
-        title="Algorithmique avancée"
+        title={t("welcome.preview.algorithms.title")}
         time="08:30 – 10:30"
-        location="Amphi A"
+        location={t("welcome.preview.algorithms.location")}
         color="#3B82F6"
         height={84}
       />
       <EventTilePreview
-        title="Bases de données (TD)"
+        title={t("welcome.preview.databases.title")}
         time="10:45 – 12:15"
-        location="Salle B204"
+        location={t("welcome.preview.databases.location")}
         color="#10B981"
         height={72}
       />
       <EventTilePreview
-        title="Développement web (TP)"
+        title={t("welcome.preview.web.title")}
         time="14:00 – 17:00"
-        location="Labo info 3"
+        location={t("welcome.preview.web.location")}
         color="#F59E0B"
         height={104}
       />

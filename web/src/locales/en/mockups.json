@@ -1,0 +1,124 @@
+{
+  "intro": {
+    "kicker": "TIMECALENDAR · VISUAL EXPLORATION",
+    "title": "Calendar Confetti",
+    "description": "Pink says “TimeCalendar.” The spectrum says “your day.” Native surfaces keep both of them calm.",
+    "legend": {
+      "brand": "Brand & actions",
+      "spectrum": "Events & context",
+      "neutral": "Native surfaces"
+    },
+    "theme": {
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "platform": {
+      "ios": "iOS",
+      "android": "Android"
+    }
+  },
+  "rules": {
+    "dot": {
+      "name": "Dot",
+      "role": "Identity"
+    },
+    "edge": {
+      "name": "Edge",
+      "role": "Association"
+    },
+    "wash": {
+      "name": "Wash",
+      "role": "Context"
+    },
+    "block": {
+      "name": "Block",
+      "role": "Calendar content"
+    },
+    "pink": {
+      "name": "Pink",
+      "role": "Brand and action"
+    }
+  },
+  "tabs": {
+    "label": "Mock mobile navigation",
+    "home": "Home",
+    "calendar": "Calendar",
+    "settings": "Settings"
+  },
+  "events": {
+    "algorithms": "Algorithms",
+    "interfaceDesign": "Interface design",
+    "english": "English"
+  },
+  "home": {
+    "label": "Home · pastel event surfaces, without decorative borders",
+    "brand": "TimeCalendar",
+    "notifications": "Notifications",
+    "date": "THURSDAY, AUGUST 6",
+    "greeting": "Hello Camille",
+    "summary": "A busy day, but everything is under control.",
+    "today": "3 classes today",
+    "upNext": "Up next",
+    "seeAll": "See all",
+    "todayHeading": "Today",
+    "edit": "Edit"
+  },
+  "agenda": {
+    "label": "Agenda · native action placement changes by platform",
+    "month": "AUGUST 2026",
+    "title": "Calendar",
+    "options": "Calendar options",
+    "days": {
+      "mon": "M",
+      "tue": "T",
+      "wed": "W",
+      "thu": "T",
+      "fri": "F",
+      "sat": "S",
+      "sun": "S"
+    },
+    "day": "Thursday 6",
+    "events": "3 events",
+    "add": "Add an event"
+  },
+  "details": {
+    "label": "Event details · one contextual pastel, never a rainbow",
+    "back": "Calendar",
+    "more": "More options",
+    "next": "NEXT CLASS",
+    "description": "A soft color gives the context. The text stays neutral and readable.",
+    "time": "Time",
+    "place": "Place",
+    "placeValue": "Studio 3 · Creative building",
+    "calendar": "Calendar",
+    "calendarValue": "Interaction master’s",
+    "prepare": "To prepare",
+    "prepareNote": "Bring the first wireframes and the user feedback.",
+    "edit": "Edit the event"
+  },
+  "sources": {
+    "label": "Sources · color identifies content, pink identifies actions",
+    "eyebrow": "MY DATA",
+    "title": "Calendars",
+    "edit": "Edit",
+    "synced": "23 synced calendars",
+    "updated": "Updated 2 min ago",
+    "active": "Active sources",
+    "add": "Add a calendar",
+    "helper": "Colors help you recognize your calendars. Switches stay native and use the brand color.",
+    "items": {
+      "master": {
+        "title": "Interaction master’s",
+        "subtitle": "12 calendars"
+      },
+      "shared": {
+        "title": "Shared classes",
+        "subtitle": "8 calendars"
+      },
+      "personal": {
+        "title": "Personal",
+        "subtitle": "3 events"
+      }
+    }
+  }
+}

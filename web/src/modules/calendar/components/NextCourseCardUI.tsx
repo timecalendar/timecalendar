@@ -2,6 +2,7 @@ import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { formatCountdown, formatTimeRange } from "../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
@@ -18,6 +19,7 @@ export function NextCourseCardUI({
   now,
   onOpen,
 }: NextCourseCardUIProps) {
+  const { t } = useTranslation("calendar")
   const start = new Date(event.start)
   return (
     <ButtonBase
@@ -51,7 +53,7 @@ export function NextCourseCardUI({
         component="p"
         sx={{ color: "text.secondary", fontWeight: 650 }}
       >
-        Prochain cours
+        {t("nextCourse")}
       </Typography>
       <Box sx={{ display: "flex", gap: 2, mt: 1.5 }}>
         <Box

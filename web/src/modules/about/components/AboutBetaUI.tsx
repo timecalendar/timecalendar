@@ -3,10 +3,12 @@ import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { AppButton, PageHeader } from "@/design/components"
 import mockupImg from "@/modules/home/assets/mockup.png"
 
 export function AboutBetaUI() {
+  const { t } = useTranslation("about")
   return (
     <Box
       component="section"
@@ -23,24 +25,20 @@ export function AboutBetaUI() {
             size="h2"
             titleComponent="h2"
             align="center"
-            title="Bêta fermée"
+            title={t("beta.title")}
           />
         </Box>
         <Grid container spacing={12} sx={{ alignItems: "center" }}>
           <Grid size={{ xs: 12, md: 6 }}>
             <Stack spacing={5}>
               <Typography variant="h3" component="h3">
-                Nous recherchons des bêta testeurs !
+                {t("beta.heading")}
               </Typography>
               <Typography sx={{ color: "text.secondary" }}>
-                Pour améliorer la vie universitaire et offrir aux étudiants la
-                meilleure expérience utilisateur, nous recherchons des testeurs
-                pour la nouvelle version de notre application Android et iOS.
+                {t("beta.intro")}
               </Typography>
               <Typography sx={{ color: "text.secondary" }}>
-                En tant que testeur de l&apos;application, vous obtiendrez en
-                avant-première les nouvelles fonctionnalités. Vous pourrez ainsi
-                tester les dernières nouveautés et donner vos retours.
+                {t("beta.perks")}
               </Typography>
               <Box sx={{ pt: 2 }}>
                 <AppButton
@@ -48,7 +46,7 @@ export function AboutBetaUI() {
                   size="large"
                   forward
                 >
-                  S&apos;inscrire à la bêta fermée
+                  {t("beta.signUp")}
                 </AppButton>
               </Box>
             </Stack>
@@ -57,7 +55,7 @@ export function AboutBetaUI() {
             <Box
               component="img"
               src={mockupImg}
-              alt="Mockup TimeCalendar"
+              alt={t("beta.mockupAlt")}
               width={918}
               height={1767}
               sx={{

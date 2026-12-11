@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Bell, Plus } from "./mockIcons"
 import type { ScreenUIProps } from "./mockTypes"
 import { PhoneUI } from "./PhoneUI"
@@ -9,20 +10,20 @@ import styles from "../page.module.css"
 
 /** The home screen mock. */
 export function HomeScreenUI({ platform, theme }: ScreenUIProps) {
+  const { t } = useTranslation("mockups")
   return (
-    <PhoneUI
-      label="Home · pastel event surfaces, without decorative borders"
-      platform={platform}
-      theme={theme}
-    >
+    <PhoneUI label={t("home.label")} platform={platform} theme={theme}>
       <StatusBarUI />
       <main className={styles.screen}>
         <header className={styles.brandRow}>
           <div className={styles.brandLockup}>
             <CalendarMarkUI />
-            <span>TimeCalendar</span>
+            <span>{t("home.brand")}</span>
           </div>
-          <button className={styles.iconButton} aria-label="Notifications">
+          <button
+            className={styles.iconButton}
+            aria-label={t("home.notifications")}
+          >
             {platform === "ios" ? <Plus size={20} /> : <Bell size={20} />}
           </button>
         </header>
@@ -34,42 +35,42 @@ export function HomeScreenUI({ platform, theme }: ScreenUIProps) {
             <i className={styles.mosaicGreen} />
             <i className={styles.mosaicYellow} />
           </div>
-          <p className={styles.eyebrow}>JEUDI 6 AOÛT</p>
-          <h2>Bonjour Camille</h2>
-          <p>Une journée bien remplie, mais tout est sous contrôle.</p>
+          <p className={styles.eyebrow}>{t("home.date")}</p>
+          <h2>{t("home.greeting")}</h2>
+          <p>{t("home.summary")}</p>
           <div className={styles.daySummary}>
             <span className={styles.eventDots} aria-hidden="true">
               <i className={styles.blue} />
               <i className={styles.violet} />
               <i className={styles.coral} />
             </span>
-            <strong>3 cours aujourd’hui</strong>
+            <strong>{t("home.today")}</strong>
           </div>
         </section>
 
         <div className={styles.sectionHeading}>
-          <h3>À suivre</h3>
-          <span>Tout voir</span>
+          <h3>{t("home.upNext")}</h3>
+          <span>{t("home.seeAll")}</span>
         </div>
         <div className={styles.cardScroller}>
           {mockEvents.slice(0, 2).map((event) => (
             <div
               className={`${styles.eventCard} ${styles[event.color]}`}
-              key={event.name}
+              key={event.key}
             >
               <span className={styles.cardTime}>
                 {event.meta.split(" · ")[0]}
               </span>
-              <strong>{event.name}</strong>
+              <strong>{t(`events.${event.key}`)}</strong>
               <span>{event.meta.split(" · ")[1]}</span>
             </div>
           ))}
         </div>
 
         <div className={styles.sectionHeading}>
-          <h3>Aujourd’hui</h3>
+          <h3>{t("home.todayHeading")}</h3>
           {platform === "ios" && (
-            <span className={styles.textButton}>Modifier</span>
+            <span className={styles.textButton}>{t("home.edit")}</span>
           )}
         </div>
         <div className={styles.miniTimeline}>
@@ -77,13 +78,13 @@ export function HomeScreenUI({ platform, theme }: ScreenUIProps) {
           <i />
           <span>09:00</span>
           <div className={`${styles.timelineEvent} ${styles.blue}`}>
-            Algorithmique
+            {t("events.algorithms")}
           </div>
           <span>10:00</span>
           <i />
           <span>11:00</span>
           <div className={`${styles.timelineEvent} ${styles.violet}`}>
-            Design d’interface
+            {t("events.interfaceDesign")}
           </div>
         </div>
       </main>

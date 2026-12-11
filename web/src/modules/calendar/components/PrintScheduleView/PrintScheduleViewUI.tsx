@@ -8,9 +8,9 @@ import {
   formatTimeRange,
   viewRange,
 } from "../../business/dateHelpers"
-import { EVENT_TYPE_LABELS } from "../../business/eventStyle"
 import type { CalendarViewMode, WorkspaceEvent } from "../../types"
 import { PRINT_CSS, PRINT_ONLY_CLASS, printStyles } from "./printStyles"
+import { useTranslation } from "react-i18next"
 
 // The printed timetable: a plain black-on-white list of the active week (or
 // day), whatever the screen's colour scheme. It is always in the DOM, hidden on
@@ -38,6 +38,7 @@ export function PrintScheduleViewUI({
   anchorDate,
   showCalendar = false,
 }: PrintScheduleViewUIProps) {
+  const { t } = useTranslation("calendar")
   const range = useMemo(
     () => viewRange(view === "day" ? "day" : "week", anchorDate),
     [view, anchorDate],
@@ -50,7 +51,7 @@ export function PrintScheduleViewUI({
   const period =
     view === "day"
       ? formatLongDate(range.start)
-      : `Semaine du ${formatDateRange(range.start, lastDay)}`
+      : t("print.week", { range: formatDateRange(range.start, lastDay) })
 
   return (
     <>
@@ -62,7 +63,7 @@ export function PrintScheduleViewUI({
             <p>{period}</p>
           </header>
           {days.length === 0 ? (
-            <p className="tc-print-empty">Aucun cours sur cette période.</p>
+            <p className="tc-print-empty">{t("print.empty")}</p>
           ) : (
             days.map((day) => (
               <section key={day.date.getTime()} className="tc-print-day">
@@ -77,7 +78,9 @@ export function PrintScheduleViewUI({
                     style={{ borderInlineStartColor: event.color }}
                   >
                     <div className="tc-print-time">
-                      {event.allDay ? "Journée" : formatTimeRange(start, end)}
+                      {event.allDay
+                        ? t("event.allDay")
+                        : formatTimeRange(start, end)}
                     </div>
                     <div className="tc-print-body">
                       <div className="tc-print-title">
@@ -89,8 +92,8 @@ export function PrintScheduleViewUI({
                         <span className="tc-print-name">{event.title}</span>
                         <span className="tc-print-type">
                           {event.canceled
-                            ? "Annulé"
-                            : EVENT_TYPE_LABELS[event.type]}
+                            ? t("event.canceled")
+                            : t(`eventTypes.${event.type}`)}
                         </span>
                       </div>
                       {(event.location ||
@@ -112,7 +115,7 @@ export function PrintScheduleViewUI({
               </section>
             ))
           )}
-          <footer className="tc-print-footer">TimeCalendar</footer>
+          <footer className="tc-print-footer">{t("print.footer")}</footer>
         </div>
         <style>{PRINT_CSS}</style>
       </div>

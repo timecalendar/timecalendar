@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box"
+import { useTranslation } from "react-i18next"
 
 /** The school's logo on a white tile, so transparent logos read in dark mode. */
 export function SchoolHeroLogoUI({
@@ -8,6 +9,7 @@ export function SchoolHeroLogoUI({
   name: string
   imageUrl: string
 }) {
+  const { t } = useTranslation("school")
   return (
     <Box
       sx={{
@@ -26,7 +28,7 @@ export function SchoolHeroLogoUI({
       {imageUrl && (
         <img
           src={imageUrl}
-          alt={`Logo ${name}`}
+          alt={t("hero.logoAlt", { school: name })}
           width={96}
           height={96}
           style={{ objectFit: "contain" }}

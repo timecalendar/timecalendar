@@ -15,17 +15,23 @@ export type ShortcutHandlers = {
 /** `Mod` stands for ⌘ on Apple keyboards and Ctrl elsewhere. */
 export const MOD_KEY = "Mod"
 
-/** The workspace shortcuts, for the reference dialog. */
-export const SHORTCUTS: readonly { keys: string[]; label: string }[] = [
-  { keys: ["←"], label: "Période précédente" },
-  { keys: ["→"], label: "Période suivante" },
-  { keys: ["T"], label: "Aujourd'hui" },
-  { keys: ["5"], label: "Vue 5 jours" },
-  { keys: ["W"], label: "Vue semaine" },
-  { keys: ["D"], label: "Vue jour" },
-  { keys: ["A"], label: "Vue agenda" },
-  { keys: [`${MOD_KEY} K`, "/"], label: "Rechercher un cours" },
-  { keys: ["?"], label: "Afficher les raccourcis" },
+/**
+ * The workspace shortcuts, for the reference dialog; each is labelled by the
+ * `calendar:shortcuts.<action>` key.
+ */
+export const SHORTCUTS: readonly {
+  keys: string[]
+  action: keyof ShortcutHandlers
+}[] = [
+  { keys: ["←"], action: "previous" },
+  { keys: ["→"], action: "next" },
+  { keys: ["T"], action: "today" },
+  { keys: ["5"], action: "workWeek" },
+  { keys: ["W"], action: "week" },
+  { keys: ["D"], action: "day" },
+  { keys: ["A"], action: "agenda" },
+  { keys: [`${MOD_KEY} K`, "/"], action: "search" },
+  { keys: ["?"], action: "help" },
 ]
 
 export const isApplePlatform = () =>

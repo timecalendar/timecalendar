@@ -7,6 +7,7 @@ import Grid from "@mui/material/Grid"
 import MuiLink from "@mui/material/Link"
 import { visuallyHidden } from "@mui/utils"
 import { useId } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import {
   APP_STORE_URL,
   GOOGLE_PLAY_URL,
@@ -14,6 +15,7 @@ import {
 import { Feature } from "@/modules/shared/components/ui/Feature"
 
 export function FeaturesUI() {
+  const { t } = useTranslation("home")
   const id = useId()
 
   return (
@@ -29,51 +31,50 @@ export function FeaturesUI() {
     >
       <Container maxWidth="lg">
         <Box component="h2" id={id} sx={visuallyHidden}>
-          Fonctionnalités de TimeCalendar
+          {t("features.heading")}
         </Box>
         <Grid container spacing={{ xs: 10, md: 12 }}>
           <Grid size={{ xs: 12, md: 4 }}>
             <Feature
               icon={<CalendarMonthRounded />}
-              title="Consultez votre emploi du temps"
+              title={t("features.timetable.title")}
             >
-              Accédez facilement à votre emploi du temps universitaire. Nous
-              récupérons votre calendrier directement auprès de votre
-              établissement.
+              {t("features.timetable.body")}
             </Feature>
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             <Feature
               icon={<NotificationsActiveRounded />}
-              title="Recevez des notifications"
+              title={t("features.notifications.title")}
             >
-              Pour ne plus rater de changements, soyez notifié lors d&apos;un
-              ajout, d&apos;une modification ou d&apos;une suppression de cours.
+              {t("features.notifications.body")}
             </Feature>
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             <Feature
               icon={<PhoneIphoneRounded />}
-              title="Disponible sur smartphone"
+              title={t("features.mobile.title")}
             >
-              TimeCalendar est aussi disponible sur{" "}
-              <MuiLink
-                href={GOOGLE_PLAY_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Android
-              </MuiLink>{" "}
-              et{" "}
-              <MuiLink
-                href={APP_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                iOS
-              </MuiLink>{" "}
-              ! Consultez à tout moment votre emploi du temps sur votre
-              smartphone.
+              <Trans
+                t={t}
+                i18nKey="features.mobile.body"
+                components={{
+                  android: (
+                    <MuiLink
+                      href={GOOGLE_PLAY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  ),
+                  ios: (
+                    <MuiLink
+                      href={APP_STORE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  ),
+                }}
+              />
             </Feature>
           </Grid>
         </Grid>

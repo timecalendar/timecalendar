@@ -3,6 +3,7 @@ import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import { formatUniversityName } from "@/modules/school/business/school"
 import type { School } from "@/modules/school/types/school"
@@ -14,6 +15,7 @@ type SchoolHeroUIProps = {
 }
 
 export function SchoolHeroUI({ school }: SchoolHeroUIProps) {
+  const { t, i18n } = useTranslation("school")
   return (
     <Box component="section" sx={{ py: { xs: 12, md: 20 } }}>
       <Container maxWidth="lg">
@@ -38,17 +40,26 @@ export function SchoolHeroUI({ school }: SchoolHeroUIProps) {
                   component="h1"
                   sx={{ fontSize: { xs: "2.25rem", md: "2.75rem" } }}
                 >
-                  Consultez votre emploi du temps
-                  <br />à{" "}
-                  <Box component="span" sx={{ color: "accent.fg" }}>
-                    {formatUniversityName(school.name)}
-                  </Box>
+                  <Trans
+                    t={t}
+                    i18nKey="hero.title"
+                    values={{
+                      university: formatUniversityName(
+                        school.name,
+                        i18n.language,
+                      ),
+                    }}
+                    components={{
+                      accent: (
+                        <Box component="span" sx={{ color: "accent.fg" }} />
+                      ),
+                    }}
+                  />
                 </Typography>
                 <Typography
                   sx={{ color: "text.secondary", fontSize: "1.125rem" }}
                 >
-                  Accédez facilement à vos cours et soyez averti des changements
-                  en temps réel.
+                  {t("hero.subtitle")}
                 </Typography>
               </Stack>
               <Stack

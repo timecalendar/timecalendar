@@ -5,6 +5,7 @@ import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
@@ -28,6 +29,7 @@ export function SubjectsManagerSheet({
   onSelectSubject,
   onClose,
 }: SubjectsManagerSheetProps) {
+  const { t } = useTranslation("calendar")
   const actions = useWorkspaceActions()
   const [query, setQuery] = useState("")
   const customizedCount = subjects.filter((s) => s.isCustomized).length
@@ -45,9 +47,9 @@ export function SubjectsManagerSheet({
   const resetAll = () => {
     const { subjects: rules, examOverrides } = useWorkspaceStore.getState()
     actions.resetAllSubjectRules()
-    toast("Matières réinitialisées", {
+    toast(t("subjects.manager.resetDone"), {
       action: {
-        label: "Annuler",
+        label: t("subjects.manager.undo"),
         onClick: () =>
           actions.restoreSubjectRulesSnapshot({
             subjects: rules,
@@ -62,7 +64,7 @@ export function SubjectsManagerSheet({
       open={open}
       onClose={onClose}
       width={500}
-      title="Matières"
+      title={t("subjects.manager.title")}
       actions={
         customizedCount > 0 ? (
           <AppButton
@@ -72,14 +74,14 @@ export function SubjectsManagerSheet({
             startIcon={<RestartAltRounded />}
             onClick={resetAll}
           >
-            Tout réinitialiser
+            {t("subjects.manager.resetAll")}
           </AppButton>
         ) : undefined
       }
     >
       <Stack spacing={3} sx={{ pb: 2 }}>
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          Renommez un cours, changez sa couleur ou ajoutez un emoji.
+          {t("subjects.manager.intro")}
         </Typography>
 
         {subjects.length > 5 && (
@@ -88,9 +90,9 @@ export function SubjectsManagerSheet({
             fullWidth
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filtrer les matières…"
+            placeholder={t("subjects.manager.filter")}
             slotProps={{
-              htmlInput: { "aria-label": "Filtrer les matières" },
+              htmlInput: { "aria-label": t("subjects.manager.filterLabel") },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
@@ -108,8 +110,8 @@ export function SubjectsManagerSheet({
             sx={{ color: "text.secondary", textAlign: "center", py: 4 }}
           >
             {subjects.length === 0
-              ? "Aucune matière trouvée dans les calendriers affichés."
-              : "Aucune matière ne correspond à votre filtre."}
+              ? t("subjects.manager.empty")
+              : t("subjects.manager.noMatch")}
           </Typography>
         ) : (
           <Stack spacing={1.5}>

@@ -11,6 +11,7 @@ import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useThemeModeMenuItems } from "@/design/components"
 import { syncStatusLabel } from "./syncStatusLabel"
 import type { ToolbarSyncState } from "./types"
@@ -34,6 +35,7 @@ export function ToolbarMoreMenu({
   onShowShortcuts,
   onPrint,
 }: ToolbarMoreMenuProps) {
+  const { t } = useTranslation("calendar")
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const closeMenu = () => setAnchor(null)
   const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMenu })
@@ -45,9 +47,11 @@ export function ToolbarMoreMenu({
 
   return (
     <>
-      <Tooltip title="Menu">
+      <Tooltip title={t("toolbar.menu")}>
         <IconButton
-          aria-label={syncFailed ? "Menu (synchronisation échouée)" : "Menu"}
+          aria-label={
+            syncFailed ? t("toolbar.menuSyncFailed") : t("toolbar.menu")
+          }
           aria-haspopup="menu"
           aria-expanded={anchor !== null}
           onClick={(event) => setAnchor(event.currentTarget)}
@@ -71,11 +75,9 @@ export function ToolbarMoreMenu({
               <SyncRounded fontSize="small" />
             </ListItemIcon>
             <ListItemText
-              primary="Synchroniser"
+              primary={t("toolbar.sync")}
               secondary={
-                sync.error
-                  ? "Échec de la synchronisation"
-                  : syncStatusLabel(sync)
+                sync.error ? t("toolbar.syncFailed") : syncStatusLabel(sync, t)
               }
             />
           </MenuItem>
@@ -85,7 +87,7 @@ export function ToolbarMoreMenu({
             <ListItemIcon>
               <PrintRounded fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Imprimer</ListItemText>
+            <ListItemText>{t("toolbar.print")}</ListItemText>
           </MenuItem>
         )}
         {hasCalendars && !mobile && (
@@ -93,7 +95,7 @@ export function ToolbarMoreMenu({
             <ListItemIcon>
               <KeyboardRounded fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Raccourcis clavier</ListItemText>
+            <ListItemText>{t("toolbar.shortcuts")}</ListItemText>
           </MenuItem>
         )}
         {hasCalendars && <Divider sx={{ my: 0.5 }} />}

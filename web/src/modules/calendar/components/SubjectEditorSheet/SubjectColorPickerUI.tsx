@@ -2,6 +2,7 @@ import CheckRounded from "@mui/icons-material/CheckRounded"
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SUBJECT_PALETTE } from "../../business/subjectOverrides"
 
 export type SubjectColorPickerUIProps = {
@@ -17,11 +18,15 @@ export function SubjectColorPickerUI({
   feedColor,
   onChange,
 }: SubjectColorPickerUIProps) {
+  const { t } = useTranslation("calendar")
   const swatches: { hex: string; label: string }[] = [
     ...(!SUBJECT_PALETTE.some((item) => item.hex === feedColor)
-      ? [{ hex: feedColor, label: "Couleur d’origine" }]
+      ? [{ hex: feedColor, label: t("subjects.editor.originalColor") }]
       : []),
-    ...SUBJECT_PALETTE,
+    ...SUBJECT_PALETTE.map((item) => ({
+      hex: item.hex,
+      label: t(`subjects.colors.${item.name}`),
+    })),
   ]
   return (
     <Box>
@@ -30,11 +35,11 @@ export function SubjectColorPickerUI({
         component="p"
         sx={{ mb: 1.5, color: "text.secondary" }}
       >
-        Couleur
+        {t("subjects.editor.color")}
       </Typography>
       <Box
         role="group"
-        aria-label="Couleur de la matière"
+        aria-label={t("subjects.editor.colorGroup")}
         sx={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(36px, 1fr))",

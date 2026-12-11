@@ -2,6 +2,7 @@ import PlaceRounded from "@mui/icons-material/PlaceRounded"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useTranslation } from "react-i18next"
 import { SurfaceCard } from "@/design/components"
 import { formatUniversityName } from "@/modules/school/business/school"
 import type { School } from "@/modules/school/types/school"
@@ -17,17 +18,23 @@ type SchoolCampusesUIProps = {
 export function SchoolCampusesUI({
   school: { profile, name },
 }: SchoolCampusesUIProps) {
+  const { t, i18n } = useTranslation("school")
   const campuses = profile.campuses
   if (campuses.length === 0) return null
 
-  const several = campuses.length > 1
+  const university = formatUniversityName(name, i18n.language)
+  const count = campuses.length
   return (
     <PageSection
       header={{
-        title: several
-          ? "Les campus de " + formatUniversityName(name)
-          : "Le campus de " + formatUniversityName(name),
-        description: `${profile.campusLocationContext ? `${profile.campusLocationContext}, ` : ""}${formatUniversityName(name)} compte ${several ? "plusieurs campus répartis dans la région" : "un campus"}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours.`,
+        title: t("campuses.title", { count, university }),
+        description: profile.campusLocationContext
+          ? t("campuses.descriptionInContext", {
+              count,
+              university,
+              area: profile.campusLocationContext,
+            })
+          : t("campuses.description", { count, university }),
       }}
     >
       <Grid container spacing={5}>

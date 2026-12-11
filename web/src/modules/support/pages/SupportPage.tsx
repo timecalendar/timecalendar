@@ -1,5 +1,4 @@
-import { SupportEnUI } from "@/modules/support/components/en/SupportEnUI"
-import { SupportFrUI } from "@/modules/support/components/fr/SupportFrUI"
+import { SupportContentUI } from "@/modules/support/components/SupportContentUI"
 import { SupportLayoutUI } from "@/modules/support/components/SupportLayoutUI"
 import {
   SUPPORT_SECTIONS,
@@ -12,7 +11,7 @@ export type SupportPageProps = { lang: SupportLanguage }
 export function SupportPage({ lang }: SupportPageProps) {
   return (
     <SupportLayoutUI lang={lang} sections={SUPPORT_SECTIONS[lang]}>
-      {lang === "fr" ? <SupportFrUI /> : <SupportEnUI />}
+      <SupportContentUI lang={lang} />
     </SupportLayoutUI>
   )
 }

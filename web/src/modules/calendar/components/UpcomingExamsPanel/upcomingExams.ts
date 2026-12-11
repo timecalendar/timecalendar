@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from "date-fns"
+import type { TFunction } from "i18next"
 import { eventInterval } from "../../business/dateHelpers"
 import { normalizeSubjectKey } from "../../business/subjectOverrides"
 import type { WorkspaceEvent } from "../../types"
@@ -10,11 +11,15 @@ export const subjectKeyOf = (event: WorkspaceEvent) =>
   normalizeSubjectKey(event.originalTitle ?? event.title)
 
 /** "Auj.", "Dem." or `J-<days>` until `start`. */
-export function countdownLabel(start: Date, now: Date): string {
+export function countdownLabel(
+  start: Date,
+  now: Date,
+  t: TFunction<"calendar">,
+): string {
   const days = Math.max(0, differenceInCalendarDays(start, now))
-  if (days === 0) return "Auj."
-  if (days === 1) return "Dem."
-  return `J-${days}`
+  if (days === 0) return t("exams.today")
+  if (days === 1) return t("exams.tomorrow")
+  return t("exams.inDays", { days })
 }
 
 export type UpcomingExams = {

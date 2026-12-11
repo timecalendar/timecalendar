@@ -4,6 +4,7 @@ import IconButton from "@mui/material/IconButton"
 import Link from "@mui/material/Link"
 import Typography from "@mui/material/Typography"
 import { useEffect, useRef, useState } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { AppButton, BrandGlyph } from "@/design/components"
 import {
   APP_STORE_URL,
@@ -44,6 +45,7 @@ const currentPlatform = (): MobilePlatform | null =>
  * the store links. Dismissed for the rest of the browser session.
  */
 export function OpenInAppBar() {
+  const { t } = useTranslation("publicCalendar")
   const [dismissed, setDismissed] = useState(readDismissed)
   const [platform] = useState(currentPlatform)
   const cleanup = useRef<(() => void) | null>(null)
@@ -59,7 +61,7 @@ export function OpenInAppBar() {
   return (
     <Box
       role="region"
-      aria-label="Application mobile TimeCalendar"
+      aria-label={t("openInApp.region")}
       sx={(theme) => {
         const { palette } = theme.vars ?? theme
         return {
@@ -80,25 +82,27 @@ export function OpenInAppBar() {
           <BrandGlyph size={32} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              Application TimeCalendar
+              {t("openInApp.title")}
             </Typography>
             <Typography
               variant="caption"
               component="p"
               sx={{ color: "text.secondary", lineHeight: 1.3 }}
             >
-              {platform === "ios" ? "Sur l’App Store" : "Sur Google Play"}
+              {platform === "ios"
+                ? t("openInApp.onAppStore")
+                : t("openInApp.onGooglePlay")}
             </Typography>
           </Box>
           <AppButton
             size="small"
-            aria-label="Ouvrir dans TimeCalendar"
+            aria-label={t("openInApp.openLabel")}
             onClick={() => {
               cleanup.current?.()
               cleanup.current = openAppOrStore(platform)
             }}
           >
-            Ouvrir
+            {t("openInApp.open")}
           </AppButton>
         </>
       ) : (
@@ -107,30 +111,33 @@ export function OpenInAppBar() {
           component="p"
           sx={{ flex: 1, minWidth: 0, color: "text.secondary" }}
         >
-          Retrouvez cet emploi du temps sur votre téléphone avec l’application
-          TimeCalendar :{" "}
-          <Link
-            href={APP_STORE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            sx={{ fontWeight: 650 }}
-          >
-            App Store
-          </Link>
-          {" et "}
-          <Link
-            href={GOOGLE_PLAY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            sx={{ fontWeight: 650 }}
-          >
-            Google Play
-          </Link>
+          <Trans
+            t={t}
+            i18nKey="openInApp.desktop"
+            components={{
+              appStore: (
+                <Link
+                  href={APP_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{ fontWeight: 650 }}
+                />
+              ),
+              googlePlay: (
+                <Link
+                  href={GOOGLE_PLAY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{ fontWeight: 650 }}
+                />
+              ),
+            }}
+          />
         </Typography>
       )}
       <IconButton
         size="small"
-        aria-label="Masquer la suggestion d’application"
+        aria-label={t("openInApp.dismiss")}
         onClick={dismiss}
       >
         <CloseRounded fontSize="small" />

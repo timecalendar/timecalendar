@@ -48,13 +48,13 @@ export const eventVarsSx = (theme: Theme) => ({
   }),
 })
 
-/** French labels of the course types. */
-export const EVENT_TYPE_LABELS = {
-  cm: "CM",
-  td: "TD",
-  tp: "TP",
-  tp2: "TP",
-  project: "Projet",
-  exam: "Examen",
-  class: "Cours",
-} as const
+/** The course types; their labels are the `calendar:eventTypes.*` keys. */
+export const EVENT_TYPES = [
+  "cm",
+  "td",
+  "tp",
+  "tp2",
+  "project",
+  "exam",
+  "class",
+] as const

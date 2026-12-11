@@ -165,7 +165,7 @@ describe("formatShortcutKey", () => {
   it("lists the search shortcut in the reference", () => {
     expect(SHORTCUTS.find((shortcut) => shortcut.keys.includes("/"))).toEqual({
       keys: ["Mod K", "/"],
-      label: "Rechercher un cours",
+      action: "search",
     })
   })
 })

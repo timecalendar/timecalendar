@@ -3,6 +3,7 @@ import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
+import { useTranslation } from "react-i18next"
 
 export type WeekStripDayUIProps = {
   date: Date
@@ -21,11 +22,13 @@ export function WeekStripDayUI({
   busy,
   onSelect,
 }: WeekStripDayUIProps) {
+  const { t } = useTranslation("calendar")
+  const day = format(date, "EEEE d MMMM", { locale: fr })
   return (
     <ButtonBase
       aria-pressed={selected}
       aria-current={today ? "date" : undefined}
-      aria-label={`${format(date, "EEEE d MMMM", { locale: fr })}${busy ? ", cours prévus" : ""}`}
+      aria-label={busy ? t("dayView.busyDayLabel", { day }) : day}
       onClick={() => onSelect(date)}
       sx={(theme) => {
         const { palette } = theme.vars ?? theme

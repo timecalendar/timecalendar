@@ -13,6 +13,7 @@ import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
 import { collectUpcomingExams, subjectKeyOf } from "./upcomingExams"
+import { useTranslation } from "react-i18next"
 
 export type UpcomingExamsPanelProps = {
   events: readonly WorkspaceEvent[]
@@ -29,6 +30,7 @@ export function UpcomingExamsPanel({
   now,
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
+  const { t } = useTranslation("calendar")
   const examOverrides = useWorkspaceStore((state) => state.examOverrides)
   const actions = useWorkspaceActions()
   const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
@@ -50,12 +52,10 @@ export function UpcomingExamsPanel({
     actions.setEventExamStatus(event, false, scope)
     setScopeTargetKey(null)
     toast(
-      scope === "subject"
-        ? "Toutes les séances retirées des examens"
-        : "Retiré des examens",
+      scope === "subject" ? t("examMenu.toast.allRemoved") : t("exams.removed"),
       {
         action: {
-          label: "Annuler",
+          label: t("exams.undo"),
           onClick: () => actions.restoreExamOverrides(snapshot),
         },
       },
@@ -77,11 +77,11 @@ export function UpcomingExamsPanel({
     if (event.examResolution?.source === "dismissed-subject")
       actions.markExamByUid(event.uid)
     else actions.clearExamByUid(event.uid)
-    toast.success("Examen rétabli pour cette séance")
+    toast.success(t("exams.restoredOccurrence"))
   }
 
   return (
-    <Box component="section" aria-label="Examens à venir">
+    <Box component="section" aria-label={t("exams.title")}>
       <UpcomingExamsHeaderUI count={upcoming.length} />
       {upcoming.length > 0 && (
         <Stack spacing={1}>
@@ -98,7 +98,7 @@ export function UpcomingExamsPanel({
       )}
       <SessionScopeDialogUI
         open={scopeTarget !== null && countOf(scopeTarget) > 1}
-        title="Pas un examen"
+        title={t("examMenu.notAnExam")}
         onCancel={() => setScopeTargetKey(null)}
         onConfirm={(scope) => {
           if (scopeTarget) dismissWithUndo(scopeTarget, scope)

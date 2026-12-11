@@ -4,8 +4,10 @@ import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { zodResolver } from "@hookform/resolvers/zod"
+import type { TFunction } from "i18next"
 import { useMemo, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { AppButton } from "@/design/components"
 import type { FlatSchoolGroup, FormHelpers } from "../../types"
@@ -13,13 +15,15 @@ import { GroupChecklistUI } from "./GroupChecklistUI"
 
 const MAX_VISIBLE_GROUPS = 200
 
-const schema = z.object({
-  groups: z.array(z.string()).min(1, "Choisissez au moins un groupe."),
-  name: z.string().trim().max(120, "120 caractères au maximum."),
-})
+const createSchema = (t: TFunction<"calendar">) =>
+  z.object({
+    groups: z.array(z.string()).min(1, t("addCalendar.groups.required")),
+    name: z.string().trim().max(120, t("addCalendar.nameMax")),
+  })
 
-export type GroupPickerValues = z.output<typeof schema>
-export type GroupPickerFields = z.input<typeof schema>
+type Schema = ReturnType<typeof createSchema>
+export type GroupPickerValues = z.output<Schema>
+export type GroupPickerFields = z.input<Schema>
 
 export type GroupPickerFormProps = {
   groups: readonly FlatSchoolGroup[]
@@ -36,6 +40,8 @@ export function GroupPickerForm({
   pending,
   onSubmit,
 }: GroupPickerFormProps) {
+  const { t } = useTranslation("calendar")
+  const schema = useMemo(() => createSchema(t), [t])
   const [filter, setFilter] = useState("")
   const { control, handleSubmit, setError, reset, formState } = useForm<
     GroupPickerFields,
@@ -67,14 +73,16 @@ export function GroupPickerForm({
       }
     >
       <Typography variant="body2" sx={{ color: "text.secondary" }}>
-        Choisissez vos groupes (formation, année, TD…).
+        {t("addCalendar.groups.intro")}
       </Typography>
       <TextField
         size="small"
-        placeholder="Filtrer les groupes"
+        placeholder={t("addCalendar.groups.filter")}
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
-        slotProps={{ htmlInput: { "aria-label": "Filtrer les groupes" } }}
+        slotProps={{
+          htmlInput: { "aria-label": t("addCalendar.groups.filter") },
+        }}
       />
       <Controller
         control={control}
@@ -94,7 +102,7 @@ export function GroupPickerForm({
           <TextField
             {...field}
             size="small"
-            label="Nom du calendrier (facultatif)"
+            label={t("addCalendar.groups.nameLabel")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message}
             slotProps={{ htmlInput: { maxLength: 120 } }}
@@ -110,9 +118,7 @@ export function GroupPickerForm({
         loading={pending}
         startIcon={<CheckRounded />}
       >
-        {selectedCount > 1
-          ? `Importer ${selectedCount} groupes`
-          : "Importer ce groupe"}
+        {t("addCalendar.groups.submit", { count: selectedCount })}
       </AppButton>
     </Stack>
   )

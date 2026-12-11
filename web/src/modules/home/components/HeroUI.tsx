@@ -3,11 +3,13 @@ import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { Trans, useTranslation } from "react-i18next"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import homeImg from "@/modules/home/assets/home.png"
 import { ButtonLink } from "@/modules/shared/components/RouterLink"
 
 export function HeroUI() {
+  const { t } = useTranslation("home")
   return (
     <Box
       component="section"
@@ -31,16 +33,20 @@ export function HeroUI() {
                 component="h1"
                 sx={{ fontSize: { xs: "2.5rem", md: "3.5rem" } }}
               >
-                Consultez votre emploi du temps{" "}
-                <Box component="span" sx={{ color: "accent.fg" }}>
-                  universitaire
-                </Box>
+                <Trans
+                  t={t}
+                  i18nKey="hero.title"
+                  components={{
+                    accent: (
+                      <Box component="span" sx={{ color: "accent.fg" }} />
+                    ),
+                  }}
+                />
               </Typography>
               <Typography
                 sx={{ color: "text.secondary", fontSize: { md: "1.125rem" } }}
               >
-                Consultez votre emploi du temps et recevez des notifications
-                lors de modifications de cours grâce à votre nouvel assistant.
+                {t("hero.subtitle")}
               </Typography>
               <Stack
                 direction={{ xs: "column", sm: "row" }}
@@ -48,10 +54,10 @@ export function HeroUI() {
                 sx={{ alignItems: { xs: "stretch", sm: "center" } }}
               >
                 <ButtonLink to="/app" size="large" forward>
-                  Ouvrir le calendrier
+                  {t("hero.openCalendar")}
                 </ButtonLink>
                 <ButtonLink to="/ecoles" size="large" variant="soft">
-                  Établissements
+                  {t("hero.schools")}
                 </ButtonLink>
               </Stack>
               <Stack

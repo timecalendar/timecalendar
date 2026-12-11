@@ -1,0 +1,195 @@
+{
+  "directory": {
+    "hero": {
+      "title": "Choisissez votre<br/>établissement",
+      "subtitle": "Sélectionnez votre université et accédez à votre emploi du temps personnalisé",
+      "stats": {
+        "students": "Étudiants",
+        "schools": "Établissements",
+        "programs": "Formations"
+      }
+    },
+    "title": "Toutes les universités et écoles",
+    "description": "Trouvez votre université parmi plus de 100 établissements d'enseignement supérieur français et accédez facilement à votre emploi du temps personnalisé.",
+    "listLabel": "Liste de {count} établissements d'enseignement supérieur",
+    "search": {
+      "label": "Rechercher un établissement d'enseignement supérieur",
+      "placeholder": "Rechercher un établissement...",
+      "inputLabel": "Rechercher parmi les universités et écoles"
+    },
+    "card": {
+      "linkLabel": "Voir l'emploi du temps de {school}",
+      "cta": "Voir l'emploi du temps",
+      "logoAlt": "Logo de {school}"
+    },
+    "empty": {
+      "title": "Aucun établissement trouvé",
+      "description": "Essayez de modifier votre recherche ou <reset>voir tous les établissements</reset>",
+      "resetLabel": "Réinitialiser la recherche pour voir tous les établissements"
+    },
+    "notListed": {
+      "title": "Votre établissement n'est pas listé ?",
+      "description": "Pas de problème ! TimeCalendar fonctionne avec la plupart des établissements qui permettent l'export iCal. Vous pouvez importer votre emploi du temps directement depuis votre système scolaire."
+    }
+  },
+  "hero": {
+    "title": "Consultez votre emploi du temps<br/>à <accent>{university}</accent>",
+    "subtitle": "Accédez facilement à vos cours et soyez averti des changements en temps réel.",
+    "logoAlt": "Logo {school}",
+    "phone": {
+      "appName": "TimeCalendar",
+      "today": "3 cours aujourd'hui",
+      "courses": {
+        "maths": {
+          "title": "Mathématiques",
+          "location": "Salle A201"
+        },
+        "physics": {
+          "title": "Physique",
+          "location": "Labo B105"
+        },
+        "chemistry": {
+          "title": "TD Chimie",
+          "location": "C302"
+        }
+      }
+    }
+  },
+  "value": {
+    "title": "Utiliser TimeCalendar à {university}",
+    "description": "Avec TimeCalendar, votre emploi du temps à {university} est toujours accessible et à jour. Vos cours, TD et CM apparaissent automatiquement sur votre smartphone, même en cas de changement.",
+    "mockupAlt": "App mockup",
+    "benefits": {
+      "clear": {
+        "title": "Une expérience claire",
+        "description": "Votre emploi du temps présenté dans une interface simple et agréable à utiliser."
+      },
+      "upToDate": {
+        "title": "Toujours à jour",
+        "description": "Vos cours, TD et TP sont automatiquement synchronisés, même en cas de changement."
+      },
+      "personal": {
+        "title": "Ajoutez vos événements personnels",
+        "description": "Complétez votre emploi du temps avec vos propres rendez-vous et activités."
+      },
+      "multiple": {
+        "title": "Calendriers multiples",
+        "description": "Importez plusieurs groupes ou filières et gérez-les facilement au même endroit."
+      }
+    }
+  },
+  "tutorial": {
+    "title": "Comment accéder à votre emploi du temps ?",
+    "description": "En seulement 3 étapes simples, accédez à tous vos cours",
+    "steps": {
+      "download": {
+        "title": "Téléchargez l'application",
+        "description": "Installez TimeCalendar depuis l'App Store ou le Play Store"
+      },
+      "select": {
+        "title": "Sélectionnez votre université",
+        "description": "Choisissez \"{school}\" dans la liste des universités"
+      },
+      "consult": {
+        "title": "Consultez vos cours",
+        "description": "Accédez directement à vos cours et soyez informé des changements"
+      }
+    },
+    "ctaTitle": "Votre emploi du temps toujours à portée de main",
+    "ctaDescription": "Rejoignez les milliers d'étudiants qui utilisent déjà TimeCalendar pour gérer leur emploi du temps."
+  },
+  "faq": {
+    "title": "Questions fréquentes",
+    "description": "Tout ce que vous devez savoir sur TimeCalendar pour {school}",
+    "items": {
+      "mobile": {
+        "question": "Comment consulter mon emploi du temps {school} sur mobile ?",
+        "answer": "Avec TimeCalendar, choisissez simplement \"{school}\" dans l'app. Votre emploi du temps s'affiche automatiquement avec tous vos cours, TD et TP."
+      },
+      "groups": {
+        "question": "Puis-je voir mes cours, TD et TP dans l'application ?",
+        "answer": "Oui, TimeCalendar récupère vos différents groupes (cours magistraux, TD, TP) et les affiche clairement avec les horaires et salles correspondantes."
+      },
+      "free": {
+        "question": "Est-ce gratuit pour les étudiants de {university} ?",
+        "answer": "Oui, l'application TimeCalendar est entièrement gratuite au téléchargement et à l'utilisation pour tous les étudiants."
+      },
+      "changes": {
+        "question": "Et si {university} modifie mon emploi du temps ?",
+        "answer": "L'emploi du temps se met à jour automatiquement en temps réel. Vous recevez même des notifications pour les changements importants."
+      },
+      "several": {
+        "question": "Puis-je ajouter plusieurs emplois du temps ?",
+        "answer": "Absolument ! Vous pouvez ajouter plusieurs groupes, options ou même d'autres universités si vous suivez des cours dans plusieurs établissements."
+      },
+      "offline": {
+        "question": "L'application fonctionne-t-elle hors ligne ?",
+        "answer": "Oui, une fois vos cours synchronisés, vous pouvez consulter votre emploi du temps même sans connexion internet."
+      }
+    },
+    "more": {
+      "title": "Une autre question ?",
+      "description": "Besoin d'aide ou d'un renseignement ? Notre équipe est disponible pour vous répondre.",
+      "contact": "Nous contacter →"
+    }
+  },
+  "campuses": {
+    "title": "{count, plural, =1 {Le campus de {university}} other {Les campus de {university}}}",
+    "description": "{university} compte {count, plural, =1 {un campus} other {plusieurs campus répartis dans la région}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours.",
+    "descriptionInContext": "{area}, {university} compte {count, plural, =1 {un campus} other {plusieurs campus répartis dans la région}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours."
+  },
+  "formations": {
+    "title": "Emploi du temps par formation à {university}",
+    "description": "Quelle que soit votre formation, TimeCalendar vous aide à consulter vos cours facilement.",
+    "card": "Emploi du temps {formation} – {school}",
+    "more": "+ de nombreuses autres formations disponibles",
+    "allTitle": "Toutes vos formations {school} dans TimeCalendar",
+    "initial": {
+      "title": "Formations initiales",
+      "description": "Retrouvez tous vos cours de première année à la dernière année avec les horaires exacts, les salles et les changements en temps réel. Accessible pour tous types de cursus et spécialisations."
+    },
+    "advanced": {
+      "title": "Formations spécialisées et avancées",
+      "description": "Accédez à vos emplois du temps spécialisés, avec les séminaires, les soutenances, les stages et tous les événements académiques importants. Adapté à votre parcours d'études."
+    }
+  },
+  "about": {
+    "title": "À propos de {university}",
+    "domains": "Domaines d'excellence",
+    "stats": {
+      "students": "Étudiants",
+      "campuses": "Campus",
+      "excellence": "Excellence",
+      "academic": "Académique"
+    },
+    "why": {
+      "title": "Pourquoi choisir TimeCalendar ?",
+      "description": "Les emplois du temps universitaires peuvent vite devenir difficiles à suivre. TimeCalendar rassemble vos cours de l''{school} dans une interface claire et moderne, pour que vous ayez toujours l'information qu'il vous faut, au bon moment.",
+      "adopted": "Déjà adopté par des milliers d'étudiants",
+      "designed": "TimeCalendar est conçu pour vous accompagner au quotidien et rendre votre emploi du temps plus lisible."
+    }
+  },
+  "cta": {
+    "title": "Accédez à vos cours en toute simplicité",
+    "subtitle": "Accédez dès aujourd'hui à votre emploi du temps {school}",
+    "web": "💻 Disponible bientôt aussi sur le web !",
+    "join": "Rejoignez les <highlight>milliers d'étudiants</highlight> qui utilisent déjà TimeCalendar",
+    "stars": "5 étoiles sur 5",
+    "quote": "\"{quote}\"",
+    "author": "— {author}",
+    "testimonials": {
+      "julie": {
+        "quote": "Enfin fini les galères avec l'ENT ! Mon emploi du temps est toujours à jour sur mon téléphone.",
+        "author": "Julie, Licence Droit"
+      },
+      "thomas": {
+        "quote": "Super pratique pour organiser ma semaine. Les notifications me sauvent la vie !",
+        "author": "Thomas, Master Économie"
+      },
+      "sarah": {
+        "quote": "Interface claire et moderne. Exactement ce qu'il fallait pour mes études !",
+        "author": "Sarah, Licence Lettres"
+      }
+    }
+  }
+}

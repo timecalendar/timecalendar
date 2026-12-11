@@ -1,0 +1,16 @@
+{
+  "brand": {
+    "name": "TimeCalendar",
+    "wordmark": "Time<accent>Calendar</accent>"
+  },
+  "theme": {
+    "heading": "Theme",
+    "current": "Theme: {mode}",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "sheet": {
+    "close": "Close"
+  }
+}

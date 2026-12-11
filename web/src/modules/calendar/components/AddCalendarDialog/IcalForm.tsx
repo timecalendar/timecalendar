@@ -2,7 +2,10 @@ import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
+import type { TFunction } from "i18next"
+import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { AppButton } from "@/design/components"
 import { normalizeIcalUrl } from "../../business/icalUrl"
@@ -10,22 +13,25 @@ import { CALENDAR_COLORS } from "../../store/workspaceReducers"
 import type { FormHelpers } from "../../types"
 import { ColorSwatchesUI } from "./ColorSwatchesUI"
 
-const INVALID_URL =
-  "Entrez un lien commençant par https://, http:// ou webcal://"
+const createSchema = (t: TFunction<"calendar">) =>
+  z.object({
+    url: z.string().transform((value, ctx) => {
+      const url = normalizeIcalUrl(value)
+      if (url) return url
+      ctx.issues.push({
+        code: "custom",
+        message: t("addCalendar.ical.invalidUrl"),
+        input: value,
+      })
+      return z.NEVER
+    }),
+    name: z.string().trim().max(120, t("addCalendar.nameMax")),
+    color: z.enum(CALENDAR_COLORS),
+  })
 
-const schema = z.object({
-  url: z.string().transform((value, ctx) => {
-    const url = normalizeIcalUrl(value)
-    if (url) return url
-    ctx.issues.push({ code: "custom", message: INVALID_URL, input: value })
-    return z.NEVER
-  }),
-  name: z.string().trim().max(120, "120 caractères au maximum."),
-  color: z.enum(CALENDAR_COLORS),
-})
-
-export type IcalFormValues = z.output<typeof schema>
-export type IcalFormFields = z.input<typeof schema>
+type Schema = ReturnType<typeof createSchema>
+export type IcalFormValues = z.output<Schema>
+export type IcalFormFields = z.input<Schema>
 
 export type IcalFormProps = {
   pending: boolean
@@ -42,6 +48,8 @@ export function IcalForm({
   autoFocus = true,
   onSubmit,
 }: IcalFormProps) {
+  const { t } = useTranslation("calendar")
+  const schema = useMemo(() => createSchema(t), [t])
   const { control, handleSubmit, setError, reset, formState } = useForm<
     IcalFormFields,
     unknown,
@@ -72,12 +80,11 @@ export function IcalForm({
             autoFocus={autoFocus}
             fullWidth
             required
-            label="Lien iCal (.ics)"
-            placeholder="https://… ou webcal://…"
+            label={t("addCalendar.ical.urlLabel")}
+            placeholder={t("addCalendar.ical.urlPlaceholder")}
             error={fieldState.invalid}
             helperText={
-              fieldState.error?.message ??
-              "Le lien d'export iCal fourni par votre ENT."
+              fieldState.error?.message ?? t("addCalendar.ical.urlHelper")
             }
             slotProps={{
               htmlInput: {
@@ -96,8 +103,8 @@ export function IcalForm({
           <TextField
             {...field}
             fullWidth
-            label="Nom du calendrier"
-            placeholder="Ex. L3 Informatique"
+            label={t("addCalendar.ical.nameLabel")}
+            placeholder={t("addCalendar.ical.namePlaceholder")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message}
             slotProps={{ htmlInput: { maxLength: 120 } }}
@@ -115,7 +122,7 @@ export function IcalForm({
         <Alert severity="error">{formState.errors.root.message}</Alert>
       )}
       <AppButton type="submit" loading={pending}>
-        Importer le calendrier
+        {t("addCalendar.ical.submit")}
       </AppButton>
     </Stack>
   )

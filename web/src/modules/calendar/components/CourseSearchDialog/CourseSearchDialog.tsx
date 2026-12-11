@@ -1,6 +1,7 @@
 import Dialog from "@mui/material/Dialog"
 import { useTheme } from "@mui/material/styles"
 import useMediaQuery from "@mui/material/useMediaQuery"
+import { useTranslation } from "react-i18next"
 import type { WorkspaceEvent } from "../../types"
 import { SearchPanel } from "./SearchPanel"
 
@@ -21,6 +22,7 @@ export function CourseSearchDialog({
   onClose,
   ...panel
 }: CourseSearchDialogProps) {
+  const { t } = useTranslation("calendar")
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
   return (
@@ -32,7 +34,7 @@ export function CourseSearchDialog({
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" } }}
       slotProps={{
         paper: {
-          "aria-label": "Rechercher un cours",
+          "aria-label": t("search.label"),
           sx: phone
             ? {}
             : {

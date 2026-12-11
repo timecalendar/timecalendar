@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import { useEffect, useId, type KeyboardEvent } from "react"
+import { useTranslation } from "react-i18next"
 import type { WorkspaceEvent } from "../../types"
 import { SearchFieldUI } from "./SearchFieldUI"
 import { searchKeyAction, searchStatus } from "./searchKeys"
@@ -25,6 +26,7 @@ export function SearchPanel({
   showCalendar = false,
   phone,
 }: SearchPanelProps) {
+  const { t } = useTranslation("calendar")
   const search = useCourseSearch(events, now)
   const { results, activeIndex, hasQuery } = search
   const listboxId = useId()
@@ -74,7 +76,7 @@ export function SearchPanel({
         hasQuery={hasQuery}
         examsOnly={search.examsOnly}
         onToggleExamsOnly={search.toggleExamsOnly}
-        status={searchStatus(results.length, hasQuery)}
+        status={searchStatus(results.length, hasQuery, t)}
       />
       <SearchResultsUI
         results={results}

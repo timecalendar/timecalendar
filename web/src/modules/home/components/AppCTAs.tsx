@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box"
+import { useTranslation } from "react-i18next"
 import appStoreImg from "@/modules/home/assets/app_store.png"
 import googlePlayImg from "@/modules/home/assets/google_play.png"
 
@@ -6,17 +7,6 @@ export const APP_STORE_URL =
   "https://apps.apple.com/us/app/timecalendar/id1479613630?l=fr"
 export const GOOGLE_PLAY_URL =
   "https://play.google.com/store/apps/details?id=fr.samuelprak.timecalendar"
-
-const alts = {
-  fr: {
-    appStore: "Télécharger dans l'App Store",
-    googlePlay: "Disponible sur Google Play",
-  },
-  en: {
-    appStore: "Download on the App Store",
-    googlePlay: "Get it on Google Play",
-  },
-} as const
 
 const badgeSx = {
   display: "inline-flex",
@@ -28,7 +18,7 @@ const badgeSx = {
 
 /** The App Store and Google Play badges. */
 export function AppCTAs({ lang = "fr" }: { lang?: "fr" | "en" }) {
-  const alt = alts[lang]
+  const { t } = useTranslation("home", { lng: lang })
   return (
     <>
       <Box
@@ -38,7 +28,12 @@ export function AppCTAs({ lang = "fr" }: { lang?: "fr" | "en" }) {
         rel="noopener noreferrer"
         sx={badgeSx}
       >
-        <img alt={alt.appStore} src={appStoreImg} width={158} height={50} />
+        <img
+          alt={t("appStores.appStoreAlt")}
+          src={appStoreImg}
+          width={158}
+          height={50}
+        />
       </Box>
       <Box
         component="a"
@@ -47,7 +42,12 @@ export function AppCTAs({ lang = "fr" }: { lang?: "fr" | "en" }) {
         rel="noopener noreferrer"
         sx={badgeSx}
       >
-        <img alt={alt.googlePlay} src={googlePlayImg} width={168} height={50} />
+        <img
+          alt={t("appStores.googlePlayAlt")}
+          src={googlePlayImg}
+          width={168}
+          height={50}
+        />
       </Box>
     </>
   )

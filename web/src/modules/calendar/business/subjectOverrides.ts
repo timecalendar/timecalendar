@@ -28,34 +28,36 @@ export type SubjectRuleInput = {
 }
 
 /** Curated 12-hue palette (matches mobile's subject palette, OKLCH-resolved). */
+// Each colour and emoji is named by its `calendar:subjects.colors.<name>` or
+// `calendar:subjects.emojis.<name>` key.
 export const SUBJECT_PALETTE = [
-  { hex: "#C62828", label: "Rouge" },
-  { hex: "#AD1457", label: "Rose" },
-  { hex: "#6A1B9A", label: "Violet" },
-  { hex: "#283593", label: "Indigo" },
-  { hex: "#1565C0", label: "Bleu" },
-  { hex: "#00838F", label: "Cyan" },
-  { hex: "#00695C", label: "Sarcelle" },
-  { hex: "#2E7D32", label: "Vert" },
-  { hex: "#558B2F", label: "Olive" },
-  { hex: "#BF360C", label: "Orange" },
-  { hex: "#5D4037", label: "Marron" },
-  { hex: "#455A64", label: "Ardoise" },
+  { hex: "#C62828", name: "red" },
+  { hex: "#AD1457", name: "pink" },
+  { hex: "#6A1B9A", name: "purple" },
+  { hex: "#283593", name: "indigo" },
+  { hex: "#1565C0", name: "blue" },
+  { hex: "#00838F", name: "cyan" },
+  { hex: "#00695C", name: "teal" },
+  { hex: "#2E7D32", name: "green" },
+  { hex: "#558B2F", name: "olive" },
+  { hex: "#BF360C", name: "orange" },
+  { hex: "#5D4037", name: "brown" },
+  { hex: "#455A64", name: "slate" },
 ] as const
 
 export const SUBJECT_EMOJIS = [
-  { emoji: "📚", label: "Cours" },
-  { emoji: "💻", label: "Informatique" },
-  { emoji: "🧪", label: "Labo" },
-  { emoji: "📐", label: "Maths" },
-  { emoji: "⚖️", label: "Droit" },
-  { emoji: "🧠", label: "Sciences cognitives" },
-  { emoji: "📊", label: "Statistiques" },
-  { emoji: "🌍", label: "Langues & Monde" },
-  { emoji: "🎨", label: "Design & Arts" },
-  { emoji: "⚙️", label: "Ingénierie" },
-  { emoji: "🏥", label: "Médecine" },
-  { emoji: "📝", label: "TD & Rédaction" },
+  { emoji: "📚", name: "course" },
+  { emoji: "💻", name: "computing" },
+  { emoji: "🧪", name: "lab" },
+  { emoji: "📐", name: "maths" },
+  { emoji: "⚖️", name: "law" },
+  { emoji: "🧠", name: "cognitive" },
+  { emoji: "📊", name: "statistics" },
+  { emoji: "🌍", name: "languages" },
+  { emoji: "🎨", name: "design" },
+  { emoji: "⚙️", name: "engineering" },
+  { emoji: "🏥", name: "medicine" },
+  { emoji: "📝", name: "writing" },
 ] as const
 
 const ZERO_WIDTH = /[\u200B\u200C\u2060\uFEFF]/gu

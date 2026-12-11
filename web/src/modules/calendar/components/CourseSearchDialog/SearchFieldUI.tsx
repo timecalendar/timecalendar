@@ -2,6 +2,7 @@ import SearchRounded from "@mui/icons-material/SearchRounded"
 import Box from "@mui/material/Box"
 import InputBase from "@mui/material/InputBase"
 import type { KeyboardEvent } from "react"
+import { useTranslation } from "react-i18next"
 
 export type SearchFieldUIProps = {
   query: string
@@ -25,6 +26,7 @@ export function SearchFieldUI({
   phone,
   onClose,
 }: SearchFieldUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Box
       sx={{
@@ -48,10 +50,10 @@ export function SearchFieldUI({
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Cours, salle, enseignant…"
+        placeholder={t("search.placeholder")}
         inputProps={{
           role: "combobox",
-          "aria-label": "Rechercher un cours",
+          "aria-label": t("search.label"),
           "aria-expanded": expanded,
           "aria-controls": listboxId,
           "aria-autocomplete": "list",
@@ -66,7 +68,7 @@ export function SearchFieldUI({
       <Box
         component="button"
         type="button"
-        aria-label="Fermer la recherche"
+        aria-label={t("search.close")}
         onClick={onClose}
         sx={(theme) => {
           const { palette } = theme.vars ?? theme
@@ -85,7 +87,7 @@ export function SearchFieldUI({
           }
         }}
       >
-        {phone ? "Fermer" : "Échap"}
+        {phone ? t("search.closeKeyPhone") : t("search.closeKey")}
       </Box>
     </Box>
   )

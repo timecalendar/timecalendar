@@ -5,6 +5,7 @@ import ListItemIcon from "@mui/material/ListItemIcon"
 import ListItemText from "@mui/material/ListItemText"
 import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
+import { useTranslation } from "react-i18next"
 import type { SavedCalendar } from "../../types"
 
 export type CalendarMenuUIProps = {
@@ -26,27 +27,28 @@ export function CalendarMenuUI({
   onCopyLink,
   onRemove,
 }: CalendarMenuUIProps) {
+  const { t } = useTranslation("calendar")
   return (
     <Menu anchorEl={anchor} open={calendar !== null} onClose={onClose}>
       <MenuItem onClick={onRename}>
         <ListItemIcon>
           <DriveFileRenameOutlineRounded fontSize="small" />
         </ListItemIcon>
-        <ListItemText>Renommer</ListItemText>
+        <ListItemText>{t("calendarList.menu.rename")}</ListItemText>
       </MenuItem>
       {calendar && (
         <MenuItem onClick={onCopyLink}>
           <ListItemIcon>
             <LinkRounded fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Copier le lien de partage</ListItemText>
+          <ListItemText>{t("calendarList.menu.copyLink")}</ListItemText>
         </MenuItem>
       )}
       <MenuItem onClick={onRemove} sx={{ color: "error.main" }}>
         <ListItemIcon sx={{ color: "inherit" }}>
           <DeleteOutlineRounded fontSize="small" />
         </ListItemIcon>
-        <ListItemText>Supprimer</ListItemText>
+        <ListItemText>{t("calendarList.menu.remove")}</ListItemText>
       </MenuItem>
     </Menu>
   )

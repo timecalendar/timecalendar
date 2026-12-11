@@ -7,6 +7,7 @@ import Typography from "@mui/material/Typography"
 import { useState } from "react"
 import { AppButton } from "@/design/components"
 import type { WorkspaceEvent } from "../../types"
+import { useTranslation } from "react-i18next"
 
 export type IgnoredExamsDrawerProps = {
   events: readonly WorkspaceEvent[]
@@ -18,6 +19,7 @@ export function IgnoredExamsDrawer({
   events,
   onRestore,
 }: IgnoredExamsDrawerProps) {
+  const { t } = useTranslation("calendar")
   const [open, setOpen] = useState(false)
   return (
     <Box sx={{ mt: 1.5 }}>
@@ -36,7 +38,7 @@ export function IgnoredExamsDrawer({
         }}
       >
         <Typography variant="caption" sx={{ fontWeight: 600 }}>
-          Examens ignorés ({events.length})
+          {t("exams.ignored", { count: events.length })}
         </Typography>
         {open ? (
           <ExpandLessRounded sx={{ fontSize: 16 }} />
@@ -77,10 +79,10 @@ export function IgnoredExamsDrawer({
               <AppButton
                 size="small"
                 variant="text"
-                aria-label={`Rétablir ${event.title} dans les examens`}
+                aria-label={t("exams.restoreLabel", { title: event.title })}
                 onClick={() => onRestore(event)}
               >
-                Rétablir
+                {t("exams.restore")}
               </AppButton>
             </Stack>
           ))}

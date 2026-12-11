@@ -11,10 +11,12 @@ import {
   createRootRouteWithContext,
 } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
+import { I18nextProvider } from "react-i18next"
 import { Toaster } from "@/design/components"
 import fontsCss from "@/design/fonts.css?url"
 import { theme } from "@/design/theme"
 import { publicEnvScript, readPublicEnv, siteUrl } from "@/lib/env"
+import { i18n } from "@/lib/i18n"
 import { LOGO_PATH, seoMeta } from "@/lib/seo"
 
 const DESCRIPTION =
@@ -74,15 +76,17 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body>
         <InitColorSchemeScript attribute="data" defaultMode={DEFAULT_MODE} />
-        <CacheProvider value={emotionCache}>
-          <ThemeProvider theme={theme} defaultMode={DEFAULT_MODE}>
-            <CssBaseline />
-            <QueryClientProvider client={queryClient}>
-              {children}
-              <Toaster />
-            </QueryClientProvider>
-          </ThemeProvider>
-        </CacheProvider>
+        <I18nextProvider i18n={i18n}>
+          <CacheProvider value={emotionCache}>
+            <ThemeProvider theme={theme} defaultMode={DEFAULT_MODE}>
+              <CssBaseline />
+              <QueryClientProvider client={queryClient}>
+                {children}
+                <Toaster />
+              </QueryClientProvider>
+            </ThemeProvider>
+          </CacheProvider>
+        </I18nextProvider>
         <Scripts />
       </body>
     </html>

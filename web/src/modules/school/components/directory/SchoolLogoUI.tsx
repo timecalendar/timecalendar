@@ -1,5 +1,6 @@
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import Box from "@mui/material/Box"
+import { useTranslation } from "react-i18next"
 import type { SchoolSummary } from "@/modules/school/types/school"
 
 /** The school's logo on a white tile, or a school icon when it has none. */
@@ -8,6 +9,7 @@ export function SchoolLogoUI({
 }: {
   school: Pick<SchoolSummary, "name" | "imageUrl">
 }) {
+  const { t } = useTranslation("school")
   return (
     <Box
       sx={{
@@ -27,7 +29,7 @@ export function SchoolLogoUI({
       {school.imageUrl ? (
         <img
           src={school.imageUrl}
-          alt={`Logo de ${school.name}`}
+          alt={t("directory.card.logoAlt", { school: school.name })}
           loading="lazy"
           width={80}
           height={80}
