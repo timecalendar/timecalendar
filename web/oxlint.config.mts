@@ -1,9 +1,9 @@
-// Port of the ESLint config this replaces: `eslint-config-next/core-web-vitals`
-// (Next.js, React, react-hooks v7, jsx-a11y and import rules at their original
-// severities) plus the local overrides. The `@lyrolab/frontend-shared` preset
-// targets Vite + TanStack apps (data-layer import bans, i18n literal strings),
-// which this Next.js site does not follow, so the rules are listed here.
-// Oxlint's default `correctness` category stays on.
+// React, react-hooks v7, jsx-a11y and import rules (the former
+// `eslint-config-next/core-web-vitals` set, minus the Next.js plugin) plus the
+// local overrides. The `@lyrolab/frontend-shared` preset adds data-layer import
+// bans and i18n literal-string rules this bilingual marketing site does not
+// follow yet, so the rules are listed here. Oxlint's default `correctness`
+// category stays on.
 
 // The type-aware rule set of the @lyrolab presets (`typeCheckedRules`), run by
 // oxlint-tsgolint against tsconfig.json.
@@ -34,12 +34,33 @@ const typeCheckedRules = {
 } as const
 
 const config = {
-  plugins: ["typescript", "react", "nextjs", "jsx-a11y", "import"],
+  plugins: ["typescript", "react", "jsx-a11y", "import"],
   options: { typeAware: true },
   env: { browser: true, node: true, es2024: true },
-  ignorePatterns: ["next-env.d.ts", ".next/**"],
+  ignorePatterns: [
+    "src/routeTree.gen.ts",
+    ".output/**",
+    "dist/**",
+    ".tanstack/**",
+    ".nitro/**",
+    "storybook-static/**",
+  ],
   rules: {
     ...typeCheckedRules,
+    // TanStack Router's control flow: loaders and guards throw `redirect()`
+    // and `notFound()` results, which are not Error objects by design.
+    "typescript/only-throw-error": [
+      "error",
+      {
+        allow: [
+          {
+            from: "package",
+            package: "@tanstack/router-core",
+            name: ["Redirect", "NotFoundError"],
+          },
+        ],
+      },
+    ],
 
     // eslint-plugin-react `recommended` (jsx-runtime flavour).
     "react/display-name": "error",
@@ -75,30 +96,6 @@ const config = {
     "react/set-state-in-render": "error",
     "react/unsupported-syntax": "warn",
 
-    // @next/next `recommended` + `core-web-vitals`.
-    "nextjs/google-font-display": "warn",
-    "nextjs/google-font-preconnect": "warn",
-    "nextjs/next-script-for-ga": "warn",
-    "nextjs/no-async-client-component": "warn",
-    "nextjs/no-before-interactive-script-outside-document": "warn",
-    "nextjs/no-css-tags": "warn",
-    "nextjs/no-head-element": "warn",
-    "nextjs/no-html-link-for-pages": "error",
-    "nextjs/no-page-custom-font": "warn",
-    "nextjs/no-styled-jsx-in-document": "warn",
-    "nextjs/no-sync-scripts": "error",
-    "nextjs/no-title-in-document-head": "warn",
-    "nextjs/no-typos": "warn",
-    "nextjs/no-unwanted-polyfillio": "warn",
-    "nextjs/inline-script-id": "error",
-    "nextjs/no-assign-module-variable": "error",
-    "nextjs/no-document-import-in-page": "error",
-    "nextjs/no-duplicate-head": "error",
-    "nextjs/no-head-import-in-document": "error",
-    "nextjs/no-script-component-in-head": "error",
-    // Plain <img> is deliberate here (the ESLint config turned it off too).
-    "nextjs/no-img-element": "off",
-
     "import/no-anonymous-default-export": "warn",
 
     "jsx-a11y/alt-text": ["warn", { elements: ["img"], img: ["Image"] }],
@@ -107,9 +104,9 @@ const config = {
     "jsx-a11y/aria-unsupported-elements": "warn",
     "jsx-a11y/role-has-required-aria-props": "warn",
     "jsx-a11y/role-supports-aria-props": "warn",
-    // Oxlint enables these beyond the ESLint baseline. The dialog's autofocus
-    // is deliberate, shadcn's CardTitle spreads its children through props, and
-    // swapping ARIA roles for semantic tags is a markup change for its own PR.
+    // Oxlint enables these beyond the ESLint baseline. The error dialog's
+    // autofocus is deliberate, MUI's Typography takes heading children through
+    // props, and a list role on MUI's Grid keeps its layout.
     "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/heading-has-content": "off",
     "jsx-a11y/prefer-tag-over-role": "off",

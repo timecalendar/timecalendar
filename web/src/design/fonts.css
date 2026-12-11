@@ -1,0 +1,4 @@
+/* Bundled, self-hosted type: no third-party font request, no layout shift
+   from a late swap. Plus Jakarta Sans for text, DM Mono for code. */
+@import "@fontsource-variable/plus-jakarta-sans/index.css";
+@import "@fontsource/dm-mono/400.css";

@@ -8,31 +8,28 @@
 # ── Install workspace dependencies and build ─────────────────────────────────
 FROM node:24.22.1-alpine AS builder
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HUSKY=0 PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
-RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json ./web/
 COPY openapi/javascript/package.json ./openapi/javascript/
-RUN corepack enable && pnpm install --frozen-lockfile --filter @timecalendar/web...
+RUN corepack enable && pnpm install --frozen-lockfile --ignore-scripts --filter @timecalendar/web...
 COPY openapi/javascript ./openapi/javascript
 COPY web ./web
 # The api-client's dist/ is gitignored: compile it from the committed sources.
 RUN pnpm --filter @timecalendar/api-client run tsc
+# TanStack Start + Nitro bundle the server and every dependency it imports into
+# web/.output: the runtime image needs no node_modules.
 RUN pnpm --filter @timecalendar/web run build
 
 # ── Runtime image ────────────────────────────────────────────────────────────
 FROM node:24.22.1-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-# With the workspace root as the Turbopack root, Next's standalone bundle spans
-# web/ (server.js + its node_modules) and a root-level node_modules/ holding the
-# pnpm store entries the server traces into. Copy the whole tree.
-COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/web/public ./web/public
-COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./web/.next/static
-USER nextjs
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 --ingroup nodejs web
+# NEXT_PUBLIC_BACKEND_URL and NEXT_PUBLIC_FRONTEND_URL are read from the
+# container environment at request time (see web/src/lib/env.ts).
+COPY --from=builder --chown=web:nodejs /app/web/.output ./.output
+USER web
 EXPOSE 3000
-ENV PORT=3000
-CMD ["node", "web/server.js"]
+CMD ["node", ".output/server/index.mjs"]

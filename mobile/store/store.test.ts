@@ -106,21 +106,34 @@ function filesUnder(directory: string): string[] {
   })
 }
 
-/** A timecalendar.app URL resolves to a web/ App Router page (and its anchor). */
+/**
+ * A timecalendar.app URL resolves to a web/ TanStack Start route file (and its
+ * anchor). `/a/b` is served by `src/routes/a/b.tsx` or `src/routes/a/b/index.tsx`.
+ */
 function expectServedByWeb(url: string) {
   const { origin, pathname, hash } = new URL(url)
   expect(origin).toBe(SITE)
-  const route = join(webDirectory, "app", pathname)
-  expect(existsSync(join(route, "page.tsx"))).toBe(true)
+  const routes = join(webDirectory, "src", "routes")
+  const routeFile = [
+    join(routes, `${pathname}.tsx`),
+    join(routes, pathname, "index.tsx"),
+  ].find((file) => existsSync(file))
+  expect({ url, routeFile: routeFile !== undefined }).toEqual({
+    url,
+    routeFile: true,
+  })
   if (hash) {
-    // The page's own folder (its `_components/` included) or the privacy
-    // policy's module renders the anchor.
+    // The page module of the route's section (`src/modules/support/` for
+    // /support) or the privacy policy's module renders the anchor.
+    const section = pathname.split("/")[1] ?? ""
+    const modules = join(webDirectory, "src", "modules")
     const sources = [
-      ...filesUnder(route),
-      ...filesUnder(join(webDirectory, "modules", "privacy-policy")),
-    ]
-      .map((file) => readFileSync(file, "utf8"))
-      .join("\n")
+      readFileSync(routeFile ?? "", "utf8"),
+      ...[join(modules, section), join(modules, "privacy-policy")]
+        .filter((directory) => existsSync(directory))
+        .flatMap((directory) => filesUnder(directory))
+        .map((file) => readFileSync(file, "utf8")),
+    ].join("\n")
     expect(sources).toContain(`id="${hash.slice(1)}"`)
   }
 }
@@ -319,7 +332,7 @@ describe("the app's own privacy link", () => {
 })
 
 describe("the support pages", () => {
-  const supportDirectory = join(webDirectory, "app", "support", "_components")
+  const supportDirectory = join(webDirectory, "src", "modules", "support")
   const pages = [
     { locale: "fr", file: "SupportFr.tsx" },
     { locale: "en", file: "SupportEn.tsx" },
