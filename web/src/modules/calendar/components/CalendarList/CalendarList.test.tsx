@@ -307,7 +307,7 @@ describe("CalendarList — rename errors", () => {
   })
 })
 
-describe("CalendarList — visibility", () => {
+describe("CalendarList: visibility and menu", () => {
   it("toggles a calendar's visibility", async () => {
     addCalendar()
     const { user } = renderList()
@@ -315,5 +315,22 @@ describe("CalendarList — visibility", () => {
     await user.click(screen.getByRole("checkbox", { name: "Afficher L3 Info" }))
 
     expect(useWorkspaceStore.getState().calendars[0]?.visible).toBe(false)
+  })
+
+  it("does not expose a share link action in the calendar menu", async () => {
+    addCalendar()
+    const { user } = renderList()
+
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+
+    expect(
+      screen.getByRole("menuitem", { name: "Renommer" }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("menuitem", { name: "Supprimer" }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("menuitem", { name: /Copier le lien/i }),
+    ).not.toBeInTheDocument()
   })
 })

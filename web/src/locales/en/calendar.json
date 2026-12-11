@@ -6,8 +6,7 @@
     "tabsLabel": "Calendar source",
     "tabs": {
       "school": "School",
-      "ical": "iCal link",
-      "shared": "Shared link"
+      "ical": "iCal link"
     },
     "importError": "Something went wrong. Please try again.",
     "nameMax": "120 characters maximum.",
@@ -48,12 +47,6 @@
       "icalInstead": "You can import an iCal link instead.",
       "loadingGroups": "Loading groups",
       "groupsError": "Could not load the groups"
-    },
-    "shared": {
-      "unrecognized": "This share link is not recognized.",
-      "intro": "Paste the link a classmate shared with you (timecalendar.app/c/…) or just its code.",
-      "label": "Shared link or code",
-      "submit": "Add this calendar"
     }
   },
   "calendarList": {
@@ -65,11 +58,8 @@
     "options": "Options for {name}",
     "menu": {
       "rename": "Rename",
-      "copyLink": "Copy share link",
       "remove": "Remove"
     },
-    "linkCopied": "Share link copied",
-    "copyFailed": "Could not copy the link",
     "removeSheet": {
       "title": "Remove this calendar?",
       "cancel": "Cancel",
@@ -339,6 +329,9 @@
       "cancel": "Cancel"
     }
   },
+  "storage": {
+    "browserOnly": "Saved in this browser only. Clearing site data removes your changes. Each device stays independent for now."
+  },
   "welcome": {
     "title": "Add your timetable",
     "subtitle": "Choose your school or import your calendar’s link.",
@@ -349,10 +342,6 @@
     "ical": {
       "title": "Import an iCal link",
       "description": "Paste the .ics link exported from your student portal."
-    },
-    "shared": {
-      "title": "Open a shared link",
-      "description": "A classmate sent you their calendar."
     },
     "preview": {
       "algorithms": {

@@ -47,9 +47,7 @@ export default defineConfig(({ mode }) => {
         // Baseline response headers for every route, set by the app so they
         // hold behind any ingress or none. A route rule *overrides* the
         // headers a route sets itself, so only headers no route sets belong
-        // here: a Referrer-Policy would replace the shared timetable's
-        // `no-referrer` (`/c/$token`), and browsers already default to
-        // strict-origin-when-cross-origin.
+        // here; browsers already default to strict-origin-when-cross-origin.
         routeRules: {
           "/**": { headers: { "X-Content-Type-Options": "nosniff" } },
         },

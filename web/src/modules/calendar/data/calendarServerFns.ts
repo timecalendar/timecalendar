@@ -7,7 +7,6 @@ import {
   findSchoolGroupsInput,
   renameCalendarInput,
   schoolGroupsIcalUrlInput,
-  sharedCalendarInput,
   syncCalendarsInput,
   validateWith,
 } from "./calendarSchemas"
@@ -66,29 +65,6 @@ export const syncCalendarsFn = createServerFn({ method: "POST" })
         "La synchronisation a échoué. Vos cours en cache restent affichés.",
       )
     }),
-  )
-
-/**
- * The calendar behind a share link, or null when the link points to none
- * (unknown or expired token). Other failures throw a message without the
- * backend's wording, nor the token.
- */
-export const getSharedCalendarFn = createServerFn({ method: "POST" })
-  .validator(validateWith(sharedCalendarInput, INVALID_TOKENS_MESSAGE))
-  .handler(({ data }) =>
-    syncTokens([data.token])
-      .then(
-        (results) =>
-          results.find((result) => result.calendar.token === data.token) ??
-          null,
-      )
-      .catch((error: unknown) => {
-        if (responseStatus(error) === 404) return null
-        throw toUserError(
-          error,
-          "Le calendrier partagé n’a pas pu être chargé.",
-        )
-      }),
   )
 
 export const createCalendarFn = createServerFn({ method: "POST" })

@@ -10,6 +10,7 @@ import { useWorkspaceEvents } from "../../business/useWorkspaceEvents"
 import { useWorkspaceOnboarding } from "../../business/useWorkspaceOnboarding"
 import { useWorkspaceSubjects } from "../../business/useWorkspaceSubjects"
 import {
+  usePersistentStorage,
   useWorkspaceActions,
   useWorkspaceStore,
   useWorkspaceTabSync,
@@ -26,6 +27,7 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar"
 /** The student's workspace: their saved calendars, in this browser only. */
 export function CalendarWorkspace() {
   useWorkspaceTabSync()
+  usePersistentStorage()
   const mobile = useIsMobile()
   const now = useNow()
   const preferences = useWorkspaceStore((state) => state.preferences)

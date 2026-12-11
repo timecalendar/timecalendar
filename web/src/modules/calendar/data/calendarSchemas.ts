@@ -40,8 +40,6 @@ export const syncCalendarsInput = z
   })
   .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
 
-export const sharedCalendarInput = z.object({ token: calendarToken })
-
 export const renameCalendarInput = z.object({
   token: calendarToken,
   name: z.string().trim().min(1).max(CALENDAR_NAME_MAX_LENGTH),

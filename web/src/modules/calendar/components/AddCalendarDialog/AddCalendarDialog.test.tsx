@@ -28,14 +28,13 @@ const syncedCalendar = (token: string, name = "L3 Informatique") => ({
   ],
 })
 
-const renderDialog = (initialTab: AddCalendarTab, initialShared = "") => {
+const renderDialog = (initialTab: AddCalendarTab) => {
   const onAdded = vi.fn()
   const onClose = vi.fn()
   renderWithProviders(
     <AddCalendarDialog
       open
       initialTab={initialTab}
-      initialShared={initialShared}
       onAdded={onAdded}
       onClose={onClose}
     />,
@@ -138,49 +137,17 @@ describe("AddCalendarDialog — iCal link", () => {
   })
 })
 
-describe("AddCalendarDialog — shared link", () => {
-  it("validates the link, then adds the shared calendar", async () => {
-    server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("sharedtoken42", "Partagé")]),
-      ),
-    )
-    const { user, onAdded } = renderDialog("shared")
-    const field = screen.getByRole("textbox", { name: /Lien partagé ou code/ })
-    const submit = screen.getByRole("button", { name: "Ajouter ce calendrier" })
-
-    await user.type(field, "abc")
-    await user.click(submit)
+describe("AddCalendarDialog tabs", () => {
+  it("offers only school and iCal tabs with no shared link tab", () => {
+    renderDialog("school")
+    const tabs = screen.getAllByRole("tab")
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Établissement",
+      "Lien iCal",
+    ])
     expect(
-      await screen.findByText("Ce lien de partage n'est pas reconnu."),
-    ).toBeInTheDocument()
-
-    await user.clear(field)
-    await user.type(field, "https://timecalendar.app/c/sharedtoken42")
-    await user.click(submit)
-
-    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
-    expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
-      token: "sharedtoken42",
-      name: "Partagé",
-    })
-  })
-
-  it("says so when no calendar exists behind the link", async () => {
-    server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json({}, { status: 404 }),
-      ),
-    )
-    const { user } = renderDialog("shared", "/c/unknowntoken")
-
-    await user.click(
-      screen.getByRole("button", { name: "Ajouter ce calendrier" }),
-    )
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Calendrier introuvable. Vérifiez le lien.",
-    )
+      screen.queryByRole("tab", { name: /Lien partagé/i }),
+    ).not.toBeInTheDocument()
   })
 })
 

@@ -20,12 +20,28 @@ const at = (dayOffset: number, hour: number, minute = 0): string => {
 }
 
 export const SHARED_TOKEN = "shared-e2e-token-2026"
+const DEFAULT_ICAL_URL = "https://ent.example.com/l3-info.ics"
 const RENAME_TOKEN_PREFIX = "rename-e2e-"
 const INITIAL_CALENDAR_NAME = "L3 Informatique · Lyon 1"
 
 const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
+const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+let nextUrlTokenId = 1
+
+function resolveOrCreateTokenForUrl(
+  url: string,
+  requestedName?: string,
+): string {
+  const existing = tokensByUrl.get(url)
+  if (existing) return existing
+  const token = `ical-e2e-${nextUrlTokenId++}-token`
+  tokensByUrl.set(url, token)
+  const name = requestedName?.trim() || INITIAL_CALENDAR_NAME
+  calendarNames.set(token, name)
+  return token
+}
 
 function resolveCalendarName(token: string): string | null {
   const existing = calendarNames.get(token)
@@ -147,6 +163,20 @@ const server = createServer((req, res) => {
       const parsed = parseJsonRecord(raw)
       const seoUrl = typeof parsed.seoUrl === "string" ? parsed.seoUrl : ""
       res.end(JSON.stringify(schools.filter((s) => s.seoUrl === seoUrl)))
+      return
+    }
+    if (req.method === "POST" && req.url === "/calendars") {
+      const parsed = parseJsonRecord(raw)
+      const url = typeof parsed.url === "string" ? parsed.url.trim() : ""
+      if (!url) {
+        res.statusCode = 400
+        res.end(JSON.stringify({ message: "Invalid url" }))
+        return
+      }
+      const requestedName =
+        typeof parsed.name === "string" ? parsed.name : undefined
+      const token = resolveOrCreateTokenForUrl(url, requestedName)
+      res.end(JSON.stringify({ token }))
       return
     }
     if (req.method === "POST" && req.url === "/calendars/sync") {

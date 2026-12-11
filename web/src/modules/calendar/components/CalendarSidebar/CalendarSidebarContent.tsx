@@ -1,6 +1,7 @@
 import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import Box from "@mui/material/Box"
 import Divider from "@mui/material/Divider"
+import Typography from "@mui/material/Typography"
 import { startOfMonth } from "date-fns"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
@@ -98,6 +99,19 @@ export function CalendarSidebarContent({
           onOpen={closing(onOpenEvent)}
         />
       )}
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          lineHeight: 1.45,
+          px: 1,
+          pt: 3,
+          borderTop: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        {t("storage.browserOnly")}
+      </Typography>
     </Box>
   )
 }

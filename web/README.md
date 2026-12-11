@@ -12,7 +12,7 @@ It serves:
    (`/ecoles`, `/ecoles/$seoSlug`, `/universites/$seoSlug`, rendered on the
    server with their SEO metadata and JSON-LD), the privacy policy and the
    support pages (French and English).
-2. **The student calendar** (`/app`, `/calendar` redirects to it): a read-only
+2. **The student calendar** (`/app`, `/calendar` redirects to it): a local-only
    timetable workspace (5-day, week, day and agenda views, a phone day
    timeline). Calendars, preferences and the last synced events live in the
    browser (`localStorage`); server functions relay sync and import calls to the
@@ -20,12 +20,7 @@ It serves:
    RFC 5545 `.ics` export (one course, one calendar or everything visible) and
    a print-only timetable (`@media print`). The timed grid is FullCalendar
    Standard (MIT) behind the `TimedCalendarGrid` seam.
-3. **The shared timetable** (`/c/<token>`): a read-only public viewer of one
-   calendar with the same views, search, `.ics` download and print, and a way
-   to save it to the browser workspace. It is served with
-   `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy:
-   no-referrer`, and no Open Graph tag repeats the token.
-4. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
+3. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
    to help a student export their timetable from ADE, Hyperplanning, Celcat or
    any iCal source. They talk to the app through `window.NativeApp.postMessage`.
 
@@ -87,9 +82,9 @@ docker run --rm -p 3000:3000 \
 
 - `src/app/` — file-based routes (thin: loader, `head`, layout), generated
   into `src/routeTree.gen.ts`
-- `src/modules/` — feature modules (home, about, school, assistant, calendar,
-  public-calendar, support, privacy-policy); the calendar kit's stories live
-  next to its components
+- `src/modules/` (home, about, school, assistant, calendar, support,
+  privacy-policy): feature modules; the calendar kit's stories live next to its
+  components
 - `src/components/` — cross-module UI: layouts, navigation, links, error and
   loading states, page sections, `SuspenseErrorBoundary`
 - `src/lib/` — runtime env, API client factory, i18n, SEO, toasts, native

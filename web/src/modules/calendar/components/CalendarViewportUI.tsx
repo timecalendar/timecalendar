@@ -36,9 +36,8 @@ export type CalendarViewportUIProps = {
 }
 
 /**
- * The calendar body shared by the workspace and the public timetable: the
- * agenda, the phone day timeline or the desktop timed grid, with a way out of
- * an empty week.
+ * The calendar body of the workspace: the agenda, the phone day timeline or
+ * the desktop timed grid, with a way out of an empty week.
  */
 export function CalendarViewportUI({
   events,
