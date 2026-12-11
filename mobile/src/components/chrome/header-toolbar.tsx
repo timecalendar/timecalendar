@@ -84,7 +84,7 @@ export function HeaderToolbar({ actions = [], menu }: HeaderToolbarProps) {
             onPress={action.onPress}
           />
         ))}
-        {menu ? <IosHeaderMenu menu={menu} /> : null}
+        {menu ? renderIosHeaderMenu(menu) : null}
       </Stack.Toolbar>
     )
   }
@@ -102,43 +102,46 @@ export function HeaderToolbar({ actions = [], menu }: HeaderToolbarProps) {
   )
 }
 
-export function IosHeaderMenu({ menu }: { menu: HeaderMenu }) {
+// expo-router builds the native bar items by reading the *direct* children
+// of <Stack.Toolbar> and <Stack.Toolbar.Menu> by element type
+// (`processHeaderItemsForPlatform.ios`, `StackToolbarMenu`): it never mounts
+// a custom component, and `Children.toArray` does not unwrap a <Fragment>.
+// So the menu is built by plain functions returning the expo-router elements
+// themselves (and flat arrays of them), never by wrapper components.
+export function renderIosHeaderMenu(menu: HeaderMenu) {
   const grouped = menu.sections.length > 1
   return (
     <Stack.Toolbar.Menu
+      key={menu.testID}
       icon={(menu.icon ?? overflowIcon).ios}
       accessibilityLabel={menu.accessibilityLabel}
     >
-      {menu.sections.map((section) =>
-        grouped ? (
-          <Stack.Toolbar.Menu key={section.id} inline title="">
-            <IosMenuActions actions={section.actions} />
-          </Stack.Toolbar.Menu>
-        ) : (
-          <IosMenuActions key={section.id} actions={section.actions} />
-        ),
-      )}
+      {grouped
+        ? menu.sections.map((section) => (
+            <Stack.Toolbar.Menu key={section.id} inline title="">
+              {renderIosMenuActions(section.actions)}
+            </Stack.Toolbar.Menu>
+          ))
+        : menu.sections.flatMap((section) =>
+            renderIosMenuActions(section.actions),
+          )}
     </Stack.Toolbar.Menu>
   )
 }
 
-function IosMenuActions({ actions }: { actions: readonly HeaderMenuAction[] }) {
-  return (
-    <>
-      {actions.map((action) => (
-        <Stack.Toolbar.MenuAction
-          key={action.id}
-          {...(action.icon ? { icon: action.icon.ios } : {})}
-          destructive={action.destructive === true}
-          disabled={action.disabled === true}
-          {...(action.checked === undefined ? {} : { isOn: action.checked })}
-          onPress={action.onPress}
-        >
-          {action.label}
-        </Stack.Toolbar.MenuAction>
-      ))}
-    </>
-  )
+function renderIosMenuActions(actions: readonly HeaderMenuAction[]) {
+  return actions.map((action) => (
+    <Stack.Toolbar.MenuAction
+      key={action.id}
+      {...(action.icon ? { icon: action.icon.ios } : {})}
+      destructive={action.destructive === true}
+      disabled={action.disabled === true}
+      {...(action.checked === undefined ? {} : { isOn: action.checked })}
+      onPress={action.onPress}
+    >
+      {action.label}
+    </Stack.Toolbar.MenuAction>
+  ))
 }
 
 export function AndroidHeaderBar({ children }: { children: ReactNode }) {

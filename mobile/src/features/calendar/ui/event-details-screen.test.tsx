@@ -528,6 +528,14 @@ describe("EventDetailsScreen", () => {
     ).toBeTruthy()
   })
 
+  it("renders the updated footer on the device's 12-hour clock", async () => {
+    mockUses24HourClock = false
+    await render(<EventDetailsScreen />)
+    expect(screen.getByTestId("event-details-updated").props.children).toMatch(
+      /^Updated Monday, June 15th, 2026 · 10:00\s?PM$/,
+    )
+  })
+
   it("drops the updated footer for a personal event", async () => {
     mockUseEventDetails.mockReturnValue({
       event: eventDetails({ kind: "personal", userCalendarId: "" }),

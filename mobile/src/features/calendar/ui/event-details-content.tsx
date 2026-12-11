@@ -59,6 +59,7 @@ export function EventDetailsContent({
   displayZone: string
 }) {
   const { t } = useTranslation()
+  const uses24HourClock = useUses24HourClock()
   const description =
     event.description !== undefined && event.description.length > 0
       ? event.description
@@ -88,7 +89,12 @@ export function EventDetailsContent({
           testID="event-details-updated"
         >
           {t("eventDetails.updated", {
-            date: formatFullDateTime(event.exportedAt, locale, displayZone),
+            date: formatFullDateTime(
+              event.exportedAt,
+              locale,
+              displayZone,
+              uses24HourClock,
+            ),
           })}
         </ThemedText>
       )}

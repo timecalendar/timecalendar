@@ -71,12 +71,17 @@ interface AgendaSection {
 }
 
 const MAX_SCROLL_RETRIES = 4
+// How long the opening scroll may take to land before Today is offered
+// anyway (a scroll that never reports its target section as visible).
+export const OPENING_SCROLL_SETTLE_MS = 1000
 
+/** Scrolls to `sectionIndex` when it is a section the list still has. */
 function scrollToSection(
   list: SectionList<CalendarEvent, AgendaSection> | null,
   sectionIndex: number,
+  sectionCount: number,
 ) {
-  if (sectionIndex < 0) return
+  if (sectionIndex < 0 || sectionIndex >= sectionCount) return
   list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
 }
 
@@ -197,11 +202,20 @@ export function AgendaList({
   // The section the latest scroll asked for: a failed measurement retries it,
   // not the opening target.
   const pendingScrollSectionRef = useRef(-1)
+  // The current section count, read by deferred scrolls (a retry frame) that
+  // may run after the sections shrank.
+  const sectionsLengthRef = useRef(0)
+  const retryFrameRef = useRef<number | null>(null)
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
   const loadedThrough = useRef<string | undefined>(undefined)
   const onRowAction = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
+  // The day section the opening scroll is heading for: until it is on screen
+  // the list still shows its first days, which must not offer Today.
+  const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
+  // The same key for the viewability callback, which is created once.
+  const openingTargetKeyRef = useRef<string | null>(null)
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
@@ -222,6 +236,12 @@ export function AgendaList({
             }),
           ),
         ]
+        // The opening scroll has landed once its target day is on screen.
+        const target = openingTargetKeyRef.current
+        if (target !== null && keys.includes(target)) {
+          openingTargetKeyRef.current = null
+          setOpeningScrollDone(true)
+        }
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -251,6 +271,18 @@ export function AgendaList({
   const focusSection = sections.findIndex((section) => section.key >= focusKey)
   const targetSection = focusSection === -1 ? sections.length - 1 : focusSection
 
+  const targetSectionKey = sections[targetSection]?.key
+  useEffect(() => {
+    sectionsLengthRef.current = sections.length
+  })
+  useEffect(
+    () => () => {
+      if (retryFrameRef.current !== null)
+        cancelAnimationFrame(retryFrameRef.current)
+    },
+    [],
+  )
+
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -264,20 +296,39 @@ export function AgendaList({
     const frame = requestAnimationFrame(() => {
       scrolled.current = true
       // The first section is already where the list opens.
-      if (targetSection > 0) {
+      if (targetSection > 0 && targetSectionKey !== undefined) {
         scrollRetries.current = 0
         pendingScrollSectionRef.current = targetSection
-        scrollToSection(listRef.current, targetSection)
+        scrollToSection(
+          listRef.current,
+          targetSection,
+          sectionsLengthRef.current,
+        )
+        // Settled once the target section is on screen (below), the user
+        // scrolls, or the fallback elapses.
+        openingTargetKeyRef.current = targetSectionKey
+        setOpeningTargetKey(targetSectionKey)
+      } else {
+        setOpeningScrollDone(true)
       }
-      setOpeningScrollDone(true)
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, hasSections, targetSection])
+  }, [ready, hasSections, targetSection, targetSectionKey])
+
+  // The fallback when the target day never reports itself on screen.
+  useEffect(() => {
+    if (openingScrollDone || openingTargetKey === null) return
+    const fallback = setTimeout(
+      () => setOpeningScrollDone(true),
+      OPENING_SCROLL_SETTLE_MS,
+    )
+    return () => clearTimeout(fallback)
+  }, [openingScrollDone, openingTargetKey])
 
   const requestScroll = (sectionIndex: number) => {
     scrollRetries.current = 0
     pendingScrollSectionRef.current = sectionIndex
-    scrollToSection(listRef.current, sectionIndex)
+    scrollToSection(listRef.current, sectionIndex, sections.length)
   }
   useImperativeHandle(ref, () => ({
     scrollToToday: () => requestScroll(todaySection),
@@ -331,6 +382,10 @@ export function AgendaList({
         onShowLater()
       }}
       onViewableItemsChanged={onViewableItemsChanged}
+      // A user scroll ends the opening scroll: wherever they go is theirs.
+      onScrollBeginDrag={() => {
+        if (openingTargetKey !== null) setOpeningScrollDone(true)
+      }}
       onScrollToIndexFailed={(info) => {
         if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
         scrollRetries.current += 1
@@ -338,10 +393,18 @@ export function AgendaList({
           y: info.averageItemLength * info.index,
           animated: false,
         })
-        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
-        requestAnimationFrame(() =>
-          scrollToSection(listRef.current, pendingScrollSectionRef.current),
-        )
+        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement,
+        // and only the latest one is kept.
+        if (retryFrameRef.current !== null)
+          cancelAnimationFrame(retryFrameRef.current)
+        retryFrameRef.current = requestAnimationFrame(() => {
+          retryFrameRef.current = null
+          scrollToSection(
+            listRef.current,
+            pendingScrollSectionRef.current,
+            sectionsLengthRef.current,
+          )
+        })
       }}
       ListHeaderComponent={
         <Button

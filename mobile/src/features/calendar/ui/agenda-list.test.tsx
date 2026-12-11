@@ -16,6 +16,7 @@ import {
   agendaKeyExtractor,
   AgendaList,
   type AgendaListHandle,
+  OPENING_SCROLL_SETTLE_MS,
 } from "./agenda-list"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
@@ -219,10 +220,12 @@ describe("AgendaList scrolling", () => {
     events: CalendarEvent[],
     ref?: React.Ref<AgendaListHandle>,
     todayKey = "2026-06-16",
+    onAwayFromTodayChange?: (away: boolean) => void,
   ) {
     return (
       <AgendaList
         ref={ref}
+        onAwayFromTodayChange={onAwayFromTodayChange}
         events={events}
         ready
         window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
@@ -299,5 +302,140 @@ describe("AgendaList scrolling", () => {
     await act(async () => ref.current?.scrollToToday())
     await fail()
     expect(sectionIndices()).toEqual([2, 2])
+  })
+
+  // Reports the headers of `sections` (indices into the rendered sections) as
+  // on screen. VirtualizedSectionList flattens each one-event section into a
+  // header, the event and a footer, so section `i` starts at flat index `3i`.
+  const showSections = async (
+    view: Awaited<ReturnType<typeof render>>,
+    sections: number[],
+  ) =>
+    fireEvent(view.getByTestId("agenda-section-list"), "viewableItemsChanged", {
+      viewableItems: sections.map((section) => ({
+        index: section * 3,
+        key: `header-${section}`,
+        item: {},
+        isViewable: true,
+      })),
+      changed: [],
+    })
+
+  it("does not offer Today while the opening scroll is still landing on the focus day", async () => {
+    const away = jest.fn()
+    const view = await render(
+      agenda(
+        [at("a", "2026-06-10"), at("b", "2026-06-16")],
+        undefined,
+        "2026-06-16",
+        away,
+      ),
+    )
+    // The list still shows its first day while the opening scroll is pending.
+    await showSections(view, [0])
+    await flushFrames()
+    expect(sectionIndices()).toEqual([1])
+    await showSections(view, [0])
+    expect(away).not.toHaveBeenCalledWith(true)
+
+    // The scroll lands on today: settled, and today is on screen.
+    await showSections(view, [1])
+    expect(away).not.toHaveBeenCalledWith(true)
+    // The user scrolling back up now does offer Today.
+    await showSections(view, [0])
+    expect(away).toHaveBeenLastCalledWith(true)
+  })
+
+  it("settles the opening scroll on a user drag or after a fallback delay", async () => {
+    const away = jest.fn()
+    const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
+    const view = await render(agenda(events, undefined, "2026-06-16", away))
+    await flushFrames()
+    await showSections(view, [0])
+    expect(away).not.toHaveBeenCalledWith(true)
+    await act(async () => {
+      jest.advanceTimersByTime(OPENING_SCROLL_SETTLE_MS)
+    })
+    expect(away).toHaveBeenLastCalledWith(true)
+
+    const dragged = jest.fn()
+    await view.unmount()
+    const second = await render(
+      agenda(events, undefined, "2026-06-16", dragged),
+    )
+    await flushFrames()
+    await showSections(second, [0])
+    expect(dragged).not.toHaveBeenCalledWith(true)
+    await fireEvent(
+      second.getByTestId("agenda-section-list"),
+      "scrollBeginDrag",
+    )
+    expect(dragged).toHaveBeenLastCalledWith(true)
+  })
+
+  it("keeps an opening on the first section instant", async () => {
+    const away = jest.fn()
+    const view = await render(
+      agenda(
+        [at("b", "2026-06-16"), at("c", "2026-06-20")],
+        undefined,
+        "2026-06-20",
+        away,
+      ),
+    )
+    await flushFrames()
+    expect(scrollToLocation).not.toHaveBeenCalled()
+    await showSections(view, [0])
+    expect(away).toHaveBeenLastCalledWith(true)
+  })
+
+  const failScroll = async (view: Awaited<ReturnType<typeof render>>) =>
+    fireEvent(view.getByTestId("agenda-section-list"), "scrollToIndexFailed", {
+      index: 3,
+      averageItemLength: 40,
+      highestMeasuredFrameIndex: 0,
+    })
+
+  it("drops a retry whose section no longer exists", async () => {
+    const ref = createRef<AgendaListHandle>()
+    const events = [
+      at("a", "2026-06-10"),
+      at("b", "2026-06-16"),
+      at("c", "2026-06-20"),
+    ]
+    const view = await render(agenda(events, ref, "2026-06-20"))
+    await flushFrames()
+    await act(async () => ref.current?.scrollToToday())
+    scrollToLocation.mockClear()
+    await failScroll(view)
+    // The sections shrink before the retry frame runs.
+    await view.rerender(agenda([at("a", "2026-06-10")], ref, "2026-06-20"))
+    await flushFrames()
+    expect(scrollToLocation).not.toHaveBeenCalled()
+  })
+
+  it("cancels a pending retry frame on unmount", async () => {
+    const ref = createRef<AgendaListHandle>()
+    const view = await render(
+      agenda([at("a", "2026-06-10"), at("b", "2026-06-16")], ref),
+    )
+    await flushFrames()
+    scrollToLocation.mockClear()
+    const request = jest.spyOn(globalThis, "requestAnimationFrame")
+    const cancel = jest.spyOn(globalThis, "cancelAnimationFrame")
+    try {
+      await failScroll(view)
+      const first = request.mock.results.at(-1)?.value as number
+      await failScroll(view)
+      const second = request.mock.results.at(-1)?.value as number
+      // A second failure replaces the first retry instead of stacking it.
+      expect(cancel).toHaveBeenCalledWith(first)
+      expect(cancel).not.toHaveBeenCalledWith(second)
+      await view.unmount()
+      expect(cancel).toHaveBeenCalledWith(second)
+    } finally {
+      request.mockRestore()
+      cancel.mockRestore()
+    }
   })
 })

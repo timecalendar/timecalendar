@@ -120,6 +120,10 @@ export function CalendarScreen() {
   useEffect(() => {
     store.ensure({ mode: timelineMode, firstWeekday }, selectedIndex)
   }, [store, timelineMode, firstWeekday, selectedIndex])
+  // An errored page is settled too: its error state is what the user reads, so
+  // title focus and the page announcement must not wait for a "ready" that
+  // never comes.
+  const selectedStatus = presentPage(selectedIndex).status
   const {
     pageTitleTarget,
     setPageTitleTarget,
@@ -128,7 +132,7 @@ export function CalendarScreen() {
   } = useCalendarTitleFocus({
     view,
     routeFocused: isFocused,
-    presentationReady: presentPage(selectedIndex).status === "ready",
+    presentationReady: selectedStatus === "ready" || selectedStatus === "error",
     pageKey: pageKey(space, selectedIndex),
     heading: timelineHeading,
   })

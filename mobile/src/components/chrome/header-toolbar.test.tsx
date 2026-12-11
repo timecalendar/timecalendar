@@ -1,8 +1,14 @@
 import { fireEvent, render, within } from "@testing-library/react-native"
+import {
+  Children,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
-import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { mockStack, stackToolbarMock } from "@/test-support/stack-toolbar"
 import { Colors } from "@/theme"
 
 import { type HeaderMenu, HeaderToolbar } from "./header-toolbar"
@@ -82,6 +88,122 @@ describe("HeaderToolbar on ios", () => {
     expect(view.getByRole("menuitem", { name: "Hide" }).props.icon).toBe(
       "eye.slash",
     )
+  })
+})
+
+// The direct children expo-router would read off an element, by type.
+function directChildren(element: ReactElement) {
+  const { children } = element.props as { children?: ReactNode }
+  return Children.toArray(children).filter(isValidElement)
+}
+
+describe("HeaderToolbar on ios: expo-router element contract", () => {
+  usePlatform("ios")
+
+  const toolbarTypes: unknown[] = [
+    mockStack.Toolbar.Button,
+    mockStack.Toolbar.Menu,
+    mockStack.Toolbar.View,
+  ]
+  const menuTypes: unknown[] = [
+    mockStack.Toolbar.MenuAction,
+    mockStack.Toolbar.Menu,
+  ]
+
+  // Every direct child must be an expo-router item: a wrapper component or a
+  // <Fragment> would be silently dropped by the native bar on a real iPhone.
+  function expectOnlyExpoRouterChildren(element: ReactElement) {
+    const { children } = element.props as { children?: ReactNode }
+    const all = Children.toArray(children)
+    expect(all.every((child) => isValidElement(child))).toBe(true)
+    for (const child of directChildren(element)) {
+      expect(menuTypes).toContain(child.type)
+      if (child.type === mockStack.Toolbar.Menu) {
+        expectOnlyExpoRouterChildren(child)
+      }
+    }
+  }
+
+  it("hands <Stack.Toolbar> and grouped <Stack.Toolbar.Menu> only expo-router elements", () => {
+    const toolbar = HeaderToolbar({ actions, menu }) as ReactElement
+    expect(toolbar.type).toBe(mockStack.Toolbar)
+    const items = directChildren(toolbar)
+    expect(items.map((item) => toolbarTypes.includes(item.type))).toEqual([
+      true,
+      true,
+    ])
+    const overflow = items[1]!
+    expect(overflow.type).toBe(mockStack.Toolbar.Menu)
+    expectOnlyExpoRouterChildren(overflow)
+    const groups = directChildren(overflow)
+    expect(groups.map((group) => group.type)).toEqual([
+      mockStack.Toolbar.Menu,
+      mockStack.Toolbar.Menu,
+    ])
+    expect(
+      groups.flatMap((group) =>
+        directChildren(group).map((action) => action.type),
+      ),
+    ).toEqual([mockStack.Toolbar.MenuAction, mockStack.Toolbar.MenuAction])
+  })
+
+  it("hands a single-section menu its MenuActions directly, unwrapped", () => {
+    const single: HeaderMenu = {
+      ...menu,
+      sections: [
+        {
+          id: "only",
+          actions: [
+            { id: "share", label: "Share", onPress: jest.fn() },
+            { id: "hide", label: "Hide", onPress: hide },
+            {
+              id: "delete",
+              label: "Delete",
+              destructive: true,
+              onPress: remove,
+            },
+          ],
+        },
+      ],
+    }
+    const toolbar = HeaderToolbar({ menu: single }) as ReactElement
+    const [overflow] = directChildren(toolbar)
+    expect(overflow?.type).toBe(mockStack.Toolbar.Menu)
+    expectOnlyExpoRouterChildren(overflow!)
+    expect(directChildren(overflow!).map((action) => action.type)).toEqual([
+      mockStack.Toolbar.MenuAction,
+      mockStack.Toolbar.MenuAction,
+      mockStack.Toolbar.MenuAction,
+    ])
+  })
+
+  it("renders every MenuAction of a grouped menu through the strict mock", async () => {
+    const view = await render(<HeaderToolbar menu={menu} />)
+    expect(view.getAllByRole("menuitem")).toHaveLength(2)
+    expect(view.getByRole("menuitem", { name: "Hide" })).toBeOnTheScreen()
+    expect(view.getByRole("menuitem", { name: "Delete" })).toBeOnTheScreen()
+  })
+
+  it("renders every MenuAction of a single-section menu through the strict mock", async () => {
+    const view = await render(
+      <HeaderToolbar
+        menu={{
+          ...menu,
+          sections: [
+            {
+              id: "all",
+              actions: [
+                ...menu.sections[0]!.actions,
+                ...menu.sections[1]!.actions,
+              ],
+            },
+          ],
+        }}
+      />,
+    )
+    expect(view.queryByTestId("toolbar-menu-inline")).toBeNull()
+    expect(view.getAllByRole("menuitem")).toHaveLength(2)
+    expect(view.getByRole("menuitem", { name: "Delete" })).toBeOnTheScreen()
   })
 })
 

@@ -1,5 +1,5 @@
 import type { NativeStackNavigationOptions } from "expo-router"
-import { createElement, type ReactNode } from "react"
+import { Children, createElement, isValidElement, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
 
 // An inspectable stand-in for expo-router's <Stack.Screen> / <Stack.Toolbar>:
@@ -44,12 +44,25 @@ type ItemProps = {
 // Native-only props the RN host views do not type, kept for assertions.
 const nativeProps = (props: Record<string, unknown>) => props
 
+// Like expo-router ~58 on iOS (`processHeaderItemsForPlatform.ios`,
+// `StackToolbarMenu`), keeps only the direct children whose element type is
+// one of `allowed`: a wrapper component or a <Fragment> is dropped, never
+// mounted, so a test sees exactly what the native bar would.
+function directChildrenOfType(
+  children: ReactNode,
+  allowed: readonly unknown[],
+): ReactNode[] {
+  return Children.toArray(children).filter(
+    (child) => isValidElement(child) && allowed.includes(child.type),
+  )
+}
+
 const host = {
   toolbar: ({ placement, children }: ItemProps) =>
     createElement(
       View,
       { testID: `toolbar-${placement ?? "bottom"}` },
-      children,
+      directChildrenOfType(children, [host.button, host.menu, host.view]),
     ),
   button: (props: ItemProps) =>
     createElement(Pressable, {
@@ -69,7 +82,7 @@ const host = {
         accessibilityLabel: props.accessibilityLabel,
         ...nativeProps({ icon: props.icon }),
       },
-      props.children,
+      directChildrenOfType(props.children, [host.menuAction, host.menu]),
     ),
   menuAction: (props: ItemProps) =>
     createElement(

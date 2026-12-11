@@ -14,7 +14,7 @@ import {
   AndroidHeaderBar,
   AndroidHeaderMenu,
   type HeaderMenu,
-  IosHeaderMenu,
+  renderIosHeaderMenu,
 } from "@/components/chrome/header-toolbar"
 import { materialSymbolSource } from "@/components/chrome/native-icons"
 import { useTheme } from "@/theme"
@@ -77,7 +77,7 @@ function IosSheetHeader({
       </Stack.Toolbar>
       {save || menu ? (
         <Stack.Toolbar placement="right">
-          {menu ? <IosHeaderMenu menu={menu} /> : null}
+          {menu ? renderIosHeaderMenu(menu) : null}
           {save && loading ? (
             <Stack.Toolbar.View hidesSharedBackground>
               <ActivityIndicator accessibilityLabel={save.label} />
