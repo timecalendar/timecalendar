@@ -8,12 +8,23 @@ describe("hasExamKeyword", () => {
     "Partiels S1",
     "DS Mathématiques",
     "Contrôle continu",
-    "CONTRÔLE de physique",
     "Galop d'essai",
     "Évaluation orale",
     "CC2 - Anglais",
     "Rattrapage CT",
     "Midterm review",
+    "Exam1",
+    "Contrôle",
+    "Évaluation 2",
+    "Contrôle2",
+    "Contrôle n°3",
+    "Contrôle terminal",
+    "Évaluation finale",
+    "Évaluation écrite d'anglais",
+    "Contrôle sur table",
+    "Contrôle des connaissances",
+    "Évaluation intermédiaire",
+    "Anglais - évaluation orale",
   ])("detects %s", (title) => {
     expect(hasExamKeyword(title)).toBe(true)
   })
@@ -24,6 +35,21 @@ describe("hasExamKeyword", () => {
     "Accès réseau",
     "Contrôle de gestion",
     "TD Accessibilité",
+    "Évaluation financière",
+    "Contrôle qualité",
+    "Contrôle interne",
+    "Contrôle commande",
+    "Contrôle moteur",
+    "Contrôle fiscal",
+    "Example project",
+    "Examinateur",
+    "Temps partiel",
+    "Travail à temps partiel",
+    "Anglais oral",
+    "Évaluation des politiques publiques",
+    // A subject-only "contrôle de X" reads exactly like a course name
+    // ("Contrôle de gestion"): weak words need a qualifier or a number.
+    "CONTRÔLE de physique",
   ])("does not flag %s", (title) => {
     expect(hasExamKeyword(title)).toBe(false)
   })

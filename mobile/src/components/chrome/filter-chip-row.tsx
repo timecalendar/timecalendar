@@ -46,7 +46,7 @@ export type FilterChipRowProps = {
 // palette, the checkmark leading icon and Role.Checkbox semantics come from
 // the platform). iOS has no system chip control: it draws the capsule toggles
 // Mail and Photos put under their search field, on the brand wash when
-// selected, as buttons carrying the selected state.
+// selected, as toggle buttons (VoiceOver reads the on/off value).
 export function FilterChipRow(props: FilterChipRowProps) {
   return Platform.OS === "android" ? (
     <MaterialChipRow {...props} />
@@ -126,8 +126,8 @@ function CapsuleChip({ chip }: { chip: FilterChipItem }) {
   return (
     <Pressable
       testID={chip.testID}
-      accessibilityRole="button"
-      accessibilityState={{ selected: chip.selected }}
+      accessibilityRole="togglebutton"
+      accessibilityState={{ checked: chip.selected }}
       accessibilityHint={chip.accessibilityHint}
       onPress={chip.onPress}
       style={styles.iosTarget}

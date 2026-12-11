@@ -16,6 +16,7 @@ export {
 } from "./documents"
 export {
   type ChecklistMatch,
+  countHiddenPastMatches,
   DEFAULT_SEARCH_FILTERS,
   hasContentFilter,
   type HighlightedText,

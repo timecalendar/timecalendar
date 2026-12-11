@@ -153,11 +153,11 @@ describe("SearchScreen", () => {
     await render(<SearchScreen />)
     expect(
       screen.getByTestId("search-filter-upcoming").props.accessibilityState,
-    ).toEqual({ selected: true })
+    ).toEqual({ checked: true })
     expect(
       screen.getByTestId("search-filter-all").props.accessibilityState,
     ).toEqual({
-      selected: false,
+      checked: false,
     })
   })
 
@@ -192,11 +192,11 @@ describe("SearchScreen", () => {
     expect(
       screen.getByTestId("search-filter-all").props.accessibilityState,
     ).toEqual({
-      selected: true,
+      checked: true,
     })
     expect(
       screen.getByTestId("search-filter-upcoming").props.accessibilityState,
-    ).toEqual({ selected: false })
+    ).toEqual({ checked: false })
   })
 
   it("groups checklist-only matches under In your tasks", async () => {
@@ -230,7 +230,7 @@ describe("SearchScreen", () => {
     ).toBeTruthy()
     expect(
       screen.getByTestId("search-filter-exams").props.accessibilityState,
-    ).toEqual({ selected: true })
+    ).toEqual({ checked: true })
   })
 
   it("lists personal events and events with tasks from the quick filters", async () => {
@@ -293,6 +293,85 @@ describe("SearchScreen", () => {
     await act(async () => typeInSearchBar("introuvable"))
     expect(screen.getByTestId("search-no-results")).toBeTruthy()
     expect(screen.getByText("No results")).toBeTruthy()
+  })
+
+  it("offers past matches when nothing upcoming matches", async () => {
+    mockUseSearchIndex.mockReturnValue(
+      index({
+        documents: buildSearchDocuments(
+          sources({
+            syncedRows: [
+              syncedRow({
+                uid: "old-1",
+                title: "Anglais",
+                startsAt: at(-50),
+                endsAt: at(-49),
+              }),
+              syncedRow({
+                uid: "old-2",
+                title: "Anglais",
+                startsAt: at(-30),
+                endsAt: at(-29),
+              }),
+            ],
+          }),
+        ),
+      }),
+    )
+    await render(<SearchScreen />)
+    await act(async () => typeInSearchBar("anglais"))
+    expect(screen.getByTestId("search-past-hint")).toBeTruthy()
+    expect(screen.getByText("2 past events match.")).toBeTruthy()
+    expect(
+      screen.getByTestId("search-show-past").props.accessibilityLabel,
+    ).toBe("Show all, including 2 past events")
+    await act(async () =>
+      fireEvent.press(screen.getByTestId("search-show-past")),
+    )
+    expect(resultIds()).toEqual(["old-2", "old-1"])
+    expect(
+      screen.getByTestId("search-filter-upcoming").props.accessibilityState,
+    ).toEqual({ checked: false })
+  })
+
+  it("keeps the plain empty state when no past event matches either", async () => {
+    await render(<SearchScreen />)
+    await act(async () => typeInSearchBar("introuvable"))
+    expect(screen.queryByTestId("search-past-hint")).toBeNull()
+  })
+
+  it("translates the past hint in French", async () => {
+    await i18n.changeLanguage("fr")
+    await render(<SearchScreen />)
+    // "Économie générale" has one past session; filter to it with "Tout" off.
+    await act(async () => typeInSearchBar("economie"))
+    await act(async () =>
+      fireEvent.press(screen.getByTestId("search-filter-exams")),
+    )
+    expect(screen.getByTestId("search-no-results")).toBeTruthy()
+    await act(async () =>
+      fireEvent.press(screen.getByTestId("search-filter-exams")),
+    )
+    mockUseSearchIndex.mockReturnValue(
+      index({
+        documents: buildSearchDocuments(
+          sources({
+            syncedRows: [
+              syncedRow({
+                uid: "old",
+                title: "Économie",
+                startsAt: at(-5),
+                endsAt: at(-4),
+              }),
+            ],
+          }),
+        ),
+      }),
+    )
+    await act(async () => typeInSearchBar("économie "))
+    expect(screen.getByText("Rien à venir")).toBeTruthy()
+    expect(screen.getByText("1 résultat passé correspond.")).toBeTruthy()
+    expect(screen.getByText("Tout afficher")).toBeTruthy()
   })
 
   it("clears the query from the native cancel button", async () => {

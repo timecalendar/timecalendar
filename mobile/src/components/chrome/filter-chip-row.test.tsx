@@ -41,15 +41,15 @@ const renderRow = (onPress = jest.fn()) =>
 describe("FilterChipRow on ios", () => {
   usePlatform("ios")
 
-  it("renders capsule buttons carrying their selected state", async () => {
+  it("renders capsule toggle buttons carrying their checked state", async () => {
     const onPress = jest.fn()
     const view = await renderRow(onPress)
     const upcoming = view.getByTestId("chip-upcoming")
-    expect(upcoming.props.accessibilityRole).toBe("button")
-    expect(upcoming.props.accessibilityState).toEqual({ selected: true })
+    expect(upcoming.props.accessibilityRole).toBe("togglebutton")
+    expect(upcoming.props.accessibilityState).toEqual({ checked: true })
     expect(upcoming.props.accessibilityHint).toBe("Shows only upcoming events")
     expect(view.getByTestId("chip-all").props.accessibilityState).toEqual({
-      selected: false,
+      checked: false,
     })
     expect(within(upcoming).getByText("Upcoming")).toBeTruthy()
     fireEvent.press(view.getByTestId("chip-all"))

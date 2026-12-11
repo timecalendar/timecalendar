@@ -7,6 +7,7 @@ import {
 
 import { buildSearchDocuments, type SearchSources } from "./documents"
 import {
+  countHiddenPastMatches,
   DEFAULT_SEARCH_FILTERS,
   hasContentFilter,
   isUnfiltered,
@@ -512,5 +513,84 @@ describe("snippetAround", () => {
       { start: text.length - 5, end: text.length },
     ])
     expect(snippet.ranges).toEqual([{ start: 0, end: 5 }])
+  })
+})
+
+describe("countHiddenPastMatches", () => {
+  const rows: Partial<SearchSources> = {
+    syncedRows: [
+      syncedRow({ uid: "past-1", startsAt: future(2), endsAt: future(2, 10) }),
+      syncedRow({ uid: "past-2", startsAt: future(3), endsAt: future(3, 10) }),
+      syncedRow({ uid: "next", startsAt: future(14), endsAt: future(14, 10) }),
+      syncedRow({
+        uid: "other",
+        title: "Chimie",
+        startsAt: future(1),
+        endsAt: future(1, 10),
+      }),
+    ],
+  }
+  const documents = buildSearchDocuments(sources(rows))
+
+  it("counts the past matches Upcoming hides", () => {
+    expect(
+      countHiddenPastMatches(documents, {
+        query: "math",
+        filters: DEFAULT_SEARCH_FILTERS,
+        now: NOW,
+      }),
+    ).toBe(2)
+  })
+
+  it("keeps the other filters", () => {
+    expect(
+      countHiddenPastMatches(documents, {
+        query: "math",
+        filters: { ...DEFAULT_SEARCH_FILTERS, exams: true },
+        now: NOW,
+      }),
+    ).toBe(0)
+  })
+
+  it("counts every past event for an empty query", () => {
+    expect(
+      countHiddenPastMatches(documents, {
+        query: "",
+        filters: DEFAULT_SEARCH_FILTERS,
+        now: NOW,
+      }),
+    ).toBe(3)
+  })
+
+  it("is zero when Upcoming is off", () => {
+    expect(
+      countHiddenPastMatches(documents, {
+        query: "math",
+        filters: NO_SEARCH_FILTERS,
+        now: NOW,
+      }),
+    ).toBe(0)
+  })
+})
+
+describe("snippetAround — character boundaries", () => {
+  const ACUTE = String.fromCodePoint(0x0301)
+
+  it("never starts a snippet on a combining mark", () => {
+    // Put the lead cut exactly on the mark after "e": text[24] is the mark.
+    const text = `${"x".repeat(23)}e${ACUTE}${"y".repeat(20)}cible${"z".repeat(80)}`
+    const start = text.indexOf("cible")
+    const snippet = snippetAround(text, [{ start, end: start + 5 }])
+    expect(snippet.text.charCodeAt(1)).not.toBe(0x0301)
+    const [range] = snippet.ranges
+    expect(range && snippet.text.slice(range.start, range.end)).toBe("cible")
+  })
+
+  it("never ends a snippet inside a surrogate pair", () => {
+    const emoji = String.fromCodePoint(0x1f600)
+    const text = `cible${"a".repeat(84)}${emoji}${"b".repeat(40)}`
+    const snippet = snippetAround(text, [{ start: 0, end: 5 }])
+    const body = snippet.text.slice(0, -1)
+    expect(body.endsWith(emoji)).toBe(true)
   })
 })

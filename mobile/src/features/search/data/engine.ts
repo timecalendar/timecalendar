@@ -161,6 +161,27 @@ function rangeOf(
 }
 
 /** Cut a description down to a window around its first highlighted range. */
+// A cut must not fall inside a character: between a surrogate pair's halves
+// or between a letter and the combining marks that decorate it.
+function continuesCharacter(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  return (
+    (code >= 0xdc00 && code <= 0xdfff) || (code >= 0x0300 && code <= 0x036f)
+  )
+}
+
+function clusterStart(text: string, index: number): number {
+  let at = index
+  while (at > 0 && continuesCharacter(text, at)) at -= 1
+  return at
+}
+
+function clusterEnd(text: string, index: number): number {
+  let at = index
+  while (at < text.length && continuesCharacter(text, at)) at += 1
+  return at
+}
+
 export function snippetAround(
   text: string,
   ranges: readonly TextRange[],
@@ -174,7 +195,8 @@ export function snippetAround(
     const space = text.indexOf(" ", start)
     if (space !== -1 && space < first.start) start = space + 1
   }
-  const end = Math.min(text.length, start + SNIPPET_LENGTH)
+  start = clusterStart(text, start)
+  const end = clusterEnd(text, Math.min(text.length, start + SNIPPET_LENGTH))
   const prefix = start > 0 ? "…" : ""
   const suffix = end < text.length ? "…" : ""
   const shift = prefix.length - start
@@ -311,6 +333,44 @@ function byTimeline(now: number) {
   }
 }
 
+function matchFor(
+  document: SearchDocument,
+  tokens: readonly string[],
+): DocumentMatch | undefined {
+  if (tokens.length > 0) return matchDocument(document, tokens)
+  return {
+    hit: {
+      document,
+      score: 0,
+      highlights: {},
+      descriptionSnippet: undefined,
+      checklistMatches: [],
+    },
+    neededChecklist: false,
+  }
+}
+
+/**
+ * How many past events the "Upcoming" filter hides from this request: the
+ * matches that turning it off would add. Zero when "Upcoming" is off.
+ */
+export function countHiddenPastMatches(
+  documents: readonly SearchDocument[],
+  { query, filters, now }: SearchRequest,
+): number {
+  if (!filters.upcoming) return 0
+  const tokens = queryTokens(query)
+  const nowMs = now.getTime()
+  const others = { ...filters, upcoming: false }
+  let count = 0
+  for (const document of documents) {
+    if (isUpcoming(document, nowMs)) continue
+    if (!passesFilters(document, others, nowMs)) continue
+    if (matchFor(document, tokens) !== undefined) count += 1
+  }
+  return count
+}
+
 /**
  * Search the pre-folded documents. An empty query lists every document the
  * filters keep (the quick filters); grouping is "upcoming" / "past" by end
@@ -330,19 +390,7 @@ export function searchDocuments(
 
   for (const document of documents) {
     if (!passesFilters(document, filters, nowMs)) continue
-    const match: DocumentMatch | undefined =
-      tokens.length === 0
-        ? {
-            hit: {
-              document,
-              score: 0,
-              highlights: {},
-              descriptionSnippet: undefined,
-              checklistMatches: [],
-            },
-            neededChecklist: false,
-          }
-        : matchDocument(document, tokens)
+    const match = matchFor(document, tokens)
     if (match === undefined) continue
     const group: SearchGroup = match.neededChecklist
       ? "tasks"

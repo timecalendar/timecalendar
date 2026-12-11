@@ -1,3 +1,4 @@
+import { foldString } from "@/features/search/data"
 import {
   getString,
   isStringArray,
@@ -17,10 +18,6 @@ export const MAX_RECENT_SEARCHES = 5
 const MAX_QUERY_LENGTH = 80
 
 const KEY = STORAGE_KEYS.recentSearches
-
-function foldKey(query: string): string {
-  return query.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-}
 
 /** Total parser: anything but a JSON string array reads as no history. */
 export function parseRecentSearches(raw: string | undefined): string[] {
@@ -53,11 +50,11 @@ export function withRecentSearch(
   if (trimmed.length === 0 || trimmed.length > MAX_QUERY_LENGTH) {
     return [...history]
   }
-  const key = foldKey(trimmed)
-  return [trimmed, ...history.filter((entry) => foldKey(entry) !== key)].slice(
-    0,
-    MAX_RECENT_SEARCHES,
-  )
+  const key = foldString(trimmed)
+  return [
+    trimmed,
+    ...history.filter((entry) => foldString(entry) !== key),
+  ].slice(0, MAX_RECENT_SEARCHES)
 }
 
 export function getRecentSearches(): string[] {

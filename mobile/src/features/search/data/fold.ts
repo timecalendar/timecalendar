@@ -8,16 +8,28 @@
 // the text the user sees, even when folding changes the length ("œ" → "oe", a
 // decomposed "e" + U+0301 → "e").
 
-const COMBINING_MARKS = /[̀-ͯ]/g
+// The Combining Diacritical Marks block, by code point: a literal range of
+// combining marks in a regex is invisible in review.
+const COMBINING_FIRST = 0x0300
+const COMBINING_LAST = 0x036f
+
+function stripCombiningMarks(value: string): string {
+  let stripped = ""
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    if (code < COMBINING_FIRST || code > COMBINING_LAST) stripped += char
+  }
+  return stripped
+}
 
 // Ligatures and typographic variants French timetables actually contain.
 const SPECIAL_FOLDS: Readonly<Record<string, string>> = {
   œ: "oe",
   æ: "ae",
   ß: "ss",
-  "’": "'",
-  "‘": "'",
-  " ": " ",
+  [String.fromCodePoint(0x2019)]: "'", // right single quotation mark
+  [String.fromCodePoint(0x2018)]: "'", // left single quotation mark
+  [String.fromCodePoint(0x00a0)]: " ", // no-break space
 }
 
 /** A half-open `[start, end)` range of UTF-16 offsets into a source string. */
@@ -39,7 +51,7 @@ function foldCodePoint(char: string): string {
   const lower = char.toLowerCase()
   const special = SPECIAL_FOLDS[lower]
   if (special !== undefined) return special
-  return lower.normalize("NFD").replace(COMBINING_MARKS, "")
+  return stripCombiningMarks(lower.normalize("NFD"))
 }
 
 /** Fold a string without tracking offsets (queries, keyword tests). */
@@ -56,6 +68,18 @@ export function foldText(source: string): FoldedText {
   for (const char of source) {
     const folded = foldCodePoint(char)
     const end = offset + char.length
+    if (folded.length === 0) {
+      // A dropped combining mark belongs to the character it decorates: grow
+      // that character's span over it, so a highlight never ends between a
+      // base letter and its accent (a split cluster renders as two glyphs).
+      for (
+        let unit = ends.length - 1;
+        unit >= 0 && ends[unit] === offset;
+        unit -= 1
+      ) {
+        ends[unit] = end
+      }
+    }
     for (let unit = 0; unit < folded.length; unit += 1) {
       starts.push(offset)
       ends.push(end)

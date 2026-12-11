@@ -143,3 +143,34 @@ describe("resultRowModel", () => {
     expect(model.value).toBe("Mon 14")
   })
 })
+
+describe("resultRowModel — decomposed accents", () => {
+  const ACUTE = String.fromCodePoint(0x0301)
+  const CEDILLA = String.fromCodePoint(0x0327)
+
+  function titleSpans(title: string, query: string) {
+    const model = resultRowModel(
+      firstHit(query, { syncedRows: [syncedRow({ title })] }),
+      context,
+    )
+    return (model.highlights.label ?? []).map((range) =>
+      model.label.slice(range.start, range.end),
+    )
+  }
+
+  it("keeps a decomposed é inside the highlight", () => {
+    expect(titleSpans(`Cafe${ACUTE} litte${ACUTE}raire`, "cafe")).toEqual([
+      `Cafe${ACUTE}`,
+    ])
+  })
+
+  it("keeps a decomposed ç inside the highlight", () => {
+    expect(titleSpans(`Franc${CEDILLA}ais e${ACUTE}crit`, "franc")).toEqual([
+      `Franc${CEDILLA}`,
+    ])
+  })
+
+  it("highlights a whole œ for an oe query", () => {
+    expect(titleSpans("Œuvres complètes", "oeuvre")).toEqual(["Œuvre"])
+  })
+})
