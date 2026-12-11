@@ -189,7 +189,9 @@ export function selectUpcomingExams(
     .map((event) => ({ event, countdown: countdownFor(event, now, zone) }))
 }
 
-export const MAX_PICKER_EVENTS = 40
+// About three weeks of a full timetable inside the 30-day window, so a task
+// can attach to a class several weeks out.
+export const MAX_PICKER_EVENTS = 80
 
 /**
  * The not-yet-finished events a quick-add task can attach to, soonest first.

@@ -13,6 +13,7 @@ export {
 } from "./apply"
 export { normalizeSubjectEmoji, SUBJECT_EMOJIS } from "./emojis"
 export {
+  type EventSubjectState,
   type SubjectActions,
   type SubjectOverrideSnapshot,
   type SubjectOverridesState,

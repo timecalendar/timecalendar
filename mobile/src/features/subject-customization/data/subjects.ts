@@ -1,3 +1,4 @@
+import { toSubjectOverrideMap } from "./apply"
 import { normalizeSubjectKey } from "./normalize"
 import type { SubjectOverride } from "./types"
 
@@ -28,11 +29,16 @@ export interface SubjectEntry {
   customized: boolean
 }
 
+// A tie goes to the smaller string, so the shown spelling and color never
+// depend on the order SQLite happens to return the GROUP BY rows in.
 function mostFrequent(counts: ReadonlyMap<string, number>): string | undefined {
   let best: string | undefined
   let bestCount = -1
   for (const [value, count] of counts) {
-    if (count > bestCount) {
+    if (
+      count > bestCount ||
+      (count === bestCount && best !== undefined && value < best)
+    ) {
       best = value
       bestCount = count
     }
@@ -75,7 +81,10 @@ export function buildSubjectList(
     group.total += row.occurrences
   }
 
-  const byKey = new Map(overrides.map((o) => [o.normalizedKey, o]))
+  // An override that degraded to nothing on read is not a customization: the
+  // course lists under its feed name, and its editor starts empty (a Save then
+  // replaces the stored row, a clear deletes it).
+  const byKey = toSubjectOverrideMap(overrides)
   const keys = new Set([...groups.keys(), ...byKey.keys()])
 
   const entries: SubjectEntry[] = []

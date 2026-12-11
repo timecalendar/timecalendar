@@ -43,8 +43,25 @@ export function normalizeHexColor(
   return match?.[1] === undefined ? undefined : `#${match[1].toUpperCase()}`
 }
 
-// Cut at a code-point boundary, never inside a surrogate pair, so an emoji in a
-// custom name or note can be dropped whole by the cap but never split in half.
+// Code points that only extend the one before them: the zero-width joiner of
+// an emoji sequence ("👨‍💻"), the emoji presentation selector (VS16), the skin
+// tone modifiers and the combining accents. Ranges by code point — no `\p{…}`
+// property escape (Hermes; the tools/eslint-rules source contract).
+const ZWJ = 0x200d
+
+function extendsPrevious(code: number | undefined): boolean {
+  if (code === undefined) return false
+  return (
+    code === ZWJ ||
+    code === 0xfe0f ||
+    (code >= 0x1f3fb && code <= 0x1f3ff) ||
+    (code >= 0x0300 && code <= 0x036f)
+  )
+}
+
+// Cut at a code-point boundary, never inside a surrogate pair, and backed off
+// to the start of a joined sequence: a cap landing inside "👨‍💻" or "⚖️" drops
+// the whole emoji rather than leaving "👨" plus a dangling joiner.
 function cleanText(
   value: string | null | undefined,
   maxLength: number,
@@ -52,9 +69,17 @@ function cleanText(
   const trimmed = value?.trim() ?? ""
   if (trimmed === "") return undefined
   const codePoints = Array.from(trimmed)
-  return codePoints.length <= maxLength
-    ? trimmed
-    : codePoints.slice(0, maxLength).join("").trimEnd()
+  if (codePoints.length <= maxLength) return trimmed
+  let end = maxLength
+  while (
+    end > 0 &&
+    (extendsPrevious(codePoints[end]?.codePointAt(0)) ||
+      codePoints[end - 1]?.codePointAt(0) === ZWJ)
+  ) {
+    end -= 1
+  }
+  const cut = codePoints.slice(0, end).join("").trimEnd()
+  return cut === "" ? undefined : cut
 }
 
 // Total decoding: a hand-edited or future row with a blank field, a malformed

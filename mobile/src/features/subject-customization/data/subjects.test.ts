@@ -39,6 +39,21 @@ describe("buildSubjectList", () => {
     })
   })
 
+  // GROUP BY output order is not a contract: on a tie, the shown spelling and
+  // color must not flip between two reads of the same feed.
+  it("breaks a spelling or color tie the same way whatever the row order", () => {
+    const rows = [
+      { title: "inf3042", color: "#222222", occurrences: 2 },
+      { title: "INF3042", color: "#111111", occurrences: 2 },
+    ]
+    const forward = buildSubjectList(rows, [])
+    expect(buildSubjectList([...rows].reverse(), [])).toEqual(forward)
+    expect(forward[0]).toMatchObject({
+      rawTitle: "INF3042",
+      feedColor: "#111111",
+    })
+  })
+
   it("pins customized subjects first, then sorts by effective name", () => {
     const list = buildSubjectList(
       [

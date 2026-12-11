@@ -1,4 +1,10 @@
-import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react-native"
 
 import { haptics } from "@/design"
 import {
@@ -159,6 +165,92 @@ describe("TasksHubScreen", () => {
 
     await fireEvent.press(view.getByTestId("tasks-hub-owner-t1"))
     expect(mockPush).toHaveBeenCalledWith("/event-details/td-bdd")
+  })
+
+  describe("a long Overdue backlog", () => {
+    // One overdue task per past class, `days` days before NOW (newest first
+    // = smallest `days`), plus one task due today that must stay reachable.
+    function overdueTask(days: number): HubTask {
+      const start = new Date(NOW.getTime() - days * 86_400_000 - 3_600_000)
+      const owner = timedEvent(
+        `old-${days}`,
+        start.toISOString(),
+        new Date(start.getTime() + 3_600_000).toISOString(),
+        { title: `Old class ${days}` },
+      )
+      return {
+        item: checklistItem(`o${days}`, owner.id, {
+          content: `Overdue ${days}`,
+        }),
+        owner,
+      }
+    }
+    const todayTask: HubTask = {
+      item: checklistItem("today", "td-bdd", { content: "Rendre le TP" }),
+      owner: bdd,
+    }
+    const backlog = (count: number) =>
+      // Shuffled on purpose: the bucket orders by recency, not input order.
+      Array.from({ length: count }, (_, i) => overdueTask(i + 1)).reverse()
+
+    async function renderHub(tasks: HubTask[]) {
+      mockUseTasksHub.mockReturnValue(hub(tasks))
+      return render(<TasksHubScreen />)
+    }
+    const overdueIds = (view: Awaited<ReturnType<typeof renderHub>>) =>
+      within(view.getByTestId("tasks-hub-bucket-overdue"))
+        .getAllByTestId(/^tasks-hub-task-[^-]+$/u)
+        .map((row) => row.props.testID as string)
+
+    it("lists five or fewer overdue tasks directly, with no expander", async () => {
+      const view = await renderHub([...backlog(5), todayTask])
+      expect(overdueIds(view)).toEqual(
+        [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
+      )
+      expect(view.queryByTestId("tasks-hub-overdue-toggle")).toBeNull()
+      expect(view.getByTestId("tasks-hub-task-today")).toBeTruthy()
+    })
+
+    it("shows the five most recent, then reveals and folds the rest", async () => {
+      const view = await renderHub([...backlog(32), todayTask])
+      expect(overdueIds(view)).toEqual(
+        [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
+      )
+      expect(view.queryByTestId("tasks-hub-task-o6")).toBeNull()
+      // Today is not buried under the backlog.
+      expect(view.getByTestId("tasks-hub-task-today")).toBeTruthy()
+
+      const toggle = () => view.getByTestId("tasks-hub-overdue-toggle")
+      expect(toggle()).toHaveTextContent("Show 27 more overdue tasks")
+      expect(toggle().props.accessibilityState).toMatchObject({
+        expanded: false,
+      })
+
+      await fireEvent.press(toggle())
+      expect(haptics.selection).toHaveBeenCalled()
+      expect(overdueIds(view)).toHaveLength(32)
+      expect(overdueIds(view).at(-1)).toBe("tasks-hub-task-o32")
+      expect(toggle()).toHaveTextContent("Show fewer overdue tasks")
+      expect(toggle().props.accessibilityState).toMatchObject({
+        expanded: true,
+      })
+
+      await fireEvent.press(toggle())
+      expect(overdueIds(view)).toHaveLength(5)
+    })
+
+    it("counts the hidden tasks in French, singular and plural", async () => {
+      await i18n.changeLanguage("fr")
+      const one = await renderHub(backlog(6))
+      expect(one.getByTestId("tasks-hub-overdue-toggle")).toHaveTextContent(
+        "Afficher 1 autre tâche en retard",
+      )
+      await cleanup()
+      const many = await renderHub(backlog(9))
+      expect(many.getByTestId("tasks-hub-overdue-toggle")).toHaveTextContent(
+        "Afficher 4 autres tâches en retard",
+      )
+    })
   })
 
   it("ticks a task with haptics and offers Undo", async () => {

@@ -433,9 +433,10 @@ describe("selectPickerEvents", () => {
         "2026-12-15T09:00:00Z",
       ),
     )
-    const pinnedLast = selectPickerEvents(many, NOW, ZONE, "e42")
+    const pastCap = `e${MAX_PICKER_EVENTS + 2}`
+    const pinnedLast = selectPickerEvents(many, NOW, ZONE, pastCap)
     expect(pinnedLast).toHaveLength(MAX_PICKER_EVENTS + 1)
-    expect(pinnedLast.at(-1)?.id).toBe("e42")
+    expect(pinnedLast.at(-1)?.id).toBe(pastCap)
     expect(selectPickerEvents(many, NOW, ZONE, "e00")).toHaveLength(
       MAX_PICKER_EVENTS,
     )

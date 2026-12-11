@@ -147,33 +147,61 @@ describe("reads", () => {
     )
   })
 
-  it("resolves the effective subject of a synced event", async () => {
-    mockRows.calendar_events = [{ title: "INF3042", color: "#222222" }]
-    const { result } = await renderHook(() => useEventSubject("ev-1"))
-    expect(result.current).toMatchObject({
+  const feedRow = { title: "INF3042", color: "#222222" }
+
+  it("applies the overrides to the event row the caller already loaded", async () => {
+    const { result } = await renderHook(() => useEventSubject(feedRow))
+    expect(result.current.ready).toBe(true)
+    expect(result.current.subject).toMatchObject({
       title: "Algorithmique",
       color: "#1565C0",
       note: "Salle 12",
       isCustomized: true,
+      originalTitle: "INF3042",
     })
   })
 
-  it("waits for the overrides before resolving an event's subject", async () => {
-    mockRows.calendar_events = [{ title: "INF3042", color: "#222222" }]
+  // The cold-open flash guard: until the overrides resolve the screen must
+  // hold its loading state rather than paint the feed title.
+  it("is not ready while the overrides are loading, then resolves", async () => {
     mockReady = { subject_overrides: false }
-    const { result } = await renderHook(() => useEventSubject("ev-1"))
-    expect(result.current).toBeUndefined()
+    const { result, rerender } = await renderHook(() =>
+      useEventSubject(feedRow),
+    )
+    expect(result.current).toEqual({ subject: undefined, ready: false })
+
+    mockReady = {}
+    await rerender({})
+    expect(result.current.subject?.title).toBe("Algorithmique")
   })
 
-  it("is undefined for a personal event or an untitled one", async () => {
-    mockRows.calendar_events = []
+  it("is ready with the feed subject when the overrides read failed", async () => {
+    mockReady = { subject_overrides: false }
+    mockErrors = { subject_overrides: new Error("no such table") }
+    // A failed read serves no rows (the seam resets data on error).
+    mockRows.subject_overrides = []
+    const { result } = await renderHook(() => useEventSubject(feedRow))
+    expect(result.current.ready).toBe(true)
+    expect(result.current.subject).toMatchObject({
+      title: "INF3042",
+      color: "#222222",
+      isCustomized: false,
+    })
+  })
+
+  it("is ready and empty for a personal event or an untitled one", async () => {
+    mockReady = { subject_overrides: false }
     expect(
-      (await renderHook(() => useEventSubject("p-1"))).result.current,
-    ).toBe(undefined)
-    mockRows.calendar_events = [{ title: "  ", color: "#222222" }]
+      (await renderHook(() => useEventSubject(undefined))).result.current,
+    ).toEqual({ subject: undefined, ready: true })
+    mockReady = {}
     expect(
-      (await renderHook(() => useEventSubject("ev-2"))).result.current,
-    ).toBe(undefined)
+      (
+        await renderHook(() =>
+          useEventSubject({ title: "  ", color: "#222222" }),
+        )
+      ).result.current,
+    ).toEqual({ subject: undefined, ready: true })
   })
 })
 
