@@ -2511,6 +2511,60 @@ describe("OwnedCalendarShell", () => {
         }
       }
 
+      const headerHeight = () =>
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-date-header").props.style,
+        ).height
+      const readAnimatedStyle = Reanimated.getAnimatedStyle as unknown as (
+        node: unknown,
+      ) => Record<string, unknown>
+      /** The overlay's static style with its live (UI-thread) height on top. */
+      const overlayStyle = () => {
+        const overlay = screen.getByTestId(
+          "owned-calendar-all-day-overlay",
+          HIDDEN,
+        )
+        return {
+          ...StyleSheet.flatten(overlay.props.style),
+          ...readAnimatedStyle(overlay),
+        } as Record<string, unknown>
+      }
+      // Two 18pt rows, a 2pt gap and 4pt padding above and below.
+      const TWO_ROWS = 46
+
+      it("floats the all-day lane over the timeline below a constant weekday strip", async () => {
+        await renderAllDay(["exams", "trip"])
+        expect(headerHeight()).toBe(56)
+        expect(overlayStyle()).toMatchObject({
+          position: "absolute",
+          top: 56,
+          left: 0,
+          right: 0,
+          zIndex: 2,
+          height: TWO_ROWS,
+          backgroundColor: Colors.light.calendarChrome,
+        })
+        const overlay = screen.getByTestId("owned-calendar-all-day-overlay")
+        expect(overlay).toHaveProp("pointerEvents", "auto")
+        // A direct shell child, between the weekday strip and the timeline:
+        // Android only delivers touches inside a parent's bounds, and screen
+        // readers read the strip, then the lane, then the timeline.
+        const shellNode = screen.getByTestId("owned-calendar-shell")
+        const order = (testID: string) => {
+          let node = screen.getByTestId(testID, HIDDEN)
+          while (node.parent !== null && node.parent !== shellNode)
+            node = node.parent
+          return shellNode.children.indexOf(node)
+        }
+        expect(overlay.parent).toBe(shellNode)
+        expect(order("owned-calendar-date-header")).toBeLessThan(
+          order("owned-calendar-all-day-overlay"),
+        )
+        expect(order("owned-calendar-all-day-overlay")).toBeLessThan(
+          order("owned-calendar-canvas"),
+        )
+      })
+
       it("keeps the settled page's all-day rows while a distant jump reloads it", async () => {
         const ready = presenter({ events: ["exams", "trip"].map(allDay) })
         const reloading = presenter({ events: [] })
@@ -2520,20 +2574,75 @@ describe("OwnedCalendarShell", () => {
           const page = reloading(index)
           return index === ANCHOR_INDEX ? { ...page, status: "loading" } : page
         }
-        const headerHeight = () =>
-          StyleSheet.flatten(
-            screen.getByTestId("owned-calendar-date-header").props.style,
-          ).height
         const { view } = await renderPlaced(shell({ presentPage: ready }))
-        const twoRows = headerHeight()
-        expect(twoRows).toBeGreaterThan(56)
+        expect(headerHeight()).toBe(56)
+        expect(overlayStyle().height).toBe(TWO_ROWS)
 
         await view.rerender(shell({ presentPage: evicted }))
-        expect(headerHeight()).toBe(twoRows)
+        expect(headerHeight()).toBe(56)
+        expect(overlayStyle().height).toBe(TWO_ROWS)
 
         // A settled page whose reload finished empty collapses at once.
         await view.rerender(shell({ presentPage: reloading }))
         expect(headerHeight()).toBe(56)
+        expect(overlayStyle().height).toBe(0)
+        expect(
+          screen.getByTestId("owned-calendar-all-day-overlay", HIDDEN),
+        ).toHaveProp("pointerEvents", "none")
+      })
+
+      it("never resizes the timeline or moves its scroll when a swipe opens or closes the lane", async () => {
+        // The next week has two all-day rows; the anchor week has none.
+        const nextWeek = (uid: string) => ({
+          ...allDay(uid),
+          startDay: "2026-06-23",
+          endDay: "2026-06-23",
+          startsAt: new Date("2026-06-23T00:00:00.000Z"),
+          endsAt: new Date("2026-06-24T00:00:00.000Z"),
+        })
+        const scrollTo = jest.spyOn(Reanimated, "scrollTo")
+        const verticalScrolls = () =>
+          scrollTo.mock.calls.filter(([, x]) => x === 0)
+        try {
+          const { pager } = await renderPlaced(
+            shell({
+              presentPage: presenter({
+                events: ["exams", "trip"].map(nextWeek),
+              }),
+            }),
+          )
+          const canvas = screen.getByTestId("owned-calendar-canvas")
+          await fireEvent.scroll(canvas, scrollEvent(480))
+          scrollTo.mockClear()
+          expect(headerHeight()).toBe(56)
+          expect(overlayStyle().height).toBe(0)
+
+          // Mid-swipe the lane is part way open (the header tests pin the
+          // exact 1:1 interpolation); the weekday strip never moves.
+          const openHeight = () => overlayStyle().height as number
+          const forward = await holdPan(0.5, pager.pageWidth)
+          expect(openHeight()).toBeGreaterThan(0)
+          expect(openHeight()).toBeLessThan(TWO_ROWS)
+          expect(headerHeight()).toBe(56)
+          await forward.release(1, 1)
+          expect(committedDates()).toEqual(["2026-06-22"])
+          expect(headerHeight()).toBe(56)
+          expect(overlayStyle().height).toBe(TWO_ROWS)
+
+          const back = await holdPan(-0.5, pager.pageWidth)
+          expect(openHeight()).toBeGreaterThan(0)
+          expect(openHeight()).toBeLessThan(TWO_ROWS)
+          expect(headerHeight()).toBe(56)
+          await back.release(-1, -1)
+          expect(committedDates()).toEqual(["2026-06-22", "2026-06-15"])
+          expect(headerHeight()).toBe(56)
+          expect(overlayStyle().height).toBe(0)
+
+          // The timeline's box never changed, so nothing seeks its scroll.
+          expect(verticalScrolls()).toEqual([])
+        } finally {
+          scrollTo.mockRestore()
+        }
       })
 
       it("ignores an all-day press while the timeline is moving", async () => {

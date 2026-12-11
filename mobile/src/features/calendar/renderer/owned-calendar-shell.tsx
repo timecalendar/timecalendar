@@ -46,6 +46,7 @@ import {
   useScrollLockProps,
 } from "./owned-calendar-geometry"
 import {
+  OwnedCalendarAllDayOverlay,
   OwnedCalendarDateHeader,
   pageAllDayRows,
 } from "./owned-calendar-header"
@@ -199,7 +200,7 @@ export function OwnedCalendarShell({
   )
   const verticalScrollProps = useScrollLockProps(coordinator.scrollLocked)
   const committed = presentPage(settled)
-  // The header sizes to the settled page even when a distant jump or stacked
+  // The all-day overlay rests at the settled page's rows even when a distant jump or stacked
   // swipes leave it outside the mounted window.
   const liveAllDayRows = pageAllDayRows({
     presentation: committed,
@@ -207,7 +208,7 @@ export function OwnedCalendarShell({
     committed: true,
   })
   // A distant jump or stacked swipes can evict the settled page's chunk
-  // before the spring settles: it reloads with no all-day tiles. The header
+  // before the spring settles: it reloads with no all-day tiles. The overlay
   // keeps that page's last ready rows instead of collapsing and growing back.
   const settledPageKey = pageKey(space, settled)
   const [readyAllDayRows, setReadyAllDayRows] = useState({
@@ -377,7 +378,6 @@ export function OwnedCalendarShell({
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}
         pages={pages}
-        committedAllDayRows={committedAllDayRows}
         slotSource={slotSource}
         heading={heading}
         controlSymbol={t("calendar.pageControlSymbol")}
@@ -405,7 +405,14 @@ export function OwnedCalendarShell({
         }}
         todayKey={todayKey}
         todayLabel={t("calendar.today")}
-        // The header sits outside the canvas: the same movement guard as the
+      />
+      {/* Between the weekday strip and the timeline: the reading order, and
+          a direct shell child so Android delivers its touches. */}
+      <OwnedCalendarAllDayOverlay
+        pages={pages}
+        committedAllDayRows={committedAllDayRows}
+        slotSource={slotSource}
+        // The lane sits outside the canvas: the same movement guard as the
         // tiles, and a fresh activation owns focus restoration from here.
         onAllDayPress={(uid) => {
           if (isEventActivationBlocked()) return

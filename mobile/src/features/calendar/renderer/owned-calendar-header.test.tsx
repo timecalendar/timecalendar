@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
 import { StyleSheet } from "react-native"
-import type { SharedValue } from "react-native-reanimated"
+import { getAnimatedStyle, type SharedValue } from "react-native-reanimated"
 
 import {
   buildPagePresentation,
@@ -12,7 +12,11 @@ import i18n from "@/i18n"
 
 import {
   ALL_DAY_MAX_ROWS,
+  calendarDateHeaderHeight,
+  type HeaderPage,
   layoutAllDayLane,
+  liveAllDayLaneHeight,
+  OwnedCalendarAllDayOverlay,
   OwnedCalendarDateHeader,
   pageAllDayRows,
 } from "./owned-calendar-header"
@@ -69,6 +73,58 @@ function presentation(
   })
 }
 
+/** The weekday strip and the all-day overlay, as the shell stacks them. */
+function chrome({
+  pages,
+  livePage,
+  origin = livePage,
+  committedAllDayRows,
+  registerHeading = jest.fn(),
+  pageWidth = 350,
+  onAllDayPress = jest.fn(),
+  onAllDayOverflow = jest.fn(),
+}: {
+  pages: readonly HeaderPage[]
+  livePage: number
+  origin?: number
+  committedAllDayRows?: number
+  registerHeading?: jest.Mock
+  pageWidth?: number
+  onAllDayPress?: jest.Mock
+  onAllDayOverflow?: jest.Mock
+}) {
+  const slotSource = {
+    livePage: shared(livePage),
+    activeGeneration: shared(0),
+    generation: 0,
+    origin,
+    pageWidth,
+  }
+  return (
+    <>
+      <OwnedCalendarDateHeader
+        registerHeading={registerHeading}
+        pages={pages}
+        slotSource={slotSource}
+        heading="Monday, June 15th, 2026"
+        controlSymbol="‹ ›"
+        previousPageLabel="Previous week"
+        nextPageLabel="Next week"
+        onAccessiblePageRequest={jest.fn()}
+        todayKey="2026-06-17"
+        todayLabel="Today"
+      />
+      <OwnedCalendarAllDayOverlay
+        pages={pages}
+        slotSource={slotSource}
+        committedAllDayRows={committedAllDayRows}
+        onAllDayPress={onAllDayPress}
+        onAllDayOverflow={onAllDayOverflow}
+      />
+    </>
+  )
+}
+
 function header({
   committed,
   registerHeading,
@@ -84,31 +140,42 @@ function header({
   onAllDayPress?: jest.Mock
   onAllDayOverflow?: jest.Mock
 }) {
-  return (
-    <OwnedCalendarDateHeader
-      registerHeading={registerHeading}
-      pages={[
-        { presentation: presentation(INDEX, events), index: INDEX, committed },
-      ]}
-      slotSource={{
-        livePage: shared(INDEX),
-        activeGeneration: shared(0),
-        generation: 0,
-        origin: INDEX,
-        pageWidth,
-      }}
-      heading="Monday, June 15th, 2026"
-      controlSymbol="‹ ›"
-      previousPageLabel="Previous week"
-      nextPageLabel="Next week"
-      onAccessiblePageRequest={jest.fn()}
-      todayKey="2026-06-17"
-      todayLabel="Today"
-      onAllDayPress={onAllDayPress}
-      onAllDayOverflow={onAllDayOverflow}
-    />
-  )
+  return chrome({
+    pages: [
+      { presentation: presentation(INDEX, events), index: INDEX, committed },
+    ],
+    livePage: INDEX,
+    registerHeading,
+    pageWidth,
+    onAllDayPress,
+    onAllDayOverflow,
+  })
 }
+
+const headerHeight = () =>
+  StyleSheet.flatten(
+    screen.getByTestId("owned-calendar-date-header").props.style,
+  ).height
+const readAnimatedStyle = getAnimatedStyle as unknown as (
+  node: unknown,
+) => Record<string, unknown>
+
+/** The overlay's static style with its live (UI-thread) height on top. */
+const overlayStyle = () => {
+  const overlay = screen.getByTestId("owned-calendar-all-day-overlay", {
+    includeHiddenElements: true,
+  })
+  return {
+    ...StyleSheet.flatten(overlay.props.style),
+    ...readAnimatedStyle(overlay),
+  } as Record<string, unknown>
+}
+const overlayHeight = () => overlayStyle().height
+
+// Jest's window reports a font scale of 2: the lane caps its text at 1.25×,
+// so 22pt rows, a 2pt gap and 4pt padding above and below.
+const ONE_ROW = 30
+const TWO_ROWS = 54
 
 describe("OwnedCalendarDateHeader", () => {
   it("unregisters every committed heading when its page stops being committed", async () => {
@@ -173,11 +240,55 @@ describe("OwnedCalendarDateHeader", () => {
     it("adds no lane and no height to a timed-only week", async () => {
       await render(header({ committed: true, registerHeading: jest.fn() }))
       expect(screen.queryByTestId(laneId)).toBeNull()
-      expect(
-        StyleSheet.flatten(
-          screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height,
-      ).toBe(56)
+      expect(headerHeight()).toBe(56)
+      expect(overlayHeight()).toBe(0)
+      // Closed, the overlay lets touches and screen readers through, and
+      // draws no hairline over the weekday strip's own.
+      const overlay = screen.getByTestId("owned-calendar-all-day-overlay", {
+        includeHiddenElements: true,
+      })
+      expect(overlay).toHaveProp("pointerEvents", "none")
+      expect(overlay).toHaveProp("accessibilityElementsHidden", true)
+      expect(overlay).toHaveProp(
+        "importantForAccessibility",
+        "no-hide-descendants",
+      )
+      expect(overlayStyle().borderBottomWidth).toBe(0)
+    })
+
+    it("keeps the weekday strip at a constant height and floats the lane below it", async () => {
+      expect(calendarDateHeaderHeight(1)).toBe(56)
+      expect(calendarDateHeaderHeight(5)).toBe(calendarDateHeaderHeight(1.2))
+      const view = await render(
+        header({ committed: true, registerHeading: jest.fn() }),
+      )
+      for (const events of [
+        [],
+        [dateOnly("one", "2026-06-16", "2026-06-17")],
+        [
+          dateOnly("one", "2026-06-16", "2026-06-17"),
+          dateOnly("two", "2026-06-16", "2026-06-17"),
+        ],
+      ]) {
+        await view.rerender(
+          header({ committed: true, registerHeading: jest.fn(), events }),
+        )
+        expect(headerHeight()).toBe(56)
+        expect(overlayStyle()).toMatchObject({
+          position: "absolute",
+          top: 56,
+          left: 0,
+          right: 0,
+          zIndex: 2,
+          overflow: "hidden",
+          height: [0, ONE_ROW, TWO_ROWS][events.length],
+        })
+      }
+      // Open, the opaque drawer takes the touches between its pills.
+      const overlay = screen.getByTestId("owned-calendar-all-day-overlay")
+      expect(overlay).toHaveProp("pointerEvents", "auto")
+      expect(overlay).toHaveProp("accessibilityElementsHidden", false)
+      expect(overlayStyle().borderBottomWidth).toBe(StyleSheet.hairlineWidth)
     })
 
     it("renders a multi-day all-day event as one spanning bar and opens it on press", async () => {
@@ -191,10 +302,8 @@ describe("OwnedCalendarDateHeader", () => {
         }),
       )
       expect(screen.getByTestId(laneId)).toBeOnTheScreen()
-      const style = StyleSheet.flatten(
-        screen.getByTestId("owned-calendar-date-header").props.style,
-      )
-      expect(style.height).toBeGreaterThan(56)
+      expect(headerHeight()).toBe(56)
+      expect(overlayHeight()).toBe(ONE_ROW)
 
       const bar = screen.getByTestId("owned-calendar-all-day-2026-06-16-exams")
       expect(StyleSheet.flatten(bar.props.style)).toMatchObject({
@@ -229,87 +338,63 @@ describe("OwnedCalendarDateHeader", () => {
       )
     })
 
-    it("collapses the all-day lane to zero height on an empty committed week even when an adjacent mounted week has all-day events", async () => {
+    it("opens the lane 1:1 with the swipe from an empty week to a busy one, and closes it on the way back", async () => {
       const emptyWeek = presentation(INDEX + 1, [])
       const busyWeek = presentation(INDEX, [
-        dateOnly("exams", "2026-06-16", "2026-06-18"),
+        dateOnly("first", "2026-06-16", "2026-06-18"),
+        dateOnly("second", "2026-06-16", "2026-06-18"),
       ])
-      const view = await render(
-        <OwnedCalendarDateHeader
-          registerHeading={jest.fn()}
-          pages={[
-            { presentation: busyWeek, index: INDEX, committed: false },
-            { presentation: emptyWeek, index: INDEX + 1, committed: true },
-          ]}
-          slotSource={{
-            livePage: shared(INDEX + 1),
-            activeGeneration: shared(0),
-            generation: 0,
-            origin: INDEX + 1,
-            pageWidth: 350,
-          }}
-          heading="Monday, June 22nd, 2026"
-          controlSymbol="‹ ›"
-          previousPageLabel="Previous week"
-          nextPageLabel="Next week"
-          onAccessiblePageRequest={jest.fn()}
-          todayKey="2026-06-17"
-          todayLabel="Today"
-          onAllDayPress={jest.fn()}
-          onAllDayOverflow={jest.fn()}
-        />,
-      )
-      expect(
-        StyleSheet.flatten(
-          screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height,
-      ).toBe(56)
-
-      const rendered = (busyCommitted: boolean, livePage: number) => (
-        <OwnedCalendarDateHeader
-          registerHeading={jest.fn()}
-          pages={[
+      const at = (busyCommitted: boolean, livePage: number) =>
+        chrome({
+          pages: [
             { presentation: busyWeek, index: INDEX, committed: busyCommitted },
             {
               presentation: emptyWeek,
               index: INDEX + 1,
               committed: !busyCommitted,
             },
-          ]}
-          slotSource={{
-            livePage: shared(livePage),
-            activeGeneration: shared(0),
-            generation: 0,
-            origin: INDEX + 1,
-            pageWidth: 350,
-          }}
-          heading="Monday, June 22nd, 2026"
-          controlSymbol="‹ ›"
-          previousPageLabel="Previous week"
-          nextPageLabel="Next week"
-          onAccessiblePageRequest={jest.fn()}
-          todayKey="2026-06-17"
-          todayLabel="Today"
-          onAllDayPress={jest.fn()}
-          onAllDayOverflow={jest.fn()}
-        />
-      )
-      const height = () =>
-        StyleSheet.flatten(
-          screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height
-      // Mid-swipe toward the busy week the header keeps the committed page's
-      // height: no per-frame Yoga height, no layout storm below it.
-      for (const live of [INDEX + 0.5, INDEX + 0.1, INDEX]) {
-        await view.rerender(rendered(false, live))
-        expect(height()).toBe(56)
+          ],
+          livePage,
+          origin: INDEX + 1,
+        })
+      const view = await render(at(false, INDEX + 1))
+      expect(overlayHeight()).toBe(0)
+      for (const [live, expected] of [
+        [INDEX + 0.75, TWO_ROWS * 0.25],
+        [INDEX + 0.5, TWO_ROWS * 0.5],
+        [INDEX + 0.1, TWO_ROWS * 0.9],
+        [INDEX, TWO_ROWS],
+      ] as const) {
+        await view.rerender(at(false, live))
+        expect(headerHeight()).toBe(56)
+        expect(overlayHeight()).toBeCloseTo(expected)
       }
-      // Once the busy week commits, the lane opens in a single step.
-      await view.rerender(rendered(true, INDEX))
-      expect(height()).toBeGreaterThan(56)
+      // The empty week stays closed and inert until the busy one settles.
+      expect(
+        screen.getByTestId("owned-calendar-all-day-overlay", {
+          includeHiddenElements: true,
+        }),
+      ).toHaveProp("pointerEvents", "none")
+      await view.rerender(at(true, INDEX))
+      expect(overlayHeight()).toBe(TWO_ROWS)
+      expect(screen.getByTestId("owned-calendar-all-day-overlay")).toHaveProp(
+        "pointerEvents",
+        "auto",
+      )
+
+      // And back: the lane retracts with the finger.
+      for (const [live, expected] of [
+        [INDEX + 0.25, TWO_ROWS * 0.75],
+        [INDEX + 0.5, TWO_ROWS * 0.5],
+        [INDEX + 1, 0],
+      ] as const) {
+        await view.rerender(at(true, live))
+        expect(headerHeight()).toBe(56)
+        expect(overlayHeight()).toBeCloseTo(expected)
+      }
     })
 
-    it("stays flat while swiping between two timed-only weeks even when a mounted neighbour has all-day events", async () => {
+    it("stays closed while swiping between two timed-only weeks, and stays open between two busy ones", async () => {
       const busy = [
         dateOnly("before", "2026-06-02", "2026-06-03"),
         dateOnly("after", "2026-06-30", "2026-07-01"),
@@ -320,45 +405,19 @@ describe("OwnedCalendarDateHeader", () => {
           index: INDEX + offset,
           committed: offset === committedOffset,
         }))
-      const at = (livePage: number, committedOffset = 0) => (
-        <OwnedCalendarDateHeader
-          registerHeading={jest.fn()}
-          pages={pages(committedOffset)}
-          slotSource={{
-            livePage: shared(livePage),
-            activeGeneration: shared(0),
-            generation: 0,
-            origin: INDEX,
-            pageWidth: 350,
-          }}
-          heading="Monday, June 15th, 2026"
-          controlSymbol="‹ ›"
-          previousPageLabel="Previous week"
-          nextPageLabel="Next week"
-          onAccessiblePageRequest={jest.fn()}
-          todayKey="2026-06-17"
-          todayLabel="Today"
-          onAllDayPress={jest.fn()}
-          onAllDayOverflow={jest.fn()}
-        />
-      )
-      const headerStyle = () =>
-        screen.getByTestId("owned-calendar-date-header").props.style
-      const height = () => StyleSheet.flatten(headerStyle()).height
+      const at = (livePage: number, committedOffset = 0) =>
+        chrome({ pages: pages(committedOffset), livePage, origin: INDEX })
       const view = await render(at(INDEX))
-      for (const live of [
-        INDEX - 0.7,
-        INDEX - 0.3,
-        INDEX + 0.4,
-        INDEX + 1,
-        INDEX + 1.5,
-        INDEX + 2,
-      ]) {
+      // INDEX−1, INDEX and INDEX+1 have no all-day event.
+      for (const live of [INDEX - 0.7, INDEX - 0.3, INDEX + 0.4, INDEX + 1]) {
         await view.rerender(at(live))
-        expect(height()).toBe(56)
+        expect(headerHeight()).toBe(56)
+        expect(overlayHeight()).toBe(0)
       }
-      // The header's height is a plain static style: nothing animates it.
-      const styles = [headerStyle()].flat(Infinity)
+      // The weekday strip's height is a plain static style: nothing animates it.
+      const styles = [
+        screen.getByTestId("owned-calendar-date-header").props.style,
+      ].flat(Infinity)
       expect(
         styles.filter(
           (style) =>
@@ -367,12 +426,38 @@ describe("OwnedCalendarDateHeader", () => {
             ("viewDescriptors" in style || "initial" in style),
         ),
       ).toEqual([])
-      // Settling on the busy week opens the lane once.
+      // Past the last empty week the lane opens with the finger.
+      await view.rerender(at(INDEX + 1.5))
+      expect(overlayHeight()).toBeCloseTo(ONE_ROW / 2)
       await view.rerender(at(INDEX + 2, 2))
-      expect(height()).toBeGreaterThan(56)
+      expect(overlayHeight()).toBe(ONE_ROW)
+
+      // Two busy weeks side by side: the lane holds its height every frame.
+      const twoRows = [
+        dateOnly("a", "2026-06-15", "2026-06-16"),
+        dateOnly("b", "2026-06-15", "2026-06-16"),
+        dateOnly("c", "2026-06-22", "2026-06-23"),
+        dateOnly("d", "2026-06-22", "2026-06-23"),
+      ]
+      const busyPages = (committedOffset: number) =>
+        [0, 1].map((offset) => ({
+          presentation: presentation(INDEX + offset, twoRows),
+          index: INDEX + offset,
+          committed: offset === committedOffset,
+        }))
+      await view.unmount()
+      const busyView = await render(
+        chrome({ pages: busyPages(0), livePage: INDEX }),
+      )
+      for (const live of [INDEX, INDEX + 0.3, INDEX + 0.8, INDEX + 1]) {
+        await busyView.rerender(
+          chrome({ pages: busyPages(0), livePage: live, origin: INDEX }),
+        )
+        expect(overlayHeight()).toBe(TWO_ROWS)
+      }
     })
 
-    it("sizes to the settled page when a distant jump leaves no mounted page committed", async () => {
+    it("rests at the settled page's rows when a distant jump leaves no mounted page committed", async () => {
       // Today or the date picker jumped more than two pages: the settled
       // page is outside the mounted window until the pager settles, and a
       // mounted neighbour has two all-day rows.
@@ -380,37 +465,17 @@ describe("OwnedCalendarDateHeader", () => {
         dateOnly("first", "2026-07-13", "2026-07-15"),
         dateOnly("second", "2026-07-14", "2026-07-16"),
       ]
-      const at = (livePage: number) => (
-        <OwnedCalendarDateHeader
-          registerHeading={jest.fn()}
-          pages={[2, 3, 4, 5, 6].map((offset) => ({
+      const at = (livePage: number) =>
+        chrome({
+          pages: [2, 3, 4, 5, 6].map((offset) => ({
             presentation: presentation(INDEX + offset, busy),
             index: INDEX + offset,
             committed: false,
-          }))}
-          committedAllDayRows={0}
-          slotSource={{
-            livePage: shared(livePage),
-            activeGeneration: shared(0),
-            generation: 0,
-            origin: INDEX + 4,
-            pageWidth: 350,
-          }}
-          heading="Monday, June 15th, 2026"
-          controlSymbol="‹ ›"
-          previousPageLabel="Previous week"
-          nextPageLabel="Next week"
-          onAccessiblePageRequest={jest.fn()}
-          todayKey="2026-06-17"
-          todayLabel="Today"
-          onAllDayPress={jest.fn()}
-          onAllDayOverflow={jest.fn()}
-        />
-      )
-      const height = () =>
-        StyleSheet.flatten(
-          screen.getByTestId("owned-calendar-date-header").props.style,
-        ).height
+          })),
+          committedAllDayRows: 0,
+          livePage,
+          origin: INDEX + 4,
+        })
       // The neighbour really has two rows: unsized, it would open the lane.
       expect(
         pageAllDayRows({
@@ -420,10 +485,34 @@ describe("OwnedCalendarDateHeader", () => {
         }),
       ).toBe(2)
       const view = await render(at(INDEX + 4))
-      for (const live of [INDEX + 4, INDEX + 3.5, INDEX + 2.2, INDEX + 2]) {
+      // Before the jump lands, the live page is outside the mounted window.
+      for (const live of [INDEX - 3, INDEX + 1.5, INDEX + 7, Number.NaN]) {
         await view.rerender(at(live))
-        expect(height()).toBe(56)
+        expect(headerHeight()).toBe(56)
+        expect(overlayHeight()).toBe(0)
       }
+      expect(
+        screen.getByTestId("owned-calendar-all-day-overlay", {
+          includeHiddenElements: true,
+        }),
+      ).toHaveProp("pointerEvents", "none")
+    })
+
+    it("interpolates the live lane height only inside the mounted window, once adopted", () => {
+      const track = { base: 10, heights: [0, 46, 46, 0], committed: 26 }
+      expect(liveAllDayLaneHeight(track, 10, true)).toBe(0)
+      expect(liveAllDayLaneHeight(track, 10.5, true)).toBe(23)
+      expect(liveAllDayLaneHeight(track, 11.5, true)).toBe(46)
+      expect(liveAllDayLaneHeight(track, 12.25, true)).toBeCloseTo(34.5)
+      expect(liveAllDayLaneHeight(track, 13, true)).toBe(0)
+      // Outside the window, before adoption, or with nothing mounted.
+      expect(liveAllDayLaneHeight(track, 9.9, true)).toBe(26)
+      expect(liveAllDayLaneHeight(track, 13.1, true)).toBe(26)
+      expect(liveAllDayLaneHeight(track, Number.NaN, true)).toBe(26)
+      expect(liveAllDayLaneHeight(track, 11, false)).toBe(26)
+      expect(
+        liveAllDayLaneHeight({ base: 0, heights: [], committed: 0 }, 0, true),
+      ).toBe(0)
     })
 
     it("folds a crowded day into a +N pill that opens the chooser", async () => {
