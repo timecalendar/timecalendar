@@ -51,6 +51,14 @@ data:
   CRISP_IDENTIFIER: {{ .Values.timecalendar.crisp.identifier }}
   CRISP_WEBSITE_ID: {{ .Values.timecalendar.crisp.websiteId }}
 
+  # Feedback-screen delivery (POST /contact): "crisp" or "cotto". "cotto" also
+  # needs COTTO_FEEDBACK_WEBHOOK_URL in timecalendar-env-secret (the URL holds
+  # the webhook token, so it never goes in this ConfigMap). With "cotto" and no
+  # valid URL, or an unknown value, the server still boots but logs the error
+  # and answers every feedback submission with 503. Like every value here, a
+  # change applies when the server pods next restart (see server.podAnnotations).
+  FEEDBACK_PROVIDER: {{ .Values.timecalendar.feedback.provider | default "crisp" | quote }}
+
   # Background calendar sync fan-out. Empty = no background sync at all
   # (on-access sync is unaffected). Production stays empty until mid-September
   # 2026: rentree timetables still churn, so re-syncs are noise for students.

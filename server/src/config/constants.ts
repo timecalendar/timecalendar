@@ -71,6 +71,21 @@ export const CRISP_IDENTIFIER = env.CRISP_IDENTIFIER ?? ""
 export const CRISP_KEY = env.CRISP_KEY ?? ""
 export const CRISP_WEBSITE_ID = env.CRISP_WEBSITE_ID ?? ""
 
+/**
+ * Where Feedback-screen submissions (`POST /contact`) are delivered: "crisp"
+ * (the default, also when unset or "") or "cotto". "cotto" requires a valid
+ * COTTO_FEEDBACK_WEBHOOK_URL; without one the server logs the error at boot and
+ * answers every submission with 503 — see
+ * modules/contact/providers/create-feedback-provider.ts.
+ */
+export const FEEDBACK_PROVIDER = env.FEEDBACK_PROVIDER ?? ""
+/**
+ * Secret. The full incoming-webhook URL of the Cotto board (Board settings →
+ * Incoming webhook). The token in its path is the credential, so it belongs in
+ * timecalendar-env-secret, never in the ConfigMap or logs.
+ */
+export const COTTO_FEEDBACK_WEBHOOK_URL = env.COTTO_FEEDBACK_WEBHOOK_URL ?? ""
+
 export const POITIERS_RELAY_ORIGIN = env.POITIERS_RELAY_ORIGIN ?? ""
 export const EGRESS_RELAY_CLIENT_ID = env.EGRESS_RELAY_CLIENT_ID ?? ""
 export const EGRESS_RELAY_CLIENT_SECRET = env.EGRESS_RELAY_CLIENT_SECRET ?? ""

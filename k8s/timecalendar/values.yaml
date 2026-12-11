@@ -55,6 +55,11 @@ timecalendar:
   crisp:
     identifier: ""
     websiteId: ""
+  feedback:
+    # "crisp" (default) or "cotto". Switching to "cotto" requires
+    # COTTO_FEEDBACK_WEBHOOK_URL in timecalendar-env-secret first: the full
+    # incoming-webhook URL from the Cotto board's Board settings.
+    provider: "crisp"
   otel:
     enabled: ""
     exporterUrl: ""

@@ -1,0 +1,203 @@
+import { Logger } from "@nestjs/common"
+import type { CottoFeedbackConfig } from "modules/contact/config/feedback-provider.config"
+import {
+  FeedbackDeliveryError,
+  type FeedbackProvider,
+  type FeedbackSubmission,
+} from "modules/contact/providers/feedback-provider"
+
+/**
+ * The body of Cotto's board incoming webhook
+ * (`POST /hooks/boards/:boardId/feedback/:token`). Cotto ignores any other
+ * field and stores no free-form metadata, so the diagnostic context travels in
+ * `text`.
+ */
+export type CottoFeedbackBody = {
+  text: string
+  author_email?: string
+  author_name?: string
+}
+
+export type CottoDeliveryStage = "request" | "response"
+
+export class CottoDeliveryError extends FeedbackDeliveryError {
+  declare readonly stage: CottoDeliveryStage
+
+  constructor(
+    stage: CottoDeliveryStage,
+    readonly status?: number,
+  ) {
+    super(stage)
+    Object.defineProperty(this, "name", { value: "CottoDeliveryError" })
+  }
+}
+
+export const COTTO_REQUEST_TIMEOUT_MS = 10_000
+
+// Cotto's limits: `text` 1–20,000 UTF-16 units after trimming, `author_name`
+// up to 200, a body up to 64 kB. A UTF-16 unit encodes to at most 3 UTF-8
+// bytes once control characters and lone surrogates are gone, so a full-length
+// text plus a capped e-mail and name stays under the body limit.
+export const COTTO_TEXT_MAX_LENGTH = 20_000
+const COTTO_AUTHOR_NAME_MAX_LENGTH = 200
+const AUTHOR_EMAIL_MAX_LENGTH = 254
+const CONTEXT_VALUE_MAX_LENGTH = 1_000
+const TRUNCATION_MARK = "…"
+const CONTEXT_SEPARATOR = "\n\n---\n"
+
+// Cotto validates author_email with zod 4's e-mail pattern and rejects the
+// whole submission on a mismatch. An address it would reject is kept in the
+// text instead, so the report still arrives with its reply-to.
+const COTTO_EMAIL_PATTERN =
+  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
+
+const CONTEXT_LABELS: Record<string, string> = {
+  deviceInfo: "Device",
+  schoolName: "School",
+  schoolId: "School ID",
+  calendarName: "Programme",
+  gradeName: "Grade",
+  calendarUrl: "Calendar URL",
+  calendarIds: "Calendar IDs",
+}
+
+const KEEP_CONTROL_CHARACTERS = new Set(["\t", "\n", "\r"])
+const REPLACEMENT_CHARACTER = String.fromCharCode(0xfffd)
+
+const sanitize = (value: string) =>
+  Array.from(value, (character) => {
+    const code = character.codePointAt(0) ?? 0
+    if (code >= 0xd800 && code <= 0xdfff) return REPLACEMENT_CHARACTER
+    if (
+      (code < 0x20 || code === 0x7f) &&
+      !KEEP_CONTROL_CHARACTERS.has(character)
+    )
+      return ""
+    return character
+  }).join("")
+
+const truncate = (value: string, maxLength: number) => {
+  if (value.length <= maxLength) return value
+  if (maxLength <= TRUNCATION_MARK.length)
+    return TRUNCATION_MARK.slice(0, maxLength)
+  let kept = value.slice(0, maxLength - TRUNCATION_MARK.length)
+  const lastCode = kept.charCodeAt(kept.length - 1)
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) kept = kept.slice(0, -1)
+  return `${kept}${TRUNCATION_MARK}`
+}
+
+const contextLines = (
+  data: Record<string, string>,
+  unattributedEmail: string | undefined,
+) => {
+  const known = Object.keys(CONTEXT_LABELS).filter((key) => key in data)
+  const unknown = Object.keys(data)
+    .filter((key) => !(key in CONTEXT_LABELS))
+    .sort()
+  const lines = [...known, ...unknown].flatMap((key) => {
+    const value = truncate(sanitize(data[key]).trim(), CONTEXT_VALUE_MAX_LENGTH)
+    return value ? [`${CONTEXT_LABELS[key] ?? key}: ${value}`] : []
+  })
+  return unattributedEmail
+    ? [
+        `Email: ${truncate(sanitize(unattributedEmail), CONTEXT_VALUE_MAX_LENGTH)}`,
+        ...lines,
+      ]
+    : lines
+}
+
+export const buildCottoFeedbackBody = ({
+  message,
+  email,
+  name,
+  data,
+}: FeedbackSubmission): CottoFeedbackBody => {
+  const normalizedEmail = email.trim()
+  const attributable =
+    normalizedEmail.length <= AUTHOR_EMAIL_MAX_LENGTH &&
+    COTTO_EMAIL_PATTERN.test(normalizedEmail)
+  const authorName = truncate(
+    sanitize(name).trim(),
+    COTTO_AUTHOR_NAME_MAX_LENGTH,
+  ).trim()
+
+  const lines = contextLines(
+    data,
+    attributable || !normalizedEmail ? undefined : normalizedEmail,
+  )
+  const context = lines.length ? `${CONTEXT_SEPARATOR}${lines.join("\n")}` : ""
+  const body =
+    truncate(
+      sanitize(message).trim(),
+      COTTO_TEXT_MAX_LENGTH - context.length,
+    ) || "(empty message)"
+
+  return {
+    text: `${body}${context}`,
+    ...(attributable ? { author_email: normalizedEmail } : {}),
+    ...(attributable && authorName ? { author_name: authorName } : {}),
+  }
+}
+
+const STATUS_HINTS: Record<number, string> = {
+  400: "Cotto rejected the body",
+  404: "the board ID or token in COTTO_FEEDBACK_WEBHOOK_URL is wrong, or the webhook URL was regenerated",
+  413: "the body is over Cotto's 64 kB limit",
+  429: "rate limited by Cotto (60 calls a minute per webhook URL)",
+}
+
+// Only the error's name and the socket error code are reported: a fetch
+// failure's message or cause can carry the request URL, and with it the token.
+const describeRequestFailure = (error: unknown) => {
+  const failure = error as
+    | { name?: unknown; cause?: { code?: unknown } }
+    | null
+    | undefined
+  if (failure?.name === "TimeoutError") return "timed out"
+  const code = failure?.cause?.code
+  return typeof code === "string" ? `network error (${code})` : "network error"
+}
+
+export class CottoClient implements FeedbackProvider {
+  readonly name = "cotto"
+  private readonly logger = new Logger(CottoClient.name)
+
+  constructor(
+    private readonly config: CottoFeedbackConfig,
+    private readonly timeoutMs = COTTO_REQUEST_TIMEOUT_MS,
+  ) {}
+
+  async send(submission: FeedbackSubmission) {
+    let response: Response
+    try {
+      response = await fetch(this.config.webhookUrl, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(buildCottoFeedbackBody(submission)),
+        // A redirected POST would be replayed as a GET and drop the report.
+        redirect: "error",
+        signal: AbortSignal.timeout(this.timeoutMs),
+      })
+    } catch (error) {
+      this.logger.warn(
+        `Cotto feedback webhook request failed: ${describeRequestFailure(error)}`,
+      )
+      throw new CottoDeliveryError("request")
+    }
+
+    // The body is never read: a success carries only Cotto's feedback id, and
+    // an error body can echo submitted fields.
+    await response.body?.cancel().catch(() => undefined)
+
+    if (!response.ok) {
+      const hint = STATUS_HINTS[response.status] ?? "Cotto is unavailable"
+      this.logger.warn(
+        `Cotto feedback webhook answered ${response.status}: ${hint}`,
+      )
+      throw new CottoDeliveryError("response", response.status)
+    }
+  }
+}
