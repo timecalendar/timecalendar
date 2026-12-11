@@ -70,6 +70,19 @@ export type CalendarScreenProps = {
   paneTrailingActions?: readonly HeaderToolbarAction[] | undefined
 }
 
+// Only force compact Day mode when Calendar is embedded in a narrow
+// multi-pane workspace (iPad Split View / foldable companion), never on the
+// standalone phone tab where 5-day Week view is a primary surface.
+function isCompactPaneCalendar(
+  isPane: boolean,
+  measuredWidth: number,
+  mainWidth: number,
+): boolean {
+  if (!isPane) return false
+  const canvasWidth = measuredWidth > 0 ? measuredWidth : mainWidth
+  return shouldForceCompactCalendar(canvasWidth)
+}
+
 export function CalendarScreen({
   paneLeading,
   paneTrailingActions,
@@ -87,12 +100,11 @@ export function CalendarScreen({
   const workspaceLayout = useWorkspaceLayout()
   const workspaceNav = useWorkspaceNavigation()
   const [measuredCanvasWidth, setMeasuredCanvasWidth] = useState(0)
-  const canvasWidth =
-    measuredCanvasWidth > 0 ? measuredCanvasWidth : workspaceLayout.mainWidth
-  // Only force compact Day mode when Calendar is embedded in a narrow
-  // multi-pane workspace (iPad Split View / foldable companion), never on the
-  // standalone phone tab where 5-day Week view is a primary surface.
-  const forceCompactDay = isPane && shouldForceCompactCalendar(canvasWidth)
+  const forceCompactDay = isCompactPaneCalendar(
+    isPane,
+    measuredCanvasWidth,
+    workspaceLayout.mainWidth,
+  )
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
   const headerInset = useHeaderOverlapInset()
