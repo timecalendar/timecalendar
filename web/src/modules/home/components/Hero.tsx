@@ -42,11 +42,18 @@ export function Hero() {
                 Consultez votre emploi du temps et recevez des notifications
                 lors de modifications de cours grâce à votre nouvel assistant.
               </Typography>
-              <Box>
-                <ButtonLink to="/ecoles" size="large" forward>
-                  Démarrer
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={3}
+                sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+              >
+                <ButtonLink to="/app" size="large" forward>
+                  Ouvrir le calendrier
                 </ButtonLink>
-              </Box>
+                <ButtonLink to="/ecoles" size="large" variant="soft">
+                  Établissements
+                </ButtonLink>
+              </Stack>
               <Stack
                 direction="row"
                 spacing={2}
