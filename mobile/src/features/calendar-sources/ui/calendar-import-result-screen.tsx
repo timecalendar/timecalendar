@@ -12,6 +12,7 @@ import {
   RootPage,
   ThemedText,
 } from "@/design"
+import { ClassRemindersOptInCard } from "@/features/class-reminders/ui"
 import { Motion, Spacing, useTheme } from "@/theme"
 
 import { ImportProgressView } from "./import-progress-view"
@@ -151,6 +152,17 @@ function ImportOutcome({
                 </ThemedText>
               </Animated.View>
             </AdaptiveContent>
+            {/* The one-time, opt-in class-reminder offer (renders nothing
+                once answered or when reminders are already on). */}
+            {succeeded ? (
+              <AdaptiveContent
+                testID="calendar-import-result-reminders"
+                lane="readable"
+                contentContainerStyle={styles.reminders}
+              >
+                <ClassRemindersOptInCard />
+              </AdaptiveContent>
+            ) : null}
           </ScrollView>
 
           <AdaptiveContent
@@ -202,6 +214,7 @@ const styles = StyleSheet.create({
     gap: Spacing.four,
   },
   copy: { gap: Spacing.two },
+  reminders: { paddingTop: Spacing.five },
   centered: { textAlign: "center" },
   actions: {
     gap: Spacing.two,

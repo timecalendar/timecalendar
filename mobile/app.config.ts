@@ -269,6 +269,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Notification small icon + tint + the `schedule_changes` default channel
       // (created natively in MainApplication.kt). Flutter parity.
       "./plugins/with-android-notifications.js",
+      // Opt-in LOCAL class reminders (src/features/class-reminders). Registered
+      // explicitly so prebuild does not auto-apply it with default props (which
+      // would add a development aps-environment). Remote push stays on RNFB:
+      // `enableRemoteNotifications: false` leaves the per-identity
+      // aps-environment above untouched, and with-android-notifications.js
+      // removes expo's FirebaseMessagingService and points its local icon/tint
+      // at the shared notification_icon resources. No icon/color props here on
+      // purpose: those would write a second `notification_icon_color` resource
+      // (a duplicate-resource build failure). It must stay AFTER
+      // with-android-notifications.js — later-registered mods run first, so ours
+      // re-applies the FCM meta-data and icon drawables after expo's.
+      ["expo-notifications", { enableRemoteNotifications: false }],
       // Native runtime polish, each an idempotent template patch that fails
       // the prebuild loudly if its Expo-template anchor disappears. Android:
       // drop replayed Recents launch intents, keep DisplayMetricsHolder on the

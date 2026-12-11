@@ -516,6 +516,24 @@ describe("Store compliance configuration", () => {
     }
   })
 
+  it("registers expo-notifications for local reminders only, after the notification plugin", () => {
+    const config = resolveConfig({ OTA_CHANNEL: "production" })
+    const plugins = config.plugins ?? []
+    const local = plugins.findIndex(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-notifications",
+    )
+    const ours = plugins.indexOf("./plugins/with-android-notifications.js")
+
+    expect(plugins[local]).toEqual([
+      "expo-notifications",
+      { enableRemoteNotifications: false },
+    ])
+    // Later-registered mods run first: ours must run after expo's so the FCM
+    // meta-data and the notification_icon drawables are the ones that stay.
+    expect(local).toBeGreaterThan(ours)
+    expect(config.ios?.entitlements?.["aps-environment"]).toBe("production")
+  })
+
   it("keeps non-native paths out of the runtime fingerprint", () => {
     const ignored = fs
       .readFileSync(path.join(__dirname, ".fingerprintignore"), "utf8")

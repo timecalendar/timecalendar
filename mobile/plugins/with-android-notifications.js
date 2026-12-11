@@ -66,6 +66,30 @@ const META_DATA = [
   },
 ]
 
+// expo-notifications (local class reminders) reads its own small icon and tint
+// from these keys; without them a local notification shows the launcher icon.
+// The library manifest declares neither, so no tools:replace.
+const LOCAL_META_DATA = [
+  {
+    name: "expo.modules.notifications.default_notification_icon",
+    attribute: "android:resource",
+    value: `@drawable/${ICON_RESOURCE}`,
+  },
+  {
+    name: "expo.modules.notifications.default_notification_color",
+    attribute: "android:resource",
+    value: `@color/${COLOR_RESOURCE}`,
+  },
+]
+
+// expo-notifications ships its own FirebaseMessagingService for remote push.
+// TimeCalendar receives FCM through @react-native-firebase/messaging only, and
+// expo-notifications is used for LOCAL notifications only, so its service is
+// removed from the merged manifest: FCM delivery can never depend on intent-
+// filter priority between the two services.
+const EXPO_FCM_SERVICE =
+  "expo.modules.notifications.service.ExpoFirebaseMessagingService"
+
 const CHANNEL_MARKER = "createTimeCalendarNotificationChannels"
 
 const escapeXml = (value) =>
@@ -94,16 +118,29 @@ function applyNotificationMetaData(manifest) {
   const application = manifest.manifest.application[0]
   application["meta-data"] ??= []
   const entries = application["meta-data"]
-  for (const { name, attribute, value } of META_DATA) {
+  const wanted = [
+    ...META_DATA.map((entry) => ({ ...entry, replace: true })),
+    ...LOCAL_META_DATA.map((entry) => ({ ...entry, replace: false })),
+  ]
+  for (const { name, attribute, value, replace } of wanted) {
     const existing = entries.find((entry) => entry.$["android:name"] === name)
     const node = {
       "android:name": name,
       [attribute]: value,
-      "tools:replace": attribute,
+      ...(replace ? { "tools:replace": attribute } : {}),
     }
     if (existing) existing.$ = node
     else entries.push({ $: node })
   }
+
+  application.service ??= []
+  const services = application.service
+  const removal = { "android:name": EXPO_FCM_SERVICE, "tools:node": "remove" }
+  const service = services.find(
+    (entry) => entry.$["android:name"] === EXPO_FCM_SERVICE,
+  )
+  if (service) service.$ = removal
+  else services.push({ $: removal })
   return manifest
 }
 
@@ -191,6 +228,7 @@ function withAndroidNotifications(config) {
 
 withAndroidNotifications.CHANNEL_ID = CHANNEL_ID
 withAndroidNotifications.NOTIFICATION_COLOR = NOTIFICATION_COLOR
+withAndroidNotifications.EXPO_FCM_SERVICE = EXPO_FCM_SERVICE
 withAndroidNotifications.applyNotificationMetaData = applyNotificationMetaData
 withAndroidNotifications.applyChannelCreation = applyChannelCreation
 withAndroidNotifications.renderResourceFile = renderResourceFile

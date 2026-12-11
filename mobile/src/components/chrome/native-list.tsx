@@ -29,6 +29,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers"
 import {
   Button as SwiftButton,
+  DatePicker as SwiftDatePicker,
   Form,
   Host as SwiftHost,
   HStack,
@@ -150,6 +151,19 @@ type NativeListSwitchRowProps = {
   icon?: NativeIcon | undefined
   switchTestID?: string
   onValueChange: (value: boolean) => void
+}
+
+type NativeListTimeRowProps = {
+  label: string
+  /** A device-local Date whose hour and minute are the row's value. */
+  value: Date
+  /** The formatted time, shown as the Android row's supporting text. */
+  displayValue: string
+  testID: string
+  /** iOS: the inline SwiftUI time picker reports every change. */
+  onChange: (value: Date) => void
+  /** Android: open the M3 time dialog (rendered outside the list). */
+  onAndroidPress: () => void
 }
 
 type NativeListAlertProps = {
@@ -986,6 +1000,35 @@ function ComposeListSwitchRow({
         />
       </ListItem.TrailingContent>
     </ListItem>
+  )
+}
+
+// A time-of-day row. iOS renders SwiftUI's own compact DatePicker inside the
+// grouped Form row (label leading, the time pill trailing, the system wheel on
+// tap). Compose has no inline time control, so Android renders a list row whose
+// tap opens the M3 time dialog; the caller renders that dialog (the chrome
+// DateTimePicker, mode "time", presentation "dialog") outside the list, like
+// NativeListRadioDialog.
+export function NativeListTimeRow(props: NativeListTimeRowProps) {
+  if (Platform.OS === "ios") {
+    return (
+      <SwiftDatePicker
+        title={props.label}
+        selection={props.value}
+        displayedComponents={["hourAndMinute"]}
+        onDateChange={props.onChange}
+        modifiers={[accessibilityIdentifier(props.testID)]}
+      />
+    )
+  }
+  return (
+    <ComposeListRow
+      kind="action"
+      label={props.label}
+      value={props.displayValue}
+      testID={props.testID}
+      onPress={props.onAndroidPress}
+    />
   )
 }
 

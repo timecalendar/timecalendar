@@ -1,4 +1,4 @@
-import { Stack } from "expo-router"
+import { router, Stack } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform } from "react-native"
@@ -12,6 +12,7 @@ import {
   NativeListSwitchRow,
 } from "@/components/chrome"
 import { haptics } from "@/design"
+import { useClassReminderPrefs } from "@/features/class-reminders/data"
 import {
   type NotificationFrequency,
   promptNotificationPermission,
@@ -41,6 +42,7 @@ const CUSTOM_EDITOR_IDS = {
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation()
   const preferences = useNotificationPreferences()
+  const classReminders = useClassReminderPrefs()
   const permission = useNotificationPermissionStatus()
   const [frequencyOpen, setFrequencyOpen] = useState(false)
   const [daysOpen, setDaysOpen] = useState(false)
@@ -149,6 +151,25 @@ export default function NotificationSettingsScreen() {
             />
           </NativeListSection>
         ) : null}
+        {/* Device-scheduled, opt-in class reminders: independent of the
+            server subscription above, so always reachable. */}
+        <NativeListSection
+          footer={t("classReminders.entry.footer")}
+          testID="notifications-class-reminders-section"
+        >
+          <NativeListRow
+            kind={Platform.OS === "ios" ? "navigation" : "action"}
+            label={t("classReminders.entry.label")}
+            value={
+              classReminders.enabled
+                ? t("classReminders.entry.on")
+                : t("classReminders.entry.off")
+            }
+            testID="notifications-class-reminders-row"
+            href="/class-reminders"
+            onPress={() => router.push("/class-reminders")}
+          />
+        </NativeListSection>
       </NativeList>
 
       <NativeListRadioDialog
