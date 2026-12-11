@@ -115,8 +115,9 @@ export const IOS_PRIVACY_MANIFESTS = {
 }
 
 // Native launch-screen colours: the @/theme `background` tokens (tokens.ts),
-// pure white and pure black, so the launch screen hands off to the app's first
-// screen without a colour change.
+// pure white and pure black. The launch screen follows the system appearance,
+// so it hands off to the first screen without a colour change unless the app's
+// own theme setting overrides the system one.
 const SPLASH_BACKGROUND_LIGHT = "#FFFFFF"
 const SPLASH_BACKGROUND_DARK = "#000000"
 

@@ -19,8 +19,11 @@ let chrome
 
 function findChrome() {
   if (process.env.CHROME) {
-    // An explicit choice: fail on it rather than quietly use another browser.
-    execFileSync(process.env.CHROME, ["--version"], { stdio: "ignore" })
+    // An explicit choice: fail on it, with its stderr, rather than quietly use
+    // another browser.
+    execFileSync(process.env.CHROME, ["--version"], {
+      stdio: ["ignore", "ignore", "pipe"],
+    })
     return process.env.CHROME
   }
   for (const candidate of [
