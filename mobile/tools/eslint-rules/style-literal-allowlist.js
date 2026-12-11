@@ -37,14 +37,6 @@ const styleLiteralAllowlist = [
     path: "src/features/event-checklists/ui/checklist-progress-indicator.tsx",
     categories: ["typographyLiteral"],
   }, // 5.8
-  {
-    path: "src/features/home/ui/home-screen.tsx",
-    categories: ["spacingLiteral"],
-  }, // 5.9
-  {
-    path: "src/features/home/ui/home-screen/welcome-card.tsx",
-    categories: ["typographyLiteral"],
-  }, // 5.9
 ]
 
 module.exports = { styleLiteralAllowlist, styleLiteralCategoryOption }

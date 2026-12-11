@@ -8,12 +8,14 @@ export const MATERIAL_GLYPHS = {
   arrow_forward: 0xe5c8,
   bedtime: 0xef44,
   bolt: 0xea0b,
+  calendar_add_on: 0xef85,
   calendar_month: 0xebcc,
   calendar_today: 0xe935,
   check: 0xe5ca,
   check_box: 0xe834,
   check_box_outline_blank: 0xe835,
   check_circle: 0xe86c,
+  checklist: 0xe6b1,
   close: 0xe5cd,
   delete: 0xe872,
   edit: 0xe3c9,
@@ -38,9 +40,11 @@ export const MATERIAL_GLYPHS = {
   school: 0xe80c,
   search: 0xe8b6,
   smartphone: 0xe32c,
+  sync_problem: 0xe629,
   today: 0xe8df,
   visibility: 0xe8f4,
   visibility_off: 0xe8f5,
+  wifi_off: 0xe648,
 } as const
 
 export type MaterialGlyph = keyof typeof MATERIAL_GLYPHS

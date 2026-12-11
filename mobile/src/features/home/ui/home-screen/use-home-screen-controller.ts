@@ -1,8 +1,9 @@
 import { router } from "expo-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Share } from "react-native"
 
+import { useIsOnline } from "@/api/query-managers"
 import { haptics } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
@@ -22,18 +23,23 @@ import {
 import { useChecklistProgress } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import {
-  dayCaption,
-  dynamicHourRange,
+  agendaFocus,
+  dayCounts,
   eventsForDay,
-  greetingSelection,
+  formatHomeDate,
+  homeMode,
+  homeSyncStatus,
+  latestCalendarUpdate,
   nextActiveDay,
-  remainingEvents,
   splitDayEvents,
+  splitFinished,
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
-const FUTURE_WINDOW_DAYS = 14
+// How far ahead Home reads: today plus the next active day, which may sit
+// past a weekend or a short holiday.
+export const FUTURE_WINDOW_DAYS = 14
 
 export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
@@ -42,8 +48,8 @@ export function useHomeScreenController() {
   const uses24HourClock = useUses24HourClock()
   // The calendar's minute-aligned clock (G3-M9): it also recomputes on every
   // return to the foreground, so Home is never a stale "today" after the phone
-  // slept overnight — iOS/Android suspend JS timers in the background, so the
-  // old focus-only timer kept yesterday's day until its next late tick.
+  // slept overnight — iOS/Android suspend JS timers in the background, so a
+  // focus-only timer would keep yesterday's day until its next late tick.
   const now = useCalendarClock()
 
   const from = startOfDayInZone(now, displayZone)
@@ -66,44 +72,37 @@ export function useHomeScreenController() {
   if (snapshot.ready && snapshot.revision !== lastReady.revision) {
     setLastReady({ revision: snapshot.revision, events: snapshot.events })
   }
+  const eventsLoaded = snapshot.ready || lastReady.revision !== undefined
   // A mutable copy for the home selectors (as the list read returned it).
-  const shown = snapshot.ready ? snapshot.events : lastReady.events
-  const events = useMemo(() => [...shown], [shown])
-  const todayEvents = useMemo(
-    () => eventsForDay(events, now, displayZone),
-    [events, now, displayZone],
+  // The React Compiler memoizes these derivations; no manual useMemo.
+  const events = [...(snapshot.ready ? snapshot.events : lastReady.events)]
+  const todayEvents = eventsForDay(events, now, displayZone)
+  const checklistProgress = useChecklistProgress(
+    todayEvents.map((event) => event.id),
   )
-  const todayEventUids = useMemo(
-    () => todayEvents.map((event) => event.id),
-    [todayEvents],
-  )
-  const checklistProgress = useChecklistProgress(todayEventUids)
-  const { allDay, timed } = useMemo(
-    () => splitDayEvents(todayEvents, displayZone),
-    [todayEvents, displayZone],
-  )
-  const upcoming = useMemo(() => remainingEvents(timed, now), [timed, now])
-  const nextDay = useMemo(
-    () => nextActiveDay(events, now, displayZone),
-    [events, now, displayZone],
-  )
-  const hourRange = useMemo(
-    () => dynamicHourRange(timed, now, displayZone),
-    [timed, now, displayZone],
-  )
-  const caption = useMemo(
-    () => dayCaption(todayEvents, now, displayZone),
-    [todayEvents, now, displayZone],
-  )
-  const greeting = useMemo(() => greetingSelection(now), [now])
+  const { allDay, timed } = splitDayEvents(todayEvents, displayZone)
+  const { finished, remaining } = splitFinished(timed, now)
+  const focus = agendaFocus(timed, now)
+  const counts = dayCounts(timed)
+  const nextDay = nextActiveDay(events, now, displayZone)
+
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
+  const isOnline = useIsOnline()
   const userCalendars = useUserCalendarsSnapshot()
-  // Gated on the first live read so the callout never flashes before it lands
-  // (and never on a failed read, which is not a device holding nothing).
+  const calendarsFailed = userCalendars.error !== undefined
+  const calendarCount = userCalendars.calendars.length
+  const mode = homeMode({
+    calendarsReady: userCalendars.ready,
+    calendarsFailed,
+    calendarCount,
+    eventsLoaded,
+    eventCount: events.length,
+  })
+  // Gated on a successful read: a failed one is not a device holding nothing.
   const needsCalendar =
-    userCalendars.ready &&
-    userCalendars.error === undefined &&
-    userCalendars.calendars.length === 0
+    userCalendars.ready && !calendarsFailed && calendarCount === 0
+  const syncStatus = homeSyncStatus({ isOnline, isError, calendarCount })
+  const updatedAt = latestCalendarUpdate(userCalendars.calendars)
 
   const { hideByUid, failed: hideFailed } = useHideActions()
 
@@ -116,7 +115,7 @@ export function useHomeScreenController() {
   const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
   // No haptic: Add only navigates (the haptics contract skips navigation).
   const addEvent = () => router.push(personalEventFormRoute())
-  // The tile context menu's commands (open, edit, share, hide) — the same
+  // The row context menu's commands (open, edit, share, hide) — the same
   // actions event details offers, one long-press away.
   const editEvent = (event: CalendarEvent) =>
     router.push(personalEventFormRoute(event.id))
@@ -147,25 +146,28 @@ export function useHomeScreenController() {
       pathname: "/calendar",
       params: { focusDate: dayKey(day, displayZone) },
     })
+  const openTasks = () => router.push("/tasks")
 
   return {
     now,
     locale,
     displayZone,
-    todayEvents,
-    checklistProgress,
+    uses24HourClock,
+    title: formatHomeDate(now, locale, displayZone),
+    mode,
+    counts,
     allDay,
-    timed,
-    upcoming,
+    finished,
+    remaining,
+    focus,
+    checklistProgress,
     nextDay,
-    hourRange,
-    caption,
-    greeting,
+    needsCalendar,
+    syncStatus,
+    updatedAt,
+    isSyncing,
     sync,
     refresh,
-    isSyncing,
-    isError,
-    openEvent,
     eventCommands: {
       open: openEvent,
       edit: editEvent,
@@ -174,8 +176,10 @@ export function useHomeScreenController() {
     },
     hideFailed,
     addEvent,
-    openCalendar,
-    needsCalendar,
     importCalendar,
+    openCalendar,
+    openTasks,
   }
 }
+
+export type HomeScreenController = ReturnType<typeof useHomeScreenController>

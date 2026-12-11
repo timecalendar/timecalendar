@@ -8,14 +8,12 @@ import {
 } from "@/features/calendar/data"
 
 import {
-  dayCaption,
-  dynamicHourRange,
+  agendaFocus,
+  dayCounts,
   eventsForDay,
-  greetingSelection,
   nextActiveDay,
-  remainingEvents,
   splitDayEvents,
-  wallClockSpanInDay,
+  splitFinished,
 } from "./selectors"
 
 function event(
@@ -117,25 +115,6 @@ describe("home selectors", () => {
     ).toEqual(["multi-day", "overnight"])
   })
 
-  it("returns only ongoing, future, and all-day events as remaining", () => {
-    const past = event(
-      "past",
-      new Date(2026, 5, 16, 8),
-      new Date(2026, 5, 16, 9),
-    )
-    const ongoing = event(
-      "ongoing",
-      new Date(2026, 5, 16, 11),
-      new Date(2026, 5, 16, 13),
-    )
-    const allDay = event("all", new Date(2026, 5, 16), new Date(2026, 5, 17), {
-      allDay: true,
-    })
-    expect(
-      remainingEvents([past, ongoing, allDay], now).map((item) => item.id),
-    ).toEqual(["ongoing", "all"])
-  })
-
   it("splits all-day events out of the timed timeline", () => {
     const timed = event(
       "timed",
@@ -181,154 +160,167 @@ describe("home selectors", () => {
     expect(allDayResult?.day.getHours()).toBe(0)
   })
 
-  it("selects stable weekday and weekend greetings by time period", () => {
-    const weekday = greetingSelection(new Date(2026, 5, 16, 10))
-    expect(weekday).toEqual({ period: "morning", weekend: false, variant: 0 })
-    const weekend = greetingSelection(new Date(2026, 5, 20, 22))
-    expect(weekend).toEqual({ period: "night", weekend: true, variant: 0 })
-    expect(
-      [6, 10, 12, 15, 19, 23].map(
-        (hour) => greetingSelection(new Date(2026, 5, 17, hour)).period,
-      ),
-    ).toEqual(["early", "morning", "midday", "afternoon", "evening", "night"])
-    expect(greetingSelection(new Date(2026, 5, 17, 10)).variant).toBe(1)
+  it("spans the next day's held schedule and leads with its first class", () => {
+    const canceledEarly = event(
+      "canceled-early",
+      new Date(2026, 5, 18, 7),
+      new Date(2026, 5, 18, 8),
+      { canceled: true },
+    )
+    const first = event(
+      "first",
+      new Date(2026, 5, 18, 8, 30),
+      new Date(2026, 5, 18, 10),
+    )
+    const lunch = event(
+      "lunch",
+      new Date(2026, 5, 18, 12),
+      new Date(2026, 5, 18, 13),
+      { identity: { source: "personal", uid: "lunch" } },
+    )
+    const last = event(
+      "last",
+      new Date(2026, 5, 18, 15),
+      new Date(2026, 5, 18, 17),
+    )
+    const result = nextActiveDay([last, lunch, first, canceledEarly], now, ZONE)
+    expect(result?.counts).toEqual({ classes: 2, personal: 1 })
+    expect(result?.firstTimed?.id).toBe("first")
+    expect(result?.firstTimedStart).toEqual(first.startsAt)
+    expect(result?.lastTimedEnd).toEqual(last.endsAt)
+    expect(result?.events).toHaveLength(4)
   })
 
-  it("describes empty, all-day, ongoing, future, and finished schedules", () => {
-    expect(dayCaption([], now, ZONE)).toEqual({ kind: "empty" })
-    const allDay = event("all", new Date(2026, 5, 16), new Date(2026, 5, 17), {
-      allDay: true,
-    })
-    expect(dayCaption([allDay], now, ZONE)).toEqual({ kind: "allDayOnly" })
-    const ongoing = event(
-      "ongoing",
-      new Date(2026, 5, 16, 11),
-      new Date(2026, 5, 16, 13),
+  it("clamps the next day's last end to that day when an event runs on", () => {
+    const overnight = event(
+      "overnight",
+      new Date(2026, 5, 17, 22),
+      new Date(2026, 5, 18, 2),
     )
-    expect(dayCaption([ongoing], now, ZONE)).toEqual({
-      kind: "ongoing",
-      end: ongoing.endsAt,
-    })
-    const future = event(
-      "future",
-      new Date(2026, 5, 16, 14),
-      new Date(2026, 5, 16, 15),
-    )
-    expect(dayCaption([future], now, ZONE)).toEqual({
-      kind: "singleFuture",
-      start: future.startsAt,
-      end: future.endsAt,
-    })
-    const later = event(
-      "later",
-      new Date(2026, 5, 16, 16),
-      new Date(2026, 5, 16, 18),
-    )
-    expect(dayCaption([future, later], now, ZONE)).toEqual({
-      kind: "futureSpan",
-      start: future.startsAt,
-      end: later.endsAt,
-    })
-    const shorter = event(
-      "shorter",
-      new Date(2026, 5, 16, 17),
-      new Date(2026, 5, 16, 17, 30),
-    )
-    expect(dayCaption([future, later, shorter], now, ZONE)).toEqual({
-      kind: "futureSpan",
-      start: future.startsAt,
-      end: later.endsAt,
-    })
+    const result = nextActiveDay([overnight], now, ZONE)
+    expect(result?.lastTimedEnd).toEqual(new Date(2026, 5, 18, 0))
+  })
+
+  it("counts held classes and personal events, leaving canceled ones out", () => {
+    const personal = { identity: { source: "personal" as const, uid: "p" } }
+    expect(
+      dayCounts([
+        event("a", new Date(2026, 5, 16, 8), new Date(2026, 5, 16, 9)),
+        event("b", new Date(2026, 5, 16, 9), new Date(2026, 5, 16, 10)),
+        event("c", new Date(2026, 5, 16, 10), new Date(2026, 5, 16, 11), {
+          canceled: true,
+        }),
+        event(
+          "p",
+          new Date(2026, 5, 16, 12),
+          new Date(2026, 5, 16, 13),
+          personal,
+        ),
+      ]),
+    ).toEqual({ classes: 2, personal: 1 })
+    expect(dayCounts([])).toEqual({ classes: 0, personal: 0 })
+  })
+
+  it("splits today's timed events into finished and still ahead", () => {
     const past = event(
       "past",
       new Date(2026, 5, 16, 8),
       new Date(2026, 5, 16, 9),
     )
-    expect(dayCaption([past], now, ZONE)).toEqual({ kind: "finished" })
-  })
-
-  it("builds a timed-only dynamic range and handles cross-midnight", () => {
-    const timed = event(
-      "timed",
-      new Date(2026, 5, 16, 9, 15),
-      new Date(2026, 5, 16, 17, 30),
+    const endsNow = event(
+      "ends-now",
+      new Date(2026, 5, 16, 11),
+      new Date(2026, 5, 16, 12),
     )
-    const allDay = event("all", new Date(2026, 5, 16), new Date(2026, 5, 17), {
-      allDay: true,
-    })
-    expect(dynamicHourRange([timed, allDay], now, ZONE)).toEqual({
-      startHour: 9,
-      endHour: 18,
-    })
-    const late = event(
-      "late",
-      new Date(2026, 5, 16, 23, 30),
-      new Date(2026, 5, 17, 0, 30),
+    const ongoing = event(
+      "ongoing",
+      new Date(2026, 5, 16, 11, 30),
+      new Date(2026, 5, 16, 13),
     )
-    expect(dynamicHourRange([late], now, ZONE)).toEqual({
-      startHour: 23,
-      endHour: 24,
-    })
-    expect(dynamicHourRange([allDay], now, ZONE)).toEqual({
-      startHour: 8,
-      endHour: 18,
-    })
-    const exactHour = event(
-      "exact",
-      new Date(2026, 5, 16, 9),
-      new Date(2026, 5, 16, 10),
-    )
-    expect(dynamicHourRange([exactHour], now, ZONE)).toEqual({
-      startHour: 9,
-      endHour: 10,
-    })
-    const fromYesterday = event(
-      "from-yesterday",
-      new Date(2026, 5, 15, 23),
-      new Date(2026, 5, 16, 2),
-    )
-    expect(dynamicHourRange([fromYesterday], now, ZONE)).toEqual({
-      startHour: 0,
-      endHour: 2,
-    })
-  })
-
-  it("leaves >= 24h cross-midnight timed events out of the caption and range", () => {
-    // 36h, crossing midnight: placed in the all-day lane like the Calendar.
-    const multiDay = event(
-      "multi-day",
-      new Date(2026, 5, 15, 20),
-      new Date(2026, 5, 17, 8),
-    )
-    expect(dayCaption([multiDay], now, ZONE)).toEqual({ kind: "allDayOnly" })
-    expect(dynamicHourRange([multiDay], now, ZONE)).toEqual({
-      startHour: 8,
-      endHour: 18,
-    })
-    const future = event(
-      "future",
+    const later = event(
+      "later",
       new Date(2026, 5, 16, 14),
       new Date(2026, 5, 16, 15),
     )
-    expect(dayCaption([multiDay, future], now, ZONE)).toEqual({
-      kind: "singleFuture",
-      start: future.startsAt,
-      end: future.endsAt,
-    })
-    expect(dynamicHourRange([multiDay, future], now, ZONE)).toEqual({
-      startHour: 14,
-      endHour: 15,
-    })
-    // A long same-day timed event is still timed (no midnight crossing).
-    const longSameDay = event(
-      "long",
-      new Date(2026, 5, 16, 1),
-      new Date(2026, 5, 16, 23),
+    const { finished, remaining } = splitFinished(
+      [past, endsNow, ongoing, later],
+      now,
     )
-    expect(dayCaption([longSameDay], now, ZONE)).toEqual({
-      kind: "ongoing",
-      end: longSameDay.endsAt,
+    expect(finished.map((item) => item.id)).toEqual(["past", "ends-now"])
+    expect(remaining.map((item) => item.id)).toEqual(["ongoing", "later"])
+  })
+
+  it("focuses the class running now with its elapsed share and time left", () => {
+    const live = event(
+      "live",
+      new Date(2026, 5, 16, 11),
+      new Date(2026, 5, 16, 12, 30),
+    )
+    const later = event(
+      "later",
+      new Date(2026, 5, 16, 14),
+      new Date(2026, 5, 16, 15),
+    )
+    expect(agendaFocus([later, live], now)).toEqual({
+      kind: "live",
+      event: live,
+      elapsed: 60 / 90,
+      minutesLeft: 30,
     })
+  })
+
+  it("focuses the next class between classes, skipping canceled ones", () => {
+    const past = event(
+      "past",
+      new Date(2026, 5, 16, 9),
+      new Date(2026, 5, 16, 10),
+    )
+    const canceled = event(
+      "canceled",
+      new Date(2026, 5, 16, 12, 5),
+      new Date(2026, 5, 16, 13),
+      { canceled: true },
+    )
+    const next = event(
+      "next",
+      new Date(2026, 5, 16, 12, 12),
+      new Date(2026, 5, 16, 14),
+    )
+    expect(agendaFocus([past, canceled, next], now)).toEqual({
+      kind: "next",
+      event: next,
+      minutesUntil: 12,
+    })
+    expect(
+      agendaFocus(
+        [
+          event(
+            "live-canceled",
+            new Date(2026, 5, 16, 11),
+            new Date(2026, 5, 16, 13),
+            {
+              canceled: true,
+            },
+          ),
+        ],
+        now,
+      ),
+    ).toBeUndefined()
+  })
+
+  it("has no focus once the day is over, and breaks start ties by id", () => {
+    const past = event(
+      "past",
+      new Date(2026, 5, 16, 8),
+      new Date(2026, 5, 16, 9),
+    )
+    expect(agendaFocus([past], now)).toBeUndefined()
+    const start = new Date(2026, 5, 16, 11)
+    const end = new Date(2026, 5, 16, 13)
+    expect(
+      agendaFocus([event("z", start, end), event("a", start, end)], now)?.event
+        .id,
+    ).toBe("a")
   })
 })
 
@@ -336,8 +328,7 @@ function dayKeyOf(date: Date | undefined): string | undefined {
   return date === undefined ? undefined : dayKey(date, "Pacific/Noumea")
 }
 
-// The non-device-zone proofs (spec: day bucketing follows the display zone;
-// greeting stays device-local). Fixtures are UTC instants; the zone is pinned
+// The non-device-zone proofs (spec: day bucketing follows the display zone). Fixtures are UTC instants; the zone is pinned
 // to Nouméa (UTC+11), never the machine TZ.
 describe("home selectors under a non-device display zone", () => {
   const NOUMEA = "Pacific/Noumea"
@@ -378,20 +369,6 @@ describe("home selectors under a non-device display zone", () => {
         (item) => item.id,
       ),
     ).toEqual(["all"])
-  })
-
-  it("computes the dynamic hour range on the zone's wall clock", () => {
-    // 22:00Z–23:30Z = 09:00–10:30 in Nouméa.
-    const morning = event(
-      "morning",
-      new Date("2026-06-15T22:00:00.000Z"),
-      new Date("2026-06-15T23:30:00.000Z"),
-    )
-    const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
-    expect(dynamicHourRange([morning], noumeaNow, NOUMEA)).toEqual({
-      startHour: 9,
-      endHour: 11,
-    })
   })
 
   it("keeps an exact-midnight point event on the day it starts", () => {
@@ -483,66 +460,10 @@ describe("home selectors under a non-device display zone", () => {
     )
     expect(nextActiveDay([ended], noumeaNow, NOUMEA)).toBeUndefined()
   })
-
-  it("greeting stays on the DEVICE clock regardless of the display zone", () => {
-    // greetingSelection takes no zone: the device-local hour decides. 10:00
-    // device-local is "morning" even though Nouméa's wall clock differs.
-    const deviceMorning = new Date(2026, 5, 16, 10)
-    expect(greetingSelection(deviceMorning).period).toBe("morning")
-  })
 })
 
-// Wall-clock day spans across DST transitions match the Calendar timeline.
+// Day bucketing across DST transitions matches the Calendar timeline.
 describe("home selectors across DST days", () => {
-  it("starts a midnight-gap day's range at its first real hour", () => {
-    // America/Santiago 2026-09-06 has no 00:00: the day begins at 01:00.
-    const zone = "America/Santiago"
-    const day = dayKeyToDate("2026-09-06", zone)
-    const fromYesterday = event(
-      "from-yesterday",
-      new Date("2026-09-06T02:00:00.000Z"),
-      new Date("2026-09-06T06:00:00.000Z"),
-    )
-    expect(dynamicHourRange([fromYesterday], day, zone)).toEqual({
-      startHour: 1,
-      endHour: 3,
-    })
-  })
-
-  it("projects fall-back repeated-hour events onto the same wall clock", () => {
-    const zone = "Europe/Paris"
-    const day = dayKeyToDate("2026-10-25", zone)
-    const dayEnd = dayKeyToDate("2026-10-26", zone)
-    const before = event(
-      "before",
-      new Date("2026-10-25T00:00:00.000Z"),
-      new Date("2026-10-25T01:00:00.000Z"),
-    )
-    const after = event(
-      "after",
-      new Date("2026-10-25T01:00:00.000Z"),
-      new Date("2026-10-25T02:00:00.000Z"),
-    )
-    expect(wallClockSpanInDay(before, day, dayEnd, zone)).toEqual({
-      startMinute: 120,
-      endMinute: 180,
-    })
-    expect(wallClockSpanInDay(after, day, dayEnd, zone)).toEqual({
-      startMinute: 120,
-      endMinute: 180,
-    })
-    // Across the fold: 02:30 CEST → 02:30 CET draws its real hour.
-    const across = event(
-      "across",
-      new Date("2026-10-25T00:30:00.000Z"),
-      new Date("2026-10-25T01:30:00.000Z"),
-    )
-    expect(wallClockSpanInDay(across, day, dayEnd, zone)).toEqual({
-      startMinute: 150,
-      endMinute: 210,
-    })
-  })
-
   it("keeps an Azores midnight-fold event in the fold day's first hour", () => {
     const zone = "Atlantic/Azores"
     const day = dayKeyToDate("2026-10-25", zone)
@@ -554,9 +475,5 @@ describe("home selectors across DST days", () => {
     expect(eventsForDay([early], day, zone).map((item) => item.id)).toEqual([
       "early",
     ])
-    expect(dynamicHourRange([early], day, zone)).toEqual({
-      startHour: 0,
-      endHour: 1,
-    })
   })
 })

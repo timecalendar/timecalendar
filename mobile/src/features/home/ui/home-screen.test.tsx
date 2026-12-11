@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react-native"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
 import { router } from "expo-router"
 import {
   AppState,
@@ -13,30 +7,30 @@ import {
   Share,
   StyleSheet,
 } from "react-native"
+import type { TestInstance } from "test-renderer"
 
+import { useIsOnline } from "@/api/query-managers"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   useCalendarEventsSnapshot,
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
+import { useTasksHub } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
+import i18n from "@/i18n"
 import {
-  Colors,
   Layout,
   resolveEventAppearance,
   resolveResponsiveLayout,
-  TypeRamp,
 } from "@/theme"
 
 import { HomeScreen } from "./home-screen"
 
-// Presentational screen (70% floor): renders through the real theme + i18n trees.
-// The events-source seam + the sync orchestrator are mocked here to drive
-// deterministic state without a SQLite/network dependency. Home's today timeline
-// is its own custom overlap grid, so no Calendar renderer mock
-// is needed. The home selectors run for real (pure). Tap routing + pull-to-refresh
-// wiring are asserted against the mocked router/sync.
+// Presentational screen: renders through the real theme + i18n trees. The
+// events, calendars, sync, network, checklist and tasks-hub seams are mocked
+// to drive each Home state deterministically; the home selectors run for real
+// (pure). Navigation and pull-to-refresh are asserted against the mocks.
 
 jest.mock("@/features/calendar/data", () => {
   const actual = jest.requireActual("@/features/calendar/data")
@@ -57,6 +51,16 @@ jest.mock("@/features/event-checklists", () => {
   return { ...actual, useChecklistProgress: jest.fn() }
 })
 
+jest.mock("@/features/tasks-hub/data", () => ({
+  ...jest.requireActual("@/features/tasks-hub/data"),
+  useTasksHub: jest.fn(),
+}))
+
+jest.mock("@/api/query-managers", () => ({
+  ...jest.requireActual("@/api/query-managers"),
+  useIsOnline: jest.fn(),
+}))
+
 const mockHideByUid = jest.fn()
 jest.mock("@/features/hidden-events/data", () => ({
   ...jest.requireActual("@/features/hidden-events/data"),
@@ -69,11 +73,25 @@ jest.mock("@/features/hidden-events/data", () => ({
   }),
 }))
 
-// Wraps the real device-setting read so a test can pin the 12/24h clock.
-jest.mock("@/hooks/use-uses-24-hour-clock", () => {
-  const actual = jest.requireActual("@/hooks/use-uses-24-hour-clock")
-  return { useUses24HourClock: jest.fn(actual.useUses24HourClock) }
-})
+let mockReduceMotion: boolean | null = false
+jest.mock("@/hooks/use-reduced-motion", () => ({
+  useReducedMotion: () => mockReduceMotion,
+}))
+
+jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
+  useUses24HourClock: jest.fn(),
+}))
+
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 402,
+    height: 874,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
 
 const mockScreenOptions = jest.fn()
 jest.mock("expo-router", () => ({
@@ -91,8 +109,6 @@ jest.mock("expo-router", () => ({
   },
 }))
 
-// Tests set the visible events (as Home's old list read returned them); the
-// snapshot mock wraps them as a ready read unless `mockEventsReady` is false.
 const mockUseCalendarEvents = jest.fn()
 let mockEventsReady = true
 let mockEventsRevision = "r1"
@@ -101,18 +117,20 @@ const mockUseSyncCalendars = useSyncCalendars as jest.Mock
 const mockUseChecklistProgress = useChecklistProgress as jest.Mock
 const mockUseUserCalendarsSnapshot = useUserCalendarsSnapshot as jest.Mock
 const mockUseUses24HourClock = useUses24HourClock as jest.Mock
-const realUseUses24HourClock = jest.requireActual<
-  typeof import("@/hooks/use-uses-24-hour-clock")
->("@/hooks/use-uses-24-hour-clock").useUses24HourClock
-const heldCalendars = {
-  calendars: [{ id: "cal-1" }],
-  ready: true,
-  revision: "1",
-}
+const mockUseIsOnline = useIsOnline as jest.Mock
+const mockUseTasksHub = useTasksHub as jest.Mock
 const mockSync = jest.fn()
 const mockPush = router.push as jest.Mock
 
+const heldCalendars = {
+  calendars: [{ id: "cal-1", lastUpdatedAt: new Date(2026, 5, 16, 9, 12) }],
+  ready: true,
+  revision: "1",
+}
+const noCalendars = { calendars: [], ready: true, revision: "1" }
+
 type HeaderOptions = {
+  title?: string
   unstable_headerRightItems?: () => {
     identifier: string
     accessibilityLabel: string
@@ -126,6 +144,7 @@ const headerOptions = () =>
 // foreground — the device state while Home is on screen.
 const initialAppState = AppState.currentState
 
+// Tuesday 16 June 2026, 12:00 (device zone, which is also the display zone).
 beforeAll(() => {
   jest.useFakeTimers()
   jest.setSystemTime(new Date(2026, 5, 16, 12, 0))
@@ -147,41 +166,87 @@ function syncState(overrides = {}) {
   }
 }
 
-// An event TODAY (so displayedDay picks today and the timeline/now-indicator show).
-// The identity source follows the fixture: a userCalendarId marks a synced
-// event, none a personal one (the merged source's rule).
-function todayEvent(overrides = {}) {
-  const { id = "ev-1", userCalendarId } = overrides as {
-    id?: string
-    userCalendarId?: string
+function tasksHub(overrides = {}) {
+  return {
+    ready: true,
+    summary: { open: 0, overdue: 0, today: 0, nextExam: undefined },
+    ...overrides,
   }
-  const source = userCalendarId === undefined ? "personal" : "synced"
-  const start = new Date()
-  start.setHours(start.getHours() + 1)
-  const end = new Date(start)
-  end.setHours(end.getHours() + 1)
-  const event = {
-    id: "ev-1",
-    title: "Algorithms",
+}
+
+// A device-local instant on 16 June 2026, `days` later when given.
+const at = (hour: number, minute = 0, days = 0) =>
+  new Date(2026, 5, 16 + days, hour, minute)
+
+// A timed event. A userCalendarId marks a synced event, none a personal one
+// (the merged source's rule).
+function makeEvent({
+  id = "ev-1",
+  title = "Algorithms",
+  startsAt = at(13),
+  endsAt = at(14),
+  synced = true,
+  ...rest
+}: {
+  id?: string
+  title?: string
+  startsAt?: Date
+  endsAt?: Date
+  synced?: boolean
+  location?: string | undefined
+  canceled?: boolean
+  allDay?: boolean
+  color?: string
+} = {}) {
+  return {
+    version: 1 as const,
+    kind: rest.allDay === true ? ("date-only" as const) : ("timed" as const),
+    id,
+    title,
     color: "#1E88E5",
-    startsAt: start,
-    endsAt: end,
+    startsAt,
+    endsAt,
     location: "Room A1",
     allDay: false,
     description: undefined,
     teachers: [],
     tags: [],
     canceled: false,
-    userCalendarId: undefined as string | undefined,
-    identity: { source, uid: id },
-    ...overrides,
-  }
-  return {
-    version: 1 as const,
-    kind: "timed" as const,
-    ...event,
+    userCalendarId: synced ? "cal-1" : undefined,
+    identity: { source: synced ? "synced" : "personal", uid: id },
+    ...rest,
   }
 }
+
+function allDayToday(overrides = {}) {
+  return makeEvent({
+    id: "all-day",
+    title: "Erasmus info day",
+    allDay: true,
+    startsAt: new Date(Date.UTC(2026, 5, 16)),
+    endsAt: new Date(Date.UTC(2026, 5, 17)),
+    location: undefined,
+    ...overrides,
+  })
+}
+
+// The host elements with one of `ids`, in screen (tree) order.
+function inTreeOrder(ids: readonly string[]): string[] {
+  const found: string[] = []
+  const visit = (node: TestInstance | string) => {
+    if (typeof node === "string") return
+    const id = node.props.testID
+    if (typeof id === "string" && ids.includes(id) && !found.includes(id)) {
+      found.push(id)
+    }
+    node.children.forEach(visit)
+  }
+  visit(screen.getByTestId("home-scroll"))
+  return found
+}
+
+const rowStyle = (id: string) =>
+  StyleSheet.flatten(screen.getByTestId(`home-row-${id}`).props.style)
 
 const lightAppearance = resolveEventAppearance({
   color: "#1E88E5",
@@ -189,36 +254,14 @@ const lightAppearance = resolveEventAppearance({
   increasedContrast: false,
 })
 
-type HostNode = ReturnType<typeof screen.getByRole>
-
-function expectEventSurface(tile: HostNode) {
-  const [border, stripe] = tile.children as HostNode[]
-  expect(StyleSheet.flatten(border!.props.style)).toMatchObject({
-    position: "absolute",
-    borderWidth: 1,
-    borderStartWidth: 0,
-    borderColor: lightAppearance.border,
-  })
-  expect(StyleSheet.flatten(stripe!.props.style)).toMatchObject({
-    position: "absolute",
-    width: 3,
-    backgroundColor: lightAppearance.accent,
-  })
-  expect(StyleSheet.flatten(tile.props.style).backgroundColor).toBe(
-    lightAppearance.surface,
-  )
-  for (const text of within(tile).getAllByText(/Algorithms|Room A1/)) {
-    expect(StyleSheet.flatten(text.props.style).color).toBe(
-      lightAppearance.foreground,
-    )
-  }
-}
-
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("en")
   mockSync.mockReset()
   mockPush.mockReset()
   mockHideByUid.mockReset()
   mockScreenOptions.mockClear()
+  mockFontScale = 1
+  mockReduceMotion = false
   mockUseSyncCalendars.mockReturnValue(syncState())
   mockUseCalendarEvents.mockReturnValue([])
   mockEventsReady = true
@@ -231,93 +274,527 @@ beforeEach(() => {
   }))
   mockUseChecklistProgress.mockReturnValue(new Map())
   mockUseUserCalendarsSnapshot.mockReturnValue(heldCalendars)
-  mockUseUses24HourClock.mockImplementation(realUseUses24HourClock)
+  mockUseUses24HourClock.mockReturnValue(true)
+  mockUseIsOnline.mockReturnValue(true)
+  mockUseTasksHub.mockReturnValue(tasksHub())
 })
 
-describe("HomeScreen", () => {
-  it("caps the welcome summary at five ringed color dots and counts the rest", async () => {
-    mockUseCalendarEvents.mockReturnValue(
-      Array.from({ length: 7 }, (_, index) =>
-        todayEvent({ id: `ev-${index}`, color: `#00000${index}` }),
-      ),
-    )
+describe("HomeScreen header", () => {
+  it("titles the page with today's date and keeps the native actions", async () => {
     await render(<HomeScreen />)
-
-    const hidden = { includeHiddenElements: true }
-    const dots = screen.getAllByTestId(/^home-welcome-dot-\d$/, hidden)
-    expect(dots).toHaveLength(5)
-    dots.forEach((dot, index) => {
-      expect(StyleSheet.flatten(dot.props.style)).toMatchObject({
-        backgroundColor: `#00000${index}`,
-        borderWidth: 2,
-        borderColor: Colors.light.homeHero,
-        marginLeft: index === 0 ? 0 : -4,
-      })
-    })
-    expect(
-      screen.getByTestId("home-welcome-dots-overflow", hidden),
-    ).toHaveTextContent("+2")
-    expect(screen.queryByTestId("home-welcome-dots")).toBeNull()
-    expect(
-      screen.getByTestId("home-welcome-dots", hidden).props
-        .importantForAccessibility,
-    ).toBe("no-hide-descendants")
-    expect(screen.getByText("7 events today")).toBeOnTheScreen()
+    expect(headerOptions().title).toBe("Tue 16 Jun")
+    const items = headerOptions().unstable_headerRightItems?.() ?? []
+    expect(items.map((item) => item.identifier)).toEqual([
+      "home-search",
+      "home-add-personal-event",
+    ])
+    expect(items[0]?.accessibilityLabel).toBe("Search")
+    items[0]?.onPress()
+    expect(mockPush).toHaveBeenCalledWith("/search")
+    expect(items[1]?.accessibilityLabel).toBe("Add personal event")
+    items[1]?.onPress()
+    expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
+    // No in-content add control on iOS.
+    expect(screen.queryByTestId("home-add-personal-event")).toBeNull()
   })
 
-  it.each([390, 599, 600, 768, 800, 834, 1024])(
-    "keeps section gutters inside a full-width scroll area at %ipx",
-    async (width) => {
-      mockUseCalendarEvents.mockReturnValue([todayEvent()])
-      await render(<HomeScreen />)
+  it("titles the page in French", async () => {
+    await i18n.changeLanguage("fr")
+    await render(<HomeScreen />)
+    expect(headerOptions().title).toBe("mar. 16 juin")
+  })
 
+  it("never greets: the content states facts only", async () => {
+    mockUseCalendarEvents.mockReturnValue([makeEvent()])
+    await render(<HomeScreen />)
+    expect(
+      screen.queryByText(
+        /good (morning|afternoon|evening)|enjoy|day is yours|have a|lovely/i,
+      ),
+    ).toBeNull()
+    expect(screen.getByTestId("home-summary")).toHaveTextContent("1 class")
+  })
+
+  it("uses the FAB as Android's add affordance and clears it", async () => {
+    const original = Platform.OS
+    Platform.OS = "android"
+    try {
+      await render(<HomeScreen />)
+      expect(
+        screen.getAllByLabelText("Add personal event", {
+          includeHiddenElements: true,
+        }),
+      ).toHaveLength(1)
+      expect(headerOptions().unstable_headerRightItems).toBeUndefined()
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("home-scroll").props.contentContainerStyle,
+        ).paddingBottom,
+      ).toBe(Layout.fabClearance)
+      await fireEvent.press(screen.getByTestId("home-add-personal-event"))
+      expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
+    } finally {
+      Platform.OS = original
+    }
+  })
+
+  it.each([390, 768, 1024])(
+    "keeps the content in the responsive lane at %ipx",
+    async (width) => {
+      mockUseCalendarEvents.mockReturnValue([makeEvent()])
+      await render(<HomeScreen />)
       await fireEvent(screen.getByTestId("home-responsive-owner"), "layout", {
         nativeEvent: { layout: { width, height: 0 } },
       })
-
-      let lane = screen.getByText("1 event today").parent
+      let lane = screen.getByTestId("home-agenda").parent
       while (
         lane !== null &&
         StyleSheet.flatten(lane.props.style).maxWidth === undefined
       ) {
         lane = lane.parent
       }
-      expect(lane).not.toBeNull()
-      const style = StyleSheet.flatten(lane?.props.style)
       const metrics = resolveResponsiveLayout(width, "standard")
-      expect(style.maxWidth).toBe(
-        (metrics.maxContentWidth ?? 0) + 2 * metrics.gutter,
-      )
-      expect(style.paddingHorizontal).toBe(metrics.gutter)
-      const scroll = screen.getByTestId("home-scroll")
-      const upcoming = screen.getByTestId("upcoming-scroller")
-      expect(
-        StyleSheet.flatten(upcoming.props.contentContainerStyle),
-      ).toMatchObject({ paddingHorizontal: metrics.outerInset })
-      for (const scroller of [scroll, upcoming]) {
-        let ancestor = scroller.parent
-        while (ancestor !== null) {
-          const ancestorStyle = StyleSheet.flatten(ancestor.props.style) ?? {}
-          expect(ancestorStyle.paddingHorizontal ?? 0).toBe(0)
-          expect(ancestorStyle.maxWidth).toBeUndefined()
-          ancestor = ancestor.parent
-        }
-      }
-      expect(
-        StyleSheet.flatten(screen.getByTestId("upcoming-card-ev-1").props.style)
-          .width,
-      ).toBe(200)
+      expect(StyleSheet.flatten(lane?.props.style)).toMatchObject({
+        maxWidth: (metrics.maxContentWidth ?? 0) + 2 * metrics.gutter,
+        paddingHorizontal: metrics.gutter,
+      })
+    },
+  )
+})
+
+describe("HomeScreen — busy school day", () => {
+  const past = makeEvent({
+    id: "past",
+    title: "Statistics",
+    startsAt: at(8),
+    endsAt: at(9),
+  })
+  const live = makeEvent({
+    id: "live",
+    title: "Linear Algebra",
+    startsAt: at(11),
+    endsAt: at(12, 30),
+    location: "Amphi B",
+  })
+  const lunch = makeEvent({
+    id: "lunch",
+    title: "Lunch with Léa",
+    synced: false,
+    startsAt: at(12, 45),
+    endsAt: at(13, 30),
+    location: undefined,
+  })
+  const canceled = makeEvent({
+    id: "canceled",
+    title: "Economics seminar",
+    startsAt: at(16),
+    endsAt: at(17, 30),
+    location: "Room A-112",
+    canceled: true,
+  })
+
+  beforeEach(() => {
+    mockUseCalendarEvents.mockReturnValue([
+      past,
+      live,
+      lunch,
+      canceled,
+      allDayToday(),
+    ])
+    mockUseChecklistProgress.mockReturnValue(
+      new Map([["live", { completed: 2, total: 3, isComplete: false }]]),
+    )
+  })
+
+  it("summarizes the classes and personal events that take place", async () => {
+    await render(<HomeScreen />)
+    // The canceled seminar does not count.
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "2 classes · 1 personal event",
+    )
+  })
+
+  it("lists all-day, earlier, live and later events in one column", async () => {
+    await render(<HomeScreen />)
+    expect(
+      inTreeOrder([
+        "home-event-all-day",
+        "home-earlier",
+        "home-event-live",
+        "home-event-lunch",
+        "home-event-canceled",
+        "home-coming-up",
+      ]),
+    ).toEqual([
+      "home-event-all-day",
+      "home-earlier",
+      "home-event-live",
+      "home-event-lunch",
+      "home-event-canceled",
+      "home-coming-up",
+    ])
+    // The finished class folds away until asked for.
+    expect(screen.queryByTestId("home-event-past")).toBeNull()
+    expect(
+      screen.getByText("All day", { includeHiddenElements: true }),
+    ).toBeTruthy()
+    expect(screen.getByText("Personal")).toBeTruthy()
+  })
+
+  it("puts the live class in focus with its time left and elapsed bar", async () => {
+    await render(<HomeScreen />)
+    expect(rowStyle("live").backgroundColor).toBe(lightAppearance.surface)
+    expect(rowStyle("lunch").backgroundColor).toBeUndefined()
+    expect(
+      screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
+    ).toHaveTextContent("Now · 30 min left")
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("home-row-live-bar-fill", {
+          includeHiddenElements: true,
+        }).props.style,
+      ).height,
+    ).toBe(`${(60 / 90) * 100}%`)
+    const row = screen.getByTestId("home-event-live")
+    expect(row.props.accessibilityLabel).toBe(
+      "Now · 30 min left, Linear Algebra, 11:00 – 12:30 Amphi B. 2 of 3 checklist items completed",
+    )
+    expect(row.props.accessibilityHint).toBe("View event details")
+    expect(
+      screen.getByText("2/3", { includeHiddenElements: true }),
+    ).toBeTruthy()
+  })
+
+  it("reads a canceled event as canceled", async () => {
+    await render(<HomeScreen />)
+    expect(screen.getByText("Cancelled")).toBeTruthy()
+    expect(
+      StyleSheet.flatten(screen.getByText("Economics seminar").props.style)
+        .textDecorationLine,
+    ).toBe("line-through")
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("home-row-canceled-bar", {
+          includeHiddenElements: true,
+        }).props.style,
+      ).opacity,
+    ).toBeLessThan(1)
+    expect(
+      screen.getByTestId("home-event-canceled").props.accessibilityLabel,
+    ).toMatch(/^Cancelled, Economics seminar, 16:00 – 17:30/)
+  })
+
+  it("expands and folds the earlier events", async () => {
+    await render(<HomeScreen />)
+    const earlier = screen.getByTestId("home-earlier")
+    expect(earlier.props.accessibilityLabel).toBe("1 earlier event")
+    expect(earlier.props.accessibilityState).toMatchObject({ expanded: false })
+    await fireEvent.press(earlier)
+    expect(screen.getByTestId("home-event-past")).toBeTruthy()
+    expect(
+      screen.getByTestId("home-earlier").props.accessibilityState,
+    ).toMatchObject({ expanded: true })
+    await fireEvent.press(screen.getByTestId("home-earlier"))
+    expect(screen.queryByTestId("home-event-past")).toBeNull()
+  })
+
+  it("opens every event in Event Details", async () => {
+    await render(<HomeScreen />)
+    await fireEvent.press(screen.getByTestId("home-event-live"))
+    expect(mockPush).toHaveBeenCalledWith("/event-details/live")
+    await fireEvent.press(screen.getByTestId("home-event-lunch"))
+    expect(mockPush).toHaveBeenCalledWith("/event-details/lunch")
+  })
+})
+
+// The live dot's breathing loop, read off its animated opacity.
+async function dotOpacityAfter(ms: number): Promise<number | undefined> {
+  await act(async () => {
+    jest.advanceTimersByTime(ms)
+    await Promise.resolve()
+  })
+  return StyleSheet.flatten(
+    screen.getByTestId("home-focus-dot", { includeHiddenElements: true }).props
+      .style,
+  ).opacity
+}
+
+describe("HomeScreen — motion", () => {
+  const live = () => makeEvent({ id: "live", startsAt: at(11), endsAt: at(13) })
+
+  it("breathes the live dot", async () => {
+    mockUseCalendarEvents.mockReturnValue([live()])
+    await render(<HomeScreen />)
+    expect(await dotOpacityAfter(600)).toBeLessThan(1)
+  })
+
+  it.each([true, null])(
+    "keeps the live dot still under Reduce Motion (%p)",
+    async (reduceMotion) => {
+      mockReduceMotion = reduceMotion
+      mockUseCalendarEvents.mockReturnValue([live()])
+      await render(<HomeScreen />)
+      expect(await dotOpacityAfter(600)).toBe(1)
     },
   )
 
-  it("offers the import journey when no calendar is held (G3-C1)", async () => {
-    mockUseUserCalendarsSnapshot.mockReturnValue({
-      calendars: [],
-      ready: true,
-      revision: "1",
-    })
+  it("keeps the next class's dot still", async () => {
+    mockUseCalendarEvents.mockReturnValue([makeEvent({ id: "next" })])
     await render(<HomeScreen />)
-    expect(screen.getByText("No timetable yet")).toBeTruthy()
+    expect(await dotOpacityAfter(600)).toBe(1)
+  })
+})
+
+describe("HomeScreen — between classes", () => {
+  it("moves the focus to the next class with when it starts", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "done", startsAt: at(10), endsAt: at(11, 45) }),
+      makeEvent({
+        id: "next",
+        title: "Databases",
+        startsAt: at(12, 12),
+        endsAt: at(14),
+      }),
+      makeEvent({ id: "later", startsAt: at(15), endsAt: at(16) }),
+    ])
+    await render(<HomeScreen />)
+    expect(rowStyle("next").backgroundColor).toBe(lightAppearance.surface)
+    expect(rowStyle("later").backgroundColor).toBeUndefined()
+    expect(
+      screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
+    ).toHaveTextContent("Starts in 12 min")
+    // Only a running class fills its bar.
+    expect(
+      screen.queryByTestId("home-row-next-bar-fill", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull()
+  })
+
+  it("speaks longer waits in hours and minutes", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "next", startsAt: at(13, 20), endsAt: at(14) }),
+    ])
+    await render(<HomeScreen />)
+    expect(
+      screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
+    ).toHaveTextContent("Starts in 1 h 20 min")
+  })
+
+  it("speaks the focus in French", async () => {
+    await i18n.changeLanguage("fr")
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "live", startsAt: at(11), endsAt: at(12, 18) }),
+    ])
+    await render(<HomeScreen />)
+    expect(
+      screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
+    ).toHaveTextContent("En cours · encore 18 min")
+    expect(screen.getByTestId("home-summary")).toHaveTextContent("1 cours")
+  })
+})
+
+describe("HomeScreen — end of day", () => {
+  it("folds the finished day and raises Coming up to the top", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "a", startsAt: at(8), endsAt: at(9) }),
+      makeEvent({ id: "b", startsAt: at(9), endsAt: at(11) }),
+      makeEvent({
+        id: "tomorrow",
+        startsAt: at(9, 0, 1),
+        endsAt: at(10, 0, 1),
+      }),
+    ])
+    await render(<HomeScreen />)
+    expect(inTreeOrder(["home-coming-up", "home-agenda"])).toEqual([
+      "home-coming-up",
+      "home-agenda",
+    ])
+    expect(screen.getByRole("header", { name: "Today" })).toBeTruthy()
+    expect(screen.getByText("2 earlier")).toBeTruthy()
+    expect(screen.queryByTestId("home-event-a")).toBeNull()
+    expect(screen.queryByTestId("home-focus-pill")).toBeNull()
+    expect(screen.getByTestId("home-next-day")).toBeTruthy()
+  })
+
+  it("rolls a class that just ended into the earlier row at the next minute", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "ending", startsAt: at(11), endsAt: at(12, 1) }),
+    ])
+    await render(<HomeScreen />)
+    expect(
+      screen.getByTestId("home-focus-pill", { includeHiddenElements: true }),
+    ).toHaveTextContent("Now · 1 min left")
+    await act(async () => {
+      jest.advanceTimersByTime(60_100)
+      await Promise.resolve()
+    })
+    expect(screen.queryByTestId("home-focus-pill")).toBeNull()
+    expect(screen.getByText("1 earlier")).toBeTruthy()
+  })
+})
+
+describe("HomeScreen — free day", () => {
+  const operatingSystems = makeEvent({
+    id: "os",
+    title: "Operating Systems",
+    startsAt: at(8, 30, 2),
+    endsAt: at(10, 0, 2),
+    color: "#8C9BFF",
+  })
+  const networks = makeEvent({
+    id: "net",
+    title: "Networks",
+    startsAt: at(15, 0, 2),
+    endsAt: at(17, 0, 2),
+  })
+
+  it("says there are no classes once and leads with the next active day", async () => {
+    mockUseCalendarEvents.mockReturnValue([networks, operatingSystems])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today",
+    )
+    expect(screen.getAllByText(/no classes|nothing/i)).toHaveLength(1)
+    expect(screen.queryByTestId("home-agenda")).toBeNull()
+    const nextDay = screen.getByTestId("home-next-day")
+    expect(nextDay.props.accessibilityLabel).toBe(
+      "Thursday, June 18th, 2026, 2 classes · 08:30 – 17:00, First: Operating Systems",
+    )
+    expect(
+      screen.getByText("Thu", { includeHiddenElements: true }),
+    ).toBeTruthy()
+    expect(
+      screen.getByText("18 Jun", { includeHiddenElements: true }),
+    ).toBeTruthy()
+    await fireEvent.press(nextDay)
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/calendar",
+      params: { focusDate: "2026-06-18" },
+    })
+  })
+
+  it("keeps today's all-day items below Coming up", async () => {
+    mockUseCalendarEvents.mockReturnValue([allDayToday(), operatingSystems])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today",
+    )
+    expect(inTreeOrder(["home-coming-up", "home-event-all-day"])).toEqual([
+      "home-coming-up",
+      "home-event-all-day",
+    ])
+  })
+
+  it("says nothing is ahead once when the whole window is empty", async () => {
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "Nothing scheduled in the next 14 days",
+    )
+    expect(screen.queryByTestId("home-next-day")).toBeNull()
+    expect(screen.queryByTestId("home-setup")).toBeNull()
+    expect(screen.getByTestId("home-tasks")).toBeTruthy()
+  })
+})
+
+describe("HomeScreen — Coming up tasks", () => {
+  it("summarizes open tasks and the next exam, and opens the hub", async () => {
+    const exam = makeEvent({
+      id: "exam",
+      title: "Partiel",
+      startsAt: at(9, 0, 2),
+      endsAt: at(11, 0, 2),
+    })
+    mockUseTasksHub.mockReturnValue(
+      tasksHub({
+        summary: {
+          open: 4,
+          overdue: 1,
+          today: 0,
+          nextExam: { event: exam, countdown: { kind: "days", days: 2 } },
+        },
+      }),
+    )
+    await render(<HomeScreen />)
+    const tasks = screen.getByTestId("home-tasks")
+    expect(tasks).toHaveTextContent(/Tasks & exams/)
+    expect(tasks).toHaveTextContent(/4 to do · 1 overdue · Exam Thu 18 Jun/)
+    await fireEvent.press(tasks)
+    expect(mockPush).toHaveBeenCalledWith("/tasks")
+  })
+
+  it("adds no second empty message when nothing is due", async () => {
+    await render(<HomeScreen />)
+    const tasks = screen.getByTestId("home-tasks")
+    expect(tasks).toHaveTextContent("Tasks & exams")
+    expect(tasks).not.toHaveTextContent(/nothing/i)
+    // The day summary is the screen's one zero-data message.
+    expect(screen.getAllByText(/nothing|no classes/i)).toHaveLength(1)
+  })
+
+  it("waits for the hub's first read before summarizing", async () => {
+    mockUseTasksHub.mockReturnValue(
+      tasksHub({ ready: false, summary: { open: 3, overdue: 0, today: 0 } }),
+    )
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-tasks")).not.toHaveTextContent(/to do/)
+  })
+})
+
+describe("HomeScreen — no timetable", () => {
+  it("morphs into one centered, non-scrolling setup canvas", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    await render(<HomeScreen />)
+    expect(screen.getByText("No timetable connected")).toBeTruthy()
+    expect(
+      screen.getByText(
+        "Supports ADE, Celcat, Hyperplanning, iCal links and QR codes.",
+      ),
+    ).toBeTruthy()
+    const scroll = screen.getByTestId("home-scroll")
+    expect(scroll.props.scrollEnabled).toBe(false)
+    expect(scroll.props.bounces).toBe(false)
+    expect(scroll.props.refreshControl).toBeUndefined()
+    for (const id of [
+      "home-summary",
+      "home-agenda",
+      "home-coming-up",
+      "home-import",
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull()
+    }
+    await fireEvent.press(screen.getByTestId("home-import-calendar"))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/onboarding/school",
+      params: { source: "home" },
+    })
+    await fireEvent.press(screen.getByTestId("home-setup-add-personal-event"))
+    expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
+  })
+
+  it("shrinks the import offer to one row above personal events", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    mockUseIsOnline.mockReturnValue(false)
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({
+        id: "gym",
+        title: "Gym",
+        synced: false,
+        location: undefined,
+      }),
+    ])
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-setup")).toBeNull()
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "1 personal event",
+    )
+    expect(inTreeOrder(["home-import", "home-event-gym"])).toEqual([
+      "home-import",
+      "home-event-gym",
+    ])
+    expect(screen.getAllByText("Import timetable")).toHaveLength(1)
+    // Offline does not matter without a timetable to refresh.
+    expect(screen.queryByTestId("home-offline")).toBeNull()
     await fireEvent.press(screen.getByTestId("home-import-calendar"))
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/onboarding/school",
@@ -326,246 +803,112 @@ describe("HomeScreen", () => {
   })
 
   it.each([
-    ["before the first calendar read lands", { calendars: [], ready: false }],
     [
-      "when the calendar read failed",
-      { calendars: [], ready: true, error: new Error("read") },
+      "before the first calendar read lands",
+      { calendars: [], ready: false, revision: "pending" },
+      true,
     ],
-    ["once a calendar is held", heldCalendars],
-  ])("hides the import callout %s", async (_, snapshot) => {
+    ["before the first events read lands", noCalendars, false],
+  ])("shows only the title %s", async (_, snapshot, eventsReady) => {
     mockUseUserCalendarsSnapshot.mockReturnValue({ revision: "1", ...snapshot })
+    mockEventsReady = eventsReady
     await render(<HomeScreen />)
-    expect(screen.queryByTestId("home-import-callout")).toBeNull()
+    expect(headerOptions().title).toBe("Tue 16 Jun")
+    for (const id of [
+      "home-setup",
+      "home-summary",
+      "home-agenda",
+      "home-coming-up",
+      "home-import",
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull()
+    }
   })
 
-  it("renders the greeting heading on the title step and the empty-day state when there are no events", async () => {
-    await render(<HomeScreen />)
-    // The native large title names the page; no in-content brand lockup.
-    expect(screen.queryByText("TimeCalendar")).toBeNull()
-    const greeting = screen.getByRole("header", {
-      name: "Enjoy your midday break",
+  it("never offers setup after a failed calendar read", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      calendars: [],
+      ready: true,
+      error: new Error("read"),
+      revision: "error",
     })
-    expect(StyleSheet.flatten(greeting.props.style)).toMatchObject(
-      TypeRamp.title.style,
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId("home-setup")).toBeNull()
+    expect(screen.queryByTestId("home-import")).toBeNull()
+    expect(screen.getByTestId("home-coming-up")).toBeTruthy()
+  })
+})
+
+describe("HomeScreen — offline and sync errors", () => {
+  it("replaces the summary with the offline line and keeps the events", async () => {
+    mockUseIsOnline.mockReturnValue(false)
+    mockUseCalendarEvents.mockReturnValue([makeEvent()])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-offline")).toHaveTextContent(
+      "Offline · updated 09:12",
     )
-    const upcoming = screen.getByTestId("home-upcoming-empty")
-    const today = screen.getByTestId("home-today-empty")
-    const liveRegion = Platform.OS === "android" ? "polite" : undefined
-    expect(upcoming.props.accessibilityLiveRegion).toBe(liveRegion)
-    expect(today.props.accessibilityLiveRegion).toBe(liveRegion)
-    expect(StyleSheet.flatten(upcoming.props.style)).toMatchObject({
-      alignItems: "flex-start",
-      gap: 8,
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.getByTestId("home-event-ev-1")).toBeTruthy()
+  })
+
+  it("names the update day when it was before today", async () => {
+    mockUseIsOnline.mockReturnValue(false)
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [{ id: "cal-1", lastUpdatedAt: at(18, 0, -1) }],
     })
-    expect(StyleSheet.flatten(today.props.style)).toMatchObject({
-      alignItems: "flex-start",
-      gap: 8,
-    })
-    expect(
-      StyleSheet.flatten(screen.getByText("Up next").props.style),
-    ).toMatchObject(TypeRamp.sectionTitle.style)
-    expect(
-      StyleSheet.flatten(screen.getByText("Today").props.style),
-    ).toMatchObject(TypeRamp.sectionTitle.style)
-    expect(screen.getByRole("header", { name: "Up next" })).toBeTruthy()
-    expect(screen.getByRole("header", { name: "Today" })).toBeTruthy()
-    expect(screen.getByText("Nothing coming up for now.")).toBeTruthy()
-    expect(screen.getByText("No events today")).toBeTruthy()
-    expect(screen.getByText("Enjoy the open day.")).toBeTruthy()
-    // No scroller / timeline when the day is empty.
-    expect(screen.queryByTestId("upcoming-scroller")).toBeNull()
-    expect(screen.queryByTestId("today-timeline")).toBeNull()
-  })
-
-  it("never shows an event before its subject override is read", async () => {
-    // Not ready: the snapshot's events still carry the raw feed title.
-    mockEventsReady = false
-    mockUseCalendarEvents.mockReturnValue([
-      todayEvent({ title: "INF3042_GR2_TD_S1", userCalendarId: "cal-1" }),
-    ])
-    const view = await render(<HomeScreen />)
-    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
-
-    // Ready: the renamed course appears.
-    mockEventsReady = true
-    mockEventsRevision = "r2"
-    mockUseCalendarEvents.mockReturnValue([
-      todayEvent({ title: "Algorithmique", userCalendarId: "cal-1" }),
-    ])
-    await view.rerender(<HomeScreen />)
-    expect(screen.getAllByText("Algorithmique").length).toBeGreaterThan(0)
-
-    // A later re-read in flight keeps the last ready list, not the raw one.
-    mockEventsReady = false
-    mockUseCalendarEvents.mockReturnValue([
-      todayEvent({ title: "INF3042_GR2_TD_S1", userCalendarId: "cal-1" }),
-    ])
-    await view.rerender(<HomeScreen />)
-    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
-    expect(screen.getAllByText("Algorithmique").length).toBeGreaterThan(0)
-  })
-
-  it("renders the scroller and timeline with the day's events", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
     await render(<HomeScreen />)
-    expect(screen.getByTestId("upcoming-scroller")).toBeTruthy()
-    expect(
-      screen.queryByTestId("today-timeline") ??
-        screen.getByTestId("today-timeline-list"),
-    ).toBeTruthy()
-    // The pluralized count line (one event).
-    expect(screen.getByText("1 event today")).toBeTruthy()
-    // The card + tile both render the title.
-    expect(screen.getAllByText("Algorithms").length).toBeGreaterThan(0)
-    expect(screen.queryByTestId("home-upcoming-empty")).toBeNull()
-    expect(screen.queryByTestId("home-today-empty")).toBeNull()
-    expect(screen.getByRole("header", { name: "Up next" })).toBeTruthy()
-    expect(screen.getByRole("header", { name: "Today" })).toBeTruthy()
-  })
-
-  it("draws the upcoming card as an event surface with its label and hint", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
-    await render(<HomeScreen />)
-    const card = screen.getByTestId("upcoming-card-ev-1")
-    expect(card.props.accessibilityRole).toBe("button")
-    expect(card.props.accessibilityLabel).toMatch(/^Algorithms, .+ Room A1$/)
-    expect(card.props.accessibilityHint).toBe("View event details")
-    expectEventSurface(card)
-  })
-
-  it("top-aligns upcoming cards instead of stretching them to the tallest", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
-    await render(<HomeScreen />)
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("upcoming-scroller").props.contentContainerStyle,
-      ).alignItems,
-    ).toBe("flex-start")
-  })
-
-  it("shows partial and complete progress for personal and synced upcoming/timed events", async () => {
-    const personal = todayEvent({ id: "personal-1" })
-    const synced = todayEvent({
-      id: "synced-1",
-      title: "Databases",
-      userCalendarId: "calendar-1",
-      startsAt: new Date(personal.startsAt.getTime() + 2 * 60 * 60 * 1000),
-      endsAt: new Date(personal.endsAt.getTime() + 2 * 60 * 60 * 1000),
-    })
-    mockUseCalendarEvents.mockReturnValue([personal, synced])
-    mockUseChecklistProgress.mockReturnValue(
-      new Map([
-        ["personal-1", { completed: 1, total: 3, isComplete: false }],
-        ["synced-1", { completed: 2, total: 2, isComplete: true }],
-      ]),
+    expect(screen.getByTestId("home-offline")).toHaveTextContent(
+      "Offline · updated 15 Jun",
     )
-
-    await render(<HomeScreen />)
-
-    expect(mockUseChecklistProgress).toHaveBeenCalledWith([
-      "personal-1",
-      "synced-1",
-    ])
-    expect(
-      screen.getAllByText("1/3", { includeHiddenElements: true }).length,
-    ).toBeGreaterThanOrEqual(2)
-    expect(
-      screen.getAllByText("2/2", { includeHiddenElements: true }).length,
-    ).toBeGreaterThanOrEqual(2)
-    expect(
-      screen.getAllByLabelText(/1 of 3 checklist items completed/)[0],
-    ).toBeTruthy()
-    expect(
-      screen.getAllByLabelText(/2 of 2 checklist items completed/)[0],
-    ).toBeTruthy()
   })
 
-  it("routes a personal-event card to the unified event-details screen (ADR 024)", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
-    await render(<HomeScreen />)
-    fireEvent.press(screen.getByTestId("upcoming-card-ev-1"))
-    expect(mockPush).toHaveBeenCalledWith("/event-details/ev-1")
-  })
-
-  it("routes a synced-event tile to the event-details screen", async () => {
-    mockUseCalendarEvents.mockReturnValue([
-      todayEvent({ id: "sync-1", userCalendarId: "cal-1" }),
-    ])
-    await render(<HomeScreen />)
-    fireEvent.press(screen.getByTestId("today-tile-sync-1"))
-    expect(mockPush).toHaveBeenCalledWith("/event-details/sync-1")
-  })
-
-  it("pull-to-refresh calls sync()", async () => {
-    await render(<HomeScreen />)
-    const scroll = screen.getByTestId("home-scroll")
-    scroll.props.refreshControl.props.onRefresh()
-    expect(mockSync).toHaveBeenCalled()
-  })
-
-  it("insets the scroll under the native large-title bar", async () => {
-    await render(<HomeScreen />)
-    const scroll = screen.getByTestId("home-scroll")
-    expect(scroll.props.contentInsetAdjustmentBehavior).toBe("automatic")
-    expect(
-      StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom,
-    ).toBe(24)
-  })
-
-  it("shows the accessible error banner with a retry that re-syncs", async () => {
+  it("offers Retry inline after a failed refresh", async () => {
     mockUseSyncCalendars.mockReturnValue(syncState({ isError: true }))
+    mockUseCalendarEvents.mockReturnValue([makeEvent()])
     await render(<HomeScreen />)
-    expect(screen.getByTestId("home-sync-error")).toBeTruthy()
-    fireEvent.press(screen.getByTestId("home-sync-retry"))
+    expect(screen.getByTestId("home-sync-error")).toHaveTextContent(
+      "Couldn't refresh · Retry",
+    )
+    const retry = screen.getByTestId("home-sync-retry")
+    expect(retry.props.accessibilityLabel).toBe("Couldn't refresh, Retry")
+    expect(retry.props.accessibilityHint).toBe("Retry refreshing your calendar")
+    await fireEvent.press(retry)
     expect(mockSync).toHaveBeenCalled()
+    expect(screen.getByTestId("home-event-ev-1")).toBeTruthy()
   })
 
-  it("disables sync recovery while a refresh is running", async () => {
+  it("disables Retry while a refresh is running", async () => {
     mockUseSyncCalendars.mockReturnValue(
       syncState({ isError: true, isSyncing: true }),
     )
     await render(<HomeScreen />)
     const retry = screen.getByTestId("home-sync-retry")
     expect(retry).toBeDisabled()
+    expect(screen.getByTestId("home-sync-error")).toHaveTextContent(
+      "Refreshing…",
+    )
     await fireEvent.press(retry)
     expect(mockSync).not.toHaveBeenCalled()
   })
 
-  it("adds through the native header item on iOS, with no in-content control", async () => {
+  it("pull-to-refresh calls sync()", async () => {
     await render(<HomeScreen />)
-    const items = headerOptions().unstable_headerRightItems?.() ?? []
-    expect(items.map((item) => item.identifier)).toEqual([
-      "home-search",
-      "home-add-personal-event",
-    ])
-    const add = items[1]
-    expect(add?.accessibilityLabel).toBe("Add personal event")
-    add?.onPress()
-    expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
-    expect(screen.queryByTestId("home-add-personal-event")).toBeNull()
+    screen.getByTestId("home-scroll").props.refreshControl.props.onRefresh()
+    expect(mockSync).toHaveBeenCalled()
   })
+})
 
-  it("opens offline search from the native header", async () => {
-    await render(<HomeScreen />)
-    const search = headerOptions()
-      .unstable_headerRightItems?.()
-      .find((item) => item.identifier === "home-search")
-    expect(search?.accessibilityLabel).toBe("Search")
-    search?.onPress()
-    expect(mockPush).toHaveBeenCalledWith("/search")
-  })
-
-  it("offers open, share and hide on a synced tile's long-press menu", async () => {
+describe("HomeScreen — event menu", () => {
+  it("offers open, share and hide on a synced row's long-press menu", async () => {
     const share = jest
       .spyOn(Share, "share")
       .mockResolvedValue({ action: "sharedAction", activityType: undefined })
-    mockUseCalendarEvents.mockReturnValue([
-      todayEvent({ id: "sync-1", userCalendarId: "cal-1" }),
-    ])
+    mockUseCalendarEvents.mockReturnValue([makeEvent({ id: "sync-1" })])
     try {
       await render(<HomeScreen />)
       const openMenu = async () =>
-        fireEvent(screen.getByTestId("upcoming-card-sync-1"), "longPress")
+        await fireEvent(screen.getByTestId("home-event-sync-1"), "longPress")
       await openMenu()
       expect(screen.getByTestId("menu-action-open")).toHaveTextContent(
         "Open details",
@@ -598,12 +941,10 @@ describe("HomeScreen", () => {
       const share = jest
         .spyOn(Share, "share")
         .mockResolvedValue({ action: "sharedAction", activityType: undefined })
-      mockUseCalendarEvents.mockReturnValue([
-        todayEvent({ id: "sync-1", userCalendarId: "cal-1" }),
-      ])
+      mockUseCalendarEvents.mockReturnValue([makeEvent({ id: "sync-1" })])
       try {
         await render(<HomeScreen />)
-        await fireEvent(screen.getByTestId("upcoming-card-sync-1"), "longPress")
+        await fireEvent(screen.getByTestId("home-event-sync-1"), "longPress")
         await fireEvent.press(screen.getByTestId("menu-action-share"))
         const message = (share.mock.lastCall?.[0] as { message: string })
           .message
@@ -615,204 +956,92 @@ describe("HomeScreen", () => {
     },
   )
 
-  it("offers edit instead of hide on a personal tile's long-press menu", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
+  it("offers edit instead of hide on a personal row's long-press menu", async () => {
+    mockUseCalendarEvents.mockReturnValue([makeEvent({ synced: false })])
     await render(<HomeScreen />)
-    await fireEvent(screen.getByTestId("upcoming-card-ev-1"), "longPress")
+    await fireEvent(screen.getByTestId("home-event-ev-1"), "longPress")
     expect(screen.queryByTestId("menu-action-hide")).toBeNull()
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(mockPush).toHaveBeenCalledWith("/personal-event-form?uid=ev-1")
   })
 
-  it("snaps the upcoming shelf one card at a time", async () => {
-    mockUseCalendarEvents.mockReturnValue([todayEvent()])
+  it("lets the menu wrapper span the lane instead of shrink-wrapping rows", async () => {
+    mockUseCalendarEvents.mockReturnValue([makeEvent()])
     await render(<HomeScreen />)
-    const shelf = screen.getByTestId("upcoming-scroller")
-    expect(shelf.props.snapToInterval).toBe(208)
-    expect(shelf.props.decelerationRate).toBe("fast")
-  })
-
-  it("opens Calendar on today from See all", async () => {
-    await render(<HomeScreen />)
-    expect(
-      within(screen.getByLabelText("See all")).getByText("See all"),
-    ).toHaveStyle({ color: Colors.light.actionText })
-    fireEvent.press(screen.getByLabelText("See all"))
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/calendar",
-      params: { focusDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
-    })
-  })
-
-  it("summarizes the next active day instead of showing its partial schedule", async () => {
-    const tomorrow = todayEvent()
-    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
-    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
-    mockUseCalendarEvents.mockReturnValue([tomorrow])
-    await render(<HomeScreen />)
-    expect(screen.getByTestId("home-next-day")).toBeTruthy()
-    expect(screen.queryByTestId("upcoming-scroller")).toBeNull()
-    fireEvent.press(screen.getByTestId("home-next-day"))
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/calendar",
-      params: { focusDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
-    })
-  })
-
-  it("renders all-day events separately from the timed grid", async () => {
-    const today = new Date()
-    const allDay = todayEvent({
-      allDay: true,
-      startsAt: new Date(
-        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
-      ),
-      endsAt: new Date(
-        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1),
-      ),
-    })
-    mockUseCalendarEvents.mockReturnValue([allDay])
-    mockUseChecklistProgress.mockReturnValue(
-      new Map([["ev-1", { completed: 1, total: 1, isComplete: true }]]),
-    )
-    await render(<HomeScreen />)
-    expect(screen.getByTestId("home-all-day")).toBeTruthy()
-    expect(screen.queryByTestId("today-timeline")).toBeNull()
-    expect(screen.queryByText("Enjoy the open day.")).toBeNull()
-    expect(screen.getAllByText("All day").length).toBeGreaterThan(0)
-    expect(
-      screen.getAllByLabelText(
-        "Algorithms, All day Room A1. 1 of 1 checklist items completed",
-      ),
-    ).toHaveLength(1)
-    const item = screen.getByRole("button", {
-      name: "Algorithms, All day Room A1. 1 of 1 checklist items completed",
-    })
-    expect(item.props.accessibilityHint).toBe("View event details")
-    expect(within(screen.getByTestId("home-all-day")).getByRole("button")).toBe(
-      item,
-    )
-    expectEventSurface(item)
-    expect(
-      screen.getByText("1/1", { includeHiddenElements: true }),
-    ).toBeTruthy()
-    expect(screen.queryByTestId("upcoming-scroller")).toBeNull()
-  })
-
-  it("captions a >= 24h cross-midnight timed event as all-day, like its lane", async () => {
-    // 36h crossing midnight: the all-day lane holds it, so the caption must
-    // not call it ongoing (and the timeline must not draw it).
-    const multiDay = todayEvent({
-      startsAt: new Date(2026, 5, 15, 20),
-      endsAt: new Date(2026, 5, 17, 8),
-    })
-    mockUseCalendarEvents.mockReturnValue([multiDay])
-    await render(<HomeScreen />)
-    expect(screen.getByTestId("home-all-day")).toBeTruthy()
-    expect(screen.queryByTestId("today-timeline")).toBeNull()
-    expect(
-      screen.getByText("On the schedule all day, with no fixed time."),
-    ).toBeTruthy()
-  })
-
-  it("still previews tomorrow on an all-day-only day instead of claiming it finished", async () => {
-    const today = new Date()
-    const allDay = todayEvent({
-      allDay: true,
-      startsAt: new Date(
-        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
-      ),
-      endsAt: new Date(
-        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1),
-      ),
-    })
-    const tomorrow = todayEvent({ id: "ev-2" })
-    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
-    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
-    mockUseCalendarEvents.mockReturnValue([allDay, tomorrow])
-    await render(<HomeScreen />)
-    expect(screen.getByTestId("home-all-day")).toBeTruthy()
-    expect(screen.queryByText("Everything is finished for today.")).toBeNull()
-    expect(screen.getByTestId("home-next-day")).toBeTruthy()
-  })
-
-  it("still previews tomorrow when today's only event is a >= 24h promoted one", async () => {
-    const multiDay = todayEvent({
-      startsAt: new Date(2026, 5, 15, 20),
-      endsAt: new Date(2026, 5, 17, 8),
-    })
-    const tomorrow = todayEvent({ id: "ev-2" })
-    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
-    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
-    mockUseCalendarEvents.mockReturnValue([multiDay, tomorrow])
-    await render(<HomeScreen />)
-    expect(screen.getByTestId("home-all-day")).toBeTruthy()
-    expect(screen.queryByText("Everything is finished for today.")).toBeNull()
-    expect(screen.getByTestId("home-next-day")).toBeTruthy()
-  })
-
-  it("says the day is finished once today's timed events are over", async () => {
-    const past = todayEvent({
-      startsAt: new Date(2026, 5, 16, 8),
-      endsAt: new Date(2026, 5, 16, 9),
-    })
-    const tomorrow = todayEvent({ id: "ev-2" })
-    tomorrow.startsAt.setDate(tomorrow.startsAt.getDate() + 1)
-    tomorrow.endsAt.setDate(tomorrow.endsAt.getDate() + 1)
-    mockUseCalendarEvents.mockReturnValue([past, tomorrow])
-    await render(<HomeScreen />)
-    expect(screen.getByText("Everything is finished for today.")).toBeTruthy()
-    expect(screen.queryByTestId("home-next-day")).toBeNull()
-  })
-
-  it("uses the FAB as Android's add affordance", async () => {
-    const original = Platform.OS
-    Platform.OS = "android"
-    try {
-      await render(<HomeScreen />)
-      expect(
-        screen.getAllByLabelText("Add personal event", {
-          includeHiddenElements: true,
-        }),
-      ).toHaveLength(1)
-      expect(headerOptions().unstable_headerRightItems).toBeUndefined()
-      expect(
-        StyleSheet.flatten(
-          screen.getByTestId("home-scroll").props.contentContainerStyle,
-        ).paddingBottom,
-      ).toBe(Layout.fabClearance)
-      fireEvent.press(screen.getByTestId("home-add-personal-event"))
-      expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
-    } finally {
-      Platform.OS = original
+    let wrapper = screen.getByTestId("home-row-ev-1").parent
+    while (
+      wrapper !== null &&
+      StyleSheet.flatten(wrapper.props.style)?.alignSelf === undefined
+    ) {
+      wrapper = wrapper.parent
     }
+    expect(StyleSheet.flatten(wrapper?.props.style).alignSelf).toBe("stretch")
+  })
+})
+
+describe("HomeScreen — data freshness", () => {
+  it("never shows an event before its subject override is read", async () => {
+    // Not ready: the snapshot's events still carry the raw feed title.
+    mockEventsReady = false
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ title: "INF3042_GR2_TD_S1" }),
+    ])
+    const view = await render(<HomeScreen />)
+    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
+
+    // Ready: the renamed course appears.
+    mockEventsReady = true
+    mockEventsRevision = "r2"
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ title: "Algorithmique" }),
+    ])
+    await view.rerender(<HomeScreen />)
+    expect(screen.getByText("Algorithmique")).toBeTruthy()
+
+    // A later re-read in flight keeps the last ready list, not the raw one.
+    mockEventsReady = false
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ title: "INF3042_GR2_TD_S1" }),
+    ])
+    await view.rerender(<HomeScreen />)
+    expect(screen.queryByText("INF3042_GR2_TD_S1")).toBeNull()
+    expect(screen.getByText("Algorithmique")).toBeTruthy()
   })
 
-  it("refreshes ongoing state at the next minute while Home stays focused", async () => {
-    const ongoing = todayEvent({
-      startsAt: new Date(2026, 5, 16, 11, 0),
-      endsAt: new Date(2026, 5, 16, 12, 1),
-    })
-    mockUseCalendarEvents.mockReturnValue([ongoing])
+  it("lists a >= 24h cross-midnight timed event with the all-day items", async () => {
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({
+        id: "trip",
+        title: "Field trip",
+        startsAt: at(20, 0, -1),
+        endsAt: at(8, 0, 1),
+      }),
+    ])
     await render(<HomeScreen />)
-    expect(screen.getByText("In progress until 12:01.")).toBeTruthy()
-    await act(async () => {
-      jest.advanceTimersByTime(60_100)
-      await Promise.resolve()
-    })
     expect(
-      screen.getByText("Your schedule is finished for today."),
-    ).toBeTruthy()
+      screen.getByTestId("home-event-trip").props.accessibilityLabel,
+    ).toMatch(/^Field trip, All day/)
+    expect(screen.queryByTestId("home-focus-pill")).toBeNull()
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today",
+    )
   })
+
   it("recomputes today on foreground resume after an overnight sleep (G3-M9)", async () => {
     // JS timers are suspended while the app is backgrounded: the minute tick
     // never fires overnight, so only the foreground transition can refresh now.
     let appStateListener: ((state: AppStateStatus) => void) | undefined
-    const addListener = jest
-      .spyOn(AppState, "addEventListener")
-      .mockImplementation((_type, listener) => {
-        appStateListener = listener
-        return { remove: jest.fn() }
-      })
+    // Swapped by hand, not spied: jest-expo's AppState listener is already a
+    // mock, and restoring a spy on it would wipe its implementation for the
+    // tests after this one.
+    const originalAddListener = AppState.addEventListener
+    AppState.addEventListener = ((
+      _type: string,
+      listener: (state: AppStateStatus) => void,
+    ) => {
+      appStateListener = listener
+      return { remove: () => undefined }
+    }) as typeof AppState.addEventListener
     try {
       await render(<HomeScreen />)
       const lastRange = () =>
@@ -829,9 +1058,29 @@ describe("HomeScreen", () => {
       })
 
       expect(lastRange().civilFromDay).toBe("2026-06-17")
+      expect(headerOptions().title).toBe("Wed 17 Jun")
     } finally {
-      addListener.mockRestore()
+      AppState.addEventListener = originalAddListener
       jest.setSystemTime(new Date(2026, 5, 16, 12, 0))
     }
+  })
+})
+
+describe("HomeScreen — accessibility text sizes", () => {
+  it("stacks the time above the title and names the next day in its text", async () => {
+    mockFontScale = 2
+    mockUseCalendarEvents.mockReturnValue([
+      makeEvent({ id: "next" }),
+      makeEvent({
+        id: "tomorrow",
+        startsAt: at(9, 0, 1),
+        endsAt: at(10, 0, 1),
+      }),
+    ])
+    await render(<HomeScreen />)
+    expect(screen.getByText("13:00 – 14:00")).toBeTruthy()
+    expect(screen.getByTestId("home-next-day")).toHaveTextContent(
+      /Wed 17 Jun · 1 class · 09:00 – 10:00/,
+    )
   })
 })
