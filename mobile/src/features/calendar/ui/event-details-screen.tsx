@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from "expo-router"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
@@ -74,6 +75,9 @@ function ResolvedEventDetails({
         }
       : event
   const { toolbar, failure } = useEventDetailsToolbar(event, shown)
+  // While a checklist row is lifted the page holds still, so the row never
+  // slides out from under the finger dragging it.
+  const [reordering, setReordering] = useState(false)
 
   return (
     <>
@@ -88,10 +92,11 @@ function ResolvedEventDetails({
           // The checklist is an inline form (G3-M8): react-native-keyboard-controller
           // (KeyboardProvider in the root layout, runtime.md → Native deps)
           // scrolls the focused note above the keyboard, and "handled" lets a tap
-          // on a check, a row menu or "Add item" land while the keyboard is open
+          // on a check, a note or "Add item" land while the keyboard is open
           // instead of only dismissing it. A drag dismisses the keyboard, tracking
           // the finger on iOS as Reminders does.
           <KeyboardAwareScrollView
+            scrollEnabled={!reordering}
             contentInsetAdjustmentBehavior="automatic"
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={
@@ -118,6 +123,7 @@ function ResolvedEventDetails({
               subject={subject}
               locale={locale}
               displayZone={displayZone}
+              onChecklistReorderActiveChange={setReordering}
             />
           </KeyboardAwareScrollView>
         )}

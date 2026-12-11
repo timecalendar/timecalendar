@@ -483,6 +483,13 @@ const workletSafeImports = {
     "usableViewportCenterY",
   ],
   "./owned-calendar-geometry": ["dayRowHeight"],
+  // The checklist's long-press drag (reorder-math.test.ts pins the directive).
+  "./reorder-math": [
+    "clampTranslation",
+    "settleTranslation",
+    "siblingShift",
+    "targetIndex",
+  ],
   "react-native-reanimated": true,
   "react-native-worklets": true,
 }

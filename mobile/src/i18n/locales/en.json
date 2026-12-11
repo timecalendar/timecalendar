@@ -977,7 +977,6 @@
   "eventChecklist.item.moveUpLabel": "Move item up",
   "eventChecklist.item.moveDownLabel": "Move item down",
   "eventChecklist.item.delete": "Delete",
-  "eventChecklist.item.actionsLabel": "Item actions",
   "eventChecklist.item.placeholder": "New item",
   "eventChecklist.error.writeFailed": "We couldn't save your checklist change. Please try again.",
   "eventChecklist.progress.completed": "{{completed}} of {{total}} checklist items completed",

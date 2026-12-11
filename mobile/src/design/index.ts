@@ -78,6 +78,7 @@ export {
   pageContentInsets,
 } from "./layout/page-rhythm"
 export { PageIntro, RootPage } from "./layout/root-page"
+export { groupedRadius } from "./list/grouped-shape"
 export { ListCell, type ListCellProps } from "./list/list-cell"
 export {
   ListRow,

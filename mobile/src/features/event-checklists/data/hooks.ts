@@ -39,6 +39,12 @@ export interface ChecklistActions {
   moveUp: (uuid: string) => void
   /** Swap with the next item and persist the re-numbered order. */
   moveDown: (uuid: string) => void
+  /**
+   * Persist a whole display order (uuids, top to bottom), as a drag drops it.
+   * Resolves true iff the order persisted, so the caller can retract an
+   * optimistic order the store never took.
+   */
+  reorder: (order: readonly string[]) => Promise<boolean>
   remove: (uuid: string) => void
   /** True after a write threw — the UI surfaces an accessible failure state. */
   failed: boolean
@@ -93,7 +99,7 @@ export function useChecklistActions(
 
   // Swap `uuid` with its neighbor at `delta` (-1 up, +1 down), then persist the
   // whole re-numbered order in one transaction (Flutter `reorderItems` →
-  // `updateItemOrders`). A no-op at the ends (the UI disables the control, but
+  // `updateItemOrders`). A no-op at the ends (the UI withholds the action, but
   // guard anyway).
   const move = useCallback(
     (uuid: string, delta: number) => {
@@ -114,6 +120,21 @@ export function useChecklistActions(
   const moveUp = useCallback((uuid: string) => move(uuid, -1), [move])
   const moveDown = useCallback((uuid: string) => move(uuid, 1), [move])
 
+  // A drag drops a full display order rather than an index: a second drag can
+  // land before the live read re-emitted the first, and only the order the
+  // user sees is right then. Items the order never named (none, unless one
+  // was added mid-drop) keep their relative place after it; uuids no longer
+  // read are skipped. Persisted the same way as a move — one re-numbering.
+  const reorder = (order: readonly string[]): Promise<boolean> => {
+    const byUuid = new Map(items.map((item) => [item.uuid, item]))
+    const named = new Set(order)
+    const next = [
+      ...order.flatMap((uuid) => byUuid.get(uuid) ?? []),
+      ...items.filter((item) => !named.has(item.uuid)),
+    ]
+    return run("reorder", () => reorderItems(next))
+  }
+
   // Hard-delete (ADR 024 / decision 3) then re-number the remainder (Flutter
   // `removeItem` → `delete` → `updateItemOrders`) so orders stay contiguous 1-based.
   const remove = useCallback(
@@ -127,5 +148,14 @@ export function useChecklistActions(
     [items, run],
   )
 
-  return { add, setContent, setChecked, moveUp, moveDown, remove, failed }
+  return {
+    add,
+    setContent,
+    setChecked,
+    moveUp,
+    moveDown,
+    reorder,
+    remove,
+    failed,
+  }
 }

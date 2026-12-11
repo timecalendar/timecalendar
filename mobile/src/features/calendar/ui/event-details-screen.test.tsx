@@ -50,10 +50,27 @@ jest.mock("@/features/settings/prefs", () => ({
 // The checklist section reads @/db + @/firebase; mock the cross-feature component
 // to a marker so the screen's mount + the origin-keyed header actions are provable
 // without a SQLite dependency (the checklist itself is proven in its own test).
+// Two pressable markers stand in for a row's long-press lift and its release.
 jest.mock("@/features/event-checklists", () => ({
-  EventChecklist: ({ eventUid }: { eventUid: string }) => {
+  EventChecklist: ({
+    eventUid,
+    onReorderActiveChange,
+  }: {
+    eventUid: string
+    onReorderActiveChange?: (active: boolean) => void
+  }) => {
     const { Text } = jest.requireActual("react-native")
-    return <Text>{`checklist:${eventUid}`}</Text>
+    return (
+      <>
+        <Text>{`checklist:${eventUid}`}</Text>
+        <Text onPress={() => onReorderActiveChange?.(true)}>
+          lift checklist row
+        </Text>
+        <Text onPress={() => onReorderActiveChange?.(false)}>
+          drop checklist row
+        </Text>
+      </>
+    )
   },
 }))
 
@@ -603,6 +620,20 @@ describe.each([
     expect(
       screen.getByTestId("event-details-content").props.keyboardDismissMode,
     ).toBe(mode)
+  })
+})
+
+describe("EventDetailsScreen checklist drag", () => {
+  it("holds the page still while a checklist row is lifted", async () => {
+    await render(<EventDetailsScreen />)
+    const scroll = () => screen.getByTestId("event-details-content")
+    expect(scroll().props.scrollEnabled).toBe(true)
+
+    await fireEvent.press(screen.getByText("lift checklist row"))
+    expect(scroll().props.scrollEnabled).toBe(false)
+
+    await fireEvent.press(screen.getByText("drop checklist row"))
+    expect(scroll().props.scrollEnabled).toBe(true)
   })
 })
 
