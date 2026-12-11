@@ -19,7 +19,13 @@ import { remove } from "@/storage"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { Colors, PageRhythm, resolveResponsiveLayout, Spacing } from "@/theme"
+import {
+  Colors,
+  PageRhythm,
+  resolveEventAppearance,
+  resolveResponsiveLayout,
+  Spacing,
+} from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventDetailsScreen } from "./event-details-screen"
@@ -88,6 +94,11 @@ jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
 let mockScheme: "light" | "dark" = "light"
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: () => mockScheme,
+}))
+
+let mockIncreasedContrast = false
+jest.mock("@/hooks/use-increased-contrast", () => ({
+  useIncreasedContrast: () => mockIncreasedContrast,
 }))
 
 // Stack.Screen merges its options and Stack.Toolbar renders inspectable items,
@@ -214,6 +225,7 @@ beforeEach(() => {
   stackToolbarMock.reset()
   mockUseDeleteEvent.mockReturnValue({ ...deletion, failed: false })
   mockScheme = "light"
+  mockIncreasedContrast = false
   mockUses24HourClock = null
   mockUseLocalSearchParams.mockReturnValue({ uid: "ev-1" })
   mockUseUserCalendars.mockReturnValue([])
@@ -371,7 +383,7 @@ describe("EventDetailsScreen", () => {
     expect(screen.getByText("All day")).toBeTruthy()
   })
 
-  it("draws a decorative accent bar in the event color beside the title", async () => {
+  it("draws a decorative accent bar adapted to the event appearance beside the title", async () => {
     await render(<EventDetailsScreen />)
     const accent = screen.getByTestId("event-details-accent", {
       includeHiddenElements: true,
@@ -381,12 +393,49 @@ describe("EventDetailsScreen", () => {
       accessibilityElementsHidden: true,
       importantForAccessibility: "no-hide-descendants",
     })
+    const expectedAccent = resolveEventAppearance({
+      color: "#1E88E5",
+      scheme: "light",
+      increasedContrast: false,
+    }).accent
     expect(StyleSheet.flatten(accent.props.style)).toMatchObject({
-      backgroundColor: "#1E88E5",
+      backgroundColor: expectedAccent,
       width: Spacing.one,
     })
     expect(screen.queryByTestId("event-details-accent")).toBeNull()
   })
+
+  it.each([
+    ["light", false, "#FFF9C4"],
+    ["light", true, "#1E88E5"],
+    ["dark", false, "#0D1B2A"],
+    ["dark", true, "#1E88E5"],
+  ] as const)(
+    "adapts the hero accent bar in %s mode (increasedContrast=%s) for %s",
+    async (scheme, increasedContrast, color) => {
+      mockScheme = scheme
+      mockIncreasedContrast = increasedContrast
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ color }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      const accent = screen.getByTestId("event-details-accent", {
+        includeHiddenElements: true,
+      })
+      const expected = resolveEventAppearance({
+        color,
+        scheme,
+        increasedContrast,
+      }).accent
+      const backgroundColor = StyleSheet.flatten(accent.props.style)
+        .backgroundColor as string
+      expect(backgroundColor).toBe(expected)
+      expect(
+        contrastRatio(backgroundColor, Colors[scheme].backgroundGrouped),
+      ).toBeGreaterThanOrEqual(3)
+    },
+  )
 
   it("lets the title be selected and copied", async () => {
     await render(<EventDetailsScreen />)
@@ -403,10 +452,53 @@ describe("EventDetailsScreen", () => {
     expect(pill.borderWidth).toBeUndefined()
   })
 
-  it("renders the tag bubbles", async () => {
+  it("renders the tag bubbles with mapped icons tinted by foreground", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        tags: [
+          { name: "TD", color: "#1E88E5", icon: "users-class" },
+          { name: "TP", color: "#43A047", icon: "pencil-paintbrush" },
+          { name: "PERS", color: "#8E24AA", icon: "user-graduate" },
+          { name: "Projet", color: "#FB8C00", icon: "shapes" },
+          { name: "Examen", color: "#E53935", icon: "file-signature" },
+          { name: "CM", color: "#00ACC1", icon: "chalkboard-teacher" },
+        ],
+      }),
+      loading: false,
+    })
     await render(<EventDetailsScreen />)
+    expect(screen.getByText("TD")).toBeTruthy()
     expect(screen.getByText("CM")).toBeTruthy()
+    const icons = screen.getAllByTestId("event-details-tag-icon", {
+      includeHiddenElements: true,
+    })
+    expect(icons).toHaveLength(6)
+    const tdAppearance = resolveEventAppearance({
+      color: "#1E88E5",
+      scheme: "light",
+      increasedContrast: false,
+    })
+    expect(icons[0]?.props.tintColor).toBe(tdAppearance.foreground)
   })
+
+  it.each(["unknown-slug", "", "   "])(
+    "omits the tag icon cleanly when the slug is %p",
+    async (icon) => {
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({
+          tags: [{ name: "Atelier", color: "#1E88E5", icon }],
+        }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(screen.getByText("Atelier")).toBeTruthy()
+      expect(
+        screen.queryByTestId("event-details-tag-icon", {
+          includeHiddenElements: true,
+        }),
+      ).toBeNull()
+    },
+  )
 
   it.each([
     ["light", "#FFF9C4"],
@@ -982,7 +1074,13 @@ describe.each(["ios", "android"] as const)(
             includeHiddenElements: true,
           }).props.style,
         ).backgroundColor,
-      ).toBe("#1565C0")
+      ).toBe(
+        resolveEventAppearance({
+          color: "#1565C0",
+          scheme: "light",
+          increasedContrast: false,
+        }).accent,
+      )
 
       await pressMenuItem("hide-title", "Hide all with this title")
       expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")

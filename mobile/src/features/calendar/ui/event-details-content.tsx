@@ -40,8 +40,11 @@ import {
   Radii,
   resolveEventAppearance,
   Spacing,
+  TypeRamp,
   useTheme,
 } from "@/theme"
+
+import { resolveTagIcon } from "./event-tag-icon"
 
 // The event-details canvas on the inset-grouped surface, Apple Calendar style:
 // an unboxed hero (accent bar, title, when, tags), then grouped cards for the
@@ -238,6 +241,13 @@ function Hero({
 }) {
   const { t } = useTranslation()
   const uses24HourClock = useUses24HourClock()
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
+  const increasedContrast = useIncreasedContrast()
+  const accentColor = resolveEventAppearance({
+    color: event.color,
+    scheme,
+    increasedContrast,
+  }).accent
   const [day, time] = eventWhenLines(event, locale, zone, uses24HourClock, t)
 
   return (
@@ -247,7 +257,7 @@ function Hero({
         accessible={false}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.accent, { backgroundColor: event.color }]}
+        style={[styles.accent, { backgroundColor: accentColor }]}
       />
       <View style={styles.heroText}>
         <ThemedText type="title2" selectable>
@@ -306,11 +316,22 @@ function TagPill({ tag }: { tag: EventDetailsTag }) {
     scheme,
     increasedContrast,
   })
+  const icon = resolveTagIcon(tag.icon)
   return (
     <View
       testID="event-details-tag"
       style={[styles.tag, { backgroundColor: appearance.surface }]}
     >
+      {icon !== undefined && (
+        <Icon
+          ios={icon.ios}
+          android={icon.android}
+          size={TypeRamp.footnote.style.fontSize ?? IconSize.small}
+          color={appearance.foreground}
+          scaling="text"
+          testID="event-details-tag-icon"
+        />
+      )}
       <ThemedText type="footnote" style={{ color: appearance.foreground }}>
         {tag.name}
       </ThemedText>
@@ -433,6 +454,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.one,
   },
   tag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.one,
     paddingHorizontal: Spacing.two + Spacing.half,
     paddingVertical: Spacing.half,
     borderRadius: Radii.pill,
