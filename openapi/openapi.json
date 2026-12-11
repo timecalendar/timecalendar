@@ -352,37 +352,6 @@
         ]
       }
     },
-    "/feature-flags/evaluate": {
-      "get": {
-        "operationId": "FeatureFlagController_evaluateFlags",
-        "parameters": [
-          {
-            "name": "keys",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FeatureFlagEvaluationResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Evaluate multiple feature flags",
-        "tags": [
-          "feature-flags"
-        ]
-      }
-    },
     "/calendar-logs/search": {
       "post": {
         "operationId": "CalendarLogController_getCalendarLogs",
@@ -652,6 +621,37 @@
         "summary": "Contact the developers",
         "tags": [
           "Contact"
+        ]
+      }
+    },
+    "/feature-flags/evaluate": {
+      "get": {
+        "operationId": "FeatureFlagController_evaluateFlags",
+        "parameters": [
+          {
+            "name": "keys",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagEvaluationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Evaluate multiple feature flags",
+        "tags": [
+          "feature-flags"
         ]
       }
     },
@@ -1318,10 +1318,6 @@
           "error"
         ]
       },
-      "FeatureFlagEvaluationResponseDto": {
-        "type": "object",
-        "properties": {}
-      },
       "GetCalendarLogsDto": {
         "type": "object",
         "properties": {
@@ -1868,6 +1864,10 @@
           "email",
           "message"
         ]
+      },
+      "FeatureFlagEvaluationResponseDto": {
+        "type": "object",
+        "properties": {}
       },
       "CreateMigrationReportDto": {
         "type": "object",

@@ -293,10 +293,6 @@ export interface ExportGuideErrorDto {
   error: string
 }
 
-export interface FeatureFlagEvaluationResponseDto {
-  [key: string]: unknown
-}
-
 export interface GetCalendarLogsDto {
   tokens: string[]
 }
@@ -476,6 +472,10 @@ export interface SendMessageDto {
   calendarName?: string
   deviceInfo?: string
   calendarUrl?: string
+}
+
+export interface FeatureFlagEvaluationResponseDto {
+  [key: string]: unknown
 }
 
 export type CreateMigrationReportDtoPlatform =

@@ -35,11 +35,17 @@ export type VariantFeatureFlag<Variant extends string = string> = Readonly<{
  * the anonymous GET /feature-flags/evaluate is asked for, evaluates to its
  * default without a request.
  */
-export const FEATURE_FLAGS = {
-  /** Serves the per-school calendar export guides (GET /v1/export-guides). */
-  exportGuidesV1: { key: "export-guides-v1", defaultValue: false },
-} as const satisfies Record<string, BooleanFeatureFlag | VariantFeatureFlag>
+export const FEATURE_FLAGS = {} as const satisfies Record<
+  string,
+  BooleanFeatureFlag | VariantFeatureFlag
+>
+
+/** The flags in FEATURE_FLAGS, typed even while the registry is empty. */
+export const REGISTERED_FLAGS: readonly (
+  | BooleanFeatureFlag
+  | VariantFeatureFlag
+)[] = Object.values<BooleanFeatureFlag | VariantFeatureFlag>(FEATURE_FLAGS)
 
 export const REGISTERED_FLAG_KEYS: ReadonlySet<string> = new Set(
-  Object.values(FEATURE_FLAGS).map((flag) => flag.key),
+  REGISTERED_FLAGS.map((flag) => flag.key),
 )
