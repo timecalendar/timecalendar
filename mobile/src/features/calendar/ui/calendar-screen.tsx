@@ -1,5 +1,5 @@
 import { router, useIsFocused, useLocalSearchParams } from "expo-router"
-import { useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AccessibilityInfo,
@@ -9,14 +9,17 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
-import { FloatingAction, useHeaderOverlapInset } from "@/components/chrome"
+import {
+  FloatingAction,
+  type HeaderToolbarAction,
+  useHeaderOverlapInset,
+} from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
-import { ThemedView } from "@/design"
+import { ThemedView, useIsPane } from "@/design"
 import {
   type CalendarWindowReader,
   dayKey,
   DEFAULT_PIXELS_PER_HOUR,
-  eventRoute,
   formatCompactMonthYear,
   formatFullDay,
   formatMonthYear,
@@ -41,7 +44,8 @@ import {
   denseTimetableProbeReader,
   recordAccessibilityProbeDiagnostic,
 } from "@/test-support/owned-calendar/accessibility-probe"
-import { Spacing, useTheme } from "@/theme"
+import { shouldForceCompactCalendar, Spacing, useTheme } from "@/theme"
+import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
 
 import {
   CalendarAgendaPane,
@@ -61,7 +65,15 @@ import { useCalendarScreenController } from "./calendar-screen/use-calendar-scre
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
 import { useManualCalendarRefresh } from "./calendar-screen/use-manual-calendar-refresh"
 
-export function CalendarScreen() {
+export type CalendarScreenProps = {
+  paneLeading?: ReactNode
+  paneTrailingActions?: readonly HeaderToolbarAction[] | undefined
+}
+
+export function CalendarScreen({
+  paneLeading,
+  paneTrailingActions,
+}: CalendarScreenProps = {}) {
   const { accessibilityProbe } = useLocalSearchParams<{
     accessibilityProbe?: string
   }>()
@@ -71,6 +83,13 @@ export function CalendarScreen() {
     isDevVariant() && accessibilityProbe === "dense-timetable"
   const { t, i18n } = useTranslation()
   const theme = useTheme()
+  const isPane = useIsPane()
+  const workspaceLayout = useWorkspaceLayout()
+  const workspaceNav = useWorkspaceNavigation()
+  const [measuredCanvasWidth, setMeasuredCanvasWidth] = useState(0)
+  const canvasWidth =
+    measuredCanvasWidth > 0 ? measuredCanvasWidth : workspaceLayout.mainWidth
+  const forceCompactDay = shouldForceCompactCalendar(canvasWidth)
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
   const headerInset = useHeaderOverlapInset()
@@ -94,7 +113,7 @@ export function CalendarScreen() {
     setTimelineAwayFromNow,
     setAgendaAwayFromToday,
     focusRequestVersion,
-  } = useCalendarScreenController()
+  } = useCalendarScreenController({ forceCompactDay })
   const { showWeekends } = useShowWeekendsPreference()
   const timelineHeading = formatFullDay(selectedDate, locale, displayZone)
   const calendarShellRef = useRef<OwnedCalendarShellHandle>(null)
@@ -142,7 +161,7 @@ export function CalendarScreen() {
     if (isAccessibilityProbe) {
       recordAccessibilityProbeDiagnostic({ kind: "route", uid })
     }
-    router.push(eventRoute(uid))
+    workspaceNav.openEvent(uid)
   }
   // A deep link to the day the Agenda already shows keeps the pane's key, so
   // it is told to scroll back; a new day remounts the pane, which opens there.
@@ -163,7 +182,7 @@ export function CalendarScreen() {
   }, [focusRequestVersion, agendaKey])
   // The Agenda names the month of the day it opens on, not a week's Monday.
   const headerDate = view === "agenda" ? agendaFocusDay : selectedDate
-  const onAdd = () => router.push("/personal-event-form")
+  const onAdd = () => workspaceNav.openPersonalEventForm()
   const onSync = triggerRefresh
   const onManageCalendars = () => router.push("/user-calendars")
   // Straight to the institution step, like Home's import callout and calendar
@@ -199,7 +218,10 @@ export function CalendarScreen() {
     <ThemedView
       testID="calendar-screen-root"
       collapsable={false}
-      style={[styles.container, headerInset > 0 && { paddingTop: headerInset }]}
+      style={[
+        styles.container,
+        !isPane && headerInset > 0 && { paddingTop: headerInset },
+      ]}
     >
       <CalendarScreenHeader
         title={formatMonthYear(headerDate, locale, displayZone)}
@@ -224,16 +246,24 @@ export function CalendarScreen() {
         onAdd={onAdd}
         zoom={zoom}
         refresh={{ isSyncing: isRefreshing, onRefresh: onSync }}
+        paneLeading={paneLeading}
+        trailingActions={paneTrailingActions}
       />
       <SafeAreaView
         collapsable={false}
         style={styles.safeArea}
-        edges={["left", "right"]}
+        edges={isPane ? [] : ["left", "right"]}
       >
         <View
           collapsable={false}
           style={styles.calendar}
           testID="calendar-full-bleed-owner"
+          onLayout={(event) => {
+            const nextWidth = Math.round(event.nativeEvent.layout.width)
+            if (nextWidth > 0 && nextWidth !== measuredCanvasWidth) {
+              setMeasuredCanvasWidth(nextWidth)
+            }
+          }}
         >
           <CalendarScreenStatus
             status={status}
@@ -326,6 +356,8 @@ export function CalendarScreen() {
     </ThemedView>
   )
 }
+
+export const CalendarView = CalendarScreen
 
 // The development-only fixture a probe route reads instead of the database.
 function probeWindowReader({

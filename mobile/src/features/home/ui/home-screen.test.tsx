@@ -8,6 +8,7 @@ import {
 import { router } from "expo-router"
 
 import { useIsOnline } from "@/api/query-managers"
+import { PaneProvider } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   type CalendarEvent,
@@ -27,7 +28,7 @@ import {
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
 
-import { HomeScreen } from "./home-screen"
+import { HomeScreen, HomeView } from "./home-screen"
 
 jest.mock("@/features/calendar/data", () => {
   const actual = jest.requireActual("@/features/calendar/data")
@@ -105,7 +106,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 
 const mockScreenOptions = jest.fn()
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), navigate: jest.fn() },
   Stack: {
     Screen: ({ options }: { options?: unknown }) => {
       mockScreenOptions(options)
@@ -132,6 +133,7 @@ const mockSetChecked = jest.fn()
 const mockRemoveTask = jest.fn()
 const mockRestoreTask = jest.fn()
 const mockPush = router.push as jest.Mock
+const mockNavigate = router.navigate as jest.Mock
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -382,8 +384,8 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
       "Next school day",
     )
     await fireEvent.press(screen.getByTestId("home-next-day-line"))
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/calendar",
+    expect(mockNavigate).toHaveBeenCalledWith({
+      pathname: "/(tabs)/calendar",
       params: { focusDate: "2026-12-14" },
     })
   })
@@ -556,5 +558,30 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
       "En cours jusqu’à 15:30, libre à 17:15",
     )
     expect(screen.getByTestId("home-tasks-title")).toHaveTextContent("Tâches")
+  })
+
+  it("renders PaneHeader in pane mode and skips Stack.Screen and Android sticky chrome", async () => {
+    const physics = makeEvent(
+      "phys",
+      new Date(2026, 11, 11, 14, 0),
+      new Date(2026, 11, 11, 15, 30),
+      { title: "Applied Physics" },
+    )
+    setEvents([physics])
+
+    await render(
+      <PaneProvider presentation="pane" role="main">
+        <HomeView />
+      </PaneProvider>,
+    )
+
+    expect(screen.getByTestId("home-pane-header")).toBeTruthy()
+    expect(mockScreenOptions).not.toHaveBeenCalled()
+    expect(screen.queryByTestId("home-android-top-chrome")).toBeNull()
+
+    await fireEvent.press(screen.getByTestId("home-search"))
+    expect(mockPush).toHaveBeenCalledWith("/search")
+    await fireEvent.press(screen.getByTestId("home-add-personal-event"))
+    expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
   })
 })

@@ -29,4 +29,5 @@ export {
   subjectEditorRoute,
   SubjectEditorScreen,
   SubjectsScreen,
+  SubjectsView,
 } from "./ui"

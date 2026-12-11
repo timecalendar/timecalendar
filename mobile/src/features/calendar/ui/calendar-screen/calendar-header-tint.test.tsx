@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
 import type { NativeStackNavigationOptions } from "expo-router"
-import { StyleSheet } from "react-native"
+import { StyleSheet, View } from "react-native"
 
-import { haptics } from "@/design"
+import { haptics, PaneProvider } from "@/design"
 import {
   headerBarItems,
   mergedScreenOptions,
@@ -185,5 +185,66 @@ describe.each(["ios", "android"] as const)("Calendar view menu on %s", (os) => {
     const label = screen.getByText("Agenda")
     expect(label.props.adjustsFontSizeToFit).toBeUndefined()
     expect(label.props.maxFontSizeMultiplier).toBe(1.3)
+  })
+})
+
+describe("Calendar header in pane presentation", () => {
+  it("renders PaneHeader instead of Stack.Screen with view menu, actions, and optional slots", async () => {
+    const onToday = jest.fn()
+    const onAdd = jest.fn()
+    const onCompanion = jest.fn()
+    await render(
+      <PaneProvider presentation="pane" role="main">
+        <CalendarScreenHeader
+          title="June 2026"
+          compactTitle="Jun 2026"
+          contextHeading="Week of 15 June"
+          pageKey="2026-06-15"
+          titleTargetActive={false}
+          onTitleTargetChange={jest.fn()}
+          view="week"
+          onViewChange={jest.fn()}
+          onToday={onToday}
+          onAdd={onAdd}
+          zoom={null}
+          refresh={{ isSyncing: false, onRefresh: jest.fn() }}
+          paneLeading={<View testID="sidebar-toggle-slot" />}
+          trailingActions={[
+            {
+              icon: { ios: "checklist", android: "check_circle" },
+              accessibilityLabel: "Toggle tasks",
+              testID: "calendar-companion-tasks",
+              onPress: onCompanion,
+            },
+          ]}
+        />
+      </PaneProvider>,
+    )
+
+    expect(mockOptions.get()).toEqual({})
+    expect(screen.getByTestId("calendar-pane-header")).toBeOnTheScreen()
+    expect(screen.getByTestId("sidebar-toggle-slot")).toBeOnTheScreen()
+    expect(screen.getByTestId("calendar-view")).toBeOnTheScreen()
+    expect(screen.getByRole("header", { name: "June 2026" })).toBeOnTheScreen()
+
+    await fireEvent.press(screen.getByTestId("calendar-today"))
+    expect(onToday).toHaveBeenCalledTimes(1)
+    await fireEvent.press(screen.getByTestId("calendar-add"))
+    expect(onAdd).toHaveBeenCalledTimes(1)
+    await fireEvent.press(screen.getByTestId("calendar-companion-tasks"))
+    expect(onCompanion).toHaveBeenCalledTimes(1)
+  })
+
+  it("omits Today in pane presentation when already on today", async () => {
+    await render(
+      <PaneProvider presentation="pane" role="main">
+        {header(undefined)}
+      </PaneProvider>,
+    )
+
+    expect(mockOptions.get()).toEqual({})
+    expect(screen.getByTestId("calendar-pane-header")).toBeOnTheScreen()
+    expect(screen.queryByTestId("calendar-today")).toBeNull()
+    expect(screen.getByTestId("calendar-add")).toBeOnTheScreen()
   })
 })

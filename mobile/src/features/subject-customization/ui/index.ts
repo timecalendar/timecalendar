@@ -3,4 +3,4 @@
 export { EventSubjectSection } from "./event-subject-section"
 export { subjectEditorRoute } from "./routes"
 export { SubjectEditorScreen } from "./subject-editor-screen"
-export { SubjectsScreen } from "./subjects-screen"
+export { SubjectsScreen, SubjectsView } from "./subjects-screen"

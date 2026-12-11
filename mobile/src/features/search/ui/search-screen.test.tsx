@@ -8,6 +8,7 @@ import {
 import { router } from "expo-router"
 import { AppState, StyleSheet } from "react-native"
 
+import { PaneProvider } from "@/design"
 import {
   buildSearchDocuments,
   type SearchIndex,
@@ -23,8 +24,9 @@ import {
   syncedRow,
 } from "@/test-support/search-fixtures"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
+import { WorkspaceProvider } from "@/workspace"
 
-import { SearchScreen } from "./search-screen"
+import { SearchScreen, SearchView } from "./search-screen"
 
 jest.mock("expo-router", () => {
   const { mockStack } = jest.requireActual("@/test-support/stack-toolbar")
@@ -414,5 +416,36 @@ describe("SearchScreen", () => {
     expect(screen.getByText("À venir")).toBeTruthy()
     await act(async () => typeInSearchBar("economie"))
     expect(screen.getByText("Cours à venir")).toBeTruthy()
+  })
+
+  it("renders PaneHeader with inline TextField and preserves query in workspace state", async () => {
+    const onClose = jest.fn()
+    const { rerender } = await render(
+      <WorkspaceProvider>
+        <PaneProvider presentation="pane" role="companion" onClose={onClose}>
+          <SearchView />
+        </PaneProvider>
+      </WorkspaceProvider>,
+    )
+    expect(screen.getByTestId("search-pane-header")).toBeTruthy()
+    expect(stackToolbarMock.searchBar).toBeNull()
+    await act(async () => {
+      fireEvent.changeText(screen.getByTestId("search-pane-input"), "chimie")
+    })
+    expect(resultIds()).toEqual(["chimie"])
+    await fireEvent.press(screen.getByTestId("search-pane-header-close"))
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Unmounting and remounting simulates a fold/unfold transition.
+    await rerender(<WorkspaceProvider>{null}</WorkspaceProvider>)
+    await rerender(
+      <WorkspaceProvider>
+        <PaneProvider presentation="pane" role="companion" onClose={onClose}>
+          <SearchView />
+        </PaneProvider>
+      </WorkspaceProvider>,
+    )
+    expect(screen.getByTestId("search-pane-input").props.value).toBe("chimie")
+    expect(resultIds()).toEqual(["chimie"])
   })
 })

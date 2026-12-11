@@ -2,17 +2,30 @@ import { Stack } from "expo-router"
 import {
   type ComponentRef,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
   useLayoutEffect,
   useRef,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet, Text, useWindowDimensions } from "react-native"
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native"
 
-import { type HeaderAction, useHeaderActions } from "@/components/chrome"
+import {
+  type HeaderAction,
+  type HeaderToolbarAction,
+  PaneHeader,
+  useHeaderActions,
+} from "@/components/chrome"
+import { useIsPane } from "@/design"
 import type { CalendarPageTitleTarget } from "@/features/calendar/renderer"
 import { type CalendarView } from "@/features/settings/prefs"
-import { useTheme } from "@/theme"
+import { Spacing, useTheme } from "@/theme"
 
 import {
   CalendarAndroidViewMenu,
@@ -34,6 +47,8 @@ export function CalendarScreenHeader({
   onAdd,
   zoom,
   refresh,
+  paneLeading,
+  trailingActions,
 }: {
   title: string
   compactTitle: string
@@ -47,10 +62,13 @@ export function CalendarScreenHeader({
   onAdd: () => void
   zoom: CalendarZoomMenuState | null
   refresh: CalendarRefreshMenuState
+  paneLeading?: ReactNode
+  trailingActions?: readonly HeaderToolbarAction[] | undefined
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const today: HeaderAction[] =
+  const isPane = useIsPane()
+  const todayToolbarActions: HeaderToolbarAction[] =
     onToday === undefined
       ? []
       : [
@@ -61,18 +79,63 @@ export function CalendarScreenHeader({
             onPress: onToday,
           },
         ]
+  const addAction: HeaderToolbarAction = {
+    icon: { ios: "plus", android: "add" },
+    accessibilityLabel: t("calendar.addLabel"),
+    testID: "calendar-add",
+    onPress: onAdd,
+  }
+  const today: HeaderAction[] = todayToolbarActions
   const headerActions = useHeaderActions({
     right: [
       ...today,
       {
-        icon: { ios: "plus", android: "add" },
-        accessibilityLabel: t("calendar.addLabel"),
-        testID: "calendar-add",
+        ...addAction,
         platform: "ios",
-        onPress: onAdd,
       },
     ],
   })
+  const viewMenu =
+    Platform.OS === "android" ? (
+      <CalendarAndroidViewMenu
+        view={view}
+        onChange={onViewChange}
+        zoom={zoom}
+        refresh={refresh}
+      />
+    ) : (
+      <CalendarViewMenu
+        view={view}
+        onChange={onViewChange}
+        zoom={zoom}
+        refresh={refresh}
+      />
+    )
+
+  if (isPane) {
+    const leading =
+      paneLeading !== undefined ? (
+        <View style={styles.paneLeading}>
+          {paneLeading}
+          {viewMenu}
+        </View>
+      ) : (
+        viewMenu
+      )
+    return (
+      <PaneHeader
+        title={title}
+        leading={leading}
+        actions={[
+          ...todayToolbarActions,
+          addAction,
+          ...(trailingActions ?? []),
+        ]}
+        testID="calendar-pane-header"
+      />
+    )
+  }
+
   return (
     <Stack.Screen
       options={{
@@ -97,22 +160,7 @@ export function CalendarScreenHeader({
           ? {}
           : { headerStyle: { backgroundColor: theme.background } }),
         headerShadowVisible: false,
-        headerLeft: () =>
-          Platform.OS === "android" ? (
-            <CalendarAndroidViewMenu
-              view={view}
-              onChange={onViewChange}
-              zoom={zoom}
-              refresh={refresh}
-            />
-          ) : (
-            <CalendarViewMenu
-              view={view}
-              onChange={onViewChange}
-              zoom={zoom}
-              refresh={refresh}
-            />
-          ),
+        headerLeft: () => viewMenu,
         ...headerActions,
       }}
     />
@@ -186,5 +234,10 @@ const styles = StyleSheet.create({
     fontSize: Platform.OS === "ios" ? 17 : 20,
     fontWeight: "600",
     textAlign: "center",
+  },
+  paneLeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.one,
   },
 })

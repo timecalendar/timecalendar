@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, SectionList, StyleSheet, View } from "react-native"
 
-import { HeaderToolbar } from "@/components/chrome"
+import { HeaderToolbar, PaneHeader } from "@/components/chrome"
 import {
   ColorDot,
   ErrorNotice,
@@ -18,6 +18,7 @@ import {
   pageContentInsets,
   RootPage,
   StatusView,
+  usePaneContext,
 } from "@/design"
 import {
   filterSubjects,
@@ -69,8 +70,14 @@ function sectionsOf(
 // header search bar, virtualized (a promo feed can carry a hundred codes). A
 // row opens the editor sheet. The overflow menu resets every customization
 // after a confirmation.
-export function SubjectsScreen() {
+export function SubjectsView({
+  onClose,
+}: {
+  onClose?: (() => void) | undefined
+}) {
   const { t } = useTranslation()
+  const pane = usePaneContext()
+  const isPane = pane.presentation === "pane"
   const { subjects, loaded, error } = useDistinctSubjects()
   const { resetAll, failed } = useSubjectActions()
   const [query, setQuery] = useState("")
@@ -105,49 +112,64 @@ export function SubjectsScreen() {
     )
   }
 
+  const moreMenu =
+    showsList && hasCustomized
+      ? {
+          accessibilityLabel: t("subjects.moreLabel"),
+          testID: "subjects-more",
+          sections: [
+            {
+              id: "all",
+              actions: [
+                {
+                  id: "reset-all",
+                  label: t("subjects.resetAll.action"),
+                  icon: {
+                    ios: "arrow.counterclockwise" as const,
+                    android: "history" as const,
+                  },
+                  destructive: true,
+                  onPress: confirmResetAll,
+                },
+              ],
+            },
+          ],
+        }
+      : undefined
+
   return (
     <>
-      <Stack.Screen options={{ title: t("subjects.title") }} />
-      {showsList ? (
+      {!isPane ? (
         <>
-          {hasCustomized ? (
-            <HeaderToolbar
-              menu={{
-                accessibilityLabel: t("subjects.moreLabel"),
-                testID: "subjects-more",
-                sections: [
-                  {
-                    id: "all",
-                    actions: [
-                      {
-                        id: "reset-all",
-                        label: t("subjects.resetAll.action"),
-                        icon: {
-                          ios: "arrow.counterclockwise",
-                          android: "history",
-                        },
-                        destructive: true,
-                        onPress: confirmResetAll,
-                      },
-                    ],
-                  },
-                ],
-              }}
-            />
+          <Stack.Screen options={{ title: t("subjects.title") }} />
+          {showsList ? (
+            <>
+              {moreMenu !== undefined ? (
+                <HeaderToolbar menu={moreMenu} />
+              ) : null}
+              <Stack.SearchBar
+                autoCapitalize="none"
+                hideWhenScrolling={false}
+                onCancelButtonPress={() => setQuery("")}
+                onChangeText={(event) => setQuery(event.nativeEvent.text)}
+                onClose={() => setQuery("")}
+                placeholder={t("subjects.searchPlaceholder")}
+              />
+            </>
           ) : null}
-          <Stack.SearchBar
-            autoCapitalize="none"
-            hideWhenScrolling={false}
-            onCancelButtonPress={() => setQuery("")}
-            onChangeText={(event) => setQuery(event.nativeEvent.text)}
-            onClose={() => setQuery("")}
-            placeholder={t("subjects.searchPlaceholder")}
-          />
         </>
-      ) : null}
+      ) : (
+        <PaneHeader
+          title={t("subjects.title")}
+          menu={moreMenu}
+          onClose={onClose ?? pane.onClose}
+          closeAccessibilityLabel={t("workspace.companion.close")}
+          testID="subjects-pane-header"
+        />
+      )}
       <RootPage
         surface="grouped"
-        scrollsUnderHeader={showsList}
+        scrollsUnderHeader={!isPane && showsList}
         testID="subjects-layout-owner"
         lane="standard"
       >
@@ -155,7 +177,7 @@ export function SubjectsScreen() {
           showsList ? (
             <SectionList<SubjectEntry, SubjectSection>
               testID="subjects-content"
-              {...headerScrollProps(true)}
+              {...headerScrollProps(!isPane)}
               sections={sections}
               keyExtractor={(entry) => entry.key}
               stickySectionHeadersEnabled={false}
@@ -240,6 +262,10 @@ export function SubjectsScreen() {
       </RootPage>
     </>
   )
+}
+
+export function SubjectsScreen() {
+  return <SubjectsView />
 }
 
 function SubjectRow({

@@ -8,9 +8,10 @@ import {
   type HeaderMenuSection,
   HeaderToolbar,
   type HeaderToolbarProps,
+  PaneHeader,
   useHeaderActions,
 } from "@/components/chrome"
-import { haptics } from "@/design"
+import { haptics, usePaneContext } from "@/design"
 import {
   displayEventTitle,
   type EventDetails,
@@ -40,6 +41,7 @@ export function useEventDetailsToolbar(
     examSection,
     sessions,
     chooseScope,
+    onClose,
   }: {
     /** What Share sends — the event as displayed (a customized subject's name). */
     shown: EventDetails
@@ -49,6 +51,8 @@ export function useEventDetailsToolbar(
     sessions: number
     /** Asks this session / all sessions (applies at once for a lone one). */
     chooseScope: (request: SessionScopeRequest) => void
+    /** Closes the event details pane when presented inline. */
+    onClose?: (() => void) | undefined
   },
 ): {
   toolbar: HeaderToolbarProps
@@ -56,9 +60,14 @@ export function useEventDetailsToolbar(
 } {
   const { t } = useTranslation()
   const router = useRouter()
+  const pane = usePaneContext()
+  const dismiss =
+    pane.presentation === "pane"
+      ? () => (onClose ?? pane.onClose)?.()
+      : () => router.back()
   const share = useShareEvent(shown)
-  const hide = useHideMenu(event, sessions, chooseScope)
-  const remove = useDeleteMenu(event)
+  const hide = useHideMenu(event, sessions, chooseScope, dismiss)
+  const remove = useDeleteMenu(event, dismiss)
 
   const shareSection: HeaderMenuSection = {
     id: "share",
@@ -134,12 +143,12 @@ function useHideMenu(
   event: EventDetails,
   sessions: number,
   chooseScope: (request: SessionScopeRequest) => void,
+  onDismiss: () => void,
 ): {
   section: HeaderMenuSection
   failed: boolean
 } {
   const { t } = useTranslation()
-  const router = useRouter()
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const { hideByUid, hideByName, unhideUid, unhideName, failed } =
     useHideActions()
@@ -154,7 +163,7 @@ function useHideMenu(
       return
     }
     haptics.success()
-    router.back()
+    onDismiss()
   }
 
   if (hiddenByUid || hiddenByName) {
@@ -206,12 +215,14 @@ function useHideMenu(
   return { section: { id: "visibility", actions }, failed }
 }
 
-function useDeleteMenu(event: EventDetails): {
+function useDeleteMenu(
+  event: EventDetails,
+  onDismiss: () => void,
+): {
   section: HeaderMenuSection
   failed: boolean
 } {
   const { t } = useTranslation()
-  const router = useRouter()
   const deletion = useDeleteEvent()
   // One prompt at a time: a second tap while the alert is up, or while the
   // delete is in flight, does nothing.
@@ -244,7 +255,7 @@ function useDeleteMenu(event: EventDetails): {
               return
             }
             haptics.success()
-            router.back()
+            onDismiss()
           },
         },
       ],
@@ -273,14 +284,31 @@ function useDeleteMenu(event: EventDetails): {
 
 export function EventDetailsHeader({
   toolbar,
+  onClose,
 }: {
   toolbar?: HeaderToolbarProps
+  onClose?: (() => void) | undefined
 }) {
   const { t } = useTranslation()
+  const pane = usePaneContext()
   // Merged options outlive the toolbar: an event gone mid-view (a sync
   // removed it) must not keep its Edit / Hide actions, so the right side is
   // cleared explicitly once there is no toolbar.
   const clearedRight = useHeaderActions({ right: [] })
+
+  if (pane.presentation === "pane") {
+    return (
+      <PaneHeader
+        title={t("eventDetails.title")}
+        actions={toolbar?.actions}
+        menu={toolbar?.menu}
+        onClose={onClose ?? pane.onClose}
+        closeAccessibilityLabel={t("workspace.companion.close")}
+        testID="event-details-pane-header"
+      />
+    )
+  }
+
   return (
     <>
       <Stack.Screen

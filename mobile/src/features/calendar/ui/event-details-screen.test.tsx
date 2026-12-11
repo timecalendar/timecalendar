@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { Alert, Platform, Share, StyleSheet } from "react-native"
 
-import { haptics } from "@/design"
+import { haptics, PaneProvider } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
 import {
   EXAM_OVERRIDES_KEYS,
@@ -35,7 +35,7 @@ import {
 } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
-import { EventDetailsScreen } from "./event-details-screen"
+import { EventDetailsScreen, EventDetailsView } from "./event-details-screen"
 
 // Presentational read-only screen (70% floor): renders through the real theme +
 // i18n trees. The rich read (useEventDetails) + the user-calendars read + the
@@ -1323,3 +1323,60 @@ describe.each(["ios", "android"] as const)(
     })
   },
 )
+
+describe("EventDetailsView in pane presentation", () => {
+  it("renders the empty companion state and PaneHeader when uid is undefined", async () => {
+    const onClose = jest.fn()
+    mockUseEventDetails.mockReturnValue({ event: null, loading: false })
+    await render(
+      <PaneProvider presentation="pane" role="companion" onClose={onClose}>
+        <EventDetailsView uid={undefined} />
+      </PaneProvider>,
+    )
+
+    expect(stackToolbarMock.screenOptions).toEqual({})
+    expect(screen.getByTestId("event-details-pane-header")).toBeOnTheScreen()
+    expect(
+      screen.getByText(
+        "Select an event to inspect its details, subject notes, and checklist.",
+      ),
+    ).toBeOnTheScreen()
+    expect(screen.queryByText("This event is no longer available.")).toBeNull()
+
+    await fireEvent.press(screen.getByTestId("event-details-pane-header-close"))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders PaneHeader with actions and closes via onClose prop in pane mode", async () => {
+    const onClose = jest.fn()
+    const push = jest.fn()
+    mockUseRouter.mockReturnValue({ back: jest.fn(), push })
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({
+        kind: "personal",
+        id: "pers-pane-1",
+        title: "Dentist",
+        userCalendarId: "",
+        tags: [],
+        teachers: [],
+      }),
+      loading: false,
+    })
+
+    await render(
+      <PaneProvider presentation="pane" role="companion">
+        <EventDetailsView uid="pers-pane-1" onClose={onClose} />
+      </PaneProvider>,
+    )
+
+    expect(stackToolbarMock.screenOptions).toEqual({})
+    expect(screen.getByTestId("event-details-pane-header")).toBeOnTheScreen()
+    expect(screen.getByRole("header", { name: "Dentist" })).toBeOnTheScreen()
+    await fireEvent.press(screen.getByTestId("event-details-edit"))
+    expect(push).toHaveBeenCalledWith(
+      "/personal-event-form?uid=pers-pane-1&origin=event-details",
+    )
+    await fireEvent.press(screen.getByTestId("event-details-pane-header-close"))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})

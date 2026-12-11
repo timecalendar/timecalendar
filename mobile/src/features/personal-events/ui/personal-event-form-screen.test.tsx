@@ -893,4 +893,118 @@ describe("PersonalEventFormScreen", () => {
       expect(mockBack).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe("create prefill query params", () => {
+    it("prefills title and 09:00-10:00 on prefillDay and saves a new event", async () => {
+      mockUseLocalSearchParams.mockReturnValue({
+        prefillTitle: "  Study: Partiel BDD  ",
+        prefillDay: "2030-03-10",
+      })
+      const view = await render(<PersonalEventFormScreen />)
+
+      expect(titleInput(view)).toHaveProp("value", "Study: Partiel BDD")
+      expect(titleInput(view)).toHaveProp("autoFocus", false)
+      expect(saveButton(view)).toBeEnabled()
+      // Unmodified prefill stays clean so immediate Cancel needs no prompt.
+      expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(true)
+
+      await pressSave(view)
+      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+      const saved = mockSave.mock.calls[0]?.[0]
+      expect(saved).toEqual(
+        expect.objectContaining({
+          uid: "generated-uid",
+          title: "Study: Partiel BDD",
+        }),
+      )
+      expect(saved!.endsAt.getTime() - saved!.startsAt.getTime()).toBe(
+        60 * 60 * 1000,
+      )
+    })
+
+    it("seeds 09:00-10:00 in the display zone for a future prefillDay", async () => {
+      const zone = "Europe/Paris"
+      const now = fromZonedTime("2030-03-04T14:37:00", zone)
+      const view = await render(
+        <PersonalEventEditor
+          uid={undefined}
+          existing={undefined}
+          prefill={{ title: "Review Algo", dayKey: "2030-03-10" }}
+          locale="en"
+          displayZone={zone}
+          now={() => now}
+        />,
+      )
+
+      await pressSave(view)
+      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({
+          title: "Review Algo",
+          startsAt: fromZonedTime("2030-03-10T09:00:00", zone),
+          endsAt: fromZonedTime("2030-03-10T10:00:00", zone),
+        }),
+      )
+    })
+
+    it("keeps the next half-hour slot when prefillDay is today", async () => {
+      const zone = "Europe/Paris"
+      const now = fromZonedTime("2030-03-04T14:37:00", zone)
+      const view = await render(
+        <PersonalEventEditor
+          uid={undefined}
+          existing={undefined}
+          prefill={{ title: "Review Algo", dayKey: "2030-03-04" }}
+          locale="en"
+          displayZone={zone}
+          now={() => now}
+        />,
+      )
+
+      await pressSave(view)
+      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({
+          startsAt: fromZonedTime("2030-03-04T15:00:00", zone),
+          endsAt: fromZonedTime("2030-03-04T16:00:00", zone),
+        }),
+      )
+    })
+
+    it("ignores an invalid prefillDay and falls back to normal create defaults", async () => {
+      const zone = "Europe/Paris"
+      const now = fromZonedTime("2030-03-04T14:37:00", zone)
+      const view = await render(
+        <PersonalEventEditor
+          uid={undefined}
+          existing={undefined}
+          prefill={{ title: "Review Algo", dayKey: "2030-02-31" }}
+          locale="en"
+          displayZone={zone}
+          now={() => now}
+        />,
+      )
+
+      await pressSave(view)
+      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({
+          startsAt: fromZonedTime("2030-03-04T15:00:00", zone),
+          endsAt: fromZonedTime("2030-03-04T16:00:00", zone),
+        }),
+      )
+    })
+
+    it("ignores prefill params when editing an existing event", async () => {
+      mockUseLocalSearchParams.mockReturnValue({
+        uid: editEvent.uid,
+        prefillTitle: "Should Not Override",
+        prefillDay: "2030-03-10",
+      })
+      mockUseEventToEdit.mockReturnValue(found(editEvent))
+      const view = await render(<PersonalEventFormScreen />)
+
+      expect(titleInput(view)).toHaveProp("value", "Old")
+    })
+  })
 })

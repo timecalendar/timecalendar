@@ -9,7 +9,7 @@ import {
 import { router } from "expo-router"
 import { Dimensions, Platform, StyleSheet } from "react-native"
 
-import { haptics } from "@/design"
+import { haptics, PaneProvider } from "@/design"
 import type { ActivityLog, ActivityState } from "@/features/activity/data"
 import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
@@ -17,7 +17,7 @@ import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import { buildActivitySections } from "./activity-items"
-import { ActivityScreen } from "./activity-screen"
+import { ActivityScreen, ActivityView } from "./activity-screen"
 
 const mockUseActivityLogs = jest.fn()
 const mockUseActivityState = jest.fn()
@@ -815,5 +815,32 @@ describe("ActivityScreen search and filter", () => {
     expect(selection).toHaveBeenCalledTimes(1)
     expect(mockScreenRefresh).toHaveBeenCalledTimes(1)
     selection.mockRestore()
+  })
+})
+
+describe("ActivityView in pane presentation", () => {
+  usePlatform("ios")
+
+  it("renders PaneHeader with close action and skips native stack chrome", async () => {
+    const onClose = jest.fn()
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    await render(
+      <PaneProvider presentation="pane" role="companion" onClose={onClose}>
+        <ActivityView />
+      </PaneProvider>,
+    )
+    expect(screen.getByTestId("activity-pane-header")).toBeTruthy()
+    expect(stackToolbarMock.searchBar).toBeNull()
+    expect(screen.getByTestId("activity-section-list")).toHaveProp(
+      "contentInsetAdjustmentBehavior",
+      "never",
+    )
+    await fireEvent.press(screen.getByTestId("activity-pane-header-close"))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await fireEvent.press(screen.getByTestId("activity-new-new"))
+    expect(mockPush).toHaveBeenCalledWith("/event-details/new")
   })
 })

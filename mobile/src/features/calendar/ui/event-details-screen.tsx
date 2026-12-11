@@ -9,6 +9,8 @@ import {
   pageBlockStyle,
   pageContentInsets,
   RootPage,
+  StatusView,
+  useIsPane,
 } from "@/design"
 import {
   type EventDetails,
@@ -41,11 +43,19 @@ import {
 // feature-internal UI concerns.
 export function EventDetailsScreen() {
   const { uid: param } = useLocalSearchParams<{ uid?: string | string[] }>()
-  const {
-    event,
-    loading,
-    subjectOccurrenceCount = 1,
-  } = useEventDetails(eventUidFromParam(param))
+  return <EventDetailsView uid={eventUidFromParam(param)} />
+}
+
+export function EventDetailsView({
+  uid,
+  onClose,
+}: {
+  uid: string | undefined
+  onClose?: (() => void) | undefined
+}) {
+  const { t } = useTranslation()
+  const isPane = useIsPane()
+  const { event, loading, subjectOccurrenceCount = 1 } = useEventDetails(uid)
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the
@@ -53,6 +63,27 @@ export function EventDetailsScreen() {
   const { subject, ready } = useEventSubject(
     event?.kind === "synced" ? event : undefined,
   )
+
+  if (uid === undefined && isPane) {
+    return (
+      <>
+        <EventDetailsHeader onClose={onClose} />
+        <RootPage
+          surface="grouped"
+          lane="readable"
+          testID="event-details-empty-pane"
+        >
+          <StatusView
+            kind="empty"
+            presentation="screen"
+            symbol={{ ios: "calendar", android: "event" }}
+            title={t("eventDetails.title")}
+            caption={t("workspace.companion.emptyDetails")}
+          />
+        </RootPage>
+      </>
+    )
+  }
 
   if (loading || !ready) return <EventDetailsLoading />
   if (event === null) return <EventDetailsNotFound />
@@ -62,6 +93,7 @@ export function EventDetailsScreen() {
       event={event}
       subject={subject}
       subjectOccurrenceCount={subjectOccurrenceCount}
+      onClose={onClose}
     />
   )
 }
@@ -70,10 +102,12 @@ function ResolvedEventDetails({
   event,
   subject,
   subjectOccurrenceCount,
+  onClose,
 }: {
   event: EventDetails
   subject: EffectiveSubject | undefined
   subjectOccurrenceCount: number
+  onClose?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -100,6 +134,7 @@ function ResolvedEventDetails({
     examSection: exam.section,
     sessions: subjectOccurrenceCount,
     chooseScope,
+    onClose,
   })
 
   const errorMessage =
@@ -118,7 +153,7 @@ function ResolvedEventDetails({
 
   return (
     <>
-      <EventDetailsHeader toolbar={toolbar} />
+      <EventDetailsHeader toolbar={toolbar} onClose={onClose} />
       <RootPage
         scrollsUnderHeader
         surface="grouped"

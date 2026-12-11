@@ -1,4 +1,4 @@
-import { router, useNavigation } from "expo-router"
+import { useNavigation } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState, Keyboard, Platform } from "react-native"
@@ -6,7 +6,6 @@ import type { SearchBarCommands } from "react-native-screens"
 
 import type { FilterChipItem } from "@/components/chrome"
 import { haptics, type ListRowLeading } from "@/design"
-import { eventRoute } from "@/features/calendar/data"
 import {
   countHiddenPastMatches,
   DEFAULT_SEARCH_FILTERS,
@@ -23,6 +22,11 @@ import {
 } from "@/features/search/data"
 import { recordRecentSearch, useRecentSearches } from "@/features/search/store"
 import { useDisplayZone } from "@/features/settings/prefs"
+import {
+  useWorkspaceActions,
+  useWorkspaceNavigation,
+  useWorkspaceState,
+} from "@/workspace"
 
 export type QuickFilter = "exams" | "withTasks" | "personal"
 
@@ -67,11 +71,22 @@ export type SearchSectionItem = {
 export function useSearchScreen() {
   const { t } = useTranslation()
   const navigation = useNavigation()
+  const workspaceState = useWorkspaceState()
+  const workspaceActions = useWorkspaceActions()
+  const workspaceNav = useWorkspaceNavigation()
   const searchBar = useRef<SearchBarCommands>(null)
   const index = useSearchIndex()
   const displayZone = useDisplayZone()
   const recents = useRecentSearches()
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(() => workspaceState.searchQuery)
+  const [lastWorkspaceQuery, setLastWorkspaceQuery] = useState(
+    workspaceState.searchQuery,
+  )
+  if (workspaceState.searchQuery !== lastWorkspaceQuery) {
+    setLastWorkspaceQuery(workspaceState.searchQuery)
+    setQuery(workspaceState.searchQuery)
+  }
+  const initialQuery = useRef(workspaceState.searchQuery)
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS)
   const [now, setNow] = useState(() => new Date())
 
@@ -86,6 +101,13 @@ export function useSearchScreen() {
       if (state === "active") setNow(new Date())
     })
     return () => subscription.remove()
+  }, [])
+
+  // Restore a query carried across fold/unfold into the native search bar.
+  useEffect(() => {
+    if (initialQuery.current.length > 0) {
+      searchBar.current?.setText(initialQuery.current)
+    }
   }, [])
 
   // Android focuses through `autoFocus`; iOS needs the imperative command once
@@ -110,6 +132,7 @@ export function useSearchScreen() {
 
   const changeQuery = (text: string) => {
     setQuery(text)
+    workspaceActions.setSearchQuery(text)
     setNow(new Date())
   }
 
@@ -176,6 +199,7 @@ export function useSearchScreen() {
 
   return {
     searchBar,
+    query,
     index,
     now,
     searching,
@@ -199,7 +223,7 @@ export function useSearchScreen() {
     openHit: (hit: SearchHit) => {
       if (query.trim().length > 0) recordRecentSearch(query)
       Keyboard.dismiss()
-      router.push(eventRoute(hit.document.uid))
+      workspaceNav.openEvent(hit.document.uid)
     },
   }
 }

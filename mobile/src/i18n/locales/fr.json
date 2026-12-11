@@ -1387,5 +1387,21 @@
   "home.tasks.emptyTitle": "Rien de prévu",
   "home.tasks.emptyCaption": "Aucune tâche en cours pour le moment.",
   "home.nextDay.sectionTitle": "Prochain jour de cours",
-  "home.nextDay.startsAt": "Début à {{time}}, {{counts}}"
+  "home.nextDay.startsAt": "Début à {{time}}, {{counts}}",
+  "workspace.nav.home": "Accueil",
+  "workspace.nav.calendar": "Calendrier",
+  "workspace.nav.tasks": "Tâches & examens",
+  "workspace.nav.activity": "Activité",
+  "workspace.nav.subjects": "Matières",
+  "workspace.nav.settings": "Réglages",
+  "workspace.nav.search": "Recherche",
+  "workspace.nav.calendars": "Calendriers",
+  "workspace.sidebar.toggle": "Afficher ou masquer la barre latérale",
+  "workspace.companion.details": "Détails",
+  "workspace.companion.tasks": "Tâches",
+  "workspace.companion.activity": "Activité",
+  "workspace.companion.search": "Recherche",
+  "workspace.companion.close": "Fermer le panneau",
+  "workspace.companion.emptyDetails": "Sélectionnez un cours pour voir ses détails, sa note de matière et sa checklist.",
+  "workspace.tasks.blockStudy": "Bloquer une révision"
 }
