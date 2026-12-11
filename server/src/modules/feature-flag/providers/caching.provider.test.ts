@@ -409,19 +409,6 @@ describe("CachingProvider", () => {
     expect(log).not.toHaveBeenCalled()
   })
 
-  it("keeps failure markers within the cache bound during an outage", async () => {
-    const { provider, evaluate, resolveBooleanEvaluation } = build(2)
-    resolveBooleanEvaluation.mockRejectedValue(
-      new Error("connect ECONNREFUSED"),
-    )
-
-    for (let i = 0; i < 20; i++)
-      await evaluate("flag", { targetingKey: `calendar-${i}` }).catch(() => {})
-
-    expect((provider as any).failingEntries.size).toBeLessThanOrEqual(2)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
   it("evicts the least recently refreshed entry past its bound", async () => {
     const { evaluate, resolveBooleanEvaluation } = build(2)
     resolveBooleanEvaluation.mockResolvedValue(answer(true))

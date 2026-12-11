@@ -282,8 +282,6 @@ export class CachingProvider implements Provider {
         victim = oldest.value
       }
       this.entries.delete(victim)
-      // Failure markers only exist for cached entries, so they share the bound.
-      this.failingEntries.delete(victim)
     }
     return stored
   }
