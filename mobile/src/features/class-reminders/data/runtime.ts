@@ -17,8 +17,11 @@ import { recordUnknownError } from "@/firebase"
 import { markNotificationNavigation } from "@/updates/reload-guard"
 
 import {
+  cancelClassReminder,
+  ensureClassReminderChannel,
   getInitialClassReminderResponse,
   installClassReminderPresentation,
+  listScheduledClassReminderIds,
   type NotificationResponse,
   onClassReminderResponse,
   parseClassReminderPayload,
@@ -78,6 +81,25 @@ function apply(
       recordUnknownError(error, "class-reminders/reconcile")
     }
   })
+}
+
+/**
+ * Cancels every pending `tc-class-reminder:*` notification — the environment
+ * reset path, so no reminder planned from the previous backend's schedule can
+ * fire after a switch. It runs on the apply queue, after any reconcile already
+ * in flight (the runtime unmounts during a reset, but an apply that started
+ * before keeps running), so nothing it schedules survives the wipe. Nothing
+ * outside the namespace is read or cancelled. Rejects when the OS call fails.
+ */
+export function cancelAllClassReminders(): Promise<void> {
+  const cancelled = running.then(async () => {
+    // Whatever the next plan is, it must be applied in full again.
+    lastAppliedSignature = null
+    const ids = await listScheduledClassReminderIds()
+    await Promise.all(ids.map((id) => cancelClassReminder(id)))
+  })
+  running = cancelled.catch(() => undefined)
+  return cancelled
 }
 
 /** Test-only: forget the module-scoped apply state between cases. */
@@ -158,6 +180,21 @@ export function useClassRemindersSync(): void {
     name: t("classReminders.channel.name"),
     description: t("classReminders.channel.description"),
   }
+
+  // Android shows the channel's name and description in the system settings,
+  // and only a channel write re-localizes them: re-apply the copy whenever the
+  // language changes, not only when a new reminder happens to be scheduled.
+  // Before the opt-in there is no channel to re-localize (none is created).
+  const { name: channelName, description: channelDescription } = channel
+  useEffect(() => {
+    if (!prefs.enabled) return
+    ensureClassReminderChannel({
+      name: channelName,
+      description: channelDescription,
+    }).catch((error: unknown) => {
+      recordUnknownError(error, "class-reminders/channel")
+    })
+  }, [prefs.enabled, channelName, channelDescription])
 
   // The debounced apply reads the latest inputs through a ref: they are new
   // objects every render, while the apply only restarts when the plan content

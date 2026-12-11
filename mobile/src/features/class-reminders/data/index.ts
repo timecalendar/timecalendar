@@ -31,6 +31,7 @@ export {
   useClassReminderPrefs,
 } from "./prefs"
 export {
+  cancelAllClassReminders,
   resetClassReminderRuntimeState,
   settleClassReminderRuntime,
   useClassReminderTapRouting,

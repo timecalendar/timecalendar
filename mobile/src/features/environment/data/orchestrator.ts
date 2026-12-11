@@ -18,6 +18,8 @@ export interface BackendSwitchDependencies {
   clearQueries: () => void
   resetCalendar: () => void
   resetNotifications: () => void
+  /** Widget snapshot + scheduled class reminders; best-effort, never rejects. */
+  resetDeviceSurfaces: () => Promise<void>
   commitTarget: (target: BackendEnvironment) => void
   recordSuccess: (
     current: BackendEnvironment,
@@ -53,6 +55,7 @@ export function createBackendEnvironmentSwitcher(
     dependencies.clearQueries()
     dependencies.resetCalendar()
     dependencies.resetNotifications()
+    await dependencies.resetDeviceSurfaces()
     dependencies.commitTarget(target)
     dependencies.clearJournal()
     await dependencies.recordSuccess(current, target)

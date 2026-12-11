@@ -2,6 +2,9 @@
 // debounced publisher and the app-lifetime sync hook that feeds the native
 // home/lock screen widgets (modules/schedule-widget).
 export { useExamEventUids } from "./exam-uids"
+// The reset path (environment switch): drops the stored snapshot so no home or
+// lock screen widget keeps drawing the previous backend's classes.
+export { clearSnapshot as clearWidgetSnapshot } from "./native-bridge"
 export {
   createWidgetSnapshotPublisher,
   WIDGET_PUBLISH_DEBOUNCE_MS,

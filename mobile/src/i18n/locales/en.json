@@ -682,6 +682,7 @@
   "classReminders.notification.untitled": "Class",
   "classReminders.briefing.title_one": "Tomorrow · Starts at {{time}} ({{count}} class)",
   "classReminders.briefing.title_other": "Tomorrow · Starts at {{time}} ({{count}} classes)",
+  "classReminders.briefing.allDay": "All day",
   "classReminders.briefing.allDayTitle": "Tomorrow · {{title}}",
   "classReminders.briefing.endsAt": "Ends at {{time}}",
   "classReminders.briefing.exam": "⚠ Exam: {{title}}",

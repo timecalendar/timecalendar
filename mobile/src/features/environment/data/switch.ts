@@ -16,6 +16,7 @@ import {
 import { createBackendEnvironmentSwitcher } from "./orchestrator"
 import {
   resetCalendarRuntimeState,
+  resetDeviceScheduleSurfaces,
   resetNotificationRuntimeState,
 } from "./participants"
 import { getBackendEnvironmentCapability } from "./runtime"
@@ -43,6 +44,7 @@ const switcher = createBackendEnvironmentSwitcher({
   clearQueries: clearQueryRuntime,
   resetCalendar: resetCalendarRuntimeState,
   resetNotifications: resetNotificationRuntimeState,
+  resetDeviceSurfaces: resetDeviceScheduleSurfaces,
   commitTarget: commitSelectedBackendEnvironment,
   recordSuccess: async (current, target) => {
     await logEvent("backend_environment_switched", {

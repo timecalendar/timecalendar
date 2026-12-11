@@ -407,10 +407,14 @@ function planBriefing({
 
   if (first === undefined) {
     // The title already names the first exam: the callout lists only the rest.
+    // The body always leads with "All day" (and the room when there is one),
+    // so a lone all-day exam never posts a blank notification body.
     const [named, ...others] = examTitles
     return {
       title: t("classReminders.briefing.allDayTitle", { title: named }),
       body: joinParts([
+        t("classReminders.briefing.allDay"),
+        exams[0] === undefined ? undefined : location(exams[0]),
         others.length > 0
           ? t("classReminders.briefing.exam", {
               title: others.slice(0, 2).join(", "),

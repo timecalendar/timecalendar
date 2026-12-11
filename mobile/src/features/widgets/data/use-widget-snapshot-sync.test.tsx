@@ -7,6 +7,7 @@ import {
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
+import i18n from "@/i18n"
 
 import { useExamEventUids } from "./exam-uids"
 import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
@@ -100,9 +101,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => {
+afterEach(async () => {
   jest.useRealTimers()
   jest.restoreAllMocks()
+  await i18n.changeLanguage("en")
 })
 
 async function mount(events: CalendarEvent[], ready = true) {
@@ -188,5 +190,21 @@ describe("useWidgetSnapshotSync", () => {
       ([json]) => (JSON.parse(json) as WidgetSnapshotV1).timeZone,
     )
     expect(zones).toEqual(["Europe/Paris", "America/Montreal"])
+  })
+
+  it("republishes in the new language when the app language changes", async () => {
+    const { setSnapshot } = await mount([timed("a", 1, 2)])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    // Same events: only the locale differs, and the widget copy follows it.
+    await act(() => i18n.changeLanguage("fr"))
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    const sent = setSnapshot.mock.calls.map(
+      ([json]) => JSON.parse(json) as WidgetSnapshotV1,
+    )
+    expect(sent.map((snapshot) => snapshot.locale)).toEqual(["en", "fr"])
+    expect(sent.map((snapshot) => snapshot.events.map((e) => e.uid))).toEqual([
+      ["a"],
+      ["a"],
+    ])
   })
 })
