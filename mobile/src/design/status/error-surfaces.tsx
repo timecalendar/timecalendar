@@ -1,17 +1,25 @@
 import {
+  ActivityIndicator,
   Platform,
+  Pressable,
   type StyleProp,
   StyleSheet,
   View,
   type ViewStyle,
 } from "react-native"
 
-import { Button } from "@/design/button/button"
 import { Icon } from "@/design/icon/icon"
 import type { StatusAction } from "@/design/status/status-view"
 import { ThemedText } from "@/design/text/themed-text"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
-import { IconSize, Radii, Spacing, useTheme } from "@/theme"
+import {
+  IconSize,
+  MinTouchTarget,
+  Radii,
+  Spacing,
+  StateOpacity,
+  useTheme,
+} from "@/theme"
 
 type SurfaceProps = {
   message: string
@@ -87,42 +95,123 @@ export function ErrorNotice({
       testID={testID}
       style={[
         styles.notice,
-        {
-          backgroundColor: theme.errorSurface,
-          padding: compact ? Spacing.two : Spacing.three,
-        },
+        compact ? styles.compact : styles.regular,
+        action ? styles.withAction : null,
+        { backgroundColor: theme.errorSurface },
         style,
       ]}
     >
-      <View style={styles.body}>
-        <Icon
-          ios="exclamationmark.triangle.fill"
-          android="error_outline"
-          size={IconSize.large}
-          color={theme.error}
-          scaling="text"
-          {...(testID === undefined ? {} : { testID: `${testID}-icon` })}
-        />
-        <View style={styles.message}>
-          <ErrorMessage title={title} message={message} />
-        </View>
+      <Icon
+        ios="exclamationmark.triangle.fill"
+        android="error_outline"
+        size={IconSize.large}
+        color={theme.error}
+        scaling="text"
+        {...(testID === undefined ? {} : { testID: `${testID}-icon` })}
+      />
+      <View style={styles.column}>
+        <ErrorMessage title={title} message={message} />
+        {action ? <NoticeAction {...action} /> : null}
       </View>
-      {action ? <Button variant="text" {...action} /> : null}
     </View>
+  )
+}
+
+// The recovery action sits in the message column, in the notice's own
+// on-error ink: brand-pink `actionText` clashes with the red wash. Its label
+// lines up with the copy above while the pressable keeps a full touch target.
+function NoticeAction({
+  label,
+  onPress,
+  accessibilityLabel = label,
+  accessibilityHint,
+  accessibilityRole = "button",
+  disabled = false,
+  busy = false,
+  testID,
+}: StatusAction) {
+  const theme = useTheme()
+  const blocked = disabled || busy
+  const ios = Platform.OS === "ios"
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: blocked, busy }}
+      disabled={blocked}
+      onPress={blocked ? undefined : onPress}
+      android_ripple={
+        ios || blocked ? undefined : { color: theme.ripple, foreground: true }
+      }
+      style={({ pressed }) =>
+        StyleSheet.flatten([
+          styles.action,
+          ios ? styles.actionIos : styles.actionAndroid,
+          {
+            opacity: blocked
+              ? StateOpacity.disabled
+              : pressed && ios
+                ? StateOpacity.pressed
+                : 1,
+          },
+        ])
+      }
+    >
+      {busy ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <ActivityIndicator
+            testID={testID === undefined ? undefined : `${testID}-progress`}
+            size="small"
+            color={theme.onErrorSurface}
+          />
+        </View>
+      ) : null}
+      <ThemedText
+        type="label"
+        themeColor="onErrorSurface"
+        numberOfLines={16}
+        style={styles.actionLabel}
+      >
+        {label}
+      </ThemedText>
+    </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
   title: { marginBottom: Spacing.two },
   notice: {
-    borderRadius: Radii.large,
-    borderCurve: "continuous",
-    gap: Spacing.two,
-  },
-  body: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: Spacing.twoHalf,
+    borderRadius: Radii.large,
+    borderCurve: "continuous",
+    paddingHorizontal: Spacing.three,
   },
-  message: { flex: 1 },
+  regular: { paddingTop: Spacing.three, paddingBottom: Spacing.three },
+  compact: { paddingTop: Spacing.twoHalf, paddingBottom: Spacing.twoHalf },
+  // The action's own vertical padding already pads the bottom edge.
+  withAction: { paddingBottom: Spacing.one },
+  column: { flex: 1, gap: Spacing.one },
+  action: {
+    alignSelf: "flex-start",
+    minHeight: MinTouchTarget,
+    minWidth: MinTouchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+    // Pull the hit area out so the label starts on the message's left edge.
+    marginStart: -Spacing.two,
+    borderRadius: Radii.medium,
+  },
+  actionIos: { borderCurve: "continuous" },
+  actionAndroid: { overflow: "hidden" },
+  actionLabel: { flexShrink: 1, textDecorationLine: "underline" },
 })

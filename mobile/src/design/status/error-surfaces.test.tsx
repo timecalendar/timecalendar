@@ -108,7 +108,9 @@ describe.each(["ios" as const, "android" as const])(
       expect(view.getAllByRole("button")).toHaveLength(1)
       expect(view.getByTestId("notice")).toHaveStyle({
         backgroundColor: Colors.light.errorSurface,
-        padding: Spacing.three,
+        paddingHorizontal: Spacing.three,
+        paddingTop: Spacing.three,
+        paddingBottom: Spacing.one,
       })
       expect(
         view.getByTestId("notice-icon", { includeHiddenElements: true }),
@@ -120,6 +122,15 @@ describe.each(["ios" as const, "android" as const])(
       })
       expect(view.getByTestId("retry")).toHaveStyle({
         minHeight: MinTouchTarget,
+        alignSelf: "flex-start",
+        marginStart: -Spacing.two,
+      })
+      // The action shares the notice's on-error ink, never brand pink.
+      expect(view.getByText("Retry")).toHaveStyle({
+        color: Colors.light.onErrorSurface,
+      })
+      expect(view.getByText("Retry")).not.toHaveStyle({
+        color: Colors.light.actionText,
       })
       await fireEvent.press(view.getByTestId("retry"))
       expect(retry).toHaveBeenCalledTimes(1)
@@ -148,6 +159,10 @@ describe.each(["ios" as const, "android" as const])(
           />,
         )
         expect(view.getByTestId("retry")).toBeDisabled()
+        if (state.busy)
+          expect(
+            view.getByTestId("retry-progress", { includeHiddenElements: true }),
+          ).toBeTruthy()
         await fireEvent.press(view.getByTestId("retry"))
         expect(press).not.toHaveBeenCalled()
       },
@@ -183,7 +198,9 @@ describe.each(["ios" as const, "android" as const])(
       )
       expect(view.getByTestId("notice")).toHaveStyle({
         backgroundColor: Colors.dark.errorSurface,
-        padding: Spacing.two,
+        paddingHorizontal: Spacing.three,
+        paddingTop: Spacing.twoHalf,
+        paddingBottom: Spacing.twoHalf,
       })
       expect(view.getByText(message)).toHaveStyle({
         color: Colors.dark.onErrorSurface,
