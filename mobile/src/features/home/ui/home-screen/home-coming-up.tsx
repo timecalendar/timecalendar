@@ -10,36 +10,27 @@ import {
   ListSection,
   ThemedText,
 } from "@/design"
+import { formatFullDay } from "@/features/calendar/data"
+import { formatHomeDayParts, type NextActiveDay } from "@/features/home/data"
 import {
-  displayEventTitle,
-  formatFullDay,
-  formatTimeRange,
-} from "@/features/calendar/data"
-import {
-  formatEventStartDay,
-  formatHomeDate,
-  formatHomeDayParts,
-  type NextActiveDay,
-} from "@/features/home/data"
-import {
+  type Countdown,
   joinDot,
   type TasksSummary,
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { ColorDotSize, Spacing } from "@/theme"
 
-import {
-  AGENDA_COLUMN_GAP,
-  type AgendaColumns,
-  countsLabel,
-} from "./agenda-columns"
+import { AGENDA_COLUMN_GAP, type AgendaColumns } from "./agenda-columns"
 import { ColumnGlyph, ColumnLeading } from "./column-leading"
+import { nextDayLabels } from "./next-day-labels"
 
 // The day's course colors drawn on the agenda's bar axis, at most this many.
 const MAX_DAY_DOTS = 4
 
 export type HomeComingUpProps = {
+  /** The next active day as one row; undefined when Home lists it instead. */
   nextDay: NextActiveDay | undefined
+  now: Date
   columns: AgendaColumns
   locale: "fr" | "en"
   displayZone: string
@@ -52,6 +43,7 @@ export type HomeComingUpProps = {
 // events (it skips empty weekends and holidays) and the Tasks & exams hub.
 export function HomeComingUp({
   nextDay,
+  now,
   columns,
   locale,
   displayZone,
@@ -66,6 +58,7 @@ export function HomeComingUp({
         <NextDayRow
           key="next-day"
           nextDay={nextDay}
+          now={now}
           columns={columns}
           locale={locale}
           displayZone={displayZone}
@@ -73,52 +66,9 @@ export function HomeComingUp({
           onPress={() => onOpenDay(nextDay.day)}
         />
       )}
-      <TasksRow
-        key="tasks"
-        columns={columns}
-        locale={locale}
-        displayZone={displayZone}
-        onPress={onOpenTasks}
-      />
+      <TasksRow key="tasks" columns={columns} onPress={onOpenTasks} />
     </ListSection>
   )
-}
-
-function nextDayLabels(
-  t: TFunction,
-  nextDay: NextActiveDay,
-  locale: "fr" | "en",
-  zone: string,
-  uses24HourClock: boolean | null,
-): { label: string; subtitle: string | undefined } {
-  const counts = countsLabel(t, nextDay.counts)
-  const { firstTimed, firstTimedStart, lastTimedEnd } = nextDay
-  const label =
-    counts === undefined
-      ? t("home.comingUp.eventCount", { count: nextDay.events.length })
-      : joinDot([
-          counts,
-          firstTimedStart === undefined || lastTimedEnd === undefined
-            ? undefined
-            : formatTimeRange(
-                firstTimedStart,
-                lastTimedEnd,
-                locale,
-                zone,
-                uses24HourClock,
-              ),
-        ])
-  const noTitle = t("calendar.event.noTitle")
-  const lead = firstTimed ?? nextDay.events[0]
-  const subtitle =
-    lead === undefined
-      ? undefined
-      : firstTimed === undefined
-        ? displayEventTitle(lead.title, noTitle)
-        : t("home.comingUp.first", {
-            title: displayEventTitle(firstTimed.title, noTitle),
-          })
-  return { label, subtitle }
 }
 
 // The distinct course colors of the day's events that take place.
@@ -131,8 +81,12 @@ function dayColors(nextDay: NextActiveDay): string[] {
   return [...colors]
 }
 
+// The next active day folded into one row while today still has classes: the
+// first class's start over the weekday in the time column ("08:00" / "Mon"),
+// "Monday · 4 classes until 17:00", then where the day starts.
 function NextDayRow({
   nextDay,
+  now,
   columns,
   locale,
   displayZone,
@@ -140,6 +94,7 @@ function NextDayRow({
   onPress,
 }: {
   nextDay: NextActiveDay
+  now: Date
   columns: AgendaColumns
   locale: "fr" | "en"
   displayZone: string
@@ -147,9 +102,10 @@ function NextDayRow({
   onPress: () => void
 }) {
   const { t } = useTranslation()
-  const { label, subtitle } = nextDayLabels(
+  const labels = nextDayLabels(
     t,
     nextDay,
+    now,
     locale,
     displayZone,
     uses24HourClock,
@@ -158,14 +114,13 @@ function NextDayRow({
   return (
     <ListRow
       testID="home-next-day"
-      // At accessibility sizes the day column gives way to the text, which
-      // then names the day itself.
-      label={
-        columns.stacked
-          ? joinDot([formatHomeDate(nextDay.day, locale, displayZone), label])
-          : label
-      }
-      subtitle={subtitle}
+      // At accessibility sizes the time column gives way to the text, which
+      // then names the whole span itself.
+      label={joinDot([
+        labels.dayName,
+        columns.stacked ? labels.spokenSummary : labels.summary,
+      ])}
+      subtitle={labels.subtitle}
       leading={
         columns.stacked
           ? undefined
@@ -173,6 +128,7 @@ function NextDayRow({
               element: (
                 <DayColumn
                   day={nextDay.day}
+                  start={labels.start}
                   colors={colors}
                   columns={columns}
                   locale={locale}
@@ -184,8 +140,8 @@ function NextDayRow({
       }
       accessibilityLabel={joinRowName([
         formatFullDay(nextDay.day, locale, displayZone),
-        label,
-        subtitle,
+        labels.spokenSummary,
+        labels.subtitle,
       ])}
       hint={t("home.comingUp.dayHint")}
       trailing="chevron"
@@ -194,18 +150,22 @@ function NextDayRow({
   )
 }
 
-function tasksDetail(
-  t: TFunction,
-  summary: TasksSummary,
-  locale: "fr" | "en",
-  zone: string,
-): string | undefined {
+function examCountdown(t: TFunction, countdown: Countdown): string {
+  switch (countdown.kind) {
+    case "today":
+      return t("home.tasks.examToday")
+    case "tomorrow":
+      return t("home.tasks.examTomorrow")
+    case "days":
+      return t("home.tasks.examInDays", { count: countdown.days })
+  }
+}
+
+function tasksDetail(t: TFunction, summary: TasksSummary): string | undefined {
   const exam =
     summary.nextExam === undefined
       ? undefined
-      : t("home.tasks.exam", {
-          date: formatEventStartDay(summary.nextExam.event, locale, zone),
-        })
+      : examCountdown(t, summary.nextExam.countdown)
   // Nothing due adds no line: the screen keeps one zero-data message.
   if (summary.open === 0 && exam === undefined) return undefined
   return joinDot([
@@ -223,13 +183,9 @@ function tasksDetail(
 // stay with the row that shows them.
 function TasksRow({
   columns,
-  locale,
-  displayZone,
   onPress,
 }: {
   columns: AgendaColumns
-  locale: "fr" | "en"
-  displayZone: string
   onPress: () => void
 }) {
   const { t } = useTranslation()
@@ -238,9 +194,7 @@ function TasksRow({
     <ListRow
       testID="home-tasks"
       label={t("tasksHub.summary.title")}
-      subtitle={
-        ready ? tasksDetail(t, summary, locale, displayZone) : undefined
-      }
+      subtitle={ready ? tasksDetail(t, summary) : undefined}
       leading={
         columns.stacked
           ? undefined
@@ -262,14 +216,19 @@ function TasksRow({
   )
 }
 
+// The time column of the next day's row: the first class's start over the
+// weekday ("08:00" / "Mon"), or the weekday over the date for a day of
+// all-day items.
 function DayColumn({
   day,
+  start,
   colors,
   columns,
   locale,
   displayZone,
 }: {
   day: Date
+  start: string | undefined
   colors: readonly string[]
   columns: AgendaColumns
   locale: "fr" | "en"
@@ -279,11 +238,16 @@ function DayColumn({
   return (
     <ColumnLeading columns={columns}>
       <View style={{ width: columns.timeWidth }}>
-        <ThemedText type="label" numberOfLines={1}>
-          {weekday}
+        <ThemedText
+          testID="home-next-day-start"
+          type="label"
+          numberOfLines={1}
+          style={start === undefined ? undefined : styles.tabular}
+        >
+          {start ?? weekday}
         </ThemedText>
         <ThemedText type="footnote" tone="secondary" numberOfLines={1}>
-          {date}
+          {start === undefined ? date : weekday}
         </ThemedText>
       </View>
       {/* The day's course colors, centered on the agenda's bar axis. */}
@@ -301,4 +265,5 @@ const DOT_OFFSET =
 
 const styles = StyleSheet.create({
   dots: { marginStart: DOT_OFFSET, gap: Spacing.half },
+  tabular: { fontVariant: ["tabular-nums"] },
 })

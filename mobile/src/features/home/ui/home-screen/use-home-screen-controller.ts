@@ -13,26 +13,33 @@ import {
   displayEventTitle,
   eventRoute,
   formatEventDateRange,
+  isExamCalendarEvent,
   personalEventFormRoute,
   resolveLocale,
   startOfDayInZone,
+  toExamOverridesLookup,
   useCalendarClock,
   useCalendarEventsSnapshot,
+  useExamOverrides,
   useSyncCalendars,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import {
   agendaFocus,
+  classesRemain,
   dayCounts,
   eventsForDay,
   formatHomeDate,
   homeMode,
   homeSyncStatus,
+  homeUpdatedAt,
   latestCalendarUpdate,
   nextActiveDay,
+  nextDayPreview,
   splitDayEvents,
   splitFinished,
+  useExamTypeUids,
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -77,14 +84,36 @@ export function useHomeScreenController() {
   // The React Compiler memoizes these derivations; no manual useMemo.
   const events = [...(snapshot.ready ? snapshot.events : lastReady.events)]
   const todayEvents = eventsForDay(events, now, displayZone)
-  const checklistProgress = useChecklistProgress(
-    todayEvents.map((event) => event.id),
-  )
   const { allDay, timed } = splitDayEvents(todayEvents, displayZone)
   const { finished, remaining } = splitFinished(timed, now)
   const focus = agendaFocus(timed, now)
   const counts = dayCounts(timed)
   const nextDay = nextActiveDay(events, now, displayZone)
+  // Once no class is left today (a free day, or its evening — a late personal
+  // event does not hold it open), Home lists the next active day's events
+  // instead of folding them into one Coming up row.
+  const nextDayListed =
+    nextDay !== undefined && !classesRemain(remaining)
+      ? { day: nextDay, preview: nextDayPreview(nextDay, displayZone) }
+      : undefined
+  const listedEvents = [
+    ...todayEvents,
+    ...(nextDayListed === undefined
+      ? []
+      : [...nextDayListed.preview.allDay, ...nextDayListed.preview.timed]),
+  ]
+  const checklistProgress = useChecklistProgress(
+    listedEvents.map((event) => event.id),
+  )
+  // The canonical exam detector: local overrides first, then server type/keywords.
+  const examTypeUids = useExamTypeUids(from, to)
+  const examOverrides = toExamOverridesLookup(useExamOverrides())
+  const examIds = new Set<string>()
+  for (const event of listedEvents) {
+    if (isExamCalendarEvent(event, examTypeUids, examOverrides)) {
+      examIds.add(event.id)
+    }
+  }
 
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
   const isOnline = useIsOnline()
@@ -103,6 +132,7 @@ export function useHomeScreenController() {
     userCalendars.ready && !calendarsFailed && calendarCount === 0
   const syncStatus = homeSyncStatus({ isOnline, isError, calendarCount })
   const updatedAt = latestCalendarUpdate(userCalendars.calendars)
+  const freshAt = homeUpdatedAt({ syncStatus, calendarCount, updatedAt })
 
   const { hideByUid, failed: hideFailed } = useHideActions()
 
@@ -160,11 +190,15 @@ export function useHomeScreenController() {
     finished,
     remaining,
     focus,
+    examIds,
     checklistProgress,
     nextDay,
+    nextDayListed,
+    hasTimetable: calendarCount > 0,
     needsCalendar,
     syncStatus,
     updatedAt,
+    freshAt,
     isSyncing,
     sync,
     refresh,

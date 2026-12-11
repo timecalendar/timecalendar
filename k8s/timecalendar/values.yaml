@@ -63,3 +63,15 @@ timecalendar:
   otel:
     enabled: ""
     exporterUrl: ""
+
+# Feature flags (Flipt), same contract as the company app-chart. With `enabled`,
+# the server receives FLIPT_URL and FLIPT_ENVIRONMENT. The environment defaults
+# to `<fullname>-<environment>` (timecalendar-production, timecalendar-preprod),
+# matching the Flipt environments named after the Kubernetes namespaces. The API
+# token is not a value: put FLIPT_TOKEN in timecalendar-env-secret. Disabled, the
+# server evaluates flags against its local fallback (see
+# server/src/modules/feature-flag/README.md).
+featureFlags:
+  enabled: false
+  url: http://flipt.lyrolab-flipt.svc.cluster.local:8080
+  environment: ""

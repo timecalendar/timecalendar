@@ -1,16 +1,20 @@
 // The home feature's data sub-barrel: the pure "what today holds, what is in
 // focus, what comes next" selectors, Home's state model and its day labels.
 export {
-  formatEventStartDay,
+  formatGapDuration,
   formatHomeDate,
+  formatHomeDayHeading,
+  formatHomeDayName,
   formatHomeDayParts,
   formatUpdatedAt,
 } from "./format"
 export {
+  classesRemain,
   type HomeMode,
   homeMode,
   type HomeSyncStatus,
   homeSyncStatus,
+  homeUpdatedAt,
   latestCalendarUpdate,
 } from "./home-state"
 export {
@@ -19,9 +23,15 @@ export {
   type DayCounts,
   dayCounts,
   eventsForDay,
+  FREE_GAP_MIN_MINUTES,
+  freeGaps,
   type FinishedSplit,
+  NEXT_DAY_PREVIEW_MAX,
   type NextActiveDay,
   nextActiveDay,
+  type NextDayPreview,
+  nextDayPreview,
   splitDayEvents,
   splitFinished,
 } from "./selectors"
+export { useExamTypeUids } from "./use-exam-type-uids"

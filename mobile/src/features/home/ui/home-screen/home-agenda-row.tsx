@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { type ReactNode, useEffect } from "react"
+import { Fragment, type ReactNode, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 import Animated, {
@@ -44,6 +44,7 @@ import {
 import {
   AGENDA_COLUMN_GAP,
   type AgendaColumns,
+  type AgendaRowTime,
   durationLabel,
 } from "./agenda-columns"
 import {
@@ -51,15 +52,6 @@ import {
   HomeEventMenu,
   useHomeEventMenuTrigger,
 } from "./home-event-menu"
-
-export type AgendaRowTime =
-  | { kind: "allDay" }
-  | {
-      kind: "timed"
-      locale: "fr" | "en"
-      zone: string
-      uses24Hour: boolean | null
-    }
 
 export type HomeAgendaRowProps = {
   event: CalendarEvent
@@ -69,6 +61,13 @@ export type HomeAgendaRowProps = {
   focus?: AgendaFocus | undefined
   /** A finished event, shown again from the "earlier" row. */
   past?: boolean
+  /** The canonical exam detector's verdict: the detail line says "Exam". */
+  exam?: boolean
+  /**
+   * The row's test ids start with it: a multi-day event listed both today and
+   * on the next day keeps one id per list.
+   */
+  testIDPrefix?: string
   progress: ChecklistProgress | undefined
   commands: HomeEventCommands
 }
@@ -109,35 +108,54 @@ function focusLabel(
     : t("home.focus.next", { duration: durationLabel(t, focus.minutesUntil) })
 }
 
-// Everything a row says, worked out once: its time labels, the room (or
-// "Personal" for a personal event without one), the focus pill and the label
+// One part of a row's detail line, in the order it reads.
+type DetailPart = {
+  key: "status" | "exam" | "place" | "personal"
+  text: string
+}
+
+// Everything a row says, worked out once: its time labels, the detail line
+// (Cancelled, Exam, the room, Personal), the focus pill and the label
 // VoiceOver and TalkBack read.
 function rowCopy(
   t: TFunction,
   event: CalendarEvent,
   time: AgendaRowTime,
   focus: AgendaFocus | undefined,
+  exam: boolean,
   progress: ChecklistProgress | undefined,
 ) {
   const times = timeLabels(event, time, t("home.agenda.allDay"))
   const focusText = focusLabel(t, focus)
   const status = event.canceled ? t("home.agenda.canceled") : undefined
+  const examText = exam ? t("home.agenda.exam") : undefined
+  const personal =
+    event.identity.source === "personal" ? t("home.agenda.personal") : undefined
   const place =
     event.location !== undefined && event.location.length > 0
       ? event.location
-      : event.identity.source === "personal"
-        ? t("home.agenda.personal")
-        : undefined
+      : undefined
+  // A canceled event leads with its status (in red), an exam names itself in
+  // words (never by color alone), then the room, then a personal event's tag.
+  const parts: { key: DetailPart["key"]; text: string | undefined }[] = [
+    { key: "status", text: status },
+    { key: "exam", text: examText },
+    { key: "place", text: place },
+    { key: "personal", text: personal },
+  ]
+  const detail = parts.filter(
+    (part): part is DetailPart => part.text !== undefined,
+  )
   return {
     times,
     title: displayEventTitle(event.title, t("calendar.event.noTitle")),
-    status,
-    // A canceled event leads its detail line with the status, in red.
-    place: status !== undefined && place !== undefined ? ` · ${place}` : place,
+    detail,
     focusText,
     accessibilityLabel: joinRowName([
       focusText,
       status,
+      examText,
+      personal,
       homeEventOpenLabel(t, event, times.spoken, progress),
     ]),
   }
@@ -154,13 +172,15 @@ export function HomeAgendaRow({
   columns,
   focus,
   past = false,
+  exam = false,
+  testIDPrefix = "home",
   progress,
   commands,
 }: HomeAgendaRowProps) {
   const { t } = useTranslation()
   const theme = useTheme()
   const { menuRef, onLongPress } = useHomeEventMenuTrigger()
-  const copy = rowCopy(t, event, time, focus, progress)
+  const copy = rowCopy(t, event, time, focus, exam, progress)
   const allDay = time.kind === "allDay"
   const ios = Platform.OS === "ios"
 
@@ -174,10 +194,10 @@ export function HomeAgendaRow({
       <EventRowSurface
         eventColor={event.color}
         tinted={focus !== undefined}
-        testID={`home-row-${event.id}`}
+        testID={`${testIDPrefix}-row-${event.id}`}
       >
         <Pressable
-          testID={`home-event-${event.id}`}
+          testID={`${testIDPrefix}-event-${event.id}`}
           accessibilityRole="button"
           accessibilityLabel={copy.accessibilityLabel}
           // Every Home event opens Event Details, personal ones included
@@ -203,8 +223,11 @@ export function HomeAgendaRow({
             />
           )}
           <EventAccentBar
-            testID={`home-row-${event.id}-bar`}
+            testID={`${testIDPrefix}-row-${event.id}-bar`}
             muted={event.canceled}
+            // A personal event's bar is hollow: it reads apart from the
+            // timetable's classes without a second color.
+            variant={event.identity.source === "personal" ? "outline" : "solid"}
             progress={focus?.kind === "live" ? focus.elapsed : undefined}
           />
           <RowBody
@@ -213,6 +236,7 @@ export function HomeAgendaRow({
             singleLine={allDay && !columns.stacked}
             canceled={event.canceled}
             past={past}
+            inFocus={focus !== undefined}
             live={focus?.kind === "live"}
           />
           {progress === undefined ? null : (
@@ -235,6 +259,7 @@ function RowBody({
   singleLine,
   canceled,
   past,
+  inFocus,
   live,
 }: {
   copy: RowCopy
@@ -242,6 +267,7 @@ function RowBody({
   singleLine: boolean
   canceled: boolean
   past: boolean
+  inFocus: boolean
   live: boolean
 }) {
   return (
@@ -257,15 +283,8 @@ function RowBody({
         canceled={canceled}
         muted={past}
       />
-      {copy.status === undefined && copy.place === undefined ? null : (
-        <RowSecondaryText numberOfLines={1}>
-          {copy.status === undefined ? null : (
-            <ThemedText type="callout" tone="destructive">
-              {copy.status}
-            </ThemedText>
-          )}
-          {copy.place}
-        </RowSecondaryText>
+      {copy.detail.length === 0 ? null : (
+        <DetailLine parts={copy.detail} inFocus={inFocus} />
       )}
       {copy.focusText === undefined ? null : (
         <FocusPill text={copy.focusText} live={live} />
@@ -355,6 +374,44 @@ function RowTitle({
     </ThemedText>
   )
 }
+
+// The row's detail line. On the row in focus (the class running now or the
+// next one) the room is what a student looks for in the hallway, so it takes
+// the primary text color and may wrap to a second line: a long ADE room string
+// never clips its room number.
+function DetailLine({
+  parts,
+  inFocus,
+}: {
+  parts: readonly DetailPart[]
+  inFocus: boolean
+}) {
+  const tint = useEventSurfaceAppearance()
+  const theme = useTheme()
+  const primary = tint?.foreground ?? theme.text
+  return (
+    <RowSecondaryText numberOfLines={inFocus ? 2 : 1}>
+      {parts.map((part, index) => (
+        <Fragment key={part.key}>
+          {index === 0 ? null : DETAIL_SEPARATOR}
+          {part.key === "status" ? (
+            <ThemedText type="callout" tone="destructive">
+              {part.text}
+            </ThemedText>
+          ) : part.key === "place" && inFocus ? (
+            <ThemedText type="callout" style={{ color: primary }}>
+              {part.text}
+            </ThemedText>
+          ) : (
+            part.text
+          )}
+        </Fragment>
+      ))}
+    </RowSecondaryText>
+  )
+}
+
+const DETAIL_SEPARATOR = " · "
 
 function RowSecondaryText({
   numberOfLines,

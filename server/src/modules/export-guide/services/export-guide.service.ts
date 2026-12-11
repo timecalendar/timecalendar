@@ -10,9 +10,10 @@ import {
   ExportGuideLocale,
 } from "modules/export-guide/models/export-guide.model"
 import { ExportGuideCatalogueStore } from "modules/export-guide/stores/export-guide-catalogue.store"
+import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.service"
 
-export const EXPORT_GUIDE_FEATURE_FLAG = "export-guides-v1"
+export const EXPORT_GUIDE_FEATURE_FLAG = FEATURE_FLAGS.exportGuidesV1.key
 export const EXPORT_GUIDE_UNAVAILABLE_MESSAGE =
   "Export guide catalogue unavailable"
 
@@ -44,7 +45,7 @@ export class ExportGuideService {
       enabled =
         (await this.featureFlags.evaluateFlag(
           EXPORT_GUIDE_FEATURE_FLAG,
-          false,
+          FEATURE_FLAGS.exportGuidesV1.defaultValue,
         )) === true
     } catch {
       enabled = false

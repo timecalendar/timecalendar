@@ -226,6 +226,61 @@ describe("useChecklistActions", () => {
     expect(reordered.map((i) => i.uuid)).toEqual(["u-2", "u-1"])
   })
 
+  it("reorder persists a dropped display order and resolves true", async () => {
+    const items = [
+      makeItem({ uuid: "u-1", order: 1 }),
+      makeItem({ uuid: "u-2", order: 2 }),
+      makeItem({ uuid: "u-3", order: 3 }),
+    ]
+    const { result } = await renderHook(() =>
+      useChecklistActions("ev-1", items),
+    )
+    let persisted: boolean | undefined
+    await act(async () => {
+      persisted = await result.current.reorder(["u-2", "u-3", "u-1"])
+    })
+    expect(persisted).toBe(true)
+    const reordered = mockReorder.mock.calls[0]?.[0] as ChecklistItem[]
+    expect(reordered.map((i) => i.uuid)).toEqual(["u-2", "u-3", "u-1"])
+  })
+
+  it("reorder keeps unnamed items after the order and skips unknown uuids", async () => {
+    const items = [
+      makeItem({ uuid: "u-1", order: 1 }),
+      makeItem({ uuid: "u-2", order: 2 }),
+      makeItem({ uuid: "u-3", order: 3 }),
+    ]
+    const { result } = await renderHook(() =>
+      useChecklistActions("ev-1", items),
+    )
+    await act(async () => {
+      await result.current.reorder(["u-3", "gone", "u-1"])
+    })
+    const reordered = mockReorder.mock.calls[0]?.[0] as ChecklistItem[]
+    expect(reordered.map((i) => i.uuid)).toEqual(["u-3", "u-1", "u-2"])
+  })
+
+  it("reorder resolves false and flips the failure flag when the write throws", async () => {
+    mockReorder.mockRejectedValueOnce(new Error("DB write failed"))
+    const items = [
+      makeItem({ uuid: "u-1", order: 1 }),
+      makeItem({ uuid: "u-2", order: 2 }),
+    ]
+    const { result } = await renderHook(() =>
+      useChecklistActions("ev-1", items),
+    )
+    let persisted: boolean | undefined
+    await act(async () => {
+      persisted = await result.current.reorder(["u-2", "u-1"])
+    })
+    expect(persisted).toBe(false)
+    expect(mockRecordUnknownError).toHaveBeenCalledWith(
+      expect.any(Error),
+      "event-checklists/reorder",
+    )
+    expect(result.current.failed).toBe(true)
+  })
+
   it("moveUp at the top is a no-op (no reorder write)", async () => {
     const items = [makeItem({ uuid: "u-1", order: 1 })]
     const { result } = await renderHook(() =>

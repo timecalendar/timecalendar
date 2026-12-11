@@ -303,6 +303,94 @@ assert_server_resources_default_and_override() {
   fi
 }
 
+render_configmap() {
+  helm template timecalendar "$CHART_DIR" --show-only templates/server-configmap.yaml "$@"
+}
+
+# Disabled (the default), the ConfigMap carries no Flipt key at all, so the
+# server falls back to its local flag source and enabling the chart change
+# cannot roll a pod on its own.
+assert_feature_flags_disabled() {
+  local rendered
+  rendered="$(render_configmap "$@")"
+
+  if grep -q 'FLIPT_' <<<"$rendered"; then
+    echo "Expected no FLIPT_ key in the server ConfigMap while featureFlags is disabled" >&2
+    return 1
+  fi
+}
+
+assert_configmap_line() {
+  local expected="$1"
+  shift
+
+  local rendered
+  rendered="$(render_configmap "$@")"
+
+  if ! grep -qx "  ${expected}" <<<"$rendered"; then
+    echo "Expected the server ConfigMap to contain: ${expected}" >&2
+    echo "for: $*" >&2
+    return 1
+  fi
+}
+
+# Same contract as the company app-chart: FLIPT_URL defaults to the in-cluster
+# company Flipt and FLIPT_ENVIRONMENT to <fullname>-<environment>, both
+# overridable. The token is never a value.
+assert_feature_flags_enabled() {
+  local default_url='FLIPT_URL: "http://flipt.lyrolab-flipt.svc.cluster.local:8080"'
+
+  assert_configmap_line "$default_url" --set featureFlags.enabled=true --set environment=production
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-production"' \
+    --set featureFlags.enabled=true --set environment=production
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-preprod"' \
+    --set featureFlags.enabled=true --set environment=preprod
+  assert_configmap_line 'FLIPT_URL: "http://flipt.example.svc:8080"' \
+    --set featureFlags.enabled=true --set environment=production \
+    --set featureFlags.url=http://flipt.example.svc:8080
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
+    --set featureFlags.enabled=true --set environment=production \
+    --set featureFlags.environment=timecalendar-staging
+
+  if render_configmap --set featureFlags.enabled=true --set environment=production \
+      | grep -q '^[[:space:]]*FLIPT_TOKEN:'; then
+    echo "Expected FLIPT_TOKEN to stay out of the ConfigMap (it belongs in timecalendar-env-secret)" >&2
+    return 1
+  fi
+}
+
+# Enabled without any environment name, the chart must refuse to render rather
+# than point the server at a Flipt environment called "timecalendar-".
+assert_feature_flags_need_environment() {
+  if render_configmap --set featureFlags.enabled=true >/dev/null 2>&1; then
+    echo "Expected featureFlags.enabled without environment to fail rendering" >&2
+    return 1
+  fi
+
+  if render_configmap --set featureFlags.enabled=true --set-string 'environment= ' \
+      --set-string 'featureFlags.environment= ' >/dev/null 2>&1; then
+    echo "Expected blank environment values to fail rendering like empty ones" >&2
+    return 1
+  fi
+
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
+    --set featureFlags.enabled=true --set featureFlags.environment=timecalendar-staging
+}
+
+# Enabling flags must change the ConfigMap checksum, so ArgoCD rolls the server
+# pods onto the new environment variables.
+assert_feature_flags_roll_server() {
+  local baseline enabled
+  baseline="$(configmap_checksum "${CHECKSUM_ENABLED[@]}")"
+  enabled="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" --set featureFlags.enabled=true \
+    --set environment=production)"
+
+  if [[ "$baseline" == "$enabled" ]]; then
+    echo "Expected enabling featureFlags to change checksum/config" >&2
+    return 1
+  fi
+}
+
 assert_queue_concurrency 10 --set timecalendar.queueConcurrency=10
 assert_queue_concurrency 100
 assert_queue_concurrency 100 --set-string timecalendar.queueConcurrency=
@@ -334,3 +422,11 @@ echo "TimeCalendar chart server ConfigMap checksum renders passed"
 assert_server_resources_default_and_override
 
 echo "TimeCalendar chart server resources renders passed"
+
+assert_feature_flags_disabled
+assert_feature_flags_disabled --set featureFlags.enabled=false --set environment=production
+assert_feature_flags_enabled
+assert_feature_flags_need_environment
+assert_feature_flags_roll_server
+
+echo "TimeCalendar chart feature flag renders passed"

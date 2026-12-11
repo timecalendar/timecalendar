@@ -1,3 +1,5 @@
+import type { CalendarEvent } from "@/features/calendar/data"
+
 // What Home shows as a whole, decided before any section renders, so the
 // screen changes shape by state instead of stacking empty sections.
 //
@@ -62,4 +64,34 @@ export function latestCalendarUpdate(
     if (latest === undefined || lastUpdatedAt > latest) latest = lastUpdatedAt
   }
   return latest
+}
+
+/**
+ * Whether today still holds a class that takes place. Personal events never
+ * hold the day open: a late gym session stays listed, but once the last class
+ * is over the evening already looks ahead to the next active day.
+ */
+export function classesRemain(remaining: readonly CalendarEvent[]): boolean {
+  return remaining.some(
+    (event) => !event.canceled && event.identity.source !== "personal",
+  )
+}
+
+/**
+ * When to confirm the shown timetable is fresh ("Updated 09:38"): a held
+ * timetable whose last update is known and that no stale status (offline,
+ * failed refresh) already speaks for. An empty window shows it too, so a
+ * student importing during the holidays sees the import landed.
+ */
+export function homeUpdatedAt({
+  syncStatus,
+  calendarCount,
+  updatedAt,
+}: {
+  syncStatus: HomeSyncStatus | undefined
+  calendarCount: number
+  updatedAt: Date | undefined
+}): Date | undefined {
+  if (calendarCount === 0 || syncStatus !== undefined) return undefined
+  return updatedAt
 }

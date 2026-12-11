@@ -242,3 +242,68 @@ export function nextActiveDay(
         : new Date(Math.min(lastEnd.getTime(), dayEnd.getTime())),
   }
 }
+
+/** The shortest gap between two events that Home names as free time. */
+export const FREE_GAP_MIN_MINUTES = 60
+
+/**
+ * The free time before each listed event that opens a long enough gap, keyed
+ * by that event's id, in minutes. `events` are the rows as listed (start
+ * order); canceled events neither open nor close a gap (a canceled class is
+ * free time), and overlapping events close none. A gap that has already begun
+ * at `now` is left out: the focus pill ("Starts in…") speaks for it.
+ */
+export function freeGaps(
+  events: readonly CalendarEvent[],
+  now: Date,
+  minMinutes: number = FREE_GAP_MIN_MINUTES,
+): Map<string, number> {
+  const gaps = new Map<string, number>()
+  let busyUntil: Date | undefined
+  for (const event of events) {
+    if (event.canceled) continue
+    if (busyUntil !== undefined && busyUntil >= now) {
+      const minutes = Math.floor(
+        (event.startsAt.getTime() - busyUntil.getTime()) / MS_PER_MINUTE,
+      )
+      if (minutes >= minMinutes) gaps.set(event.id, minutes)
+    }
+    if (busyUntil === undefined || event.endsAt > busyUntil) {
+      busyUntil = event.endsAt
+    }
+  }
+  return gaps
+}
+
+/** How many of the next active day's events Home lists before deferring. */
+export const NEXT_DAY_PREVIEW_MAX = 5
+
+export interface NextDayPreview {
+  /** The listed all-day items, then the listed timed events in start order. */
+  allDay: CalendarEvent[]
+  timed: CalendarEvent[]
+  /** The events left for the Calendar. */
+  hidden: number
+}
+
+/**
+ * The next active day's events as Home lists them once today is done: all of
+ * them up to the cap, else one fewer than the cap, so a "more" row never
+ * stands in for a single event. All-day items come first, as on today.
+ */
+export function nextDayPreview(
+  nextDay: Pick<NextActiveDay, "events">,
+  zone: string,
+  max: number = NEXT_DAY_PREVIEW_MAX,
+): NextDayPreview {
+  const { allDay, timed } = splitDayEvents(nextDay.events, zone)
+  const total = allDay.length + timed.length
+  const limit = total <= max ? total : max - 1
+  const listedAllDay = allDay.slice(0, limit)
+  const listedTimed = timed.slice(0, limit - listedAllDay.length)
+  return {
+    allDay: listedAllDay,
+    timed: listedTimed,
+    hidden: total - listedAllDay.length - listedTimed.length,
+  }
+}

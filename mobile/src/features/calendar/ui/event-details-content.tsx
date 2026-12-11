@@ -72,6 +72,7 @@ export function EventDetailsContent({
   examControl,
   locale,
   displayZone,
+  onChecklistReorderActiveChange,
 }: {
   event: EventDetails
   /** A synced event's course (subject customization); absent otherwise. */
@@ -79,6 +80,8 @@ export function EventDetailsContent({
   examControl?: EventExamControl | undefined
   locale: AppLocale
   displayZone: string
+  /** A checklist row was lifted (true) or let go (false). */
+  onChecklistReorderActiveChange?: ((active: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
   const uses24HourClock = useUses24HourClock()
@@ -110,7 +113,10 @@ export function EventDetailsContent({
           </ListCell>
         </ListSection>
       )}
-      <EventChecklist eventUid={event.id} />
+      <EventChecklist
+        eventUid={event.id}
+        onReorderActiveChange={onChecklistReorderActiveChange}
+      />
       {event.kind !== "personal" && (
         <ThemedText
           type="footnote"
