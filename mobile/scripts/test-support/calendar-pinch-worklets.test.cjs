@@ -286,6 +286,11 @@ const EXPECTED_WORKLETS = {
     // NowIndicator's position.
     "positionStyle",
   ],
+  "owned-calendar-header.tsx": [
+    "liveAllDayLaneHeight",
+    // OwnedCalendarAllDayOverlay's floating height.
+    "laneStyle",
+  ],
 }
 
 test("the contract covers every renderer file that declares a worklet", () => {

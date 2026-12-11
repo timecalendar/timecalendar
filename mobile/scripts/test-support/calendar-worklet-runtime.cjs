@@ -121,6 +121,7 @@ const RENDERER_WORKLET_FILES = [
   "owned-calendar-pager-slot.tsx",
   "owned-calendar-coordinator.ts",
   "owned-calendar-page.tsx",
+  "owned-calendar-header.tsx",
 ]
 
 const AUTO_WORKLET_HOOKS = new Set([
