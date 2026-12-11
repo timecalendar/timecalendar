@@ -174,6 +174,49 @@ describe("useOwnedCalendarCoordinator", () => {
       },
     )
 
+    it("abandons a pinch held before the first measurement and still runs Android's initial seek", async () => {
+      jest.replaceProperty(Platform, "OS", "android")
+      const frames: FrameRequestCallback[] = []
+      jest
+        .spyOn(globalThis, "requestAnimationFrame")
+        .mockImplementation((callback) => frames.push(callback))
+      jest
+        .spyOn(globalThis, "cancelAnimationFrame")
+        .mockImplementation(() => {})
+      const onZoomSettled = jest.fn()
+      const onVerticalOffsetSettled = jest.fn()
+      const { result } = await renderHook(useOwnedCalendarCoordinator, {
+        initialProps: { ...props, onZoomSettled, onVerticalOffsetSettled },
+      })
+      const handlers = pinchHandlers(result)
+      // Two fingers land before the first viewport measurement reaches JS.
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent())
+        handlers.onStart?.(pinchEvent())
+        handlers.onUpdate?.(pinchEvent(1.5))
+      })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+
+      await act(async () => result.current.onViewportGeometryChange(geometry))
+
+      // The scale returns to the one React and storage hold.
+      expect(result.current.pixelsPerHour.get()).toBe(60)
+      expect(result.current.isVerticalMovementOwned()).toBe(false)
+      // The pinch is no longer active, so Android's initial seek is
+      // scheduled, and native scroll events return to the vertical owner
+      // once it lands.
+      expect(frames.length).toBeGreaterThan(0)
+      await act(async () => {
+        while (frames.length > 0) frames.shift()!(0)
+      })
+      await act(async () => result.current.settleVertical(scrollEvent(240)))
+      expect(onVerticalOffsetSettled).toHaveBeenLastCalledWith(240)
+      // The abandoned pinch's finalize settles nothing.
+      await act(async () => handlers.onFinalize?.(pinchEvent(1.5), false))
+      expect(onZoomSettled).not.toHaveBeenCalled()
+      expect(result.current.pixelsPerHour.get()).toBe(60)
+    })
+
     it("lets a resize abandon a pinch that began during an iOS drag", async () => {
       const onVerticalOffsetSettled = jest.fn()
       const { result } = await renderMeasured({ onVerticalOffsetSettled })

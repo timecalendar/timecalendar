@@ -182,8 +182,12 @@ export function useOwnedCalendarCoordinator({
       )
     // A resize ends a pinch in flight: its scale returns to the baseline
     // before anything below reads it, so the re-anchored offset, the snapshot
-    // and the UI thread all agree with the scale React and storage hold.
-    const pinchAbandoned = resized && zoom.abandonPinchForGeometry()
+    // and the UI thread all agree with the scale React and storage hold. So
+    // does the first measurement: a pinch that began before it would
+    // otherwise keep a scale React never sees and hold off the initial seek.
+    // A pinch already settled is neither active nor started: it survives.
+    const pinchAbandoned =
+      (previous === null || resized) && zoom.abandonPinchForGeometry()
     // A returning iOS offset belongs to the frame it was clamped in: a
     // rotation or a size change re-anchors from the clock instead.
     if (previous !== null && !sameViewportSize(previous.geometry, geometry)) {
@@ -299,7 +303,7 @@ export function useOwnedCalendarCoordinator({
     const interruptionSequence = zoom.invalidateForGeometry(
       next.geometryRevision,
       next.rawOffset,
-      previous !== null,
+      previous !== null || pinchAbandoned,
     )
     if (interruptionSequence !== null)
       handledPinchSequenceRef.current = interruptionSequence
