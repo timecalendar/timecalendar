@@ -1,17 +1,14 @@
 import type { SFSymbol } from "expo-symbols"
 import * as WebBrowser from "expo-web-browser"
 import type { TFunction } from "i18next"
-import type { ReactElement } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import {
   Badge,
-  haptics,
   Icon,
   ListCell,
   type MaterialGlyph,
-  ListRow,
   ListSection,
   ThemedText,
 } from "@/design"
@@ -24,7 +21,6 @@ import {
   displayEventTitle,
   type EventDetails,
   type EventDetailsTag,
-  type ExamResolution,
   formatEventDateRange,
   formatFullDateTime,
   formatFullDay,
@@ -47,29 +43,15 @@ import {
   useTheme,
 } from "@/theme"
 
-export interface EventExamControl {
-  resolution: ExamResolution
-  /** Raw feed title when synced (for subject-scoped exam rules). */
-  rawTitle?: string | undefined
-  /** Total synced occurrences sharing the raw feed title. */
-  occurrenceCount: number
-  onMarkOccurrence: () => void
-  onMarkSubject: () => void
-  onDismissOccurrence: () => void
-  onDismissSubject: () => void
-  onResetOccurrence: () => void
-  onResetSubject: () => void
-}
-
 // The event-details canvas on the inset-grouped surface, Apple Calendar style:
 // an unboxed hero (accent bar, title, when, tags), then grouped cards for the
-// details (location, calendar, teachers), the exam control, the subject, the
+// details (location, calendar, teachers), the subject, the
 // notes, and the checklist, closed by a quiet "Updated …" footnote for a synced
 // event.
 export function EventDetailsContent({
   event,
   subject,
-  examControl,
+  isExam = false,
   locale,
   displayZone,
   onChecklistReorderActiveChange,
@@ -77,7 +59,8 @@ export function EventDetailsContent({
   event: EventDetails
   /** A synced event's course (subject customization); absent otherwise. */
   subject?: EffectiveSubject | undefined
-  examControl?: EventExamControl | undefined
+  /** The event counts as an exam: the hero shows a plain "Exam" badge. */
+  isExam?: boolean | undefined
   locale: AppLocale
   displayZone: string
   /** A checklist row was lifted (true) or let go (false). */
@@ -92,16 +75,8 @@ export function EventDetailsContent({
 
   return (
     <>
-      <Hero
-        event={event}
-        isExam={examControl?.resolution.isExam === true}
-        locale={locale}
-        zone={displayZone}
-      />
+      <Hero event={event} isExam={isExam} locale={locale} zone={displayZone} />
       <EventInfo event={event} />
-      {examControl !== undefined && (
-        <EventExamSection control={examControl} displayTitle={event.title} />
-      )}
       {subject !== undefined && <EventSubjectSection subject={subject} />}
       {description !== undefined && (
         <ListSection
@@ -248,232 +223,6 @@ function formatDuration(milliseconds: number, t: TFunction): string {
   if (hours === 0) return t("eventDetails.duration.minutes", { minutes })
   if (minutes === 0) return t("eventDetails.duration.hours", { hours })
   return t("eventDetails.duration.hoursMinutes", { hours, minutes })
-}
-
-function ExamSectionIcon({ active }: { active: boolean }) {
-  const theme = useTheme()
-  return (
-    <Icon
-      ios="graduationcap.fill"
-      android="school"
-      size={DETAIL_ICON}
-      color={active ? theme.primaryStrong : theme.textSecondary}
-      scaling="fixed"
-    />
-  )
-}
-
-function NotExamSection({
-  control,
-  canScopeToSubject,
-  leading,
-}: {
-  control: EventExamControl
-  canScopeToSubject: boolean
-  leading: { element: ReactElement; width: number }
-}) {
-  const { t } = useTranslation()
-  const { resolution } = control
-  if (!resolution.isOverridden) {
-    return (
-      <ListSection testID="event-details-exam-section">
-        <ListRow
-          testID="event-details-exam-mark"
-          leading={leading}
-          label={t("eventDetails.exam.mark")}
-          hint={t("eventDetails.exam.markHint")}
-          onPress={control.onMarkOccurrence}
-        />
-      </ListSection>
-    )
-  }
-  if (resolution.source === "dismissed-subject") {
-    return (
-      <ListSection testID="event-details-exam-section">
-        <ListRow
-          key="restore-occurrence"
-          testID="event-details-exam-restore-occurrence"
-          leading={leading}
-          label={t("eventDetails.exam.restoreThisSession")}
-          subtitle={t("eventDetails.exam.dismissedSubjectByYou")}
-          onPress={control.onMarkOccurrence}
-        />
-        {canScopeToSubject ? (
-          <ListRow
-            key="restore-subject"
-            testID="event-details-exam-restore"
-            label={t("eventDetails.exam.resetSubject")}
-            onPress={control.onResetSubject}
-          />
-        ) : null}
-      </ListSection>
-    )
-  }
-  return (
-    <ListSection testID="event-details-exam-section">
-      <ListRow
-        testID="event-details-exam-restore"
-        leading={leading}
-        label={t("eventDetails.exam.restore")}
-        subtitle={t("eventDetails.exam.dismissedByYou")}
-        onPress={control.onResetOccurrence}
-      />
-    </ListSection>
-  )
-}
-
-function ActiveExamSection({
-  control,
-  displayTitle,
-  canScopeToSubject,
-  leading,
-}: {
-  control: EventExamControl
-  displayTitle: string | undefined
-  canScopeToSubject: boolean
-  leading: { element: ReactElement; width: number }
-}) {
-  const { t } = useTranslation()
-  const { resolution, rawTitle, occurrenceCount } = control
-
-  const onDismissAuto = () => {
-    if (canScopeToSubject && occurrenceCount > 1) {
-      haptics.selection()
-      const label = displayEventTitle(
-        displayTitle ?? rawTitle,
-        t("calendar.event.noTitle"),
-      )
-      Alert.alert(
-        t("eventDetails.exam.dismissScope.title"),
-        t("eventDetails.exam.dismissScope.message", {
-          title: label,
-          count: occurrenceCount,
-        }),
-        [
-          {
-            text: t("eventDetails.exam.dismissScope.onlyThis"),
-            onPress: control.onDismissOccurrence,
-          },
-          {
-            text: t("eventDetails.exam.dismissScope.allSessions", {
-              count: occurrenceCount,
-            }),
-            onPress: control.onDismissSubject,
-          },
-          { text: t("common.cancel"), style: "cancel" },
-        ],
-        Platform.OS === "android" ? { cancelable: true } : undefined,
-      )
-      return
-    }
-    control.onDismissOccurrence()
-  }
-
-  if (resolution.source === "manual-occurrence") {
-    return (
-      <ListSection testID="event-details-exam-section">
-        <ListRow
-          key="reset"
-          testID="event-details-exam-reset"
-          leading={leading}
-          label={t("eventDetails.exam.notExam")}
-          subtitle={t("eventDetails.exam.markedByYou")}
-          hint={t("eventDetails.exam.notExamHint")}
-          onPress={
-            resolution.autoDetected
-              ? control.onDismissOccurrence
-              : control.onResetOccurrence
-          }
-        />
-        {canScopeToSubject ? (
-          <ListRow
-            key="always-subject"
-            testID="event-details-exam-always-subject"
-            label={t("eventDetails.exam.alwaysForSubject")}
-            onPress={control.onMarkSubject}
-          />
-        ) : null}
-      </ListSection>
-    )
-  }
-
-  if (resolution.source === "manual-subject") {
-    return (
-      <ListSection testID="event-details-exam-section">
-        <ListRow
-          key="not-this-session"
-          testID="event-details-exam-dismiss-occurrence"
-          leading={leading}
-          label={t("eventDetails.exam.notThisSession")}
-          subtitle={t("eventDetails.exam.markedSubjectByYou")}
-          hint={t("eventDetails.exam.notExamHint")}
-          onPress={control.onDismissOccurrence}
-        />
-        {canScopeToSubject ? (
-          <ListRow
-            key="reset-subject"
-            testID="event-details-exam-reset"
-            label={t("eventDetails.exam.resetSubject")}
-            onPress={control.onResetSubject}
-          />
-        ) : null}
-      </ListSection>
-    )
-  }
-
-  const autoSubtitle =
-    resolution.source === "keyword" && resolution.matchedKeyword !== undefined
-      ? t("eventDetails.exam.detectedKeyword", {
-          keyword: resolution.matchedKeyword,
-        })
-      : t("eventDetails.exam.detectedAuto")
-
-  return (
-    <ListSection testID="event-details-exam-section">
-      <ListRow
-        testID="event-details-exam-dismiss"
-        leading={leading}
-        label={t("eventDetails.exam.notExam")}
-        subtitle={autoSubtitle}
-        hint={t("eventDetails.exam.notExamHint")}
-        onPress={onDismissAuto}
-      />
-    </ListSection>
-  )
-}
-
-function EventExamSection({
-  control,
-  displayTitle,
-}: {
-  control: EventExamControl
-  displayTitle: string | undefined
-}) {
-  const canScopeToSubject =
-    control.rawTitle !== undefined && control.rawTitle.trim().length > 0
-  const leading = {
-    element: <ExamSectionIcon active={control.resolution.isExam} />,
-    width: DETAIL_ICON,
-  }
-
-  if (!control.resolution.isExam) {
-    return (
-      <NotExamSection
-        control={control}
-        canScopeToSubject={canScopeToSubject}
-        leading={leading}
-      />
-    )
-  }
-
-  return (
-    <ActiveExamSection
-      control={control}
-      displayTitle={displayTitle}
-      canScopeToSubject={canScopeToSubject}
-      leading={leading}
-    />
-  )
 }
 
 function Hero({
