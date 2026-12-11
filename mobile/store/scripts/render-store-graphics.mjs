@@ -111,11 +111,18 @@ function renderScreenshots() {
 
 function featureGraphicHtml() {
   const logo = readFileSync(join(mobile, "assets", "brand", "logo.png"))
-  const font = readFileSync(
-    createRequire(join(mobile, "..", "web", "package.json")).resolve(
+  let fontPath
+  try {
+    fontPath = createRequire(join(mobile, "..", "web", "package.json")).resolve(
       BRAND_FONT,
-    ),
-  )
+    )
+  } catch (error) {
+    throw new Error(
+      `The feature graphic needs ${BRAND_FONT.split("/files/")[0]} from web/: run \`pnpm install\` at the repository root.`,
+      { cause: error },
+    )
+  }
+  const font = readFileSync(fontPath)
   return `<!doctype html>
 <meta charset="utf-8">
 <style>

@@ -103,6 +103,15 @@ function smoothRect(x, y, width, height, radius, smoothing = 0.6) {
 }
 
 const card = smoothRect(0, 0, CARD, CARD, RADIUS)
+// The body sits half a frame inside the silhouette, under the opaque frame, so
+// none of its colour reaches the anti-aliased outer edge.
+const cardBody = smoothRect(
+  FRAME / 2,
+  FRAME / 2,
+  CARD - FRAME,
+  CARD - FRAME,
+  RADIUS - FRAME / 2,
+)
 const blocks = BLOCKS.map(([column, slot, span, tone]) => ({
   path: smoothRect(
     columnX(column),
@@ -120,21 +129,23 @@ const dots = (fill) =>
   ).join("")
 
 // The frame is a stroke twice its visible width, clipped to the card: an inner
-// border that never grows the silhouette.
-const frameAndHeader = (fill, frame) =>
-  `<g clip-path="url(#card)"><rect width="${CARD}" height="${HEADER}" fill="${fill}"/>` +
+// border that never grows the silhouette. Each SVG names its own clip path, so
+// two of them inlined in one page never resolve each other's.
+const frameAndHeader = (fill, frame, clip) =>
+  `<g clip-path="url(#${clip})"><rect width="${CARD}" height="${HEADER}" fill="${fill}"/>` +
   `<path d="${card}" fill="none" stroke="${fill}" stroke-width="${2 * frame}"/></g>`
 
-const cardClip = `<clipPath id="card"><path d="${card}"/></clipPath>`
+const cardClip = (id) => `<clipPath id="${id}"><path d="${card}"/></clipPath>`
 
 /** The full-colour card, edge to edge in a 512 viewBox. */
 function logoSvg(scheme) {
   const { body, frame, dot } = SCHEMES[scheme]
+  const clip = `timecalendar-logo-${scheme}-card`
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CARD} ${CARD}">` +
-    `<defs>${cardClip}</defs>` +
-    `<path d="${card}" fill="${body}"/>` +
-    frameAndHeader(frame, FRAME) +
+    `<defs>${cardClip(clip)}</defs>` +
+    `<path d="${cardBody}" fill="${body}"/>` +
+    frameAndHeader(frame, FRAME, clip) +
     dots(dot) +
     blocks
       .map(({ path, tone }) => `<path d="${path}" fill="${TONES[tone]}"/>`)
@@ -151,12 +162,12 @@ function logoSvg(scheme) {
 function markSvg() {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CARD} ${CARD}">` +
-    `<defs>${cardClip}<mask id="glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="${CARD}" height="${CARD}">` +
-    frameAndHeader("#FFFFFF", MONOCHROME_FRAME) +
+    `<defs>${cardClip("timecalendar-mark-card")}<mask id="timecalendar-mark-glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="${CARD}" height="${CARD}">` +
+    frameAndHeader("#FFFFFF", MONOCHROME_FRAME, "timecalendar-mark-card") +
     dots("#000000") +
     blocks.map(({ path }) => `<path d="${path}" fill="#FFFFFF"/>`).join("") +
     `</mask></defs>` +
-    `<rect width="${CARD}" height="${CARD}" fill="currentColor" mask="url(#glyph)"/>` +
+    `<rect width="${CARD}" height="${CARD}" fill="currentColor" mask="url(#timecalendar-mark-glyph)"/>` +
     `</svg>`
   )
 }
@@ -179,6 +190,11 @@ function render(name, html, canvas, { opaque = false } = {}) {
     throw new Error(
       `Chrome drew ${name} at ${image.width}×${image.height}, not ${canvas}×${canvas}`,
     )
+  // Every transparent output has rounded corners, so its corner pixel is empty.
+  if (!opaque && image.rgba[3] !== 0)
+    throw new Error(
+      `Chrome drew ${name} on an opaque background (corner alpha ${image.rgba[3]})`,
+    )
   outputs.set(name, opaque ? encodeOpaquePng(image) : png)
 }
 
@@ -197,8 +213,13 @@ outputs.set(
   header("one-colour mark, painted in currentColor") + markSvg() + "\n",
 )
 
-// The full-colour card on a transparent square (store feature graphic).
+// The full-colour card on a transparent square: the store feature graphic's
+// logo, and the light launch image (sized by `imageWidth` in app.config.ts).
 render("assets/brand/logo.png", placed(logoSvg("light"), 512, 512), 512)
+outputs.set(
+  "assets/images/splash-icon.png",
+  outputs.get("assets/brand/logo.png"),
+)
 
 // iOS icon: opaque, the card at the proportion of the shipped icon.
 render(
@@ -221,9 +242,7 @@ render(
   1024,
 )
 
-// Launch screen: the card alone, edge to edge, sized by `imageWidth` in
-// app.config.ts.
-render("assets/images/splash-icon.png", placed(logoSvg("light"), 512, 512), 512)
+// The dark launch image.
 render(
   "assets/images/splash-icon-dark.png",
   placed(logoSvg("dark"), 512, 512),

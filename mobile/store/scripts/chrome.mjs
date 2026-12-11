@@ -18,16 +18,17 @@ import { pathToFileURL } from "node:url"
 let chrome
 
 function findChrome() {
-  const candidates = [
-    process.env.CHROME,
-    ...[
-      "google-chrome",
-      "chromium",
-      "chromium-browser",
-      "chrome-headless-shell",
-    ],
-  ].filter(Boolean)
-  for (const candidate of candidates)
+  if (process.env.CHROME) {
+    // An explicit choice: fail on it rather than quietly use another browser.
+    execFileSync(process.env.CHROME, ["--version"], { stdio: "ignore" })
+    return process.env.CHROME
+  }
+  for (const candidate of [
+    "google-chrome",
+    "chromium",
+    "chromium-browser",
+    "chrome-headless-shell",
+  ])
     try {
       execFileSync(candidate, ["--version"], { stdio: "ignore" })
       return candidate
@@ -83,7 +84,8 @@ export function screenshotHtml(html, width, height) {
         `--screenshot=${shot}`,
         pathToFileURL(page).href,
       ],
-      { stdio: "ignore" },
+      // Chrome's stderr ends up in the thrown error when it fails.
+      { stdio: ["ignore", "ignore", "pipe"] },
     )
     return readFileSync(shot)
   } finally {
