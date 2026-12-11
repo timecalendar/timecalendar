@@ -80,15 +80,22 @@ export const fetchWithDeadline =
         signal,
       )
       if (response.status >= 500) {
-        void response.body?.cancel().catch(() => {})
+        discardBody(response)
         throw new Error(`Flipt answered HTTP ${response.status}`)
       }
-      const body = await untilAborted(response.arrayBuffer(), signal).catch(
-        (error: unknown) => {
-          void response.body?.cancel().catch(() => {})
-          throw error
-        },
-      )
+      // OFREP reads 401, 403 and 429 (with its Retry-After) from the status
+      // and headers: hand them over now rather than wait on a body.
+      if (HEADER_ONLY_STATUSES.has(response.status)) {
+        discardBody(response)
+        return new Response(null, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      }
+      // The deadline is part of the request signal, so on a real fetch it
+      // also tears down a body stream that stalls.
+      const body = await untilAborted(response.arrayBuffer(), signal)
       return new Response(
         response.status === 204 || response.status === 304 ? null : body,
         {
@@ -102,6 +109,19 @@ export const fetchWithDeadline =
     }
   }
 
+/** Answers OFREP handles from their status and headers alone. */
+const HEADER_ONLY_STATUSES: ReadonlySet<number> = new Set([401, 403, 429])
+
+const discardBody = (response: Response) => {
+  if (response.body && !response.bodyUsed)
+    void response.body.cancel().catch(() => {})
+}
+
+/**
+ * `work`, or a rejection as soon as `signal` aborts. `work` is subscribed to
+ * first, so its own rejection is handled even when the signal has already
+ * fired.
+ */
 const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     const abort = () =>
@@ -110,9 +130,9 @@ const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
           ? signal.reason
           : new Error("Flipt request aborted"),
       )
-    if (signal.aborted) return abort()
-    signal.addEventListener("abort", abort, { once: true })
     void work.then(resolve, reject).finally(() => {
       signal.removeEventListener("abort", abort)
     })
+    if (signal.aborted) return abort()
+    signal.addEventListener("abort", abort, { once: true })
   })

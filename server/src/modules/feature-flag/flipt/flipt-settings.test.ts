@@ -58,15 +58,31 @@ describe("resolveFliptSettings", () => {
     })
   })
 
-  it.each(["flipt.test:8080", "not a url", "ftp://flipt.test"])(
-    "rejects the URL %p instead of failing startup",
-    (url) => {
-      expect(resolveFliptSettings({ ...valid, url })).toEqual({
-        configured: false,
-        problems: ["FLIPT_URL is not an http(s) URL"],
-      })
-    },
-  )
+  it.each([
+    "flipt.test:8080",
+    "not a url",
+    "ftp://flipt.test",
+    "http://user:pass@flipt.test:8080",
+    "http://flipt.test:8080/?env=x",
+    "http://flipt.test:8080/#ofrep",
+    "http://flipt.test:8080/?",
+  ])("rejects the URL %p instead of failing startup", (url) => {
+    expect(resolveFliptSettings({ ...valid, url })).toEqual({
+      configured: false,
+      problems: [
+        "FLIPT_URL is not an http(s) base URL (no credentials, query or fragment)",
+      ],
+    })
+  })
+
+  it("keeps a path prefix, for a Flipt served under one", () => {
+    expect(
+      resolveFliptSettings({ ...valid, url: "https://example.test/flipt/" }),
+    ).toMatchObject({
+      configured: true,
+      settings: { url: "https://example.test/flipt" },
+    })
+  })
 
   it("rejects a token or environment no HTTP header can carry, without quoting it", () => {
     const resolution = resolveFliptSettings({

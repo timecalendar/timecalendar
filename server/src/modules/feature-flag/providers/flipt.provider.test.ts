@@ -156,6 +156,27 @@ describe("createFliptProvider", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  it("hands a 429 to OFREP from its headers, without waiting on its body", async () => {
+    jest.useFakeTimers()
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(new ReadableStream<Uint8Array>(), {
+          status: 429,
+          headers: { "Retry-After": "120" },
+        }),
+    )
+    const client = await useFlipt()
+
+    // Settles with no timer advanced: the stalled body is never read.
+    const details = await client.getBooleanDetails("cotto-feedback", false)
+
+    expect(details.value).toBe(false)
+    // Retry-After was read: OFREP pauses until two minutes from now.
+    expect(details.errorMessage).toBe(
+      `rate limit exceeded, try again after ${new Date(Date.now() + 120_000).toString()}`,
+    )
+  })
+
   it("backs off after a 429 and serves the default meanwhile", async () => {
     fetchMock.mockImplementation(async () =>
       json(429, { message: "slow down" }),

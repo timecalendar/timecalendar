@@ -361,6 +361,59 @@ describe("CachingProvider", () => {
     )
   })
 
+  it("treats an empty error code as a failure, not as the flag's value", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce({
+        value: false,
+        reason: StandardResolutionReasons.ERROR,
+        errorCode: "" as ErrorCode,
+      })
+
+    await evaluate()
+    now += TTL_MS
+
+    expect(await evaluate()).toEqual(
+      answer(true, StandardResolutionReasons.STALE),
+    )
+  })
+
+  it("keeps a new failure's backoff even when every other entry holds an answer", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build(2)
+    resolveBooleanEvaluation
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce(answer(true))
+      .mockRejectedValue(new Error("connect ECONNREFUSED"))
+
+    await evaluate("a")
+    await evaluate("b")
+    await evaluate("c").catch(() => {})
+    await evaluate("c").catch(() => {})
+
+    expect(resolveBooleanEvaluation).toHaveBeenCalledTimes(3)
+  })
+
+  it("neither logs an outage nor refills the cache for requests aborted by closing", async () => {
+    const { provider, evaluate, resolveBooleanEvaluation, onClose } = build()
+    let abort!: (error: Error) => void
+    resolveBooleanEvaluation.mockReturnValueOnce(
+      new Promise((_resolve, reject) => (abort = reject)),
+    )
+    onClose.mockImplementation(async () => {
+      abort(new Error("Provider is closed"))
+      return undefined
+    })
+
+    const pending = evaluate()
+    await provider.onClose()
+
+    await expect(pending).rejects.toThrow("Provider is closed")
+    expect(warn).not.toHaveBeenCalled()
+    resolveBooleanEvaluation.mockResolvedValueOnce(answer(true))
+    expect(await evaluate()).toEqual(answer(true))
+  })
+
   it("names itself after the wrapped provider and closes it", async () => {
     const { provider, onClose } = build()
 

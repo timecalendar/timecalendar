@@ -103,7 +103,7 @@ describe("FeatureFlagModule", () => {
         "DatabaseFeatureFlagProvider",
       )
       expect(warnings()).toEqual([
-        "FLIPT_URL is not an http(s) URL: feature flags are served by the local feature_flag table",
+        "FLIPT_URL is not an http(s) base URL (no credentials, query or fragment): feature flags are served by the local feature_flag table",
       ])
     })
   })

@@ -367,6 +367,12 @@ assert_feature_flags_need_environment() {
     return 1
   fi
 
+  if render_configmap --set featureFlags.enabled=true --set-string 'environment= ' \
+      --set-string 'featureFlags.environment= ' >/dev/null 2>&1; then
+    echo "Expected blank environment values to fail rendering like empty ones" >&2
+    return 1
+  fi
+
   assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
     --set featureFlags.enabled=true --set featureFlags.environment=timecalendar-staging
 }

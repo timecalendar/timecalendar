@@ -87,6 +87,7 @@ export class CachingProvider implements Provider {
   private readonly undefinedFlags = new Set<string>()
   private readonly now: () => number
   private failing = false
+  private closed = false
 
   constructor(
     private readonly inner: Provider,
@@ -101,6 +102,9 @@ export class CachingProvider implements Provider {
   }
 
   async onClose(): Promise<void> {
+    // Before closing the inner provider, which aborts its requests: those
+    // aborts are not an outage, and must not refill the cache.
+    this.closed = true
     this.entries.clear()
     await this.inner.onClose?.()
   }
@@ -209,18 +213,20 @@ export class CachingProvider implements Provider {
     let failure: Error
     try {
       const answer = await evaluate()
+      if (this.closed) return answer
       if (
-        !answer.errorCode ||
+        answer.errorCode === undefined ||
         AUTHORITATIVE_ERROR_CODES.has(answer.errorCode)
       ) {
         this.recovered()
         this.noteDefinition(flagKey, answer)
         return serve(this.store(key, { answer }))
       }
-      failure = new Error(answer.errorMessage ?? answer.errorCode)
+      failure = new Error(answer.errorMessage || answer.errorCode || "error")
     } catch (error) {
       failure = error instanceof Error ? error : new Error(String(error))
     }
+    if (this.closed) throw failure
 
     this.failed(failure)
     return serve(this.store(key, { answer: previousAnswer, failure }))
@@ -229,9 +235,10 @@ export class CachingProvider implements Provider {
   /**
    * Stores an entry fresh for one TTL from now: a slow failure still backs
    * off for a full TTL. Re-inserting moves the key to the end, so the Map's
-   * first key is the least recently refreshed one. Past the bound, entries
-   * with no known answer go first, so failures never evict a value that
-   * would be served while the source is down.
+   * first key is the least recently refreshed one. Past the bound, other
+   * entries with no known answer go first, so failures never evict a value
+   * that would be served while the source is down; the entry just stored is
+   * never the one evicted, so its backoff holds.
    */
   private store(
     key: string,
@@ -246,7 +253,7 @@ export class CachingProvider implements Provider {
     while (this.entries.size > this.options.maxEntries) {
       let victim: string | undefined
       for (const [candidate, { answer }] of this.entries) {
-        if (!answer) {
+        if (!answer && candidate !== key) {
           victim = candidate
           break
         }

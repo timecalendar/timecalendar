@@ -34,13 +34,22 @@ export const fliptConfigFromEnv = (): FliptConfig => ({
 // Headers would reject must never reach it, since its error quotes the value.
 const HEADER_VALUE = /^[\x21-\x7e]+$/
 
-const isHttpUrl = (value: string) => {
+/**
+ * The base URL OFREP appends its paths to: http(s), with no credentials (fetch
+ * refuses them), query or fragment (they would swallow the appended path).
+ * Returned without its trailing slashes; undefined when unusable.
+ */
+const parseBaseUrl = (value: string): string | undefined => {
+  let url: URL
   try {
-    const { protocol } = new URL(value)
-    return protocol === "http:" || protocol === "https:"
+    url = new URL(value)
   } catch {
-    return false
+    return undefined
   }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined
+  if (url.username || url.password || url.search || url.hash) return undefined
+  if (value.includes("?") || value.includes("#")) return undefined
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "")
 }
 
 /**
@@ -56,11 +65,13 @@ export const resolveFliptSettings = (
   const environment = config.environment?.trim() ?? ""
   const token = config.token?.trim() ?? ""
 
+  const baseUrl = url ? parseBaseUrl(url) : undefined
+
   const problems = [
     !url
       ? "FLIPT_URL is not set"
-      : !isHttpUrl(url)
-        ? "FLIPT_URL is not an http(s) URL"
+      : !baseUrl
+        ? "FLIPT_URL is not an http(s) base URL (no credentials, query or fragment)"
         : undefined,
     !environment
       ? "FLIPT_ENVIRONMENT is not set"
@@ -73,10 +84,7 @@ export const resolveFliptSettings = (
         ? "FLIPT_TOKEN is not a valid HTTP header value"
         : undefined,
   ].filter((problem): problem is string => problem !== undefined)
-  if (problems.length > 0) return { configured: false, problems }
+  if (!baseUrl || problems.length > 0) return { configured: false, problems }
 
-  return {
-    configured: true,
-    settings: { url: url.replace(/\/+$/, ""), environment, token },
-  }
+  return { configured: true, settings: { url: baseUrl, environment, token } }
 }
