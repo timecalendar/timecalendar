@@ -1,13 +1,15 @@
 import { type BarcodeScanningResult, CameraView } from "expo-camera"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Pressable, StyleSheet, View } from "react-native"
+import { Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { GlassSurface } from "@/components/chrome"
 import {
   AdaptiveContent,
+  Button,
   haptics,
+  headerScrollProps,
   Icon,
   RootPage,
   StatusView,
@@ -193,31 +195,64 @@ export function QrImportingView() {
 export function QrImportFailureView({
   retry,
   changeMethod,
+  report,
+  checkStatus,
 }: {
   retry: () => void
   changeMethod: () => void
+  report: () => void
+  checkStatus: () => void
 }) {
   const { t } = useTranslation()
   return (
     <RootPage lane="readable">
-      <StatusView
-        kind="error"
-        presentation="screen"
+      <ScrollView
         testID="qr-scan-failure"
-        title={t("calendarSources.qrScan.failureTitle")}
-        caption={t("calendarSources.qrScan.failure")}
-        action={{
-          testID: "qr-scan-retry",
-          accessibilityLabel: t("calendarSources.qrScan.retryLabel"),
-          label: t("calendarSources.qrScan.retry"),
-          onPress: retry,
-        }}
-        secondaryAction={{
-          testID: "qr-scan-change-method",
-          label: t("calendarSources.qrScan.changeMethod"),
-          onPress: changeMethod,
-        }}
-      />
+        {...headerScrollProps(false)}
+        style={styles.fill}
+        contentContainerStyle={styles.failureContent}
+      >
+        <StatusView
+          kind="error"
+          presentation="section"
+          title={t("calendarSources.qrScan.failureTitle")}
+          caption={t("calendarSources.qrScan.failure")}
+          action={{
+            testID: "qr-scan-retry",
+            accessibilityLabel: t("calendarSources.qrScan.retryLabel"),
+            label: t("calendarSources.qrScan.retry"),
+            onPress: retry,
+          }}
+          secondaryAction={{
+            testID: "qr-scan-change-method",
+            label: t("calendarSources.qrScan.changeMethod"),
+            onPress: changeMethod,
+          }}
+          style={styles.failureStatus}
+        />
+        <View style={styles.failureDiagnostics}>
+          <Button
+            variant="text"
+            testID="qr-scan-report"
+            accessibilityRole="link"
+            accessibilityHint={t("calendarSources.qrScan.reportHint")}
+            label={t("calendarSources.qrScan.report")}
+            onPress={report}
+          />
+          <Button
+            variant="text"
+            testID="qr-scan-check-status"
+            accessibilityRole="link"
+            accessibilityHint={t(
+              "calendarSources.importFailure.checkStatusHint",
+            )}
+            label={t("calendarSources.importFailure.checkStatus")}
+            icon={{ ios: "arrow.up.right", android: "open_in_new" }}
+            iconPosition="trailing"
+            onPress={checkStatus}
+          />
+        </View>
+      </ScrollView>
     </RootPage>
   )
 }
@@ -281,4 +316,19 @@ const styles = StyleSheet.create({
   pillText: { flexShrink: 1 },
   torchHit: { flex: 1, alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.7 },
+  failureContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: Spacing.five,
+  },
+  failureStatus: {
+    flexGrow: 0,
+    alignSelf: "stretch",
+  },
+  failureDiagnostics: {
+    alignSelf: "stretch",
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.four,
+  },
 })

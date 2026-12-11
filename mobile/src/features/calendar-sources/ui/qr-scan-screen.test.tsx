@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import { router, useIsFocused } from "expo-router"
+import * as WebBrowser from "expo-web-browser"
 import {
   AppState,
   type AppStateStatus,
@@ -112,6 +113,9 @@ jest.mock("expo-router", () => ({
     replace: jest.fn(),
   },
   Stack: { Screen: () => null },
+}))
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
 }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
@@ -601,6 +605,8 @@ describe("QrScanScreen", () => {
     expect(queryByTestId("qr-scan-camera")).toBeNull()
     expect(getByText("Unable to import this calendar")).toBeTruthy()
     expect(getByTestId("qr-scan-change-method")).toBeTruthy()
+    expect(getByTestId("qr-scan-report")).toBeTruthy()
+    expect(getByTestId("qr-scan-check-status")).toBeTruthy()
     expect(queryByTestId("qr-scan-another")).toBeNull()
     expect(queryByTestId("qr-scan-manual-url")).toBeNull()
     for (const testID of ["qr-scan-retry", "qr-scan-change-method"]) {
@@ -714,6 +720,60 @@ describe("QrScanScreen", () => {
       { name: "L3 Informatique", schoolId: "univeiffel" },
     )
     expect(mockClearDraft).not.toHaveBeenCalled()
+  })
+
+  it("reports a failed QR import to /feedback with captured normalized URL and draft context", async () => {
+    mockAddCalendarFromUrl.mockRejectedValueOnce(new Error("backend down"))
+    cameraState.nextScan = { data: "webcal://example.com/cal.ics", type: "qr" }
+    const { getByTestId } = await render(<QrScanScreen />)
+
+    await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    await waitFor(() => expect(getByTestId("qr-scan-report")).toBeTruthy())
+
+    mockImportFields = { name: "Changed", schoolName: "Other school" }
+    await fireEvent.press(getByTestId("qr-scan-report"))
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/feedback",
+      params: {
+        calendarUrl: "https://example.com/cal.ics",
+        schoolId: "univeiffel",
+        calendarName: "L3 Informatique",
+      },
+    })
+  })
+
+  it("omits empty QR feedback fields for an unlisted school without programme", async () => {
+    mockAddCalendarFromUrl.mockRejectedValueOnce(new Error("backend down"))
+    mockImportFields = { name: "", schoolName: "École du Coin" }
+    const { getByTestId } = await render(<QrScanScreen />)
+
+    await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    await waitFor(() => expect(getByTestId("qr-scan-report")).toBeTruthy())
+    await fireEvent.press(getByTestId("qr-scan-report"))
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/feedback",
+      params: {
+        calendarUrl: "https://example.com/cal.ics",
+        schoolName: "École du Coin",
+      },
+    })
+  })
+
+  it("opens the TimeCalendar status page from QR import failure", async () => {
+    mockAddCalendarFromUrl.mockRejectedValueOnce(new Error("backend down"))
+    const { getByTestId } = await render(<QrScanScreen />)
+
+    await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+    await waitFor(() =>
+      expect(getByTestId("qr-scan-check-status")).toBeTruthy(),
+    )
+    await fireEvent.press(getByTestId("qr-scan-check-status"))
+
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      "https://status.timecalendar.app/",
+    )
   })
 
   it.each(["resolve", "reject"] as const)(

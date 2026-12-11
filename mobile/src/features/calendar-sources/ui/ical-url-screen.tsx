@@ -1,6 +1,8 @@
 import { router, Stack } from "expo-router"
+import * as WebBrowser from "expo-web-browser"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StyleSheet, View } from "react-native"
 
 import {
   Button,
@@ -23,8 +25,11 @@ import {
   useProtectedImportRoute,
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
+import { Spacing } from "@/theme"
 
 import { showImportResult } from "./show-import-result"
+
+const STATUS_PAGE_URL = "https://status.timecalendar.app/"
 
 // The support-report context for a failed attempt. Every field is optional and
 // omitted when empty — the /feedback DTO carries only what is actually known.
@@ -87,11 +92,22 @@ export default function IcalUrlScreen() {
     })
   }
 
+  const checkStatus = () => {
+    void (async () => {
+      try {
+        await WebBrowser.openBrowserAsync(STATUS_PAGE_URL)
+      } catch (error) {
+        recordUnknownError(error, "calendar-sources/open-status")
+      }
+    })()
+  }
+
   const reportAction = failedAttempt
     ? {
         action: {
           testID: "ical-url-report",
           accessibilityRole: "link" as const,
+          accessibilityHint: t("calendarSources.icalUrl.reportHint"),
           label: t("calendarSources.icalUrl.report"),
           onPress: report,
         },
@@ -174,13 +190,28 @@ export default function IcalUrlScreen() {
             }
           >
             {isError && !busy && (
-              <ErrorNotice
-                testID="ical-url-error"
-                compact
-                style={pageBlockStyle}
-                {...reportAction}
-                message={t("calendarSources.icalUrl.serverError")}
-              />
+              <View style={[pageBlockStyle, styles.errorBlock]}>
+                <ErrorNotice
+                  testID="ical-url-error"
+                  compact
+                  {...reportAction}
+                  message={t("calendarSources.icalUrl.serverError")}
+                />
+                <Button
+                  variant="text"
+                  size="small"
+                  testID="ical-url-check-status"
+                  accessibilityRole="link"
+                  accessibilityHint={t(
+                    "calendarSources.importFailure.checkStatusHint",
+                  )}
+                  label={t("calendarSources.importFailure.checkStatus")}
+                  icon={{ ios: "arrow.up.right", android: "open_in_new" }}
+                  iconPosition="trailing"
+                  onPress={checkStatus}
+                  style={styles.statusButton}
+                />
+              </View>
             )}
 
             <ListSection
@@ -224,3 +255,8 @@ export default function IcalUrlScreen() {
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  errorBlock: { gap: Spacing.one },
+  statusButton: { alignSelf: "flex-start" },
+})

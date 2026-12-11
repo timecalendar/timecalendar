@@ -1,5 +1,6 @@
 import { useCameraPermissions } from "expo-camera"
 import { router, Stack, useIsFocused } from "expo-router"
+import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
@@ -23,6 +24,8 @@ import {
 } from "./qr-permission-views"
 import { showImportResult } from "./show-import-result"
 import { useQrImportController } from "./use-qr-import-controller"
+
+const STATUS_PAGE_URL = "https://status.timecalendar.app/"
 
 // Paused while iOS shows the app switcher / Control Center ("inactive") and in
 // the background; "unknown" (pre-first-event on some platforms) counts as live.
@@ -93,14 +96,44 @@ export default function QrScanScreen() {
       case "importing":
         content = <QrImportingView />
         break
-      case "failed":
+      case "failed": {
+        const { url, fields: attemptFields } = controller.attempt
+        const report = () => {
+          router.push({
+            pathname: "/feedback",
+            params: {
+              calendarUrl: url,
+              ...(attemptFields.schoolId
+                ? { schoolId: attemptFields.schoolId }
+                : {}),
+              ...(attemptFields.schoolName
+                ? { schoolName: attemptFields.schoolName }
+                : {}),
+              ...(attemptFields.name
+                ? { calendarName: attemptFields.name }
+                : {}),
+            },
+          })
+        }
+        const checkStatus = () => {
+          void (async () => {
+            try {
+              await WebBrowser.openBrowserAsync(STATUS_PAGE_URL)
+            } catch (error) {
+              recordUnknownError(error, "calendar-sources/open-status")
+            }
+          })()
+        }
         content = (
           <QrImportFailureView
             retry={controller.retry}
             changeMethod={controller.changeMethod}
+            report={report}
+            checkStatus={checkStatus}
           />
         )
         break
+      }
       case "completed":
         content = <QrImportingView />
         break

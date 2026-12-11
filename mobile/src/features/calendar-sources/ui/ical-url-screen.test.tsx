@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react-native"
 import { router, Stack } from "expo-router"
+import * as WebBrowser from "expo-web-browser"
 import { StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
@@ -40,6 +41,9 @@ jest.mock("expo-router", () => ({
     replace: jest.fn(),
   },
   Stack: { Screen: jest.fn(() => null) },
+}))
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
 }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
@@ -378,6 +382,7 @@ describe("IcalUrlScreen", () => {
     expect(screen.queryByTestId("ical-url-retry")).toBeNull()
     expect(getByTestId("ical-url-submit")).toBeEnabled()
     expect(getByTestId("ical-url-report")).toBeTruthy()
+    expect(getByTestId("ical-url-check-status")).toBeTruthy()
     expect(mockDismissAll).not.toHaveBeenCalled()
     // A failed import spends nothing: the draft and the typed URL stay so the
     // student can retry or switch to the QR route (design D9).
@@ -492,10 +497,32 @@ describe("IcalUrlScreen", () => {
     })
   })
 
-  it("never offers Report for a local validation error", async () => {
+  it("never offers Report or Check status for a local validation error", async () => {
     const { getByTestId, queryByTestId } = await render(<IcalUrlScreen />)
     await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
     expect(queryByTestId("ical-url-report")).toBeNull()
+    expect(queryByTestId("ical-url-check-status")).toBeNull()
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("opens the TimeCalendar status page from a failed iCal import", async () => {
+    addState = { isPending: false, isError: true }
+    mockAddCalendarFromUrl.mockRejectedValue(new Error("boom"))
+    const { getByTestId } = await render(<IcalUrlScreen />)
+    await act(async () => {
+      fireEvent.changeText(
+        getByTestId("ical-url-input"),
+        "https://example.com/cal.ics",
+      )
+    })
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
+    await waitFor(() =>
+      expect(getByTestId("ical-url-check-status")).toBeTruthy(),
+    )
+    await act(async () => fireEvent.press(getByTestId("ical-url-check-status")))
+
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      "https://status.timecalendar.app/",
+    )
   })
 })
