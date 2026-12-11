@@ -1,0 +1,331 @@
+import { act, renderHook } from "@testing-library/react-native"
+
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import {
+  type CalendarEvent,
+  useCalendarEventsSnapshot,
+} from "@/features/calendar/data"
+import { add, findByEvent, setChecked } from "@/features/event-checklists/data"
+import { useHiddenEvents } from "@/features/hidden-events/data"
+import { recordUnknownError } from "@/firebase"
+import { timedEvent } from "@/test-support/tasks-hub-fixtures"
+
+import { useTaskActions, useTasksHub } from "./hooks"
+
+// The hub hook joins the three tables through the @/db seam: a fake query
+// builder records which table (and whether a projection) each live query reads,
+// and the fake useLiveQuery answers from per-table rows. The calendar window
+// read, the hidden set and the calendar list are their features' hooks, mocked
+// at the barrel; the decoders and selectors run for real.
+
+const mockZone = "Europe/Paris"
+const ZONE = mockZone
+const mockNow = new Date("2026-12-14T09:00:00Z")
+
+type FakeQuery = { table?: unknown; projected: boolean }
+
+const mockRows = {
+  checklist: [] as unknown[],
+  synced: [] as unknown[],
+  personal: [] as unknown[],
+  examTypes: [] as unknown[],
+}
+
+jest.mock("@/db", () => {
+  const actual = jest.requireActual("@/db")
+  const select = (fields?: unknown) => {
+    const query: FakeQuery & Record<string, unknown> = {
+      projected: fields !== undefined,
+    }
+    query.from = (table: unknown) => {
+      query.table = table
+      return query
+    }
+    query.where = () => query
+    return query
+  }
+  return {
+    ...actual,
+    db: { select },
+    newId: jest.fn(() => "new-uuid"),
+    useLiveQuery: (query: FakeQuery) => {
+      const rows =
+        query.table === actual.checklistItems
+          ? mockRows.checklist
+          : query.table === actual.personalEvents
+            ? mockRows.personal
+            : query.projected
+              ? mockRows.examTypes
+              : mockRows.synced
+      return { data: rows, error: undefined, updatedAt: new Date(0) }
+    },
+  }
+})
+
+jest.mock("@/features/calendar/data", () => ({
+  ...jest.requireActual("@/features/calendar/data"),
+  useCalendarClock: () => mockNow,
+  useCalendarEventsSnapshot: jest.fn(),
+}))
+jest.mock("@/features/calendar-sources/data", () => ({
+  useUserCalendarsSnapshot: jest.fn(),
+}))
+jest.mock("@/features/hidden-events/data", () => ({
+  useHiddenEvents: jest.fn(),
+}))
+jest.mock("@/features/settings/prefs", () => ({
+  useDisplayZone: () => mockZone,
+}))
+jest.mock("@/features/event-checklists/data", () => ({
+  ...jest.requireActual("@/features/event-checklists/data"),
+  add: jest.fn(),
+  findByEvent: jest.fn(),
+  setChecked: jest.fn(),
+}))
+jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
+
+const mockSnapshot = useCalendarEventsSnapshot as jest.Mock
+const mockCalendars = useUserCalendarsSnapshot as jest.Mock
+const mockHidden = useHiddenEvents as jest.Mock
+const mockAdd = add as jest.Mock
+const mockFindByEvent = findByEvent as jest.Mock
+const mockSetChecked = setChecked as jest.Mock
+const mockRecord = recordUnknownError as jest.Mock
+
+function syncedRow(
+  uid: string,
+  startsAt: string,
+  endsAt: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    uid,
+    title: `Class ${uid}`,
+    color: "#112233",
+    groupColor: "#112233",
+    startsAt,
+    endsAt,
+    exportedAt: "2026-12-01T00:00:00.000Z",
+    location: "Salle 204",
+    description: null,
+    allDay: false,
+    teachers: "[]",
+    tags: "[]",
+    fields: null,
+    type: "td",
+    userCalendarId: "cal-1",
+    ...overrides,
+  }
+}
+
+function personalRow(uid: string, startsAt: string, endsAt: string) {
+  return {
+    uid,
+    title: `Personal ${uid}`,
+    color: "#445566",
+    startsAt,
+    endsAt,
+    exportedAt: "2026-12-01T00:00:00.000Z",
+    location: null,
+    description: null,
+  }
+}
+
+function itemRow(uuid: string, eventUid: string, isChecked = false) {
+  return {
+    uuid,
+    eventUid,
+    content: `Task ${uuid}`,
+    isChecked,
+    order: 1,
+    createdAt: null,
+    updatedAt: null,
+    deletedAt: null,
+  }
+}
+
+function snapshot(events: CalendarEvent[], ready = true) {
+  return { events, ready }
+}
+
+beforeEach(() => {
+  mockRows.checklist = []
+  mockRows.synced = []
+  mockRows.personal = []
+  mockRows.examTypes = []
+  mockSnapshot.mockReturnValue(snapshot([]))
+  mockCalendars.mockReturnValue({
+    calendars: [
+      { id: "cal-1", visible: true },
+      { id: "cal-off", visible: false },
+    ],
+    ready: true,
+    revision: "1",
+  })
+  mockHidden.mockReturnValue({
+    uidHiddenEvents: ["hidden-uid"],
+    namedHiddenEvents: ["Hidden by name"],
+  })
+  for (const mock of [mockAdd, mockFindByEvent, mockSetChecked, mockRecord]) {
+    mock.mockReset()
+  }
+})
+
+describe("useTasksHub", () => {
+  it("joins tasks to visible owners and buckets them", async () => {
+    mockRows.checklist = [
+      itemRow("overdue", "past"),
+      itemRow("today", "today"),
+      itemRow("personal", "mine"),
+      itemRow("done", "today", true),
+      itemRow("hidden-uid-task", "hidden-uid"),
+      itemRow("hidden-name-task", "hidden-name"),
+      itemRow("off-task", "off"),
+      itemRow("orphan", "deleted"),
+    ]
+    mockRows.synced = [
+      syncedRow("past", "2026-12-10T08:00:00Z", "2026-12-10T09:00:00Z"),
+      syncedRow("today", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
+      syncedRow("hidden-uid", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
+      syncedRow("hidden-name", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z", {
+        title: "Hidden by name",
+      }),
+      syncedRow("off", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z", {
+        userCalendarId: "cal-off",
+      }),
+    ]
+    mockRows.personal = [
+      personalRow("mine", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
+    ]
+
+    const { result } = await renderHook(() => useTasksHub())
+
+    expect(result.current.ready).toBe(true)
+    expect(
+      result.current.groups.open.map((bucket) => [
+        bucket.key,
+        bucket.tasks.map((task) => task.item.uuid),
+      ]),
+    ).toEqual([
+      ["overdue", ["overdue"]],
+      ["today", ["today"]],
+      ["thisWeek", ["personal"]],
+    ])
+    expect(
+      result.current.groups.completed.map((task) => task.item.uuid),
+    ).toEqual(["done"])
+    expect(result.current.summary).toMatchObject({
+      overdue: 1,
+      today: 1,
+      open: 3,
+    })
+    expect(result.current.zone).toBe(ZONE)
+  })
+
+  it("lists exams from the server type and keywords, and the picker events", async () => {
+    const typed = timedEvent(
+      "typed",
+      "2026-12-15T07:30:00Z",
+      "2026-12-15T09:30:00Z",
+      {
+        title: "Bases de données",
+      },
+    )
+    const keyword = timedEvent(
+      "kw",
+      "2026-12-17T07:30:00Z",
+      "2026-12-17T09:30:00Z",
+      {
+        title: "Partiel Réseaux",
+      },
+    )
+    const plain = timedEvent(
+      "plain",
+      "2026-12-14T12:00:00Z",
+      "2026-12-14T13:00:00Z",
+      {
+        title: "TD Réseaux",
+      },
+    )
+    mockSnapshot.mockReturnValue(snapshot([keyword, plain, typed]))
+    mockRows.examTypes = [{ uid: "typed" }]
+
+    const { result } = await renderHook(() => useTasksHub())
+
+    expect(result.current.exams.map((exam) => exam.event.id)).toEqual([
+      "typed",
+      "kw",
+    ])
+    expect(result.current.exams[1]?.countdown).toEqual({
+      kind: "days",
+      days: 3,
+    })
+    expect(result.current.pickerEvents.map((event) => event.id)).toEqual([
+      "plain",
+      "typed",
+      "kw",
+    ])
+    expect(result.current.summary.nextExam?.event.id).toBe("typed")
+    // The window starts at Paris midnight and spans the upcoming window.
+    const range = mockSnapshot.mock.lastCall?.[0]
+    expect(range.from.toISOString()).toBe("2026-12-13T23:00:00.000Z")
+    expect(range.civilFromDay).toBe("2026-12-14")
+    expect(range.civilToDay).toBe("2027-01-13")
+  })
+
+  it("is not ready until the calendar window is", async () => {
+    mockSnapshot.mockReturnValue(snapshot([], false))
+    const { result } = await renderHook(() => useTasksHub())
+    expect(result.current.ready).toBe(false)
+  })
+})
+
+describe("useTaskActions", () => {
+  it("ticks a task through the checklist repository", async () => {
+    mockSetChecked.mockResolvedValue(undefined)
+    const { result } = await renderHook(() => useTaskActions())
+    let ok: boolean | undefined
+    await act(async () => {
+      ok = await result.current.setChecked("u-1", true)
+    })
+    expect(ok).toBe(true)
+    expect(mockSetChecked).toHaveBeenCalledWith("u-1", true)
+    expect(result.current.failed).toBe(false)
+  })
+
+  it("appends a trimmed task after the event's existing items", async () => {
+    mockFindByEvent.mockResolvedValue([{ uuid: "a" }, { uuid: "b" }])
+    mockAdd.mockResolvedValue(undefined)
+    const { result } = await renderHook(() => useTaskActions())
+    let ok: boolean | undefined
+    await act(async () => {
+      ok = await result.current.addTask("ev-1", "  Réviser le chapitre 3  ")
+    })
+    expect(ok).toBe(true)
+    expect(mockFindByEvent).toHaveBeenCalledWith("ev-1")
+    const item = mockAdd.mock.calls[0]?.[0]
+    expect(item).toMatchObject({
+      uuid: "new-uuid",
+      eventUid: "ev-1",
+      content: "Réviser le chapitre 3",
+      isChecked: false,
+      order: 3,
+      deletedAt: undefined,
+    })
+    expect(item.createdAt).toBeInstanceOf(Date)
+    expect(item.updatedAt).toBe(item.createdAt)
+  })
+
+  it("records a failed write and flips the failure flag", async () => {
+    mockFindByEvent.mockResolvedValue([])
+    mockAdd.mockRejectedValue(new Error("disk full"))
+    const { result } = await renderHook(() => useTaskActions())
+    let ok: boolean | undefined
+    await act(async () => {
+      ok = await result.current.addTask("ev-1", "Task")
+    })
+    expect(ok).toBe(false)
+    expect(mockRecord).toHaveBeenCalledWith(expect.any(Error), "tasks-hub/add")
+    expect(result.current.failed).toBe(true)
+  })
+})

@@ -241,6 +241,15 @@ export default function RootLayout() {
                 Header shown for the accessible back affordance + the screen's
                 own title. Deep-linkable: timecalendar-dev://hidden-events. */}
                   <Stack.Screen name="hidden-events" />
+                  {/* The global Tasks & exam countdown hub and its quick-add
+                sheet — Stack siblings of (tabs), reached from Settings (and the
+                reusable TasksHubSummaryCard). Deep-linkable:
+                timecalendar-dev://tasks. */}
+                  <Stack.Screen name="tasks" />
+                  <Stack.Screen
+                    name="task-add"
+                    options={sheetRoute({ detent: "large", android: "modal" })}
+                  />
                   {/* The Activity timeline — a Stack sibling of (tabs), reached from
                 Settings. Deep-linkable: timecalendar-dev://activity. */}
                   <Stack.Screen name="activity" />

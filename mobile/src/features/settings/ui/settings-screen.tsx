@@ -35,6 +35,14 @@ const destinations = [
   },
   {
     section: "events" as const,
+    href: "/tasks" as const,
+    label: "settingsHub.tasks.label" as const,
+    hint: "settingsHub.tasks.hint" as const,
+    testID: "settings-tasks",
+    icon: { ios: "checklist", android: "check", tone: "orange" },
+  },
+  {
+    section: "events" as const,
     href: "/personal-events" as const,
     label: "settingsHub.personalEvents.label" as const,
     hint: "settingsHub.personalEvents.hint" as const,
