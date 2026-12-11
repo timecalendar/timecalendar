@@ -1,7 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import { router } from "expo-router"
 import { createRef } from "react"
-import { Alert, SectionList } from "react-native"
+import { Alert, SectionList, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
 import type {
@@ -11,6 +17,7 @@ import type {
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
+import { Spacing, TypeRamp } from "@/theme"
 
 import {
   agendaKeyExtractor,
@@ -66,6 +73,7 @@ function event(
 
 async function renderAgenda(events: CalendarEvent[]) {
   const onPressEvent = jest.fn()
+  const onShowEarlier = jest.fn()
   const onShowLater = jest.fn()
   const view = await render(
     <AgendaList
@@ -78,12 +86,17 @@ async function renderAgenda(events: CalendarEvent[]) {
       locale="en"
       displayZone={ZONE}
       onPressEvent={onPressEvent}
-      onShowEarlier={jest.fn()}
+      onShowEarlier={onShowEarlier}
       onShowLater={onShowLater}
     />,
   )
-  return { onPressEvent, onShowLater, view }
+  // Lets the opening scroll's frame run inside act.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  return { onPressEvent, onShowEarlier, onShowLater, view }
 }
+
+const flatStyle = (testID: string) =>
+  StyleSheet.flatten(screen.getByTestId(testID).props.style)
 
 /** Long-press opens the row's menu (the Android path; iOS is a native context menu). */
 async function openRowMenu(id: string) {
@@ -121,6 +134,71 @@ describe("AgendaList", () => {
     // The footer stays as the explicit, accessible trigger.
     await fireEvent.press(screen.getByTestId("agenda-show-later"))
     expect(onShowLater).toHaveBeenCalledTimes(2)
+  })
+
+  it("loads earlier days at the start only once the user has dragged the list", async () => {
+    const { onShowEarlier } = await renderAgenda([event("a", "synced")])
+    const list = screen.getByTestId("agenda-section-list")
+    expect(list.props.onStartReachedThreshold).toBe(0.5)
+    // The list opens at its top before the opening scroll lands: no load.
+    await fireEvent(list, "startReached", { distanceFromStart: 0 })
+    expect(onShowEarlier).not.toHaveBeenCalled()
+
+    await fireEvent(list, "scrollBeginDrag")
+    await fireEvent(list, "startReached", { distanceFromStart: 0 })
+    await fireEvent(list, "startReached", { distanceFromStart: 0 })
+    expect(onShowEarlier).toHaveBeenCalledTimes(1)
+    // The header stays as the explicit, accessible trigger.
+    await fireEvent.press(screen.getByTestId("agenda-show-earlier"))
+    expect(onShowEarlier).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps the visible day in place while earlier days land above it", async () => {
+    await renderAgenda([event("a", "synced")])
+    // The first day section: the scroll view counts the "Show earlier days"
+    // header as its child 0.
+    expect(
+      screen.getByTestId("agenda-section-list").props
+        .maintainVisibleContentPosition,
+    ).toEqual({ minIndexForVisible: 1 })
+  })
+
+  it("draws a compact card: a two-line semibold title over footnote time and location", async () => {
+    await renderAgenda([event("a", "synced", { location: "Amphi Ribot" })])
+    expect(flatStyle("agenda-event-a")).toMatchObject({
+      paddingVertical: Spacing.two + Spacing.half,
+      paddingHorizontal: Spacing.twoHalf,
+    })
+    const title = screen.getByText("Event a")
+    expect(title.props.numberOfLines).toBe(2)
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject(
+      TypeRamp.label.style,
+    )
+    const card = within(screen.getByTestId("agenda-event-a"))
+    for (const text of [card.getByText(/10:00/), card.getByText("Amphi Ribot")])
+      expect(StyleSheet.flatten(text.props.style)).toMatchObject(
+        TypeRamp.footnote.style,
+      )
+  })
+})
+
+describe("AgendaList cards on iOS", () => {
+  usePlatform("ios")
+
+  it("gives each card the row's measured width inside the context menu", async () => {
+    await renderAgenda([event("a", "synced")])
+    expect(flatStyle("agenda-menu-a-slot")).toMatchObject({ flex: 1 })
+    expect(flatStyle("agenda-menu-a-trigger")).toEqual({ width: "100%" })
+
+    await fireEvent(screen.getByTestId("agenda-menu-a-slot"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 318, height: 62 } },
+    })
+    expect(flatStyle("agenda-menu-a-trigger")).toEqual({ width: 318 })
+    expect(
+      within(screen.getByTestId("agenda-menu-a-trigger")).getByTestId(
+        "agenda-event-a",
+      ),
+    ).toBeOnTheScreen()
   })
 })
 

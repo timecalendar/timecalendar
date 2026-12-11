@@ -29,7 +29,12 @@ import {
 
 export type EventSurfacePlacement = "flow" | "absolute"
 
-export type EventSurfaceDensity = "regular" | "compact"
+/**
+ * The tile's inner padding: `regular` for a standalone tile, `compact` for a
+ * small tile, `list` for a tile stacked in a list (the Agenda), which trims
+ * its height and keeps a roomier side inset than `compact`.
+ */
+export type EventSurfaceDensity = "regular" | "compact" | "list"
 
 export type EventSurfaceLayoutStyle = Pick<
   ViewStyle,
@@ -76,9 +81,13 @@ export type EventSurfaceProps = {
 export const EVENT_STRIPE_WIDTH = 3
 const OUTLINE_WIDTH = 2
 
-const DENSITY_PADDING: Record<EventSurfaceDensity, number> = {
-  regular: Spacing.three,
-  compact: Spacing.two,
+const DENSITY_PADDING: Record<
+  EventSurfaceDensity,
+  { vertical: number; horizontal: number }
+> = {
+  regular: { vertical: Spacing.three, horizontal: Spacing.three },
+  compact: { vertical: Spacing.two, horizontal: Spacing.two },
+  list: { vertical: Spacing.two + Spacing.half, horizontal: Spacing.twoHalf },
 }
 
 export function EventSurface({
@@ -126,8 +135,9 @@ export function EventSurface({
           placement === "flow" ? styles.flow : styles.absolute,
           {
             backgroundColor: appearance.surface,
-            padding,
-            paddingStart: padding + EVENT_STRIPE_WIDTH,
+            paddingVertical: padding.vertical,
+            paddingHorizontal: padding.horizontal,
+            paddingStart: padding.horizontal + EVENT_STRIPE_WIDTH,
           },
           appearance.increasedContrast
             ? { borderWidth: OUTLINE_WIDTH, borderColor: appearance.outline }

@@ -15,6 +15,7 @@ import { useChecklistProgress } from "@/features/event-checklists"
 import { Spacing } from "@/theme"
 
 import { AgendaList, type AgendaListHandle } from "./agenda-list"
+import { type AgendaRead, shownAgendaRead } from "./agenda-read"
 import { CalendarScreenStatus } from "./calendar-screen/calendar-screen-status"
 
 /** Days read before the focus day when the Agenda opens. */
@@ -30,8 +31,8 @@ export type CalendarAgendaPaneHandle = AgendaListHandle
 /**
  * The Agenda's own read, mounted only while the Agenda is shown: a window of
  * `[focus − 7 days, focus + 45 days)` that grows on "Show earlier days" /
- * "Show more". The screen keys this pane by its focus day, so a new focus
- * (Today, a deep link) starts from the default window again.
+ * "Show more" or a scroll to either end. The screen keys this pane by its focus
+ * day, so a new focus (Today, a deep link) starts from the default window again.
  */
 export function CalendarAgendaPane({
   ref,
@@ -62,9 +63,14 @@ export function CalendarAgendaPane({
   refreshControl: ReactElement<RefreshControlProps>
   onPressEvent: (event: CalendarEvent) => void
 }) {
-  const [extent, setExtent] = useState({
+  const [extent, setExtent] = useState<{
+    past: number
+    future: number
+    held: AgendaRead | null
+  }>({
     past: AGENDA_PAST_DAYS,
     future: AGENDA_FUTURE_DAYS,
+    held: null,
   })
   const focus = epochDayOfInstant(focusDay, displayZone)
   const first = focus - extent.past
@@ -76,8 +82,18 @@ export function CalendarAgendaPane({
     civilFromDay: window.fromDay,
     civilToDay: window.toDay,
   })
+  const live: AgendaRead = { events, window }
+  const shown = shownAgendaRead(live, ready, extent.held)
+  // Grows the window, holding the days on screen until its read settles (a
+  // second step before then keeps the days already held).
+  const grow = (step: { past: number; future: number }) =>
+    setExtent((current) => ({
+      past: current.past + step.past,
+      future: current.future + step.future,
+      held: ready ? live : (current.held ?? live),
+    }))
   const checklistProgress = useChecklistProgress(
-    events.map((event) => event.id),
+    shown.events.map((event) => event.id),
   )
   const layout = useAdaptiveLayout("standard")
   return (
@@ -99,11 +115,11 @@ export function CalendarAgendaPane({
         )}
         <AgendaList
           ref={ref}
-          events={events}
+          events={shown.events}
           ready={ready}
           uses24HourClock={uses24HourClock}
           onAwayFromTodayChange={onAwayFromTodayChange}
-          window={window}
+          window={shown.window}
           focusKey={epochDayKey(focus)}
           todayKey={dayKey(now, displayZone)}
           now={now}
@@ -113,18 +129,8 @@ export function CalendarAgendaPane({
           displayZone={displayZone}
           refreshControl={refreshControl}
           onPressEvent={onPressEvent}
-          onShowEarlier={() =>
-            setExtent((current) => ({
-              ...current,
-              past: current.past + AGENDA_EARLIER_STEP,
-            }))
-          }
-          onShowLater={() =>
-            setExtent((current) => ({
-              ...current,
-              future: current.future + AGENDA_LATER_STEP,
-            }))
-          }
+          onShowEarlier={() => grow({ past: AGENDA_EARLIER_STEP, future: 0 })}
+          onShowLater={() => grow({ past: 0, future: AGENDA_LATER_STEP })}
         />
       </View>
     </View>

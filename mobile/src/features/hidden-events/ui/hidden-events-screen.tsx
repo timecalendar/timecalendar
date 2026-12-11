@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
 
-import { HeaderToolbar, MenuView } from "@/components/chrome"
+import { FullWidthMenuView, HeaderToolbar } from "@/components/chrome"
 import {
   ErrorNotice,
   haptics,
@@ -341,7 +341,7 @@ function RowContextMenu({
 }) {
   if (Platform.OS !== "ios") return children
   return (
-    <MenuView
+    <FullWidthMenuView
       shouldOpenOnLongPress
       style={styles.menu}
       testID={testID}
@@ -351,7 +351,7 @@ function RowContextMenu({
       onPressAction={() => action.onPress()}
     >
       {children}
-    </MenuView>
+    </FullWidthMenuView>
   )
 }
 
