@@ -1,4 +1,3 @@
-import { StrictMode } from "react"
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
@@ -100,12 +99,10 @@ describe("CalendarWorkspacePage", () => {
       value: { persist },
     })
 
-    await renderWithProvidersAsync(
-      <StrictMode>
-        <CalendarWorkspacePage />
-      </StrictMode>,
-      { route: "/app" },
-    )
+    await renderWithProvidersAsync(<CalendarWorkspacePage />, {
+      route: "/app",
+      reactStrictMode: true,
+    })
 
     expect(persist).toHaveBeenCalledTimes(1)
   })

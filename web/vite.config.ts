@@ -50,6 +50,14 @@ export default defineConfig(({ mode }) => {
         // here; browsers already default to strict-origin-when-cross-origin.
         routeRules: {
           "/**": { headers: { "X-Content-Type-Options": "nosniff" } },
+          // Legacy share URLs return 404; keep no-referrer and noindex so a
+          // token in the URL never leaks to asset requests or crawlers.
+          "/c/**": {
+            headers: {
+              "Referrer-Policy": "no-referrer",
+              "X-Robots-Tag": "noindex, nofollow, noarchive",
+            },
+          },
         },
       }),
       viteReact(),
