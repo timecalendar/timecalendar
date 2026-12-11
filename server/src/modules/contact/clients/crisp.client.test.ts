@@ -85,7 +85,7 @@ describe("CrispClient", () => {
   it("runs the three operations in order with exact privacy-bounded arguments", async () => {
     const { client, website, operations } = buildClient()
 
-    await client.createConversation(privateRequest)
+    await client.send(privateRequest)
 
     expect(operations).toEqual(["create", "metadata", "message"])
     expect(website.createNewConversation).toHaveBeenCalledWith(CRISP_WEBSITE_ID)
@@ -128,7 +128,7 @@ describe("CrispClient", () => {
       operation.mockRejectedValueOnce(vendorError)
 
       const error = await client
-        .createConversation(privateRequest)
+        .send(privateRequest)
         .catch((caught: unknown) => caught)
 
       expect(error).toBeInstanceOf(CrispDeliveryError)

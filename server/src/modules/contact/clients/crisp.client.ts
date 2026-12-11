@@ -1,25 +1,25 @@
 import { Injectable } from "@nestjs/common"
 import { CRISP_IDENTIFIER, CRISP_KEY, CRISP_WEBSITE_ID } from "config/constants"
 import Crisp, { type ConversationMessageNew } from "crisp-api"
+import {
+  FeedbackDeliveryError,
+  type FeedbackProvider,
+  type FeedbackSubmission,
+} from "modules/contact/providers/feedback-provider"
 import { removeUndefinedValues } from "modules/shared/helpers/remove-undefined-values"
-
-type CreateConversationParams = {
-  message: string
-  email: string
-  name: string
-  data: Record<string, string>
-}
 
 export type CrispDeliveryStage = "create" | "metadata" | "message"
 
-export class CrispDeliveryError extends Error {
-  constructor(readonly stage: CrispDeliveryStage) {
-    super("Contact delivery failed")
+export class CrispDeliveryError extends FeedbackDeliveryError {
+  declare readonly stage: CrispDeliveryStage
+
+  constructor(stage: CrispDeliveryStage) {
+    super(stage)
     Object.defineProperty(this, "name", { value: "CrispDeliveryError" })
   }
 }
 
-type ConversationMetasParams = Omit<CreateConversationParams, "message">
+type ConversationMetasParams = Omit<FeedbackSubmission, "message">
 
 const nonEmpty = (value: string): string | undefined => {
   const normalized = value.trim()
@@ -46,7 +46,8 @@ export const buildContactMetas = ({
 }
 
 @Injectable()
-export class CrispClient {
+export class CrispClient implements FeedbackProvider {
+  readonly name = "crisp"
   client: Crisp
   enabled: boolean
 
@@ -58,12 +59,7 @@ export class CrispClient {
       this.client.authenticateTier("plugin", CRISP_IDENTIFIER, CRISP_KEY)
   }
 
-  async createConversation({
-    message,
-    email,
-    name,
-    data,
-  }: CreateConversationParams) {
+  async send({ message, email, name, data }: FeedbackSubmission) {
     const sessionId = await this.runStage("create", async () => {
       const { session_id } =
         await this.client.website.createNewConversation(CRISP_WEBSITE_ID)

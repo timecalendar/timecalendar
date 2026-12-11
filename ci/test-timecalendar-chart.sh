@@ -64,6 +64,34 @@ assert_queue_concurrency() {
   fi
 }
 
+# FEEDBACK_PROVIDER must render "crisp" unless an environment opts into Cotto:
+# an unset or emptied value keeps today's Crisp delivery. The Cotto webhook URL
+# is a secret and must never render into the ConfigMap.
+assert_feedback_provider() {
+  local expected="$1"
+  shift
+
+  local rendered
+  rendered="$(helm template timecalendar "$CHART_DIR" --show-only templates/server-configmap.yaml "$@")"
+
+  local key_count
+  key_count="$(grep -c '^[[:space:]]*FEEDBACK_PROVIDER:' <<<"$rendered" || true)"
+  if [[ "$key_count" -ne 1 ]]; then
+    echo "Expected exactly one FEEDBACK_PROVIDER entry, found $key_count" >&2
+    return 1
+  fi
+
+  if ! grep -q "^[[:space:]]*FEEDBACK_PROVIDER: \"${expected}\"$" <<<"$rendered"; then
+    echo "Expected FEEDBACK_PROVIDER to render as \"${expected}\"" >&2
+    return 1
+  fi
+
+  if grep -q 'COTTO_FEEDBACK_WEBHOOK_URL:' <<<"$rendered"; then
+    echo "Expected COTTO_FEEDBACK_WEBHOOK_URL to stay out of the ConfigMap" >&2
+    return 1
+  fi
+}
+
 readonly STAMP='--set-string server.podAnnotations.tim337=stamp'
 readonly -a CHECKSUM_ENABLED=(--set server.configMapChecksumEnabled=true)
 
@@ -281,6 +309,12 @@ assert_queue_concurrency 100 --set-string timecalendar.queueConcurrency=
 assert_server_probe_paths
 
 echo "TimeCalendar chart queue-concurrency and server probe renders passed"
+
+assert_feedback_provider crisp
+assert_feedback_provider crisp --set-string timecalendar.feedback.provider=
+assert_feedback_provider cotto --set timecalendar.feedback.provider=cotto
+
+echo "TimeCalendar chart feedback provider renders passed"
 
 assert_pod_annotations_default_inert
 assert_pod_annotations_placement
