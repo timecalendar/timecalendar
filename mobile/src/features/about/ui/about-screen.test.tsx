@@ -4,11 +4,13 @@ import { router } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { AccessibilityInfo } from "react-native"
 
+import type { UpdateInfo } from "@/features/about/data"
 import { usePlatform } from "@/test-support/platform"
 
 import { AboutScreen } from "./about-screen"
 
 const mockAnnounce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+const mockReadUpdateInfo = jest.fn<UpdateInfo, []>()
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
@@ -22,6 +24,7 @@ jest.mock("@/features/about/data", () => ({
     version: "4.0.0",
     build: "135",
   }),
+  readUpdateInfo: () => mockReadUpdateInfo(),
 }))
 
 beforeEach(() => {
@@ -29,6 +32,11 @@ beforeEach(() => {
   jest.mocked(Linking.openURL).mockReset()
   jest.mocked(WebBrowser.openBrowserAsync).mockReset()
   mockAnnounce.mockClear()
+  mockReadUpdateInfo.mockReturnValue({
+    update: { kind: "embedded" },
+    channel: { kind: "named", name: "preview" },
+    runtimeVersion: { kind: "known", value: "1ec41fdc" },
+  })
 })
 
 describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
@@ -94,15 +102,67 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
       )
     }
   })
+
+  const expectValueRow = (
+    view: Awaited<ReturnType<typeof render>>,
+    testID: string,
+    expected: string,
+  ) => {
+    const node = view.getByTestId(testID)
+    if (platform === "ios") {
+      expect(node.props.accessibilityValue).toEqual({ text: expected })
+      expect(
+        view.getByText(expected, { includeHiddenElements: true }),
+      ).toBeTruthy()
+    } else {
+      expect(within(node).getByText(expected)).toBeOnTheScreen()
+    }
+  }
+
+  it("shows embedded update diagnostics without a published row", async () => {
+    const view = await render(<AboutScreen />)
+    expectValueRow(view, "about-update", "Embedded")
+    expect(view.queryByTestId("about-update-published")).toBeNull()
+    expectValueRow(view, "about-channel", "preview")
+    expectValueRow(view, "about-runtime-version", "1ec41fdc")
+  })
+
+  it("shows the OTA update id and published timestamp when running an OTA", async () => {
+    mockReadUpdateInfo.mockReturnValue({
+      update: {
+        kind: "ota",
+        id: "8f3c2a1b-1111-2222-3333-444455556666",
+        createdAt: new Date("2026-12-11T08:01:00.000Z"),
+      },
+      channel: { kind: "named", name: "preview" },
+      runtimeVersion: { kind: "known", value: "1ec41fdc" },
+    })
+    const view = await render(<AboutScreen />)
+    expectValueRow(view, "about-update", "8f3c2a1b-1111-2222-3333-444455556666")
+    expect(view.getByTestId("about-update-published")).toBeOnTheScreen()
+  })
+
+  it("shows updates off and em-dash fallbacks when updates are disabled", async () => {
+    mockReadUpdateInfo.mockReturnValue({
+      update: { kind: "embedded" },
+      channel: { kind: "off" },
+      runtimeVersion: { kind: "unknown" },
+    })
+    const view = await render(<AboutScreen />)
+    expectValueRow(view, "about-update", "Embedded")
+    expectValueRow(view, "about-channel", "Updates off")
+    expectValueRow(view, "about-runtime-version", "—")
+  })
 })
 
 describe("AboutScreen grouping on iOS", () => {
   usePlatform("ios")
 
-  it("groups rows into two sections and cues every external link", async () => {
+  it("groups rows into three sections and cues every external link", async () => {
     const view = await render(<AboutScreen />)
     expect(view.getByText("App information")).toBeOnTheScreen()
     expect(view.getByText("Developers")).toBeOnTheScreen()
+    expect(view.getByText("Version")).toBeOnTheScreen()
     expect(view.queryByText("Privacy")).toBeNull()
     expect(view.queryByText("Contact")).toBeNull()
     // Privacy, contact and the two developer sites leave the app.
