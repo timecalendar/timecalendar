@@ -54,6 +54,30 @@ export function formatHomeDayName(
   return capitalized(format(day, zone, pattern, locale), locale)
 }
 
+const DAYS_PER_WEEK = 7
+const MS_PER_DAY = 86_400_000
+
+// The civil day as a whole-day count, so two days subtract without DST drift.
+function civilDayNumber(day: Date, zone: string): number {
+  return Date.parse(`${dayKey(day, zone)}T00:00:00Z`) / MS_PER_DAY
+}
+
+/** Whether `day` is the day right after `now`'s. */
+export function isTomorrow(day: Date, now: Date, zone: string): boolean {
+  return civilDayNumber(day, zone) - civilDayNumber(now, zone) === 1
+}
+
+/**
+ * Whether `day` falls in a later Monday-to-Sunday week than `now`: Friday
+ * looking at Monday reads "next week", the way a student's term runs.
+ */
+export function isInLaterWeek(day: Date, now: Date, zone: string): boolean {
+  // ISO weekday: Monday 1 … Sunday 7.
+  const weekday = Number(format(now, zone, "i", "en"))
+  const daysLeftInWeek = DAYS_PER_WEEK - weekday
+  return civilDayNumber(day, zone) - civilDayNumber(now, zone) > daysLeftInWeek
+}
+
 /** "Monday 14 Dec" / "Lundi 14 déc." — a listed day's heading. */
 export function formatHomeDayHeading(
   day: Date,

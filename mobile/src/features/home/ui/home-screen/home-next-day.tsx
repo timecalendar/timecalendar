@@ -1,14 +1,10 @@
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
-import { joinRowName, ListRow, ListSectionHeader } from "@/design"
+import { ListRow } from "@/design"
 import type { CalendarEvent } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
-import {
-  formatHomeDayHeading,
-  type NextActiveDay,
-  type NextDayPreview,
-} from "@/features/home/data"
+import type { NextActiveDay, NextDayPreview } from "@/features/home/data"
 import { Spacing } from "@/theme"
 
 import {
@@ -19,11 +15,17 @@ import {
 } from "./agenda-columns"
 import { HomeAgendaRow } from "./home-agenda-row"
 import type { HomeEventCommands } from "./home-event-menu"
+import { HomeDayCard, HomeSectionHeader } from "./home-section"
 import { nextDayLabels } from "./next-day-labels"
 
 export type HomeNextDayProps = {
   nextDay: NextActiveDay
   preview: NextDayPreview
+  /**
+   * Primary once today has no class left (a free day, or its evening): the
+   * day then takes the screen's card. Otherwise it follows today on the canvas.
+   */
+  primary: boolean
   now: Date
   examIds: ReadonlySet<string>
   checklistProgress: ChecklistProgressMap
@@ -35,13 +37,14 @@ export type HomeNextDayProps = {
   onOpenDay: (day: Date) => void
 }
 
-// Once today has no class left (a free day, or its evening), the next active
-// day is what a student checks: its events are listed right here in today's
-// plain rows (Sunday night shows Monday's 08:00 room with no tap), then one
-// row opens that day in the Calendar.
+// The next active day (it skips empty weekends and holidays) listed with the
+// very rows today uses, so one event reads one way on Home: the time column,
+// the course bar, the title and room. A quiet header names the day and its
+// span; its trailing link opens that day in the Calendar.
 export function HomeNextDay({
   nextDay,
   preview,
+  primary,
   now,
   examIds,
   checklistProgress,
@@ -74,39 +77,55 @@ export function HomeNextDay({
       commands={commands}
     />
   )
-  const openLabel = t("home.comingUp.openInCalendar")
-  const more =
-    preview.hidden === 0
-      ? undefined
-      : t("home.comingUp.more", { count: preview.hidden })
-
-  return (
-    <View testID="home-next-day-agenda" style={styles.agenda}>
-      <ListSectionHeader
-        testID="home-next-day-title"
-        title={formatHomeDayHeading(nextDay.day, locale, displayZone)}
-        detail={labels.summary}
-      />
+  const open = () => onOpenDay(nextDay.day)
+  const rows = (
+    <View style={styles.rows}>
       {preview.allDay.map((event) => row(event, ALL_DAY))}
       {preview.timed.map((event) => row(event, timed))}
-      <ListRow
-        testID="home-next-day-open"
-        label={openLabel}
-        value={more}
-        accessibilityLabel={joinRowName([openLabel, more])}
-        leading={
-          columns.stacked
-            ? undefined
-            : { element: <View />, width: columns.leadingWidth }
-        }
-        hint={t("home.comingUp.dayHint")}
-        trailing="chevron"
-        onPress={() => onOpenDay(nextDay.day)}
+      {preview.hidden === 0 ? null : (
+        <ListRow
+          testID="home-next-day-more"
+          label={t("home.comingUp.more", { count: preview.hidden })}
+          leading={
+            columns.stacked
+              ? undefined
+              : { element: <View />, width: columns.leadingWidth }
+          }
+          hint={t("home.comingUp.dayHint")}
+          trailing="chevron"
+          onPress={open}
+        />
+      )}
+    </View>
+  )
+
+  return (
+    <View testID="home-next-day-agenda">
+      <HomeSectionHeader
+        testID="home-next-day-title"
+        flush={primary}
+        title={labels.title}
+        tag={labels.tag}
+        detail={labels.detail}
+        action={{
+          label: t("home.nextDay.open"),
+          accessibilityLabel: t("home.nextDay.openLabel", {
+            day: labels.dayName,
+          }),
+          hint: t("home.comingUp.dayHint"),
+          onPress: open,
+          testID: "home-next-day-open",
+        }}
       />
+      {primary ? (
+        <HomeDayCard testID="home-next-day-card">{rows}</HomeDayCard>
+      ) : (
+        rows
+      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  agenda: { gap: Spacing.half },
+  rows: { gap: Spacing.half },
 })

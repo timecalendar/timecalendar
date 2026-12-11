@@ -20,6 +20,7 @@ import {
   type ListRowTextRange,
 } from "@/design/list/highlight-segments"
 import {
+  ListPlainContext,
   type ListRowPosition,
   ListRowPositionContext,
 } from "@/design/list/list-row-position"
@@ -575,6 +576,7 @@ export function ListRow(props: ListRowProps) {
   const palette = useListPalette()
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? props.position
+  const plain = useContext(ListPlainContext)
   const model = useRowModel(props, position !== undefined)
   const swipeActions = useSwipeAccessibilityActions()
   const ios = Platform.OS === "ios"
@@ -590,8 +592,10 @@ export function ListRow(props: ListRowProps) {
     <View
       style={StyleSheet.flatten([
         styles.container,
-        position ? { backgroundColor: palette.surface } : null,
-        position ? groupedShape(position) : null,
+        position
+          ? { backgroundColor: plain ? palette.canvas : palette.surface }
+          : null,
+        position && !plain ? groupedShape(position) : null,
         props.style,
       ])}
     >

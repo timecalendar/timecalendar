@@ -7,6 +7,8 @@ export {
   formatHomeDayName,
   formatHomeDayParts,
   formatUpdatedAt,
+  isInLaterWeek,
+  isTomorrow,
 } from "./format"
 export {
   classesRemain,

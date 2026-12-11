@@ -12,6 +12,7 @@ import type { ButtonLayoutStyle } from "@/design/button/button"
 import { groupedShape } from "@/design/list/grouped-shape"
 import { RowSeparator } from "@/design/list/list-row"
 import {
+  ListPlainContext,
   type ListRowPosition,
   ListRowPositionContext,
 } from "@/design/list/list-row-position"
@@ -42,6 +43,7 @@ export function ListCell({
   const palette = useListPalette()
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? ownPosition ?? "single"
+  const plain = useContext(ListPlainContext)
   const geometry =
     Platform.OS === "ios" ? ListGeometry.ios : ListGeometry.android
   const content: ViewStyle = {
@@ -54,8 +56,8 @@ export function ListCell({
       testID={testID}
       style={StyleSheet.flatten([
         styles.container,
-        { backgroundColor: palette.surface },
-        groupedShape(position),
+        { backgroundColor: plain ? palette.canvas : palette.surface },
+        plain ? null : groupedShape(position),
         style,
       ])}
     >

@@ -3,7 +3,6 @@ import { useWindowDimensions } from "react-native"
 
 import { EVENT_ACCENT_BAR_WIDTH } from "@/design"
 import type { DayCounts } from "@/features/home/data"
-import { joinParts } from "@/features/tasks-hub/data"
 import { isAccessibilityTextSize, ListGeometry, Spacing } from "@/theme"
 
 // Home's column grammar: every agenda row puts a time column first, then the
@@ -54,17 +53,20 @@ export function useAgendaColumns(
   }
 }
 
-/** "3 classes, 1 personal event", or undefined when nothing takes place. */
+/** "3 classes and 1 personal event", or undefined when nothing takes place. */
 export function countsLabel(t: TFunction, counts: DayCounts) {
-  if (counts.classes === 0 && counts.personal === 0) return undefined
-  return joinParts([
+  const classes =
     counts.classes > 0
       ? t("home.summary.classes", { count: counts.classes })
-      : undefined,
+      : undefined
+  const personal =
     counts.personal > 0
       ? t("home.summary.personal", { count: counts.personal })
-      : undefined,
-  ])
+      : undefined
+  if (classes !== undefined && personal !== undefined) {
+    return t("home.summary.counts", { classes, personal })
+  }
+  return classes ?? personal
 }
 
 const MINUTES_PER_HOUR = 60

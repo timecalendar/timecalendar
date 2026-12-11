@@ -1,27 +1,27 @@
 import type { TFunction } from "i18next"
 
+import { formatClockTime } from "@/features/calendar/data"
 import {
-  displayEventTitle,
-  formatClockTime,
-  formatTimeRange,
-} from "@/features/calendar/data"
-import { formatHomeDayName, type NextActiveDay } from "@/features/home/data"
-import { joinParts } from "@/features/tasks-hub/data"
+  formatHomeDayHeading,
+  isInLaterWeek,
+  isTomorrow,
+  type NextActiveDay,
+} from "@/features/home/data"
 
 import { countsLabel } from "./agenda-columns"
 
-// What Home says about the next active day, in its folded Coming up row and
-// above its listed events alike.
+// What Home says above the next active day's events, in plain sentences: no
+// chained separators.
 
 export type NextDayLabels = {
-  /** "Monday", or "Monday 21 Dec" past the coming week. */
+  /** "Tomorrow", or "Monday 14 Dec" further out. */
+  title: string
+  /** "Monday 14 Dec", for "Open Monday 14 Dec in Calendar". */
   dayName: string
-  /** "4 classes until 17:00", or "2 events" for a day of all-day items. */
-  summary: string
-  /** The same with the whole span, "4 classes, 08:00 – 17:00", to speak. */
-  spokenSummary: string
-  /** "First: Droit civil, Amphi Cassin". */
-  subtitle: string | undefined
+  /** "Next week" once the day sits past this week's Sunday. */
+  tag: string | undefined
+  /** "2 classes, 9:00 AM to 3:30 PM", or "2 events" for all-day items. */
+  detail: string
 }
 
 export function nextDayLabels(
@@ -33,45 +33,28 @@ export function nextDayLabels(
   uses24HourClock: boolean | null,
 ): NextDayLabels {
   const counts = countsLabel(t, nextDay.counts)
-  const { firstTimed, firstTimedStart, lastTimedEnd } = nextDay
+  const { firstTimedStart, lastTimedEnd } = nextDay
   const clock = (date: Date) =>
     formatClockTime(date, locale, zone, uses24HourClock)
-  const range =
-    firstTimedStart === undefined || lastTimedEnd === undefined
-      ? undefined
-      : formatTimeRange(
-          firstTimedStart,
-          lastTimedEnd,
-          locale,
-          zone,
-          uses24HourClock,
-        )
-  const summary =
+  const detail =
     counts === undefined
       ? t("home.comingUp.eventCount", { count: nextDay.events.length })
-      : lastTimedEnd === undefined
+      : firstTimedStart === undefined || lastTimedEnd === undefined
         ? counts
-        : t("home.comingUp.countsUntil", { counts, time: clock(lastTimedEnd) })
-  const noTitle = t("calendar.event.noTitle")
-  const lead = firstTimed ?? nextDay.events[0]
-  const subtitle =
-    lead === undefined
-      ? undefined
-      : firstTimed === undefined
-        ? displayEventTitle(lead.title, noTitle)
-        : joinParts([
-            t("home.comingUp.first", {
-              title: displayEventTitle(firstTimed.title, noTitle),
-            }),
-            firstTimed.location === undefined ||
-            firstTimed.location.length === 0
-              ? undefined
-              : firstTimed.location,
-          ])
+        : t("home.nextDay.span", {
+            counts,
+            from: clock(firstTimedStart),
+            to: clock(lastTimedEnd),
+          })
+  const dayName = formatHomeDayHeading(nextDay.day, locale, zone)
   return {
-    dayName: formatHomeDayName(nextDay.day, now, locale, zone),
-    summary,
-    spokenSummary: counts === undefined ? summary : joinParts([counts, range]),
-    subtitle,
+    title: isTomorrow(nextDay.day, now, zone)
+      ? t("home.nextDay.tomorrow")
+      : dayName,
+    dayName,
+    tag: isInLaterWeek(nextDay.day, now, zone)
+      ? t("home.nextDay.nextWeek")
+      : undefined,
+    detail,
   }
 }

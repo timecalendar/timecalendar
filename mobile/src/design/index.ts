@@ -90,7 +90,11 @@ export {
   ListRowSeparator,
   type ListRowTextRange,
 } from "./list/list-row"
-export { type ListRowPosition, listRowPosition } from "./list/list-row-position"
+export {
+  ListPlainContext,
+  type ListRowPosition,
+  listRowPosition,
+} from "./list/list-row-position"
 export {
   ListSection,
   ListSectionFooter,

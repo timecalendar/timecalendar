@@ -35,6 +35,7 @@ import {
   homeSyncStatus,
   homeUpdatedAt,
   latestCalendarUpdate,
+  NEXT_DAY_PREVIEW_MAX,
   nextActiveDay,
   nextDayPreview,
   splitDayEvents,
@@ -47,6 +48,10 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 // How far ahead Home reads: today plus the next active day, which may sit
 // past a weekend or a short holiday.
 export const FUTURE_WINDOW_DAYS = 14
+
+// While today still has classes, the next day previews this many rows (or one
+// fewer and a "more" row) so it stays below today in weight.
+const NEXT_DAY_SECONDARY_MAX = 4
 
 export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
@@ -90,17 +95,26 @@ export function useHomeScreenController() {
   const counts = dayCounts(timed)
   const nextDay = nextActiveDay(events, now, displayZone)
   // Once no class is left today (a free day, or its evening — a late personal
-  // event does not hold it open), Home lists the next active day's events
-  // instead of folding them into one Coming up row.
-  const nextDayListed =
-    nextDay !== undefined && !classesRemain(remaining)
-      ? { day: nextDay, preview: nextDayPreview(nextDay, displayZone) }
-      : undefined
+  // event does not hold it open), the next active day becomes the day in hand
+  // and lists in full; before that it follows today as a short preview.
+  const nextDayPrimary = nextDay !== undefined && !classesRemain(remaining)
+  const nextDayShown =
+    nextDay === undefined
+      ? undefined
+      : {
+          day: nextDay,
+          primary: nextDayPrimary,
+          preview: nextDayPreview(
+            nextDay,
+            displayZone,
+            nextDayPrimary ? NEXT_DAY_PREVIEW_MAX : NEXT_DAY_SECONDARY_MAX,
+          ),
+        }
   const listedEvents = [
     ...todayEvents,
-    ...(nextDayListed === undefined
+    ...(nextDayShown === undefined
       ? []
-      : [...nextDayListed.preview.allDay, ...nextDayListed.preview.timed]),
+      : [...nextDayShown.preview.allDay, ...nextDayShown.preview.timed]),
   ]
   const checklistProgress = useChecklistProgress(
     listedEvents.map((event) => event.id),
@@ -193,7 +207,7 @@ export function useHomeScreenController() {
     examIds,
     checklistProgress,
     nextDay,
-    nextDayListed,
+    nextDayShown,
     hasTimetable: calendarCount > 0,
     needsCalendar,
     syncStatus,

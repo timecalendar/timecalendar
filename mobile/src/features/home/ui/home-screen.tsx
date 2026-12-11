@@ -15,9 +15,11 @@ import {
   headerScrollProps,
   pageContentInsets,
   RootPage,
+  UndoBanner,
 } from "@/design"
 import { formatClockTime } from "@/features/calendar/data"
 import { formatUpdatedAt } from "@/features/home/data"
+import type { HubTask } from "@/features/tasks-hub/data"
 import { Layout, PageRhythm, Spacing, useTheme } from "@/theme"
 
 import {
@@ -26,9 +28,10 @@ import {
   useAgendaColumns,
 } from "./home-screen/agenda-columns"
 import { HomeAgenda } from "./home-screen/home-agenda"
-import { HomeComingUp } from "./home-screen/home-coming-up"
 import { HomeNextDay } from "./home-screen/home-next-day"
+import { HomeDayCard } from "./home-screen/home-section"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
+import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
   HomeSummaryLine,
   HomeUpdatedLine,
@@ -69,6 +72,7 @@ export function HomeScreen() {
     ],
   })
   const setup = home.mode === "setup"
+  const tasks = useHomeTaskUndo()
 
   return (
     <View style={styles.container}>
@@ -111,18 +115,38 @@ export function HomeScreen() {
                   onAddPersonalEvent={home.addEvent}
                 />
               ) : home.mode === "agenda" ? (
-                <HomeAgendaPage home={home} columns={columns} />
+                <HomeAgendaPage
+                  home={home}
+                  columns={columns}
+                  onToggleTask={(task) => void tasks.toggle(task)}
+                  onDeleteTask={(task) => void tasks.remove(task)}
+                />
               ) : null}
             </View>
           </ScrollView>
         )}
       </RootPage>
-      <FloatingAction
-        icon={{ ios: "plus", android: "add" }}
-        label={t("home.addPersonalEvent")}
-        testID="home-add-personal-event"
-        onPress={home.addEvent}
-      />
+      {/* The Undo banner and the Android FAB share the bottom edge: the FAB
+      steps aside while Undo is on screen, as on the Tasks screen. */}
+      {tasks.undo === null ? (
+        <FloatingAction
+          icon={{ ios: "plus", android: "add" }}
+          label={t("home.addPersonalEvent")}
+          testID="home-add-personal-event"
+          onPress={home.addEvent}
+        />
+      ) : (
+        <UndoBanner
+          key={`${tasks.undo.kind}-${tasks.undo.item.uuid}`}
+          message={t(
+            tasks.undo.kind === "completed"
+              ? "tasksHub.undo.message"
+              : "tasksHub.undo.deleted",
+          )}
+          action={{ label: t("tasksHub.undo.action"), onPress: tasks.undoLast }}
+          testID="home-tasks-undo"
+        />
+      )}
     </View>
   )
 }
@@ -175,13 +199,17 @@ function freshText(t: TFunction, home: HomeScreenController, freshAt: Date) {
 function HomeAgendaPage({
   home,
   columns,
+  onToggleTask,
+  onDeleteTask,
 }: {
   home: HomeScreenController
   columns: AgendaColumns
+  onToggleTask: (task: HubTask) => void
+  onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
   // Once nothing timed is left today (a free day or its end), what comes next
-  // matters most, so it rises to the top.
+  // matters most, so it rises to the top and takes the screen's card.
   const comingUpFirst = home.remaining.length === 0
   const hasTodayRows =
     home.allDay.length + home.finished.length + home.remaining.length > 0
@@ -199,38 +227,32 @@ function HomeAgendaPage({
     displayZone: home.displayZone,
     uses24HourClock: home.uses24HourClock,
   }
-  const listed = home.nextDayListed
-  const comingUp = (
-    <>
-      {listed === undefined ? null : (
-        <View style={styles.block}>
-          <HomeNextDay
-            nextDay={listed.day}
-            preview={listed.preview}
-            now={home.now}
-            examIds={home.examIds}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            columns={columns}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-            onOpenDay={home.openCalendar}
-          />
-        </View>
-      )}
-      <HomeComingUp
-        // Listed above instead, the next day leaves only Tasks & exams here.
-        nextDay={listed === undefined ? home.nextDay : undefined}
+  const shown = home.nextDayShown
+  const nextDay =
+    shown === undefined ? null : (
+      <HomeNextDay
+        nextDay={shown.day}
+        preview={shown.preview}
+        primary={shown.primary && comingUpFirst}
         now={home.now}
+        examIds={home.examIds}
+        checklistProgress={home.checklistProgress}
+        commands={home.eventCommands}
         columns={columns}
         locale={home.locale}
         displayZone={home.displayZone}
         uses24HourClock={home.uses24HourClock}
         onOpenDay={home.openCalendar}
-        onOpenTasks={home.openTasks}
       />
-    </>
+    )
+  const tasks = (
+    <HomeTasks
+      locale={home.locale}
+      uses24HourClock={home.uses24HourClock}
+      onToggle={onToggleTask}
+      onDelete={onDeleteTask}
+      onOpenTasks={home.openTasks}
+    />
   )
 
   return (
@@ -256,23 +278,27 @@ function HomeAgendaPage({
       ) : null}
       {comingUpFirst ? (
         <>
-          {comingUp}
+          {nextDay}
+          {tasks}
           {hasTodayRows ? (
-            <View style={styles.block}>
+            <View style={styles.later}>
               <HomeAgenda {...agendaProps} title={t("home.today.title")} />
             </View>
           ) : null}
         </>
       ) : (
         <>
-          <View style={styles.block}>
+          <HomeDayCard testID="home-today-card">
             <HomeAgenda {...agendaProps} />
-          </View>
-          {comingUp}
+          </HomeDayCard>
+          {nextDay}
+          {tasks}
         </>
       )}
       {home.freshAt === undefined ? null : (
-        <HomeUpdatedLine text={freshText(t, home, home.freshAt)} />
+        <View style={styles.later}>
+          <HomeUpdatedLine text={freshText(t, home, home.freshAt)} />
+        </View>
       )}
     </>
   )
@@ -285,6 +311,6 @@ const styles = StyleSheet.create({
   lane: { flexGrow: 1 },
   androidContent: { paddingBottom: Layout.fabClearance },
   header: { gap: Spacing.twoHalf, marginBottom: Spacing.three },
-  // Every block ends with the section gap, as a ListSection does.
-  block: { marginBottom: PageRhythm.sectionGap },
+  // The blocks after the sections start one section gap below them.
+  later: { marginTop: PageRhythm.sectionGap },
 })

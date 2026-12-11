@@ -256,14 +256,18 @@ export function LedgerExamRow({
   const { ripple, pressedStyle } = useRowFeedback()
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const when = eventWhen(event, now, locale, zone, uses24HourClock)
-  // "Exam, Thu 17, 08:30, Hall C": the kind is spelled out, never carried by
+  // "Exam, Thu 17 at 08:30, Hall C": the kind is spelled out, never carried by
   // the glyph or its color alone.
-  const subtitle = joinParts([
+  const time = when.time ?? t("calendar.allDay")
+  const subtitle = [
     t("tasksHub.exam.kind"),
-    when.day,
-    when.time ?? t("calendar.allDay"),
+    when.day === undefined
+      ? time
+      : t("tasksHub.exam.dayTime", { day: when.day, time }),
     event.location,
-  ])
+  ]
+    .filter((part): part is string => part !== undefined && part.length > 0)
+    .join(", ")
   const { short, spoken } = countdownText(countdown)
   const id = event.id
   const dismissLabel = t("tasksHub.exam.dismiss")
