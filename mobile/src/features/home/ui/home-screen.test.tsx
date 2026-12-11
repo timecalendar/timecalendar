@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import { router } from "expo-router"
 import {
   AppState,
@@ -1041,20 +1047,26 @@ describe("HomeScreen — Coming up next day", () => {
     makeEvent({ id: "w4", startsAt: at(15, 15, 1), endsAt: at(17, 0, 1) }),
   ]
 
-  it("leads the row with the first class's start over the weekday", async () => {
+  it("leads the row with a compact day badge and names the day's span", async () => {
     mockUseCalendarEvents.mockReturnValue([today, ...wednesday])
     await render(<HomeScreen />)
     const nextDay = screen.getByTestId("home-next-day")
-    expect(nextDay).toHaveTextContent(/Wednesday · 4 classes until 17:00/)
+    expect(nextDay).toHaveTextContent(/4 classes · 08:00 – 17:00/)
     expect(nextDay).toHaveTextContent(/First: Droit civil · Amphi Cassin/)
+    // The badge names the day, so the label does not repeat it.
+    expect(nextDay).not.toHaveTextContent(/Wednesday/)
+    const badge = screen.getByTestId("home-next-day-badge", {
+      includeHiddenElements: true,
+    })
+    expect(badge).toHaveTextContent("Wed17")
     expect(
-      screen.getByTestId("home-next-day-start", {
-        includeHiddenElements: true,
-      }),
-    ).toHaveTextContent("08:00")
+      screen.getByTestId("home-next-day-date", { includeHiddenElements: true }),
+    ).toHaveTextContent("17")
+    // Distinct course colors: Droit civil's and the default event color.
     expect(
-      screen.getByText("Wed", { includeHiddenElements: true }),
-    ).toBeTruthy()
+      screen.getByTestId("home-next-day-dots", { includeHiddenElements: true })
+        .children,
+    ).toHaveLength(2)
     expect(nextDay.props.accessibilityLabel).toBe(
       "Wednesday, June 17th, 2026, 4 classes · 08:00 – 17:00, First: Droit civil · Amphi Cassin",
     )
@@ -1072,8 +1084,13 @@ describe("HomeScreen — Coming up next day", () => {
     mockUseCalendarEvents.mockReturnValue([today, ...wednesday])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-next-day")).toHaveTextContent(
-      /Mercredi · 4 cours jusqu’à 17:00/,
+      /4 cours · 08:00 – 17:00/,
     )
+    expect(
+      screen.getByTestId("home-next-day-badge", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveTextContent("mer.17")
   })
 
   it("dates a next active day past the coming week", async () => {
@@ -1083,8 +1100,32 @@ describe("HomeScreen — Coming up next day", () => {
     ])
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-next-day")).toHaveTextContent(
-      /Wednesday 24 Jun · 1 class until 10:00/,
+      /1 class · 09:00 – 10:00/,
     )
+    expect(
+      screen.getByTestId("home-next-day-badge", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveTextContent("Wed24")
+    expect(
+      screen.getByTestId("home-next-day").props.accessibilityLabel,
+    ).toMatch(/^Wednesday, June 24th, 2026, 1 class/)
+  })
+
+  it("keeps both Coming up rows on one tight leading slot", async () => {
+    mockUseCalendarEvents.mockReturnValue([today, ...wednesday])
+    await render(<HomeScreen />)
+    const badge = screen.getByTestId("home-next-day-badge", {
+      includeHiddenElements: true,
+    })
+    const badgeWidth = StyleSheet.flatten(badge.props.style).width
+    // As tight as a native grouped row's leading image, not the agenda's
+    // time column plus its bar.
+    expect(badgeWidth).toBe(44)
+    const glyph = screen.getByTestId("home-tasks-glyph", {
+      includeHiddenElements: true,
+    })
+    expect(StyleSheet.flatten(glyph.props.style).width).toBe(badgeWidth)
   })
 })
 
@@ -1434,17 +1475,48 @@ describe("HomeScreen — event menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/personal-event-form?uid=ev-1")
   })
 
-  it("lets the menu wrapper span the lane instead of shrink-wrapping rows", async () => {
+  it("gives an iOS row's context menu the lane's width (FullWidthMenuView)", async () => {
     mockUseCalendarEvents.mockReturnValue([makeEvent()])
     await render(<HomeScreen />)
-    let wrapper = screen.getByTestId("home-row-ev-1").parent
-    while (
-      wrapper !== null &&
-      StyleSheet.flatten(wrapper.props.style)?.alignSelf === undefined
-    ) {
-      wrapper = wrapper.parent
+    const slot = screen.getByTestId("home-menu-ev-1-slot")
+    expect(StyleSheet.flatten(slot.props.style).alignSelf).toBe("stretch")
+    // Before the first layout the trigger spans the slot; then it takes the
+    // measured width in points instead of shrinking to its text.
+    const trigger = screen.getByTestId("home-menu-ev-1-trigger")
+    expect(StyleSheet.flatten(trigger.props.style).width).toBe("100%")
+    await fireEvent(slot, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 64 } },
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("home-menu-ev-1-trigger").props.style,
+      ).width,
+    ).toBe(358)
+    expect(
+      within(screen.getByTestId("home-menu-ev-1-trigger")).getByTestId(
+        "home-row-ev-1",
+      ),
+    ).toBeTruthy()
+  })
+
+  it("keeps an Android row full width and opens its menu from the long press", async () => {
+    const original = Platform.OS
+    Platform.OS = "android"
+    try {
+      mockUseCalendarEvents.mockReturnValue([makeEvent({ id: "sync-1" })])
+      await render(<HomeScreen />)
+      // No FullWidthMenuView on Android: the row sits in a plain stretched
+      // view, with the dropdown anchored beside it.
+      expect(screen.queryByTestId("home-menu-sync-1-slot")).toBeNull()
+      const wrapper = screen.getByTestId("home-menu-sync-1")
+      expect(StyleSheet.flatten(wrapper.props.style).alignSelf).toBe("stretch")
+      expect(within(wrapper).getByTestId("home-row-sync-1")).toBeTruthy()
+      await fireEvent(screen.getByTestId("home-event-sync-1"), "longPress")
+      await fireEvent.press(screen.getByTestId("menu-action-hide"))
+      expect(mockHideByUid).toHaveBeenCalledWith("sync-1")
+    } finally {
+      Platform.OS = original
     }
-    expect(StyleSheet.flatten(wrapper?.props.style).alignSelf).toBe("stretch")
   })
 })
 

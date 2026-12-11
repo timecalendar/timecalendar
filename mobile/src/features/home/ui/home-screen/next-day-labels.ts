@@ -20,8 +20,6 @@ export type NextDayLabels = {
   summary: string
   /** The same with the whole span, "4 classes · 08:00 – 17:00", to speak. */
   spokenSummary: string
-  /** The first class's start ("08:00"), when the day has one. */
-  start: string | undefined
   /** "First: Droit civil · Amphi Cassin". */
   subtitle: string | undefined
 }
@@ -74,7 +72,6 @@ export function nextDayLabels(
     dayName: formatHomeDayName(nextDay.day, now, locale, zone),
     summary,
     spokenSummary: counts === undefined ? summary : joinDot([counts, range]),
-    start: firstTimedStart === undefined ? undefined : clock(firstTimedStart),
     subtitle,
   }
 }

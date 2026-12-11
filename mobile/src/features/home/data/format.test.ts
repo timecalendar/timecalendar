@@ -24,15 +24,15 @@ describe("home day labels", () => {
     expect(formatHomeDate(lateUtc, "en", "Pacific/Tahiti")).toBe("Thu 10 Dec")
   })
 
-  it("splits a day into the time column's two lines", () => {
+  it("splits a day into a day badge's two lines", () => {
     const monday = new Date("2026-12-14T07:00:00.000Z")
     expect(formatHomeDayParts(monday, "en", PARIS)).toEqual({
       weekday: "Mon",
-      date: "14 Dec",
+      dayOfMonth: "14",
     })
     expect(formatHomeDayParts(monday, "fr", PARIS)).toEqual({
       weekday: "lun.",
-      date: "14 déc.",
+      dayOfMonth: "14",
     })
   })
 

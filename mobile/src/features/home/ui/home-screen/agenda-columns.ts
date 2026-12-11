@@ -6,13 +6,18 @@ import type { DayCounts } from "@/features/home/data"
 import { joinDot } from "@/features/tasks-hub/data"
 import { isAccessibilityTextSize, ListGeometry, Spacing } from "@/theme"
 
-// Home's one column grammar: every agenda row and every Coming up row puts a
-// time (or day) column first, then the course bar, then the text, so times,
-// bars and titles line up down the whole screen.
+// Home's column grammar: every agenda row puts a time column first, then the
+// course bar, then the text, so times, bars and titles line up down the
+// agenda. Coming up is a grouped card of its own with a compact leading slot.
 
 // The widest start time at the default text size: "08:30" on the 24-hour
 // clock, "12:30 PM" on the 12-hour one ("Journée" fits the 24-hour width).
 const TIME_COLUMN_BASE = { h24: 52, h12: 72 } as const
+
+// Coming up's leading slot at the default text size: a compact day badge
+// ("Mon" over "14", with up to four course dots) or a glyph, as tight as a
+// native grouped row's leading image.
+const COMING_UP_LEADING_BASE = 44
 
 export const AGENDA_COLUMN_GAP = Spacing.twoHalf
 
@@ -25,6 +30,8 @@ export type AgendaColumns = {
    * agenda row's title starts (ListRow adds its own leading gap).
    */
   leadingWidth: number
+  /** Coming up's compact leading slot: its day badge or glyph. */
+  badgeWidth: number
 }
 
 export function useAgendaColumns(
@@ -33,7 +40,8 @@ export function useAgendaColumns(
   const { fontScale } = useWindowDimensions()
   const base =
     uses24HourClock === false ? TIME_COLUMN_BASE.h12 : TIME_COLUMN_BASE.h24
-  const timeWidth = Math.ceil(base * Math.max(1, fontScale))
+  const scale = Math.max(1, fontScale)
+  const timeWidth = Math.ceil(base * scale)
   return {
     stacked: isAccessibilityTextSize(fontScale),
     timeWidth,
@@ -42,6 +50,7 @@ export function useAgendaColumns(
       2 * AGENDA_COLUMN_GAP +
       EVENT_ACCENT_BAR_WIDTH -
       ListGeometry.leadingGap,
+    badgeWidth: Math.ceil(COMING_UP_LEADING_BASE * scale),
   }
 }
 
