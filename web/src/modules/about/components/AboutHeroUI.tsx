@@ -1,7 +1,7 @@
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { BrandBand } from "@/modules/shared/components/ui/BrandBand"
+import { BrandBand } from "@/components/ui/BrandBand"
 
 export function AboutHeroUI() {
   const { t } = useTranslation("about")

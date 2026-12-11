@@ -4,7 +4,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
-import { BrandMark, StatusBadge } from "@/design/components"
+import { BrandMark, StatusBadge } from "@timecalendar/design/components"
 
 const ellipsis = {
   overflow: "hidden",

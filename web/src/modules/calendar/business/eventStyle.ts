@@ -1,6 +1,6 @@
 import type { Theme } from "@mui/material/styles"
 import type { CSSProperties } from "react"
-import { resolveEventAppearances } from "@/design/color/eventAppearance"
+import { resolveEventAppearances } from "@timecalendar/design/color"
 
 // Every course tile shares one static Emotion class; its colours arrive as CSS
 // custom properties on the element, so a timetable of 40 colours never emits 40

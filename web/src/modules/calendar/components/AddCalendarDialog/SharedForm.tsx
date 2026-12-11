@@ -8,7 +8,7 @@ import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 import { extractCalendarToken } from "../../business/calendarToken"
 import type { FormHelpers } from "../../types"
 

@@ -3,6 +3,21 @@ import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import { defineConfig, loadEnv } from "vite"
 
+/**
+ * Packages the app and @timecalendar/design must share one copy of: a second
+ * React, Emotion cache, MUI theme context, i18next binding or toast store
+ * would split state between the two. .storybook/vite.config.ts repeats it.
+ */
+const SHARED_SINGLETONS = [
+  "react",
+  "react-dom",
+  "@emotion/react",
+  "@emotion/styled",
+  "@mui/material",
+  "react-i18next",
+  "sonner",
+]
+
 export default defineConfig(({ mode }) => {
   // `.env.local` uses the deployment's variable names (VITE_*, or the legacy
   // NEXT_PUBLIC_* ones): the server reads them from process.env at request
@@ -13,12 +28,20 @@ export default defineConfig(({ mode }) => {
 
   return {
     server: { port: 3006, strictPort: true },
-    resolve: { tsconfigPaths: true },
+    resolve: { tsconfigPaths: true, dedupe: SHARED_SINGLETONS },
     // The generated API client is CommonJS: pre-bundle it for the browser.
     optimizeDeps: { include: ["@timecalendar/api-client"] },
+    // @timecalendar/design ships TypeScript source: the server bundle compiles
+    // it like the app's own code instead of importing it from node_modules.
+    ssr: { noExternal: ["@timecalendar/design"] },
     plugins: [
       tanstackStart({
-        router: { routeFileIgnorePattern: "\\.(test|stories)\\." },
+        // File-based routes live in src/app (scripts/generate-route-tree.mjs
+        // mirrors this for typecheck and lint).
+        router: {
+          routesDirectory: "app",
+          routeFileIgnorePattern: "\\.(test|stories)\\.",
+        },
       }),
       nitro({
         // Baseline response headers for every route, set by the app so they

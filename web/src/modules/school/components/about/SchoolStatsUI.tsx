@@ -8,7 +8,7 @@ import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { SchoolProfile } from "@/modules/school/types/school"
-import { IconTile } from "@/modules/shared/components/ui/PageSection"
+import { IconTile } from "@/components/ui/PageSection"
 
 type Stat = {
   icon: ReactNode

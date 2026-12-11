@@ -1,6 +1,6 @@
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@/design/components"
+import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 
 export type RemoveCalendarSheetUIProps = {
   open: boolean

@@ -1,6 +1,6 @@
 import { useStartSchoolAssistant } from "@/modules/assistant/business/useStartAssistant"
 import type { AssistantStartParams } from "@/modules/assistant/types/AssistantStartParams"
-import PageCircularProgress from "@/modules/shared/components/PageCircularProgress"
+import PageCircularProgress from "@/components/PageCircularProgress"
 
 type SchoolAssistantStartProps = {
   schoolId: string

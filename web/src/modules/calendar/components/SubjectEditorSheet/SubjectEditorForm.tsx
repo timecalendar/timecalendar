@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 import {
   SUBJECT_NOTE_MAX_LENGTH,
   SUBJECT_TITLE_MAX_LENGTH,

@@ -4,7 +4,7 @@ import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { AppButton, PageHeader } from "@/design/components"
+import { AppButton, PageHeader } from "@timecalendar/design/components"
 import mockupImg from "@/modules/home/assets/mockup.png"
 
 export function AboutBetaUI() {

@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react"
 import { useTranslation } from "react-i18next"
-import { DocumentLayout } from "@/modules/shared/components/layouts/DocumentLayout"
+import { DocumentLayout } from "@/components/layouts/DocumentLayout"
 import {
   SUPPORT_PATHS,
   type SupportLanguage,

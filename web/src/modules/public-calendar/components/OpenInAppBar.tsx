@@ -5,7 +5,7 @@ import Link from "@mui/material/Link"
 import Typography from "@mui/material/Typography"
 import { useEffect, useRef, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
-import { AppButton, BrandGlyph } from "@/design/components"
+import { AppButton, BrandGlyph } from "@timecalendar/design/components"
 import {
   APP_STORE_URL,
   GOOGLE_PLAY_URL,

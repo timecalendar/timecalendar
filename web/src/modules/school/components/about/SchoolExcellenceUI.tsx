@@ -1,7 +1,7 @@
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { StatusBadge } from "@/design/components"
+import { StatusBadge } from "@timecalendar/design/components"
 
 type SchoolExcellenceUIProps = {
   title: string

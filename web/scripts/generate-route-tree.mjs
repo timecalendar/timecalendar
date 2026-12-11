@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, "..")
 const config = getConfig(
   {
     target: "react",
-    routesDirectory: "./src/routes",
+    routesDirectory: "./src/app",
     generatedRouteTree: "./src/routeTree.gen.ts",
     routeFileIgnorePattern: "\\.(test|stories)\\.",
     routeTreeFileFooter: [

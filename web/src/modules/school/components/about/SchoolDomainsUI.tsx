@@ -2,7 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { SurfaceCard } from "@/design/components"
+import { SurfaceCard } from "@timecalendar/design/components"
 
 /** The school's fields of excellence; hidden when it lists none. */
 export function SchoolDomainsUI({ domains }: { domains: string[] }) {

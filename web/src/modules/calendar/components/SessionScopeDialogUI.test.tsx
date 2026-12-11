@@ -2,7 +2,7 @@ import { ThemeProvider } from "@mui/material/styles"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
-import { theme } from "@/design/theme"
+import { theme } from "@timecalendar/design/theme"
 import { SessionScopeDialogUI } from "./SessionScopeDialogUI"
 
 const renderDialog = (open = true) => {

@@ -7,7 +7,7 @@ import {
   PRIVACY_POLICY_PATHS,
   type PrivacyPolicyLanguage,
 } from "@/modules/privacy-policy/constants"
-import { DocumentLayout } from "@/modules/shared/components/layouts/DocumentLayout"
+import { DocumentLayout } from "@/components/layouts/DocumentLayout"
 
 export type PrivacyPolicyLayoutUIProps = PropsWithChildren<{
   lang: PrivacyPolicyLanguage

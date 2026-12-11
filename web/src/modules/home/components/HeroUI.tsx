@@ -6,7 +6,7 @@ import Typography from "@mui/material/Typography"
 import { Trans, useTranslation } from "react-i18next"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import homeImg from "@/modules/home/assets/home.png"
-import { ButtonLink } from "@/modules/shared/components/RouterLink"
+import { ButtonLink } from "@/components/RouterLink"
 
 export function HeroUI() {
   const { t } = useTranslation("home")

@@ -3,8 +3,8 @@ import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { SurfaceCard } from "@/design/components"
-import { IconTile } from "@/modules/shared/components/ui/PageSection"
+import { SurfaceCard } from "@timecalendar/design/components"
+import { IconTile } from "@/components/ui/PageSection"
 
 /** Why students of this school use TimeCalendar. */
 export function WhyTimeCalendarUI({ schoolName }: { schoolName: string }) {

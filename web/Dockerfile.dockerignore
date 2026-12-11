@@ -1,11 +1,12 @@
 # Used by BuildKit for web/Dockerfile, whose context is the repository root.
-# Everything is excluded except the workspace manifests, web/ and the generated
-# TypeScript API client it depends on.
+# Everything is excluded except the workspace manifests, web/, the design system
+# (design/) and the generated TypeScript API client web depends on.
 *
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !web
+!design
 !openapi/javascript
 **/node_modules
 **/.git
@@ -24,3 +25,4 @@ web/src/routeTree.gen.ts
 web/.env
 web/.env.*
 openapi/javascript/dist
+design/coverage

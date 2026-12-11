@@ -7,7 +7,7 @@ import Typography from "@mui/material/Typography"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { AppButton, ResponsiveSheet } from "@/design/components"
+import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import {
   useWorkspaceActions,

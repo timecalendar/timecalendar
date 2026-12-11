@@ -1,6 +1,6 @@
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
-import { EventColorChip, StatusBadge } from "@/design/components"
+import { EventColorChip, StatusBadge } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
 
 /** Type, cancellation and tags of a course. */

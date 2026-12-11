@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { ResponsiveSheet } from "@/design/components"
+import { ResponsiveSheet } from "@timecalendar/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import { SubjectEditor } from "./SubjectEditor"
 

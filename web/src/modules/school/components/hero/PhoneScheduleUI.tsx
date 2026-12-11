@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
-import { EventTilePreview } from "@/design/components"
+import { EventTilePreview } from "@timecalendar/design/components"
 
 const HOURS = ["8h", "10h", "12h", "14h"]
 const HOUR_HEIGHT = 64

@@ -7,7 +7,7 @@ import Radio from "@mui/material/Radio"
 import RadioGroup from "@mui/material/RadioGroup"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 import type { ExamScope } from "../store/subjectReducers"
 
 export type SessionScopeDialogUIProps = {

@@ -7,12 +7,9 @@ import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { SurfaceCard } from "@/design/components"
+import { SurfaceCard } from "@timecalendar/design/components"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
-import {
-  IconTile,
-  PageSection,
-} from "@/modules/shared/components/ui/PageSection"
+import { IconTile, PageSection } from "@/components/ui/PageSection"
 
 type SchoolTutorialUIProps = {
   universityName: string

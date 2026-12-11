@@ -105,7 +105,7 @@ jobs:
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
-        web="$(touches "^(web/|openapi/)|$shared")"
+        web="$(touches "^(web/|design/|openapi/)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then
           echo "Main push touching the server or the web: building both images in lock-step."
@@ -178,7 +178,8 @@ jobs:
         cache: pnpm
         cache-dependency-path: pnpm-lock.yaml
 
-    # web and its workspace:* dependency openapi/javascript, from the root lockfile.
+    # web and its workspace:* dependencies (design/, openapi/javascript), from
+    # the root lockfile.
     - name: Install dependencies
       run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
 
@@ -186,6 +187,20 @@ jobs:
     # its gitignored dist/. Compile it from the committed sources.
     - name: Build the API client types
       run: pnpm --filter @timecalendar/api-client run tsc
+
+    # @timecalendar/design (design/), the design system web consumes as
+    # TypeScript source: its own format, lint, typecheck and unit tests.
+    - name: Check design system formatting
+      run: pnpm --filter @timecalendar/design run format:check
+
+    - name: Lint design system
+      run: pnpm --filter @timecalendar/design run lint:check
+
+    - name: Typecheck design system
+      run: pnpm --filter @timecalendar/design run typecheck
+
+    - name: Design system unit tests
+      run: pnpm --filter @timecalendar/design run test
 
     - name: Check formatting
       working-directory: ./web

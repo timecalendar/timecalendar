@@ -9,10 +9,7 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import appMockup from "@/modules/home/assets/mockup.png"
 import { formatUniversityName } from "@/modules/school/business/school"
-import {
-  IconTile,
-  PageSection,
-} from "@/modules/shared/components/ui/PageSection"
+import { IconTile, PageSection } from "@/components/ui/PageSection"
 
 const benefits = [
   { icon: <ScheduleRounded />, key: "clear" },

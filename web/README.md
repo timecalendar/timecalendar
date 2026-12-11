@@ -2,8 +2,9 @@
 
 The public site and the in-app import assistant of TimeCalendar, built with
 [TanStack Start](https://tanstack.com/start) (TanStack Router, server-side
-rendering, server functions) on Vite and Nitro, styled with MUI v9 and a small
-TimeCalendar design system documented in Storybook.
+rendering, server functions) on Vite and Nitro, styled with MUI v9 and the
+TimeCalendar design system (`@timecalendar/design`, in `design/` at the
+repository root), documented in Storybook.
 
 It serves:
 
@@ -57,7 +58,7 @@ names are still accepted as fallbacks when the `VITE_*` value is unset.
 
 `web/Dockerfile` builds from the repository root (the pnpm workspace);
 `web/Dockerfile.dockerignore` narrows the context to the workspace manifests,
-`web/` and the generated API client:
+`web/`, `design/` and the generated API client:
 
 ```bash
 docker build -f web/Dockerfile -t timecalendar-web .
@@ -77,18 +78,28 @@ docker run --rm -p 3000:3000 \
 | `typecheck`               | Generates the route tree, then TypeScript 7 `--noEmit`         |
 | `lint` / `lint:check`     | Oxlint (type-aware)                                            |
 | `format` / `format:check` | Oxfmt                                                          |
-| `test`                    | Vitest (jsdom): env, token contrast, calendar store and dates  |
+| `test`                    | Vitest (jsdom): env, catalogs, calendar store and dates        |
 | `storybook`               | Storybook on <http://localhost:6006>, light/dark scheme toggle |
 | `build-storybook`         | Static Storybook into `storybook-static/`                      |
+| `test-storybook`          | Runs every story (app and design system) with a11y checks      |
 
 ## Project structure
 
-- `src/routes/` — file-based routes (thin: loader, `head`, layout)
+- `src/app/` — file-based routes (thin: loader, `head`, layout), generated
+  into `src/routeTree.gen.ts`
 - `src/modules/` — feature modules (home, about, school, assistant, calendar,
-  public-calendar, support, privacy-policy, shared chrome); the calendar kit's
-  stories live next to its components
-- `src/design/` — the design system: tokens (light and dark), the MUI theme
-  (`--tc-*` CSS variables), the OKLCH event appearance shared with the mobile
-  app, presentational components and their stories
-- `src/lib/` — runtime env, API client factory, SEO helpers
+  public-calendar, support, privacy-policy); the calendar kit's stories live
+  next to its components
+- `src/components/` — cross-module UI: layouts, navigation, links, error and
+  loading states, page sections, `SuspenseErrorBoundary`
+- `src/lib/` — runtime env, API client factory, i18n, SEO, toasts, native
+  bridge and small helpers
+- `src/locales/` — the translation catalogs, one namespace per module
 - `public/` — static files served as-is
+
+The design system lives in its own workspace package, `@timecalendar/design`
+(`design/` at the repository root): tokens (light and dark), the MUI theme
+(`--tc-*` CSS variables), the OKLCH event appearance shared with the mobile app,
+presentational components, their `design` translation namespace and their
+stories. The app imports its TypeScript source directly (`ssr.noExternal` in
+`vite.config.ts`), and Storybook here renders its stories next to the app's.
