@@ -24,22 +24,30 @@ export interface ChecklistSource {
   ready: boolean
 }
 
-/** Every UNCHECKED checklist item, grouped by event uid in display order. */
-export function useUncheckedChecklistItems(): ChecklistSource {
-  const { data, updatedAt } = useLiveQuery(
-    db
-      .select({
-        eventUid: checklistItems.eventUid,
-        content: checklistItems.content,
-        isChecked: checklistItems.isChecked,
-      })
-      .from(checklistItems)
-      .where(eq(checklistItems.isChecked, false))
-      .orderBy(asc(checklistItems.eventUid), asc(checklistItems.order)),
-  )
-  // React Compiler memoizes this derivation on `data` (no manual useMemo).
+/**
+ * Every UNCHECKED checklist item, in display order. Ordered by `order` first:
+ * a legacy padded owner uid ("ev-1  ") sorts apart from its trimmed siblings
+ * ("ev-1") under BINARY collation, so ordering by uid first would scramble an
+ * event whose items mix the two.
+ */
+export function selectUncheckedChecklistItems() {
+  return db
+    .select({
+      eventUid: checklistItems.eventUid,
+      content: checklistItems.content,
+      isChecked: checklistItems.isChecked,
+    })
+    .from(checklistItems)
+    .where(eq(checklistItems.isChecked, false))
+    .orderBy(asc(checklistItems.order), asc(checklistItems.eventUid))
+}
+
+/** Groups rows (already in display order) by their trimmed event uid. */
+export function groupChecklistItemsByEvent(
+  rows: readonly { eventUid: string; content: string; isChecked: boolean }[],
+): Map<string, ChecklistItemSummary[]> {
   const byEventUid = new Map<string, ChecklistItemSummary[]>()
-  for (const row of data) {
+  for (const row of rows) {
     // A legacy whitespace-padded owner uid still keys the (trimmed) event.
     const eventUid = row.eventUid.trim()
     const items = byEventUid.get(eventUid)
@@ -47,6 +55,14 @@ export function useUncheckedChecklistItems(): ChecklistSource {
     if (items) items.push(item)
     else byEventUid.set(eventUid, [item])
   }
+  return byEventUid
+}
+
+/** Every UNCHECKED checklist item, grouped by event uid in display order. */
+export function useUncheckedChecklistItems(): ChecklistSource {
+  const { data, updatedAt } = useLiveQuery(selectUncheckedChecklistItems())
+  // React Compiler memoizes this derivation on `data` (no manual useMemo).
+  const byEventUid = groupChecklistItemsByEvent(data)
   return { byEventUid, ready: updatedAt !== undefined }
 }
 

@@ -8,6 +8,7 @@ import {
   type OwnedCalendarCoordinatorProps,
   useOwnedCalendarCoordinator,
 } from "./owned-calendar-coordinator"
+import * as OwnedCalendarZoom from "./owned-calendar-zoom"
 
 const props: OwnedCalendarCoordinatorProps = {
   anchor: new Date("2026-06-15T00:00:00.000Z"),
@@ -439,6 +440,118 @@ describe("useOwnedCalendarCoordinator", () => {
       await act(async () => appStateListener()("background"))
       const restored = scrollTo.mock.lastCall![0].y as number
       expect(Math.abs(restored - settlement.rawOffset)).toBeLessThanOrEqual(17)
+    })
+
+    it("never lets Android's pending geometry seek rewind a pinch that settled before its frame", async () => {
+      jest.replaceProperty(Platform, "OS", "android")
+      const frames: FrameRequestCallback[] = []
+      jest
+        .spyOn(globalThis, "requestAnimationFrame")
+        .mockImplementation((callback) => frames.push(callback))
+      jest
+        .spyOn(globalThis, "cancelAnimationFrame")
+        .mockImplementation(() => {})
+      const useZoom = OwnedCalendarZoom.useOwnedCalendarZoom
+      let zoom: ReturnType<typeof useZoom> | undefined
+      jest
+        .spyOn(OwnedCalendarZoom, "useOwnedCalendarZoom")
+        .mockImplementation((options) => (zoom = useZoom(options)))
+      const onZoomSettled = jest.fn()
+      const { result } = await renderMeasured({ onZoomSettled })
+      const runFrames = async () =>
+        act(async () => {
+          while (frames.length > 0) frames.shift()!(0)
+        })
+      await runFrames()
+      // A rotation reaches JS: its seek waits for the next frame.
+      await act(async () =>
+        result.current.onViewportGeometryChange({
+          ...geometry,
+          width: 800,
+          height: 400,
+        }),
+      )
+      expect(frames.length).toBeGreaterThan(0)
+      // A quick pinch settles on the UI thread before that frame runs.
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent(1, 100))
+        handlers.onStart?.(pinchEvent(1, 100))
+        handlers.onUpdate?.(pinchEvent(1.5, 100))
+        handlers.onEnd?.(pinchEvent(1.5, 100), true)
+        handlers.onFinalize?.(pinchEvent(1.5, 100), true)
+      })
+      const pinchOffset = zoom!.rawOffset.get()
+      const target = zoom!.scrollTargetOffset.get()
+
+      await runFrames()
+
+      // The pre-pinch snapshot offset is never sought.
+      expect(zoom!.rawOffset.get()).toBe(pinchOffset)
+      expect(zoom!.scrollTargetOffset.get()).toBe(target)
+      await flush()
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      expect(onZoomSettled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pixelsPerHour: 90,
+          rawOffset: pinchOffset,
+          source: "pinch",
+        }),
+      )
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+    })
+
+    it("keeps a pinch that settled before the first measurement of a returning timeline", async () => {
+      jest.replaceProperty(Platform, "OS", "ios")
+      const onZoomSettled = jest.fn()
+      const frame = { width: 400, height: 600, topInset: 0, bottomInset: 0 }
+      const { result } = await renderHook(useOwnedCalendarCoordinator, {
+        initialProps: {
+          ...props,
+          onZoomSettled,
+          initialVerticalOffset: 500,
+          preserveInitialVerticalOffset: true,
+        },
+      })
+      deferScheduleOnRN()
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent(1, 60))
+        handlers.onStart?.(pinchEvent(1, 60))
+        handlers.onUpdate?.(pinchEvent(1.5, 60))
+        handlers.onEnd?.(pinchEvent(1.5, 60), true)
+        handlers.onFinalize?.(pinchEvent(1.5, 60), true)
+      })
+      // 09:20 stays under the focal point (560 / 60 × 90 − 60).
+      const pinchOffset = 780
+      scrollTo.mockClear()
+
+      // The first measurement reaches JS before the pinch's settlement.
+      await act(async () => result.current.onViewportGeometryChange(frame))
+
+      expect(scrollTo).not.toHaveBeenCalledWith({ y: 500, animated: false })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      expect(onZoomSettled.mock.calls[0]![0]).toMatchObject({
+        pixelsPerHour: 90,
+        rawOffset: pinchOffset,
+        source: "pinch",
+      })
+      await flush()
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+
+      // No returning offset was armed: the automatic insets keep the pinch.
+      scrollTo.mockClear()
+      await act(async () =>
+        result.current.onViewportGeometryChange({
+          ...frame,
+          bottomInset: 34,
+          rawOffset: pinchOffset,
+        }),
+      )
+      expect(scrollTo).not.toHaveBeenCalledWith({ y: 500, animated: false })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
     })
 
     it("keeps away from now at the committed scale when the clock ticks mid-pinch and the pinch is cancelled", async () => {

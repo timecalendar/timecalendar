@@ -498,6 +498,42 @@ describe("useOwnedCalendarPager", () => {
     }
   })
 
+  it("retires a pan in flight when an external anchor (Today) jumps under it", async () => {
+    const view = await mount({ reduceMotion: true })
+    const pan = pagerPanHandlers()
+    await act(async () => {
+      pan.onBegin({})
+      pan.onStart({ translationX: 0 })
+      pan.onUpdate({ translationX: -0.4 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBeCloseTo(ANCHOR + 0.4)
+
+    await view.rerender(
+      element({ anchorIndex: ANCHOR + 40, reduceMotion: true }),
+    )
+    await flushUiThread()
+    expect(livePage()).toBe(ANCHOR + 40)
+    expect(trackNativeTouch).toHaveBeenLastCalledWith("horizontal", false)
+    expect(pager.moving).toBe(false)
+
+    // The retired finger's moves and release page nothing.
+    await act(async () => {
+      pan.onUpdate({ translationX: -0.8 * PAGE_WIDTH })
+    })
+    expect(livePage()).toBe(ANCHOR + 40)
+    await act(async () => {
+      pan.onEnd({ translationX: -0.9 * PAGE_WIDTH, velocityX: -2_000 }, true)
+      pan.onFinalize({}, true)
+    })
+    await flushUiThread()
+
+    expect(livePage()).toBe(ANCHOR + 40)
+    expect(pager.settled).toBe(ANCHOR + 40)
+    expect(pager.isMoving()).toBe(false)
+    expect(pager.mountedIndexes[2]).toBe(ANCHOR + 40)
+    expect(onSettled.mock.calls).toEqual([[ANCHOR + 40]])
+  })
+
   it("jumps straight to Today when motion is reduced", async () => {
     const view = await mount({ reduceMotion: true })
     const spring = jest.spyOn(Reanimated, "withSpring")
