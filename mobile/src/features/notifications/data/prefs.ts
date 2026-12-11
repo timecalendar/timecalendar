@@ -84,3 +84,11 @@ export function getPermissionRequested(): boolean {
 export function setPermissionRequested(): void {
   setBoolean(NOTIFICATION_KEYS.permissionRequested, true)
 }
+
+export function getPermissionRequestedInstallId(): string | undefined {
+  return getString(NOTIFICATION_KEYS.permissionRequestedInstallId)
+}
+
+export function setPermissionRequestedInstallId(installId: string): void {
+  setString(NOTIFICATION_KEYS.permissionRequestedInstallId, installId)
+}

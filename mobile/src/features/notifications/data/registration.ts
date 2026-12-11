@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { AppState } from "react-native"
 
 import { onOnlineRegained } from "@/api/query-managers"
@@ -27,6 +27,10 @@ export function useNotificationSyncRuntime(): void {
   const isActive = useIsActive()
   const permission = useNotificationPermissionStatus()
   const mayPrompt = calendars.calendars.length > 0 && isActive
+  const promptContextRef = useRef({ mayPrompt, permission })
+  useEffect(() => {
+    promptContextRef.current = { mayPrompt, permission }
+  }, [mayPrompt, permission])
 
   useEffect(() => {
     // A failed user_calendars read surfaces as a "ready" empty list; forwarding
@@ -54,8 +58,20 @@ export function useNotificationSyncRuntime(): void {
     const appStateSubscription = AppState.addEventListener(
       "change",
       (state) => {
-        if (state === "active") notificationSyncRuntime.foreground()
-        else notificationSyncRuntime.setActive(false)
+        if (state === "active") {
+          notificationSyncRuntime.foreground()
+          // Re-check automatic prompt eligibility on foreground whenever
+          // permission is not yet authorized, so a transient install-ID lookup
+          // failure at launch (on iOS pre-unlock or Android firstInstallTime,
+          // which temporarily resolves as denied) recovers cleanly.
+          const { mayPrompt: canPrompt, permission: currentPermission } =
+            promptContextRef.current
+          if (canPrompt && currentPermission !== "authorized") {
+            void ensureNotificationPermission(true).catch(() => {})
+          }
+        } else {
+          notificationSyncRuntime.setActive(false)
+        }
       },
     )
 

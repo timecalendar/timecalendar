@@ -255,3 +255,34 @@ it("never forwards a failed user_calendars read (no unsubscribe-all POST)", asyn
   expect(runtime.updateCalendars).toHaveBeenLastCalledWith(recovered)
   await view.unmount()
 })
+
+it("retries prompting on foreground until permission is authorized", async () => {
+  mockCalendars.mockReturnValue(oneCalendar)
+  mockPermission.mockReturnValue("not_determined")
+  const view = await renderHook(() => useNotificationSyncRuntime())
+  await act(async () => {})
+  expect(mockEnsure).toHaveBeenCalledTimes(1)
+  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+
+  // Returning to foreground retries ensureNotificationPermission so a transient
+  // pre-unlock install-ID lookup failure on a restored device recovers.
+  appStateListener?.("background")
+  appStateListener?.("active")
+  expect(mockEnsure).toHaveBeenCalledTimes(2)
+  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+
+  // Also retries from a temporary denied state (e.g. Android firstInstallTime
+  // transiently failed on launch and resolved as denied before recovering).
+  mockPermission.mockReturnValue("denied")
+  await view.rerender(undefined)
+  appStateListener?.("active")
+  expect(mockEnsure).toHaveBeenCalledTimes(3)
+  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+
+  // Once authorized, foregrounding no longer retries the automatic prompt.
+  mockPermission.mockReturnValue("authorized")
+  await view.rerender(undefined)
+  appStateListener?.("active")
+  expect(mockEnsure).toHaveBeenCalledTimes(3)
+  await view.unmount()
+})

@@ -202,9 +202,21 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: appId,
       googleServicesFile: googleServicesIOS,
       // Export-compliance: the app uses only standard/exempt encryption (HTTPS/TLS
-      // to the API, unencrypted MMKV, platform-standard Firebase crypto — no
+      // to the API, unencrypted MMKV, platform-standard Firebase crypto, no
       // proprietary algorithm). Sets ITSAppUsesNonExemptEncryption=false so store
       // submissions are pre-cleared without interactive prompts.
+      //
+      // iCloud Device Backup: expo-sqlite stores timecalendar.db in Documents/SQLite
+      // and unencrypted react-native-mmkv stores mmkv.default in Documents/mmkv.
+      // Neither library sets NSURLIsExcludedFromBackupKey, so standalone student
+      // data survives iPhone replacement automatically without a TimeCalendar
+      // account. Firebase Installations stores credentials in device-only Keychain
+      // items and only keeps a presence marker in UserDefaults; on a restored
+      // iPhone the missing Keychain credentials cause Firebase to reset and mint a
+      // fresh installation ID and FCM token cleanly, while app code never relies
+      // on persisted Firebase IDs. HTTP/image caches live in Library/Caches, which
+      // iOS excludes from backup. No extra Info.plist key or PrivacyInfo.xcprivacy
+      // entry is needed.
       config: { usesNonExemptEncryption: false },
       privacyManifests: IOS_PRIVACY_MANIFESTS,
       // APNs push entitlement (ADR 026). The RNFB messaging plugin does NOT inject
@@ -234,6 +246,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       package: appId,
       googleServicesFile: googleServicesAndroid,
+      // Explicitly pin Android Auto Backup and device-to-device transfer so
+      // local-only SQLite + MMKV student data survives Android phone replacement.
+      // Scoped by ./plugins/with-android-backup.js via fullBackupContent
+      // (API <= 30) and dataExtractionRules (API 31+) allowlists so Firebase/FCM
+      // prefs and caches are excluded. Changing this or the backup plugin updates
+      // the runtimeVersion fingerprint automatically and does not affect the iOS
+      // PrivacyInfo.xcprivacy manifest.
+      allowBackup: true,
       // Android 13+ runtime notification permission (ADR 026), paired with the
       // runtime request in @/firebase requestNotificationPermission.
       permissions: ["POST_NOTIFICATIONS"],
@@ -263,7 +283,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-router",
       "expo-localization",
       "expo-updates",
-      "./modules/legacy-migration-source/app.plugin.js",
+      // Explicit Android Auto Backup + D2D allowlist (SQLite, MMKV, and legacy
+      // v3 Flutter migration files; excludes Firebase/FCM prefs and caches).
+      "./plugins/with-android-backup.js",
       // Home/lock screen schedule widgets (src/features/widgets). iOS: adds the
       // TimeCalendarWidget WidgetKit extension target and the
       // `group.<bundleIdentifier>` App Group on both targets, so each identity
