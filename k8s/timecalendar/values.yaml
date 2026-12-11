@@ -74,4 +74,5 @@ timecalendar:
 featureFlags:
   enabled: false
   url: http://flipt.lyrolab-flipt.svc.cluster.local:8080
+  # Quote a name that YAML would read as a number.
   environment: ""
