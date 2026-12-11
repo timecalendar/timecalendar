@@ -21,12 +21,21 @@
   },
   "include": [
     "src",
+    "e2e",
     ".storybook",
     "scripts",
+    "playwright.config.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "oxlint.config.mts",
     "oxfmt.config.mts"
   ],
-  "exclude": ["node_modules", ".output", "dist", "storybook-static"]
+  "exclude": [
+    "node_modules",
+    ".output",
+    "dist",
+    "storybook-static",
+    "test-results",
+    "playwright-report"
+  ]
 }

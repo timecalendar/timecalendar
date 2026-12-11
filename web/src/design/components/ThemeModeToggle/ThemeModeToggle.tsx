@@ -7,12 +7,6 @@ import Tooltip from "@mui/material/Tooltip"
 
 type Mode = "light" | "dark" | "system"
 
-const NEXT: Record<Mode, Mode> = {
-  system: "light",
-  light: "dark",
-  dark: "system",
-}
-
 export type ThemeModeToggleLabels = Record<Mode, string>
 
 const defaultLabels: ThemeModeToggleLabels = {
@@ -28,26 +22,31 @@ const ICONS = {
 } as const
 
 /**
- * Cycles system → light → dark with MUI's `useColorScheme`. The server does not
- * know the stored mode, so the button renders the system icon until the client
- * reads it; the colours themselves come from CSS variables and never flash.
+ * Toggles directly between light and dark with MUI's `useColorScheme` so every
+ * click immediately changes the visible theme (even when starting in `system`
+ * mode). The colours themselves come from CSS variables and never flash.
  */
 export const ThemeModeToggle = ({
   labels = defaultLabels,
 }: {
   labels?: ThemeModeToggleLabels
 }) => {
-  const { mode, setMode } = useColorScheme()
+  const { mode, systemMode, setMode } = useColorScheme()
+  const resolved: "light" | "dark" =
+    mode === "dark" || (mode === "system" && systemMode === "dark")
+      ? "dark"
+      : "light"
+  const next: "light" | "dark" = resolved === "dark" ? "light" : "dark"
   const current: Mode = mode ?? "system"
-  const label = `${labels[current]} (changer pour : ${labels[NEXT[current]].toLowerCase()})`
+  const label = `${labels[resolved]} (changer pour : ${labels[next].toLowerCase()})`
   return (
-    <Tooltip title={labels[current]}>
+    <Tooltip title={labels[next]}>
       <IconButton
         aria-label={label}
-        onClick={() => setMode(NEXT[current])}
+        onClick={() => setMode(next)}
         disabled={!mode}
       >
-        {ICONS[current]}
+        {ICONS[current === "system" ? resolved : current]}
       </IconButton>
     </Tooltip>
   )

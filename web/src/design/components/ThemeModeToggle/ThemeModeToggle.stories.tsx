@@ -9,7 +9,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Click to cycle system → light → dark; the Storybook toolbar sets the starting scheme. */
+/** Click to toggle directly between light and dark; the Storybook toolbar sets the starting scheme. */
 export const Default: Story = {}
 
 export const EnglishLabels: Story = {

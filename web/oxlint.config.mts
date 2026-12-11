@@ -44,6 +44,8 @@ const config = {
     ".tanstack/**",
     ".nitro/**",
     "storybook-static/**",
+    "test-results/**",
+    "playwright-report/**",
   ],
   rules: {
     ...typeCheckedRules,

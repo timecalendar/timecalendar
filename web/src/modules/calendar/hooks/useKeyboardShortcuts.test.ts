@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { render } from "@testing-library/react"
+import { createElement } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   formatShortcutKey,
   isShortcutBlocked,
   resolveShortcut,
   SHORTCUTS,
+  useKeyboardShortcuts,
 } from "./useKeyboardShortcuts"
 
 function keyEvent(
@@ -164,5 +167,53 @@ describe("formatShortcutKey", () => {
       keys: ["Mod K", "/"],
       label: "Rechercher un cours",
     })
+  })
+})
+
+describe("useKeyboardShortcuts", () => {
+  afterEach(() => {
+    document.body.innerHTML = ""
+  })
+
+  it("triggers search on Ctrl+K and prevents default even when a modal is open", () => {
+    const search = vi.fn()
+    const noop = vi.fn()
+    function Harness() {
+      useKeyboardShortcuts({
+        previous: noop,
+        next: noop,
+        today: noop,
+        workWeek: noop,
+        week: noop,
+        day: noop,
+        agenda: noop,
+        search,
+        help: noop,
+      })
+      return null
+    }
+    const { unmount } = render(createElement(Harness))
+
+    const openEvent = new KeyboardEvent("keydown", {
+      key: "k",
+      ctrlKey: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(openEvent)
+    expect(openEvent.defaultPrevented).toBe(true)
+    expect(search).toHaveBeenCalledTimes(1)
+
+    const modal = document.createElement("div")
+    modal.className = "MuiModal-root"
+    document.body.appendChild(modal)
+    const blockedEvent = new KeyboardEvent("keydown", {
+      key: "k",
+      ctrlKey: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(blockedEvent)
+    expect(blockedEvent.defaultPrevented).toBe(true)
+    expect(search).toHaveBeenCalledTimes(1)
+    unmount()
   })
 })

@@ -3,6 +3,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # build output
 /.output/

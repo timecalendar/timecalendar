@@ -117,11 +117,10 @@ export function useKeyboardShortcuts(
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (event: KeyboardEvent) => {
-      // Prevent browser address-bar focus even when a modal suppresses opening.
-      if (isSearchCombo(event)) event.preventDefault()
       const action = resolveShortcut(event)
+      // Prevent browser address-bar focus even when a modal suppresses opening.
+      if (action || isSearchCombo(event)) event.preventDefault()
       if (!action) return
-      event.preventDefault()
       latest.current[action]()
     }
     window.addEventListener("keydown", onKeyDown)
