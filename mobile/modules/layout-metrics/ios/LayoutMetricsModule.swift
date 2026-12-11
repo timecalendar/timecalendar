@@ -8,5 +8,10 @@ public class LayoutMetricsModule: Module {
       ViewName("LayoutMetrics")
       Events("onMetricsChange")
     }
+
+    View(KeyboardCommandsView.self) {
+      ViewName("KeyboardCommands")
+      Events("onCommand")
+    }
   }
 }

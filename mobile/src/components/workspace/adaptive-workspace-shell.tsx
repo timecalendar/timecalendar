@@ -39,6 +39,7 @@ import {
   useWorkspaceLayout,
   useWorkspaceNavigation,
   useWorkspaceState,
+  WorkspaceKeyboardShortcuts,
 } from "@/workspace"
 
 /**
@@ -217,6 +218,7 @@ function ExpandedWorkspaceShell() {
         },
       ]}
     >
+      <WorkspaceKeyboardShortcuts />
       {layout.navigationStyle === "topBar" ? (
         <WorkspaceTopBar
           destinations={destinations}

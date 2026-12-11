@@ -3,6 +3,12 @@ export {
   resolveContinuityTransition,
   WorkspaceContinuityCoordinator,
 } from "./continuity"
+export {
+  dispatchWorkspaceKeyboardCommand,
+  type WorkspaceKeyboardCommand,
+  type WorkspaceKeyboardCommandHandlers,
+  WorkspaceKeyboardShortcuts,
+} from "./keyboard-shortcuts"
 export { NativeLayoutObserver } from "./native-layout-observer"
 export {
   useWorkspaceActions,
