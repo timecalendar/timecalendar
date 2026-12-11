@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url"
 import {
   APP_ID,
   buildDevClientUrl,
+  buildWindowsProcessEnv,
+  chooseEmulatorBackend,
   classifyChanges,
   computeFallbackNativeHash,
   diffPackageJson,
@@ -27,6 +29,7 @@ import {
   readNativeHashRecord,
   resolveEmulatorLaunch,
   resolveNetworkAddresses,
+  resolveWindowsEmulatorLaunch,
   selectAndroidTarget,
   selectIosSimulator,
   writeNativeHashRecord,
@@ -622,6 +625,83 @@ function listAndroidAvds(toolchain) {
     .filter(Boolean)
 }
 
+const SKIPPED_WINDOWS_USER_DIRS = new Set([
+  "Public",
+  "Default",
+  "Default User",
+  "All Users",
+])
+
+function findWindowsEmulator() {
+  if (!isWslHost()) return null
+  if (
+    process.env.PLAYTEST_WINDOWS_EMULATOR &&
+    existsSync(process.env.PLAYTEST_WINDOWS_EMULATOR)
+  ) {
+    return process.env.PLAYTEST_WINDOWS_EMULATOR
+  }
+
+  const candidates = []
+  const usersDir = "/mnt/c/Users"
+  if (existsSync(usersDir)) {
+    try {
+      for (const entry of readdirSync(usersDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || SKIPPED_WINDOWS_USER_DIRS.has(entry.name)) {
+          continue
+        }
+        candidates.push(
+          join(
+            usersDir,
+            entry.name,
+            "AppData",
+            "Local",
+            "Android",
+            "Sdk",
+            "emulator",
+            "emulator.exe",
+          ),
+        )
+      }
+    } catch {
+      // Ignore permission errors on /mnt/c/Users.
+    }
+  }
+  candidates.push("/mnt/c/Android/Sdk/emulator/emulator.exe")
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+function listWindowsAvds(windowsEmulator) {
+  if (!windowsEmulator || !existsSync(windowsEmulator)) return []
+  const res = runSync(windowsEmulator, ["-list-avds"], {
+    env: buildWindowsProcessEnv(process.env),
+    timeout: 10_000,
+  })
+  if (res.status !== 0) return []
+  return res.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
+function resolveAndroidBackend(options, toolchain) {
+  const isWsl = isWslHost()
+  const localAvds = listAndroidAvds(toolchain)
+  const windowsEmulator = isWsl ? findWindowsEmulator() : null
+  const windowsAvds = windowsEmulator ? listWindowsAvds(windowsEmulator) : []
+  const chosen = chooseEmulatorBackend({
+    isWsl,
+    headless: options.headless,
+    forceWslEmulator: options.wslEmulator,
+    windowsEmulator,
+    windowsAvds,
+    localEmulator: toolchain.emulator,
+    localAvds,
+    requestedAvd: options.avd,
+  })
+  return { ...chosen, windowsEmulator, windowsAvds, localAvds }
+}
+
 function getRunningEmulatorAvds(toolchain, devices) {
   const map = {}
   for (const dev of devices) {
@@ -673,11 +753,11 @@ async function ensureAndroidDevice(options, toolchain) {
   }
 
   const devices = await listAndroidDevices(toolchain)
-  const avds = listAndroidAvds(toolchain)
+  const backendInfo = resolveAndroidBackend(options, toolchain)
   const emulatorAvdBySerial = getRunningEmulatorAvds(toolchain, devices)
   const selection = selectAndroidTarget({
     devices,
-    avds,
+    avds: backendInfo.avds,
     requestedSerial: options.serial,
     requestedAvd: options.avd,
     envAvd: process.env.PLAYTEST_ANDROID_AVD,
@@ -699,47 +779,69 @@ async function ensureAndroidDevice(options, toolchain) {
       }`,
     )
   } else {
-    if (!hasExecutable(toolchain.emulator, toolchain.env)) {
+    const isWindowsBackend = backendInfo.backend === "windows"
+    const emuBin = backendInfo.emulator
+    if (!hasExecutable(emuBin, toolchain.env)) {
       throw new Error(
-        `Android emulator binary not found (checked ${toolchain.emulator}). Install the Android Emulator SDK component.`,
+        `Android emulator binary not found (checked ${emuBin}). Install the Android Emulator SDK component.`,
       )
     }
     const isWsl = isWslHost()
-    if (!hasKvmAccess()) {
-      logWarn(
-        "/dev/kvm is not readable/writable — emulator boot may fail or be very slow.",
-      )
-    }
+    let launchArgs
+    let launchEnv
+    let launchHeadless = false
 
-    const launch = resolveEmulatorLaunch({
-      avd: selection.avd,
-      platform: process.platform,
-      isWsl,
-      env: process.env,
-      hasWslgDisplay:
-        existsSync("/mnt/wslg") && existsSync("/tmp/.X11-unix/X0"),
-      hasWaylandSocket: existsSync("/mnt/wslg/runtime-dir/wayland-0"),
-      headless: options.headless,
-      gpuOverride: process.env.PLAYTEST_EMULATOR_GPU,
-    })
-
-    if (launch.headless) {
+    if (isWindowsBackend) {
+      const winLaunch = resolveWindowsEmulatorLaunch({
+        avd: selection.avd,
+        gpuOverride: process.env.PLAYTEST_EMULATOR_GPU,
+      })
+      launchArgs = winLaunch.args
+      launchEnv = buildWindowsProcessEnv(process.env)
       logInfo(
-        `Booting Android AVD ${bold(selection.avd)} (headless, gpu=${launch.gpuMode}) — attach with scrcpy or set DISPLAY to view.`,
+        `Booting Windows Android AVD ${bold(selection.avd)} (native Windows GPU/WHPX, gpu=${winLaunch.gpuMode})...`,
       )
     } else {
-      logInfo(
-        `Booting Android AVD ${bold(selection.avd)} (GUI${
-          launch.extraEnv.DISPLAY ? ` via WSLg ${launch.extraEnv.DISPLAY}` : ""
-        }, gpu=${launch.gpuMode})...`,
-      )
+      if (!hasKvmAccess()) {
+        logWarn(
+          "/dev/kvm is not readable/writable — emulator boot may fail or be very slow.",
+        )
+      }
+      const launch = resolveEmulatorLaunch({
+        avd: selection.avd,
+        platform: process.platform,
+        isWsl,
+        env: process.env,
+        hasWslgDisplay:
+          existsSync("/mnt/wslg") && existsSync("/tmp/.X11-unix/X0"),
+        hasWaylandSocket: existsSync("/mnt/wslg/runtime-dir/wayland-0"),
+        headless: options.headless,
+        gpuOverride: process.env.PLAYTEST_EMULATOR_GPU,
+      })
+      launchArgs = launch.args
+      launchEnv = { ...toolchain.env, ...launch.extraEnv }
+      launchHeadless = launch.headless
+
+      if (launch.headless) {
+        logInfo(
+          `Booting Android AVD ${bold(selection.avd)} (headless, gpu=${launch.gpuMode}) — attach with scrcpy or set DISPLAY to view.`,
+        )
+      } else {
+        logInfo(
+          `Booting Android AVD ${bold(selection.avd)} (GUI${
+            launch.extraEnv.DISPLAY
+              ? ` via WSLg ${launch.extraEnv.DISPLAY}`
+              : ""
+          }, gpu=${launch.gpuMode})...`,
+        )
+      }
     }
 
     const existingSerials = new Set(devices.map((d) => d.serial))
     let emuStderr = ""
     const emuChild = trackChild(
-      spawn(toolchain.emulator, launch.args, {
-        env: { ...toolchain.env, ...launch.extraEnv },
+      spawn(emuBin, launchArgs, {
+        env: launchEnv,
         stdio: ["ignore", "ignore", "pipe"],
       }),
     )
@@ -749,12 +851,13 @@ async function ensureAndroidDevice(options, toolchain) {
     spawnedEmulator = { child: emuChild, serial: null, toolchain }
 
     // Wait for new emulator serial to appear in adb devices.
-    const findDeadline = Date.now() + 90_000
+    const findStart = Date.now()
+    const findDeadline = findStart + 90_000
     while (Date.now() < findDeadline) {
       if (shuttingDown) throw new Error("Interrupted while starting emulator")
       if (emuChild.exitCode !== null) {
         const hint =
-          isWsl && !launch.headless
+          isWsl && !launchHeadless && !isWindowsBackend
             ? "\nHint: on WSL2 if GUI GPU fails, retry with PLAYTEST_EMULATOR_GPU=swiftshader_indirect or --headless."
             : ""
         throw new Error(
@@ -764,7 +867,7 @@ async function ensureAndroidDevice(options, toolchain) {
       const current = await listAndroidDevices(toolchain)
       const added = current.find(
         (d) =>
-          d.isEmulator &&
+          (d.isEmulator || /^127\.0\.0\.1:\d+$/.test(d.serial)) &&
           !existingSerials.has(d.serial) &&
           d.state !== "offline",
       )
@@ -772,6 +875,19 @@ async function ensureAndroidDevice(options, toolchain) {
         serial = added.serial
         spawnedEmulator.serial = serial
         break
+      }
+      // On WSL2 + Windows emulator, if mirrored adb auto-discovery hasn't
+      // picked up the emulator yet after a few seconds, explicitly connect to
+      // any open local emulator adbd port (5555, 5557).
+      if (isWindowsBackend && Date.now() - findStart > 5000) {
+        for (const adbPort of [5555, 5557]) {
+          if (await isTcpPortOpen("127.0.0.1", adbPort, 200)) {
+            runSync(toolchain.adb, ["connect", `127.0.0.1:${adbPort}`], {
+              env: toolchain.env,
+              timeout: 5000,
+            })
+          }
+        }
       }
       await sleepInterruptible(1500)
     }
@@ -1204,15 +1320,31 @@ async function runDryRun(options) {
     const toolchain = resolveAndroidToolchain(options)
     lines.push(`Android SDK:    ${toolchain.sdkRoot ?? "not found"}`)
     const hasAdb = hasExecutable(toolchain.adb, toolchain.env)
-    const avds = listAndroidAvds(toolchain)
+    const backendInfo = resolveAndroidBackend(options, toolchain)
     lines.push(`adb available:  ${hasAdb ? toolchain.adb : "no"}`)
-    lines.push(`Available AVDs: ${avds.length > 0 ? avds.join(", ") : "none"}`)
+    lines.push(
+      `Emulator host:  ${
+        backendInfo.backend === "windows"
+          ? `Windows (${backendInfo.emulator})`
+          : isWslHost()
+            ? "WSL (WSLg)"
+            : "local"
+      }`,
+    )
+    if (backendInfo.windowsEmulator) {
+      lines.push(
+        `Windows AVDs:   ${backendInfo.windowsAvds.length > 0 ? backendInfo.windowsAvds.join(", ") : "none"}`,
+      )
+    }
+    lines.push(
+      `Available AVDs: ${backendInfo.avds.length > 0 ? backendInfo.avds.join(", ") : "none"}`,
+    )
     if (hasAdb) {
       try {
         const devices = await listAndroidDevices(toolchain)
         const selection = selectAndroidTarget({
           devices,
-          avds,
+          avds: backendInfo.avds,
           requestedSerial: options.serial,
           requestedAvd: options.avd,
           envAvd: process.env.PLAYTEST_ANDROID_AVD,

@@ -7,6 +7,8 @@ import { describe, it } from "node:test"
 import {
   APP_SCHEME,
   buildDevClientUrl,
+  buildWindowsProcessEnv,
+  chooseEmulatorBackend,
   classifyChanges,
   computeFallbackNativeHash,
   DEFAULT_BRANCH,
@@ -24,6 +26,7 @@ import {
   readNativeHashRecord,
   resolveEmulatorLaunch,
   resolveNetworkAddresses,
+  resolveWindowsEmulatorLaunch,
   selectAndroidTarget,
   selectIosSimulator,
   writeNativeHashRecord,
@@ -429,6 +432,92 @@ deadbeef               offline transport_id:3
       pickPreferredAvd(["pixel_8", "timecalendar_dev"], undefined, undefined),
       "timecalendar_dev",
     )
+    assert.equal(
+      pickPreferredAvd(
+        ["Pixel_8_API_35", "Pixel_9_API_37"],
+        undefined,
+        undefined,
+      ),
+      "Pixel_9_API_37",
+    )
+  })
+
+  it("prefers Windows emulator.exe on WSL2 when Windows AVDs exist and strips Linux SDK env", () => {
+    const winPreferred = chooseEmulatorBackend({
+      isWsl: true,
+      headless: false,
+      forceWslEmulator: false,
+      windowsEmulator: "/mnt/c/Android/Sdk/emulator/emulator.exe",
+      windowsAvds: ["Pixel_9_API_37"],
+      localEmulator: "/home/runner/Android/Sdk/emulator/emulator",
+      localAvds: ["timecalendar_notifications_api35"],
+    })
+    assert.equal(winPreferred.backend, "windows")
+    assert.deepEqual(winPreferred.avds, ["Pixel_9_API_37"])
+
+    // Falls back to WSL Linux emulator when --wsl-emulator, --headless, or no Windows AVDs
+    assert.equal(
+      chooseEmulatorBackend({
+        isWsl: true,
+        headless: true,
+        windowsEmulator: "/mnt/c/Android/Sdk/emulator/emulator.exe",
+        windowsAvds: ["Pixel_9_API_37"],
+        localAvds: ["timecalendar_notifications_api35"],
+      }).backend,
+      "local",
+    )
+    assert.equal(
+      chooseEmulatorBackend({
+        isWsl: true,
+        forceWslEmulator: true,
+        windowsEmulator: "/mnt/c/Android/Sdk/emulator/emulator.exe",
+        windowsAvds: ["Pixel_9_API_37"],
+        localAvds: ["timecalendar_notifications_api35"],
+      }).backend,
+      "local",
+    )
+    assert.equal(
+      chooseEmulatorBackend({
+        isWsl: true,
+        windowsEmulator: "/mnt/c/Android/Sdk/emulator/emulator.exe",
+        windowsAvds: [],
+        localAvds: ["timecalendar_notifications_api35"],
+      }).backend,
+      "local",
+    )
+    // Explicitly requesting a WSL-only AVD picks local backend
+    assert.equal(
+      chooseEmulatorBackend({
+        isWsl: true,
+        windowsEmulator: "/mnt/c/Android/Sdk/emulator/emulator.exe",
+        windowsAvds: ["Pixel_9_API_37"],
+        localAvds: ["timecalendar_notifications_api35"],
+        requestedAvd: "timecalendar_notifications_api35",
+      }).backend,
+      "local",
+    )
+
+    const winEnv = buildWindowsProcessEnv({
+      PATH: "/usr/bin",
+      ANDROID_HOME: "/home/runner/Android/Sdk",
+      ANDROID_SDK_ROOT: "/home/runner/Android/Sdk",
+      WSLENV: "ANDROID_HOME/p",
+      DISPLAY: ":0",
+    })
+    assert.equal(winEnv.ANDROID_HOME, undefined)
+    assert.equal(winEnv.ANDROID_SDK_ROOT, undefined)
+    assert.equal(winEnv.WSLENV, undefined)
+    assert.equal(winEnv.DISPLAY, undefined)
+    assert.equal(winEnv.PATH, "/usr/bin")
+
+    const winLaunch = resolveWindowsEmulatorLaunch({ avd: "Pixel_9_API_37" })
+    assert.deepEqual(winLaunch.args, [
+      "-avd",
+      "Pixel_9_API_37",
+      "-no-boot-anim",
+      "-no-snapshot-save",
+    ])
+    assert.equal(winLaunch.gpuMode, "native-auto")
   })
 
   it("resolves WSLg GUI vs headless emulator arguments cleanly", () => {
