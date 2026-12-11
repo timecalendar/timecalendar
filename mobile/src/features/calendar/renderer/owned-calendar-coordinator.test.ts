@@ -554,6 +554,50 @@ describe("useOwnedCalendarCoordinator", () => {
       expect(result.current.pixelsPerHour.get()).toBe(90)
     })
 
+    it("keeps a pinch already acknowledged before the first measurement of a returning timeline", async () => {
+      jest.replaceProperty(Platform, "OS", "ios")
+      const onZoomSettled = jest.fn()
+      const frame = { width: 400, height: 600, topInset: 0, bottomInset: 0 }
+      const { result } = await renderHook(useOwnedCalendarCoordinator, {
+        initialProps: {
+          ...props,
+          onZoomSettled,
+          initialVerticalOffset: 500,
+          preserveInitialVerticalOffset: true,
+        },
+      })
+      const handlers = pinchHandlers(result)
+      await act(async () => {
+        handlers.onBegin?.(pinchEvent(1, 60))
+        handlers.onStart?.(pinchEvent(1, 60))
+        handlers.onUpdate?.(pinchEvent(1.5, 60))
+        handlers.onEnd?.(pinchEvent(1.5, 60), true)
+        handlers.onFinalize?.(pinchEvent(1.5, 60), true)
+      })
+      // Settlement drained on JS before the first onViewportLayout arrived.
+      const pinchOffset = 780
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+      scrollTo.mockClear()
+
+      await act(async () => result.current.onViewportGeometryChange(frame))
+
+      expect(scrollTo).not.toHaveBeenCalledWith({ y: 500, animated: false })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+      expect(onZoomSettled).toHaveBeenCalledTimes(1)
+
+      // No returning offset was armed: the automatic insets keep the pinch.
+      scrollTo.mockClear()
+      await act(async () =>
+        result.current.onViewportGeometryChange({
+          ...frame,
+          bottomInset: 34,
+          rawOffset: pinchOffset,
+        }),
+      )
+      expect(scrollTo).not.toHaveBeenCalledWith({ y: 500, animated: false })
+      expect(result.current.pixelsPerHour.get()).toBe(90)
+    })
+
     it("keeps away from now at the committed scale when the clock ticks mid-pinch and the pinch is cancelled", async () => {
       const onTimelineAwayFromNowChange = jest.fn()
       const { result, rerender } = await renderMeasured({

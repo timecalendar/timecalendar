@@ -262,10 +262,13 @@ export function useOwnedCalendarCoordinator({
         (geometry.rawOffset === undefined || viewportResizedRef.current)
       )
         clockAnchor = previous.clockAnchor
-    } else if (unacknowledgedSettledPinch) {
-      // A pinch that settled before this first measurement reached JS owns
-      // the offset at its own scale: neither a returning offset nor now-anchor
-      // should rewind it.
+    } else if (
+      unacknowledgedSettledPinch ||
+      settledZoomSequenceRef.current > 0
+    ) {
+      // A zoom that settled before this first measurement reached JS owns the
+      // offset at its own scale (whether or not JS already acknowledged it):
+      // neither a returning offset nor now-anchor should rewind it.
       rawOffset = zoom.rawOffset.get()
     } else if (preserveInitialVerticalOffset) {
       rawOffset = initialVerticalOffset
