@@ -296,7 +296,8 @@ test("the contract covers every renderer file that declares a worklet", () => {
       (name) =>
         /\.(ts|tsx)$/.test(name) &&
         !/\.test\.tsx?$/.test(name) &&
-        /"worklet"|useAnimated(Style|Props)|Gesture\.\w+\(/.test(
+        // Every hook the runtime workletizes automatically (AUTO_WORKLET_HOOKS).
+        /"worklet"|use(AnimatedStyle|AnimatedProps|DerivedValue|AnimatedReaction|FrameCallback|AnimatedScrollHandler)\b|Gesture\.\w+\(/.test(
           fs.readFileSync(path.join(root, name), "utf8"),
         ),
     )

@@ -521,13 +521,16 @@ export function useOwnedCalendarZoom({
    * revision, so its scale would stay on the UI thread while React and
    * storage keep the baseline. Restores the baseline scale and offset and
    * ends the pinch. Returns whether there was one.
+   *
+   * The baseline offset is restored unclamped: `viewportHeight` already holds
+   * the incoming frame, and clamping against it would move the old frame's
+   * offset (and its clock anchor) before the resize re-anchors it. The
+   * geometry seek clamps the final offset against the new bounds.
    */
   const abandonPinchForGeometry = () => {
     if (!pinchActive.get() && !pinchStarted.get()) return false
     pixelsPerHour.set(pinchBaselineScale.get())
-    rawOffset.set(
-      boundedRawOffset(pinchBaselineOffset.get(), pinchBaselineScale.get()),
-    )
+    rawOffset.set(pinchBaselineOffset.get())
     pinchStarted.set(false)
     pinchActive.set(false)
     return true
@@ -686,6 +689,7 @@ export function useOwnedCalendarZoom({
     pinchGesture,
     pinchInterruptionSequence,
     pinchSequence,
+    pinchSettled,
     pixelsPerHour,
     rawOffset,
     requestZoom,

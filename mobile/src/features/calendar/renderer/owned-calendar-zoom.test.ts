@@ -242,6 +242,43 @@ describe("calendar zoom settlement", () => {
     expect(props.onZoomSettled).not.toHaveBeenCalled()
   })
 
+  it("restores a pinch a rotation abandons to its unclamped baseline offset", async () => {
+    // Landscape: 350 pt of viewport at 60 pt/h ends the day at 1090 (late
+    // evening). Portrait's 800 pt viewport would clamp that to 640.
+    let abandonedAt: number | undefined
+    const onViewportGeometryChange = jest.fn(() => {
+      if (result.current.abandonPinchForGeometry())
+        abandonedAt = result.current.rawOffset.get()
+    })
+    const { result } = await renderHook(useOwnedCalendarZoom, {
+      initialProps: {
+        ...props,
+        initialRawOffset: 1090,
+        onViewportGeometryChange,
+      },
+    })
+    const layout = (width: number, height: number) =>
+      result.current.onViewportLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width, height } },
+      } as Parameters<typeof result.current.onViewportLayout>[0])
+    await act(async () => layout(800, 350))
+    const { handlers } = result.current.pinchGesture
+    await act(async () => {
+      handlers.onBegin?.(pinchEvent())
+      handlers.onStart?.(pinchEvent())
+      handlers.onUpdate?.(pinchEvent(0.8))
+    })
+    expect(result.current.pixelsPerHour.get()).toBe(48)
+
+    // The rotation lands mid-pinch: the layout already holds the portrait
+    // height when the coordinator abandons the pinch.
+    await act(async () => layout(390, 800))
+
+    expect(abandonedAt).toBe(1090)
+    expect(result.current.pixelsPerHour.get()).toBe(60)
+    expect(result.current.pinchActive.get()).toBe(false)
+  })
+
   it("ignores a zoom command while a pinch owns the scale", async () => {
     const { result } = await renderHook(useOwnedCalendarZoom, {
       initialProps: props,
