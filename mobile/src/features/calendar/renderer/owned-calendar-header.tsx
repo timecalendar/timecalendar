@@ -261,6 +261,7 @@ export function OwnedCalendarDateHeader({
   todayLabel,
   onAllDayPress,
   onAllDayOverflow,
+  committedAllDayRows,
 }: {
   registerHeading: (
     dateKey: string,
@@ -277,6 +278,12 @@ export function OwnedCalendarDateHeader({
   todayLabel: string
   onAllDayPress: (uid: string) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
+  /**
+   * The settled page's all-day rows, known even when that page is no longer
+   * mounted (a distant jump, stacked swipes): without it, a header whose
+   * pages are all uncommitted would size to the tallest neighbour.
+   */
+  committedAllDayRows?: number | undefined
 }) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
@@ -291,7 +298,10 @@ export function OwnedCalendarDateHeader({
   // changed per frame would re-layout the timeline below it (onLayout,
   // scrollTo, React renders) on every frame of a swipe. A page with a taller
   // lane is clipped until it settles; the height then changes once.
-  const committedLaneHeight = allDayLaneHeight(allDayLaneRows(pages), rowHeight)
+  const committedLaneHeight = allDayLaneHeight(
+    committedAllDayRows ?? allDayLaneRows(pages),
+    rowHeight,
+  )
   return (
     <View
       testID="owned-calendar-date-header"
@@ -397,6 +407,12 @@ function HeaderSlot({
   rowHeight: number
   onAllDayPress: (uid: string) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
+  /**
+   * The settled page's all-day rows, known even when that page is no longer
+   * mounted (a distant jump, stacked swipes): without it, a header whose
+   * pages are all uncommitted would size to the tallest neighbour.
+   */
+  committedAllDayRows?: number | undefined
 }) {
   const theme = useTheme()
   pagingLog.render("slot")

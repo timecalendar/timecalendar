@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react-native"
 import { Platform } from "react-native"
 import { PointerType, State } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
+import type * as Worklets from "react-native-worklets"
 
 import { useOwnedCalendarZoom } from "./owned-calendar-zoom"
 
@@ -117,6 +118,71 @@ describe("calendar zoom settlement", () => {
       expect.objectContaining({ pixelsPerHour: 108 }),
     )
     expect(result.current.verticalCallbacksBlocked.get()).toBe(false)
+  })
+
+  it("keeps a second pinch that settled before the first one's acknowledgement commits", async () => {
+    // `scheduleOnRN` callbacks queued on the UI thread, run when flushed.
+    const queued: (() => void)[] = []
+    jest
+      .spyOn(
+        jest.requireMock<typeof Worklets>("react-native-worklets"),
+        "scheduleOnRN",
+      )
+      .mockImplementation(((fn: (...args: unknown[]) => void, ...args) => {
+        queued.push(() => fn(...args))
+      }) as typeof Worklets.scheduleOnRN)
+    const flush = async () =>
+      act(async () => {
+        for (const run of queued.splice(0)) run()
+      })
+    const { result, rerender } = await renderHook(useOwnedCalendarZoom, {
+      initialProps: props,
+    })
+    const { handlers } = result.current.pinchGesture
+    await act(async () => {
+      handlers.onBegin?.(pinchEvent())
+      handlers.onStart?.(pinchEvent())
+      handlers.onUpdate?.(pinchEvent(1.5))
+      handlers.onEnd?.(pinchEvent(1.5), true)
+      handlers.onFinalize?.(pinchEvent(1.5), true)
+    })
+    // The first settlement reaches JS; its React commit is still pending.
+    await flush()
+    expect(props.onZoomSettled).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pixelsPerHour: 90, sequence: 1 }),
+    )
+    // A second pinch starts, settles and finalizes on the UI thread first.
+    await act(async () => {
+      handlers.onBegin?.(pinchEvent())
+      handlers.onStart?.(pinchEvent())
+      handlers.onUpdate?.(pinchEvent(1.2))
+      handlers.onEnd?.(pinchEvent(1.2), true)
+      handlers.onFinalize?.(pinchEvent(1.2), true)
+    })
+    expect(result.current.pixelsPerHour.get()).toBe(108)
+    expect(result.current.pinchActive.get()).toBe(false)
+    const secondOffset = result.current.rawOffset.get()
+    scrollTo.mockClear()
+
+    // The first pinch's acknowledgement commits after the second settled.
+    await rerender({ ...props, initialPixelsPerHour: 90, initialRawOffset: 1 })
+
+    expect(result.current.pixelsPerHour.get()).toBe(108)
+    expect(result.current.rawOffset.get()).toBe(secondOffset)
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    // The second settlement reaches JS and commits its own scale.
+    await flush()
+    expect(props.onZoomSettled).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pixelsPerHour: 108, sequence: 2 }),
+    )
+    await rerender({
+      ...props,
+      initialPixelsPerHour: 108,
+      initialRawOffset: secondOffset,
+    })
+    expect(result.current.pixelsPerHour.get()).toBe(108)
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it("ignores sub-point viewport noise in scroll events", async () => {
