@@ -26,6 +26,12 @@ export const Colors = {
     homeHeroDate: "#AD1457",
     logoSurface: "#ffffff",
     separator: "#C6C6C8",
+    calendarCanvas: "#ffffff",
+    calendarChrome: "#FAFAFB",
+    calendarGridLine: "#E5E6EC",
+    calendarTodayColumn: "#E91E6308",
+    calendarDate: "#181B22",
+    calendarWeekday: "#646A78",
     ripple: "#0000001F",
     outline: "#7C7F87",
     scrim: "#00000066",
@@ -55,6 +61,12 @@ export const Colors = {
     homeHeroDate: "#FF80AB",
     logoSurface: "#ffffff",
     separator: "#38383A",
+    calendarCanvas: "#0B0C0F",
+    calendarChrome: "#101216",
+    calendarGridLine: "#1E212A",
+    calendarTodayColumn: "#FF40810C",
+    calendarDate: "#E5E7EE",
+    calendarWeekday: "#8C92A1",
     ripple: "#FFFFFF1F",
     outline: "#80838D",
     scrim: "#00000099",
@@ -87,6 +99,24 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - text            on backgroundSelected  #fff on #2E3135 → 13.07:1 (AAA)
  *   - textSecondary   on background          #B0B4BA on #000 → 10.08:1 (AAA)
  *   - textSecondary   on backgroundElement   #B0B4BA on #212225 → 7.64:1 (AAA)
+ *
+ *   CALENDAR (Notion / Cron editorial surfaces)
+ *   - calendarDate    on calendarChrome   #181B22 on #FAFAFB → 16.52:1 (light, AAA)
+ *   - calendarDate    on calendarChrome   #E5E7EE on #101216 → 15.17:1 (dark, AAA)
+ *   - calendarWeekday on calendarChrome   #646A78 on #FAFAFB →  5.20:1 (light, AA)
+ *   - calendarWeekday on calendarChrome   #8C92A1 on #101216 →  6.02:1 (dark, AA)
+ *   - calendarWeekday on calendarCanvas   #646A78 on #ffffff →  5.42:1 (light, AA)
+ *   - calendarWeekday on calendarCanvas   #8C92A1 on #0B0C0F →  6.28:1 (dark, AA)
+ *   - actionText      on calendarChrome   #C2185B on #FAFAFB →  5.63:1 (light, AA)
+ *   - actionText      on calendarChrome   #FF4081 on #101216 →  5.63:1 (dark, AA)
+ *   - primary         on calendarCanvas   #E91E63 on #ffffff →  4.35:1 (light, UI ✅)
+ *   - primary         on calendarCanvas   #FF4081 on #0B0C0F →  5.87:1 (dark, UI ✅)
+ *   - primary         on calendarChrome   #E91E63 on #FAFAFB →  4.17:1 (light, UI ✅)
+ *   - primary         on calendarChrome   #FF4081 on #101216 →  5.63:1 (dark, UI ✅)
+ *   - text            on calendarChrome   #000 on #FAFAFB    → 20.13:1 (light, AAA)
+ *   - text            on calendarChrome   #fff on #101216    → 18.75:1 (dark, AAA)
+ *   - calendarGridLine & calendarTodayColumn: decorative structural/wash tones
+ *     (hairlines and 3–5% today column tint), exempt from 3:1.
  *
  *   HOME HERO
  *   - text on homeHero             #000 on #FCE4EC → 17.45:1 (light, AAA)

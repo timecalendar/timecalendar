@@ -278,7 +278,7 @@ export function OwnedCalendarShell({
       onLayout={({ nativeEvent }) =>
         coordinator.onShellWidthChange(nativeEvent.layout.width)
       }
-      style={[styles.shell, { backgroundColor: theme.background }]}
+      style={[styles.shell, { backgroundColor: theme.calendarChrome }]}
     >
       <OwnedCalendarDateHeader
         registerHeading={registerHeading}

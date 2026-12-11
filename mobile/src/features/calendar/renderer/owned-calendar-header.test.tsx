@@ -187,6 +187,21 @@ describe("OwnedCalendarDateHeader", () => {
       expect(style.minHeight).toBeGreaterThan(56)
 
       const bar = screen.getByTestId("owned-calendar-all-day-2026-06-16-exams")
+      expect(StyleSheet.flatten(bar.props.style)).toMatchObject({
+        borderRadius: 4,
+        borderWidth: 0,
+      })
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-all-day-2026-06-16-exams-border")
+            .props.style,
+        ),
+      ).toMatchObject({
+        position: "absolute",
+        borderRadius: 4,
+        borderWidth: 1,
+        borderStartWidth: 0,
+      })
       expect(
         screen.queryByTestId("owned-calendar-all-day-2026-06-17-exams"),
       ).toBeNull()

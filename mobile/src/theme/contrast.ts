@@ -129,6 +129,13 @@ const bothSchemes: PairRow[] = [
   ["error", "errorSurface", "ui", "surfaceGrouped"],
   ["actionText", "errorSurface", "body", "background"],
   ["actionText", "errorSurface", "body", "backgroundGrouped"],
+  ["calendarDate", "calendarChrome", "body"],
+  ["calendarWeekday", "calendarChrome", "body"],
+  ["calendarWeekday", "calendarCanvas", "body"],
+  ["actionText", "calendarChrome", "body"],
+  ["primary", "calendarCanvas", "ui"],
+  ["primary", "calendarChrome", "ui"],
+  ["text", "calendarChrome", "body"],
 ]
 
 const perScheme: Record<ContrastScheme, PairRow[]> = {

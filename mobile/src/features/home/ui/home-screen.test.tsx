@@ -173,7 +173,13 @@ const lightAppearance = resolveEventAppearance({
 type HostNode = ReturnType<typeof screen.getByRole>
 
 function expectEventSurface(tile: HostNode) {
-  const [stripe] = tile.children as HostNode[]
+  const [border, stripe] = tile.children as HostNode[]
+  expect(StyleSheet.flatten(border!.props.style)).toMatchObject({
+    position: "absolute",
+    borderWidth: 1,
+    borderStartWidth: 0,
+    borderColor: lightAppearance.border,
+  })
   expect(StyleSheet.flatten(stripe!.props.style)).toMatchObject({
     position: "absolute",
     width: 3,

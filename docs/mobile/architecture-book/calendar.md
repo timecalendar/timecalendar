@@ -146,8 +146,8 @@ the deterministic 24-hour convention. Full-day geometry still begins at midnight
 offsets, so settled day/week pages and Day/Week/Agenda switches preserve the visible time
 without reporting frame-frequency values to React. Gutter labels, minor and major lines, the
 24:00 closing boundary, columns, every mounted page and scroll extent derive from the same scale.
-Vertical column separators and major horizontal hour lines share the separator token; half-hour
-lines use the same token at reduced opacity.
+Vertical column separators and major horizontal hour lines share the `calendarGridLine` token; half-hour
+lines use the same token at reduced opacity. Today's column receives a subtle `calendarTodayColumn` wash.
 Day and Week share the validated environment-independent zoom preference; Agenda neither changes
 nor resets it. Their native platform menu offers 10-pixel Zoom in/out and Reset commands, anchors
 them at the live usable viewport center, disables them at 40/120/60, and announces one settled
@@ -197,13 +197,19 @@ meaningful visible geometry ([ADR 061](./decisions/061-calendar-conflict-pointer
 Boundary-touching targets stay direct; no z-order guess, hidden event, duplicate semantic target, or
 event-count threshold determines this behavior. Native assistive operation remains final QA evidence.
 
-Imported event colors pass through the theme layer's deterministic appearance resolver
+Imported event colors pass through the theme layer's deterministic OKLCH appearance resolver
 (`resolveEventAppearance` from `@/theme`, `src/theme/event-appearance.ts`), shared with `EventSurface`
 so the grid, Home and the agenda draw the same colors for one event (ADR
-[076](./decisions/076-event-surface.md)). It validates six-digit sRGB input, composites an opaque
-scheme-aware surface, selects a foreground with at least 4.5:1 contrast, and adjusts a source-derived
-boundary cue to at least 3:1 against the canvas. The high-text-contrast signal is `useIncreasedContrast`
-(`src/hooks/use-increased-contrast.ts`): Android's supported setting strengthens the wash/outline;
+[076](./decisions/076-event-surface.md)). It validates six-digit sRGB input, derives a chroma-preserving
+scheme-aware opaque surface (separated from `calendarCanvas` in dark mode and `backgroundGrouped` in light
+mode), selects hue-tinted `foreground` and `secondaryForeground` inks that both meet at least 4.5:1
+contrast (7:1 under increased contrast), derives a 1px hue-tinted `border` overlay (painted independently
+of Yoga layout so point markers and line budgets are unaffected, with continuation edges left open), and
+adjusts a source-derived `accent` stripe to at least 3:1 against the canvas (4.5:1 under increased
+contrast). The high-text-contrast signal is `useIncreasedContrast`
+(`src/hooks/use-increased-contrast.ts`): Android's supported setting raises the text/accent floors and
+replaces the 1px inner border with a foreground `outline` (2px on timed tiles and `EventSurface`, 1px on
+all-day bars);
 unsupported platforms deterministically use the normal policy. Host tests prove values, geometry, semantics and routing. Physical target feel,
 increased-contrast rendering, VoiceOver and TalkBack remain T28 device evidence.
 Shared time-grid helpers still default to 07:00–21:00; only the owned shell opts into

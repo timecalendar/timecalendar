@@ -137,9 +137,10 @@ These rules guard real product touchables (interactive controls declare `accessi
   `home.event.hint.details` / `home.event.hint.edit` hint, the agenda its
   `calendar.agenda.event.openLabel` / `openLabelWithProgress` composition. Each label begins with
   the event title, so Maestro's title-anchored name selectors match.
-- Tile text is `EventSurfaceText` in the resolver's foreground, which meets 4.5:1 on the surface
-  for every palette color and a 216-color sRGB grid in both schemes and both contrast policies
-  (`src/theme/event-appearance.test.ts`). The checklist pill on a tile draws in the same
+- Tile text is `EventSurfaceText` in the resolver's `foreground` (and `secondaryForeground` for
+  calendar-grid location metadata), both of which meet ≥ 4.5:1 (≥ 7:1 under increased contrast) on
+  the surface for every palette color and a 216-color sRGB grid in both schemes and both contrast
+  policies (`src/theme/event-appearance.test.ts`). The checklist pill on a tile draws in the same
   foreground (`Badge` tone `onEventSurface`), with complete and partial told apart by glyph.
 - `numberOfLines` is a required prop, so a tile line is always capped (an uncapped iOS `Text`
   clips a long last word). There is no `adjustsFontSizeToFit`: tile text grows with the OS text
