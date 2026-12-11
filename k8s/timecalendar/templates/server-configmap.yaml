@@ -70,9 +70,9 @@ data:
   OTEL_ENABLED: {{ .Values.timecalendar.otel.enabled | quote }}
   OTEL_EXPORTER_URL: {{ .Values.timecalendar.otel.exporterUrl }}
   {{- if .Values.featureFlags.enabled }}
-  {{- $fliptEnvironment := .Values.featureFlags.environment | default "" | trim }}
+  {{- $fliptEnvironment := .Values.featureFlags.environment | default "" | toString | trim }}
   {{- if not $fliptEnvironment }}
-  {{- $fliptEnvironment = printf "%s-%s" (include "timecalendar.fullname" .) (required "featureFlags.enabled needs environment (or featureFlags.environment) to name the Flipt environment" (.Values.environment | default "" | trim)) }}
+  {{- $fliptEnvironment = printf "%s-%s" (include "timecalendar.fullname" .) (required "featureFlags.enabled needs environment (or featureFlags.environment) to name the Flipt environment" (.Values.environment | default "" | toString | trim)) }}
   {{- end }}
 
   # Feature flags (Flipt). FLIPT_TOKEN comes from timecalendar-env-secret.

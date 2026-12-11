@@ -47,6 +47,13 @@ export type CachingProviderOptions = Readonly<{
 }>
 
 /**
+ * A flag still failing is retried, and its failure renewed, every TTL while
+ * it is evaluated. One not failing again for this many TTLs no longer counts
+ * towards the outage.
+ */
+const FAILURE_MEMORY_TTLS = 3
+
+/**
  * Error codes that are the flag source's real answer about the flag. Any
  * other code (GENERAL, PROVIDER_NOT_READY, one OFREP adds later...) describes
  * the source failing, and keeps the last known value.
@@ -86,8 +93,12 @@ export class CachingProvider implements Provider {
   >()
   private readonly undefinedFlags = new Set<string>()
   private readonly now: () => number
-  /** Flags whose last evaluation failed: the outage lasts while any does. */
-  private readonly failingFlags = new Set<string>()
+  /**
+   * Flags whose last evaluation failed, with when: the outage lasts while
+   * any of them failed recently.
+   */
+  private readonly failingFlags = new Map<string, number>()
+  private outage = false
   private closed = false
 
   constructor(
@@ -227,7 +238,11 @@ export class CachingProvider implements Provider {
     } catch (error) {
       failure = error instanceof Error ? error : new Error(String(error))
     }
-    if (this.closed) throw failure
+    if (this.closed) {
+      if (previousAnswer)
+        return { ...previousAnswer, reason: StandardResolutionReasons.STALE }
+      throw failure
+    }
 
     this.failed(flagKey, failure)
     return serve(this.store(key, { answer: previousAnswer, failure }))
@@ -287,14 +302,17 @@ export class CachingProvider implements Provider {
   }
 
   /**
-   * Logs the outage when the first flag starts failing, and the recovery
-   * when the last one answers again, so one flag failing while another
-   * answers does not log every TTL.
+   * Logs the outage when a first flag starts failing, and the recovery once
+   * no flag has failed recently, so one flag failing while another answers
+   * does not log every TTL. A failing flag that stops being evaluated is
+   * forgotten after a few TTLs, so it cannot hide the recovery, or the next
+   * outage, of the flags still in use.
    */
   private failed(flagKey: string, failure: Error) {
-    const outageStarts = this.failingFlags.size === 0
-    this.failingFlags.add(flagKey)
-    if (!outageStarts) return
+    this.forgetQuietFailures()
+    this.failingFlags.set(flagKey, this.now())
+    if (this.outage) return
+    this.outage = true
     this.logger.warn(
       `${this.inner.metadata.name} cannot evaluate flags (${describeFailure(
         failure,
@@ -303,8 +321,17 @@ export class CachingProvider implements Provider {
   }
 
   private recovered(flagKey: string) {
-    if (!this.failingFlags.delete(flagKey) || this.failingFlags.size > 0) return
+    this.failingFlags.delete(flagKey)
+    this.forgetQuietFailures()
+    if (!this.outage || this.failingFlags.size > 0) return
+    this.outage = false
     this.logger.log(`${this.inner.metadata.name} evaluates flags again`)
+  }
+
+  private forgetQuietFailures() {
+    const since = this.now() - FAILURE_MEMORY_TTLS * this.options.ttlMs
+    for (const [flagKey, failedAt] of this.failingFlags)
+      if (failedAt < since) this.failingFlags.delete(flagKey)
   }
 }
 
