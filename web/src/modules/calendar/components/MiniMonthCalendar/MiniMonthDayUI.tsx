@@ -18,7 +18,7 @@ export type MiniMonthDayUIProps = {
 }
 
 const textColor = (
-  palette: Theme["palette"],
+  palette: Pick<Theme["palette"], "fg" | "accent">,
   {
     selected,
     today,
