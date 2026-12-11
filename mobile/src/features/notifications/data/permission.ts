@@ -5,6 +5,7 @@ import {
 import { useEffect, useSyncExternalStore } from "react"
 import { AppState, Platform } from "react-native"
 
+import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import {
   getNotificationPermissionStatus,
   type NotificationPermissionStatus,
@@ -195,6 +196,7 @@ export async function ensureNotificationPermission(
   // Defer automatic prompting while the install ID is unavailable so the first
   // automatic request is always stamped and cannot prompt twice after recovery.
   if (
+    isScreenshotDemoActive() ||
     status !== "not_determined" ||
     !mayPrompt ||
     installId === null ||

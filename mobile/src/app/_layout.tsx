@@ -278,7 +278,10 @@ export default function RootLayout() {
                 sheet — Stack siblings of (tabs), reached from Settings (and the
                 reusable TasksHubSummaryCard). Deep-linkable:
                 timecalendar-dev://tasks. */}
-                  <Stack.Screen name="tasks" />
+                  <Stack.Screen
+                    name="tasks"
+                    options={pageRoute({ largeTitle: true })}
+                  />
                   <Stack.Screen
                     name="task-add"
                     options={sheetRoute({ detent: "large", android: "modal" })}

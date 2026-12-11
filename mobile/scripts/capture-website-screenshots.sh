@@ -149,7 +149,6 @@ import sys
 
 device_name = sys.argv[1]
 runtime_filter = sys.argv[2]
-sim_label = f"TimeCalendar Screenshots ({device_name})"
 
 def run_json(*args):
     out = subprocess.check_output(["xcrun", "simctl", *args, "--json"], text=True)
@@ -171,19 +170,70 @@ def version_key(r):
     return tuple(int(p) for p in re.findall(r"\d+", r.get("version", "0")))
 
 runtimes.sort(key=version_key, reverse=True)
-target_runtime = runtimes[0]["identifier"]
+
+def find_supported_type(runtime, name):
+    return next(
+        (dt for dt in runtime.get("supportedDeviceTypes", []) if dt.get("name") == name),
+        None,
+    )
+
+target_runtime_obj = None
+match_type = None
+effective_device_name = device_name
+
+for r in runtimes:
+    dt = find_supported_type(r, device_name)
+    if dt is not None:
+        target_runtime_obj = r
+        match_type = dt
+        break
+
+if target_runtime_obj is None:
+    target_runtime_obj = runtimes[0]
+    supported = target_runtime_obj.get("supportedDeviceTypes", [])
+
+    def iphone_gen(name):
+        m = re.match(r"^iPhone (\d+)(.*)$", name)
+        return (int(m.group(1)), m.group(2).strip()) if m else None
+
+    want_pro_max = "Pro Max" in device_name
+    want_pro = "Pro" in device_name and not want_pro_max
+
+    candidates = []
+    for dt in supported:
+        parsed = iphone_gen(dt.get("name", ""))
+        if not parsed:
+            continue
+        gen, suffix = parsed
+        if want_pro_max and suffix == "Pro Max":
+            candidates.append((gen, dt))
+        elif want_pro and suffix == "Pro":
+            candidates.append((gen, dt))
+        elif not want_pro and not want_pro_max and suffix == "":
+            candidates.append((gen, dt))
+
+    if candidates:
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        match_type = candidates[0][1]
+        effective_device_name = match_type["name"]
+        print(
+            f"Note: {device_name} requires a newer iOS runtime than installed "
+            f"(latest available: iOS {target_runtime_obj.get('version', '?')}); "
+            f"falling back to {effective_device_name}.",
+            file=sys.stderr,
+        )
+    else:
+        sys.exit(f"NO_COMPATIBLE_DEVICETYPE:{device_name}")
+
+target_runtime = target_runtime_obj["identifier"]
+sim_label = f"TimeCalendar Screenshots ({effective_device_name})"
 
 devices_by_runtime = run_json("list", "devices", "available")["devices"]
-for candidate_name in (sim_label, device_name):
+for candidate_name in (sim_label, effective_device_name):
     for d in devices_by_runtime.get(target_runtime, []):
         if d.get("name") == candidate_name and d.get("isAvailable", True):
             print(f"EXISTING\t{d['udid']}\t{d['name']}\t{target_runtime}")
             sys.exit(0)
-
-devicetypes = run_json("list", "devicetypes")["devicetypes"]
-match_type = next((dt for dt in devicetypes if dt.get("name") == device_name), None)
-if match_type is None:
-    sys.exit(f"NO_DEVICETYPE:{device_name}")
 
 udid = subprocess.check_output(
     ["xcrun", "simctl", "create", sim_label, match_type["identifier"], target_runtime],
@@ -212,8 +262,9 @@ apply_status_bar() {
 
 confirm_ios_open_prompt_if_present() {
   # On a fresh simulator, iOS may show a one-time "Open in TimeCalendar?" sheet
-  # the very first time a custom URL scheme is invoked. If Maestro is available,
-  # dismiss it automatically; otherwise rely on the app already being foregrounded.
+  # the very first time a custom URL scheme is invoked, or a notifications
+  # permission alert on cold start. If Maestro is available, dismiss them
+  # automatically so captures stay clean.
   if ! command -v maestro >/dev/null 2>&1; then
     return
   fi
@@ -228,6 +279,13 @@ appId: $APP_ID
     optional: true
 - tapOn:
     text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 2000
+    optional: true
+- tapOn:
+    text: "Allow"
     optional: true
 EOF
   maestro --device "$SIMULATOR_UDID" test "$tmp_flow" >/dev/null 2>&1 || true
