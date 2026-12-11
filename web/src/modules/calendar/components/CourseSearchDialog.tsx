@@ -1,8 +1,11 @@
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
+import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import SearchRounded from "@mui/icons-material/SearchRounded"
 import Box from "@mui/material/Box"
+import Chip from "@mui/material/Chip"
 import Dialog from "@mui/material/Dialog"
 import InputBase from "@mui/material/InputBase"
+import Stack from "@mui/material/Stack"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
@@ -76,12 +79,27 @@ function SearchPanel({
   phone,
 }: Omit<CourseSearchDialogProps, "open"> & { phone: boolean }) {
   const [query, setQuery] = useState("")
+  const [examsOnly, setExamsOnly] = useState(false)
   const [active, setActive] = useState(0)
   const deferredQuery = useDeferredValue(query)
   const listboxId = useId()
   const optionId = (index: number) => `${listboxId}-option-${index}`
 
-  const search = useMemo(() => createEventSearch(events), [events])
+  const filteredEvents = useMemo(
+    () =>
+      examsOnly
+        ? events.filter((event) =>
+            event.examResolution
+              ? event.examResolution.isExam
+              : event.type === "exam",
+          )
+        : events,
+    [events, examsOnly],
+  )
+  const search = useMemo(
+    () => createEventSearch(filteredEvents),
+    [filteredEvents],
+  )
   const results = useMemo(
     () => search(deferredQuery, now),
     [search, deferredQuery, now],
@@ -226,9 +244,28 @@ function SearchPanel({
           flexShrink: 0,
         }}
       >
-        <Typography variant="label" component="h2">
-          {hasQuery ? "Résultats" : "Prochains cours"}
-        </Typography>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+          <Typography variant="label" component="h2">
+            {hasQuery
+              ? "Résultats"
+              : examsOnly
+                ? "Prochains examens"
+                : "Prochains cours"}
+          </Typography>
+          <Chip
+            size="small"
+            icon={<SchoolRounded sx={{ fontSize: 14 }} />}
+            label="Examens"
+            variant={examsOnly ? "filled" : "outlined"}
+            color={examsOnly ? "primary" : "default"}
+            aria-pressed={examsOnly}
+            onClick={() => {
+              setExamsOnly((value) => !value)
+              setActive(0)
+            }}
+            sx={{ height: 22, fontSize: "0.7rem", fontWeight: 700 }}
+          />
+        </Stack>
         <Typography
           variant="caption"
           role="status"

@@ -1,3 +1,5 @@
+import type { ExamResolution } from "./helpers/examDetection"
+
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by `parseSyncedCalendars` before they reach the store or any style.
 
@@ -89,4 +91,12 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarId: string
   calendarName: string
   calendarColor: string
+  /** Original feed title when customized by a local subject rule. */
+  originalTitle?: string
+  /** Local persistent note attached to the course's subject. */
+  subjectNote?: string
+  /** True when a local subject rule restyles this event. */
+  isCustomized?: boolean
+  /** Tri-state local exam resolution (occurrence > subject > auto). */
+  examResolution?: ExamResolution
 }

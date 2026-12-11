@@ -14,6 +14,9 @@ const MAX_OCCURRENCES_PER_COURSE = 4
 type SearchableEvent = Pick<
   WorkspaceEvent,
   | "title"
+  | "originalTitle"
+  | "subjectNote"
+  | "type"
   | "start"
   | "end"
   | "location"
@@ -26,9 +29,11 @@ type SearchableEvent = Pick<
 const FUSE_OPTIONS: IFuseOptions<SearchableEvent> = {
   keys: [
     { name: "title", weight: 3 },
+    { name: "originalTitle", weight: 2.5 },
     { name: "location", weight: 2 },
     { name: "teachers", weight: 2 },
     { name: "tags.name", weight: 1.5 },
+    { name: "subjectNote", weight: 1.5 },
     { name: "calendarName", weight: 1 },
     { name: "description", weight: 0.5 },
   ],

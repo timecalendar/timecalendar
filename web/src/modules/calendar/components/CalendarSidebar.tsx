@@ -1,13 +1,16 @@
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import Box from "@mui/material/Box"
 import Divider from "@mui/material/Divider"
 import Drawer from "@mui/material/Drawer"
 import { startOfMonth } from "date-fns"
-import { ThemeModeToggle } from "@/design/components"
+import { AppButton, ThemeModeToggle } from "@/design/components"
+import type { ExamOverrides } from "../helpers/examDetection"
 import type { WorkspaceStore } from "../store/calendarStore"
 import type { SavedCalendar, WorkspaceEvent } from "../types"
 import { CalendarList } from "./CalendarList"
 import { MiniMonthCalendar } from "./MiniMonthCalendar"
 import { NextCourseCard } from "./NextCourseCard"
+import { UpcomingExamsPanel } from "./UpcomingExamsPanel"
 
 export const SIDEBAR_WIDTH = 284
 
@@ -21,10 +24,13 @@ export type CalendarSidebarProps = {
   events: readonly WorkspaceEvent[]
   calendars: readonly SavedCalendar[]
   nextCourse: WorkspaceEvent | null
+  examOverrides: ExamOverrides
+  customizedSubjectCount: number
   store: WorkspaceStore
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
+  onOpenSubjects: () => void
   onExportCalendar: (calendar: SavedCalendar) => void
 }
 
@@ -38,10 +44,13 @@ export function CalendarSidebar({
   events,
   calendars,
   nextCourse,
+  examOverrides,
+  customizedSubjectCount,
   store,
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
+  onOpenSubjects,
   onExportCalendar,
 }: CalendarSidebarProps) {
   const content = (
@@ -76,6 +85,31 @@ export function CalendarSidebar({
           onAddCalendar()
         }}
         onExport={onExportCalendar}
+      />
+      <AppButton
+        variant="soft"
+        size="small"
+        fullWidth
+        startIcon={<PaletteOutlined />}
+        onClick={() => {
+          if (mobile) onClose()
+          onOpenSubjects()
+        }}
+        sx={{ justifyContent: "flex-start" }}
+      >
+        {customizedSubjectCount > 0
+          ? `Matières (${customizedSubjectCount} perso)`
+          : "Couleurs & matières"}
+      </AppButton>
+      <UpcomingExamsPanel
+        events={events}
+        now={now}
+        examOverrides={examOverrides}
+        store={store}
+        onOpenEvent={(event) => {
+          if (mobile) onClose()
+          onOpenEvent(event)
+        }}
       />
       <Box sx={{ flex: 1 }} />
       {nextCourse && (
