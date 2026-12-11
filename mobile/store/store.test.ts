@@ -108,12 +108,12 @@ function filesUnder(directory: string): string[] {
 
 /**
  * A timecalendar.app URL resolves to a web/ TanStack Start route file (and its
- * anchor). `/a/b` is served by `src/routes/a/b.tsx` or `src/routes/a/b/index.tsx`.
+ * anchor). `/a/b` is served by `src/app/a/b.tsx` or `src/app/a/b/index.tsx`.
  */
 function expectServedByWeb(url: string) {
   const { origin, pathname, hash } = new URL(url)
   expect(origin).toBe(SITE)
-  const routes = join(webDirectory, "src", "routes")
+  const routes = join(webDirectory, "src", "app")
   const routeFile = [
     join(routes, `${pathname}.tsx`),
     join(routes, pathname, "index.tsx"),
@@ -124,17 +124,25 @@ function expectServedByWeb(url: string) {
   })
   if (hash) {
     // The page module of the route's section (`src/modules/support/` for
-    // /support) or the privacy policy's module renders the anchor.
+    // /support), the privacy policy's module, or a locale catalog (section ids
+    // such as `"id": "contact"`) renders the anchor.
     const section = pathname.split("/")[1] ?? ""
     const modules = join(webDirectory, "src", "modules")
     const sources = [
       readFileSync(routeFile ?? "", "utf8"),
-      ...[join(modules, section), join(modules, "privacy-policy")]
+      ...[
+        join(modules, section),
+        join(modules, "privacy-policy"),
+        join(webDirectory, "src", "locales"),
+      ]
         .filter((directory) => existsSync(directory))
         .flatMap((directory) => filesUnder(directory))
         .map((file) => readFileSync(file, "utf8")),
     ].join("\n")
-    expect(sources).toContain(`id="${hash.slice(1)}"`)
+    const id = hash.slice(1)
+    expect(
+      sources.includes(`id="${id}"`) || sources.includes(`"id": "${id}"`),
+    ).toBe(true)
   }
 }
 
@@ -333,21 +341,39 @@ describe("the app's own privacy link", () => {
 
 describe("the support pages", () => {
   const supportDirectory = join(webDirectory, "src", "modules", "support")
-  const pages = [
-    { locale: "fr", page: "fr/SupportFrUI.tsx", feedback: "FeedbackFrUI" },
-    { locale: "en", page: "en/SupportEnUI.tsx", feedback: "FeedbackEnUI" },
-  ] as const
-  const component = (path: string) =>
-    readFileSync(join(supportDirectory, "components", path), "utf8")
+  const component = (name: string) =>
+    readFileSync(join(supportDirectory, "components", `${name}.tsx`), "utf8")
+  const catalog = (locale: string) =>
+    JSON.parse(
+      readFileSync(
+        join(webDirectory, "src", "locales", locale, "support.json"),
+        "utf8",
+      ),
+    ) as {
+      sections: { contact: { id: string } }
+      contact: { body: string; privacy: string }
+    }
 
-  for (const { locale, page, feedback } of pages)
-    it(`gives the contact, the issue tracker and the ${locale} privacy policy`, () => {
-      expect(component(page)).toContain(`<${feedback} />`)
-      const source = component(`${locale}/${feedback}.tsx`)
-      expect(source).toContain("<ContactEmailUI />")
-      expect(source).toContain("GITHUB_ISSUES_URL")
-      expect(source).toContain(`PRIVACY_POLICY_PATHS.${locale}`)
-      expect(source).toContain('id="contact"')
+  it("renders the feedback block on every locale's page", () => {
+    expect(component("SupportContentUI")).toContain(
+      "<FeedbackUI lang={lang} />",
+    )
+  })
+
+  it("gives the contact, the issue tracker and the page's privacy policy", () => {
+    const source = component("FeedbackUI")
+    expect(source).toContain("<ContactEmailUI />")
+    expect(source).toContain("GITHUB_ISSUES_URL")
+    expect(source).toContain("PRIVACY_POLICY_PATHS[lang]")
+    expect(source).toContain('section="contact"')
+  })
+
+  for (const locale of ["fr", "en"] as const)
+    it(`anchors the ${locale} contact section and links its privacy policy`, () => {
+      const { sections, contact } = catalog(locale)
+      expect(sections.contact.id).toBe("contact")
+      expect(contact.body).toContain("<contact/>")
+      expect(contact.privacy).toMatch(/<privacy>.+<\/privacy>/)
     })
 
   it("links the public issue tracker", () => {

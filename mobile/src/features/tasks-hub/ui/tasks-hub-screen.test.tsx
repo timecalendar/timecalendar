@@ -201,7 +201,9 @@ describe("TasksHubScreen", () => {
       const empty = view.getByTestId("tasks-hub-empty")
       expect(within(empty).getByText("No tasks")).toBeTruthy()
       expect(
-        within(empty).getByText("No exams in the next 30 days"),
+        within(empty).getByText(
+          "Tasks you add to a class and exams in the next 30 days show up here.",
+        ),
       ).toBeTruthy()
       // Nothing else stacks above or below it.
       expect(sectionKeys(view)).toEqual([])
@@ -239,7 +241,9 @@ describe("TasksHubScreen", () => {
       const view = await renderHub(hub([]))
       expect(view.getByText("Aucune tâche")).toBeTruthy()
       expect(
-        view.getByText("Aucun examen dans les 30 prochains jours"),
+        view.getByText(
+          "Les tâches ajoutées à vos cours et les examens des 30 prochains jours s’affichent ici.",
+        ),
       ).toBeTruthy()
       expect(view.getByText("Ajouter une tâche")).toBeTruthy()
     })

@@ -140,13 +140,13 @@ describe.each([
   [
     "en",
     "No recent changes",
-    "Timetable updates will appear here.",
+    "When a class in your timetable changes, you’ll see it here.",
     "Loading recent changes",
   ],
   [
     "fr",
     "Aucune modification récente",
-    "Les changements d'emploi du temps apparaîtront ici.",
+    "Quand un cours de votre emploi du temps change, vous le verrez ici.",
     "Chargement des modifications récentes",
   ],
 ] as const)(

@@ -288,8 +288,11 @@ describe("SchoolGroupPickerScreen", () => {
 
   it("shows the empty state", async () => {
     mockUseSchoolGroups.mockReturnValue(ready([]))
-    const { getByRole } = await render(<SchoolGroupPickerScreen />)
+    const { getByRole, getByText } = await render(<SchoolGroupPickerScreen />)
     expect(getByRole("header", { name: "No groups available." })).toBeTruthy()
+    expect(
+      getByText("Try again later, or go back and choose another school."),
+    ).toBeTruthy()
   })
 
   describe.each(["ios", "android"] as const)("error state on %s", (os) => {

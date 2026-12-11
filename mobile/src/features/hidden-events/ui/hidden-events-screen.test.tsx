@@ -135,7 +135,11 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     window.mockRestore()
     expect(screen.getByText("No hidden events")).toBeTruthy()
-    expect(screen.getByText("Events you hide will appear here.")).toBeTruthy()
+    expect(
+      screen.getByText(
+        "Hide an event from its details to keep it off your calendar.",
+      ),
+    ).toBeTruthy()
     expect(
       screen.getByTestId("hidden-events-empty-symbol", {
         includeHiddenElements: true,
@@ -159,7 +163,9 @@ describe("HiddenEventsScreen", () => {
     await render(<HiddenEventsScreen />)
     expect(screen.getByText("Aucun événement masqué")).toBeTruthy()
     expect(
-      screen.getByText("Les événements que vous masquez apparaîtront ici."),
+      screen.getByText(
+        "Masquez un événement depuis ses détails pour le retirer de votre calendrier.",
+      ),
     ).toBeTruthy()
   })
 
