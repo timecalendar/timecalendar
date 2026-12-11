@@ -57,7 +57,6 @@ import {
   PagerSlot,
   PagerSlotsContext,
 } from "./owned-calendar-pager-slot"
-import { pagingLog } from "./owned-calendar-paging-log"
 import type {
   CalendarZoomCommand,
   CalendarZoomSettlement,
@@ -310,7 +309,6 @@ export function OwnedCalendarShell({
   const nowLabel = t("calendar.nowLabel", {
     time: formatClockTime(currentDate, locale, displayZone, uses24HourClock),
   })
-  const presentStartedAt = pagingLog.now()
   const pages = mountedIndexes.map((index) => {
     const presentation = presentPage(index)
     const isCommitted = index === settled
@@ -324,7 +322,6 @@ export function OwnedCalendarShell({
       hasToday,
     }
   })
-  pagingLog.present(pagingLog.now() - presentStartedAt)
 
   const pageSlots = pages.map((page) => (
     <PagerSlot

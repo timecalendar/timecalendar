@@ -86,6 +86,7 @@ describe("Expo distribution configuration", () => {
     expect(config.name).toBe("TimeCalendar (Perf)")
     expect(config.updates).toEqual({ enabled: false })
     expect(config.extra?.appVariant).toBe("development")
+    expect(config.extra?.perfVariant).toBe(true)
     expect(config.mods?.android).toEqual(
       expect.objectContaining({
         appBuildGradle: expect.any(Function),
@@ -282,6 +283,7 @@ describe("Expo distribution configuration", () => {
     expect(config.extra).toEqual({
       appVariant: "development",
       backendEnvironmentCapability: "preview",
+      perfVariant: false,
     })
     expect(config.ios?.bundleIdentifier).toBe("fr.samuelprak.timecalendar.dev")
     expect(config.ios?.googleServicesFile).toBe(

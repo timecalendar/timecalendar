@@ -777,7 +777,7 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     },
     "./calendar-focus-observer": { __esModule: true, default: "FocusObserver" },
     "./owned-calendar-paging-log": {
-      pagingLog: { mount: () => {}, render: () => {} },
+      pagingLog: { mount: () => {}, settle: () => {} },
     },
   }
   imports["./owned-calendar-geometry"] = evaluate(
