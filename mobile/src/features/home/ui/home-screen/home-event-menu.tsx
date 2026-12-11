@@ -113,11 +113,11 @@ export function HomeEventMenu({
     return (
       <FullWidthMenuView
         ref={menuRef}
-        testID={testID}
+        {...(testID === undefined ? {} : { testID })}
         shouldOpenOnLongPress
         actions={actions}
         onPressAction={onPressAction}
-        style={style}
+        {...(style === undefined ? {} : { style })}
       >
         {children}
       </FullWidthMenuView>
