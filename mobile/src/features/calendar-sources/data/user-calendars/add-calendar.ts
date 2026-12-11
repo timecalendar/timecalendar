@@ -10,6 +10,7 @@ import {
   useCreateCalendar,
 } from "@/features/calendar-sources/data/create"
 
+import { cancelPendingServerCalendarDelete } from "./pending-deletes"
 import { upsert } from "./repository"
 import { fromCalendarForPublic } from "./types"
 
@@ -103,6 +104,7 @@ export function useAddCalendar(): UseAddCalendar {
           checkpoint.token,
         )
       }
+      cancelPendingServerCalendarDelete(checkpoint.dto.token)
       await upsert(fromCalendarForPublic(checkpoint.dto))
       checkpoint.completed = true
     })

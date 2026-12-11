@@ -10,10 +10,7 @@ import {
   ExportGuideLocale,
 } from "modules/export-guide/models/export-guide.model"
 import { ExportGuideCatalogueStore } from "modules/export-guide/stores/export-guide-catalogue.store"
-import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
-import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.service"
 
-export const EXPORT_GUIDE_FEATURE_FLAG = FEATURE_FLAGS.exportGuidesV1.key
 export const EXPORT_GUIDE_UNAVAILABLE_MESSAGE =
   "Export guide catalogue unavailable"
 
@@ -30,29 +27,13 @@ export class ExportGuideService {
     ExportGuideRepresentation
   >()
 
-  constructor(
-    private readonly featureFlags: FeatureFlagService,
-    private readonly catalogues: ExportGuideCatalogueStore,
-  ) {}
+  constructor(private readonly catalogues: ExportGuideCatalogueStore) {}
 
-  async get(
+  get(
     locale: ExportGuideLocale,
     clientSchema: 1,
     catalogueVersion?: string,
-  ): Promise<ExportGuideRepresentation> {
-    let enabled: boolean
-    try {
-      enabled =
-        (await this.featureFlags.evaluateFlag(
-          EXPORT_GUIDE_FEATURE_FLAG,
-          FEATURE_FLAGS.exportGuidesV1.defaultValue,
-        )) === true
-    } catch {
-      enabled = false
-    }
-    if (!enabled)
-      throw new ServiceUnavailableException(EXPORT_GUIDE_UNAVAILABLE_MESSAGE)
-
+  ): ExportGuideRepresentation {
     try {
       const bundle = this.catalogues.find(catalogueVersion)
       if (!bundle) {

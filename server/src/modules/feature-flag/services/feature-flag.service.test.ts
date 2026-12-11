@@ -1,7 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing"
 import { Client, getOpenFeatureClientToken } from "@openfeature/nestjs-sdk"
 import { InMemoryProvider, OpenFeature } from "@openfeature/server-sdk"
-import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import { FeatureFlagService } from "./feature-flag.service"
 
 describe("FeatureFlagService", () => {
@@ -233,6 +232,7 @@ describe("FeatureFlagService", () => {
 })
 
 describe("FeatureFlagService with a real OpenFeature client", () => {
+  const booleanFlag = { key: "demo-flag", defaultValue: false } as const
   const variantFlag = {
     key: "onboarding-copy",
     variants: ["short", "long"],
@@ -263,14 +263,14 @@ describe("FeatureFlagService with a real OpenFeature client", () => {
   describe("isEnabled", () => {
     it("returns an enabled flag's value", async () => {
       await useFlags({
-        "export-guides-v1": {
+        "demo-flag": {
           disabled: false,
           variants: { on: true, off: false },
           defaultVariant: "on",
         },
       })
 
-      expect(await service.isEnabled(FEATURE_FLAGS.exportGuidesV1)).toBe(true)
+      expect(await service.isEnabled(booleanFlag)).toBe(true)
     })
 
     it("returns the registry default for a disabled flag", async () => {
@@ -314,7 +314,7 @@ describe("FeatureFlagService with a real OpenFeature client", () => {
       expect(
         await service.isEnabled({ key: "unknown", defaultValue: true }),
       ).toBe(true)
-      expect(await service.isEnabled(FEATURE_FLAGS.exportGuidesV1)).toBe(false)
+      expect(await service.isEnabled(booleanFlag)).toBe(false)
     })
   })
 

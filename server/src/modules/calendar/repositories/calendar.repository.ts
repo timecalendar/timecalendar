@@ -333,4 +333,22 @@ export class CalendarRepository {
       [lastAccessedAt, tokens],
     )
   }
+
+  /**
+   * Hard-deletes a calendar by its secret token (cascading content, subjects,
+   * logs, and notification links via ON DELETE CASCADE FKs). Returns the
+   * deleted calendar ID, or null if no calendar matched.
+   */
+  async deleteByToken(token: string): Promise<string | null> {
+    const deleted: { id: string }[] = await this.repository.query(
+      `WITH deleted AS (
+         DELETE FROM "calendar"
+         WHERE "token" = $1
+         RETURNING "id"
+       )
+       SELECT "id" FROM deleted`,
+      [token],
+    )
+    return deleted[0]?.id ?? null
+  }
 }

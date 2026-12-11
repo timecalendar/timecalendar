@@ -153,12 +153,48 @@ describe("FirebaseService", () => {
     })
   })
 
-  it("returns null and counts invalid_token when the FCM error code is registration-token-not-registered", async () => {
-    jest.doMock("config/firebase.ts", () => {
-      const error = new Error("token not registered") as Error & {
-        code: string
+  it.each([
+    "messaging/registration-token-not-registered",
+    "messaging/invalid-registration-token",
+  ])(
+    "returns null and counts invalid_token when the FCM error code is %s",
+    async (errorCode) => {
+      jest.doMock("config/firebase.ts", () => {
+        const error = new Error("invalid token") as Error & {
+          code: string
+        }
+        error.code = errorCode
+        const send = jest.fn(() => Promise.reject(error))
+
+        return {
+          messaging: jest.fn(() => ({
+            send,
+          })),
+        }
+      })
+
+      const token = "short"
+      const options: NotifyOptions = {
+        notification: { title: "x", body: "y" },
       }
-      error.code = "messaging/registration-token-not-registered"
+
+      const module = require("modules/firebase/services/firebase.service")
+      const { metrics, add } = buildMetrics()
+      const mockedService: FirebaseService = new module.FirebaseService(metrics)
+      const result = await mockedService.notify(token, options)
+
+      expect(result).toBeNull()
+      expect(add).toHaveBeenCalledWith(1, {
+        result: "invalid_token",
+        type: "unknown",
+      })
+    },
+  )
+
+  it("throws and counts failure on messaging/mismatched-credential so credential misdeploys never delete subscriptions", async () => {
+    jest.doMock("config/firebase.ts", () => {
+      const error = new Error("sender mismatch") as Error & { code: string }
+      error.code = "messaging/mismatched-credential"
       const send = jest.fn(() => Promise.reject(error))
 
       return {
@@ -168,21 +204,16 @@ describe("FirebaseService", () => {
       }
     })
 
-    const token = "short"
-    const options: NotifyOptions = {
-      notification: { title: "x", body: "y" },
-    }
-
     const module = require("modules/firebase/services/firebase.service")
     const { metrics, add } = buildMetrics()
     const mockedService: FirebaseService = new module.FirebaseService(metrics)
-    const result = await mockedService.notify(token, options)
 
-    expect(result).toBeNull()
-    expect(add).toHaveBeenCalledWith(1, {
-      result: "invalid_token",
-      type: "unknown",
-    })
+    await expect(
+      mockedService.notify("valid-token", {
+        notification: { title: "x", body: "y" },
+      }),
+    ).rejects.toThrow("sender mismatch")
+    expect(add).toHaveBeenCalledWith(1, { result: "failure", type: "unknown" })
   })
 
   it("throws and counts a failure when FCM returns an unknown error", async () => {

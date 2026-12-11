@@ -39,13 +39,14 @@ describe("NotificationSubscriptionRepository", () => {
           fcmToken,
         )
 
-        expect(subscription.id).toBeDefined()
-        expect(subscription.frequency).toBe(NotificationFrequency.DAILY)
-        expect(subscription.nbDaysAhead).toBe(14)
-        expect(subscription.isActive).toBe(true)
-        expect(subscription.calendars).toHaveLength(2)
-        expect(subscription.calendars[0].id).toBe(calendars[0].id)
-        expect(subscription.calendars[1].id).toBe(calendars[1].id)
+        expect(subscription).not.toBeNull()
+        expect(subscription!.id).toBeDefined()
+        expect(subscription!.frequency).toBe(NotificationFrequency.DAILY)
+        expect(subscription!.nbDaysAhead).toBe(14)
+        expect(subscription!.isActive).toBe(true)
+        expect(subscription!.calendars).toHaveLength(2)
+        expect(subscription!.calendars[0].id).toBe(calendars[0].id)
+        expect(subscription!.calendars[1].id).toBe(calendars[1].id)
 
         // Verify FCM channel was created
         const fcmChannel = await dataSource
@@ -57,7 +58,7 @@ describe("NotificationSubscriptionRepository", () => {
 
         expect(fcmChannel).toBeDefined()
         expect(fcmChannel!.token).toBe(fcmToken)
-        expect(fcmChannel!.notificationSubscription.id).toBe(subscription.id)
+        expect(fcmChannel!.notificationSubscription.id).toBe(subscription!.id)
       })
 
       it("creates subscription with default values", async () => {
@@ -76,10 +77,11 @@ describe("NotificationSubscriptionRepository", () => {
           fcmToken,
         )
 
-        expect(subscription.frequency).toBe(NotificationFrequency.IMMEDIATELY)
-        expect(subscription.nbDaysAhead).toBe(7)
-        expect(subscription.isActive).toBe(false)
-        expect(subscription.calendars).toHaveLength(1)
+        expect(subscription).not.toBeNull()
+        expect(subscription!.frequency).toBe(NotificationFrequency.IMMEDIATELY)
+        expect(subscription!.nbDaysAhead).toBe(7)
+        expect(subscription!.isActive).toBe(false)
+        expect(subscription!.calendars).toHaveLength(1)
       })
 
       it("creates subscription with empty calendars list", async () => {
@@ -140,12 +142,14 @@ describe("NotificationSubscriptionRepository", () => {
         )
 
         // Should be the same entity (same ID)
-        expect(updated.id).toBe(existing.id)
-        expect(updated.frequency).toBe(NotificationFrequency.DAILY)
-        expect(updated.nbDaysAhead).toBe(21)
-        expect(updated.isActive).toBe(false)
-        expect(updated.calendars).toHaveLength(3)
-        expect(updated.calendars.map((c) => c.id)).toEqual(
+        expect(updated).not.toBeNull()
+        expect(existing).not.toBeNull()
+        expect(updated!.id).toBe(existing!.id)
+        expect(updated!.frequency).toBe(NotificationFrequency.DAILY)
+        expect(updated!.nbDaysAhead).toBe(21)
+        expect(updated!.isActive).toBe(false)
+        expect(updated!.calendars).toHaveLength(3)
+        expect(updated!.calendars.map((c) => c.id)).toEqual(
           expect.arrayContaining(newCalendars.map((c) => c.id)),
         )
 
@@ -164,7 +168,7 @@ describe("NotificationSubscriptionRepository", () => {
           })
 
         expect(fcmChannel).toBeDefined()
-        expect(fcmChannel!.notificationSubscription.id).toBe(updated.id)
+        expect(fcmChannel!.notificationSubscription.id).toBe(updated!.id)
       })
 
       it("updates subscription to remove all calendars", async () => {
@@ -196,8 +200,10 @@ describe("NotificationSubscriptionRepository", () => {
           fcmToken,
         )
 
-        expect(updated.id).toBe(existing.id)
-        expect(updated.calendars).toHaveLength(0)
+        expect(updated).not.toBeNull()
+        expect(existing).not.toBeNull()
+        expect(updated!.id).toBe(existing!.id)
+        expect(updated!.calendars).toHaveLength(0)
       })
 
       it("does not create duplicate FCM channels when updating", async () => {
@@ -317,8 +323,9 @@ describe("NotificationSubscriptionRepository", () => {
           fcmToken,
         )
 
-        expect(subscription.calendars).toHaveLength(2)
-        const calendarNames = subscription.calendars.map((c) => c.name)
+        expect(subscription).not.toBeNull()
+        expect(subscription!.calendars).toHaveLength(2)
+        const calendarNames = subscription!.calendars.map((c) => c.name)
         expect(calendarNames).toContain("Calendar 1")
         expect(calendarNames).toContain("Calendar 2")
       })
@@ -341,7 +348,8 @@ describe("NotificationSubscriptionRepository", () => {
             fcmToken,
           )
 
-          expect(subscription.frequency).toBe(frequency)
+          expect(subscription).not.toBeNull()
+          expect(subscription!.frequency).toBe(frequency)
         }
       })
     })

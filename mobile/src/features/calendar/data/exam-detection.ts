@@ -19,18 +19,25 @@ import type { CalendarEvent } from "./types"
 // letter as a boundary) nor on \p{…} escapes (which Hermes does not support).
 //
 //   - Strong words, optionally plural or numbered: exam, examen, partiel,
-//     galop, soutenance, midterm ("Exam1", "Partiels"). Never "Example",
-//     "Examinateur", nor "temps partiel" (part-time).
+//     galop, soutenance, jury, kholle, midterm ("Exam1", "Partiels",
+//     "Jurys PFE", "Khôlle de maths"). Never "Example", "Examinateur",
+//     "Perjury", nor "temps partiel" (part-time).
 //   - DS (devoir surveillé) leading the title ("DS Maths") or numbered anywhere
-//     ("Physique – DS3", "DS 2"); never "Master DS – Machine Learning", "DSI"
-//     or "Design system". CC numbered the same way ("CC2", "CC 1").
+//     ("Physique – DS3", "DS 2"); never "Master DS – Machine Learning", "DSI",
+//     "RDS", "TD", "TP" or "Design system". CC numbered the same way ("CC2",
+//     "CC 1").
 //   - "Contrôle" and "Évaluation" also name ordinary courses ("Contrôle de
 //     gestion", "Évaluation financière"), so they need an assessment qualifier
-//     ("contrôle continu / terminal / final / écrit / sur table / des
-//     connaissances", "évaluation finale / écrite / orale / des
-//     connaissances"), a number ("Contrôle 2", "Contrôle n°3"), or to be the
-//     whole title.
-//   - "Épreuve" needs "écrite / orale / finale" ("Épreuve de sport" is not).
+//     ("contrôle continu / terminal / final / écrit / oral / pratique / sur
+//     table / des connaissances", "évaluation finale / terminale / continue /
+//     écrite / orale / pratique / sur table / des connaissances"), a number
+//     ("Contrôle 2", "Contrôle n°3"), or to be the whole title.
+//   - "Épreuve" needs an assessment qualifier ("écrite / orale / finale /
+//     terminale / pratique / commune / blanche / sur table"), a number
+//     ("Épreuve 2", "Épreuve n°1"), or to be the whole title ("Épreuve de
+//     sport" is not).
+//   - "Devoir" needs "surveillé / commun / sur table" ("Devoir maison" is not).
+//   - "Concours" needs "blanc" ("Concours d'éloquence" is not).
 //   - Any of the above preceded by "préparation / correction / révision"
 //     (with linking words: "Préparation aux examens", "Correction du DS 2",
 //     "Révisions partiel") is the class about the exam, not the exam.
@@ -61,12 +68,15 @@ function words(text: string): string[] {
     .filter((word) => word.length > 0)
 }
 
-const STRONG = /^(exam|examen|partiel|galop|soutenance|midterm)s?\d*$/
+const STRONG =
+  /^(exam|examen|partiel|galop|soutenance|jury|kholle|midterm)s?\d*$/
 const NUMBERED_ABBREVIATION = /^(ds|cc)\d+$/
 const NUMBER = /^\d+$/
 const CONTROLE = /^controles?\d*$/
 const EVALUATION = /^evaluations?\d*$/
-const EPREUVE = /^epreuves?$/
+const EPREUVE = /^epreuves?\d*$/
+const DEVOIR = /^devoirs?$/
+const CONCOURS = /^concours$/
 
 const CONTROLE_QUALIFIERS: ReadonlySet<string> = new Set([
   "continu",
@@ -77,14 +87,24 @@ const CONTROLE_QUALIFIERS: ReadonlySet<string> = new Set([
   "finaux",
   "ecrit",
   "ecrits",
+  "oral",
+  "oraux",
+  "pratique",
+  "pratiques",
 ])
 const EVALUATION_QUALIFIERS: ReadonlySet<string> = new Set([
   "finale",
   "finales",
+  "terminale",
+  "terminales",
+  "continue",
+  "continues",
   "ecrite",
   "ecrites",
   "orale",
   "orales",
+  "pratique",
+  "pratiques",
 ])
 const EPREUVE_QUALIFIERS: ReadonlySet<string> = new Set([
   "ecrite",
@@ -93,7 +113,22 @@ const EPREUVE_QUALIFIERS: ReadonlySet<string> = new Set([
   "orales",
   "finale",
   "finales",
+  "terminale",
+  "terminales",
+  "pratique",
+  "pratiques",
+  "commune",
+  "communes",
+  "blanche",
+  "blanches",
 ])
+const DEVOIR_QUALIFIERS: ReadonlySet<string> = new Set([
+  "surveille",
+  "surveilles",
+  "commun",
+  "communs",
+])
+const CONCOURS_QUALIFIERS: ReadonlySet<string> = new Set(["blanc", "blancs"])
 
 const PREPARATION = /^(preparation|correction|revision)s?$/
 const LINKING_WORDS: ReadonlySet<string> = new Set([
@@ -135,6 +170,10 @@ function hasAssessmentTail(
   )
 }
 
+function isSurTable(list: readonly string[], index: number): boolean {
+  return list[index + 1] === "sur" && list[index + 2] === "table"
+}
+
 function isAssessmentAt(list: readonly string[], index: number): boolean {
   const word = list[index] ?? ""
   if (STRONG.test(word)) {
@@ -144,15 +183,25 @@ function isAssessmentAt(list: readonly string[], index: number): boolean {
   if (word === "ds") return index === 0 || isNumbered(list, index)
   if (word === "cc") return isNumbered(list, index)
   if (CONTROLE.test(word)) {
-    if (list[index + 1] === "sur" && list[index + 2] === "table") return true
+    if (isSurTable(list, index)) return true
     return hasAssessmentTail(list, index, CONTROLE_QUALIFIERS)
   }
   if (EVALUATION.test(word)) {
+    if (isSurTable(list, index)) return true
     return hasAssessmentTail(list, index, EVALUATION_QUALIFIERS)
   }
   if (EPREUVE.test(word)) {
+    if (isSurTable(list, index)) return true
+    return hasAssessmentTail(list, index, EPREUVE_QUALIFIERS)
+  }
+  if (DEVOIR.test(word)) {
+    if (isSurTable(list, index)) return true
     const next = list[index + 1]
-    return next !== undefined && EPREUVE_QUALIFIERS.has(next)
+    return next !== undefined && DEVOIR_QUALIFIERS.has(next)
+  }
+  if (CONCOURS.test(word)) {
+    const next = list[index + 1]
+    return next !== undefined && CONCOURS_QUALIFIERS.has(next)
   }
   return false
 }

@@ -26,6 +26,7 @@ import { LivenessController } from "health/liveness.controller"
 import { E2eIcalFixtureController } from "e2e/e2e-ical-fixture.controller"
 import { ExportGuideModule } from "modules/export-guide/export-guide.module"
 import { MigrationReportModule } from "modules/migration-report/migration-report.module"
+import { DataRetentionModule } from "modules/data-retention/data-retention.module"
 
 export const e2eFixtureControllers = (
   environment: string = NODE_ENV,
@@ -68,6 +69,7 @@ export const e2eFixtureControllers = (
     FeatureFlagModule,
     ExportGuideModule,
     MigrationReportModule,
+    DataRetentionModule,
   ],
   controllers: [LivenessController, ...e2eFixtureControllers()],
   providers: [ObservabilityLifecycleService],

@@ -31,7 +31,6 @@ import { useTheme } from "@/theme"
 import { GuideBlockingError, GuideProgress } from "./guide-status"
 import { ProviderPreview } from "./provider-preview"
 import { PROVIDER_PREVIEW_SIZE } from "./provider-preview-size"
-import { emitExportGuideEvent } from "./telemetry"
 import { useExportGuideLoad } from "./use-export-guide-load"
 
 // Accent- and case-insensitive, so "ecole" finds "École Directe".
@@ -146,15 +145,6 @@ export default function ProviderSelectionScreen() {
     // A row tapped mid-refresh would race the reload's own provider list.
     if (refreshing !== null) return
     const resolution = resolveExportGuideProvider(catalogue, provider.slug)
-    emitExportGuideEvent({
-      name: "export_guide_provider_resolved",
-      params: {
-        requested_provider: provider.slug,
-        resolved_provider: resolution.snapshot.providerSlug,
-        reason: resolution.reason,
-        catalogue_version: resolution.snapshot.catalogueVersion,
-      },
-    })
     dispatch({
       type: "start-guide",
       snapshot: resolution.snapshot,
@@ -217,16 +207,6 @@ export default function ProviderSelectionScreen() {
                         <ProviderPreview
                           provider={provider}
                           testID={`export-guide-provider-${provider.slug}-thumbnail`}
-                          onThumbnailError={() => {
-                            emitExportGuideEvent({
-                              name: "export_guide_image_failed",
-                              params: {
-                                provider_slug: provider.slug,
-                                image_role: "thumbnail",
-                                failure: "load",
-                              },
-                            })
-                          }}
                         />
                       ),
                       width: PROVIDER_PREVIEW_SIZE.width,

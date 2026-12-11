@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import { router } from "expo-router"
 
+import { PaneProvider } from "@/design"
 import { useActivityState } from "@/features/activity"
 import {
   useUserCalendars,
@@ -11,7 +12,7 @@ import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { IconTileTones } from "@/theme"
 
-import { SettingsScreen } from "./settings-screen"
+import { SettingsScreen, SettingsView } from "./settings-screen"
 
 jest.mock("@/features/calendar-sources", () => ({
   useUserCalendars: jest.fn(),
@@ -150,4 +151,38 @@ it("hides the developer section in production", async () => {
   const view = await render(<SettingsScreen />)
   expect(view.queryByText("Developer")).toBeNull()
   expect(view.queryByTestId("settings-developer")).toBeNull()
+})
+
+describe("SettingsView pane presentation", () => {
+  it("omits PaneHeader in default screen presentation", async () => {
+    const view = await render(<SettingsView />)
+    expect(view.queryByTestId("settings-pane-header")).toBeNull()
+  })
+
+  it("renders PaneHeader in pane presentation and invokes pane onClose", async () => {
+    const paneOnClose = jest.fn()
+    const view = await render(
+      <PaneProvider presentation="pane" role="companion" onClose={paneOnClose}>
+        <SettingsView />
+      </PaneProvider>,
+    )
+    expect(view.getByTestId("settings-pane-header")).toBeOnTheScreen()
+    expect(view.getByText("Settings")).toBeOnTheScreen()
+    expect(view.getByTestId("settings-appearance")).toBeOnTheScreen()
+    await fireEvent.press(view.getByTestId("settings-pane-header-close"))
+    expect(paneOnClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("prefers an explicit onClose prop over pane.onClose", async () => {
+    const paneOnClose = jest.fn()
+    const propOnClose = jest.fn()
+    const view = await render(
+      <PaneProvider presentation="pane" role="companion" onClose={paneOnClose}>
+        <SettingsView onClose={propOnClose} />
+      </PaneProvider>,
+    )
+    await fireEvent.press(view.getByTestId("settings-pane-header-close"))
+    expect(propOnClose).toHaveBeenCalledTimes(1)
+    expect(paneOnClose).not.toHaveBeenCalled()
+  })
 })

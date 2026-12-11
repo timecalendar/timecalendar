@@ -1,4 +1,9 @@
-import { getFcmToken, recordUnknownError } from "@/firebase"
+import {
+  disableFcmAndDeleteToken,
+  disableFcmAutoInit,
+  getFcmToken,
+  recordUnknownError,
+} from "@/firebase"
 
 import {
   acknowledgeNotificationIntent,
@@ -12,8 +17,23 @@ import {
   createNotificationSyncRuntime,
   type NotificationSyncRuntime,
 } from "./notification-sync-runtime"
-import { getFrequency, getIsActive, getNbDaysAhead } from "./prefs"
-import { putNotificationSubscription } from "./transport"
+import {
+  addRegisteredFcmToken,
+  clearRegisteredFcmTokens,
+  getFrequency,
+  getIsActive,
+  getNbDaysAhead,
+  getRegisteredFcmTokens,
+  isLegacyTokenCleanupDone,
+  isPendingNativeTokenDelete,
+  removeRegisteredFcmToken,
+  setLegacyTokenCleanupDone,
+  setPendingNativeTokenDelete,
+} from "./prefs"
+import {
+  putNotificationSubscription,
+  unsubscribeNotificationSubscription,
+} from "./transport"
 
 export const notificationSyncRuntime: NotificationSyncRuntime =
   createNotificationSyncRuntime({
@@ -24,6 +44,17 @@ export const notificationSyncRuntime: NotificationSyncRuntime =
     }),
     getToken: getFcmToken,
     transport: putNotificationSubscription,
+    unsubscribeTransport: unsubscribeNotificationSubscription,
+    getRegisteredTokens: getRegisteredFcmTokens,
+    addRegisteredToken: addRegisteredFcmToken,
+    removeRegisteredToken: removeRegisteredFcmToken,
+    clearRegisteredTokens: clearRegisteredFcmTokens,
+    disableAutoInit: disableFcmAutoInit,
+    disableMessaging: disableFcmAndDeleteToken,
+    isPendingNativeDelete: isPendingNativeTokenDelete,
+    setPendingNativeDelete: setPendingNativeTokenDelete,
+    isLegacyCleanupDone: isLegacyTokenCleanupDone,
+    markLegacyCleanupDone: setLegacyTokenCleanupDone,
     recordError: recordUnknownError,
     isDirty: isNotificationIntentDirty,
     getGeneration: getNotificationIntentGeneration,

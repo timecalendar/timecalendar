@@ -1,5 +1,6 @@
 import { calendarControllerFindCalendarByToken } from "@/api/generated/calendars/calendars"
 
+import { cancelPendingServerCalendarDelete } from "./pending-deletes"
 import { upsert } from "./repository"
 import { fromCalendarForPublic } from "./types"
 
@@ -19,5 +20,6 @@ import { fromCalendarForPublic } from "./types"
 // failure so the route can surface an accessible failure (+ recordError on device).
 export async function addCalendarFromToken(token: string): Promise<void> {
   const dto = await calendarControllerFindCalendarByToken(token)
+  cancelPendingServerCalendarDelete(dto.token)
   await upsert(fromCalendarForPublic(dto))
 }

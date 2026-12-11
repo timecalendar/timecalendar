@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm"
@@ -18,6 +19,7 @@ export class CalendarFailure {
   error: string
 
   @CreateDateColumn()
+  @Index("IDX_calendar_failure_createdAt")
   createdAt: Date
 
   @UpdateDateColumn()

@@ -15,10 +15,6 @@ jest.mock("@/features/export-guides/data", () => ({
   ...jest.requireActual("@/features/export-guides/data"),
   createExportGuideRepository: jest.fn(),
 }))
-jest.mock("./telemetry", () => ({
-  attemptBucket: jest.fn(() => "1"),
-  emitExportGuideEvent: jest.fn(),
-}))
 
 const mockCreateRepository = createExportGuideRepository as jest.Mock
 

@@ -2,7 +2,6 @@ import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 
 import { ListRow, type ListRowPosition, Thumbnail } from "@/design"
-import { emitExportGuideEvent } from "@/features/export-guides/ui"
 import { decideIntranetUrl, useImportDraft } from "@/features/onboarding"
 import { type SchoolListItem } from "@/features/school-selection/data"
 import { ThumbnailSize } from "@/theme"
@@ -55,14 +54,6 @@ export function SchoolRow({
             router.push("/onboarding/connect")
             return
           }
-          emitExportGuideEvent({
-            name: "export_guide_connect_skipped",
-            params: {
-              reason:
-                intranet.kind === "missing" ? "missing_url" : "unsafe_url",
-              provider_slug: school.exportGuide.providerSlug,
-            },
-          })
         }
         router.push("/onboarding/export-guide/0")
       }}

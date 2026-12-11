@@ -1,8 +1,4 @@
 import {
-  getAnalytics,
-  logEvent as analyticsLogEvent,
-} from "@react-native-firebase/analytics"
-import {
   crash,
   getCrashlytics,
   log,
@@ -11,16 +7,20 @@ import {
 } from "@react-native-firebase/crashlytics"
 import {
   AuthorizationStatus,
+  deleteToken,
   getAPNSToken,
   getInitialNotification,
   getMessaging,
   getToken,
   hasPermission,
+  isDeviceRegisteredForRemoteMessages,
   onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
+  registerDeviceForRemoteMessages,
   type RemoteMessage,
   requestPermission,
+  setAutoInitEnabled,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
 import { PermissionsAndroid, Platform } from "react-native"
@@ -31,21 +31,15 @@ export type { RemoteMessage }
 
 // Thin seam over @react-native-firebase's modular API — the single place the
 // app touches Firebase, so the SDK is swappable and call sites stay decoupled.
-// There is no startup init to run for Crashlytics/Analytics: the native default
-// app auto-initializes from the google-services.json / GoogleService-Info.plist
+// There is no startup init to run for Crashlytics: the native default app
+// auto-initializes from the google-services.json / GoogleService-Info.plist
 // baked in at build time, and Crashlytics installs the global JS exception
-// handler natively. Each helper resolves the native instance lazily inside its
-// body (never at module load) so importing this file never touches native
-// modules — with the SINGLE documented exception of the messaging
-// background-message handler registered at the bottom (see ADR 026).
-
-/** Log an Analytics event. Event names are identifiers, not user-facing copy. */
-export function logEvent(
-  name: string,
-  params?: Record<string, string | number>,
-): Promise<void> {
-  return Promise.resolve(analyticsLogEvent(getAnalytics(), name, params))
-}
+// handler natively. Messaging auto-init is disabled in firebase.json so no FCM
+// token is minted before the user grants notification permission. Each helper
+// resolves the native instance lazily inside its body (never at module load) so
+// importing this file never touches native modules — with the SINGLE documented
+// exception of the messaging background-message handler registered at the
+// bottom (see ADR 026).
 
 /** Append a message to the current Crashlytics session log (breadcrumb). */
 export function logMessage(message: string): void {
@@ -173,7 +167,11 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
  */
 export async function getFcmToken(): Promise<string | null> {
   const messaging = getMessaging()
+  await setAutoInitEnabled(messaging, true)
   if (Platform.OS === "ios") {
+    if (!isDeviceRegisteredForRemoteMessages(messaging)) {
+      await registerDeviceForRemoteMessages(messaging)
+    }
     const apnsToken = await getAPNSToken(messaging)
     if (apnsToken == null) {
       return null
@@ -185,6 +183,25 @@ export async function getFcmToken(): Promise<string | null> {
     recordError(error as Error, "getFcmToken")
     throw error
   }
+}
+
+/**
+ * Disable FCM auto-init immediately (even offline) so no new token is minted
+ * while a revocation or opt-out is draining.
+ */
+export async function disableFcmAutoInit(): Promise<void> {
+  await setAutoInitEnabled(getMessaging(), false)
+}
+
+/**
+ * Stop FCM from minting future tokens and revoke the local device token.
+ * Called when notification permission is revoked or the user disables push
+ * notifications so no FCM token persists on-device.
+ */
+export async function disableFcmAndDeleteToken(): Promise<void> {
+  const messaging = getMessaging()
+  await setAutoInitEnabled(messaging, false)
+  await deleteToken(messaging)
 }
 
 /** Subscribe to foreground messages; returns the unsubscribe function. */

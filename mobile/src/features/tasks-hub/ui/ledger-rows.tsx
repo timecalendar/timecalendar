@@ -11,6 +11,7 @@ import {
 import { useListPalette } from "@/components/chrome"
 import {
   Badge,
+  Button,
   Icon,
   ListCell,
   ListRow,
@@ -40,7 +41,7 @@ import {
   StateOpacity,
   useTheme,
 } from "@/theme"
-import { useWorkspaceNavigation } from "@/workspace"
+import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
 
 import { useCountdownText } from "./countdown-text"
 
@@ -61,6 +62,10 @@ const ROW_PADDING_VERTICAL =
 // Exams within 2 days (today, tomorrow, in 2 days) get the brand accent badge;
 // further-out exams stay calm in a neutral badge.
 const URGENT_EXAM_MAX_DAYS = 2
+const BLOCK_STUDY_ICON = {
+  ios: "calendar.badge.plus",
+  android: "calendar_add_on",
+} as const
 
 export interface LedgerFormat {
   now: Date
@@ -275,9 +280,11 @@ export function LedgerExamRow({
   const tint = useClassTint(event.color)
   const countdownText = useCountdownText()
   const workspaceNav = useWorkspaceNavigation()
+  const { usesSplitView } = useWorkspaceLayout()
   const { ripple, pressedStyle } = useRowFeedback()
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const when = eventWhen(event, now, locale, zone, uses24HourClock)
+  const day = eventDayKey(event, zone)
   // "Exam, Thu 17 at 08:30, Hall C": the kind is spelled out, never carried by
   // the glyph or its color alone.
   const time = when.time ?? t("calendar.allDay")
@@ -295,6 +302,7 @@ export function LedgerExamRow({
     countdown.kind !== "days" || countdown.days <= URGENT_EXAM_MAX_DAYS
   const id = event.id
   const dismissLabel = t("tasksHub.exam.dismiss")
+  const blockStudyLabel = t("workspace.tasks.blockStudy")
 
   const cell = (
     <ListCell
@@ -318,11 +326,13 @@ export function LedgerExamRow({
                 if (a11yEvent.nativeEvent.actionName === "dismiss") onDismiss()
               }
         }
-        onPress={() =>
-          workspaceNav.openEvent(id, { dayKey: eventDayKey(event, zone) })
-        }
+        onPress={() => workspaceNav.openEvent(id, { dayKey: day })}
         android_ripple={ripple}
-        style={({ pressed }) => [styles.examRow, pressedStyle(pressed)]}
+        style={({ pressed }) => [
+          styles.examRow,
+          usesSplitView && styles.examRowWithAction,
+          pressedStyle(pressed),
+        ]}
         testID={`tasks-hub-exam-${id}`}
       >
         <View style={styles.examLead}>
@@ -354,6 +364,25 @@ export function LedgerExamRow({
           />
         </View>
       </Pressable>
+      {usesSplitView ? (
+        <View style={styles.examActionRow}>
+          <Button
+            variant="tonal"
+            size="small"
+            shape="capsule"
+            icon={BLOCK_STUDY_ICON}
+            label={blockStudyLabel}
+            accessibilityLabel={joinParts([blockStudyLabel, title])}
+            onPress={() =>
+              workspaceNav.openPersonalEventForm({
+                title,
+                dayKey: day,
+              })
+            }
+            testID={`tasks-hub-exam-block-study-${id}`}
+          />
+        </View>
+      ) : null}
     </ListCell>
   )
 
@@ -468,6 +497,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
     paddingVertical: ROW_PADDING_VERTICAL,
     gap: ListGeometry.leadingGap,
+  },
+  examRowWithAction: {
+    paddingBottom: Spacing.one,
+  },
+  examActionRow: {
+    flexDirection: "row",
+    paddingStart:
+      ListGeometry.rowPaddingHorizontal + GLYPH + ListGeometry.leadingGap,
+    paddingEnd: ListGeometry.rowPaddingHorizontal,
+    paddingBottom: ROW_PADDING_VERTICAL,
   },
   examLead: {
     width: GLYPH,

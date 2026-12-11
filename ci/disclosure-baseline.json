@@ -34,7 +34,6 @@
     { "path": "server/src/modules/contact/providers/create-feedback-provider.ts", "id": "configured-pattern", "count": 3 },
     { "path": "server/src/modules/contact/services/contact.service.test.ts", "id": "configured-pattern", "count": 4 },
     { "path": "server/src/modules/feature-flag/providers/flipt.provider.test.ts", "id": "configured-pattern", "count": 11 },
-    { "path": "server/src/modules/feature-flag/README.md", "id": "configured-pattern", "count": 3 },
     { "path": "server/src/modules/feature-flag/services/feature-flag.service.test.ts", "id": "configured-pattern", "count": 5 }
   ]
 }

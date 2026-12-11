@@ -1,4 +1,4 @@
-import AppTabs from "@/components/app-tabs"
+import { AdaptiveWorkspaceShell } from "@/components/workspace/adaptive-workspace-shell"
 import { ChangelogGate } from "@/features/changelog"
 import { StartupTabsGate } from "@/features/legacy-migration"
 import { FirstLaunchOnboardingGate } from "@/features/onboarding"
@@ -11,7 +11,7 @@ export default function TabsLayout() {
     <StartupTabsGate>
       <ChangelogGate />
       <FirstLaunchOnboardingGate />
-      <AppTabs />
+      <AdaptiveWorkspaceShell />
     </StartupTabsGate>
   )
 }

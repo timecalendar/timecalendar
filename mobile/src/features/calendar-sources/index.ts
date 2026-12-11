@@ -13,6 +13,7 @@ export {
   useAddCalendar,
   type UseCreateCalendar,
   useCreateCalendar,
+  usePendingCalendarDeletesRuntime,
   type UserCalendar,
   type UserCalendarActions,
   type UseRenameCalendar,

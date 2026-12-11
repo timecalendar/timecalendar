@@ -1,11 +1,14 @@
 import { useTranslation } from "react-i18next"
+import { StyleSheet, View } from "react-native"
 
 import {
   NativeList,
   NativeListRow,
   NativeListSection,
   NativeListSwitchRow,
+  PaneHeader,
 } from "@/components/chrome"
+import { usePaneContext } from "@/design"
 import { formatUnreadBadge, useActivityState } from "@/features/activity"
 import {
   useUserCalendars,
@@ -14,6 +17,7 @@ import {
 import { isDeveloperSurfaceEnabled } from "@/features/developer"
 import { deriveCalendarSummary } from "@/features/settings/data"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
+import { useWorkspaceNavigation } from "@/workspace"
 
 // iOS tiles carry semantic Settings-style tones (decision 4B); Android ignores
 // them and keeps unboxed Material 3 symbols.
@@ -113,8 +117,15 @@ const destinations = [
 
 const sections = ["events", "preferences", "appSupport"] as const
 
-export function SettingsScreen() {
+export function SettingsView({
+  onClose,
+}: {
+  onClose?: (() => void) | undefined
+}) {
   const { t } = useTranslation()
+  const pane = usePaneContext()
+  const isPane = pane.presentation === "pane"
+  const workspaceNav = useWorkspaceNavigation()
   const calendars = useUserCalendars()
   const loaded = useUserCalendarsLoaded()
   const { unreadCount } = useActivityState()
@@ -128,7 +139,7 @@ export function SettingsScreen() {
         ? t("settingsHub.summary.calendars", { count: summary.calendarCount })
         : undefined
 
-  return (
+  const list = (
     <NativeList>
       <NativeListSection
         title={t("settingsHub.summary.title")}
@@ -174,6 +185,33 @@ export function SettingsScreen() {
           {destinations.flatMap((destination) => {
             if (destination.section !== section) return []
             const hasUnreadBadge = "unreadBadge" in destination
+            const paneAction = isPane
+              ? destination.href === "/activity"
+                ? () => workspaceNav.openActivity()
+                : destination.href === "/tasks"
+                  ? () => workspaceNav.openTasks()
+                  : destination.href === "/subjects"
+                    ? () => workspaceNav.openSubjects()
+                    : undefined
+              : undefined
+            if (paneAction !== undefined) {
+              return [
+                <NativeListRow
+                  key={destination.href}
+                  kind="action"
+                  onPress={paneAction}
+                  label={t(destination.label)}
+                  icon={destination.icon}
+                  hint={t(destination.hint)}
+                  badge={
+                    hasUnreadBadge
+                      ? (formatUnreadBadge(unreadCount) ?? undefined)
+                      : undefined
+                  }
+                  testID={destination.testID}
+                />,
+              ]
+            }
             return [
               <NativeListRow
                 key={destination.href}
@@ -210,4 +248,30 @@ export function SettingsScreen() {
       ) : null}
     </NativeList>
   )
+
+  if (pane.presentation === "pane") {
+    return (
+      <View style={styles.paneContainer}>
+        <PaneHeader
+          title={t("settingsHub.title")}
+          onClose={onClose ?? pane.onClose}
+          closeAccessibilityLabel={t("workspace.companion.close")}
+          testID="settings-pane-header"
+        />
+        {list}
+      </View>
+    )
+  }
+
+  return list
 }
+
+export function SettingsScreen() {
+  return <SettingsView />
+}
+
+const styles = StyleSheet.create({
+  paneContainer: {
+    flex: 1,
+  },
+})

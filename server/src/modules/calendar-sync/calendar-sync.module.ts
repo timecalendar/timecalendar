@@ -15,6 +15,7 @@ import { FetchModule } from "modules/fetch/fetch.module"
 import { SchoolModule } from "modules/school/school.module"
 import { SubjectModule } from "modules/subject/subject.module"
 import { CalendarSyncMetricsService } from "./services/calendar-sync-metrics.service"
+import { ActiveUsersMetricsService } from "./services/active-users-metrics.service"
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { CalendarSyncMetricsService } from "./services/calendar-sync-metrics.ser
     SyncSchedulerStateService,
     CalendarFailureRepository,
     CalendarSyncMetricsService,
+    ActiveUsersMetricsService,
   ],
   controllers: [CalendarSyncController],
 })

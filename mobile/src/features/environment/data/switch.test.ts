@@ -1,7 +1,7 @@
 import { reloadAppAsync } from "expo"
 import * as Updates from "expo-updates"
 
-import { logEvent } from "@/firebase"
+import { logMessage } from "@/firebase"
 
 import type { BackendSwitchDependencies } from "./orchestrator"
 import {
@@ -28,7 +28,7 @@ jest.mock("@/config/backend-runtime", () => ({
   setBackendRuntimeReady: jest.fn(),
 }))
 jest.mock("@/db", () => ({ resetBackendDatabase: jest.fn() }))
-jest.mock("@/firebase", () => ({ logEvent: jest.fn() }))
+jest.mock("@/firebase", () => ({ logMessage: jest.fn() }))
 jest.mock("@/storage", () => ({
   clearBackendBoundStorage: jest.fn(),
   clearBackendResetJournal: jest.fn(),
@@ -83,19 +83,12 @@ it("delegates switching, recovery, and switching-state reads", () => {
   expect(mockIsSwitching).toHaveBeenCalledTimes(1)
 })
 
-it("records enum-only success telemetry and tolerates analytics failure", async () => {
-  const mockLogEvent = jest.mocked(logEvent)
-  mockLogEvent.mockResolvedValueOnce(undefined)
+it("logs a Crashlytics breadcrumb when switching backend environment", async () => {
+  const mockLogMessage = jest.mocked(logMessage)
   await mockDependencies.recordSuccess("preprod", "production")
-  expect(mockLogEvent).toHaveBeenCalledWith("backend_environment_switched", {
-    from_environment: "preprod",
-    to_environment: "production",
-  })
-
-  mockLogEvent.mockRejectedValueOnce(new Error("analytics unavailable"))
-  await expect(
-    mockDependencies.recordSuccess("production", "preprod"),
-  ).resolves.toBeUndefined()
+  expect(mockLogMessage).toHaveBeenCalledWith(
+    "backend_environment_switched:preprod->production",
+  )
 })
 
 it("uses the native reload path for updates and the development fallback", async () => {

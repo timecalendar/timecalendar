@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Politique de confidentialité",
-    "updated": "Dernière mise à jour : 10 décembre 2026",
+    "updated": "Dernière mise à jour : 11 décembre 2026",
     "switchLanguage": "Read in English"
   },
   "summary": {
@@ -37,7 +37,7 @@
     },
     "notifications": {
       "title": "Notifications",
-      "body": "Si vous autorisez les notifications, l’application envoie à nos serveurs le jeton de notification de votre appareil (token Firebase Cloud Messaging), vos réglages de notification et les identifiants de vos calendriers. Ce jeton n’est lié à aucune identité : il sert uniquement à vous prévenir quand un cours est ajouté, modifié ou annulé. Vous pouvez désactiver les notifications à tout moment dans l’application ou dans les réglages de votre appareil."
+      "body": "Uniquement si vous autorisez les notifications, l’application génère et envoie à nos serveurs le jeton de notification de votre appareil (token Firebase Cloud Messaging), vos réglages de notification et les identifiants de vos calendriers. Ce jeton n’est lié à aucune identité : il sert uniquement à vous prévenir quand un cours est ajouté, modifié ou annulé. Si vous désactivez les notifications dans l’application ou révoquez l’autorisation dans les réglages de votre appareil, le jeton est supprimé de nos serveurs et de votre appareil."
     },
     "contactForm": {
       "title": "Formulaire de contact",
@@ -54,12 +54,11 @@
   },
   "diagnostics": {
     "id": "diagnostics",
-    "title": "Diagnostics et statistiques d’usage",
+    "title": "Diagnostics",
     "items": {
-      "crashlytics": "<strong>Firebase Crashlytics</strong> reçoit un rapport quand l’application plante ou rencontre une erreur : modèle de l’appareil, version du système et de l’application, trace de l’erreur et contexte technique. Ces rapports servent uniquement à corriger les bugs.",
-      "analytics": "<strong>Firebase Analytics</strong> mesure l’utilisation des écrans et des fonctionnalités pour améliorer l’application, à l’aide d’un identifiant d’installation aléatoire, sans identifiant publicitaire, sans personnalisation publicitaire et sans suivi entre applications ou sites."
+      "crashlytics": "<strong>Firebase Crashlytics</strong> reçoit un rapport quand l’application plante ou rencontre une erreur : modèle de l’appareil, version du système et de l’application, trace de l’erreur et contexte technique. Ces rapports servent uniquement à corriger les bugs."
     },
-    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires."
+    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires. L’application n’embarque aucun SDK tiers de mesure d’audience ; nos serveurs calculent uniquement des statistiques agrégées d’activité à partir des synchronisations de calendriers à l’aide de sels éphémères renouvelés, sans stocker d’identifiant personnel ni d’identifiant d’appareil."
   },
   "camera": {
     "id": "camera",
@@ -73,7 +72,7 @@
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong> : hébergement de nos serveurs et de notre base de données dans l’Union européenne (centre de données de Francfort, Allemagne). <external>Politique de confidentialité</external>",
       "cloudflare": "<strong>Cloudflare (R2)</strong> : distribution des mises à jour de l’application. <external>Politique de confidentialité</external>",
-      "firebase": "<strong>Google Firebase</strong> : Cloud Messaging (envoi des notifications), Crashlytics (rapports de plantage) et Analytics (statistiques d’usage sans suivi publicitaire). <external>Confidentialité et sécurité dans Firebase</external>",
+      "firebase": "<strong>Google Firebase</strong> : Cloud Messaging (envoi des notifications, uniquement avec votre autorisation) et Crashlytics (rapports de plantage). <external>Confidentialité et sécurité dans Firebase</external>",
       "apple": "<strong>Apple Push Notification service</strong> : acheminement des notifications sur iPhone et iPad. <external>Politique de confidentialité</external>"
     },
     "appleHref": "https://www.apple.com/fr/legal/privacy/",
@@ -85,7 +84,7 @@
     "items": {
       "sync": "Synchroniser vos calendriers et vous envoyer des notifications : exécution du service que vous demandez. Les notifications ne sont envoyées qu’avec votre autorisation.",
       "messages": "Répondre à vos messages : votre demande, via le formulaire de contact.",
-      "diagnostics": "Diagnostics, statistiques d’usage et rapport de migration : intérêt légitime à faire fonctionner et améliorer l’application."
+      "diagnostics": "Diagnostics et rapport de migration : intérêt légitime à faire fonctionner et corriger l’application."
     }
   },
   "retention": {
@@ -93,7 +92,7 @@
     "title": "Durées de conservation",
     "items": {
       "local": "Données locales : jusqu’à ce que vous les supprimiez ou désinstalliez l’application.",
-      "identifiers": "Liens et identifiants de calendrier, jetons de notification : tant qu’ils sont utilisés pour synchroniser un calendrier ou envoyer des notifications.",
+      "identifiers": "Calendriers, journaux de changements et jetons de notification : supprimer un calendrier dans l’application le supprime de nos serveurs ; les calendriers inactifs et les journaux de changements sont supprimés automatiquement après 1 an. Les diagnostics d’échec de synchronisation et les jetons de notification inactifs sont supprimés après 90 jours ; les jetons invalides sont supprimés immédiatement. Les rapports de migration vers la version 4 sont supprimés après 180 jours.",
       "messages": "Messages envoyés par le formulaire de contact : le temps nécessaire pour traiter votre demande.",
       "crashReports": "Rapports de plantage : 90 jours, durée fixée par Firebase Crashlytics."
     }

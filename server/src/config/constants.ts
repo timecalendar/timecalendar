@@ -48,6 +48,44 @@ export const SYNC_QUEUE_CONCURRENCY = +(env.SYNC_QUEUE_CONCURRENCY ?? 10)
  */
 export const SYNC_CALENDARS_CRON = env.SYNC_CALENDARS_CRON ?? ""
 
+const parsePositiveInt = (value: string | undefined, fallback: number) => {
+  if (value === undefined || value.trim() === "") return fallback
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+/**
+ * Daily cron driving the unified data-retention cleanup job (03:00 UTC by
+ * default; empty in test env or when explicitly set to "" to disable).
+ */
+export const DATA_RETENTION_CRON =
+  env.DATA_RETENTION_CRON ?? (NODE_ENV === "test" ? "" : "0 3 * * *")
+
+export const RETENTION_INACTIVE_CALENDARS_DAYS = parsePositiveInt(
+  env.RETENTION_INACTIVE_CALENDARS_DAYS,
+  365,
+)
+export const RETENTION_CALENDAR_LOGS_DAYS = parsePositiveInt(
+  env.RETENTION_CALENDAR_LOGS_DAYS,
+  365,
+)
+export const RETENTION_CALENDAR_FAILURES_DAYS = parsePositiveInt(
+  env.RETENTION_CALENDAR_FAILURES_DAYS,
+  90,
+)
+export const RETENTION_MIGRATION_REPORTS_DAYS = parsePositiveInt(
+  env.RETENTION_MIGRATION_REPORTS_DAYS,
+  180,
+)
+export const RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS = parsePositiveInt(
+  env.RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS,
+  90,
+)
+export const RETENTION_REVOKED_FCM_TOKENS_DAYS = parsePositiveInt(
+  env.RETENTION_REVOKED_FCM_TOKENS_DAYS,
+  1,
+)
+
 export const SMTP_URL = env.SMTP_URL ?? ""
 export const SMTP_FROM = env.SMTP_FROM ?? ""
 export const SERVICE_ACCOUNT_KEY_PATH =

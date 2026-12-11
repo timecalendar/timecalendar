@@ -51,7 +51,7 @@ jest.mock("@/features/tasks-hub/data", () => ({
 
 const mockPush = jest.fn()
 jest.mock("expo-router", () => ({
-  router: { push: (href: string) => mockPush(href) },
+  router: { push: (href: unknown) => mockPush(href) },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -798,6 +798,44 @@ describe("TasksHubScreen", () => {
         selectedEventUid: "partiel",
         focusedDayKey: "2026-12-17",
         companion: "inspector",
+      })
+    })
+
+    it("offers a Block study time action on upcoming exams in split view only", async () => {
+      // Compact phone width keeps the exam row unchanged with no inline button.
+      const compact = await renderHub(hub([todayTask], [examOf(partiel)]))
+      expect(
+        compact.queryByTestId("tasks-hub-exam-block-study-partiel"),
+      ).toBeNull()
+      await cleanup()
+
+      // Tablet / split-view width surfaces the weekly planning loop CTA.
+      mockWindowWidth = 1024
+      mockUseTasksHub.mockReturnValue(hub([todayTask], [examOf(partiel)]))
+      const split = await render(
+        <WorkspaceProvider initialSection="calendar">
+          <PaneProvider presentation="pane" role="companion">
+            <TasksHubView />
+          </PaneProvider>
+        </WorkspaceProvider>,
+      )
+
+      const blockButton = split.getByTestId(
+        "tasks-hub-exam-block-study-partiel",
+      )
+      expect(blockButton).toHaveTextContent("Block study time")
+      expect(blockButton.props.accessibilityRole).toBe("button")
+      expect(blockButton.props.accessibilityLabel).toBe(
+        "Block study time, Partiel BDD",
+      )
+
+      await fireEvent.press(blockButton)
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: "/personal-event-form",
+        params: {
+          prefillTitle: "Partiel BDD",
+          prefillDay: "2026-12-17",
+        },
       })
     })
 

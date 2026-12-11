@@ -16,11 +16,13 @@ import {
 } from "@/storage"
 
 import {
+  type CalendarPreferenceBucket,
   type CalendarView,
   type LanguagePreference,
   parseCalendarView,
   parseCalendarZoomPixelsPerHour,
   parseLanguagePreference,
+  parseRegularCalendarView,
   parseThemePreference,
   SETTINGS_KEYS,
   type StartupTab,
@@ -168,23 +170,46 @@ export function setStartupTab(tab: StartupTab): void {
   setString(SETTINGS_KEYS.startupTab, tab)
 }
 
-export function getCalendarView(): CalendarView {
-  return parseCalendarView(getString(SETTINGS_KEYS.calendarView))
+function calendarViewKey(bucket: CalendarPreferenceBucket): string {
+  return bucket === "regular"
+    ? SETTINGS_KEYS.calendarViewRegular
+    : SETTINGS_KEYS.calendarView
 }
 
-export function setCalendarView(view: CalendarView): void {
-  setString(SETTINGS_KEYS.calendarView, view)
+function calendarZoomKey(bucket: CalendarPreferenceBucket): string {
+  return bucket === "regular"
+    ? SETTINGS_KEYS.calendarZoomPixelsPerHourRegular
+    : SETTINGS_KEYS.calendarZoomPixelsPerHour
 }
 
-export function getCalendarZoomPixelsPerHour(): number {
-  return parseCalendarZoomPixelsPerHour(
-    getNumber(SETTINGS_KEYS.calendarZoomPixelsPerHour),
-  )
+export function getCalendarView(
+  bucket: CalendarPreferenceBucket = "compact",
+): CalendarView {
+  const raw = getString(calendarViewKey(bucket))
+  return bucket === "regular"
+    ? parseRegularCalendarView(raw)
+    : parseCalendarView(raw)
 }
 
-export function setCalendarZoomPixelsPerHour(pixelsPerHour: number): void {
+export function setCalendarView(
+  view: CalendarView,
+  bucket: CalendarPreferenceBucket = "compact",
+): void {
+  setString(calendarViewKey(bucket), view)
+}
+
+export function getCalendarZoomPixelsPerHour(
+  bucket: CalendarPreferenceBucket = "compact",
+): number {
+  return parseCalendarZoomPixelsPerHour(getNumber(calendarZoomKey(bucket)))
+}
+
+export function setCalendarZoomPixelsPerHour(
+  pixelsPerHour: number,
+  bucket: CalendarPreferenceBucket = "compact",
+): void {
   setNumber(
-    SETTINGS_KEYS.calendarZoomPixelsPerHour,
+    calendarZoomKey(bucket),
     parseCalendarZoomPixelsPerHour(pixelsPerHour),
   )
 }

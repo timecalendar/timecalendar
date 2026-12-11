@@ -366,17 +366,9 @@ describe("Store compliance configuration", () => {
     ).toEqual({
       NSPrivacyCollectedDataTypeDeviceID: [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
-        "NSPrivacyCollectedDataTypePurposeAnalytics",
       ],
       NSPrivacyCollectedDataTypeCrashData: [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
-        "NSPrivacyCollectedDataTypePurposeAnalytics",
-      ],
-      NSPrivacyCollectedDataTypePerformanceData: [
-        "NSPrivacyCollectedDataTypePurposeAnalytics",
-      ],
-      NSPrivacyCollectedDataTypeProductInteraction: [
-        "NSPrivacyCollectedDataTypePurposeAnalytics",
       ],
       NSPrivacyCollectedDataTypeEmailAddress: [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
@@ -394,13 +386,10 @@ describe("Store compliance configuration", () => {
     }
   })
 
-  it("keeps Firebase from collecting advertising identifiers", () => {
+  it("disables Firebase Messaging auto-init until permission is granted and strips AD_ID", () => {
     expect(firebaseJson["react-native"]).toMatchObject({
-      google_analytics_adid_collection_enabled: false,
-      google_analytics_registration_with_ad_network_enabled: false,
-      analytics_default_allow_ad_storage: false,
-      analytics_default_allow_ad_user_data: false,
-      analytics_default_allow_ad_personalization_signals: false,
+      messaging_auto_init_enabled: false,
+      messaging_ios_auto_register_for_remote_messages: false,
       messaging_android_notification_channel_id: "schedule_changes",
     })
     expect(BLOCKED_ANDROID_PERMISSIONS).toContain(

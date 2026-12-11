@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { Platform, StyleSheet } from "react-native"
 
 import { useIsOnline } from "@/api/query-managers"
 import { PaneProvider } from "@/design"
@@ -27,6 +28,8 @@ import {
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
+import { Spacing } from "@/theme"
+import { WorkspaceProvider } from "@/workspace"
 
 import { HomeScreen, HomeView } from "./home-screen"
 
@@ -93,12 +96,14 @@ jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
   useUses24HourClock: jest.fn(),
 }))
 
+let mockWindowWidth = 402
+let mockWindowHeight = 874
 let mockFontScale = 1
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: () => ({
-    width: 402,
-    height: 874,
+    width: mockWindowWidth,
+    height: mockWindowHeight,
     scale: 3,
     fontScale: mockFontScale,
   }),
@@ -217,6 +222,8 @@ beforeEach(async () => {
   // Friday 11 December 2026, 15:06 local time.
   setNow(new Date(2026, 11, 11, 15, 6))
   jest.clearAllMocks()
+  mockWindowWidth = 402
+  mockWindowHeight = 874
   mockFontScale = 1
   mockExamTypeUids = new Set()
   mockUnreadActivity = 0
@@ -583,5 +590,134 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(mockPush).toHaveBeenCalledWith("/search")
     await fireEvent.press(screen.getByTestId("home-add-personal-event"))
     expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
+  })
+
+  it("tightens top inset, header gap, and lower canvas spacing on short-height screens (466×678)", async () => {
+    const physics = makeEvent(
+      "phys",
+      new Date(2026, 11, 11, 14, 0),
+      new Date(2026, 11, 11, 15, 30),
+      { title: "Applied Physics", location: "Nautibus, Room C14" },
+    )
+    setEvents([physics])
+    mockUnreadActivity = 1
+
+    mockWindowWidth = 466
+    mockWindowHeight = 678
+    const shortRender = await render(
+      <WorkspaceProvider>
+        <HomeScreen />
+      </WorkspaceProvider>,
+    )
+
+    const shortTop = StyleSheet.flatten(
+      screen.getByTestId("home-top-surface").props.style,
+    )
+    const shortHeader = StyleSheet.flatten(
+      screen.getByTestId("home-header").props.style,
+    )
+    const shortLower = StyleSheet.flatten(
+      screen.getByTestId("home-lower-canvas").props.style,
+    )
+    expect(shortTop.paddingTop).toBe(
+      Platform.OS === "ios" ? Spacing.half : Spacing.one,
+    )
+    expect(shortHeader.gap).toBe(0)
+    expect(shortLower.paddingTop).toBe(Spacing.two)
+    expect(screen.getByTestId("home-summary")).toBeTruthy()
+    expect(screen.getByTestId("home-event-phys")).toBeTruthy()
+    expect(screen.getByTestId("home-activity-unread")).toBeTruthy()
+
+    await shortRender.unmount()
+
+    mockWindowWidth = 402
+    mockWindowHeight = 874
+    await render(
+      <WorkspaceProvider>
+        <HomeScreen />
+      </WorkspaceProvider>,
+    )
+
+    const regularTop = StyleSheet.flatten(
+      screen.getByTestId("home-top-surface").props.style,
+    )
+    const regularHeader = StyleSheet.flatten(
+      screen.getByTestId("home-header").props.style,
+    )
+    const regularLower = StyleSheet.flatten(
+      screen.getByTestId("home-lower-canvas").props.style,
+    )
+    expect(regularTop.paddingTop).toBe(
+      Platform.OS === "ios" ? Spacing.one : Spacing.two,
+    )
+    expect(regularHeader.gap).toBe(Spacing.half)
+    expect(regularLower.paddingTop).toBe(Spacing.three)
+  })
+
+  it("enriches the gap-day summary with open task count alongside next school day", async () => {
+    const now = new Date(2026, 11, 11, 15, 6)
+    const mondayClass = makeEvent(
+      "mon-algo",
+      new Date(2026, 11, 14, 9, 0),
+      new Date(2026, 11, 14, 11, 0),
+      { title: "Algorithms", location: "Amphi 1" },
+    )
+    const firstTask: HubTask = {
+      item: {
+        uuid: "gap-t1",
+        eventUid: "mon-algo",
+        content: "Finish lab report",
+        isChecked: false,
+        order: 0,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: undefined,
+      },
+      owner: mondayClass,
+    }
+    const secondTask: HubTask = {
+      item: {
+        uuid: "gap-t2",
+        eventUid: "mon-algo",
+        content: "Read chapter 4",
+        isChecked: false,
+        order: 1,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: undefined,
+      },
+      owner: mondayClass,
+    }
+
+    setEvents([mondayClass])
+    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask, secondTask], []))
+
+    const multiRender = await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today. Monday at 09:00 · 2 tasks due",
+    )
+    await multiRender.unmount()
+
+    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask], []))
+    const singleRender = await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today. Monday at 09:00 · 1 task due",
+    )
+    await singleRender.unmount()
+
+    await i18n.changeLanguage("fr")
+    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask, secondTask], []))
+    const frRender = await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "Pas de cours aujourd’hui. Lundi à 09:00 · 2 tâches à faire",
+    )
+    await frRender.unmount()
+
+    await i18n.changeLanguage("en")
+    mockUseTasksHub.mockReturnValue(makeHub(now, [], []))
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-summary")).toHaveTextContent(
+      "No classes today. Monday starts at 09:00",
+    )
   })
 })

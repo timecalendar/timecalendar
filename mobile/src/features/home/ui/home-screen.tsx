@@ -36,7 +36,7 @@ import {
   formatUpdatedAt,
   isTomorrow,
 } from "@/features/home/data"
-import type { HubTask } from "@/features/tasks-hub/data"
+import { type HubTask, useTasksHub } from "@/features/tasks-hub/data"
 import {
   IconSize,
   MinTouchTarget,
@@ -45,7 +45,7 @@ import {
   StateOpacity,
   useTheme,
 } from "@/theme"
-import { useWorkspaceNavigation } from "@/workspace"
+import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
 
 import {
   type AgendaColumns,
@@ -88,6 +88,7 @@ export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
   const isPane = useIsPane()
+  const { heightClass } = useWorkspaceLayout()
   const workspaceNav = useWorkspaceNavigation()
   const safeInsets = useContext(SafeAreaInsetsContext) ?? {
     top: 0,
@@ -127,11 +128,14 @@ export function HomeScreen() {
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
   const appTitle = t("app.name")
+  const compactHeight = !isPane && heightClass === "short"
   const topInset = isPane
     ? Spacing.two
     : ios
-      ? Spacing.one
-      : safeInsets.top + Spacing.two
+      ? compactHeight
+        ? Spacing.half
+        : Spacing.one
+      : safeInsets.top + (compactHeight ? Spacing.one : Spacing.two)
   const scrollsUnderHeader = !isPane && ios
   const [scrollY] = useState(() => new Animated.Value(0))
   const stickyOpacity = scrollY.interpolate({
@@ -215,6 +219,7 @@ export function HomeScreen() {
                   columns={columns}
                   laneStyle={laneStyle}
                   topInset={topInset}
+                  compactHeight={compactHeight}
                   showInlineHeader={!isPane && !ios}
                   onToggleTask={(task) => void tasks.toggle(task)}
                   onDeleteTask={(task) => void tasks.remove(task)}
@@ -304,6 +309,7 @@ export const HomeView = HomeScreen
 function summaryInfo(
   t: TFunction,
   home: HomeScreenController,
+  openTasksCount: number,
 ): { text: string; highlightTail: boolean } {
   const clock = (date: Date) =>
     formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
@@ -365,6 +371,16 @@ function summaryInfo(
           }
     }
     if (home.nextDay.firstTimedStart !== undefined) {
+      if (!home.activeToday && openTasksCount > 0) {
+        return {
+          text: t("home.summary.noClassesNextWithTasks", {
+            day: dayLabel,
+            time: clock(home.nextDay.firstTimedStart),
+            count: openTasksCount,
+          }),
+          highlightTail: true,
+        }
+      }
       return {
         text: t("home.summary.noClassesNext", {
           day: dayLabel,
@@ -467,6 +483,7 @@ function HomeAgendaPage({
   columns,
   laneStyle,
   topInset,
+  compactHeight,
   showInlineHeader,
   onToggleTask,
   onDeleteTask,
@@ -476,13 +493,16 @@ function HomeAgendaPage({
   columns: AgendaColumns
   laneStyle: StyleProp<ViewStyle>
   topInset: number
+  compactHeight: boolean
   showInlineHeader: boolean
   onToggleTask: (task: HubTask) => void
   onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const summary = summaryInfo(t, home)
+  const tasksHub = useTasksHub()
+  const openTasksCount = tasksHub.ready ? tasksHub.summary.open : 0
+  const summary = summaryInfo(t, home, openTasksCount)
 
   const holidayMessage = t(
     home.hasTimetable
@@ -511,7 +531,10 @@ function HomeAgendaPage({
           ]}
         />
         <View style={laneStyle}>
-          <View style={styles.header}>
+          <View
+            testID="home-header"
+            style={[styles.header, compactHeight ? styles.headerShort : null]}
+          >
             {showInlineHeader ? (
               <View style={styles.inlineHeaderRow}>
                 <ThemedText
@@ -595,7 +618,14 @@ function HomeAgendaPage({
       </View>
       <Separator color={theme.calendarGridLine} />
 
-      <View style={[laneStyle, styles.lowerCanvas]}>
+      <View
+        testID="home-lower-canvas"
+        style={[
+          laneStyle,
+          styles.lowerCanvas,
+          compactHeight ? styles.lowerCanvasShort : null,
+        ]}
+      >
         {home.needsCalendar ? (
           <HomeImportRow columns={columns} onImport={home.importCalendar} />
         ) : null}
@@ -678,6 +708,9 @@ const styles = StyleSheet.create({
   header: {
     gap: Spacing.half,
   },
+  headerShort: {
+    gap: 0,
+  },
   inlineHeaderRow: {
     height: STICKY_BAR_HEIGHT - Spacing.two,
     justifyContent: "center",
@@ -702,5 +735,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: StateOpacity.pressed },
   lowerCanvas: {
     paddingTop: Spacing.three,
+  },
+  lowerCanvasShort: {
+    paddingTop: Spacing.two,
   },
 })

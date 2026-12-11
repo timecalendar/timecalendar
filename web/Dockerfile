@@ -17,9 +17,6 @@ WORKDIR /app
 # design system and the API client, rather than every project in the workspace
 # lockfile.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-# patchedDependencies in pnpm-workspace.yaml point here; a frozen install
-# checks every patch hash, filtered or not.
-COPY patches ./patches
 COPY web/package.json ./web/
 COPY design/package.json ./design/
 COPY openapi/javascript/package.json ./openapi/javascript/

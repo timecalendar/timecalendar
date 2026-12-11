@@ -26,6 +26,7 @@ export class FcmNotificationChannel {
   @OneToOne(
     () => NotificationSubscription,
     (subscription) => subscription.fcmNotificationChannel,
+    { onDelete: "CASCADE" },
   )
   @JoinColumn()
   notificationSubscription: NotificationSubscription

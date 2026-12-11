@@ -22,11 +22,13 @@ import {
   setTimezonePreference,
 } from "./store"
 import {
+  type CalendarPreferenceBucket,
   type CalendarView,
   type LanguagePreference,
   parseCalendarView,
   parseCalendarZoomPixelsPerHour,
   parseLanguagePreference,
+  parseRegularCalendarView,
   parseStartupTab,
   parseThemePreference,
   SETTINGS_KEYS,
@@ -138,24 +140,51 @@ export function useStartupTabPreference(): {
   }
 }
 
-export function useCalendarViewPreference(): {
+const setCompactCalendarView = (view: CalendarView): void =>
+  setCalendarView(view, "compact")
+const setRegularCalendarView = (view: CalendarView): void =>
+  setCalendarView(view, "regular")
+
+const setCompactCalendarZoom = (pixelsPerHour: number): void =>
+  setCalendarZoomPixelsPerHour(pixelsPerHour, "compact")
+const setRegularCalendarZoom = (pixelsPerHour: number): void =>
+  setCalendarZoomPixelsPerHour(pixelsPerHour, "regular")
+
+export function useCalendarViewPreference(
+  bucket: CalendarPreferenceBucket = "compact",
+): {
   view: CalendarView
   setView: (view: CalendarView) => void
 } {
+  const isRegular = bucket === "regular"
   return {
-    view: useParsedStoredString(SETTINGS_KEYS.calendarView, parseCalendarView),
-    setView: setCalendarView,
+    view: useParsedStoredString(
+      isRegular
+        ? SETTINGS_KEYS.calendarViewRegular
+        : SETTINGS_KEYS.calendarView,
+      isRegular ? parseRegularCalendarView : parseCalendarView,
+    ),
+    setView: isRegular ? setRegularCalendarView : setCompactCalendarView,
   }
 }
 
-export function useCalendarZoomPreference(): {
+export function useCalendarZoomPreference(
+  bucket: CalendarPreferenceBucket = "compact",
+): {
   pixelsPerHour: number
   setPixelsPerHour: (pixelsPerHour: number) => void
 } {
+  const isRegular = bucket === "regular"
   return {
     pixelsPerHour: parseCalendarZoomPixelsPerHour(
-      useStoredNumber(SETTINGS_KEYS.calendarZoomPixelsPerHour),
+      useStoredNumber(
+        isRegular
+          ? SETTINGS_KEYS.calendarZoomPixelsPerHourRegular
+          : SETTINGS_KEYS.calendarZoomPixelsPerHour,
+      ),
     ),
-    setPixelsPerHour: setCalendarZoomPixelsPerHour,
+    setPixelsPerHour: isRegular
+      ? setRegularCalendarZoom
+      : setCompactCalendarZoom,
   }
 }

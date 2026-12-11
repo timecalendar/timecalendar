@@ -42,8 +42,13 @@ without JavaScript running. There are no Live Activities.
   Adding the target is idempotent. It is unit-tested against the pristine SDK 58 `project.pbxproj`
   in `plugins/__fixtures__/sdk58/`.
 
-- Supported families: `systemSmall`, `systemMedium`, `accessoryInline`, `accessoryCircular`,
-  `accessoryRectangular`.
+- Supported families: `systemSmall`, `systemMedium`, `systemLarge`, `systemExtraLarge` (iPadOS),
+  `accessoryInline`, `accessoryCircular`, `accessoryRectangular`.
+  - `systemLarge` shows the focused day's schedule (up to 5–6 timed events with deep links, exam
+    badges, and pending-task pills) plus an upcoming exam or next-day footer.
+  - `systemExtraLarge` renders a two-column iPad Home Screen dashboard: the focused day on the left,
+    and upcoming exams across the 7-day snapshot alongside the next school day on the right (giving
+    the full right column to the next school day when no exams are scheduled).
   - The timeline holds an entry at each class start and end, one hour before each start, and at
     each midnight, out to 30 hours. Countdowns use `Text(_:style: .relative)`.
   - `containerBackground(for: .widget)` is used on iOS 17+.

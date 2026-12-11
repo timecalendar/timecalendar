@@ -28,10 +28,6 @@ jest.mock("@/features/onboarding/draft", () => ({
   ...jest.requireActual("@/features/onboarding/draft"),
   useImportDraft: jest.fn(),
 }))
-jest.mock("./telemetry", () => ({
-  attemptBucket: jest.fn(() => "1"),
-  emitExportGuideEvent: jest.fn(),
-}))
 
 const mockCreateRepository = createExportGuideRepository as jest.Mock
 const mockUseImportDraft = useImportDraft as jest.Mock

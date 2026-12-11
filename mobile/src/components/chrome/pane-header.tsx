@@ -14,6 +14,7 @@ import {
   materialSymbolSource,
   type NativeIcon,
 } from "@/components/chrome/native-icons"
+import { usePaneContext } from "@/design/layout/pane-context"
 import { Separator } from "@/design/list/separator"
 import { ThemedText } from "@/design/text/themed-text"
 import {
@@ -118,10 +119,13 @@ export function PaneHeader({
   testID,
 }: PaneHeaderProps) {
   const theme = useTheme()
+  const pane = usePaneContext()
   const overflowIcon: NativeIcon = menu?.icon ?? {
     ios: "ellipsis",
     android: "more_vert",
   }
+  const effectiveOnClose =
+    pane.showCloseInHeader === false ? undefined : onClose
 
   return (
     <View
@@ -129,8 +133,11 @@ export function PaneHeader({
       style={[styles.container, { backgroundColor: theme.calendarChrome }]}
     >
       <View style={styles.row}>
-        {leading !== undefined ? (
-          <View style={styles.leading}>{leading}</View>
+        {pane.leadingAccessory !== undefined || leading !== undefined ? (
+          <View style={styles.leading}>
+            {pane.leadingAccessory}
+            {leading}
+          </View>
         ) : null}
         <ThemedText
           type="headline"
@@ -192,13 +199,13 @@ export function PaneHeader({
               </Pressable>
             </MenuView>
           ) : null}
-          {onClose !== undefined ? (
+          {effectiveOnClose !== undefined ? (
             <Pressable
               testID={testID !== undefined ? `${testID}-close` : "pane-close"}
               accessibilityRole="button"
               accessibilityLabel={closeAccessibilityLabel ?? title}
               hitSlop={ACTION_HIT_SLOP}
-              onPress={onClose}
+              onPress={effectiveOnClose}
               android_ripple={{ color: theme.ripple, foreground: true }}
               style={({ pressed }) => [
                 styles.iconButton,
@@ -235,6 +242,7 @@ const styles = StyleSheet.create({
   leading: {
     flexDirection: "row",
     alignItems: "center",
+    gap: Spacing.one + Spacing.half,
   },
   title: {
     flex: 1,

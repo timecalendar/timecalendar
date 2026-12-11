@@ -39,7 +39,9 @@ describe("settings prefs store", () => {
     remove(SETTINGS_KEYS.lastManualTimezone)
     remove(SETTINGS_KEYS.showWeekends)
     remove(SETTINGS_KEYS.calendarView)
+    remove(SETTINGS_KEYS.calendarViewRegular)
     remove(SETTINGS_KEYS.calendarZoomPixelsPerHour)
+    remove(SETTINGS_KEYS.calendarZoomPixelsPerHourRegular)
   })
 
   describe("theme preference", () => {
@@ -91,6 +93,19 @@ describe("settings prefs store", () => {
       setString(SETTINGS_KEYS.calendarView, "month")
       expect(getCalendarView()).toBe("week")
     })
+
+    it("stores regular-width view independently and defaults regular to week", () => {
+      setCalendarView("day", "compact")
+      expect(getCalendarView()).toBe("day")
+      expect(getCalendarView("regular")).toBe("week")
+
+      setCalendarView("agenda", "regular")
+      expect(getCalendarView("regular")).toBe("agenda")
+      expect(getCalendarView("compact")).toBe("day")
+
+      setString(SETTINGS_KEYS.calendarViewRegular, "month")
+      expect(getCalendarView("regular")).toBe("week")
+    })
   })
 
   describe("calendar zoom preference", () => {
@@ -120,6 +135,29 @@ describe("settings prefs store", () => {
     it("recovers a corrupt non-numeric value", () => {
       setString(SETTINGS_KEYS.calendarZoomPixelsPerHour, "large")
       expect(getCalendarZoomPixelsPerHour()).toBe(60)
+    })
+
+    it("stores regular-width zoom independently from compact", () => {
+      setCalendarZoomPixelsPerHour(88, "compact")
+      expect(getCalendarZoomPixelsPerHour()).toBe(88)
+      expect(getCalendarZoomPixelsPerHour("regular")).toBe(60)
+
+      setCalendarZoomPixelsPerHour(52, "regular")
+      expect(getCalendarZoomPixelsPerHour("regular")).toBe(52)
+      expect(getCalendarZoomPixelsPerHour("compact")).toBe(88)
+
+      setString(SETTINGS_KEYS.calendarZoomPixelsPerHourRegular, "huge")
+      expect(getCalendarZoomPixelsPerHour("regular")).toBe(60)
+    })
+
+    it("keeps regular calendar prefs across backend-bound storage resets", () => {
+      setCalendarView("agenda", "regular")
+      setCalendarZoomPixelsPerHour(72, "regular")
+
+      Storage.clearBackendBoundStorage()
+
+      expect(getCalendarView("regular")).toBe("agenda")
+      expect(getCalendarZoomPixelsPerHour("regular")).toBe(72)
     })
   })
 

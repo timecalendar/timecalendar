@@ -36,6 +36,7 @@ export {
   setTimezonePreference,
 } from "./store"
 export {
+  type CalendarPreferenceBucket,
   type CalendarView,
   CURATED_TIMEZONES,
   type CuratedTimezone,
@@ -43,6 +44,7 @@ export {
   parseCalendarView,
   parseCalendarZoomPixelsPerHour,
   parseLanguagePreference,
+  parseRegularCalendarView,
   parseStartupTab,
   parseThemePreference,
   SETTINGS_KEYS,

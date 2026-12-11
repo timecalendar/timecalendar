@@ -347,7 +347,6 @@ function ChecklistRow({
               onAccessibilityAction={(event: AccessibilityActionEvent) =>
                 run(event.nativeEvent.actionName)
               }
-              value={text}
               onChangeText={onType}
               onFocus={() => setEditing(true)}
               onBlur={() => setEditing(false)}
@@ -368,12 +367,24 @@ function ChecklistRow({
               textAlignVertical="top"
               style={[
                 styles.input,
-                item.isChecked
-                  ? { color: theme.textSecondary, ...styles.checkedText }
-                  : { color: theme.text },
+                { color: item.isChecked ? theme.textSecondary : theme.text },
               ]}
               testID={`checklist-input-${item.uuid}`}
-            />
+            >
+              {/* The strike goes on the note's text, never on the input's own
+                  style: iOS recycles native text inputs across screens, and a
+                  `line-through` input style survived into the next field's
+                  placeholder (the Formation field showed a struck-through
+                  "L3 Informatique"). */}
+              <ThemedText
+                type="body"
+                tone={item.isChecked ? "secondary" : "primary"}
+                style={item.isChecked ? styles.checkedText : undefined}
+                testID={`checklist-text-${item.uuid}`}
+              >
+                {text}
+              </ThemedText>
+            </TextInput>
           </View>
         </ListCell>
       </SwipeableRow>

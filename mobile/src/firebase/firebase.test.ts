@@ -1,8 +1,4 @@
 import {
-  getAnalytics,
-  logEvent as analyticsLogEvent,
-} from "@react-native-firebase/analytics"
-import {
   crash,
   getCrashlytics,
   log,
@@ -10,24 +6,28 @@ import {
   setAttributes,
 } from "@react-native-firebase/crashlytics"
 import {
+  deleteToken,
   getAPNSToken,
   getInitialNotification,
   getToken,
   hasPermission,
+  isDeviceRegisteredForRemoteMessages,
   onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
+  registerDeviceForRemoteMessages,
   requestPermission,
+  setAutoInitEnabled,
   setBackgroundMessageHandler,
 } from "@react-native-firebase/messaging"
 import { PermissionsAndroid, Platform } from "react-native"
 
 import {
   crashTest,
+  disableFcmAndDeleteToken,
   getFcmToken,
   getInitialTap,
   getNotificationPermissionStatus,
-  logEvent,
   logMessage,
   onFcmTokenRefresh,
   onForegroundMessage,
@@ -47,19 +47,6 @@ import {
 describe("firebase wrapper", () => {
   beforeEach(() => {
     jest.clearAllMocks()
-  })
-
-  it("forwards logEvent to Analytics with name and params", async () => {
-    await logEvent("debug_test_event", { source: "test" })
-
-    expect(getAnalytics).toHaveBeenCalled()
-    expect(analyticsLogEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      "debug_test_event",
-      {
-        source: "test",
-      },
-    )
   })
 
   it("forwards logMessage to Crashlytics.log", () => {
@@ -157,17 +144,27 @@ describe("firebase messaging wrapper", () => {
     expect(requestPermission).toHaveBeenCalledWith(expect.anything())
   })
 
-  it("on iOS gets the APNS token before the FCM token, then returns it", async () => {
+  it("on iOS enables auto-init, registers for remote messages, gets APNS before FCM token", async () => {
     Platform.OS = "ios"
 
     const token = await getFcmToken()
 
+    expect(setAutoInitEnabled).toHaveBeenCalledWith(expect.anything(), true)
+    expect(isDeviceRegisteredForRemoteMessages).toHaveBeenCalled()
+    expect(registerDeviceForRemoteMessages).toHaveBeenCalled()
     expect(mockGetAPNSToken).toHaveBeenCalled()
     expect(mockGetToken).toHaveBeenCalled()
     const apnsOrder = mockGetAPNSToken.mock.invocationCallOrder[0]!
     const tokenOrder = mockGetToken.mock.invocationCallOrder[0]!
     expect(apnsOrder).toBeLessThan(tokenOrder)
     expect(token).toBe("fcm-token")
+  })
+
+  it("disables auto-init and deletes the local FCM token", async () => {
+    await disableFcmAndDeleteToken()
+
+    expect(setAutoInitEnabled).toHaveBeenCalledWith(expect.anything(), false)
+    expect(deleteToken).toHaveBeenCalledWith(expect.anything())
   })
 
   it("on iOS returns null and does not call getToken when APNS is not ready", async () => {

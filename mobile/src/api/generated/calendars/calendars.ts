@@ -28,6 +28,7 @@ import type {
   CalendarWithContent,
   CreateCalendarDto,
   CreateCalendarRepDto,
+  DeleteCalendarDto,
   SyncCalendarsDto,
   UpdateCalendarDto,
 } from "../timeCalendar.schemas"
@@ -306,6 +307,98 @@ export const useCalendarV1ControllerRenameCalendar = <
 > => {
   return useMutation(
     getCalendarV1ControllerRenameCalendarMutationOptions(options),
+    queryClient,
+  )
+}
+export const getCalendarV1ControllerDeleteCalendarUrl = () => {
+  return `/v1/calendars/delete`
+}
+
+/**
+ * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+ * @summary Delete a calendar
+ */
+export const calendarV1ControllerDeleteCalendar = async (
+  deleteCalendarDto: DeleteCalendarDto,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getCalendarV1ControllerDeleteCalendarUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(deleteCalendarDto),
+  })
+}
+
+export const getCalendarV1ControllerDeleteCalendarMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>,
+    TError,
+    { data: DeleteCalendarDto },
+    TContext
+  >
+  request?: SecondParameter<typeof customFetch>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>,
+  TError,
+  { data: DeleteCalendarDto },
+  TContext
+> => {
+  const mutationKey = ["calendarV1ControllerDeleteCalendar"]
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>,
+    { data: DeleteCalendarDto }
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return calendarV1ControllerDeleteCalendar(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CalendarV1ControllerDeleteCalendarMutationResult = NonNullable<
+  Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>
+>
+export type CalendarV1ControllerDeleteCalendarMutationBody = DeleteCalendarDto
+export type CalendarV1ControllerDeleteCalendarMutationError = ErrorType<void>
+
+/**
+ * @summary Delete a calendar
+ */
+export const useCalendarV1ControllerDeleteCalendar = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>,
+      TError,
+      { data: DeleteCalendarDto },
+      TContext
+    >
+    request?: SecondParameter<typeof customFetch>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof calendarV1ControllerDeleteCalendar>>,
+  TError,
+  { data: DeleteCalendarDto },
+  TContext
+> => {
+  return useMutation(
+    getCalendarV1ControllerDeleteCalendarMutationOptions(options),
     queryClient,
   )
 }

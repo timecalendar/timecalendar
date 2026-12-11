@@ -1,5 +1,5 @@
 export { default as AppearanceSettingsScreen } from "./appearance-settings-screen"
 export { LanguageSettingsScreen } from "./language-settings-screen"
-export { SettingsScreen } from "./settings-screen"
+export { SettingsScreen, SettingsView } from "./settings-screen"
 export { default as TimezoneChooserScreen } from "./timezone-chooser-screen"
 export { default as TimezoneSettingsScreen } from "./timezone-settings-screen"

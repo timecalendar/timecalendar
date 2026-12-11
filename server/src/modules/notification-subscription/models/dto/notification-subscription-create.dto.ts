@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -42,4 +43,14 @@ export class NotificationSubscriptionCreate {
   @IsOptional()
   @IsIanaTimezone()
   timezone?: string
+
+  /**
+   * Monotonic client intent generation used as an ordering fence so a delayed
+   * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  clientGeneration?: number
 }

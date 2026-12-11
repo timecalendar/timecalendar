@@ -1,8 +1,11 @@
-import { useCallback } from "react"
-
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-import { remove, setVisible } from "./repository"
+import {
+  cancelPendingServerCalendarDelete,
+  drainPendingServerCalendarDeletes,
+  recordPendingServerCalendarDelete,
+} from "./pending-deletes"
+import { getById, remove, setVisible } from "./repository"
 
 export interface UserCalendarActions {
   // Each resolves `true` when the write persisted, `false` when it rejected (and
@@ -26,12 +29,28 @@ export function useUserCalendarActions(): UserCalendarActions {
   const { run, failed } = useRecordedAction("user-calendars")
 
   return {
-    setVisible: useCallback(
-      (id: string, visible: boolean) =>
-        run("setVisible", () => setVisible(id, visible)),
-      [run],
-    ),
-    remove: useCallback((id: string) => run("remove", () => remove(id)), [run]),
+    setVisible: (id: string, visible: boolean) =>
+      run("setVisible", () => setVisible(id, visible)),
+    remove: (id: string) =>
+      run("remove", async () => {
+        const existing = await getById(id)
+        if (existing?.token) {
+          // Write-ahead before removing from SQLite so a crash between the two
+          // writes never loses the server-delete intent.
+          recordPendingServerCalendarDelete(existing.token)
+        }
+        try {
+          await remove(id)
+        } catch (error) {
+          if (existing?.token) {
+            cancelPendingServerCalendarDelete(existing.token)
+          }
+          throw error
+        }
+        if (existing?.token) {
+          void drainPendingServerCalendarDeletes()
+        }
+      }),
     failed,
   }
 }

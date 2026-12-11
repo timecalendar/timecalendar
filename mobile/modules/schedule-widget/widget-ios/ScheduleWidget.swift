@@ -83,6 +83,8 @@ struct ScheduleWidget: Widget {
     .supportedFamilies([
       .systemSmall,
       .systemMedium,
+      .systemLarge,
+      .systemExtraLarge,
       .accessoryInline,
       .accessoryCircular,
       .accessoryRectangular,

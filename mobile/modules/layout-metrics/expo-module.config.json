@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["LayoutMetricsModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.layoutmetrics.LayoutMetricsModule"]
+  }
+}

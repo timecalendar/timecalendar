@@ -55,24 +55,20 @@ export const BLOCKED_ANDROID_PERMISSIONS = [
   "android.permission.USE_FINGERPRINT",
   "android.permission.ACCESS_WIFI_STATE",
   "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
-  // Firebase Analytics merges the advertising-ID permission; ad-ID collection
-  // is off in firebase.json, so the permission is dropped too (no tracking).
+  // Keep the advertising-ID permission stripped from the merged Android manifest.
   "com.google.android.gms.permission.AD_ID",
 ]
 
-type CollectedDataPurpose = "AppFunctionality" | "Analytics"
+type CollectedDataPurpose = "AppFunctionality"
 
 // What TimeCalendar v4 actually collects. There is no user account, so nothing
-// is linked to an identity, and nothing is used for tracking (Firebase ad-ID
-// collection and ad personalization are off in firebase.json).
+// is linked to an identity, nothing is used for tracking, and Firebase Analytics
+// is not bundled.
 const COLLECTED_DATA_TYPES: [string, CollectedDataPurpose[]][] = [
-  // FCM registration token (schedule-change push) + Firebase app instance ID.
-  ["DeviceID", ["AppFunctionality", "Analytics"]],
+  // FCM registration token (schedule-change push, only after notification consent).
+  ["DeviceID", ["AppFunctionality"]],
   // Firebase Crashlytics.
-  ["CrashData", ["AppFunctionality", "Analytics"]],
-  // Firebase Analytics.
-  ["PerformanceData", ["Analytics"]],
-  ["ProductInteraction", ["Analytics"]],
+  ["CrashData", ["AppFunctionality"]],
   // Optional feedback form: a reply-to email and the message itself.
   ["EmailAddress", ["AppFunctionality"]],
   ["CustomerSupport", ["AppFunctionality"]],
@@ -351,7 +347,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       "@react-native-firebase/app",
       "@react-native-firebase/crashlytics",
-      "@react-native-firebase/analytics",
       // FCM push receive (Phase 06 Ship A, ADR 026). The native module autolinks
       // under the existing iOS useFrameworks "static" set below (no new
       // expo-build-properties); the escape if a pod breaks is ios.forceStaticLinking.

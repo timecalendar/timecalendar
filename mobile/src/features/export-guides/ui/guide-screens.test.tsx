@@ -14,7 +14,6 @@ import { Colors } from "@/theme"
 
 import GuidePageScreen from "./guide-page-screen"
 import ProviderSelectionScreen from "./provider-selection-screen"
-import { emitExportGuideEvent } from "./telemetry"
 
 const mockLoad = jest.fn()
 const mockRetry = jest.fn()
@@ -60,7 +59,6 @@ jest.mock("./use-export-guide-load", () => ({
   }),
 }))
 jest.mock("./telemetry", () => ({
-  emitExportGuideEvent: jest.fn(),
   recordExportGuideInvariant: jest.fn(),
 }))
 const mockSymbolView = jest.fn()
@@ -178,33 +176,25 @@ describe("GuidePageScreen", () => {
       },
       dispatch,
     })
-    const viewed = () =>
-      (emitExportGuideEvent as jest.Mock).mock.calls.filter(
-        ([event]: [{ name: string }]) =>
-          event.name === "export_guide_page_viewed",
-      ).length
     mockUseImportDraft.mockReturnValue(guideState(0))
     const view = await render(<GuidePageScreen />)
-    expect(viewed()).toBe(1)
     expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
 
-    // A new journey state object for the same page re-renders, not re-views.
+    // A new journey state object for the same page re-renders, not re-focuses.
     mockUseImportDraft.mockReturnValue(guideState(0))
     await view.rerender(<GuidePageScreen />)
-    expect(viewed()).toBe(1)
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
 
     // Page 1 pushed on top: page 0 is now a background page and its journey
-    // state changes, but it neither emits nor steals accessibility focus.
+    // state changes, but it does not steal accessibility focus.
     mockUseIsFocused.mockReturnValue(false)
     mockUseImportDraft.mockReturnValue(guideState(1))
     await view.rerender(<GuidePageScreen />)
-    expect(viewed()).toBe(1)
     expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
 
-    // Back to page 0: a genuine new view.
+    // Back to page 0: a genuine new focus.
     mockUseIsFocused.mockReturnValue(true)
     await view.rerender(<GuidePageScreen />)
-    expect(viewed()).toBe(2)
     expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
   })
 
@@ -531,9 +521,6 @@ describe("GuidePageScreen", () => {
         expect(router.push).toHaveBeenCalledWith("/onboarding/import")
       }
       expect(dispatch).not.toHaveBeenCalled()
-      expect(emitExportGuideEvent).not.toHaveBeenCalledWith(
-        expect.objectContaining({ name: "export_guide_completed" }),
-      )
       expect(router.replace).not.toHaveBeenCalled()
     },
   )
@@ -778,9 +765,6 @@ describe("ProviderSelectionScreen", () => {
     ).toBeNull()
     expect(row.props.accessibilityLabel).toBe("Future Provider")
     await fireEvent(image, "error")
-    expect(emitExportGuideEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "export_guide_image_failed" }),
-    )
     expect(
       within(row).queryByTestId(
         "export-guide-provider-future-provider-thumbnail",
@@ -947,14 +931,6 @@ describe("ProviderSelectionScreen", () => {
     expect(remote.props.source).toEqual({ uri: url })
 
     await fireEvent(remote, "error")
-    expect(emitExportGuideEvent).toHaveBeenCalledWith({
-      name: "export_guide_image_failed",
-      params: {
-        provider_slug: "ade",
-        image_role: "thumbnail",
-        failure: "load",
-      },
-    })
     const bundled = within(row).getByTestId(
       "export-guide-provider-ade-thumbnail",
       hidden,

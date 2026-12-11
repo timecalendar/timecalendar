@@ -100,6 +100,7 @@ describe("NotificationDrainService", () => {
     const [jobName, jobData] = add.mock.calls[0]
     expect(jobName).toBe(SEND_PUSH_JOB)
     expect(jobData.subscriptionId).toBe(subscription.id)
+    expect(jobData.calendarIds).toEqual([calendar.id])
     expect(jobData.push.data.action).toBe("calendar_changed")
     expect(await outboxCount()).toBe(0)
   })

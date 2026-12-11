@@ -8,28 +8,18 @@ import {
   EXPORT_GUIDE_CATALOGUE_DIRECTORY,
   ExportGuideCatalogueStore,
 } from "modules/export-guide/stores/export-guide-catalogue.store"
-import {
-  EXPORT_GUIDE_UNAVAILABLE_MESSAGE,
-  ExportGuideService,
-} from "modules/export-guide/services/export-guide.service"
-import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.service"
+import { ExportGuideService } from "modules/export-guide/services/export-guide.service"
 import createTestApp from "test-utils/create-test-app"
 
 describe("ExportGuideV1Controller", () => {
   let app: NestExpressApplication
-  let enabled = true
   const directory = mkdtempSync(join(tmpdir(), "export-guide-controller-"))
-  const evaluateFlag = jest.fn(async () => enabled)
 
   beforeAll(async () => {
     app = await createTestApp(
       { imports: [ExportGuideModule] },
       {
         overrides: [
-          {
-            provide: FeatureFlagService,
-            useValue: { evaluateFlag },
-          },
           { provide: EXPORT_GUIDE_CATALOGUE_DIRECTORY, useValue: directory },
         ],
       },
@@ -40,11 +30,6 @@ describe("ExportGuideV1Controller", () => {
     rmSync(directory, { recursive: true, force: true })
   })
 
-  beforeEach(() => {
-    enabled = true
-    evaluateFlag.mockImplementation(async () => enabled)
-  })
-
   const get = (query = "locale=fr&clientSchema=1") =>
     request(app).get(`/v1/export-guides?${query}`)
 
@@ -53,7 +38,6 @@ describe("ExportGuideV1Controller", () => {
     expect(body).toMatchObject({ schemaVersion: 1, locale: "fr" })
     expect(headers["content-language"]).toBe("fr")
     expect(headers.etag).toMatch(/^"[a-f0-9]{64}"$/)
-    expect(evaluateFlag).toHaveBeenCalledWith("export-guides-v1", false)
     await request(app)
       .get("/export-guides?locale=fr&clientSchema=1")
       .expect(404)
@@ -113,20 +97,6 @@ describe("ExportGuideV1Controller", () => {
     )
   })
 
-  it("fails closed with a sanitized response when disabled", async () => {
-    enabled = false
-    const { body } = await get().expect(503)
-    expect(body.message).toBe(EXPORT_GUIDE_UNAVAILABLE_MESSAGE)
-    expect(body).not.toHaveProperty("providers")
-  })
-
-  it("fails closed when flag evaluation throws or is malformed", async () => {
-    evaluateFlag.mockRejectedValueOnce(new Error("provider detail"))
-    await get().expect(503)
-    evaluateFlag.mockResolvedValueOnce("true" as never)
-    await get().expect(503)
-  })
-
   it("sanitizes repository failures", async () => {
     const repository = app.get(ExportGuideCatalogueStore)
     const spy = jest.spyOn(repository, "find").mockImplementationOnce(() => {
@@ -150,8 +120,8 @@ describe("ExportGuideV1Controller", () => {
 
   it("uses the cached exact serialization from the service", async () => {
     const service = app.get(ExportGuideService)
-    const first = await service.get("fr", 1)
-    const second = await service.get("fr", 1)
+    const first = service.get("fr", 1)
+    const second = service.get("fr", 1)
     expect(second).toBe(first)
   })
 })

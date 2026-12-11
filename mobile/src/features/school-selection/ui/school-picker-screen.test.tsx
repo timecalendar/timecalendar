@@ -52,10 +52,6 @@ jest.mock("@/features/onboarding", () => ({
     setCalendarName: mockSetCalendarName,
   }),
 }))
-jest.mock("@/features/export-guides/ui", () => ({
-  emitExportGuideEvent: jest.fn(),
-}))
-
 jest.mock("expo-router", () => ({
   router: { dismiss: jest.fn(), push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,

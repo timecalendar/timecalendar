@@ -127,11 +127,19 @@ export function WorkspaceProvider({
   const actions = useMemo<WorkspaceActions>(
     () => ({
       setActiveSection: (activeSection) => {
-        setState((current) =>
-          current.activeSection === activeSection
-            ? current
-            : { ...current, activeSection },
-        )
+        setState((current) => {
+          const duplicateCompanion =
+            (activeSection === "tasks" && current.companion === "tasks") ||
+            (activeSection === "activity" && current.companion === "activity")
+          if (current.activeSection === activeSection && !duplicateCompanion) {
+            return current
+          }
+          return {
+            ...current,
+            activeSection,
+            companion: duplicateCompanion ? "none" : current.companion,
+          }
+        })
       },
       selectEvent: (uid, options) => {
         setState((current) => ({

@@ -26,8 +26,16 @@ describe("hasExamKeyword", () => {
     "Partiel de droit",
     "PARTIELS – Semestre 1",
     "Galop d'essai",
+    "Galops d'essai – Droit constitutionnel",
     "Galop 3",
     "Soutenance de stage",
+    "Soutenances de mémoire",
+    "Jury PFE",
+    "Jury de stage",
+    "Jurys de fin d'année",
+    "Passage devant jury",
+    "Khôlle de physique",
+    "Kholles Maths",
     "Midterm",
     "Examen oral",
     // DS leading the title, or numbered anywhere; CC numbered.
@@ -42,6 +50,7 @@ describe("hasExamKeyword", () => {
     "Contrôle terminal de Réseaux",
     "Contrôle final",
     "Contrôle écrit d'économie",
+    "Contrôle oral d'espagnol",
     "Contrôle sur table",
     "Contrôle des connaissances",
     "Contrôle",
@@ -51,15 +60,32 @@ describe("hasExamKeyword", () => {
     "Contrôle n°3",
     // Évaluation with a qualifier, a number, or alone.
     "Évaluation finale",
+    "Évaluation terminale d'économie",
+    "Évaluation continue",
     "Évaluation écrite d'anglais",
     "Anglais - évaluation orale",
+    "Évaluation sur table",
     "Évaluation des connaissances",
     "Évaluation 2",
     "Évaluation",
-    // Épreuve with a qualifier.
+    // Épreuve with a qualifier, a number, or alone.
     "Épreuve écrite de droit",
+    "Épreuves écrites",
     "Épreuve orale",
     "Épreuve finale",
+    "Épreuve terminale d'économie",
+    "Épreuve pratique de chimie",
+    "Épreuve commune",
+    "Épreuve blanche",
+    "Épreuve sur table",
+    "Épreuve 2",
+    "Épreuve n°1",
+    // Full-form devoir surveillé / commun / sur table, and concours blanc.
+    "Devoir surveillé de mathématiques",
+    "Devoirs surveillés",
+    "Devoir sur table",
+    "Devoir commun de physique",
+    "Concours blanc d'anatomie",
     // An exam named after a preparation class of another subject.
     "Préparation physique – Examen de maths",
     // An exam word next to an excluded course name still counts.
@@ -75,6 +101,7 @@ describe("hasExamKeyword", () => {
     // Ordinary classes.
     "Cours magistral",
     "TD Bases de Données",
+    "TP Chimie",
     "CM Algorithmique",
     // Course names built on "contrôle".
     "Contrôle de gestion",
@@ -94,6 +121,11 @@ describe("hasExamKeyword", () => {
     `${DECOMPOSED_EVALUATION} financière`,
     // "Épreuve" without an assessment qualifier.
     "Épreuve de sport",
+    // Homework, non-exam contests, and project deliverables.
+    "Devoir maison d'algèbre",
+    "Concours d'éloquence",
+    "Point livrable projet",
+    "Revue des livrables",
     // Oral courses.
     "Anglais oral",
     "Expression orale",
@@ -104,12 +136,16 @@ describe("hasExamKeyword", () => {
     // DS that is not a devoir surveillé.
     "Master DS – Machine Learning",
     "DSI - Systèmes d'information",
+    "RDS - Réseaux de capteurs",
+    "EDS - Étude de systèmes",
     "TD Design system",
     // Words that merely contain an exam word.
     "Example project",
     "Examples of DSL",
     "Examinateur",
     "Examination of data",
+    "Perjury law",
+    "Sports injury",
     "Accès réseau",
     "Morale et politique",
     "Floral design",
@@ -117,12 +153,15 @@ describe("hasExamKeyword", () => {
     // The class about the exam, not the exam.
     "Préparation aux examens",
     "Préparation à l'examen",
+    "Préparation au jury",
     `${DECOMPOSED_PREPARATION} aux examens`,
     "Correction du partiel",
     "Correction des partiels",
     "Correction du DS 2",
+    "Correction du devoir surveillé",
     "Révisions examen",
     "Révision du contrôle final",
+    "Révision de la soutenance",
     "",
   ])("does not flag %j", (title) => {
     expect(hasExamKeyword(title)).toBe(false)

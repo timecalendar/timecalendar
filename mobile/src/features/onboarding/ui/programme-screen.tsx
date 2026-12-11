@@ -10,7 +10,6 @@ import {
   RootPage,
   TextField,
 } from "@/design"
-import { emitExportGuideEvent } from "@/features/export-guides/ui"
 import {
   decideIntranetUrl,
   isImportNameWithinLimit,
@@ -59,13 +58,6 @@ export default function ProgrammeScreen() {
         router.push("/onboarding/connect")
         return
       }
-      emitExportGuideEvent({
-        name: "export_guide_connect_skipped",
-        params: {
-          reason: intranet.kind === "missing" ? "missing_url" : "unsafe_url",
-          provider_slug: exportGuide.providerSlug,
-        },
-      })
     }
     router.push("/onboarding/export-guide/0")
   }
