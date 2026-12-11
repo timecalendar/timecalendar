@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react-native"
+import { Linking } from "react-native"
 
 import { haptics } from "@/design"
 import {
@@ -10,9 +11,13 @@ import {
   promptNotificationPermission,
   useNotificationPermissionStatus,
 } from "@/features/notifications/data"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 import { ClassRemindersOptInCard } from "./class-reminders-opt-in-card"
 
+jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
+  useUses24HourClock: jest.fn(() => true),
+}))
 jest.mock("@/features/notifications/data", () => ({
   promptNotificationPermission: jest.fn(),
   useNotificationPermissionStatus: jest.fn(),
@@ -29,6 +34,7 @@ beforeEach(() => {
   updateClassReminderPrefs(CLASS_REMINDER_DEFAULTS)
   mockPermission.mockReturnValue("not_determined")
   mockPrompt.mockResolvedValue("authorized")
+  jest.mocked(useUses24HourClock).mockReturnValue(true)
 })
 
 describe("ClassRemindersOptInCard", () => {
@@ -58,6 +64,10 @@ describe("ClassRemindersOptInCard", () => {
       firstClassLeadMinutes: 30,
       eveningBriefingEnabled: false,
       onboardingPromptDismissed: true,
+      // Only what the card showed: the other triggers are written off.
+      postGapEnabled: false,
+      examsAndChecklistsEnabled: false,
+      everyClassEnabled: false,
     })
     expect(haptics.success).toHaveBeenCalled()
     expect(queryByTestId("class-reminders-opt-in")).toBeNull()
@@ -72,13 +82,38 @@ describe("ClassRemindersOptInCard", () => {
     expect(getClassReminderPrefs().enabled).toBe(true)
   })
 
-  it("stays off and explains when the OS refuses", async () => {
+  it("stays off, explains and offers the settings when the OS refuses", async () => {
     mockPrompt.mockResolvedValue("denied")
-    const { getByTestId, getByText } = await render(<ClassRemindersOptInCard />)
+    const openSettings = jest
+      .spyOn(Linking, "openSettings")
+      .mockResolvedValue(undefined)
+    const { getByTestId, getByText, queryByTestId } = await render(
+      <ClassRemindersOptInCard />,
+    )
     await fireEvent.press(getByTestId("class-reminders-opt-in-enable"))
     await act(async () => {})
     expect(getClassReminderPrefs().enabled).toBe(false)
     expect(getByText(/Notifications are blocked for TimeCalendar/)).toBeTruthy()
+    expect(queryByTestId("class-reminders-opt-in-enable")).toBeNull()
+    await fireEvent.press(getByTestId("class-reminders-opt-in-open-settings"))
+    expect(openSettings).toHaveBeenCalled()
+  })
+
+  it("offers the settings straight away when notifications are already refused", async () => {
+    mockPermission.mockReturnValue("denied")
+    const { getByTestId, queryByTestId } = await render(
+      <ClassRemindersOptInCard />,
+    )
+    expect(getByTestId("class-reminders-opt-in-open-settings")).toBeTruthy()
+    expect(queryByTestId("class-reminders-opt-in-enable")).toBeNull()
+    expect(mockPrompt).not.toHaveBeenCalled()
+  })
+
+  it("prints the briefing time in the device's 12-hour convention", async () => {
+    jest.mocked(useUses24HourClock).mockReturnValue(false)
+    const { getByText } = await render(<ClassRemindersOptInCard />)
+    expect(getByText("Evening briefing · 8:30 PM")).toBeTruthy()
+    expect(getByText("First class · 30 min before")).toBeTruthy()
   })
 
   it("'Not now' retires the card and keeps reminders off", async () => {

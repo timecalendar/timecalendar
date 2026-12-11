@@ -1,11 +1,17 @@
 import type { PlannedClassReminder } from "./planner"
 import { type ClassReminderPort, reconcileClassReminders } from "./scheduler"
 
-function reminder(id: string): PlannedClassReminder {
+const NOW = Date.parse("2026-12-14T07:00:00Z")
+const clock = () => NOW
+
+function reminder(
+  id: string,
+  fireAt = new Date("2026-12-14T07:30:00Z"),
+): PlannedClassReminder {
   return {
     id,
     kind: "first-class",
-    fireAt: new Date("2026-12-14T07:30:00Z"),
+    fireAt,
     title: "In 30 min · TP",
     body: "Salle 1 · 08:00–10:00",
     target: { kind: "event", uid: "tp" },
@@ -41,6 +47,7 @@ describe("reconcileClassReminders", () => {
     const result = await reconcileClassReminders(
       [reminder("tc-class-reminder:kept"), reminder("tc-class-reminder:new")],
       port,
+      clock,
     )
     expect(calls).toEqual([
       "cancel:tc-class-reminder:stale",
@@ -55,7 +62,7 @@ describe("reconcileClassReminders", () => {
       "tc-class-reminder:a",
       "tc-class-reminder:b",
     ])
-    await reconcileClassReminders([], port)
+    await reconcileClassReminders([], port, clock)
     expect(calls).toEqual([
       "cancel:tc-class-reminder:a",
       "cancel:tc-class-reminder:b",
@@ -67,8 +74,31 @@ describe("reconcileClassReminders", () => {
     const result = await reconcileClassReminders(
       [reminder("tc-class-reminder:a")],
       port,
+      clock,
     )
     expect(calls).toEqual([])
     expect(result).toEqual({ cancelled: 0, scheduled: 0 })
+  })
+
+  it("never schedules a reminder whose time already passed", async () => {
+    const { port, calls } = fakePort(["tc-class-reminder:due"])
+    const result = await reconcileClassReminders(
+      [
+        reminder("tc-class-reminder:past", new Date(NOW - 60_000)),
+        reminder("tc-class-reminder:due", new Date(NOW)),
+        reminder("tc-class-reminder:future", new Date(NOW + 60_000)),
+      ],
+      port,
+      clock,
+    )
+    // The stale-clock plan still names two due reminders: neither is
+    // scheduled, and the pending one at exactly "now" is cancelled.
+    expect(calls).toEqual([
+      "cancel:tc-class-reminder:due",
+      "channel",
+      "schedule:tc-class-reminder:future",
+    ])
+    expect(port.schedule).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ cancelled: 1, scheduled: 1 })
   })
 })

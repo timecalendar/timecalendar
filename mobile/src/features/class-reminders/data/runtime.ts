@@ -38,22 +38,35 @@ import { useExamEventUids, useUncheckedChecklistItems } from "./sources"
 // The reactive reconciliation runtime, mounted once in the root layout. It
 // re-plans whenever an input changes — synced or personal events (the shared
 // events source), checklist items, hidden events, the reminder prefs, the
-// display zone, the language, the OS permission — or the app comes back to the
-// foreground, then applies the plan to the OS after a short debounce. Applying
-// is serialized (one reconcile at a time, the latest plan wins) and skipped when
-// the plan did not change since the last successful apply.
+// display zone, the language, the OS permission — when the app comes back to
+// the foreground, and on a periodic clock tick, then applies the plan to the OS
+// after a short debounce. The plan that is applied is rebuilt from a FRESH
+// clock at apply time, so an app left open across a reminder or past midnight
+// never re-schedules what already went by. Applying is serialized (one
+// reconcile at a time, the latest plan wins) and skipped when the applied plan
+// did not change since the last SUCCESSFUL apply — a failure retries on the
+// next trigger (a foreground, a tick, any input change).
 
 const RECONCILE_DEBOUNCE_MS = 750
+/** Re-plan this often while mounted (also crosses midnight). */
+const CLOCK_TICK_MS = 15 * 60_000
+
+type PlanBuilder = (now: Date) => readonly PlannedClassReminder[]
 
 let lastAppliedSignature: string | null = null
 let running: Promise<void> = Promise.resolve()
 
+function signatureOf(plan: readonly PlannedClassReminder[]): string {
+  return plan.map((reminder) => reminder.id).join("\n")
+}
+
 function apply(
-  plan: readonly PlannedClassReminder[],
-  signature: string,
+  build: PlanBuilder,
   channelCopy: { name: string; description: string },
 ): void {
   running = running.then(async () => {
+    const plan = build(new Date())
+    const signature = signatureOf(plan)
     if (signature === lastAppliedSignature) return
     try {
       await reconcileClassReminders(
@@ -73,13 +86,22 @@ export function resetClassReminderRuntimeState(): void {
   running = Promise.resolve()
 }
 
-function useForegroundNow(): Date {
+/** Test-only: settle the serialized apply queue. */
+export function settleClassReminderRuntime(): Promise<void> {
+  return running
+}
+
+function useClock(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
       if (next === "active") setNow(new Date())
     })
-    return () => subscription.remove()
+    const tick = setInterval(() => setNow(new Date()), CLOCK_TICK_MS)
+    return () => {
+      subscription.remove()
+      clearInterval(tick)
+    }
   }, [])
   return now
 }
@@ -90,7 +112,7 @@ export function useClassRemindersSync(): void {
   const zone = useDisplayZone()
   const locale = resolveLocale(i18n.language)
   const permission = useNotificationPermissionStatus()
-  const now = useForegroundNow()
+  const now = useClock()
 
   // The read window: today's midnight → two days past the horizon (the last
   // evening briefing describes the day after the horizon). The event sources
@@ -114,43 +136,46 @@ export function useClassRemindersSync(): void {
   // permission (its first read is still in flight) applies nothing either.
   const off =
     !prefs.enabled || permission === "denied" || permission === "not_determined"
-  const plan = off
-    ? []
-    : planClassReminders({
-        now,
-        events: snapshot.events,
-        hiddenUids: new Set(uidHiddenEvents),
-        checklistsByEventUid: checklists.byEventUid,
-        examUids: exams.uids,
-        prefs,
-        locale,
-        zone,
-        t,
-      })
+  const hiddenUids = new Set(uidHiddenEvents)
+  const build: PlanBuilder = (at) =>
+    off
+      ? []
+      : planClassReminders({
+          now: at,
+          events: snapshot.events,
+          hiddenUids,
+          checklistsByEventUid: checklists.byEventUid,
+          examUids: exams.uids,
+          prefs,
+          locale,
+          zone,
+          t,
+        })
   const applicable = permission !== "unknown" && (off || ready)
-  const signature = applicable
-    ? plan.map((reminder) => reminder.id).join("\n")
-    : null
+  // What triggers an apply: the plan's content as of this render's clock.
+  const signature = applicable ? signatureOf(build(now)) : null
   const channel = {
     name: t("classReminders.channel.name"),
     description: t("classReminders.channel.description"),
   }
 
-  // The debounced apply reads the latest plan through a ref: the plan is a new
-  // array every render, while the apply only needs to restart when its content
-  // (the signature) changes. This effect runs first, so the ref is current.
-  const latest = useRef({ plan, channel })
+  // The debounced apply reads the latest inputs through a ref: they are new
+  // objects every render, while the apply only restarts when the plan content
+  // or the clock (a foreground or a tick — the retry path) changes. This effect
+  // runs first, so the ref is current when the timer fires.
+  const latest = useRef({ build, channel })
   useEffect(() => {
-    latest.current = { plan, channel }
+    latest.current = { build, channel }
   })
+  const clock = now.getTime()
   useEffect(() => {
     if (signature === null) return
     const timer = setTimeout(
-      () => apply(latest.current.plan, signature, latest.current.channel),
+      () => apply(latest.current.build, latest.current.channel),
       RECONCILE_DEBOUNCE_MS,
     )
     return () => clearTimeout(timer)
-  }, [signature])
+  }, [signature, clock])
 }
 
 function responseKey(response: NotificationResponse): string {

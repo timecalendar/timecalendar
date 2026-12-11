@@ -525,8 +525,9 @@ describe("planClassReminders", () => {
       })
       expect(result).toEqual([
         expect.objectContaining({
+          // The title names the exam: no duplicate callout in the body.
           title: "Demain · Examen blanc",
-          body: "⚠ Examen : Examen blanc",
+          body: "",
           fireAt: new Date(at("2026-12-15T20:30:00")),
         }),
       ])
@@ -602,6 +603,84 @@ describe("planClassReminders", () => {
         prefs: { ...ONLY, firstClassEnabled: true },
       })
       expect(result[0]!.title).toBe("In 30 min · Class")
+    })
+  })
+
+  describe("time zones", () => {
+    const instant = (iso: string) => new Date(iso).getTime()
+    const at2 = (uid: string, start: string, end: string) =>
+      timed(uid, `Class ${uid}`, "2000-01-01T00:00:00", "2000-01-01T01:00:00", {
+        startsAt: new Date(start),
+        endsAt: new Date(end),
+      })
+    const prefs = {
+      ...ONLY,
+      eveningBriefingEnabled: true,
+      firstClassEnabled: true,
+    }
+
+    it("keeps 20:30 wall-clock across the spring-forward night (Paris)", () => {
+      // Clocks jump 02:00 → 03:00 on Sunday 28 March 2027.
+      const result = plan({
+        now: new Date("2027-03-27T10:00:00+01:00"),
+        events: [
+          at2("sun", "2027-03-28T10:00:00+02:00", "2027-03-28T12:00:00+02:00"),
+          at2("mon", "2027-03-29T08:00:00+02:00", "2027-03-29T10:00:00+02:00"),
+        ],
+        prefs,
+      })
+      const briefings = result.filter((r) => r.kind === "evening-briefing")
+      expect(briefings.map((r) => r.fireAt.getTime())).toEqual([
+        instant("2027-03-27T19:30:00Z"), // 20:30 CET
+        instant("2027-03-28T18:30:00Z"), // 20:30 CEST
+      ])
+      expect(briefings.map((r) => r.title)).toEqual([
+        "Tomorrow · Starts at 10:00 (1 class)",
+        "Tomorrow · Starts at 08:00 (1 class)",
+      ])
+      expect(
+        result.find((r) => r.kind === "first-class" && r.id.includes(":mon:"))
+          ?.fireAt,
+      ).toEqual(new Date("2027-03-29T05:30:00Z"))
+    })
+
+    it("keeps 20:30 wall-clock across the fall-back night (Paris)", () => {
+      // Clocks fall back 03:00 → 02:00 on Sunday 31 October 2027.
+      const result = plan({
+        now: new Date("2027-10-30T10:00:00+02:00"),
+        events: [
+          at2("sun", "2027-10-31T10:00:00+01:00", "2027-10-31T12:00:00+01:00"),
+          at2("mon", "2027-11-01T08:00:00+01:00", "2027-11-01T10:00:00+01:00"),
+        ],
+        prefs,
+      })
+      expect(
+        result
+          .filter((r) => r.kind === "evening-briefing")
+          .map((r) => r.fireAt.getTime()),
+      ).toEqual([
+        instant("2027-10-30T18:30:00Z"), // 20:30 CEST
+        instant("2027-10-31T19:30:00Z"), // 20:30 CET
+      ])
+    })
+
+    it("plans in the display zone, not the device zone", () => {
+      // A Paris student whose display zone is New York: days, briefing time
+      // and printed times all follow the display zone whatever the device is.
+      const result = plan({
+        now: new Date("2026-12-14T12:00:00-05:00"),
+        zone: "America/New_York",
+        events: [
+          at2("ny", "2026-12-15T09:00:00-05:00", "2026-12-15T10:00:00-05:00"),
+        ],
+        prefs,
+      })
+      const briefing = result.find((r) => r.kind === "evening-briefing")
+      expect(briefing?.fireAt).toEqual(new Date("2026-12-15T01:30:00Z"))
+      expect(briefing?.title).toBe("Tomorrow · Starts at 09:00 (1 class)")
+      expect(result.find((r) => r.kind === "first-class")?.body).toBe(
+        "09:00–10:00",
+      )
     })
   })
 })

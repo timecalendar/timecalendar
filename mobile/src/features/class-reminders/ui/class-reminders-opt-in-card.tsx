@@ -1,9 +1,11 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Linking, StyleSheet, View } from "react-native"
 
 import { Button, ButtonRow, haptics, ListRow, ListSection } from "@/design"
+import { resolveLocale } from "@/features/calendar/data"
 import {
+  formatReminderDuration,
   updateClassReminderPrefs,
   useClassReminderPrefs,
 } from "@/features/class-reminders/data"
@@ -12,14 +14,16 @@ import {
   promptNotificationPermission,
   useNotificationPermissionStatus,
 } from "@/features/notifications/data"
+import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Spacing } from "@/theme"
 
-// The light opt-in offered once, right after the first calendar import: two
-// pre-selected rows (the first class 30 min before, the 20:30 evening briefing)
-// on the shared grouped list surface, and "Turn on" / "Not now". Nothing is on
-// until the student taps "Turn on" AND the OS grants notifications; either
-// answer retires the card for good (onboardingPromptDismissed). Hidden once
-// reminders are on or the card was answered.
+import { formatBriefingTime } from "./format"
+
+// The card's two choices, fixed: the first class 30 min before, the evening
+// briefing at 20:30.
+const OPT_IN_LEAD_MINUTES = 30
+const OPT_IN_BRIEFING = { hour: 20, minute: 30 } as const
+
 // Asks the OS only when it still can; a failed prompt counts as a refusal.
 async function notificationsGranted(
   permission: NotificationPermissionState,
@@ -29,16 +33,26 @@ async function notificationsGranted(
   return status === "authorized"
 }
 
+// The light opt-in offered once, right after the first calendar import: two
+// pre-selected rows (the first class 30 min before, the 20:30 evening briefing)
+// on the shared grouped list surface, and "Turn on" / "Not now". Nothing is on
+// until the student taps "Turn on" AND the OS grants notifications, and then
+// ONLY what the card showed is on: the other triggers are written off (they
+// stay one switch away in Settings). Either answer retires the card for good
+// (onboardingPromptDismissed). When the OS refuses for good, the primary action
+// becomes "Open settings".
 export function ClassRemindersOptInCard() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const prefs = useClassReminderPrefs()
   const permission = useNotificationPermissionStatus()
+  const uses24HourClock = useUses24HourClock()
   const [firstClass, setFirstClass] = useState(true)
   const [briefing, setBriefing] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [denied, setDenied] = useState(false)
+  const [refused, setRefused] = useState(false)
 
   if (prefs.enabled || prefs.onboardingPromptDismissed) return null
+  const blocked = refused || permission === "denied"
 
   const enable = () => {
     setBusy(true)
@@ -46,17 +60,20 @@ export function ClassRemindersOptInCard() {
       .then((granted) => {
         if (!granted) {
           haptics.warning()
-          setDenied(true)
+          setRefused(true)
           return
         }
         haptics.success()
         updateClassReminderPrefs({
           enabled: true,
           firstClassEnabled: firstClass,
-          firstClassLeadMinutes: 30,
+          firstClassLeadMinutes: OPT_IN_LEAD_MINUTES,
           eveningBriefingEnabled: briefing,
-          eveningBriefingHour: 20,
-          eveningBriefingMinute: 30,
+          eveningBriefingHour: OPT_IN_BRIEFING.hour,
+          eveningBriefingMinute: OPT_IN_BRIEFING.minute,
+          postGapEnabled: false,
+          examsAndChecklistsEnabled: false,
+          everyClassEnabled: false,
           onboardingPromptDismissed: true,
         })
       })
@@ -73,14 +90,16 @@ export function ClassRemindersOptInCard() {
       <ListSection
         title={t("classReminders.optIn.title")}
         footer={
-          denied
+          blocked
             ? t("classReminders.optIn.denied")
             : t("classReminders.optIn.footer")
         }
         testID="class-reminders-opt-in-section"
       >
         <ListRow
-          label={t("classReminders.optIn.firstClass")}
+          label={t("classReminders.optIn.firstClass", {
+            duration: formatReminderDuration(OPT_IN_LEAD_MINUTES, t),
+          })}
           selected={firstClass}
           testID="class-reminders-opt-in-first-class"
           onPress={() => {
@@ -89,7 +108,14 @@ export function ClassRemindersOptInCard() {
           }}
         />
         <ListRow
-          label={t("classReminders.optIn.briefing")}
+          label={t("classReminders.optIn.briefing", {
+            time: formatBriefingTime(
+              OPT_IN_BRIEFING.hour,
+              OPT_IN_BRIEFING.minute,
+              resolveLocale(i18n.language),
+              uses24HourClock,
+            ),
+          })}
           selected={briefing}
           testID="class-reminders-opt-in-briefing"
           onPress={() => {
@@ -100,14 +126,23 @@ export function ClassRemindersOptInCard() {
       </ListSection>
       <ButtonRow
         primary={
-          <Button
-            variant="tonal"
-            label={t("classReminders.optIn.enable")}
-            testID="class-reminders-opt-in-enable"
-            disabled={!firstClass && !briefing}
-            busy={busy}
-            onPress={enable}
-          />
+          blocked ? (
+            <Button
+              variant="tonal"
+              label={t("classReminders.permission.openSettings")}
+              testID="class-reminders-opt-in-open-settings"
+              onPress={() => void Linking.openSettings().catch(() => {})}
+            />
+          ) : (
+            <Button
+              variant="tonal"
+              label={t("classReminders.optIn.enable")}
+              testID="class-reminders-opt-in-enable"
+              disabled={!firstClass && !briefing}
+              busy={busy}
+              onPress={enable}
+            />
+          )
         }
         secondary={
           <Button

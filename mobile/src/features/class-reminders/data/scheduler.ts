@@ -40,8 +40,14 @@ export interface ReconcileResult {
 export async function reconcileClassReminders(
   plan: readonly PlannedClassReminder[],
   port: ClassReminderPort,
+  now: () => number = Date.now,
 ): Promise<ReconcileResult> {
-  const wanted = new Map(plan.map((reminder) => [reminder.id, reminder]))
+  // A plan can be built from a clock that has since moved on (the app stayed
+  // open across a reminder). A past date would fire at once on Android and is
+  // rejected on iOS, so whatever is due by now is dropped before the diff.
+  const cutoff = now()
+  const future = plan.filter((reminder) => reminder.fireAt.getTime() > cutoff)
+  const wanted = new Set(future.map((reminder) => reminder.id))
   const pending = new Set(await port.listScheduledIds())
 
   // Cancel the stale ones first so the OS never holds old + new together
@@ -49,7 +55,7 @@ export async function reconcileClassReminders(
   const stale = [...pending].filter((id) => !wanted.has(id))
   await Promise.all(stale.map((id) => port.cancel(id)))
 
-  const missing = plan.filter((reminder) => !pending.has(reminder.id))
+  const missing = future.filter((reminder) => !pending.has(reminder.id))
   if (missing.length > 0) await port.ensureChannel()
   await Promise.all(missing.map((reminder) => port.schedule(reminder)))
   return { cancelled: stale.length, scheduled: missing.length }

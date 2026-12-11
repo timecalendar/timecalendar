@@ -406,9 +406,18 @@ function planBriefing({
       : undefined
 
   if (first === undefined) {
+    // The title already names the first exam: the callout lists only the rest.
+    const [named, ...others] = examTitles
     return {
-      title: t("classReminders.briefing.allDayTitle", { title: examTitles[0] }),
-      body: joinParts([examCallout, checklistCallout]),
+      title: t("classReminders.briefing.allDayTitle", { title: named }),
+      body: joinParts([
+        others.length > 0
+          ? t("classReminders.briefing.exam", {
+              title: others.slice(0, 2).join(", "),
+            })
+          : undefined,
+        checklistCallout,
+      ]),
     }
   }
 
