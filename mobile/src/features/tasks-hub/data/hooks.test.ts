@@ -271,6 +271,21 @@ describe("useTasksHub", () => {
     expect(tasks[0]!.owner.id).toBe("pers-1")
   })
 
+  it("joins a legacy whitespace-padded checklist item to its owner", async () => {
+    // legacy-migration can leave checklist_items.event_uid padded.
+    mockRows.checklist = [itemRow("padded-item", "  pers-1  ")]
+    mockRows.personal = [
+      personalRow("pers-1", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
+    ]
+
+    const { result } = await renderHook(() => useTasksHub())
+
+    const tasks = result.current.groups.open.flatMap((bucket) => bucket.tasks)
+    expect(tasks.map((task) => task.item.uuid)).toEqual(["padded-item"])
+    expect(tasks[0]!.item.eventUid).toBe("pers-1")
+    expect(tasks[0]!.owner.id).toBe("pers-1")
+  })
+
   it("lists exams from the server type and keywords, and the picker events", async () => {
     const typed = timedEvent(
       "typed",

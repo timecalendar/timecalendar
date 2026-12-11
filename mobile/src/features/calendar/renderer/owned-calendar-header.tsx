@@ -407,12 +407,6 @@ function HeaderSlot({
   rowHeight: number
   onAllDayPress: (uid: string) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
-  /**
-   * The settled page's all-day rows, known even when that page is no longer
-   * mounted (a distant jump, stacked swipes): without it, a header whose
-   * pages are all uncommitted would size to the tallest neighbour.
-   */
-  committedAllDayRows?: number | undefined
 }) {
   const theme = useTheme()
   pagingLog.render("slot")

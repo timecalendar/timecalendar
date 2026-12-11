@@ -55,8 +55,12 @@ jest.mock("@/firebase", () => ({
 jest.mock("expo-router", () => ({ useRouter: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
   findAll: jest.fn(),
-  useUserCalendars: jest.fn(() => []),
-  useUserCalendarsLoaded: jest.fn(() => false),
+  useUserCalendarsSnapshot: jest.fn(() => ({
+    calendars: [],
+    ready: false,
+    error: undefined,
+    revision: "pending",
+  })),
 }))
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
   findAll: jest.fn(),

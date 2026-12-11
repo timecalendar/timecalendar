@@ -2511,6 +2511,31 @@ describe("OwnedCalendarShell", () => {
         }
       }
 
+      it("keeps the settled page's all-day rows while a distant jump reloads it", async () => {
+        const ready = presenter({ events: ["exams", "trip"].map(allDay) })
+        const reloading = presenter({ events: [] })
+        // The jump evicts the settled page's chunk before the spring
+        // settles: it presents again as loading, with no all-day tiles.
+        const evicted: PagePresenter = (index) => {
+          const page = reloading(index)
+          return index === ANCHOR_INDEX ? { ...page, status: "loading" } : page
+        }
+        const headerHeight = () =>
+          StyleSheet.flatten(
+            screen.getByTestId("owned-calendar-date-header").props.style,
+          ).height
+        const { view } = await renderPlaced(shell({ presentPage: ready }))
+        const twoRows = headerHeight()
+        expect(twoRows).toBeGreaterThan(56)
+
+        await view.rerender(shell({ presentPage: evicted }))
+        expect(headerHeight()).toBe(twoRows)
+
+        // A settled page whose reload finished empty collapses at once.
+        await view.rerender(shell({ presentPage: reloading }))
+        expect(headerHeight()).toBe(56)
+      })
+
       it("ignores an all-day press while the timeline is moving", async () => {
         const { onEventPress, canvas } = await renderAllDay(["exams"])
         const pill = screen.getByTestId(

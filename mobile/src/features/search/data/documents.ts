@@ -55,6 +55,11 @@ export interface SearchDocument {
   startsAt: Date
   endsAt: Date
   /**
+   * The exclusive floating end day (`YYYY-MM-DD`) of a date-only event, so
+   * "upcoming" is judged on the display zone's civil day, not UTC midnight.
+   */
+  endDay?: string | undefined
+  /**
    * The display text of each searchable field, `undefined` when empty.
    * `originalTitle` is the feed title of a renamed subject ("INF3042_TD"), so
    * the course code still finds it; `note` is the subject's private note.
@@ -99,8 +104,10 @@ function groupChecklist(
 ): Map<string, SearchChecklistItem[]> {
   const byEvent = new Map<string, ChecklistRow[]>()
   for (const row of rows) {
-    const list = byEvent.get(row.eventUid)
-    if (list === undefined) byEvent.set(row.eventUid, [row])
+    // Legacy imports can leave the owner uid whitespace-padded.
+    const eventUid = row.eventUid.trim()
+    const list = byEvent.get(eventUid)
+    if (list === undefined) byEvent.set(eventUid, [row])
     else list.push(row)
   }
   const items = new Map<string, SearchChecklistItem[]>()
@@ -219,6 +226,7 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
         allDay: event.allDay,
         startsAt: event.startsAt,
         endsAt: event.endsAt,
+        endDay: event.kind === "date-only" ? event.endDay : undefined,
         fields,
         folded: foldFields(fields),
         // The feed title decides (a renamed "Partiel INF3042" is still an

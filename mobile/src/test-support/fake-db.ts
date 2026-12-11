@@ -147,23 +147,41 @@ export function createFakeDb(config: {
       ? row[fieldOf(value)]
       : value
 
+  // A field is a column name, or `trim(<column>)` for the app's
+  // `sql\`trim(${column}, …)\`` legacy-padding predicate.
+  const fieldValue = (row: Row, field: string): unknown => {
+    const trimmed = /^trim\((\w+)\)$/.exec(field)
+    if (trimmed === null) return row[field]
+    const value = row[trimmed[1]!]
+    return typeof value === "string" ? value.trim() : value
+  }
+
   const matches = (row: Row, cond: Condition): boolean => {
     if (cond === null) return true
     switch (cond.op) {
       case "eq": {
         const value = conditionValue(row, cond.val)
-        return row[cond.field] === value
+        return fieldValue(row, cond.field) === value
       }
       case "lt":
-        return compare(row[cond.field], conditionValue(row, cond.val)) < 0
+        return (
+          compare(fieldValue(row, cond.field), conditionValue(row, cond.val)) <
+          0
+        )
       case "gt":
-        return compare(row[cond.field], conditionValue(row, cond.val)) > 0
+        return (
+          compare(fieldValue(row, cond.field), conditionValue(row, cond.val)) >
+          0
+        )
       case "gte":
-        return compare(row[cond.field], conditionValue(row, cond.val)) >= 0
+        return (
+          compare(fieldValue(row, cond.field), conditionValue(row, cond.val)) >=
+          0
+        )
       case "inArray":
-        return cond.val.includes(row[cond.field])
+        return cond.val.includes(fieldValue(row, cond.field))
       case "notInArray":
-        return !cond.val.includes(row[cond.field])
+        return !cond.val.includes(fieldValue(row, cond.field))
       case "alwaysFalse":
         return false
       case "alwaysTrue":
@@ -444,10 +462,18 @@ export function createFakeDb(config: {
     },
   }
 
-  // The two literal predicates the app writes: the empty-set read's always-false
-  // and the full-table DELETE's `1 = 1` (which keeps SQLite's update hook firing).
-  const sql = (parts: TemplateStringsArray): Condition => {
+  // The literal predicates the app writes: the empty-set read's always-false,
+  // the full-table DELETE's `1 = 1` (which keeps SQLite's update hook firing),
+  // and `trim(${column}, …)`, a column token (`trim(<field>)`) for eq/inArray.
+  const sql = (
+    parts: TemplateStringsArray,
+    ...values: unknown[]
+  ): Condition => {
     spies.sql(parts)
+    if (parts[0]?.trim() === "trim(" && typeof values[0] === "string") {
+      // A column token, not a predicate: eq/inArray consume it as `col`.
+      return `trim(${fieldOf(values[0])})` as unknown as Condition
+    }
     return parts.join("").trim() === "1 = 1"
       ? { op: "alwaysTrue" }
       : { op: "alwaysFalse" }

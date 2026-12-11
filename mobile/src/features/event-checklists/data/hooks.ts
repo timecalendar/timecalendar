@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react"
 import { asc, checklistItems, db, eq, newId, useLiveQuery } from "@/db"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
+import { trimmedChecklistEventUid } from "./owner-uid"
 import {
   add as addItem,
   remove as removeItem,
@@ -22,7 +23,7 @@ export function useChecklist(eventUid: string): ChecklistItem[] {
     db
       .select()
       .from(checklistItems)
-      .where(eq(checklistItems.eventUid, eventUid))
+      .where(eq(trimmedChecklistEventUid(), eventUid.trim()))
       .orderBy(asc(checklistItems.order)),
     [eventUid],
   )

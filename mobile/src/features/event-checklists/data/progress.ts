@@ -2,6 +2,8 @@ import { useMemo } from "react"
 
 import { checklistItems, db, inArray, sql, useLiveQuery } from "@/db"
 
+import { trimmedChecklistEventUid } from "./owner-uid"
+
 export interface ChecklistProgress {
   completed: number
   total: number
@@ -21,10 +23,12 @@ export function aggregateChecklistProgress(
   const counts = new Map<string, { completed: number; total: number }>()
 
   for (const row of rows) {
-    const current = counts.get(row.eventUid) ?? { completed: 0, total: 0 }
+    // A legacy padded owner uid counts toward the trimmed event's progress.
+    const eventUid = row.eventUid.trim()
+    const current = counts.get(eventUid) ?? { completed: 0, total: 0 }
     current.total += 1
     if (row.isChecked) current.completed += 1
-    counts.set(row.eventUid, current)
+    counts.set(eventUid, current)
   }
 
   return new Map(
@@ -39,7 +43,11 @@ export function aggregateChecklistProgress(
 }
 
 function normalizeEventUids(eventUids: readonly string[]): string[] {
-  return [...new Set(eventUids.filter((uid) => uid.length > 0))].sort()
+  return [
+    ...new Set(
+      eventUids.map((uid) => uid.trim()).filter((uid) => uid.length > 0),
+    ),
+  ].sort()
 }
 
 function selectProgressRows(normalizedUids: readonly string[]) {
@@ -52,7 +60,7 @@ function selectProgressRows(normalizedUids: readonly string[]) {
     .where(
       normalizedUids.length === 0
         ? sql`0`
-        : inArray(checklistItems.eventUid, [...normalizedUids]),
+        : inArray(trimmedChecklistEventUid(), [...normalizedUids]),
     )
 }
 

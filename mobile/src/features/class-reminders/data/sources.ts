@@ -40,10 +40,12 @@ export function useUncheckedChecklistItems(): ChecklistSource {
   // React Compiler memoizes this derivation on `data` (no manual useMemo).
   const byEventUid = new Map<string, ChecklistItemSummary[]>()
   for (const row of data) {
-    const items = byEventUid.get(row.eventUid)
+    // A legacy whitespace-padded owner uid still keys the (trimmed) event.
+    const eventUid = row.eventUid.trim()
+    const items = byEventUid.get(eventUid)
     const item = { content: row.content, isChecked: row.isChecked }
     if (items) items.push(item)
-    else byEventUid.set(row.eventUid, [item])
+    else byEventUid.set(eventUid, [item])
   }
   return { byEventUid, ready: updatedAt !== undefined }
 }

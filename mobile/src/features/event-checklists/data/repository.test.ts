@@ -69,10 +69,8 @@ describe("event-checklists repository", () => {
 
     expect(mockFake.spies.select).toHaveBeenCalled()
     expect(mockFake.spies.from).toHaveBeenCalledWith(checklistItems)
-    expect(mockFake.spies.eq).toHaveBeenCalledWith(
-      checklistItems.eventUid,
-      "ev-1",
-    )
+    // Matched on the TRIMMED column, so a legacy padded owner uid still joins.
+    expect(mockFake.spies.eq).toHaveBeenCalledWith("trim(eventUid)", "ev-1")
     expect(mockFake.spies.where).toHaveBeenCalledTimes(1)
     expect(mockFake.spies.asc).toHaveBeenCalledWith(checklistItems.order)
     expect(mockFake.spies.orderBy).toHaveBeenCalled()
@@ -98,6 +96,26 @@ describe("event-checklists repository", () => {
     expect(patch.content).toBe("Revise chapter 4")
     expect(typeof patch.updatedAt).toBe("string")
     expect(mockFake.spies.eq).toHaveBeenCalledWith(checklistItems.uuid, "u-1")
+  })
+
+  it("findByEvent finds a legacy whitespace-padded item by the trimmed uid", async () => {
+    mockFake.seed("checklistItems", [
+      checklistItemToRow(makeItem({ eventUid: "  pers-1  " })),
+      checklistItemToRow(makeItem({ uuid: "u-2", eventUid: "pers-10" })),
+    ])
+
+    const result = await findByEvent(" pers-1 ")
+
+    expect(result.map((item) => item.uuid)).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+    ])
+    expect(result[0]?.eventUid).toBe("pers-1")
+
+    // Writes target the padded row by uuid, unchanged.
+    await setChecked("11111111-1111-4111-8111-111111111111", true)
+    expect((await findByEvent("pers-1"))[0]?.isChecked).toBe(true)
+    await remove("11111111-1111-4111-8111-111111111111")
+    expect(await findByEvent("pers-1")).toEqual([])
   })
 
   it("setChecked updates the isChecked column + updatedAt by uuid", async () => {

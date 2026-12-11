@@ -48,6 +48,7 @@ let mockSubjects: {
   map: ReturnType<typeof subjectOverrides>
   ready: boolean
   signature: string
+  error?: Error | undefined
 } = { map: new Map(), ready: true, signature: "" }
 jest.mock("@/features/subject-customization/data", () => ({
   ...jest.requireActual("@/features/subject-customization/data"),
@@ -148,6 +149,19 @@ describe("useSearchIndex", () => {
     // Every synced event is filtered out (no visible calendar): the empty
     // index must not read as a clean "no results".
     expect(result.current.documents).toEqual([])
+    expect(result.current.error).toBe(error)
+  })
+
+  it("surfaces a failed subject_overrides read as the index error", async () => {
+    const error = new Error("no such table")
+    mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockReads.set(mockTables.checklistItems, { data: [] })
+    mockSubjects = { map: new Map(), ready: true, signature: "", error }
+
+    const { result } = await renderHook(() => useSearchIndex())
+
+    expect(result.current.ready).toBe(true)
     expect(result.current.error).toBe(error)
   })
 

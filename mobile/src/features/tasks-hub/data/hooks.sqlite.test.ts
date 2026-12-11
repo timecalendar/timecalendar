@@ -41,6 +41,8 @@ jest.mock("@/db", () => {
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { selectOwnerPersonalEvents } =
   require("./hooks") as typeof import("./hooks")
+const { findByEvent, readChecklistProgress, setChecked } =
+  require("@/features/event-checklists/data") as typeof import("@/features/event-checklists/data")
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const MIGRATIONS_DIR = join(__dirname, "..", "..", "..", "db", "migrations")
@@ -64,6 +66,15 @@ function insertPersonalEvent(uid: string): void {
        VALUES (?, 'Mine', '#E91E63', '2026-12-15T10:00:00.000Z', '2026-12-15T11:00:00.000Z', '2026-06-01T00:00:00.000Z', NULL, NULL)`,
     )
     .run(uid)
+}
+
+function insertChecklistItem(uuid: string, eventUid: string, order = 1): void {
+  mockSqlite
+    .prepare(
+      `INSERT INTO checklist_items (uuid, event_uid, content, is_checked, "order", created_at, updated_at, deleted_at)
+       VALUES (?, ?, 'Task', 0, ?, NULL, NULL, NULL)`,
+    )
+    .run(uuid, eventUid, order)
 }
 
 async function ownerUids(owners: readonly string[]): Promise<string[]> {
@@ -96,5 +107,26 @@ describe("selectOwnerPersonalEvents on real SQLite", () => {
   it("reads nothing without an owner uid", async () => {
     insertPersonalEvent("pers-1")
     await expect(ownerUids([])).resolves.toEqual([])
+  })
+})
+
+describe("checklist reads on real SQLite", () => {
+  it("join a legacy whitespace-padded checklist owner uid by its trimmed value", async () => {
+    insertChecklistItem("padded", "  pers-1  ", 1)
+    insertChecklistItem("clean", "pers-1", 2)
+    insertChecklistItem("other", "pers-10", 1)
+
+    const items = await findByEvent("pers-1")
+    expect(items.map((item) => [item.uuid, item.eventUid])).toEqual([
+      ["padded", "pers-1"],
+      ["clean", "pers-1"],
+    ])
+
+    // A write by uuid still reaches the padded row.
+    await setChecked("padded", true)
+    const progress = await readChecklistProgress(["pers-1"])
+    expect([...progress]).toEqual([
+      ["pers-1", { completed: 1, total: 2, isComplete: false }],
+    ])
   })
 })

@@ -1,5 +1,6 @@
 import { asc, checklistItems, db, eq } from "@/db"
 
+import { trimmedChecklistEventUid } from "./owner-uid"
 import {
   type ChecklistItem,
   checklistItemToRow,
@@ -24,7 +25,7 @@ export async function findByEvent(eventUid: string): Promise<ChecklistItem[]> {
   const rows = await db
     .select()
     .from(checklistItems)
-    .where(eq(checklistItems.eventUid, eventUid))
+    .where(eq(trimmedChecklistEventUid(), eventUid.trim()))
     .orderBy(asc(checklistItems.order))
   return rows.map(rowToChecklistItem)
 }

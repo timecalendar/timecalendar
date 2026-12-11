@@ -201,11 +201,29 @@ export function OwnedCalendarShell({
   const committed = presentPage(settled)
   // The header sizes to the settled page even when a distant jump or stacked
   // swipes leave it outside the mounted window.
-  const committedAllDayRows = pageAllDayRows({
+  const liveAllDayRows = pageAllDayRows({
     presentation: committed,
     index: settled,
     committed: true,
   })
+  // A distant jump or stacked swipes can evict the settled page's chunk
+  // before the spring settles: it reloads with no all-day tiles. The header
+  // keeps that page's last ready rows instead of collapsing and growing back.
+  const settledPageKey = pageKey(space, settled)
+  const [readyAllDayRows, setReadyAllDayRows] = useState({
+    pageKey: settledPageKey,
+    rows: committed.status === "ready" ? liveAllDayRows : 0,
+  })
+  if (
+    committed.status === "ready" &&
+    (readyAllDayRows.pageKey !== settledPageKey ||
+      readyAllDayRows.rows !== liveAllDayRows)
+  )
+    setReadyAllDayRows({ pageKey: settledPageKey, rows: liveAllDayRows })
+  const committedAllDayRows =
+    committed.status === "loading" && readyAllDayRows.pageKey === settledPageKey
+      ? readyAllDayRows.rows
+      : liveAllDayRows
   const committedKey = committed.pageKey
   // A committed page has settled once it stopped moving and its read finished,
   // whether it succeeded or failed: an error page must not trap the adjustable
