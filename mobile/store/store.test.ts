@@ -334,25 +334,28 @@ describe("the app's own privacy link", () => {
 describe("the support pages", () => {
   const supportDirectory = join(webDirectory, "src", "modules", "support")
   const pages = [
-    { locale: "fr", file: "SupportFr.tsx" },
-    { locale: "en", file: "SupportEn.tsx" },
+    { locale: "fr", page: "fr/SupportFrUI.tsx", feedback: "FeedbackFrUI" },
+    { locale: "en", page: "en/SupportEnUI.tsx", feedback: "FeedbackEnUI" },
   ] as const
+  const component = (path: string) =>
+    readFileSync(join(supportDirectory, "components", path), "utf8")
 
-  for (const { locale, file } of pages)
+  for (const { locale, page, feedback } of pages)
     it(`gives the contact, the issue tracker and the ${locale} privacy policy`, () => {
-      const source = readFileSync(join(supportDirectory, file), "utf8")
-      expect(source).toContain("<ContactEmail />")
+      expect(component(page)).toContain(`<${feedback} />`)
+      const source = component(`${locale}/${feedback}.tsx`)
+      expect(source).toContain("<ContactEmailUI />")
       expect(source).toContain("GITHUB_ISSUES_URL")
       expect(source).toContain(`PRIVACY_POLICY_PATHS.${locale}`)
       expect(source).toContain('id="contact"')
     })
 
   it("links the public issue tracker", () => {
-    const layout = readFileSync(
-      join(supportDirectory, "SupportLayout.tsx"),
+    const constants = readFileSync(
+      join(supportDirectory, "constants.ts"),
       "utf8",
     )
-    expect(layout).toContain(`"${GITHUB_ISSUES}"`)
+    expect(constants).toContain(`"${GITHUB_ISSUES}"`)
   })
 })
 

@@ -2025,11 +2025,17 @@ describe("CalendarScreen retained Agenda", () => {
 })
 
 describe("CalendarScreen floating import prompt", () => {
-  const mockSelectionHaptic = jest.spyOn(haptics, "selection")
+  // Spied per test: a describe-time spy is shared with (and restored by) the
+  // refresh tests above, which spy on the same `haptics.selection`.
+  let mockSelectionHaptic: jest.SpiedFunction<typeof haptics.selection>
 
   beforeEach(() => {
     mockUseUserCalendars.mockReturnValue([])
-    mockSelectionHaptic.mockClear()
+    mockSelectionHaptic = jest.spyOn(haptics, "selection")
+  })
+
+  afterEach(() => {
+    mockSelectionHaptic.mockRestore()
   })
 
   it("floats over the full-screen grid instead of pushing it down", async () => {

@@ -461,27 +461,27 @@ describe("ActivityScreen behavior", () => {
     const addedRoom = screen.getByTestId("activity-new-new-room")
     expect(within(addedRoom).getByText("Room 101")).toBeTruthy()
     expect(addedRoom.props.accessibilityLabel).toBe(
-      "New event Event new-room, Sunday, August 30th, 2026 · 10:00 – 11:00, Room 101",
+      "New event Event new-room, Sunday, August 30th, 2026, 10:00 – 11:00, Room 101",
     )
 
     const addedBlank = screen.getByTestId("activity-new-new-blank")
     expect(addedBlank.props.accessibilityLabel).toBe(
-      "New event Event new-blank, Sunday, August 30th, 2026 · 10:00 – 11:00",
+      "New event Event new-blank, Sunday, August 30th, 2026, 10:00 – 11:00",
     )
     const addedNull = screen.getByTestId("activity-new-new-null")
     expect(addedNull.props.accessibilityLabel).toBe(
-      "New event Event new-null, Sunday, August 30th, 2026 · 10:00 – 11:00",
+      "New event Event new-null, Sunday, August 30th, 2026, 10:00 – 11:00",
     )
 
     const changedTime = screen.getByTestId("activity-changed-time-new")
     expect(within(changedTime).getByText("Room 202")).toBeTruthy()
     expect(
       within(changedTime).getByText(
-        "Time: Sunday, August 30th, 2026 · 10:00 – 11:00 → Sunday, August 30th, 2026 · 12:00 – 13:00",
+        "Time: Sunday, August 30th, 2026, 10:00 – 11:00 → Sunday, August 30th, 2026, 12:00 – 13:00",
       ),
     ).toBeTruthy()
     expect(changedTime.props.accessibilityLabel).toBe(
-      "Changed event Algorithms, Sunday, August 30th, 2026 · 12:00 – 13:00, Room 202, Time changed from Sunday, August 30th, 2026 · 10:00 – 11:00 to Sunday, August 30th, 2026 · 12:00 – 13:00",
+      "Changed event Algorithms, Sunday, August 30th, 2026, 12:00 – 13:00, Room 202, Time changed from Sunday, August 30th, 2026, 10:00 – 11:00 to Sunday, August 30th, 2026, 12:00 – 13:00",
     )
 
     const changedLocation = screen.getByTestId("activity-changed-loc-new")
@@ -490,7 +490,7 @@ describe("ActivityScreen behavior", () => {
       within(changedLocation).getByText("Location: Room 303 → Room 404"),
     ).toBeTruthy()
     expect(changedLocation.props.accessibilityLabel).toBe(
-      "Changed event Databases, Sunday, August 30th, 2026 · 10:00 – 11:00, Location changed from Room 303 to Room 404",
+      "Changed event Databases, Sunday, August 30th, 2026, 10:00 – 11:00, Location changed from Room 303 to Room 404",
     )
 
     const cancelledRoom = screen.getByTestId(
@@ -499,13 +499,13 @@ describe("ActivityScreen behavior", () => {
     expect(within(cancelledRoom).getByText("Room 505")).toBeTruthy()
     expect(
       screen.getByLabelText(
-        "Cancelled event Event cancelled-room, Sunday, August 30th, 2026 · 10:00 – 11:00, Room 505",
+        "Cancelled event Event cancelled-room, Sunday, August 30th, 2026, 10:00 – 11:00, Room 505",
       ),
     ).toBeOnTheScreen()
 
     expect(
       screen.getByLabelText(
-        "Cancelled event Event cancelled-empty, Sunday, August 30th, 2026 · 10:00 – 11:00",
+        "Cancelled event Event cancelled-empty, Sunday, August 30th, 2026, 10:00 – 11:00",
       ),
     ).toBeOnTheScreen()
   })
