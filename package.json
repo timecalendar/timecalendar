@@ -3,7 +3,10 @@
   "private": true,
   "packageManager": "pnpm@12.28.0",
   "devDependencies": {
-    "husky": "^9.1.7"
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0"
   },
   "scripts": {
     "prepare": "husky || true",
@@ -13,15 +16,32 @@
     "playtest:android": "node ./mobile/scripts/playtest.mjs --target android",
     "playtest:ios": "node ./mobile/scripts/playtest.mjs --target ios",
     "playtest:metro": "node ./mobile/scripts/playtest.mjs --target metro",
-    "playtest:device": "node ./mobile/scripts/playtest.mjs --device"
-  },
-  "dependencies": {
-    "lint-staged": "^17.7.0"
+    "playtest:device": "node ./mobile/scripts/playtest.mjs --device",
+    "web:dev": "pnpm --filter @timecalendar/web run dev",
+    "web:build": "pnpm --filter @timecalendar/web run build",
+    "web:typecheck": "pnpm --filter @timecalendar/web run typecheck",
+    "web:lint": "pnpm --filter @timecalendar/web run lint",
+    "web:lint:check": "pnpm --filter @timecalendar/web run lint:check",
+    "web:format": "pnpm --filter @timecalendar/web run format",
+    "web:format:check": "pnpm --filter @timecalendar/web run format:check",
+    "web:test": "pnpm --filter @timecalendar/web run test",
+    "storybook": "pnpm --filter @timecalendar/web run storybook",
+    "build-storybook": "pnpm --filter @timecalendar/web run build-storybook",
+    "test-storybook": "pnpm --filter @timecalendar/web run test-storybook",
+    "typecheck": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run typecheck",
+    "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run lint:check",
+    "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run format:check",
+    "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run test"
   },
   "lint-staged": {
     "*.dart": [
       "dart format",
       "./bin/flutter-analyze.sh"
+    ]
+  },
+  "commitlint": {
+    "extends": [
+      "@commitlint/config-conventional"
     ]
   }
 }

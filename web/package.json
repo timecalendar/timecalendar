@@ -18,15 +18,16 @@
     "pree2e": "pnpm run build",
     "e2e": "playwright test",
     "storybook": "storybook dev -p 6006 --no-open",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "test-storybook": "test-storybook"
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts}": [
-      "npx oxlint --fix",
-      "npx oxfmt --no-error-on-unmatched-pattern"
+      "oxlint --fix",
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.{json,css,md}": [
-      "npx oxfmt --no-error-on-unmatched-pattern"
+      "oxfmt --no-error-on-unmatched-pattern"
     ]
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@fontsource/dm-mono": "^5.3.1",
     "@fullcalendar/react": "7.1.5",
+    "@hookform/resolvers": "^7.0.13",
     "@mui/icons-material": "^9.4.0",
     "@mui/material": "^9.4.0",
     "@mui/utils": "^9.4.0",
@@ -46,16 +48,26 @@
     "axios": "^1.22.0",
     "date-fns": "^4.4.0",
     "fuse.js": "^7.5.0",
+    "i18next": "^26.7.2",
+    "i18next-icu": "^2.7.1",
+    "intl-messageformat": "^12.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-error-boundary": "^6.1.7",
+    "react-hook-form": "^7.93.0",
+    "react-i18next": "^17.1.13",
     "sonner": "^2.0.8",
-    "temporal-polyfill": "^1.0.9"
+    "temporal-polyfill": "^1.0.9",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@lyrolab/frontend-shared": "^1.6.0",
     "@playwright/test": "^1.65.2",
     "@storybook/addon-a11y": "^10.6.2",
     "@storybook/addon-docs": "^10.6.2",
     "@storybook/react-vite": "^10.6.2",
+    "@storybook/test-runner": "^0.26.1",
     "@tanstack/router-generator": "~1.169.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
@@ -67,10 +79,12 @@
     "@vitejs/plugin-react": "^6.1.2",
     "jsdom": "^30.1.2",
     "lint-staged": "^17.7.0",
+    "msw": "^2.15.0",
     "nitro": "3.0.261103-rc",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
+    "playwright": "^1.65.2",
     "storybook": "^10.6.2",
     "typescript": "^5.9.2",
     "typescript7": "npm:typescript@7.0.2",
