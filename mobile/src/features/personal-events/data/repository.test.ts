@@ -130,10 +130,8 @@ describe("personal-events repository", () => {
     ])
     await remove("uid-1")
     expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect(mockFake.spies.eq).toHaveBeenCalledWith(
-      checklistItems.eventUid,
-      "uid-1",
-    )
+    // Matched on the trimmed owner column, so legacy padding is purged too.
+    expect(mockFake.spies.eq).toHaveBeenCalledWith("trim(eventUid)", "uid-1")
     expect(await findAll()).toEqual([])
     expect(await db.select().from(checklistItems)).toEqual([
       { uuid: "item-other", eventUid: "uid-2" },
@@ -178,5 +176,58 @@ describe("personal-events repository", () => {
       { uuid: "item-1", eventUid: "uid-1" },
       { uuid: "item-other", eventUid: "uid-2" },
     ])
+  })
+
+  it("remove purges padded checklist items of an event already stored trimmed", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: "pers-1" })])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-padded", eventUid: "  pers-1  " },
+      { uuid: "item-trimmed", eventUid: "pers-1" },
+      { uuid: "item-other", eventUid: "pers-2" },
+    ])
+    await remove("pers-1")
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect(await findAll()).toEqual([])
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-other", eventUid: "pers-2" },
+    ])
+  })
+
+  it("upsert re-keys padded checklist items of an event already stored trimmed", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: "pers-1" })])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-padded", eventUid: "  pers-1  " },
+      { uuid: "item-trimmed", eventUid: "pers-1" },
+      { uuid: "item-other", eventUid: "pers-2" },
+    ])
+    await upsert({ ...event, uid: "pers-1", title: "Edited" })
+    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+    expect(mockFake.spies.set).toHaveBeenCalledWith({ eventUid: "pers-1" })
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-padded", eventUid: "pers-1" },
+      { uuid: "item-trimmed", eventUid: "pers-1" },
+      { uuid: "item-other", eventUid: "pers-2" },
+    ])
+    expect((await findAll()).map((saved) => [saved.uid, saved.title])).toEqual([
+      ["pers-1", "Edited"],
+    ])
+  })
+
+  it("upsert re-keys checklist items padded differently from a padded event", async () => {
+    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " pers-1 " })])
+    mockFake.seed("checklistItems", [
+      { uuid: "item-padded", eventUid: "  pers-1  " },
+    ])
+    await upsert({ ...event, uid: " pers-1 " })
+    expect(await db.select().from(checklistItems)).toEqual([
+      { uuid: "item-padded", eventUid: "pers-1" },
+    ])
+    expect((await findAll()).map((saved) => saved.uid)).toEqual(["pers-1"])
+  })
+
+  it("upsert skips the transaction when nothing needs re-keying", async () => {
+    mockFake.seed("checklistItems", [{ uuid: "item-1", eventUid: "uid-1" }])
+    await upsert(event)
+    expect(mockFake.spies.transaction).not.toHaveBeenCalled()
   })
 })

@@ -15,6 +15,7 @@ export {
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
+export { trimmedChecklistEventUid } from "./owner-uid"
 export {
   add,
   findByEvent,

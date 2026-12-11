@@ -262,6 +262,11 @@ export function useOwnedCalendarCoordinator({
         (geometry.rawOffset === undefined || viewportResizedRef.current)
       )
         clockAnchor = previous.clockAnchor
+    } else if (unacknowledgedSettledPinch) {
+      // A pinch that settled before this first measurement reached JS owns
+      // the offset at its own scale: neither a returning offset nor now-anchor
+      // should rewind it.
+      rawOffset = zoom.rawOffset.get()
     } else if (preserveInitialVerticalOffset) {
       rawOffset = initialVerticalOffset
       if (Platform.OS === "ios") pendingInitialOffsetRef.current = rawOffset
@@ -573,7 +578,15 @@ export function useOwnedCalendarCoordinator({
   }
 
   const applyAndroidGeometrySeek = useEffectEvent(() => {
-    if (pinchActive.get() || movementOwnedRef.current) return
+    // A pinch that settled on the UI thread, but whose settlement has not
+    // reached React, owns the native offset: seeking the resize snapshot
+    // would rewind it to the pre-pinch offset before the settlement drains.
+    if (
+      pinchActive.get() ||
+      movementOwnedRef.current ||
+      zoom.pinchSettledSequence.get() > settledZoomSequenceRef.current
+    )
+      return
     if (resizeSnapshotRef.current !== null)
       seekOnUiThread(resizeSnapshotRef.current.rawOffset)
     releaseCallbacksAfterFrames()

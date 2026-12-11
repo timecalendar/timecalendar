@@ -166,7 +166,7 @@ export function useOwnedCalendarPager({
     return { onTarget, onSettle, onPanActive }
   }, [])
 
-  const { settleTo, jumpTo } = useMemo(() => {
+  const settleTo = useMemo(() => {
     const { onTarget, onSettle } = bridge
     // Settles in the generation the UI thread runs: a spring of a retired
     // generation reports nothing.
@@ -186,27 +186,7 @@ export function useOwnedCalendarPager({
         }),
       )
     }
-    const jumpToWorklet = (
-      index: number,
-      animated: boolean,
-      sourceGeneration: number,
-    ) => {
-      "worklet"
-      if (activeGeneration.get() !== sourceGeneration) return
-      cancelAnimation(livePage)
-      const distance = index - livePage.get()
-      if (!animated) {
-        livePage.set(index)
-        targetPage.set(index)
-        moving.set(false)
-        scheduleOnRN(onSettle, index, sourceGeneration)
-        return
-      }
-      // A distant jump approaches from the neighbouring page, which is mounted.
-      if (Math.abs(distance) > 1) livePage.set(index - Math.sign(distance))
-      settleToWorklet(index, 0)
-    }
-    return { settleTo: settleToWorklet, jumpTo: jumpToWorklet }
+    return settleToWorklet
   }, [activeGeneration, bridge, livePage, moving, targetPage])
 
   const { panGesture, resetPan } = usePagerPanGesture({
@@ -222,6 +202,45 @@ export function useOwnedCalendarPager({
     settleTo,
     onPanActive: bridge.onPanActive,
   })
+
+  const jumpTo = useMemo(() => {
+    const { onSettle } = bridge
+    const jumpToWorklet = (
+      index: number,
+      animated: boolean,
+      sourceGeneration: number,
+    ) => {
+      "worklet"
+      if (activeGeneration.get() !== sourceGeneration) return
+      // An external jump (Today, a date pick) retires a pan in flight: its
+      // next update would drag the pager onto unmounted pages, and its
+      // release would override the jump.
+      resetPan()
+      frozen.set(false)
+      cancelAnimation(livePage)
+      const distance = index - livePage.get()
+      if (!animated) {
+        livePage.set(index)
+        targetPage.set(index)
+        moving.set(false)
+        scheduleOnRN(onSettle, index, sourceGeneration)
+        return
+      }
+      // A distant jump approaches from the neighbouring page, which is mounted.
+      if (Math.abs(distance) > 1) livePage.set(index - Math.sign(distance))
+      settleTo(index, 0)
+    }
+    return jumpToWorklet
+  }, [
+    activeGeneration,
+    bridge,
+    frozen,
+    livePage,
+    moving,
+    resetPan,
+    settleTo,
+    targetPage,
+  ])
 
   // Leaving the foreground may swallow the finger's end events: a pan in
   // flight (or a finger holding a moving pager) would strand the pager

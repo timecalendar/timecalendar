@@ -39,8 +39,11 @@ jest.mock("@/db", () => {
 
 // Required after the mock so the selector binds the proxy `db`.
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { selectExamEventUids } =
-  require("./sources") as typeof import("./sources")
+const {
+  groupChecklistItemsByEvent,
+  selectExamEventUids,
+  selectUncheckedChecklistItems,
+} = require("./sources") as typeof import("./sources")
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const MIGRATIONS_DIR = join(__dirname, "..", "..", "..", "db", "migrations")
@@ -183,5 +186,46 @@ describe("selectExamEventUids on real SQLite", () => {
       "point-at-from",
       "under-way",
     ])
+  })
+})
+
+describe("selectUncheckedChecklistItems on real SQLite", () => {
+  function insertItem(
+    uuid: string,
+    eventUid: string,
+    order: number,
+    isChecked = false,
+  ): void {
+    mockSqlite
+      .prepare(
+        `INSERT INTO checklist_items (uuid, event_uid, content, is_checked, "order", created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)`,
+      )
+      .run(uuid, eventUid, `item ${order}`, isChecked ? 1 : 0, order)
+  }
+
+  it("keeps display order across a legacy padded and trimmed owner uid", async () => {
+    insertItem("b", "ev-1", 3)
+    insertItem("a", "ev-1  ", 1)
+    insertItem("c", "ev-1", 2)
+    insertItem("d", "ev-1", 4, true)
+    insertItem("e", "ev-2", 1)
+
+    const rows = (await selectUncheckedChecklistItems()) as {
+      eventUid: string
+      content: string
+      isChecked: boolean
+    }[]
+    const byEventUid = groupChecklistItemsByEvent(rows)
+
+    expect(byEventUid.get("ev-1")?.map((item) => item.content)).toEqual([
+      "item 1",
+      "item 2",
+      "item 3",
+    ])
+    expect(byEventUid.get("ev-2")?.map((item) => item.content)).toEqual([
+      "item 1",
+    ])
+    expect(byEventUid.has("ev-1  ")).toBe(false)
   })
 })
