@@ -39,7 +39,7 @@ const destinations = [
     label: "settingsHub.tasks.label" as const,
     hint: "settingsHub.tasks.hint" as const,
     testID: "settings-tasks",
-    icon: { ios: "checklist", android: "check", tone: "orange" },
+    icon: { ios: "checklist", android: "check_circle", tone: "orange" },
   },
   {
     section: "events" as const,

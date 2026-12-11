@@ -23,6 +23,16 @@ describe("hasExamKeyword", () => {
     "Oral d'anglais",
     "Soutenance de stage",
     "Midterm",
+    "Contrôle de maths",
+    "Contrôle final",
+    "Contrôle écrit d'économie",
+    "Contrôle des connaissances",
+    "Évaluation",
+    "Évaluation finale",
+    "Évaluation de mathématiques",
+    "Épreuve orale",
+    "Examen oral",
+    "Oral",
   ])("detects %s", (title) => {
     expect(hasExamKeyword(title)).toBe(true)
   })
@@ -34,6 +44,16 @@ describe("hasExamKeyword", () => {
     "Examples of DSL",
     "Floral design",
     "",
+    // Course names built on exam-ish words (review regressions).
+    "Contrôle de gestion",
+    "TD Contrôle de gestion",
+    "Contrôle qualité",
+    "Évaluation financière",
+    "Évaluation des enseignements",
+    "Évaluation de projets",
+    "Anglais oral",
+    "Expression orale",
+    "Communication orale et écrite",
   ])("ignores %s", (title) => {
     expect(hasExamKeyword(title)).toBe(false)
   })

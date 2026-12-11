@@ -1,6 +1,6 @@
 import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { Pressable, StyleSheet, View } from "react-native"
+import { Platform, Pressable, StyleSheet, View } from "react-native"
 
 import { ColorDot, Icon, ListCell, ThemedText } from "@/design"
 import {
@@ -45,6 +45,9 @@ export function TaskRow({
   const theme = useTheme()
   const { item, owner } = task
   const when = eventWhen(owner, now, locale, zone, uses24HourClock)
+  // Android presses ripple (M3 state layer); iOS dims the pressed content.
+  const android = Platform.OS === "android"
+  const ripple = android ? { color: theme.ripple, foreground: true } : undefined
   const ownerText = joinDot([
     displayEventTitle(owner.title, t("calendar.event.noTitle")),
     when.day,
@@ -60,7 +63,11 @@ export function TaskRow({
         accessibilityLabel={item.content}
         accessibilityHint={t("tasksHub.task.hint")}
         onPress={onToggle}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        android_ripple={ripple}
+        style={({ pressed }) => [
+          styles.row,
+          pressed && !android && styles.pressed,
+        ]}
         testID={`tasks-hub-check-${item.uuid}`}
       >
         <Icon
@@ -88,7 +95,11 @@ export function TaskRow({
         accessibilityHint={t("tasksHub.task.ownerHint")}
         onPress={() => router.push(eventRoute(owner.id))}
         hitSlop={Spacing.one}
-        style={({ pressed }) => [styles.ownerLink, pressed && styles.pressed]}
+        android_ripple={ripple}
+        style={({ pressed }) => [
+          styles.ownerLink,
+          pressed && !android && styles.pressed,
+        ]}
         testID={`tasks-hub-owner-${item.uuid}`}
       >
         <View style={styles.owner}>

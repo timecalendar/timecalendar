@@ -273,6 +273,21 @@ describe("useTasksHub", () => {
     expect(range.civilToDay).toBe("2027-01-13")
   })
 
+  it("keeps a pinned picker event past the cap", async () => {
+    const many = Array.from({ length: 45 }, (_, index) =>
+      timedEvent(
+        `e${String(index).padStart(2, "0")}`,
+        "2026-12-15T08:00:00Z",
+        "2026-12-15T09:00:00Z",
+      ),
+    )
+    mockSnapshot.mockReturnValue(snapshot(many))
+    const { result } = await renderHook(() =>
+      useTasksHub({ pinnedEventUid: "e44" }),
+    )
+    expect(result.current.pickerEvents.at(-1)?.id).toBe("e44")
+  })
+
   it("is not ready until the calendar window is", async () => {
     mockSnapshot.mockReturnValue(snapshot([], false))
     const { result } = await renderHook(() => useTasksHub())

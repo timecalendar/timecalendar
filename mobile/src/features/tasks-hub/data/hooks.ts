@@ -1,5 +1,3 @@
-import { useCallback, useMemo } from "react"
-
 import {
   and,
   calendarEvents,
@@ -62,14 +60,9 @@ function useOwnedTasks(): {
   tasks: ReturnType<typeof joinTasks>
 } {
   const items = useLiveQuery(db.select().from(checklistItems))
-  const checklist = useMemo(
-    () => items.data.map(rowToChecklistItem),
-    [items.data],
-  )
-  const ownerUids = useMemo(
-    () => [...new Set(checklist.map((item) => item.eventUid))].sort(),
-    [checklist],
-  )
+  // The React Compiler memoizes these derivations; no manual useMemo.
+  const checklist = items.data.map(rowToChecklistItem)
+  const ownerUids = [...new Set(checklist.map((item) => item.eventUid))].sort()
   const key = ownerUidKey(ownerUids)
   const synced = useLiveQuery(
     db
@@ -96,36 +89,26 @@ function useOwnedTasks(): {
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendars = useUserCalendarsSnapshot()
 
-  const owners = useMemo(() => {
-    const filter = {
-      hiddenUids: new Set(uidHiddenEvents),
-      hiddenNames: new Set(namedHiddenEvents),
-      visibleCalendarIds: new Set(
-        calendars.calendars
-          .filter((calendar) => calendar.visible)
-          .map((calendar) => calendar.id),
-      ),
-    }
-    const map = new Map<string, CalendarEvent>()
-    for (const event of [
-      ...decodeSyncedEventRows(synced.data).accepted,
-      ...decodePersonalEventRows(personal.data).accepted,
-    ]) {
-      if (isVisibleOwner(event, filter)) map.set(event.identity.uid, event)
-    }
-    return map
-  }, [
-    synced.data,
-    personal.data,
-    uidHiddenEvents,
-    namedHiddenEvents,
-    calendars.calendars,
-  ])
+  const visibleCalendarIds = new Set<string>()
+  for (const calendar of calendars.calendars) {
+    if (calendar.visible) visibleCalendarIds.add(calendar.id)
+  }
+  const filter = {
+    hiddenUids: new Set(uidHiddenEvents),
+    hiddenNames: new Set(namedHiddenEvents),
+    visibleCalendarIds,
+  }
+  const owners = new Map<string, CalendarEvent>()
+  for (const event of [
+    ...decodeSyncedEventRows(synced.data).accepted,
+    ...decodePersonalEventRows(personal.data).accepted,
+  ]) {
+    if (isVisibleOwner(event, filter)) owners.set(event.identity.uid, event)
+  }
 
-  const tasks = useMemo(() => joinTasks(checklist, owners), [checklist, owners])
   return {
     ready: items.updatedAt !== undefined && calendars.ready,
-    tasks,
+    tasks: joinTasks(checklist, owners),
   }
 }
 
@@ -140,8 +123,15 @@ export interface TasksHub {
   summary: TasksSummary
 }
 
+export interface TasksHubOptions {
+  /** An event the class picker keeps even past its cap (quick-add preselect). */
+  pinnedEventUid?: string | undefined
+}
+
 /** The whole hub: grouped tasks, upcoming exams and the class picker. */
-export function useTasksHub(): TasksHub {
+export function useTasksHub({
+  pinnedEventUid,
+}: TasksHubOptions = {}): TasksHub {
   const now = useCalendarClock()
   const zone = useDisplayZone()
   const owned = useOwnedTasks()
@@ -168,24 +158,17 @@ export function useTasksHub(): TasksHub {
       ),
     [fromIso],
   )
-  const examTypeUids = useMemo(
-    () => new Set(examRows.data.map((row) => row.uid)),
-    [examRows.data],
-  )
+  const examTypeUids = new Set(examRows.data.map((row) => row.uid))
 
-  const groups = useMemo(
-    () => groupTasks(owned.tasks, now, zone),
-    [owned.tasks, now, zone],
+  const groups = groupTasks(owned.tasks, now, zone)
+  const exams = selectUpcomingExams(upcoming.events, examTypeUids, now, zone)
+  const pickerEvents = selectPickerEvents(
+    upcoming.events,
+    now,
+    zone,
+    pinnedEventUid,
   )
-  const exams = useMemo(
-    () => selectUpcomingExams(upcoming.events, examTypeUids, now, zone),
-    [upcoming.events, examTypeUids, now, zone],
-  )
-  const pickerEvents = useMemo(
-    () => selectPickerEvents(upcoming.events, now),
-    [upcoming.events, now],
-  )
-  const summary = useMemo(() => summarizeTasks(groups, exams), [groups, exams])
+  const summary = summarizeTasks(groups, exams)
 
   return {
     ready: owned.ready && upcoming.ready,
@@ -212,31 +195,25 @@ export interface TaskActions {
 export function useTaskActions(): TaskActions {
   const { run, failed } = useRecordedAction("tasks-hub")
 
-  const setChecked = useCallback(
-    (uuid: string, isChecked: boolean) =>
-      run("setChecked", () => setChecklistItemChecked(uuid, isChecked)),
-    [run],
-  )
+  const setChecked = (uuid: string, isChecked: boolean) =>
+    run("setChecked", () => setChecklistItemChecked(uuid, isChecked))
 
-  const addTask = useCallback(
-    (eventUid: string, content: string) =>
-      run("add", async () => {
-        const existing = await findByEvent(eventUid)
-        const now = new Date()
-        await addChecklistItem({
-          uuid: newId(),
-          eventUid,
-          content: content.trim(),
-          isChecked: false,
-          // 1-based, appended after the event's current items.
-          order: existing.length + 1,
-          createdAt: now,
-          updatedAt: now,
-          deletedAt: undefined,
-        })
-      }),
-    [run],
-  )
+  const addTask = (eventUid: string, content: string) =>
+    run("add", async () => {
+      const existing = await findByEvent(eventUid)
+      const now = new Date()
+      await addChecklistItem({
+        uuid: newId(),
+        eventUid,
+        content: content.trim(),
+        isChecked: false,
+        // 1-based, appended after the event's current items.
+        order: existing.length + 1,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: undefined,
+      })
+    })
 
   return { setChecked, addTask, failed }
 }

@@ -10,6 +10,7 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
+import { usePlatform } from "@/test-support/platform"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
 import { TasksHubScreen, UNDO_TIMEOUT_MS } from "./tasks-hub-screen"
@@ -88,7 +89,7 @@ const setChecked = jest.fn()
 
 beforeEach(async () => {
   jest.useRealTimers()
-  mockPush.mockClear()
+  jest.clearAllMocks()
   setChecked.mockReset()
   setChecked.mockResolvedValue(true)
   mockUseTaskActions.mockReturnValue({
@@ -101,8 +102,9 @@ beforeEach(async () => {
   await i18n.changeLanguage("en")
 })
 
+// No jest.restoreAllMocks(): it would also drop the suite-wide AccessibilityInfo
+// spies (see test-support/platform.ts); the haptics spies are file-scoped.
 afterEach(async () => {
-  jest.restoreAllMocks()
   await cleanup()
 })
 
@@ -296,5 +298,33 @@ describe("TasksHubScreen", () => {
     expect(
       view.getByTestId("tasks-hub-exam-partiel").props.accessibilityLabel,
     ).toBe("Dans 3 jours · Partiel BDD · Jeu 17 · 08:30 · Hall C")
+  })
+
+  describe("on Android", () => {
+    usePlatform("android")
+
+    it("steps the FAB aside while Undo shows", async () => {
+      mockUseTasksHub.mockReturnValue(
+        hub([
+          {
+            item: checklistItem("t1", "td-bdd", { content: "A" }),
+            owner: bdd,
+          },
+        ]),
+      )
+      const view = await render(<TasksHubScreen />)
+      expect(view.getByTestId("tasks-hub-add")).toBeTruthy()
+
+      await act(async () => {
+        fireEvent.press(view.getByTestId("tasks-hub-check-t1"))
+      })
+      expect(view.getByTestId("tasks-hub-undo")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-add")).toBeNull()
+
+      await act(async () => {
+        fireEvent.press(view.getByText("Undo"))
+      })
+      expect(view.getByTestId("tasks-hub-add")).toBeTruthy()
+    })
   })
 })

@@ -137,7 +137,6 @@ export function TasksHubScreen() {
                 <>
                   <ExamStrip
                     exams={hub.exams}
-                    now={hub.now}
                     locale={locale}
                     zone={hub.zone}
                     uses24HourClock={uses24HourClock}
@@ -198,12 +197,16 @@ export function TasksHubScreen() {
                 </>
               )}
             </ScrollView>
-            <FloatingAction
-              icon={addIcon}
-              label={t("tasksHub.add")}
-              testID="tasks-hub-add"
-              onPress={openAdd}
-            />
+            {/* The Undo banner and the Android FAB share the bottom edge:
+            the FAB steps aside while Undo is on screen so Undo stays tappable. */}
+            {justCompleted === null ? (
+              <FloatingAction
+                icon={addIcon}
+                label={t("tasksHub.add")}
+                testID="tasks-hub-add"
+                onPress={openAdd}
+              />
+            ) : null}
             {justCompleted === null ? null : (
               <UndoBanner
                 key={justCompleted}

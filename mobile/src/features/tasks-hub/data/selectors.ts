@@ -2,6 +2,7 @@ import {
   addDaysInZone,
   type CalendarEvent,
   dayKey,
+  epochDayOfKey,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
@@ -135,17 +136,24 @@ export function groupTasks(
   }
 }
 
+/**
+ * Whether the event is still running or ahead. An all-day event lasts through
+ * its floating end day in the display zone, not until UTC midnight.
+ */
+export function isNotFinished(
+  event: CalendarEvent,
+  now: Date,
+  zone: string,
+): boolean {
+  return event.kind === "date-only"
+    ? event.endDay > dayKey(now, zone)
+    : event.endsAt > now
+}
+
 export type Countdown =
   | { kind: "today" }
   | { kind: "tomorrow" }
   | { kind: "days"; days: number }
-
-const DAY_MS = 86_400_000
-
-function keyToEpochDay(key: string): number {
-  const [year, month, day] = key.split("-").map(Number)
-  return Math.round(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1) / DAY_MS)
-}
 
 /** Whole calendar days from today to the event's start day ("J-3"). */
 export function countdownFor(
@@ -155,7 +163,7 @@ export function countdownFor(
 ): Countdown {
   const days = Math.max(
     0,
-    keyToEpochDay(startKey(event, zone)) - keyToEpochDay(dayKey(now, zone)),
+    epochDayOfKey(startKey(event, zone)) - epochDayOfKey(dayKey(now, zone)),
   )
   if (days === 0) return { kind: "today" }
   if (days === 1) return { kind: "tomorrow" }
@@ -180,7 +188,7 @@ export function selectUpcomingExams(
     .filter(
       (event) =>
         !event.canceled &&
-        event.endsAt > now &&
+        isNotFinished(event, now, zone) &&
         isExamEvent(event, examTypeUids),
     )
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
@@ -190,18 +198,30 @@ export function selectUpcomingExams(
 
 export const MAX_PICKER_EVENTS = 40
 
-/** The not-yet-finished events a quick-add task can attach to, soonest first. */
+/**
+ * The not-yet-finished events a quick-add task can attach to, soonest first.
+ * A `pinnedUid` (the event the sheet was opened for) is kept even past the cap.
+ */
 export function selectPickerEvents(
   events: readonly CalendarEvent[],
   now: Date,
+  zone: string,
+  pinnedUid?: string,
 ): CalendarEvent[] {
-  return events
-    .filter((event) => !event.canceled && event.endsAt > now)
+  const sorted = events
+    .filter((event) => !event.canceled && isNotFinished(event, now, zone))
     .sort((a, b) => {
       const byStart = a.startsAt.getTime() - b.startsAt.getTime()
       return byStart === 0 ? a.id.localeCompare(b.id) : byStart
     })
-    .slice(0, MAX_PICKER_EVENTS)
+  const capped = sorted.slice(0, MAX_PICKER_EVENTS)
+  const pinned =
+    pinnedUid === undefined
+      ? undefined
+      : sorted.find((event) => event.id === pinnedUid)
+  return pinned === undefined || capped.includes(pinned)
+    ? capped
+    : [...capped, pinned]
 }
 
 export interface TasksSummary {

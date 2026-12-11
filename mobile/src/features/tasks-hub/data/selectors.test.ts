@@ -8,6 +8,7 @@ import {
   bucketOf,
   countdownFor,
   groupTasks,
+  isNotFinished,
   isVisibleOwner,
   joinTasks,
   MAX_EXAMS,
@@ -376,6 +377,7 @@ describe("selectPickerEvents", () => {
         }),
       ],
       NOW,
+      ZONE,
     )
     expect(picked.map((event) => event.id)).toEqual(["now", "a", "b"])
   })
@@ -384,7 +386,93 @@ describe("selectPickerEvents", () => {
     const many = Array.from({ length: MAX_PICKER_EVENTS + 3 }, (_, index) =>
       timedEvent(`e${index}`, "2026-12-15T08:00:00Z", "2026-12-15T09:00:00Z"),
     )
-    expect(selectPickerEvents(many, NOW)).toHaveLength(MAX_PICKER_EVENTS)
+    expect(selectPickerEvents(many, NOW, ZONE)).toHaveLength(MAX_PICKER_EVENTS)
+  })
+
+  it("keeps a pinned event past the cap, once", () => {
+    const many = Array.from({ length: MAX_PICKER_EVENTS + 3 }, (_, index) =>
+      timedEvent(
+        `e${String(index).padStart(2, "0")}`,
+        "2026-12-15T08:00:00Z",
+        "2026-12-15T09:00:00Z",
+      ),
+    )
+    const pinnedLast = selectPickerEvents(many, NOW, ZONE, "e42")
+    expect(pinnedLast).toHaveLength(MAX_PICKER_EVENTS + 1)
+    expect(pinnedLast.at(-1)?.id).toBe("e42")
+    expect(selectPickerEvents(many, NOW, ZONE, "e00")).toHaveLength(
+      MAX_PICKER_EVENTS,
+    )
+    expect(selectPickerEvents(many, NOW, ZONE, "unknown")).toHaveLength(
+      MAX_PICKER_EVENTS,
+    )
+  })
+})
+
+describe("isNotFinished (all-day events in the display zone)", () => {
+  const allDay = dateOnlyEvent("x", "2026-12-14", "2026-12-15")
+
+  it("keeps an all-day event through its whole local day west of UTC", () => {
+    // 20:00 on the 14th in Los Angeles is already 04:00Z on the 15th, past the
+    // event's UTC-midnight end, yet the local day is still the 14th.
+    const evening = new Date("2026-12-15T04:00:00Z")
+    expect(isNotFinished(allDay, evening, "America/Los_Angeles")).toBe(true)
+    expect(
+      selectPickerEvents([allDay], evening, "America/Los_Angeles"),
+    ).toHaveLength(1)
+  })
+
+  it("ends an all-day event at local midnight east of UTC", () => {
+    // 00:30 on the 15th in Paris is still 23:30Z on the 14th.
+    const afterMidnight = new Date("2026-12-14T23:30:00Z")
+    expect(isNotFinished(allDay, afterMidnight, ZONE)).toBe(false)
+    expect(
+      selectUpcomingExams(
+        [dateOnlyEvent("x", "2026-12-14", "2026-12-15", { title: "Partiel" })],
+        new Set(),
+        afterMidnight,
+        ZONE,
+      ),
+    ).toEqual([])
+  })
+
+  it("holds across the spring-forward DST night in Paris", () => {
+    // Sunday 28 March 2027: clocks jump 02:00 → 03:00 (UTC+1 → UTC+2).
+    const exam = dateOnlyEvent("x", "2027-03-28", "2027-03-29", {
+      title: "Partiel",
+    })
+    const lateSunday = new Date("2027-03-28T21:30:00Z") // 23:30 CEST
+    const earlyMonday = new Date("2027-03-28T22:30:00Z") // 00:30 CEST on the 29th
+    expect(isNotFinished(exam, lateSunday, ZONE)).toBe(true)
+    expect(isNotFinished(exam, earlyMonday, ZONE)).toBe(false)
+    expect(
+      selectUpcomingExams([exam], new Set(), lateSunday, ZONE)[0]?.countdown,
+    ).toEqual({ kind: "today" })
+  })
+
+  it("counts days across the DST change", () => {
+    const saturdayNoon = new Date("2027-03-27T11:00:00Z")
+    const mondayExam = timedEvent(
+      "x",
+      "2027-03-29T06:00:00Z",
+      "2027-03-29T08:00:00Z",
+    )
+    expect(countdownFor(mondayExam, saturdayNoon, ZONE)).toEqual({
+      kind: "days",
+      days: 2,
+    })
+  })
+
+  it("uses the instant end for a timed event", () => {
+    const timed = timedEvent(
+      "x",
+      "2026-12-14T08:00:00Z",
+      "2026-12-14T09:30:00Z",
+    )
+    expect(isNotFinished(timed, NOW, ZONE)).toBe(true)
+    expect(isNotFinished(timed, new Date("2026-12-14T09:30:00Z"), ZONE)).toBe(
+      false,
+    )
   })
 })
 

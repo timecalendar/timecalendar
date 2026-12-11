@@ -35,17 +35,39 @@ import { ColorDotSize, Spacing } from "@/theme"
 // classes as a single-choice list. Adding appends the task to the chosen
 // event's checklist through the event-checklists repository.
 
+// Holds the busy flag (state for the header spinner, ref against a double
+// submit) for the duration of `work`, releasing it however `work` settles. A
+// module function, not inline in the screen: the React Compiler cannot lower a
+// try/finally inside a component.
+async function whileSaving(
+  busyRef: { current: boolean },
+  setBusy: (busy: boolean) => void,
+  work: () => Promise<boolean>,
+): Promise<boolean> {
+  busyRef.current = true
+  setBusy(true)
+  try {
+    return await work()
+  } finally {
+    busyRef.current = false
+    setBusy(false)
+  }
+}
+
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
   const params = useLocalSearchParams<{ eventUid?: string | string[] }>()
-  const { pickerEvents, now, zone } = useTasksHub()
-  const { addTask, failed } = useTaskActions()
-  const [content, setContent] = useState("")
   const [selected, setSelected] = useState<string | undefined>(() =>
     eventUidFromParam(params.eventUid),
   )
+  // The preselected event stays pickable even past the picker's cap.
+  const { pickerEvents, now, zone } = useTasksHub({
+    pinnedEventUid: eventUidFromParam(params.eventUid),
+  })
+  const { addTask, failed } = useTaskActions()
+  const [content, setContent] = useState("")
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
 
@@ -56,11 +78,9 @@ export function QuickAddTaskScreen() {
 
   const save = async () => {
     if (!ready || selected === undefined || savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    const ok = await addTask(selected, content)
-    savingRef.current = false
-    setSaving(false)
+    const ok = await whileSaving(savingRef, setSaving, () =>
+      addTask(selected, content),
+    )
     if (!ok) {
       haptics.error()
       return

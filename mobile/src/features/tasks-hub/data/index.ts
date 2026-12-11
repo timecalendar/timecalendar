@@ -5,6 +5,7 @@ export { foldText, hasExamKeyword, isExamEvent } from "./exam-detection"
 export {
   type TaskActions,
   type TasksHub,
+  type TasksHubOptions,
   UPCOMING_WINDOW_DAYS,
   useTaskActions,
   useTasksHub,
@@ -16,6 +17,7 @@ export {
   groupTasks,
   type HiddenOwnerFilter,
   type HubTask,
+  isNotFinished,
   isVisibleOwner,
   joinTasks,
   MAX_EXAMS,

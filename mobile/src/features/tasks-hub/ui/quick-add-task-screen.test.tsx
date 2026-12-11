@@ -86,8 +86,9 @@ beforeEach(async () => {
   jest.spyOn(haptics, "error").mockImplementation(() => undefined)
 })
 
+// No jest.restoreAllMocks(): it would also drop the suite-wide AccessibilityInfo
+// spies (see test-support/platform.ts); the haptics spies are file-scoped.
 afterEach(async () => {
-  jest.restoreAllMocks()
   await cleanup()
 })
 
@@ -125,6 +126,7 @@ describe("QuickAddTaskScreen", () => {
   it("preselects the class passed as a route param", async () => {
     mockParams.mockReturnValue({ eventUid: "td-bdd" })
     const view = await render(<QuickAddTaskScreen />)
+    expect(mockUseTasksHub).toHaveBeenCalledWith({ pinnedEventUid: "td-bdd" })
     await fireEvent.changeText(
       view.getByTestId("task-add-content-input"),
       "Lire",
