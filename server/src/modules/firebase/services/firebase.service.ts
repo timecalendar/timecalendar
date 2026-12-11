@@ -6,7 +6,6 @@ import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 const INVALID_TOKEN_ERROR_CODES = new Set([
   "messaging/registration-token-not-registered",
   "messaging/invalid-registration-token",
-  "messaging/mismatched-credential",
 ])
 const INVALID_TOKEN_ERROR_MESSAGE = "Requested entity was not found."
 
@@ -52,20 +51,19 @@ export class FirebaseService {
           result: "invalid_token",
           type,
         })
-        if (
-          e &&
-          typeof e === "object" &&
-          (e as { code?: unknown }).code === "messaging/mismatched-credential"
-        ) {
-          this.logger.error(
-            "FCM mismatched-credential error; removing mismatched token (check Firebase service account configuration if spiking).",
-          )
-        } else {
-          this.logger.warn(
-            "FCM token no longer registered; caller should remove it from its subscriber list.",
-          )
-        }
+        this.logger.warn(
+          "FCM token no longer registered; caller should remove it from its subscriber list.",
+        )
         return null
+      }
+      if (
+        e &&
+        typeof e === "object" &&
+        (e as { code?: unknown }).code === "messaging/mismatched-credential"
+      ) {
+        this.logger.error(
+          "FCM mismatched-credential error — treating as operational failure rather than deleting subscriptions (check Firebase service account configuration).",
+        )
       }
       this.metrics.pushNotificationsCounter.add(1, { result: "failure", type })
       throw e

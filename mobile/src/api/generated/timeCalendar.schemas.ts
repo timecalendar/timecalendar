@@ -39,10 +39,22 @@ export interface NotificationSubscriptionCreate {
   locale?: NotificationSubscriptionCreateLocale
   /** IANA timezone used to render event times. Defaults to `Europe/Paris`. */
   timezone?: string
+  /**
+   * Monotonic client intent generation used as an ordering fence so a delayed
+   * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
+   * @minimum 0
+   */
+  clientGeneration?: number
 }
 
 export interface NotificationSubscriptionUnsubscribe {
   fcmToken: string
+  /**
+   * Monotonic client intent generation paired with PUT so an older in-flight
+   * registration cannot resurrect a subscription after revocation.
+   * @minimum 0
+   */
+  clientGeneration?: number
 }
 
 export interface CalendarForPublic {

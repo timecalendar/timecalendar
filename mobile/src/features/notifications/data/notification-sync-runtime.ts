@@ -34,9 +34,10 @@ export interface NotificationSyncRuntimeDependencies {
   getToken: () => Promise<string | null>
   transport: NotificationSubscriptionTransport
   unsubscribeTransport?: NotificationUnsubscribeTransport
-  getRegisteredToken?: () => string | undefined
-  setRegisteredToken?: (token: string) => void
-  clearRegisteredToken?: () => void
+  getRegisteredTokens?: () => string[]
+  addRegisteredToken?: (token: string) => void
+  removeRegisteredToken?: (token: string) => void
+  clearRegisteredTokens?: () => void
   disableAutoInit?: () => Promise<void>
   disableMessaging?: () => Promise<void>
   isPendingNativeDelete?: () => boolean
@@ -165,25 +166,33 @@ export function createNotificationSyncRuntime(
   }
 
   const attemptRevocation = async (
-    registeredToken: string | undefined,
+    registeredTokens: readonly string[],
     needsNativeDelete: boolean,
     needsLegacyCleanup: boolean,
     generation: number,
     capturedEpoch: number,
   ): Promise<void> => {
+    const isLegacyOnly =
+      registeredTokens.length === 0 && !needsNativeDelete && needsLegacyCleanup
     const requestController = new AbortController()
     controller = requestController
     try {
-      // Phase 1: remove the server subscription while the token is still known.
-      // Persist pendingNativeDelete BEFORE clearing registeredToken so a crash
-      // or offline deleteToken() failure never strands local cleanup.
-      if (registeredToken !== undefined) {
-        await dependencies.unsubscribeTransport?.(
-          registeredToken,
-          requestController.signal,
+      // Phase 1: remove every server subscription still in the durable token
+      // journal (including rotated tokens whose prior cleanup didn't finish).
+      // Persist pendingNativeDelete BEFORE removing each token so a crash or
+      // offline deleteToken() failure never strands local cleanup.
+      if (registeredTokens.length > 0) {
+        await Promise.all(
+          registeredTokens.map(async (registeredToken) => {
+            await dependencies.unsubscribeTransport?.(
+              registeredToken,
+              requestController.signal,
+              generation,
+            )
+            dependencies.setPendingNativeDelete?.(true)
+            dependencies.removeRegisteredToken?.(registeredToken)
+          }),
         )
-        dependencies.setPendingNativeDelete?.(true)
-        dependencies.clearRegisteredToken?.()
         token = undefined
         needsNativeDelete = true
       }
@@ -194,7 +203,7 @@ export function createNotificationSyncRuntime(
       }
 
       // Phase 2: disable FCM auto-init and delete the native token on-device.
-      // Failures propagate to handleFailure() so backoff/online/foreground retry.
+      // Failures propagate so backoff/online/foreground retry until done.
       if (needsNativeDelete || needsLegacyCleanup) {
         await dependencies.disableMessaging?.()
         dependencies.setPendingNativeDelete?.(false)
@@ -211,6 +220,17 @@ export function createNotificationSyncRuntime(
         publish(ACKNOWLEDGED)
       }
     } catch {
+      if (isLegacyOnly) {
+        // One-shot legacy cleanup on an offline fresh/upgraded install with no
+        // registered token retries silently without showing an error banner.
+        if (!identitiesMatch(generation, capturedEpoch)) {
+          drainRequested = dependencies.isDirty()
+          return
+        }
+        publish(ACKNOWLEDGED)
+        scheduleRetry()
+        return
+      }
       handleFailure(generation, capturedEpoch)
     } finally {
       if (controller === requestController) controller = undefined
@@ -232,14 +252,14 @@ export function createNotificationSyncRuntime(
       // Immediately prevent new token minting even while offline.
       void dependencies.disableAutoInit?.().catch(() => {})
 
-      const registeredToken = dependencies.getRegisteredToken?.()
+      const registeredTokens = dependencies.getRegisteredTokens?.() ?? []
       const needsNativeDelete = dependencies.isPendingNativeDelete?.() === true
       const needsLegacyCleanup =
         dependencies.isLegacyCleanupDone !== undefined &&
         !dependencies.isLegacyCleanupDone()
 
       if (
-        registeredToken === undefined &&
+        registeredTokens.length === 0 &&
         !needsNativeDelete &&
         !needsLegacyCleanup
       ) {
@@ -252,9 +272,11 @@ export function createNotificationSyncRuntime(
         }
         return
       }
-      publish(PENDING)
+      if (registeredTokens.length > 0 || needsNativeDelete) {
+        publish(PENDING)
+      }
       await attemptRevocation(
-        registeredToken,
+        registeredTokens,
         needsNativeDelete,
         needsLegacyCleanup,
         generation,
@@ -272,7 +294,15 @@ export function createNotificationSyncRuntime(
 
     let currentToken: string | null
     try {
-      currentToken = token === undefined ? await dependencies.getToken() : token
+      if (token === undefined) {
+        // Mark native cleanup needed BEFORE starting native token acquisition
+        // so revoking consent while getToken() is pending still runs
+        // deleteToken() on the next drain even after legacy cleanup is done.
+        dependencies.setPendingNativeDelete?.(true)
+        currentToken = await dependencies.getToken()
+      } else {
+        currentToken = token
+      }
     } catch {
       handleFailure(generation, capturedEpoch)
       return
@@ -299,13 +329,12 @@ export function createNotificationSyncRuntime(
       return
     }
 
-    const previousToken = dependencies.getRegisteredToken?.()
-    // Write-ahead journal BEFORE calling transport: if the user opts out or
+    // Write-ahead journal BEFORE calling transport (appending without losing
+    // any previously registered token during rotation): if the user opts out or
     // revokes permission while this PUT is in flight (or the response is lost
-    // after server commit), the next drain knows this token must be unsubscribed.
-    dependencies.setRegisteredToken?.(currentToken)
-    dependencies.setPendingNativeDelete?.(false)
-    dependencies.markLegacyCleanupDone?.()
+    // after server commit), the next drain knows every candidate token to
+    // unsubscribe.
+    dependencies.addRegisteredToken?.(currentToken)
 
     const snapshot: NotificationSubscriptionCreate = {
       ...latestPreferences,
@@ -313,19 +342,35 @@ export function createNotificationSyncRuntime(
       calendarIds: calendars.calendars.map((calendar) => calendar.id),
       locale,
       timezone,
+      clientGeneration: generation,
     }
 
     const requestController = new AbortController()
     controller = requestController
     try {
       await dependencies.transport(snapshot, requestController.signal)
-      if (previousToken !== undefined && previousToken !== currentToken) {
-        // Best-effort cleanup of a rotated token on the server; never blocks
-        // acknowledging the new registration (and dead tokens are hard-deleted).
+      dependencies.setPendingNativeDelete?.(false)
+      dependencies.markLegacyCleanupDone?.()
+
+      // Best-effort cleanup of any rotated tokens still in the journal; remove
+      // each old token ONLY after the server acknowledges its deletion so a
+      // failed cleanup or app exit never orphans a prior server subscription.
+      const staleTokens = (dependencies.getRegisteredTokens?.() ?? []).filter(
+        (candidate) => candidate !== currentToken,
+      )
+      for (const staleToken of staleTokens) {
         void dependencies
-          .unsubscribeTransport?.(previousToken, new AbortController().signal)
+          .unsubscribeTransport?.(
+            staleToken,
+            new AbortController().signal,
+            generation,
+          )
+          .then(() => {
+            dependencies.removeRegisteredToken?.(staleToken)
+          })
           .catch(() => {})
       }
+
       if (!identitiesMatch(generation, capturedEpoch)) {
         drainRequested = dependencies.isDirty()
         return
@@ -447,7 +492,8 @@ export function createNotificationSyncRuntime(
       permission = "unknown"
       token = undefined
       calendars = { calendars: [], ready: false, revision: "pending" }
-      dependencies.clearRegisteredToken?.()
+      dependencies.clearRegisteredTokens?.()
+      dependencies.setPendingNativeDelete?.(false)
       dependencies.resetIntent()
     },
   }

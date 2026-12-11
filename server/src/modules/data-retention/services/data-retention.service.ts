@@ -4,6 +4,7 @@ import {
   RETENTION_CALENDAR_LOGS_DAYS,
   RETENTION_INACTIVE_CALENDARS_DAYS,
   RETENTION_MIGRATION_REPORTS_DAYS,
+  RETENTION_REVOKED_FCM_TOKENS_DAYS,
   RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS,
 } from "config/constants"
 import { subDays } from "date-fns"
@@ -80,6 +81,12 @@ export class DataRetentionService {
             cutoff,
             limit,
           ),
+      },
+      {
+        name: "revoked_fcm_tokens",
+        retentionDays: RETENTION_REVOKED_FCM_TOKENS_DAYS,
+        deleteBatch: (cutoff, limit) =>
+          this.repository.deleteExpiredRevokedFcmTokensBatch(cutoff, limit),
       },
     ]
   }

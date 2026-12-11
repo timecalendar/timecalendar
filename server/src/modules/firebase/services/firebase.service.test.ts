@@ -156,7 +156,6 @@ describe("FirebaseService", () => {
   it.each([
     "messaging/registration-token-not-registered",
     "messaging/invalid-registration-token",
-    "messaging/mismatched-credential",
   ])(
     "returns null and counts invalid_token when the FCM error code is %s",
     async (errorCode) => {
@@ -191,6 +190,31 @@ describe("FirebaseService", () => {
       })
     },
   )
+
+  it("throws and counts failure on messaging/mismatched-credential so credential misdeploys never delete subscriptions", async () => {
+    jest.doMock("config/firebase.ts", () => {
+      const error = new Error("sender mismatch") as Error & { code: string }
+      error.code = "messaging/mismatched-credential"
+      const send = jest.fn(() => Promise.reject(error))
+
+      return {
+        messaging: jest.fn(() => ({
+          send,
+        })),
+      }
+    })
+
+    const module = require("modules/firebase/services/firebase.service")
+    const { metrics, add } = buildMetrics()
+    const mockedService: FirebaseService = new module.FirebaseService(metrics)
+
+    await expect(
+      mockedService.notify("valid-token", {
+        notification: { title: "x", body: "y" },
+      }),
+    ).rejects.toThrow("sender mismatch")
+    expect(add).toHaveBeenCalledWith(1, { result: "failure", type: "unknown" })
+  })
 
   it("throws and counts a failure when FCM returns an unknown error", async () => {
     jest.doMock("config/firebase.ts", () => {

@@ -81,6 +81,10 @@ export const RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS = parsePositiveInt(
   env.RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS,
   90,
 )
+export const RETENTION_REVOKED_FCM_TOKENS_DAYS = parsePositiveInt(
+  env.RETENTION_REVOKED_FCM_TOKENS_DAYS,
+  1,
+)
 
 export const SMTP_URL = env.SMTP_URL ?? ""
 export const SMTP_FROM = env.SMTP_FROM ?? ""

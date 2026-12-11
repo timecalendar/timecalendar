@@ -29,13 +29,14 @@ describe("DataRetentionService", () => {
     dataSource = app.get(DataSource)
   })
 
-  it("exposes all 5 retention policies with the expected default windows", () => {
+  it("exposes all 6 retention policies with the expected default windows", () => {
     expect(service.getPolicies()).toEqual([
       { name: "inactive_calendars", retentionDays: 365 },
       { name: "calendar_logs", retentionDays: 365 },
       { name: "calendar_failures", retentionDays: 90 },
       { name: "migration_reports", retentionDays: 180 },
       { name: "stale_notification_subscriptions", retentionDays: 90 },
+      { name: "revoked_fcm_tokens", retentionDays: 1 },
     ])
   })
 
@@ -160,6 +161,13 @@ describe("DataRetentionService", () => {
       [subDays(NOW, 10), recentActiveSub.id],
     )
 
+    // 6. Revoked FCM token fences (1d)
+    await dataSource.query(
+      `INSERT INTO "revoked_fcm_token" ("tokenHash", "revokedGeneration", "revokedAt")
+       VALUES ($1, 1, $2), ($3, 2, $4)`,
+      ["a".repeat(64), subDays(NOW, 2), "b".repeat(64), subDays(NOW, 0)],
+    )
+
     const results = await service.runAll({ now: NOW })
     const byName = Object.fromEntries(
       results.map((r) => [r.policy, r.deletedRows]),
@@ -171,6 +179,7 @@ describe("DataRetentionService", () => {
       calendar_failures: 1,
       migration_reports: 1,
       stale_notification_subscriptions: 3,
+      revoked_fcm_tokens: 1,
     })
 
     // Verify survivors & cascades
@@ -210,6 +219,10 @@ describe("DataRetentionService", () => {
     expect(await dataSource.getRepository(FcmNotificationChannel).count()).toBe(
       1,
     )
+    const remainingRevoked: { tokenHash: string }[] = await dataSource.query(
+      `SELECT "tokenHash" FROM "revoked_fcm_token"`,
+    )
+    expect(remainingRevoked).toEqual([{ tokenHash: "b".repeat(64) }])
   })
 
   it("skips a calendar concurrently locked and refreshed by another transaction", async () => {

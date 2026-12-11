@@ -9,6 +9,7 @@ import { FcmNotificationChannel } from "modules/notification-subscription/models
 import { FeatureFlag } from "modules/feature-flag/models/entities/feature-flag.entity"
 import { MigrationReport } from "modules/migration-report/models/migration-report.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
+import { RevokedFcmToken } from "modules/notification-subscription/models/entities/revoked-fcm-token.entity"
 import { NotifyFanoutCursor } from "modules/notification-pipeline/models/entities/notify-fanout-cursor.entity"
 import { SubscriberCalendarLog } from "modules/notification-pipeline/models/entities/subscriber-calendar-log.entity"
 import { School } from "modules/school/models/school.entity"
@@ -33,6 +34,7 @@ export const testEntities = [
   MigrationReport,
   NotificationSubscription,
   NotifyFanoutCursor,
+  RevokedFcmToken,
   SubscriberCalendarLog,
   School,
   SchoolGroup,

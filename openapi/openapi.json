@@ -793,6 +793,11 @@
           "timezone": {
             "type": "string",
             "description": "IANA timezone used to render event times. Defaults to `Europe/Paris`."
+          },
+          "clientGeneration": {
+            "type": "number",
+            "description": "Monotonic client intent generation used as an ordering fence so a delayed\nor timed-out PUT cannot recreate a subscription after a newer unsubscribe.",
+            "minimum": 0
           }
         },
         "required": [
@@ -808,6 +813,11 @@
         "properties": {
           "fcmToken": {
             "type": "string"
+          },
+          "clientGeneration": {
+            "type": "number",
+            "description": "Monotonic client intent generation paired with PUT so an older in-flight\nregistration cannot resurrect a subscription after revocation.",
+            "minimum": 0
           }
         },
         "required": [

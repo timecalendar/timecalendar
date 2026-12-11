@@ -9,3 +9,4 @@ export type RetentionPolicyName =
   | "calendar_failures"
   | "migration_reports"
   | "stale_notification_subscriptions"
+  | "revoked_fcm_tokens"

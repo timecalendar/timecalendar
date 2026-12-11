@@ -122,6 +122,10 @@ export class CalendarService {
     }
   }
 
+  getCacheEvictionGeneration(): number {
+    return this.cacheEvictionGeneration
+  }
+
   evictFromCache(calendarId: string): void {
     this.cacheEvictionGeneration += 1
     this.calendarJsonCache.delete(calendarId)
@@ -165,16 +169,19 @@ export class CalendarService {
     tokens: string[],
     options: {
       preloadedMetadata?: CalendarSyncMetadataRow[]
+      evictionGeneration?: number
       wantsGzip?: boolean
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     const wantsGzip = options.wantsGzip ?? false
+    const generationAtRead =
+      options.evictionGeneration ?? this.cacheEvictionGeneration
     const metadata =
       options.preloadedMetadata ??
       (await this.repository.findMetadataForSync(tokens))
 
     if (metadata.length === 0) {
-      return this.getOrBuildBatch("EMPTY", [], wantsGzip)
+      return this.getOrBuildBatch("EMPTY", [], wantsGzip, generationAtRead)
     }
 
     const fingerprints = new Array<string>(metadata.length)
@@ -197,7 +204,6 @@ export class CalendarService {
       }
     }
 
-    const generationAtRead = this.cacheEvictionGeneration
     const batchKey = fingerprints.join(",")
     if (missedIds.length === 0) {
       const cachedBatch = this.batchResponseCache.get(batchKey)

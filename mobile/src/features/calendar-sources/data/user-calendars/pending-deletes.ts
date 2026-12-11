@@ -77,11 +77,35 @@ export function cancelPendingServerCalendarDelete(token: string): void {
   }
 }
 
-async function flushPendingBatch(runGeneration: number): Promise<void> {
-  const pending = readPendingTokens()
-  if (pending.length === 0 || runGeneration !== generation) return
+async function flushPendingPass(
+  runGeneration: number,
+  snapshot: readonly string[],
+  offset: number,
+): Promise<void> {
+  if (runGeneration !== generation) return
+  if (offset >= snapshot.length) {
+    if (drainAgain) {
+      drainAgain = false
+      const nextSnapshot = readPendingTokens()
+      if (nextSnapshot.length > 0) {
+        await flushPendingPass(runGeneration, nextSnapshot, 0)
+      }
+    }
+    return
+  }
 
-  const chunk = pending.slice(0, MAX_CONCURRENT_DELETES)
+  const currentPending = new Set(readPendingTokens())
+  const chunk = snapshot
+    .slice(offset, offset + MAX_CONCURRENT_DELETES)
+    .filter((token) => currentPending.has(token))
+  if (chunk.length === 0) {
+    await flushPendingPass(
+      runGeneration,
+      snapshot,
+      offset + MAX_CONCURRENT_DELETES,
+    )
+    return
+  }
   const settled = await Promise.allSettled(
     chunk.map(async (token) => {
       // If the calendar still exists locally (crash between write-ahead record
@@ -115,12 +139,11 @@ async function flushPendingBatch(runGeneration: number): Promise<void> {
     writePendingTokens(current.filter((candidate) => !resolved.has(candidate)))
   }
 
-  const hasMoreChunkWork =
-    resolved.size > 0 && pending.length > MAX_CONCURRENT_DELETES
-  if ((drainAgain || hasMoreChunkWork) && runGeneration === generation) {
-    drainAgain = false
-    await flushPendingBatch(runGeneration)
-  }
+  await flushPendingPass(
+    runGeneration,
+    snapshot,
+    offset + MAX_CONCURRENT_DELETES,
+  )
 }
 
 export function drainPendingServerCalendarDeletes(): Promise<void> {
@@ -132,7 +155,10 @@ export function drainPendingServerCalendarDeletes(): Promise<void> {
   const promise = (async () => {
     try {
       drainAgain = false
-      await flushPendingBatch(runGeneration)
+      const snapshot = readPendingTokens()
+      if (snapshot.length > 0) {
+        await flushPendingPass(runGeneration, snapshot, 0)
+      }
     } finally {
       if (runGeneration === generation) {
         inFlightDrain = null

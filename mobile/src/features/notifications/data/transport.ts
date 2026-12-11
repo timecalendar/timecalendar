@@ -12,6 +12,7 @@ export type NotificationSubscriptionTransport = (
 export type NotificationUnsubscribeTransport = (
   fcmToken: string,
   signal: AbortSignal,
+  clientGeneration?: number,
 ) => Promise<void>
 
 export const putNotificationSubscription: NotificationSubscriptionTransport = (
@@ -23,5 +24,11 @@ export const putNotificationSubscription: NotificationSubscriptionTransport = (
   })
 
 export const unsubscribeNotificationSubscription: NotificationUnsubscribeTransport =
-  (fcmToken, signal) =>
-    notificationSubscriptionControllerUnsubscribe({ fcmToken }, { signal })
+  (fcmToken, signal, clientGeneration) =>
+    notificationSubscriptionControllerUnsubscribe(
+      {
+        fcmToken,
+        ...(clientGeneration !== undefined ? { clientGeneration } : {}),
+      },
+      { signal },
+    )

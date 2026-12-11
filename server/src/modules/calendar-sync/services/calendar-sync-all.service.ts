@@ -150,6 +150,8 @@ export class CalendarSyncAllService {
       let counts = { selected: 0, started: 0, completed: 0 }
       try {
         const now = new Date()
+        const metadataEvictionGeneration =
+          this.calendarService.getCacheEvictionGeneration?.()
         const metadata = await withCalendarSyncSpan(
           "calendar_sync.candidate_selection",
           () =>
@@ -228,6 +230,10 @@ export class CalendarSyncAllService {
               this.calendarService.findCalendarsForPublicSerialized(tokens, {
                 preloadedMetadata:
                   dueCalendars.length === 0 ? metadata : undefined,
+                evictionGeneration:
+                  dueCalendars.length === 0
+                    ? metadataEvictionGeneration
+                    : undefined,
                 wantsGzip,
               }),
             ),

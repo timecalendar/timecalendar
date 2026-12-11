@@ -2,6 +2,8 @@ import {
   getBoolean,
   getNumber,
   getString,
+  isStringArray,
+  parseJsonArray,
   remove,
   setBoolean,
   setNumber,
@@ -94,16 +96,43 @@ export function setPermissionRequestedInstallId(installId: string): void {
   setString(NOTIFICATION_KEYS.permissionRequestedInstallId, installId)
 }
 
-export function getRegisteredFcmToken(): string | undefined {
-  const token = getString(NOTIFICATION_KEYS.registeredToken)
-  return token && token.length > 0 ? token : undefined
+export function getRegisteredFcmTokens(): string[] {
+  const raw = getString(NOTIFICATION_KEYS.registeredToken)
+  if (!raw || raw.length === 0) return []
+  if (raw.startsWith("[")) {
+    return Array.from(
+      new Set(
+        parseJsonArray<string>(raw, isStringArray).filter(
+          (token) => token.length > 0,
+        ),
+      ),
+    )
+  }
+  // Backwards-compatible read of legacy single-token string values.
+  return [raw]
 }
 
-export function setRegisteredFcmToken(token: string): void {
-  setString(NOTIFICATION_KEYS.registeredToken, token)
+export function addRegisteredFcmToken(token: string): void {
+  if (token.length === 0) return
+  const existing = getRegisteredFcmTokens()
+  if (existing.includes(token)) return
+  setString(
+    NOTIFICATION_KEYS.registeredToken,
+    JSON.stringify([...existing, token]),
+  )
 }
 
-export function clearRegisteredFcmToken(): void {
+export function removeRegisteredFcmToken(token: string): void {
+  const existing = getRegisteredFcmTokens()
+  const remaining = existing.filter((candidate) => candidate !== token)
+  if (remaining.length === 0) {
+    remove(NOTIFICATION_KEYS.registeredToken)
+    return
+  }
+  setString(NOTIFICATION_KEYS.registeredToken, JSON.stringify(remaining))
+}
+
+export function clearRegisteredFcmTokens(): void {
   remove(NOTIFICATION_KEYS.registeredToken)
 }
 

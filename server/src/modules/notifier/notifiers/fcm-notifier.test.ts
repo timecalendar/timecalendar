@@ -37,7 +37,11 @@ describe("FcmNotifier", () => {
   it("enqueues one send_push job for a single change", async () => {
     const changes: CalendarChangeItem[] = [{ type: "new", event }]
 
-    await fcmNotifier.onCalendarChanged({ ...basePayload, changes })
+    await fcmNotifier.onCalendarChanged({
+      ...basePayload,
+      calendarIds: ["cal-1"],
+      changes,
+    })
 
     expect(add).toHaveBeenCalledTimes(1)
     expect(add).toHaveBeenCalledWith(
@@ -45,6 +49,7 @@ describe("FcmNotifier", () => {
       {
         subscriptionId: "sub-1",
         token: "token-123",
+        calendarIds: ["cal-1"],
         push: expect.objectContaining({
           notification: expect.objectContaining({ title: "Nouveau cours" }),
           data: expect.objectContaining({ action: "calendar_changed" }),

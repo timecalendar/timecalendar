@@ -14,7 +14,7 @@ import {
   useNotificationPermissionStatus,
 } from "./permission"
 import {
-  getRegisteredFcmToken,
+  getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
   useIsActive,
@@ -83,8 +83,8 @@ export function useNotificationSyncRuntime(): void {
               }
             })
             .catch(() => {
-              if (disposed) return
-              notificationSyncRuntime.foreground()
+              // Do not resume foreground drain with a potentially stale
+              // `authorized` state when OS permission lookup itself failed.
             })
         } else {
           notificationSyncRuntime.setActive(false)
@@ -123,7 +123,7 @@ export function useNotificationSyncRuntime(): void {
     notificationSyncRuntime.updatePermission(permission)
     if (permission === "unknown") return
     const hasPendingCleanup =
-      getRegisteredFcmToken() !== undefined ||
+      getRegisteredFcmTokens().length > 0 ||
       isPendingNativeTokenDelete() ||
       !isLegacyTokenCleanupDone()
     if (permission === "authorized" || hasPendingCleanup) {

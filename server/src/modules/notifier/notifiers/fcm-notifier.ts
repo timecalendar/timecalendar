@@ -24,6 +24,9 @@ export class FcmNotifier implements Notifier {
     const data: SendPushJobData = {
       subscriptionId: payload.subscriptionId,
       token: this.recipient.token,
+      ...(payload.calendarIds && payload.calendarIds.length > 0
+        ? { calendarIds: payload.calendarIds }
+        : {}),
       push,
     }
     await this.queueService.add(SEND_PUSH_JOB, data, sendPushJobOptions)

@@ -22,15 +22,15 @@ function deferred<T>(): Deferred<T> {
 }
 
 async function flush(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
 }
 
 function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
   let generation = 0
   let dirty = false
-  let registeredToken: string | undefined
+  let registeredTokens: string[] = []
   let pendingNativeDelete = false
   let legacyCleanupDone = true
   const transport = jest.fn<
@@ -38,7 +38,10 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
     [NotificationSubscriptionCreate, AbortSignal]
   >()
   transport.mockResolvedValue(undefined)
-  const unsubscribeTransport = jest.fn<Promise<void>, [string, AbortSignal]>()
+  const unsubscribeTransport = jest.fn<
+    Promise<void>,
+    [string, AbortSignal, number | undefined]
+  >()
   unsubscribeTransport.mockResolvedValue(undefined)
   const disableAutoInit = jest.fn<Promise<void>, []>()
   disableAutoInit.mockResolvedValue(undefined)
@@ -58,12 +61,17 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
     getToken: async () => "token-a",
     transport,
     unsubscribeTransport,
-    getRegisteredToken: () => registeredToken,
-    setRegisteredToken: (next) => {
-      registeredToken = next
+    getRegisteredTokens: () => [...registeredTokens],
+    addRegisteredToken: (next) => {
+      if (!registeredTokens.includes(next)) {
+        registeredTokens = [...registeredTokens, next]
+      }
     },
-    clearRegisteredToken: () => {
-      registeredToken = undefined
+    removeRegisteredToken: (target) => {
+      registeredTokens = registeredTokens.filter((t) => t !== target)
+    },
+    clearRegisteredTokens: () => {
+      registeredTokens = []
     },
     disableAutoInit,
     disableMessaging,
@@ -104,9 +112,10 @@ function harness(overrides: Partial<NotificationSyncRuntimeDependencies> = {}) {
     disableMessaging,
     recordError,
     resetIntent,
-    getRegisteredToken: () => registeredToken,
+    getRegisteredTokens: () => [...registeredTokens],
+    getRegisteredToken: () => registeredTokens.at(-1),
     setRegisteredToken: (next: string | undefined) => {
-      registeredToken = next
+      registeredTokens = next ? [next] : []
     },
     isPendingNativeDelete: () => pendingNativeDelete,
     isLegacyCleanupDone: () => legacyCleanupDone,
@@ -565,6 +574,7 @@ describe("notification sync runtime", () => {
     expect(h.unsubscribeTransport).toHaveBeenCalledWith(
       "token-registered",
       expect.any(AbortSignal),
+      expect.any(Number),
     )
     expect(h.disableMessaging).toHaveBeenCalledTimes(1)
     expect(h.getRegisteredToken()).toBeUndefined()
@@ -624,7 +634,61 @@ describe("notification sync runtime", () => {
     expect(h.unsubscribeTransport).toHaveBeenCalledWith(
       "token-a",
       expect.any(AbortSignal),
+      expect.any(Number),
     )
+    expect(h.getRegisteredTokens()).toEqual(["token-b"])
+  })
+
+  it("retains the prior token across a failed rotation PUT so opt-out unsubscribes both tokens", async () => {
+    const h = harness()
+    h.ready()
+    h.runtime.start()
+    await flush()
+    expect(h.getRegisteredTokens()).toEqual(["token-a"])
+
+    // Rotation PUT fails before replacing token-a on the server
+    h.transport.mockRejectedValueOnce(new Error("offline"))
+    h.runtime.updateToken("token-b")
+    await flush()
+    expect(h.getRegisteredTokens()).toEqual(["token-a", "token-b"])
+
+    // User revokes permission -> BOTH token-a and token-b must be unsubscribed
+    h.runtime.updatePermission("denied")
+    await flush()
+
+    expect(h.unsubscribeTransport).toHaveBeenCalledWith(
+      "token-a",
+      expect.any(AbortSignal),
+      expect.any(Number),
+    )
+    expect(h.unsubscribeTransport).toHaveBeenCalledWith(
+      "token-b",
+      expect.any(AbortSignal),
+      expect.any(Number),
+    )
+    expect(h.getRegisteredTokens()).toEqual([])
+    expect(h.disableMessaging).toHaveBeenCalledTimes(1)
+  })
+
+  it("deletes a natively minted token when consent is revoked while getToken() is in flight", async () => {
+    const tokenLookup = deferred<string | null>()
+    const h = harness({ getToken: () => tokenLookup.promise })
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    // pendingNativeDelete is already persisted before getToken resolves
+    expect(h.isPendingNativeDelete()).toBe(true)
+
+    // User revokes permission while native getToken() is pending
+    h.runtime.updatePermission("denied")
+    tokenLookup.resolve("minted-mid-revoke")
+    await flush()
+
+    expect(h.transport).not.toHaveBeenCalled()
+    expect(h.disableMessaging).toHaveBeenCalledTimes(1)
+    expect(h.isPendingNativeDelete()).toBe(false)
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
   })
 
   it("journals token write-ahead so opting out mid-PUT still unsubscribes on the next drain", async () => {
@@ -654,7 +718,12 @@ describe("notification sync runtime", () => {
     expect(h.unsubscribeTransport).toHaveBeenCalledWith(
       "token-a",
       expect.any(AbortSignal),
+      expect.any(Number),
     )
+    const putGen = h.transport.mock.calls[0]?.[0].clientGeneration
+    const unsubGen = h.unsubscribeTransport.mock.calls[0]?.[2]
+    expect(typeof putGen).toBe("number")
+    expect(unsubGen).toBeGreaterThan(putGen!)
     expect(h.disableMessaging).toHaveBeenCalledTimes(1)
     expect(h.getRegisteredToken()).toBeUndefined()
     expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
@@ -699,6 +768,27 @@ describe("notification sync runtime", () => {
     expect(h.transport).not.toHaveBeenCalled()
     expect(h.unsubscribeTransport).not.toHaveBeenCalled()
     expect(h.disableMessaging).toHaveBeenCalledTimes(1)
+    expect(h.isLegacyCleanupDone()).toBe(true)
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
+  })
+
+  it("retries offline legacy-only cleanup silently without publishing an error banner", async () => {
+    const getToken = jest.fn(async () => "never-minted")
+    const h = harness({ getToken })
+    h.setLegacyCleanupDone(false)
+    h.disableMessaging.mockRejectedValueOnce(new Error("offline"))
+    h.runtime.updatePermission("denied")
+    h.ready()
+    h.runtime.start()
+    await flush()
+
+    expect(h.isLegacyCleanupDone()).toBe(false)
+    expect(h.recordError).not.toHaveBeenCalled()
+    expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
+
+    h.runtime.retry()
+    await flush()
+    expect(h.disableMessaging).toHaveBeenCalledTimes(2)
     expect(h.isLegacyCleanupDone()).toBe(true)
     expect(h.runtime.getSnapshot()).toEqual({ state: "acknowledged" })
   })

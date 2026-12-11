@@ -150,4 +150,30 @@ export class DataRetentionRepository {
     )
     return count
   }
+
+  async deleteExpiredRevokedFcmTokensBatch(
+    cutoff: Date,
+    limit: number,
+  ): Promise<number> {
+    const [{ count }] = await this.dataSource.query<{ count: number }[]>(
+      `WITH doomed AS (
+         SELECT "tokenHash"
+         FROM "revoked_fcm_token"
+         WHERE "revokedAt" < $1
+         ORDER BY "revokedAt" ASC
+         LIMIT $2
+         FOR UPDATE SKIP LOCKED
+       ),
+       deleted AS (
+         DELETE FROM "revoked_fcm_token" r
+         USING doomed d
+         WHERE r."tokenHash" = d."tokenHash"
+           AND r."revokedAt" < $1
+         RETURNING r."tokenHash"
+       )
+       SELECT count(*)::int AS "count" FROM deleted`,
+      [cutoff, limit],
+    )
+    return count
+  }
 }

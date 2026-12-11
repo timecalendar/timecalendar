@@ -14,7 +14,7 @@ import {
   useNotificationPermissionStatus,
 } from "./permission"
 import {
-  getRegisteredFcmToken,
+  getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
   useIsActive,
@@ -34,7 +34,7 @@ jest.mock("./permission", () => ({
 }))
 jest.mock("./prefs", () => ({
   useIsActive: jest.fn(),
-  getRegisteredFcmToken: jest.fn(),
+  getRegisteredFcmTokens: jest.fn(),
   isPendingNativeTokenDelete: jest.fn(),
   isLegacyTokenCleanupDone: jest.fn(),
 }))
@@ -65,7 +65,7 @@ const mockEnsure = jest.mocked(ensureNotificationPermission)
 const mockRefresh = jest.mocked(refreshNotificationPermission)
 const mockPermission = jest.mocked(useNotificationPermissionStatus)
 const mockIsActive = jest.mocked(useIsActive)
-const mockRegisteredToken = jest.mocked(getRegisteredFcmToken)
+const mockRegisteredTokens = jest.mocked(getRegisteredFcmTokens)
 const mockPendingNativeDelete = jest.mocked(isPendingNativeTokenDelete)
 const mockLegacyCleanupDone = jest.mocked(isLegacyTokenCleanupDone)
 const mockLocale = jest.mocked(getEffectiveLocale)
@@ -85,7 +85,7 @@ beforeEach(() => {
   mockRefresh.mockResolvedValue("authorized")
   mockPermission.mockReturnValue("unknown")
   mockIsActive.mockReturnValue(true)
-  mockRegisteredToken.mockReturnValue(undefined)
+  mockRegisteredTokens.mockReturnValue([])
   mockPendingNativeDelete.mockReturnValue(false)
   mockLegacyCleanupDone.mockReturnValue(true)
   mockOnTokenRefresh.mockImplementation((listener) => {
@@ -215,7 +215,7 @@ it.each(["unknown", "not_determined", "denied"] as const)(
 )
 
 it("starts on not_determined (Android 13+ cold-start revocation) when a registered token exists", async () => {
-  mockRegisteredToken.mockReturnValue("prior-android-token")
+  mockRegisteredTokens.mockReturnValue(["prior-android-token"])
   mockPermission.mockReturnValue("not_determined")
   const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
@@ -255,7 +255,7 @@ it("refreshes OS permission before resuming foreground drain so revoked settings
 })
 
 it("starts on denied ONLY when a previously registered token must be unsubscribed", async () => {
-  mockRegisteredToken.mockReturnValue("prior-fcm-token")
+  mockRegisteredTokens.mockReturnValue(["prior-fcm-token"])
   const view = await renderHook(() => useNotificationSyncRuntime())
   appStateListener?.("background")
   expect(runtime.start).not.toHaveBeenCalled()

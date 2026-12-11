@@ -50,11 +50,15 @@ export class NotificationDrainService {
       )
       const changes = filterByDaysAhead(merged, nbDaysAhead, now())
 
+      const calendarIds = Array.from(
+        new Set(group.map((row) => row.calendarId).filter(Boolean)),
+      )
+
       await this.notifierService.notifyUser({
         recipient: { type: "fcm", token },
         data: {
           type: "calendar_changed",
-          payload: { subscriptionId, changes, locale, timezone },
+          payload: { subscriptionId, calendarIds, changes, locale, timezone },
         },
       })
     }

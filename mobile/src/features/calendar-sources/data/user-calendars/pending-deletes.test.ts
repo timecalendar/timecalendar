@@ -71,6 +71,29 @@ describe("pending server calendar deletes queue", () => {
     expect(getPendingServerCalendarDeletes()).toEqual(["tok-retry"])
   })
 
+  it("does not starve later queued tokens when the first four fail with retryable errors", async () => {
+    mockDeleteCalendar.mockImplementation(async ({ token }) => {
+      if (token !== "tok-5") {
+        throw new ApiError(503, "unavailable")
+      }
+    })
+
+    for (const token of ["tok-1", "tok-2", "tok-3", "tok-4", "tok-5"]) {
+      recordPendingServerCalendarDelete(token)
+    }
+
+    await drainPendingServerCalendarDeletes()
+
+    expect(mockDeleteCalendar).toHaveBeenCalledTimes(5)
+    expect(mockDeleteCalendar).toHaveBeenCalledWith({ token: "tok-5" })
+    expect(getPendingServerCalendarDeletes()).toEqual([
+      "tok-1",
+      "tok-2",
+      "tok-3",
+      "tok-4",
+    ])
+  })
+
   it("keeps the token queued on failure and drains when retried", async () => {
     mockDeleteCalendar
       .mockRejectedValueOnce(new Error("offline"))

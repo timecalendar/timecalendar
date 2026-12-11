@@ -18,20 +18,22 @@ export class SendPushJob implements JobProcessorInterface {
   ) {}
 
   async process(job: Job<SendPushJobData>) {
-    const { subscriptionId, token, push } = job.data
+    const { subscriptionId, token, calendarIds, push } = job.data
 
     // Revalidate right before sending so a queued or retried job never delivers
-    // timetable details after the user unsubscribed or deleted their token.
-    const stillActive =
+    // timetable details after the user unsubscribed, rotated their token, or
+    // deleted one of the source calendars.
+    const stillEligible =
       await this.subscriptionService.isSubscriptionActiveWithToken(
         subscriptionId,
         token,
+        calendarIds,
       )
-    if (!stillActive) return
+    if (!stillEligible) return
 
-    // notify() returns null on terminal invalid-token errors (unregistered,
-    // invalid token, mismatched credential): hard-delete the dead subscription
-    // and its FCM channel instead of retaining or retrying it.
+    // notify() returns null on confirmed dead-token errors (unregistered or
+    // invalid token): hard-delete the dead subscription and its FCM channel
+    // instead of retaining or retrying it.
     const result = await this.firebaseService.notify(token, push)
 
     if (result === null) {

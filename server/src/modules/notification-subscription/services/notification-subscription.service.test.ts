@@ -56,6 +56,7 @@ describe("NotificationSubscriptionService", () => {
           expect.objectContaining({ id: calendars[1].id }),
         ]),
         fcmToken,
+        undefined,
       )
     })
 
@@ -89,6 +90,7 @@ describe("NotificationSubscriptionService", () => {
         },
         [expect.objectContaining({ id: existingCalendar.id })], // Only existing calendar should be passed
         fcmToken,
+        undefined,
       )
     })
 
@@ -120,6 +122,7 @@ describe("NotificationSubscriptionService", () => {
         },
         [], // Empty array should be passed
         fcmToken,
+        undefined,
       )
     })
 
@@ -156,6 +159,7 @@ describe("NotificationSubscriptionService", () => {
         },
         [], // Should result in empty array
         fcmToken,
+        undefined,
       )
     })
 
@@ -211,7 +215,60 @@ describe("NotificationSubscriptionService", () => {
         },
         [expect.objectContaining({ id: calendar.id })],
         fcmToken,
+        undefined,
       )
+    })
+
+    it("prevents a delayed PUT with an older clientGeneration from recreating a revoked subscription", async () => {
+      const calendar = await calendarFactory().create()
+      const fcmToken = `fcm_${nanoid()}`
+
+      // Revocation lands first at generation 5
+      await service.deleteSubscriptionByFcmToken(fcmToken, 5)
+
+      // Delayed PUT from generation 4 arrives afterwards -> must be ignored
+      await service.createOrUpdateSubscription({
+        frequency: NotificationFrequency.IMMEDIATELY,
+        nbDaysAhead: 7,
+        isActive: true,
+        locale: "fr",
+        timezone: "Europe/Paris",
+        calendarIds: [calendar.id],
+        fcmToken,
+        clientGeneration: 4,
+      })
+
+      // Same generation 5 PUT also ignored
+      await service.createOrUpdateSubscription({
+        frequency: NotificationFrequency.IMMEDIATELY,
+        nbDaysAhead: 7,
+        isActive: true,
+        locale: "fr",
+        timezone: "Europe/Paris",
+        calendarIds: [calendar.id],
+        fcmToken,
+        clientGeneration: 5,
+      })
+
+      const deletedStale =
+        await notificationSubscriptionRepository.deleteByFcmToken(fcmToken, 5)
+      expect(deletedStale).toBe(false)
+
+      // Newer re-subscribe at generation 6 succeeds
+      await service.createOrUpdateSubscription({
+        frequency: NotificationFrequency.IMMEDIATELY,
+        nbDaysAhead: 7,
+        isActive: true,
+        locale: "fr",
+        timezone: "Europe/Paris",
+        calendarIds: [calendar.id],
+        fcmToken,
+        clientGeneration: 6,
+      })
+
+      const deletedFresh =
+        await notificationSubscriptionRepository.deleteByFcmToken(fcmToken, 7)
+      expect(deletedFresh).toBe(true)
     })
   })
 })

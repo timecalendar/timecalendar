@@ -39,6 +39,7 @@ export class NotificationSubscriptionController {
   ): Promise<void> {
     await this.notificationSubscriptionService.deleteSubscriptionByFcmToken(
       dto.fcmToken,
+      dto.clientGeneration,
     )
   }
 }
