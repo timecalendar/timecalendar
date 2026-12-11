@@ -418,6 +418,25 @@ describe("FetchService", () => {
         expect(rename).toHaveBeenCalledTimes(1)
       })
 
+      it("normalizes a vCal export through a matched school strategy", async () => {
+        const transformedUrl = await fetchWith(
+          adeUrl(
+            "univ-amu.fr",
+            "firstDate=2020-01-01&lastDate=2020-01-02",
+          ).replace("calType=ical", "calType=vcal"),
+        )
+
+        expectBoundedWindow(transformedUrl)
+        expect(new URL(transformedUrl).searchParams.get("calType")).toBe("vcal")
+      })
+
+      it("preserves Bourgogne's generic-renamer opt-out for vCal too", async () => {
+        const originalUrl =
+          "https://plannings.u-bourgogne.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=12345&projectId=1&calType=vcal&nbWeeks=4"
+
+        expect(await fetchWith(originalUrl)).toBe(originalUrl)
+      })
+
       it("preserves Bourgogne's generic-renamer opt-out", async () => {
         const originalUrl = adeUrl(
           "u-bourgogne.fr",
