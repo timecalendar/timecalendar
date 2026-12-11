@@ -388,6 +388,32 @@ function matchFor(
   }
 }
 
+function hasDocumentMatch(
+  document: SearchDocument,
+  tokens: readonly string[],
+): boolean {
+  for (const token of tokens) {
+    let matched = false
+    for (const field of FIELDS) {
+      const folded = document.folded[field]
+      if (folded !== undefined && folded.text.includes(token)) {
+        matched = true
+        break
+      }
+    }
+    if (!matched) {
+      for (const item of document.checklist) {
+        if (item.folded.text.includes(token)) {
+          matched = true
+          break
+        }
+      }
+    }
+    if (!matched) return false
+  }
+  return true
+}
+
 /**
  * How many past events the "Upcoming" filter hides from this request: the
  * matches that turning it off would add. Zero when "Upcoming" is off.
@@ -405,7 +431,7 @@ export function countHiddenPastMatches(
   for (const document of documents) {
     if (isUpcoming(document, clock)) continue
     if (!passesFilters(document, others, clock)) continue
-    if (matchFor(document, tokens) !== undefined) count += 1
+    if (tokens.length === 0 || hasDocumentMatch(document, tokens)) count += 1
   }
   return count
 }

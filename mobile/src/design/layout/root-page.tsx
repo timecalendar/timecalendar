@@ -11,10 +11,10 @@ import {
 import { ThemedText } from "@/design/text/themed-text"
 import { PageRhythm, type ResponsiveLane } from "@/theme"
 
-import { type AdaptiveLayout, useAdaptiveLayout } from "./adaptive-content"
+import { type AdaptiveLane, useAdaptiveLane } from "./adaptive-content"
 
 type RootPageProps = {
-  children: ReactNode | ((layout: AdaptiveLayout) => ReactNode)
+  children: ReactNode | ((layout: AdaptiveLane) => ReactNode)
   lane?: ResponsiveLane
   testID?: string
   style?: StyleProp<ViewStyle>
@@ -70,7 +70,7 @@ function RootPageCanvas({
 }) {
   const palette = useListPalette()
   const headerInset = useHeaderOverlapInset()
-  const layout = useAdaptiveLayout(lane)
+  const layout = useAdaptiveLane(lane)
   const content =
     typeof children === "function" ? (
       children(layout)

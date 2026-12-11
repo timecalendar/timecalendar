@@ -5,8 +5,10 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   lt,
   or,
+  sql,
   useLiveQuery,
 } from "@/db"
 import { decodeSyncedEventRows } from "@/features/calendar/data/event-decoder"
@@ -21,6 +23,28 @@ import type { CalendarEvent } from "@/features/calendar/data/types"
 export function useSyncedEvents(): CalendarEvent[] {
   const { data } = useLiveQuery(db.select().from(calendarEvents))
   return [...decodeSyncedEventRows(data).accepted]
+}
+
+/**
+ * Targeted primary-key lookup for a small known set of synced event UIDs
+ * (e.g. Hidden Events): avoids reading and decoding the entire calendar_events
+ * table just to resolve a handful of hidden occurrences.
+ */
+export function useSyncedEventsByUids(
+  uids: readonly string[],
+): CalendarEvent[] {
+  const unique = [...new Set(uids)].sort()
+  const key = unique.join("\0")
+  const { data } = useLiveQuery(
+    db
+      .select()
+      .from(calendarEvents)
+      .where(
+        unique.length === 0 ? sql`0` : inArray(calendarEvents.uid, unique),
+      ),
+    [key],
+  )
+  return unique.length === 0 ? [] : [...decodeSyncedEventRows(data).accepted]
 }
 
 export function selectSyncedTimedRowsInRange(range: { from: Date; to: Date }) {

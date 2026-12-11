@@ -88,13 +88,13 @@ function byOwnerThenOrder(a: HubTask, b: HubTask): number {
   return byOwner !== 0 ? byOwner : a.item.order - b.item.order
 }
 
-export function bucketOf(
+function bucketOfWithBounds(
   event: CalendarEvent,
-  now: Date,
+  todayStart: Date,
+  todayKey: string,
+  weekEndKey: string,
   zone: string,
 ): TaskBucketKey {
-  const todayStart = startOfDayInZone(now, zone)
-  const todayKey = dayKey(now, zone)
   // Overdue once the owning event finished before today began; an event still
   // running today (a multi-day one included) stays in Today.
   const ended =
@@ -104,8 +104,18 @@ export function bucketOf(
   if (ended) return "overdue"
   const key = startKey(event, zone)
   if (key <= todayKey) return "today"
-  const weekEndKey = dayKey(addDaysInZone(todayStart, 7, zone), zone)
   return key < weekEndKey ? "thisWeek" : "later"
+}
+
+export function bucketOf(
+  event: CalendarEvent,
+  now: Date,
+  zone: string,
+): TaskBucketKey {
+  const todayStart = startOfDayInZone(now, zone)
+  const todayKey = dayKey(now, zone)
+  const weekEndKey = dayKey(addDaysInZone(todayStart, 7, zone), zone)
+  return bucketOfWithBounds(event, todayStart, todayKey, weekEndKey, zone)
 }
 
 export function groupTasks(
@@ -117,9 +127,24 @@ export function groupTasks(
     TASK_BUCKET_ORDER.map((key) => [key, []]),
   )
   const completed: HubTask[] = []
+  const todayStart = startOfDayInZone(now, zone)
+  const todayKey = dayKey(now, zone)
+  const weekEndKey = dayKey(addDaysInZone(todayStart, 7, zone), zone)
   for (const task of tasks) {
     if (task.item.isChecked) completed.push(task)
-    else buckets.get(bucketOf(task.owner, now, zone))?.push(task)
+    else {
+      buckets
+        .get(
+          bucketOfWithBounds(
+            task.owner,
+            todayStart,
+            todayKey,
+            weekEndKey,
+            zone,
+          ),
+        )
+        ?.push(task)
+    }
   }
   const open = TASK_BUCKET_ORDER.flatMap((key) => {
     const bucketTasks = (buckets.get(key) ?? []).sort(byOwnerThenOrder)
@@ -132,6 +157,16 @@ export function groupTasks(
   }
 }
 
+function isNotFinishedOnDay(
+  event: CalendarEvent,
+  now: Date,
+  todayKey: string,
+): boolean {
+  return event.kind === "date-only"
+    ? event.endDay > todayKey
+    : event.endsAt > now
+}
+
 /**
  * Whether the event is still running or ahead. An all-day event lasts through
  * its floating end day in the display zone, not until UTC midnight.
@@ -141,9 +176,7 @@ export function isNotFinished(
   now: Date,
   zone: string,
 ): boolean {
-  return event.kind === "date-only"
-    ? event.endDay > dayKey(now, zone)
-    : event.endsAt > now
+  return isNotFinishedOnDay(event, now, dayKey(now, zone))
 }
 
 export type Countdown =
@@ -151,19 +184,24 @@ export type Countdown =
   | { kind: "tomorrow" }
   | { kind: "days"; days: number }
 
+function countdownFromEpochDay(
+  event: CalendarEvent,
+  todayEpochDay: number,
+  zone: string,
+): Countdown {
+  const days = Math.max(0, epochDayOfKey(startKey(event, zone)) - todayEpochDay)
+  if (days === 0) return { kind: "today" }
+  if (days === 1) return { kind: "tomorrow" }
+  return { kind: "days", days }
+}
+
 /** Whole calendar days from today to the event's start day ("J-3"). */
 export function countdownFor(
   event: CalendarEvent,
   now: Date,
   zone: string,
 ): Countdown {
-  const days = Math.max(
-    0,
-    epochDayOfKey(startKey(event, zone)) - epochDayOfKey(dayKey(now, zone)),
-  )
-  if (days === 0) return { kind: "today" }
-  if (days === 1) return { kind: "tomorrow" }
-  return { kind: "days", days }
+  return countdownFromEpochDay(event, epochDayOfKey(dayKey(now, zone)), zone)
 }
 
 export interface UpcomingExam {
@@ -175,6 +213,63 @@ export interface UpcomingExam {
 
 export const MAX_EXAMS = 12
 
+/**
+ * Partitions upcoming non-canceled exams into active (uncapped) and dismissed
+ * (capped) in a single pass so exam keyword/override resolution runs once per
+ * event instead of twice.
+ */
+export function partitionUpcomingExams(
+  events: readonly CalendarEvent[],
+  examTypeUids: ReadonlySet<string>,
+  now: Date,
+  zone: string,
+  overrides?: ExamOverridesInput | undefined,
+): { active: UpcomingExam[]; dismissed: UpcomingExam[] } {
+  const todayKey = dayKey(now, zone)
+  const todayEpochDay = epochDayOfKey(todayKey)
+  const activeRaw: {
+    event: CalendarEvent
+    source: ExamResolutionSource
+    autoDetected: boolean
+  }[] = []
+  const dismissedRaw: {
+    event: CalendarEvent
+    source: ExamResolutionSource
+  }[] = []
+  for (const event of events) {
+    if (event.canceled || !isNotFinishedOnDay(event, now, todayKey)) continue
+    const resolution = resolveExamEvent(event, examTypeUids, overrides)
+    if (resolution.isExam) {
+      activeRaw.push({
+        event,
+        source: resolution.source,
+        autoDetected: resolution.autoDetected,
+      })
+    } else if (overrides !== undefined && resolution.autoDetected) {
+      dismissedRaw.push({ event, source: resolution.source })
+    }
+  }
+  activeRaw.sort(
+    (a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime(),
+  )
+  dismissedRaw.sort(
+    (a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime(),
+  )
+  return {
+    active: activeRaw.map(({ event, source, autoDetected }) => ({
+      event,
+      countdown: countdownFromEpochDay(event, todayEpochDay, zone),
+      source,
+      autoDetected,
+    })),
+    dismissed: dismissedRaw.slice(0, MAX_EXAMS).map(({ event, source }) => ({
+      event,
+      countdown: countdownFromEpochDay(event, todayEpochDay, zone),
+      source,
+    })),
+  }
+}
+
 /** All upcoming non-canceled exams (uncapped) so subject counts stay accurate. */
 export function selectAllUpcomingExams(
   events: readonly CalendarEvent[],
@@ -183,27 +278,8 @@ export function selectAllUpcomingExams(
   zone: string,
   overrides?: ExamOverridesInput | undefined,
 ): UpcomingExam[] {
-  return events
-    .flatMap((event) => {
-      if (event.canceled || !isNotFinished(event, now, zone)) return []
-      const resolution = resolveExamEvent(event, examTypeUids, overrides)
-      return resolution.isExam
-        ? [
-            {
-              event,
-              source: resolution.source,
-              autoDetected: resolution.autoDetected,
-            },
-          ]
-        : []
-    })
-    .sort((a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime())
-    .map(({ event, source, autoDetected }) => ({
-      event,
-      countdown: countdownFor(event, now, zone),
-      source,
-      autoDetected,
-    }))
+  return partitionUpcomingExams(events, examTypeUids, now, zone, overrides)
+    .active
 }
 
 /** Exams not yet over, soonest first, each with its countdown. */
@@ -235,21 +311,8 @@ export function selectDismissedUpcomingExams(
   overrides?: ExamOverridesInput | undefined,
 ): UpcomingExam[] {
   if (overrides === undefined) return []
-  return events
-    .flatMap((event) => {
-      if (event.canceled || !isNotFinished(event, now, zone)) return []
-      const resolution = resolveExamEvent(event, examTypeUids, overrides)
-      return resolution.autoDetected && !resolution.isExam
-        ? [{ event, source: resolution.source }]
-        : []
-    })
-    .sort((a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime())
-    .slice(0, MAX_EXAMS)
-    .map(({ event, source }) => ({
-      event,
-      countdown: countdownFor(event, now, zone),
-      source,
-    }))
+  return partitionUpcomingExams(events, examTypeUids, now, zone, overrides)
+    .dismissed
 }
 
 /** Counts how many upcoming exams share each normalized feed title. */

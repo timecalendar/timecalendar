@@ -35,6 +35,7 @@ export {
   resetClassReminderRuntimeState,
   settleClassReminderRuntime,
   useClassReminderTapRouting,
+  useClassRemindersDisabledSync,
   useClassRemindersSync,
 } from "./runtime"
 export {

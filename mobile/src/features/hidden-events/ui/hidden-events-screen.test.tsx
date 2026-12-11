@@ -8,7 +8,7 @@ import {
 import { Alert, Dimensions, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
-import { useSyncedEvents } from "@/features/calendar/data"
+import { useSyncedEventsByUids } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import i18n from "@/i18n"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
@@ -24,7 +24,7 @@ import { HiddenEventsScreen } from "./hidden-events-screen"
 
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data/event-title"),
-  useSyncedEvents: jest.fn(),
+  useSyncedEventsByUids: jest.fn(),
   formatEventDateRange: jest.requireActual("@/features/calendar/data/format")
     .formatEventDateRange,
   resolveLocale: () => "en",
@@ -54,7 +54,7 @@ jest.mock("expo-router", () => ({
 
 const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseHideActions = useHideActions as jest.Mock
-const mockUseSyncedEvents = useSyncedEvents as jest.Mock
+const mockUseSyncedEvents = useSyncedEventsByUids as jest.Mock
 
 const hideActions = {
   hideByUid: jest.fn(),

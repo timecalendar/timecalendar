@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
 import {
+  addDaysInZone,
+  dayKey,
   encodeExamOverrides,
   eventRoute,
   parseExamOverrides,
   resolveLocale,
+  startOfDayInZone,
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -25,29 +28,11 @@ import {
   WIDGET_SNAPSHOT_HORIZON_DAYS,
 } from "./snapshot"
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 const nativeSink: WidgetSnapshotSink = { setSnapshot }
 
 /** The event-details route without its leading slash: `<scheme>://<path>`. */
 export const widgetEventPath = (uid: string) =>
   (eventRoute(uid) as string).slice(1)
-
-/**
- * The read anchor. The native widgets drop ended events on their own, so the
- * window only has to move when the app comes back to the foreground (a new day,
- * a week of classes consumed while closed), not every minute.
- */
-function useForegroundNow(): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setNow(new Date())
-    })
-    return () => subscription.remove()
-  }, [])
-  return now
-}
 
 /**
  * Keeps the home/lock screen widgets' snapshot in step with the local
@@ -62,25 +47,40 @@ export function useWidgetSnapshotSync({
   const { i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const timeZone = useDisplayZone()
-  const now = useForegroundNow()
+  const [now, setNow] = useState(() => new Date())
 
-  // React Compiler memoizes the range and the uid list on their inputs.
+  // Anchor the SQLite read range to the display zone's day boundaries (+2 days
+  // covers the full 7-day horizon across every DST transition) so foreground
+  // returns on the same day keep the live-query deps stable without tearing
+  // down and re-running SQLite queries. `selectWidgetEvents` still filters
+  // against exact `now`.
+  const from = startOfDayInZone(now, timeZone)
+  const to = addDaysInZone(from, WIDGET_SNAPSHOT_HORIZON_DAYS + 2, timeZone)
   const source = useCalendarEventsSnapshot({
-    from: now,
-    to: new Date(now.getTime() + WIDGET_SNAPSHOT_HORIZON_DAYS * DAY_MS),
+    from,
+    to,
+    civilFromDay: dayKey(from, timeZone),
+    civilToDay: dayKey(to, timeZone),
   })
-  const selectedUids = selectWidgetEvents(source.events, now).map(
-    (event) => event.id,
-  )
+  const selectedEvents = selectWidgetEvents(source.events, now)
+  const selectedUids = selectedEvents.map((event) => event.id)
   const checklistProgress = useChecklistProgress(selectedUids)
   const examUids = useExamEventUids(selectedUids)
   const examOverridesKey = encodeExamOverrides(useExamOverrides())
 
   const [publisher] = useState(() => createWidgetSnapshotPublisher(sink))
+  const lastAppState = useRef(AppState.currentState)
   useEffect(() => () => publisher.dispose(), [publisher])
   useEffect(() => {
+    lastAppState.current = AppState.currentState
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") publisher.flush()
+      const returningFromBackground = lastAppState.current === "background"
+      lastAppState.current = state
+      if (state !== "active") {
+        publisher.flush()
+      } else if (returningFromBackground) {
+        setNow(new Date())
+      }
     })
     return () => subscription.remove()
   }, [publisher])
@@ -95,7 +95,7 @@ export function useWidgetSnapshotSync({
     publisher.schedule(
       buildWidgetSnapshot({
         now,
-        events: source.events,
+        events: selectedEvents,
         checklistProgress,
         examUids,
         examOverrides: parseExamOverrides(examOverridesKey),
@@ -108,7 +108,7 @@ export function useWidgetSnapshotSync({
     publisher,
     source.ready,
     source.error,
-    source.events,
+    selectedEvents,
     checklistProgress,
     examUids,
     examOverridesKey,

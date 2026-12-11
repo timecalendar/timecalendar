@@ -18,6 +18,37 @@ export function normalize(s: string): string {
     .replace(/[\s-]/g, "")
 }
 
+export interface IndexedSchool {
+  readonly school: SchoolListItem
+  readonly normalizedName: string
+  readonly normalizedCode: string
+}
+
+export function indexSchools(
+  schools: readonly SchoolListItem[],
+): IndexedSchool[] {
+  return schools.map((school) => ({
+    school,
+    normalizedName: normalize(school.name),
+    normalizedCode: normalize(school.code),
+  }))
+}
+
+export function filterIndexedSchools(
+  indexed: readonly IndexedSchool[],
+  needle: string,
+): SchoolListItem[] {
+  const n = normalize(needle)
+  if (n.length === 0) return indexed.map((entry) => entry.school)
+  const result: SchoolListItem[] = []
+  for (const entry of indexed) {
+    if (entry.normalizedName.includes(n) || entry.normalizedCode.includes(n)) {
+      result.push(entry.school)
+    }
+  }
+  return result
+}
+
 export function schoolMatches(needle: string, school: SchoolListItem): boolean {
   const n = normalize(needle)
   if (n.length === 0) return true

@@ -1,5 +1,5 @@
 import { router, Stack } from "expo-router"
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, ScrollView, StyleSheet, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
@@ -9,7 +9,7 @@ import {
   headerScrollProps,
   Icon,
   ThemedText,
-  useAdaptiveLayout,
+  useAdaptiveLane,
 } from "@/design"
 import {
   CHANGELOG_VERSION,
@@ -34,6 +34,12 @@ function dismissOnce(dismissing: RefObject<boolean>): void {
   else router.replace("/")
 }
 
+function acknowledgeChangelog(acknowledged: RefObject<boolean>): void {
+  if (acknowledged.current) return
+  setChangelogSeenVersion(CHANGELOG_VERSION)
+  acknowledged.current = true
+}
+
 // Apple's "What's New" sheet: a centered hero title, editorial feature rows
 // (an accent symbol beside a bold title and a short body) on the plain sheet
 // background, and one pinned Continue. No header bar: swiping the sheet down
@@ -41,7 +47,7 @@ function dismissOnce(dismissing: RefObject<boolean>): void {
 export function ChangelogSheetScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { laneStyle, onLayout } = useAdaptiveLayout("readable")
+  const { laneStyle, onLayout } = useAdaptiveLane("readable")
   const [initialSeenVersion] = useState(
     () => getChangelogSeenVersion() ?? CHANGELOG_VERSION,
   )
@@ -52,26 +58,20 @@ export function ChangelogSheetScreen() {
   )
   const items = releases.flatMap((release) => release.items)
 
-  const acknowledge = useCallback(() => {
-    if (acknowledged.current) return
-    setChangelogSeenVersion(CHANGELOG_VERSION)
-    acknowledged.current = true
-  }, [])
-
   const acknowledgeAndDismiss = () => {
-    acknowledge()
+    acknowledgeChangelog(acknowledged)
     dismissOnce(dismissing)
   }
 
-  useEffect(() => acknowledge, [acknowledge])
+  useEffect(() => () => acknowledgeChangelog(acknowledged), [])
 
   // Nothing unseen (a direct link, or a second presentation): close at once
   // rather than show an empty sheet.
   useEffect(() => {
     if (releases.length > 0) return
-    acknowledge()
+    acknowledgeChangelog(acknowledged)
     dismissOnce(dismissing)
-  }, [releases.length, acknowledge])
+  }, [releases.length])
 
   return (
     <>

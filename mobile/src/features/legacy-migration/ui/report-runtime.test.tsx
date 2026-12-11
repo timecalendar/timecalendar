@@ -29,6 +29,7 @@ it("retries after connected foreground/timer opportunities and tears down indepe
   expect(mockDeliver).toHaveBeenCalledTimes(3)
   mockDeliver.mockRejectedValueOnce(new Error("offline"))
   await act(async () => {
+    listener("background")
     listener("active")
   })
   await view.unmount()
@@ -62,6 +63,7 @@ it("stops the minute timer once the outbox is idle and restarts it on a foregrou
 
   mockDeliver.mockResolvedValueOnce(false)
   await act(async () => {
+    listener("background")
     listener("active")
   })
   expect(mockDeliver).toHaveBeenCalledTimes(2)

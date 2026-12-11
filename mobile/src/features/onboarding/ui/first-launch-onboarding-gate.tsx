@@ -1,5 +1,5 @@
 import { router, usePathname } from "expo-router"
-import { useEffect, useRef } from "react"
+import { useEffect, useState } from "react"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { isLegacyMigrationPending } from "@/features/legacy-migration"
@@ -11,20 +11,33 @@ import {
 
 // Mounted inside the tabs layout, so it runs after both startup BootstrapGates
 // (schema + legacy migration) have settled and never over the onboarding Stack
-// itself. It waits for user_calendars' first live read, then decides once per
-// process (G3-C1). Pushing — not redirecting — keeps the tabs underneath, so
-// leaving the journey (Back, swipe, or the import result's finish) lands Home.
+// itself. Returning users have `firstLaunchOnboardingHandled` set in MMKV, so
+// the outer gate skips mounting the `user_calendars` live query completely; for
+// fresh launches the inner gate decides once per process (G3-C1) and unmounts
+// its subscription as soon as it settles. Pushing — not redirecting — keeps the
+// tabs underneath, so leaving the journey lands Home.
 export function FirstLaunchOnboardingGate() {
+  const [settled, setSettled] = useState(() => {
+    const flags = readFirstLaunchFlags()
+    return flags.handled || flags.migrationSuppressed
+  })
+  if (settled) return null
+  return <PendingFirstLaunchOnboardingGate onSettled={() => setSettled(true)} />
+}
+
+function PendingFirstLaunchOnboardingGate({
+  onSettled,
+}: {
+  onSettled: () => void
+}) {
   const pathname = usePathname()
   const { calendars, ready, error } = useUserCalendarsSnapshot()
   // A failed read settles the snapshot with no calendars; that is not a device
   // holding nothing, so it never presents onboarding.
   const calendarsReady = ready && error === undefined
-  const decided = useRef(false)
   const calendarCount = calendars.length
 
   useEffect(() => {
-    if (decided.current) return
     const decision = decideFirstLaunchOnboarding({
       calendarsReady,
       calendarCount,
@@ -33,10 +46,10 @@ export function FirstLaunchOnboardingGate() {
       migrationPending: isLegacyMigrationPending(),
     })
     if (decision === "wait") return
-    decided.current = true
+    onSettled()
     if (decision === "holds-calendars") markFirstLaunchOnboardingHandled()
     else if (decision === "present") router.push("/onboarding")
-  }, [calendarCount, calendarsReady, pathname])
+  }, [calendarCount, calendarsReady, onSettled, pathname])
 
   return null
 }

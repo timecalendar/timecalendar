@@ -193,6 +193,18 @@ export interface UseEventDetails {
 // carry; SQLite's one-argument trim() strips only spaces.
 const UID_PADDING = " \t\n\r"
 
+function selectPersonalEventByUid(trimmedUid: string) {
+  return db
+    .select()
+    .from(personalEvents)
+    .where(
+      or(
+        eq(personalEvents.uid, trimmedUid),
+        sql`trim(${personalEvents.uid}, ${UID_PADDING}) = ${trimmedUid}`,
+      ),
+    )
+}
+
 export function useEventDetails(uid: string | undefined): UseEventDetails {
   // Tiles route by the decoder's TRIMMED uid. A legacy personal row stored
   // whitespace-padded (before uids were trimmed on write) is still found by
@@ -207,18 +219,7 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       .where(eq(calendarEvents.uid, uid ?? "")),
     [uid],
   )
-  const personal = useLiveQuery(
-    db
-      .select()
-      .from(personalEvents)
-      .where(
-        or(
-          eq(personalEvents.uid, trimmedUid),
-          sql`trim(${personalEvents.uid}, ${UID_PADDING}) = ${trimmedUid}`,
-        ),
-      ),
-    [uid],
-  )
+  const personal = useLiveQuery(selectPersonalEventByUid(trimmedUid), [uid])
   // useLiveQuery leaves updatedAt undefined until the first query resolves —
   // that is the loading window. A uid is loading until BOTH tables resolve. A
   // missing uid is resolved (not-found), never loading. A failed read never

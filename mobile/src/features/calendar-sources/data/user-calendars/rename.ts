@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 import { useCalendarV1ControllerRenameCalendar } from "@/api/generated/calendars/calendars"
 import { recordUnknownError } from "@/firebase"
@@ -34,54 +34,60 @@ export interface UseRenameCalendar {
   reset: () => void
 }
 
+type RenameMutateAsync = ReturnType<
+  typeof useCalendarV1ControllerRenameCalendar
+>["mutateAsync"]
+
+async function executeRename(
+  mutateAsync: RenameMutateAsync,
+  { id, token, name }: { id: string; token: string; name: string },
+  setIsPending: (pending: boolean) => void,
+  setIsError: (errored: boolean) => void,
+): Promise<void> {
+  setIsPending(true)
+  setIsError(false)
+  try {
+    // The rejecting `.catch` (rather than an outer try) keeps the two failure
+    // domains apart without hoisting a declaration whose type would drag the
+    // generated DTO out of types.ts.
+    const calendar = await mutateAsync({
+      token,
+      data: { name: name.trim() },
+    }).catch((error: unknown) => {
+      // Recoverable: nothing was written locally, the last-good name stands.
+      setIsError(true)
+      throw error
+    })
+
+    try {
+      await updateName(id, calendar.name)
+    } catch (error) {
+      recordUnknownError(error, "user-calendars/rename")
+      setIsError(true)
+      throw error
+    }
+  } finally {
+    setIsPending(false)
+  }
+}
+
 export function useRenameCalendar(): UseRenameCalendar {
   const mutation = useCalendarV1ControllerRenameCalendar()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
 
-  const rename = useCallback(
-    async ({
-      id,
-      token,
-      name,
-    }: {
-      id: string
-      token: string
-      name: string
-    }): Promise<void> => {
-      setIsPending(true)
-      setIsError(false)
-      try {
-        // The rejecting `.catch` (rather than an outer try) keeps the two failure
-        // domains apart without hoisting a declaration whose type would drag the
-        // generated DTO out of types.ts.
-        const calendar = await mutation
-          .mutateAsync({ token, data: { name: name.trim() } })
-          .catch((error: unknown) => {
-            // Recoverable: nothing was written locally, the last-good name stands.
-            setIsError(true)
-            throw error
-          })
+  const rename = (input: {
+    id: string
+    token: string
+    name: string
+  }): Promise<void> =>
+    executeRename(mutation.mutateAsync, input, setIsPending, setIsError)
 
-        try {
-          await updateName(id, calendar.name)
-        } catch (error) {
-          recordUnknownError(error, "user-calendars/rename")
-          setIsError(true)
-          throw error
-        }
-      } finally {
-        setIsPending(false)
-      }
-    },
-    [mutation],
-  )
-
-  const reset = useCallback((): void => {
+  const reset = (): void => {
     mutation.reset()
     setIsError(false)
     setIsPending(false)
-  }, [mutation])
+  }
 
   return { rename, isPending, isError, reset }
 }

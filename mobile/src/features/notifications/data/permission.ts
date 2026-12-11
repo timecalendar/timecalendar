@@ -2,7 +2,7 @@ import {
   getInstallationTimeAsync,
   getIosIdForVendorAsync,
 } from "expo-application"
-import { useEffect, useSyncExternalStore } from "react"
+import { useSyncExternalStore } from "react"
 import { AppState, Platform } from "react-native"
 
 import {
@@ -31,6 +31,8 @@ let state: NotificationPermissionState = "unknown"
 let inFlight: Promise<NotificationPermissionStatus> | undefined
 let cachedInstallId: string | null | undefined
 let installIdPromise: Promise<string | null> | undefined
+let appStateSubscription: { remove(): void } | undefined
+let lastAppState = AppState.currentState
 const listeners = new Set<() => void>()
 
 function publish(
@@ -142,14 +144,21 @@ function resolve(
 }
 
 /** Re-read the OS status (no prompt) and publish it. */
-export async function refreshNotificationPermission(): Promise<NotificationPermissionStatus> {
+export function refreshNotificationPermission(): Promise<NotificationPermissionStatus> {
   if (inFlight) return inFlight
-  const [raw, installId] = await Promise.all([
+  const request = Promise.all([
     getNotificationPermissionStatus(),
     getCurrentInstallId(),
   ])
-  backfillLegacyInstallStamp(raw, installId)
-  return publish(resolve(raw, installId))
+    .then(([raw, installId]) => {
+      backfillLegacyInstallStamp(raw, installId)
+      return publish(resolve(raw, installId))
+    })
+    .finally(() => {
+      if (inFlight === request) inFlight = undefined
+    })
+  inFlight = request
+  return request
 }
 
 /**
@@ -175,7 +184,7 @@ export function promptNotificationPermission(): Promise<NotificationPermissionSt
       return publish(resolve(status, installId))
     })
     .finally(() => {
-      inFlight = undefined
+      if (inFlight === request) inFlight = undefined
     })
   inFlight = request
   return request
@@ -206,25 +215,36 @@ export async function ensureNotificationPermission(
 }
 
 function subscribe(listener: () => void): () => void {
+  const first = listeners.size === 0
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  if (first) {
+    lastAppState = AppState.currentState
+    void refreshNotificationPermission().catch(() => {})
+    appStateSubscription = AppState.addEventListener("change", (next) => {
+      const returningFromBackground = lastAppState === "background"
+      lastAppState = next
+      if (returningFromBackground && next === "active") {
+        void refreshNotificationPermission().catch(() => {})
+      }
+    })
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      appStateSubscription?.remove()
+      appStateSubscription = undefined
+    }
+  }
 }
 
 const getSnapshot = (): NotificationPermissionState => state
 
 /**
  * The current OS permission state, checked on mount and again whenever the app
- * returns to the foreground (the user may come back from the system settings).
+ * returns from the background (the user may come back from the system settings).
+ * All mounted callers share one AppState listener and deduplicated IPC reads.
  */
 export function useNotificationPermissionStatus(): NotificationPermissionState {
-  useEffect(() => {
-    void refreshNotificationPermission().catch(() => {})
-    const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active")
-        void refreshNotificationPermission().catch(() => {})
-    })
-    return () => subscription.remove()
-  }, [])
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
@@ -234,5 +254,8 @@ export function resetNotificationPermissionState(): void {
   inFlight = undefined
   cachedInstallId = undefined
   installIdPromise = undefined
+  appStateSubscription?.remove()
+  appStateSubscription = undefined
+  lastAppState = AppState.currentState
   listeners.clear()
 }

@@ -488,6 +488,7 @@ const workletSafeImports = {
     "clampTranslation",
     "settleTranslation",
     "siblingShift",
+    "slotOffsets",
     "targetIndex",
   ],
   "react-native-reanimated": true,

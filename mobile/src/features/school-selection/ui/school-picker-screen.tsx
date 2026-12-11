@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
@@ -17,7 +17,11 @@ import {
   type StatusAction,
   StatusView,
 } from "@/design"
-import { schoolMatches, useSchools } from "@/features/school-selection/data"
+import {
+  filterIndexedSchools,
+  indexSchools,
+  useSchools,
+} from "@/features/school-selection/data"
 import { useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
@@ -59,11 +63,10 @@ export default function SchoolPickerScreen() {
   const [filter, setFilter] = useState("")
   const missingSchool = useMissingSchoolAction()
 
-  const visible = useMemo(
-    // Accent-insensitive name/code match.
-    () => schools.filter((s) => schoolMatches(filter, s)),
-    [schools, filter],
-  )
+  // React Compiler memoizes `indexed` on `schools` alone so typing in the
+  // search field never re-runs NFD normalization across ~200 schools.
+  const indexedSchools = indexSchools(schools)
+  const visible = filterIndexedSchools(indexedSchools, filter)
 
   // UIKit gives a nested stack's first screen no back button; Android's
   // native one already walks up to the parent stack.
@@ -108,6 +111,9 @@ export default function SchoolPickerScreen() {
           <FlatList
             data={visible}
             keyExtractor={(school) => school.id}
+            initialNumToRender={18}
+            maxToRenderPerBatch={15}
+            windowSize={9}
             renderItem={({ item, index }) => (
               <SchoolRow
                 school={item}

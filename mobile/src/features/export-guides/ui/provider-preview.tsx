@@ -80,6 +80,7 @@ export function ProviderPreview({
           <Image
             testID={testID}
             source={current.source}
+            recyclingKey={current.key}
             // A remote logo of any shape fits inside the plate; the 4:3
             // schematics fill it.
             contentFit={current.remote ? "contain" : "cover"}

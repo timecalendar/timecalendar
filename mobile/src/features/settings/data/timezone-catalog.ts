@@ -19,19 +19,26 @@ export interface TimezoneCatalogRecord {
 }
 
 const catalog = GENERATED_TIMEZONE_CATALOG as readonly TimezoneCatalogRecord[]
-const recordsById = new Map(catalog.map((record) => [record.id, record]))
+let recordsByIdCache: Map<string, TimezoneCatalogRecord> | undefined
 const runtimeSupport = new Map<string, boolean>()
+
+function getRecordsById(): Map<string, TimezoneCatalogRecord> {
+  if (recordsByIdCache === undefined) {
+    recordsByIdCache = new Map(catalog.map((record) => [record.id, record]))
+  }
+  return recordsByIdCache
+}
 
 export const TIMEZONE_CATALOG: readonly TimezoneCatalogRecord[] = catalog
 
 export function getTimezoneRecord(
   identifier: string,
 ): TimezoneCatalogRecord | undefined {
-  return recordsById.get(identifier)
+  return getRecordsById().get(identifier)
 }
 
 export function hasTimezoneRecord(identifier: string): boolean {
-  return recordsById.has(identifier)
+  return getRecordsById().has(identifier)
 }
 
 function readableIdentifier(identifier: string): string {
@@ -110,67 +117,95 @@ function localeSortKey(
   )
 }
 
-const searchIndex: readonly IndexedRecord[] = catalog.map((record) => {
-  const fields = [
-    record.id,
-    ...record.id.split("/"),
-    record.alternativeName,
-    ...record.mainCities,
-    record.countryName,
-    record.labels.en.exemplarCity,
-    record.labels.fr.exemplarCity,
-    record.labels.en.territory,
-    record.labels.fr.territory,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .map(normalizeTimezoneSearch)
-  return {
-    record,
-    fields,
-    haystack: fields.join(" "),
-    normalizedId: normalizeTimezoneSearch(record.id),
-    sortKeys: {
-      en: localeSortKey(record, "en"),
-      fr: localeSortKey(record, "fr"),
+interface SearchIndex {
+  readonly byLocale: Readonly<
+    Record<TimezoneCatalogLocale, readonly IndexedRecord[]>
+  >
+}
+
+let cachedSearchIndex: SearchIndex | undefined
+
+function getSearchIndex(): SearchIndex {
+  if (cachedSearchIndex !== undefined) return cachedSearchIndex
+  const entries: IndexedRecord[] = catalog.map((record) => {
+    const fields = [
+      record.id,
+      ...record.id.split("/"),
+      record.alternativeName,
+      ...record.mainCities,
+      record.countryName,
+      record.labels.en.exemplarCity,
+      record.labels.fr.exemplarCity,
+      record.labels.en.territory,
+      record.labels.fr.territory,
+    ]
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeTimezoneSearch)
+    return {
+      record,
+      fields,
+      haystack: fields.join(" "),
+      normalizedId: normalizeTimezoneSearch(record.id),
+      sortKeys: {
+        en: localeSortKey(record, "en"),
+        fr: localeSortKey(record, "fr"),
+      },
+    }
+  })
+  const sortForLocale = (locale: TimezoneCatalogLocale): IndexedRecord[] =>
+    entries
+      .slice()
+      .sort(
+        (a, b) =>
+          a.sortKeys[locale].localeCompare(b.sortKeys[locale]) ||
+          a.record.id.localeCompare(b.record.id),
+      )
+  cachedSearchIndex = {
+    byLocale: {
+      en: sortForLocale("en"),
+      fr: sortForLocale("fr"),
     },
   }
-})
+  return cachedSearchIndex
+}
+
+function matchScore(entry: IndexedRecord, normalizedQuery: string): number {
+  if (entry.normalizedId === normalizedQuery) return 0
+  if (entry.fields.includes(normalizedQuery)) return 1
+  if (entry.fields.some((field) => field.startsWith(normalizedQuery))) return 2
+  return 3
+}
 
 export function searchTimezones(
   query: string,
   locale: TimezoneCatalogLocale,
   pinnedIdentifier?: string,
 ): readonly TimezoneCatalogRecord[] {
+  const ordered = getSearchIndex().byLocale[locale]
   const normalizedQuery = normalizeTimezoneSearch(query)
-  const queryTokens = normalizedQuery.split(" ").filter(Boolean)
-  const sorted = searchIndex
-    .filter(({ haystack }) =>
-      queryTokens.every((token) => haystack.includes(token)),
-    )
-    .slice()
-    .sort((a, b) => {
-      if (normalizedQuery) {
-        const score = (entry: IndexedRecord) =>
-          entry.normalizedId === normalizedQuery
-            ? 0
-            : entry.fields.includes(normalizedQuery)
-              ? 1
-              : entry.fields.some((field) => field.startsWith(normalizedQuery))
-                ? 2
-                : 3
-        const difference = score(a) - score(b)
-        if (difference !== 0) return difference
-      }
-      return (
-        a.sortKeys[locale].localeCompare(b.sortKeys[locale]) ||
-        a.record.id.localeCompare(b.record.id)
+  if (!normalizedQuery) {
+    const records = ordered.map(({ record }) => record)
+    if (pinnedIdentifier) {
+      const pinnedIndex = records.findIndex(
+        (record) => record.id === pinnedIdentifier,
       )
-    })
-  if (!normalizedQuery && pinnedIdentifier) {
-    const pinnedIndex = sorted.findIndex(
-      ({ record }) => record.id === pinnedIdentifier,
-    )
-    if (pinnedIndex > 0) sorted.unshift(...sorted.splice(pinnedIndex, 1))
+      if (pinnedIndex > 0) records.unshift(...records.splice(pinnedIndex, 1))
+    }
+    return records
   }
-  return sorted.map(({ record }) => record)
+  const queryTokens = normalizedQuery.split(" ").filter(Boolean)
+  // `ordered` is already sorted by locale sortKey + id, so partitioning matches
+  // into the 4 score buckets preserves the exact tie-break order in O(N) with
+  // zero repeated localeCompare or score() calls.
+  const buckets: [
+    TimezoneCatalogRecord[],
+    TimezoneCatalogRecord[],
+    TimezoneCatalogRecord[],
+    TimezoneCatalogRecord[],
+  ] = [[], [], [], []]
+  for (const entry of ordered) {
+    if (!queryTokens.every((token) => entry.haystack.includes(token))) continue
+    buckets[matchScore(entry, normalizedQuery)]!.push(entry.record)
+  }
+  return [...buckets[0], ...buckets[1], ...buckets[2], ...buckets[3]]
 }

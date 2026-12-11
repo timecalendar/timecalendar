@@ -194,6 +194,9 @@ export default function TimezoneChooserScreen() {
         }
         sections={sections}
         stickySectionHeadersEnabled={false}
+        initialNumToRender={18}
+        maxToRenderPerBatch={15}
+        windowSize={7}
         renderSectionHeader={({ section }) =>
           section.title ? (
             // A plain list with no top inset: even the first title takes

@@ -44,7 +44,10 @@ const expoDb = openDatabaseSync("timecalendar.db", {
 })
 
 // The migration engine, the sync and the live queries share this one file:
-// wait out a short lock instead of failing a write with SQLITE_BUSY.
+// enable WAL for faster concurrent reads/writes and wait out a short lock
+// instead of failing a write with SQLITE_BUSY.
+expoDb.execSync("PRAGMA journal_mode = WAL;")
+expoDb.execSync("PRAGMA synchronous = NORMAL;")
 expoDb.execSync("PRAGMA busy_timeout = 5000;")
 
 export const db = drizzle(expoDb)

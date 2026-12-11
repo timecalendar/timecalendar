@@ -8,6 +8,7 @@ export {
   type SyncedEventRowRange,
   useSyncedEventRowsInRange,
   useSyncedEvents,
+  useSyncedEventsByUids,
 } from "./hooks"
 export { commitSync, replaceAll } from "./repository"
 export { useStartupSync } from "./startup"

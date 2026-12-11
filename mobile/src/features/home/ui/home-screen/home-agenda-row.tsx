@@ -139,7 +139,8 @@ export function HomeAgendaRow({
 }: HomeAgendaRowProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { menuRef, onLongPress } = useHomeEventMenuTrigger()
+  const { menuRef, onLongPress, androidMenuMounted, closeAndroidMenu } =
+    useHomeEventMenuTrigger()
   const copy = rowCopy(t, event, time, exam, progress)
   const allDay = time.kind === "allDay"
   const ios = Platform.OS === "ios"
@@ -149,6 +150,8 @@ export function HomeAgendaRow({
       event={event}
       commands={commands}
       menuRef={menuRef}
+      androidMenuMounted={androidMenuMounted}
+      onCloseAndroidMenu={closeAndroidMenu}
       testID={`${testIDPrefix}-menu-${event.id}`}
       style={styles.menu}
     >

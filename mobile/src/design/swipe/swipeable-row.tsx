@@ -179,10 +179,22 @@ export function SwipeableRow({
   const swipeable = useRef<SwipeableMethods>(null)
   const palette = useListPalette()
   const position = useContext(ListRowPositionContext)
+  const previousResetKey = useRef(resetKey)
 
   useEffect(() => {
+    if (Object.is(previousResetKey.current, resetKey)) return
+    previousResetKey.current = resetKey
     swipeable.current?.reset()
   }, [resetKey])
+
+  useEffect(
+    () => () => {
+      if (openRow.current !== null && openRow.current === swipeable.current) {
+        openRow.current = null
+      }
+    },
+    [],
+  )
 
   const accessibilityActions = [...leadingActions, ...trailingActions].map(
     (action) => ({

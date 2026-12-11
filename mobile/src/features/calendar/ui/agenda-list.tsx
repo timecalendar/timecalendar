@@ -228,11 +228,16 @@ export function AgendaList({
   const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
   // The same key for the viewability callback, which is created once.
   const openingTargetKeyRef = useRef<string | null>(null)
-  const [visibleSectionKeys, setVisibleSectionKeys] = useState<
-    readonly string[]
-  >([])
+  const todaySectionKeyRef = useRef<string | undefined>(undefined)
+  const lastVisibleKeysRef = useRef<readonly string[]>([])
+  // Only flip React state when Today enters/leaves view (or when the list
+  // first reports viewable items), not on every scrolled day boundary.
+  const [todayVisibility, setTodayVisibility] = useState<{
+    hasViewable: boolean
+    todayVisible: boolean
+  }>({ hasViewable: false, todayVisible: false })
   // Stable for the list's lifetime: VirtualizedList reads the viewability
-  // callback once, so it only records which day sections are on screen.
+  // callback once, so it only records whether Today is on screen.
   const [onViewableItemsChanged] = useState(
     () =>
       ({
@@ -248,17 +253,21 @@ export function AgendaList({
             }),
           ),
         ]
+        lastVisibleKeysRef.current = keys
         // The opening scroll has landed once its target day is on screen.
         const target = openingTargetKeyRef.current
         if (target !== null && keys.includes(target)) {
           openingTargetKeyRef.current = null
           setOpeningScrollDone(true)
         }
-        setVisibleSectionKeys((current) =>
-          current.length === keys.length &&
-          current.every((key, index) => key === keys[index])
+        const today = todaySectionKeyRef.current
+        const nextHasViewable = keys.length > 0
+        const nextTodayVisible = today !== undefined && keys.includes(today)
+        setTodayVisibility((current) =>
+          current.hasViewable === nextHasViewable &&
+          current.todayVisible === nextTodayVisible
             ? current
-            : keys,
+            : { hasViewable: nextHasViewable, todayVisible: nextTodayVisible },
         )
       },
   )
@@ -348,11 +357,24 @@ export function AgendaList({
   }))
 
   const todaySectionKey = sections[todaySection]?.key
+  useEffect(() => {
+    todaySectionKeyRef.current = todaySectionKey
+    const keys = lastVisibleKeysRef.current
+    const nextHasViewable = keys.length > 0
+    const nextTodayVisible =
+      todaySectionKey !== undefined && keys.includes(todaySectionKey)
+    setTodayVisibility((current) =>
+      current.hasViewable === nextHasViewable &&
+      current.todayVisible === nextTodayVisible
+        ? current
+        : { hasViewable: nextHasViewable, todayVisible: nextTodayVisible },
+    )
+  }, [todaySectionKey])
   const awayFromToday =
     openingScrollDone &&
     todaySectionKey !== undefined &&
-    visibleSectionKeys.length > 0 &&
-    !visibleSectionKeys.includes(todaySectionKey)
+    todayVisibility.hasViewable &&
+    !todayVisibility.todayVisible
   useEffect(() => {
     onAwayFromTodayChange?.(awayFromToday)
   }, [awayFromToday, onAwayFromTodayChange])

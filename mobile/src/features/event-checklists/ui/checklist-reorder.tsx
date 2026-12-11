@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Keyboard, StyleSheet } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
+  cancelAnimation,
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -23,6 +24,7 @@ import {
   moveEntry,
   settleTranslation,
   siblingShift,
+  slotOffsets,
   targetIndex,
 } from "./reorder-math"
 
@@ -64,7 +66,12 @@ const IDLE = 0
 const LIFTED = 1
 const DROPPING = 2
 
-type Snapshot = { order: string[]; heights: number[] }
+type Snapshot = {
+  order: string[]
+  heights: number[]
+  offsets: number[]
+  totalHeight: number
+}
 
 /**
  * The drag's UI-thread state and its JS-thread callbacks, shared by every row.
@@ -137,7 +144,12 @@ export function useChecklistReorder<T extends { uuid: string }>({
   const phase = useSharedValue(IDLE)
   const dragId = useSharedValue(0)
   const active = useSharedValue<string | null>(null)
-  const snapshot = useSharedValue<Snapshot>({ order: [], heights: [] })
+  const snapshot = useSharedValue<Snapshot>({
+    order: [],
+    heights: [],
+    offsets: [],
+    totalHeight: 0,
+  })
   const from = useSharedValue(0)
   const to = useSharedValue(0)
   const translation = useSharedValue(0)
@@ -277,6 +289,13 @@ export function ReorderableRow({
   } = drag
 
   // A resting row slides out of the lifted row's way as its target slot moves.
+  useEffect(
+    () => () => {
+      cancelAnimation(shift)
+    },
+    [shift],
+  )
+
   useAnimatedReaction(
     () => {
       if (dragId.get() <= committedDragId) return 0
@@ -334,9 +353,15 @@ export function ReorderableRow({
       const index = ordered.indexOf(uuid)
       if (index === -1) return
       const measuredHeights = heights.get()
+      const slotHeights = ordered.map((id) => measuredHeights[id] ?? 0)
+      const offsets = slotOffsets(slotHeights)
+      let totalHeight = 0
+      for (const h of slotHeights) totalHeight += h
       snapshot.set({
         order: ordered,
-        heights: ordered.map((id) => measuredHeights[id] ?? 0),
+        heights: slotHeights,
+        offsets,
+        totalHeight,
       })
       from.set(index)
       to.set(index)
@@ -349,11 +374,17 @@ export function ReorderableRow({
     })
     .onUpdate((event) => {
       if (phase.get() !== LIFTED || active.get() !== uuid) return
-      const slotHeights = snapshot.get().heights
+      const { heights: slotHeights, offsets, totalHeight } = snapshot.get()
       const start = from.get()
-      const travel = clampTranslation(slotHeights, start, event.translationY)
+      const travel = clampTranslation(
+        slotHeights,
+        start,
+        event.translationY,
+        offsets,
+        totalHeight,
+      )
       translation.set(travel)
-      const target = targetIndex(slotHeights, start, travel)
+      const target = targetIndex(slotHeights, start, travel, offsets)
       if (target !== to.get()) {
         to.set(target)
         scheduleOnRN(onSlotChange)
