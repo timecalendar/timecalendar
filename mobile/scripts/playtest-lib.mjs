@@ -69,6 +69,7 @@ Device & emulator options:
   --serial <id>                 Android adb device serial (physical phone or running emulator)
   --simulator <name|udid>       iOS Simulator name or UDID (env: PLAYTEST_IOS_SIMULATOR)
   --headless, --no-window       Start Android emulator without a GUI window
+  --wsl-emulator                On WSL2, force the Linux emulator instead of Windows emulator.exe
   --keep-emulator               Do not stop an emulator started by this script on exit
 
 Git & refresh options:
@@ -140,6 +141,7 @@ export function parseArgs(
     autoRebuild: true,
     forceRebuild: false,
     headless: false,
+    wslEmulator: env.PLAYTEST_WSL_EMULATOR === "1",
     keepEmulator: false,
     once: false,
     dryRun: false,
@@ -231,6 +233,8 @@ export function parseArgs(
       options.forceRebuild = true
     } else if (arg === "--headless" || arg === "--no-window") {
       options.headless = true
+    } else if (arg === "--wsl-emulator") {
+      options.wslEmulator = true
     } else if (arg === "--keep-emulator") {
       options.keepEmulator = true
     } else if (arg === "--once") {
@@ -637,17 +641,98 @@ export function parseAdbDevices(output) {
   return devices
 }
 
+function extractApiLevel(avdName) {
+  const match = /api[_-]?(\d+)/i.exec(avdName)
+  return match ? Number(match[1]) : -1
+}
+
 export function pickPreferredAvd(avds, requestedAvd, envAvd) {
   const list = avds.map((name) => name.trim()).filter(Boolean)
   if (requestedAvd) {
     return list.includes(requestedAvd) ? requestedAvd : requestedAvd
   }
   if (envAvd && list.includes(envAvd)) return envAvd
-  const api35 = list.find((name) => /timecalendar.*api35/i.test(name))
-  if (api35) return api35
-  const tc = list.find((name) => /timecalendar/i.test(name))
-  if (tc) return tc
-  return list[0] ?? null
+  const tc = list
+    .filter((name) => /timecalendar/i.test(name))
+    .sort((a, b) => extractApiLevel(b) - extractApiLevel(a))
+  if (tc.length > 0) return tc[0]
+  const byApi = [...list].sort(
+    (a, b) => extractApiLevel(b) - extractApiLevel(a),
+  )
+  return byApi[0] ?? null
+}
+
+export function chooseEmulatorBackend({
+  isWsl = false,
+  headless = false,
+  forceWslEmulator = false,
+  windowsEmulator = null,
+  windowsAvds = [],
+  localEmulator = "emulator",
+  localAvds = [],
+  requestedAvd = undefined,
+}) {
+  if (!isWsl || headless || forceWslEmulator || !windowsEmulator) {
+    return {
+      backend: "local",
+      emulator: localEmulator,
+      avds: localAvds,
+    }
+  }
+
+  if (requestedAvd) {
+    if (windowsAvds.includes(requestedAvd)) {
+      return {
+        backend: "windows",
+        emulator: windowsEmulator,
+        avds: windowsAvds,
+      }
+    }
+    if (localAvds.includes(requestedAvd)) {
+      return {
+        backend: "local",
+        emulator: localEmulator,
+        avds: localAvds,
+      }
+    }
+  }
+
+  if (windowsAvds.length > 0) {
+    return {
+      backend: "windows",
+      emulator: windowsEmulator,
+      avds: windowsAvds,
+    }
+  }
+
+  return {
+    backend: "local",
+    emulator: localEmulator,
+    avds: localAvds,
+  }
+}
+
+export function buildWindowsProcessEnv(env = {}) {
+  const next = { ...env }
+  delete next.ANDROID_HOME
+  delete next.ANDROID_SDK_ROOT
+  delete next.ANDROID_AVD_HOME
+  delete next.WSLENV
+  delete next.DISPLAY
+  delete next.WAYLAND_DISPLAY
+  return next
+}
+
+export function resolveWindowsEmulatorLaunch({ avd, gpuOverride = undefined }) {
+  const args = ["-avd", avd, "-no-boot-anim", "-no-snapshot-save"]
+  if (gpuOverride) {
+    args.push("-gpu", gpuOverride)
+  }
+  return {
+    args,
+    headless: false,
+    gpuMode: gpuOverride || "native-auto",
+  }
 }
 
 export function selectAndroidTarget({
