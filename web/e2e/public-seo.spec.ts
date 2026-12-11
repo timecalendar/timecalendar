@@ -20,12 +20,14 @@ test.describe("Public SSR & SEO routes", () => {
       }),
     ).toBeVisible()
 
-    // Clicking the theme toggle immediately flips light -> dark -> light.
+    // Opening the theme menu and picking Sombre / Clair updates the root scheme.
     const toggle = page.getByRole("button", { name: /Thème/i })
     await expect(page.locator("html")).toHaveAttribute("data-light", "")
     await toggle.click()
+    await page.getByRole("menuitemradio", { name: "Sombre" }).click()
     await expect(page.locator("html")).toHaveAttribute("data-dark", "")
     await toggle.click()
+    await page.getByRole("menuitemradio", { name: "Clair" }).click()
     await expect(page.locator("html")).toHaveAttribute("data-light", "")
 
     expect(errors).toEqual([])
