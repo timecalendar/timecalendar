@@ -15,11 +15,7 @@ import {
 } from "./agenda-columns"
 import { HomeAgendaRow } from "./home-agenda-row"
 import type { HomeEventCommands } from "./home-event-menu"
-import {
-  HomeDayCard,
-  homeCanvasBleed,
-  HomeSectionHeader,
-} from "./home-section"
+import { HomeDayCard, homeCanvasBleed, HomeSectionHeader } from "./home-section"
 import { nextDayLabels } from "./next-day-labels"
 
 export type HomeNextDayLineProps = {
@@ -66,9 +62,12 @@ export function HomeNextDayLine({
         ios && pressed ? styles.pressed : null,
       ]}
     >
-      <ThemedText type="callout" tone="secondary">
-        {`${labels.line} ›`}
-      </ThemedText>
+      {/* A full-width row, not a text button: the whole line opens the day. */}
+      <View>
+        <ThemedText type="callout" tone="secondary">
+          {`${labels.line} ›`}
+        </ThemedText>
+      </View>
     </Pressable>
   )
 }

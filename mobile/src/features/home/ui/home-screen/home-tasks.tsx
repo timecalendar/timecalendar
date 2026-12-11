@@ -2,12 +2,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
-import {
-  haptics,
-  ListPlainContext,
-  ListSection,
-  ThemedText,
-} from "@/design"
+import { haptics, ListPlainContext, ListSection, ThemedText } from "@/design"
 import {
   type HubTask,
   type TaskBucketKey,

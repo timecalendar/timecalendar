@@ -31,11 +31,11 @@ import { HomeAgenda } from "./home-screen/home-agenda"
 import { HomeNextDay, HomeNextDayLine } from "./home-screen/home-next-day"
 import { HomeDayCard, homeCanvasBleed } from "./home-screen/home-section"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
-import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
   HomeSummaryLine,
   HomeUpdatedLine,
 } from "./home-screen/home-summary-line"
+import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
   FUTURE_WINDOW_DAYS,
   type HomeScreenController,

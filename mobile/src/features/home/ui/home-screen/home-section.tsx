@@ -1,22 +1,15 @@
 import type { ReactNode } from "react"
-import { Platform, Pressable, StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import { useListPalette } from "@/components/chrome"
 import {
+  Button,
   EventRowRadiusContext,
   groupedRadius,
   joinRowName,
   ThemedText,
 } from "@/design"
-import {
-  ListGeometry,
-  MinTouchTarget,
-  PageRhythm,
-  Radii,
-  Spacing,
-  StateOpacity,
-  useTheme,
-} from "@/theme"
+import { ListGeometry, PageRhythm, Radii, Spacing, useTheme } from "@/theme"
 
 // Home's hierarchy: today (or, once today is done, the next active day) sits
 // in the screen's one card; what comes after sits on the canvas under quiet
@@ -93,7 +86,6 @@ export function HomeSectionHeader({
   testID: string
 }) {
   const theme = useTheme()
-  const ios = Platform.OS === "ios"
   return (
     <View style={[styles.header, flush ? styles.flush : null]}>
       <View
@@ -130,25 +122,16 @@ export function HomeSectionHeader({
         )}
       </View>
       {action === undefined ? null : (
-        <Pressable
+        <Button
+          variant="text"
+          size="small"
           accessibilityRole="link"
+          label={`${action.label} ›`}
           accessibilityLabel={action.accessibilityLabel}
           accessibilityHint={action.hint}
           onPress={action.onPress}
           testID={action.testID}
-          hitSlop={Spacing.one}
-          android_ripple={
-            ios ? undefined : { color: theme.ripple, borderless: true }
-          }
-          style={({ pressed }) => [
-            styles.action,
-            ios && pressed ? styles.pressed : null,
-          ]}
-        >
-          <ThemedText type="label" tone="action">
-            {`${action.label} ›`}
-          </ThemedText>
-        </Pressable>
+        />
       )}
     </View>
   )
@@ -181,6 +164,4 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.one,
     paddingHorizontal: Spacing.one,
   },
-  action: { minHeight: MinTouchTarget, justifyContent: "center" },
-  pressed: { opacity: StateOpacity.pressed },
 })
