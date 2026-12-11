@@ -9,11 +9,11 @@ Declare the flag and its fallback value in `feature-flags.ts`, then inject `Feat
 ```ts
 // feature-flags.ts
 export const FEATURE_FLAGS = {
-  cottoFeedback: { key: "cotto-feedback", defaultValue: false },
+  newHomeScreen: { key: "new-home-screen", defaultValue: false },
 }
 
 // anywhere in the server
-if (await this.featureFlags.isEnabled(FEATURE_FLAGS.cottoFeedback, { targetingKey: calendar.id }))
+if (await this.featureFlags.isEnabled(FEATURE_FLAGS.newHomeScreen, { targetingKey: calendar.id }))
 ```
 
 - `isEnabled(flag, context?)` evaluates an on/off flag (`BOOLEAN_FLAG_TYPE` in Flipt).
@@ -24,7 +24,7 @@ if (await this.featureFlags.isEnabled(FEATURE_FLAGS.cottoFeedback, { targetingKe
 
 The anonymous `GET /feature-flags/evaluate?keys=a,b` endpoint evaluates keys without context; an unknown key evaluates to `false`. With Flipt, only registered flags can be `true`, and since there is no `targetingKey` a percentage rollout would be drawn once and served to every caller for 5 s: give flags that clients read here a plain on/off value.
 
-A boot-time switch such as `FEEDBACK_PROVIDER` (crisp or cotto) maps onto a variant flag, `{ key: "feedback-provider", variants: ["crisp", "cotto"], defaultValue: "crisp" }`, once the code reads it per request.
+A boot-time switch with a few named values maps onto a variant flag, such as `{ key: "sync-strategy", variants: ["polling", "push"], defaultValue: "polling" }`, once the code reads it per request.
 
 ## Where the values come from
 
@@ -40,7 +40,7 @@ With Flipt:
 - Requests go to `FLIPT_URL/ofrep/v1/evaluate/flags/<key>` with `Authorization: Bearer FLIPT_TOKEN` and `X-Flipt-Environment: FLIPT_ENVIRONMENT`, and give up after 2 s, body included.
 - Answers are cached for 5 s per flag and context (Flipt itself picks up changes to the flag-state repository within 5 s), so a flag change reaches every pod within about 10 s.
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
-- Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define cotto-feedback ...`).
+- Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define new-home-screen ...`).
 
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
@@ -64,9 +64,9 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
        key: default
        name: Default
    flags:
-       - key: cotto-feedback
-         name: Cotto feedback
-         description: Sends in-app feedback to Cotto instead of Crisp.
+       - key: new-home-screen
+         name: New home screen
+         description: Serves the redesigned home screen.
          type: BOOLEAN_FLAG_TYPE
          enabled: true # the value of the environment's feature_flag row
    ```
