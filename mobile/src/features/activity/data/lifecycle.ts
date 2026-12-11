@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
-import {
-  useUserCalendars,
-  useUserCalendarsLoaded,
-} from "@/features/calendar-sources/data"
+import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { recordUnknownError } from "@/firebase"
 
 import { refreshNewestPage } from "./coordinator"
@@ -187,8 +184,11 @@ export function useActivityScreenRefresh(): UseActivityScreenRefresh {
  * guard below and this becomes precisely that cache-destroying read.
  */
 export function useActivityOwnershipReconciliation(): void {
-  const calendars = useUserCalendars()
-  const loaded = useUserCalendarsLoaded()
+  // ONE live query, read atomically: two separate subscriptions could tear,
+  // pairing one read's transient failure (`[]`) with the other's "loaded" and
+  // pruning every calendar's history. A failed read never counts as loaded.
+  const { calendars, ready, error } = useUserCalendarsSnapshot()
+  const loaded = ready && error === undefined
   const previouslyHeldRef = useRef<Set<string> | null>(null)
 
   useEffect(() => {

@@ -22,6 +22,7 @@ import {
   useSearchIndex,
 } from "@/features/search/data"
 import { recordRecentSearch, useRecentSearches } from "@/features/search/store"
+import { useDisplayZone } from "@/features/settings/prefs"
 
 export type QuickFilter = "exams" | "withTasks" | "personal"
 
@@ -68,6 +69,7 @@ export function useSearchScreen() {
   const navigation = useNavigation()
   const searchBar = useRef<SearchBarCommands>(null)
   const index = useSearchIndex()
+  const displayZone = useDisplayZone()
   const recents = useRecentSearches()
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS)
@@ -95,7 +97,7 @@ export function useSearchScreen() {
   }, [])
 
   const searching = query.trim().length > 0 || hasContentFilter(filters)
-  const request = { query, filters, now }
+  const request = { query, filters, now, displayZone }
   const results = searching
     ? searchDocuments(index.documents, request)
     : undefined

@@ -207,13 +207,19 @@ export function planClassReminders(
   // Timed classes grouped by their civil day in the display zone. The window
   // starts at today's midnight — a class already under way still counts as
   // today's first class and still ends today's break — and runs one day past
-  // the horizon so the last briefing can describe its day.
+  // the horizon so the last briefing can describe its day — through that day's
+  // END in the display zone (the runtime's read window), not `now`'s wall
+  // clock on it, which would drop its evening classes.
   const today = startOfDayInZone(now, zone)
-  const briefingWindowEnd = addDaysInZone(horizonEnd, 1, zone)
+  const briefingWindowEnd = addDaysInZone(
+    today,
+    CLASS_REMINDER_HORIZON_DAYS + 2,
+    zone,
+  )
   const timedByDay = new Map<string, TimedCalendarEventV1[]>()
   for (const event of visible) {
     if (event.kind !== "timed") continue
-    if (event.startsAt < today || event.startsAt > briefingWindowEnd) continue
+    if (event.startsAt < today || event.startsAt >= briefingWindowEnd) continue
     const key = dayKey(event.startsAt, zone)
     const day = timedByDay.get(key)
     if (day) day.push(event)
@@ -393,8 +399,13 @@ function planBriefing({
           title: examTitles.slice(0, 2).join(", "),
         })
       : undefined
+  // Every event of the day counts once: its classes AND its all-day exams.
+  const checklistOwners = new Map<string, CalendarEvent>()
+  for (const event of [...classes, ...exams]) {
+    checklistOwners.set(event.identity.uid, event)
+  }
   const checklistCount = prefs.examsAndChecklistsEnabled
-    ? classes.reduce(
+    ? [...checklistOwners.values()].reduce(
         (sum, event) =>
           sum + uncheckedItems(event, input.checklistsByEventUid).length,
         0,

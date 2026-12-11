@@ -81,6 +81,11 @@ export function useSearchIndex(): SearchIndex {
       // Not ready until the overrides are read, so a renamed subject never
       // flashes its feed title and color first.
       subjects.ready,
-    error: synced.error ?? personal.error ?? checklist.error ?? calendars.error,
+    error:
+      synced.error ??
+      personal.error ??
+      checklist.error ??
+      calendars.error ??
+      subjects.error,
   }
 }

@@ -1,3 +1,5 @@
+import { dayKey } from "@/features/calendar/data"
+
 import type { SearchDocument, SearchField } from "./documents"
 import {
   type FoldedText,
@@ -97,6 +99,24 @@ export interface SearchRequest {
   query: string
   filters: SearchFilters
   now: Date
+  /**
+   * The display zone whose civil day decides whether an all-day event is
+   * still upcoming. Without it, all-day events fall back to their UTC end.
+   */
+  displayZone?: string | undefined
+}
+
+/** `now` as an instant plus, when a zone is known, its display-zone day. */
+interface Clock {
+  nowMs: number
+  todayKey: string | undefined
+}
+
+function clockOf({ now, displayZone }: SearchRequest): Clock {
+  return {
+    nowMs: now.getTime(),
+    todayKey: displayZone === undefined ? undefined : dayKey(now, displayZone),
+  }
 }
 
 /** Per-group cap: a search is a lookup, not a second agenda. */
@@ -300,17 +320,29 @@ function matchDocument(
 function passesFilters(
   document: SearchDocument,
   filters: SearchFilters,
-  now: number,
+  clock: Clock,
 ): boolean {
-  if (filters.upcoming && document.endsAt.getTime() <= now) return false
+  if (filters.upcoming && !isUpcoming(document, clock)) return false
   if (filters.exams && !document.isExam) return false
   if (filters.withTasks && document.openTaskCount === 0) return false
   if (filters.personal && document.source !== "personal") return false
   return true
 }
 
-function isUpcoming(document: SearchDocument, now: number): boolean {
-  return document.endsAt.getTime() > now
+/**
+ * Whether the event is still running or ahead. An all-day event lasts through
+ * its floating end day in the display zone (as Tasks Hub's `isNotFinished`),
+ * not until UTC midnight.
+ */
+function isUpcoming(document: SearchDocument, clock: Clock): boolean {
+  if (
+    document.allDay &&
+    document.endDay !== undefined &&
+    clock.todayKey !== undefined
+  ) {
+    return document.endDay > clock.todayKey
+  }
+  return document.endsAt.getTime() > clock.nowMs
 }
 
 function byScoreThenSoonest(left: SearchHit, right: SearchHit): number {
@@ -328,10 +360,10 @@ function byScoreThenLatest(left: SearchHit, right: SearchHit): number {
 }
 
 /** Upcoming first (soonest first), then past (latest first). */
-function byTimeline(now: number) {
+function byTimeline(clock: Clock) {
   return (left: SearchHit, right: SearchHit): number => {
-    const leftUpcoming = isUpcoming(left.document, now)
-    const rightUpcoming = isUpcoming(right.document, now)
+    const leftUpcoming = isUpcoming(left.document, clock)
+    const rightUpcoming = isUpcoming(right.document, clock)
     if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1
     return leftUpcoming
       ? byScoreThenSoonest(left, right)
@@ -362,16 +394,17 @@ function matchFor(
  */
 export function countHiddenPastMatches(
   documents: readonly SearchDocument[],
-  { query, filters, now }: SearchRequest,
+  request: SearchRequest,
 ): number {
+  const { query, filters } = request
   if (!filters.upcoming) return 0
   const tokens = queryTokens(query)
-  const nowMs = now.getTime()
+  const clock = clockOf(request)
   const others = { ...filters, upcoming: false }
   let count = 0
   for (const document of documents) {
-    if (isUpcoming(document, nowMs)) continue
-    if (!passesFilters(document, others, nowMs)) continue
+    if (isUpcoming(document, clock)) continue
+    if (!passesFilters(document, others, clock)) continue
     if (matchFor(document, tokens) !== undefined) count += 1
   }
   return count
@@ -384,10 +417,11 @@ export function countHiddenPastMatches(
  */
 export function searchDocuments(
   documents: readonly SearchDocument[],
-  { query, filters, now }: SearchRequest,
+  request: SearchRequest,
 ): SearchResults {
+  const { query, filters } = request
   const tokens = queryTokens(query)
-  const nowMs = now.getTime()
+  const clock = clockOf(request)
   const groups: Record<SearchGroup, SearchHit[]> = {
     upcoming: [],
     past: [],
@@ -395,12 +429,12 @@ export function searchDocuments(
   }
 
   for (const document of documents) {
-    if (!passesFilters(document, filters, nowMs)) continue
+    if (!passesFilters(document, filters, clock)) continue
     const match = matchFor(document, tokens)
     if (match === undefined) continue
     const group: SearchGroup = match.neededChecklist
       ? "tasks"
-      : isUpcoming(document, nowMs)
+      : isUpcoming(document, clock)
         ? "upcoming"
         : "past"
     groups[group].push({ ...match.hit, group })
@@ -408,7 +442,7 @@ export function searchDocuments(
 
   groups.upcoming.sort(byScoreThenSoonest)
   groups.past.sort(byScoreThenLatest)
-  groups.tasks.sort(byTimeline(nowMs))
+  groups.tasks.sort(byTimeline(clock))
 
   const sections = (["upcoming", "past", "tasks"] as const).flatMap(
     (group): SearchSection[] =>

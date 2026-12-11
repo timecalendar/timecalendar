@@ -89,6 +89,7 @@ function useOwnedTasks(): {
   const items = useLiveQuery(db.select().from(checklistItems))
   // The React Compiler memoizes these derivations; no manual useMemo.
   const checklist = items.data.map(rowToChecklistItem)
+  // rowToChecklistItem trims a legacy padded owner uid.
   const ownerUids = [...new Set(checklist.map((item) => item.eventUid))].sort()
   const key = ownerUidKey(ownerUids)
   const synced = useLiveQuery(

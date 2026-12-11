@@ -157,6 +157,19 @@ describe("reads", () => {
     expect(result.current.signature).toBe("")
   })
 
+  it("exposes the failed overrides read on the snapshot", async () => {
+    const error = new Error("no such table")
+    mockReady = { subject_overrides: false }
+    mockErrors = { subject_overrides: error }
+    const { result } = await renderHook(() => useSubjectOverrideSnapshot())
+    expect(result.current.error).toBe(error)
+  })
+
+  it("reports no error on a loaded snapshot", async () => {
+    const { result } = await renderHook(() => useSubjectOverrideSnapshot())
+    expect(result.current.error).toBeUndefined()
+  })
+
   it("holds the snapshot not ready while the overrides are loading", async () => {
     mockReady = { subject_overrides: false }
     const { result } = await renderHook(() => useSubjectOverrideSnapshot())

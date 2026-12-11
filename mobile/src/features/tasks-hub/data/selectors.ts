@@ -67,7 +67,7 @@ export function joinTasks(
   owners: ReadonlyMap<string, CalendarEvent>,
 ): HubTask[] {
   return items.flatMap((item) => {
-    const owner = owners.get(item.eventUid)
+    const owner = owners.get(item.eventUid.trim())
     // A blank row the user added and never filled is not a task yet.
     if (owner === undefined || item.content.trim().length === 0) return []
     return [{ item, owner }]

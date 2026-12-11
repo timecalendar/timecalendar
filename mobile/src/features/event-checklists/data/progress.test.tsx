@@ -91,12 +91,26 @@ describe("readChecklistProgress", () => {
 
     const progress = await readChecklistProgress(["e-1", "e-1", ""])
 
-    expect(mockFake.spies.inArray).toHaveBeenCalledWith(
-      checklistItems.eventUid,
-      ["e-1"],
-    )
+    expect(mockFake.spies.inArray).toHaveBeenCalledWith("trim(eventUid)", [
+      "e-1",
+    ])
     expect([...progress]).toEqual([
       ["e-1", { completed: 1, total: 2, isComplete: false }],
+    ])
+  })
+
+  it("counts a legacy whitespace-padded item toward the trimmed event", async () => {
+    mockFake.seed("checklistItems", [
+      checklistItemToRow(
+        item({ uuid: "a", eventUid: "  pers-1  ", isChecked: true }),
+      ),
+      checklistItemToRow(item({ uuid: "b", eventUid: "pers-1" })),
+    ])
+
+    const progress = await readChecklistProgress([" pers-1 "])
+
+    expect([...progress]).toEqual([
+      ["pers-1", { completed: 1, total: 2, isComplete: false }],
     ])
   })
 
@@ -165,10 +179,10 @@ describe("useChecklistProgress", () => {
       eventUid: checklistItems.eventUid,
       isChecked: checklistItems.isChecked,
     })
-    expect(mockFake.spies.inArray).toHaveBeenCalledWith(
-      checklistItems.eventUid,
-      ["personal-1", "synced-1"],
-    )
+    expect(mockFake.spies.inArray).toHaveBeenCalledWith("trim(eventUid)", [
+      "personal-1",
+      "synced-1",
+    ])
     expect(mockFake.spies.where).toHaveBeenCalledTimes(1)
     expect(mockFake.spies.where).not.toHaveBeenCalledWith(
       expect.objectContaining({ field: "deletedAt" }),

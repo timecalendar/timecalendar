@@ -55,6 +55,12 @@ export interface SubjectOverrideSnapshot {
   ready: boolean
   /** Changes iff an override was added, removed or edited — a cache key. */
   signature: string
+  /**
+   * The failed read, when there is one: `ready` still turns true (the map
+   * degrades to "no overrides") so screens render, but data consumers can
+   * tell a degraded snapshot from a loaded one.
+   */
+  error?: Error | undefined
 }
 
 /**
@@ -71,6 +77,7 @@ export function useSubjectOverrideSnapshot(): SubjectOverrideSnapshot {
     // instead of holding every snapshot consumer in its loading state forever.
     ready: ready || error !== undefined,
     signature: subjectOverrideSignature(overrides),
+    error,
   }
 }
 

@@ -4,8 +4,7 @@ import { AppState, type AppStateStatus } from "react-native"
 import { customFetch } from "@/api/mutator"
 import {
   findAll,
-  useUserCalendars,
-  useUserCalendarsLoaded,
+  useUserCalendarsSnapshot,
 } from "@/features/calendar-sources/data"
 import { recordUnknownError } from "@/firebase"
 import { createFakeDb } from "@/test-support/fake-db"
@@ -48,8 +47,7 @@ jest.mock("@/db", () => ({
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
   findAll: jest.fn(),
-  useUserCalendars: jest.fn(),
-  useUserCalendarsLoaded: jest.fn(),
+  useUserCalendarsSnapshot: jest.fn(),
 }))
 jest.mock("@/api/mutator", () => ({
   ...jest.requireActual<object>("@/api/mutator"),
@@ -74,8 +72,20 @@ const repository = require("./repository") as typeof import("./repository")
 
 const mockFetch = customFetch as jest.Mock
 const mockFindAll = findAll as jest.Mock
-const mockUseUserCalendars = useUserCalendars as jest.Mock
-const mockUseUserCalendarsLoaded = useUserCalendarsLoaded as jest.Mock
+const mockUseSnapshot = useUserCalendarsSnapshot as jest.Mock
+
+/** One atomic live-query snapshot, as `useUserCalendarsSnapshot` returns. */
+function setCalendars(
+  calendars: Record<string, unknown>[],
+  loaded: boolean,
+): void {
+  mockUseSnapshot.mockReturnValue({
+    calendars,
+    ready: loaded,
+    error: undefined,
+    revision: loaded ? "1" : "pending",
+  })
+}
 const mockRecord = recordUnknownError as jest.Mock
 const mockPrune = jest.spyOn(repository, "pruneToHeldCalendars")
 
@@ -202,8 +212,7 @@ beforeEach(() => {
     })
 
   mockFindAll.mockResolvedValue([calendar("cal-1")])
-  mockUseUserCalendars.mockReturnValue([])
-  mockUseUserCalendarsLoaded.mockReturnValue(false)
+  setCalendars([], false)
   mockPrune.mockImplementation(async () => undefined)
   mockFetch.mockResolvedValue({ items: [], nextCursor: null, asOf: AS_OF })
 })
@@ -389,8 +398,7 @@ describe("useActivityOwnershipReconciliation", () => {
     calendars: Record<string, unknown>[],
     loaded: boolean,
   ) {
-    mockUseUserCalendars.mockReturnValue(calendars)
-    mockUseUserCalendarsLoaded.mockReturnValue(loaded)
+    setCalendars(calendars, loaded)
     const rendered = await renderHook(() =>
       useActivityOwnershipReconciliation(),
     )
@@ -404,8 +412,7 @@ describe("useActivityOwnershipReconciliation", () => {
     loaded = true,
   ): Promise<void> {
     // A fresh array identity, as the live query produces on every table change.
-    mockUseUserCalendars.mockReturnValue(calendars)
-    mockUseUserCalendarsLoaded.mockReturnValue(loaded)
+    setCalendars(calendars, loaded)
     await act(async () => {
       rerender(undefined)
       await new Promise((resolve) => setImmediate(resolve))
@@ -418,6 +425,27 @@ describe("useActivityOwnershipReconciliation", () => {
       false,
     )
     await observe(rerender, [calendar("cal-1")], false)
+
+    expect(mockPrune).not.toHaveBeenCalled()
+  })
+
+  it("prunes nothing when a held-calendar read fails after a loaded baseline", async () => {
+    const { rerender } = await mountPrune(
+      [calendar("cal-1"), calendar("cal-2")],
+      true,
+    )
+    // A transient failure reports `[]` alongside `ready`: never a removal.
+    const failed: ReturnType<typeof useUserCalendarsSnapshot> = {
+      calendars: [],
+      ready: true,
+      error: new Error("busy"),
+      revision: "error",
+    }
+    mockUseSnapshot.mockReturnValue(failed)
+    await act(async () => {
+      rerender(undefined)
+      await new Promise((resolve) => setImmediate(resolve))
+    })
 
     expect(mockPrune).not.toHaveBeenCalled()
   })

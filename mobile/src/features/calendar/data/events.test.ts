@@ -32,6 +32,7 @@ let mockSubjects: {
   map: Map<string, unknown>
   ready: boolean
   signature: string
+  error?: Error | undefined
 } = { map: new Map(), ready: true, signature: "" }
 jest.mock("@/features/subject-customization/data", () => ({
   ...jest.requireActual("@/features/subject-customization/data/apply"),
@@ -409,6 +410,27 @@ describe("bounded calendar events seam", () => {
     // Every synced event is filtered out (no visible calendar): consumers must
     // see the error, not a clean empty list.
     expect(result.current.events).toEqual([])
+    expect(result.current.error).toBe(failure)
+  })
+
+  it("propagates a failed subject_overrides read as the snapshot error", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow()],
+      dateOnlyRows: [],
+      error: undefined,
+      ready: true,
+      revision: "sync-1",
+    })
+    const failure = new Error("no such table")
+    mockSubjects = {
+      map: new Map(),
+      ready: true,
+      signature: "",
+      error: failure,
+    }
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    // The snapshot still renders (feed titles), but reports the degraded read.
+    expect(result.current.ready).toBe(true)
     expect(result.current.error).toBe(failure)
   })
 

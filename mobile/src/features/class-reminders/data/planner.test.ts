@@ -552,6 +552,50 @@ describe("planClassReminders", () => {
         }),
       ])
     })
+    it("describes the last day's evening class after now's wall clock", () => {
+      // Monday 21:00: the last briefing (Thursday 24, 20:30) describes
+      // Friday 25 — through its end, not only until 21:00.
+      const result = plan({
+        now: new Date("2026-12-14T21:00:00+01:00"),
+        events: [
+          timed("late", "TD", "2026-12-25T22:00:00", "2026-12-25T23:00:00"),
+        ],
+        prefs: briefingOnly,
+      })
+      expect(result).toEqual([
+        expect.objectContaining({
+          kind: "evening-briefing",
+          title: "Tomorrow · Starts at 22:00 (1 class)",
+          fireAt: new Date(at("2026-12-24T20:30:00")),
+        }),
+      ])
+    })
+
+    it("counts checklist items on an all-day exam alongside the classes", () => {
+      const result = plan({
+        events: [
+          timed("1", "TD", "2026-12-15T08:00:00", "2026-12-15T10:00:00"),
+          allDay("x", "Examen blanc", "2026-12-15", "2026-12-16"),
+        ],
+        checklistsByEventUid: new Map([
+          ["1", [{ content: "Blouse", isChecked: false }]],
+          [
+            "x",
+            [
+              { content: "Calculatrice", isChecked: false },
+              { content: "Convocation", isChecked: true },
+              { content: "Stylo", isChecked: false },
+            ],
+          ],
+        ]),
+        prefs: { ...briefingOnly, examsAndChecklistsEnabled: true },
+      }).filter((r) => r.kind === "evening-briefing")
+      expect(result).toEqual([
+        expect.objectContaining({
+          body: "TD · Ends at 10:00 · ⚠ Exam: Examen blanc · ☑ 3 items to prepare",
+        }),
+      ])
+    })
   })
 
   describe("limits and determinism", () => {

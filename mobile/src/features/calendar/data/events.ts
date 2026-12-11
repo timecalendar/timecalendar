@@ -199,7 +199,9 @@ export function useCalendarEventsSnapshot(
     ready,
     // A failed user_calendars read empties visibleCalendarIds (every event is
     // filtered out): surface it so consumers never act on that empty list.
-    error: synced.error ?? personal.error ?? calendarSources.error,
+    // A failed subject_overrides read degrades to feed titles; surface it too.
+    error:
+      synced.error ?? personal.error ?? calendarSources.error ?? subjects.error,
     revision,
     rejectedCounts: decoded.rejectedCounts,
     counts: {

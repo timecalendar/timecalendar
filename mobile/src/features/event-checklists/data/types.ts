@@ -34,7 +34,8 @@ export interface ChecklistItem {
 export function rowToChecklistItem(row: ChecklistItemRow): ChecklistItem {
   return {
     uuid: row.uuid,
-    eventUid: row.eventUid,
+    // Legacy rows can be whitespace-padded; the domain uid is the trimmed one.
+    eventUid: row.eventUid.trim(),
     content: row.content,
     isChecked: row.isChecked,
     order: row.order,

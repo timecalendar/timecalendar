@@ -31,6 +31,7 @@ jest.mock("@/db", () => {
       order: "checklistItems.order",
     },
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
+    sql: jest.fn(() => "trim(checklistItems.eventUid)"),
     asc: jest.fn((col) => ({ op: "asc", col })),
     useLiveQuery: () => ({ data: mockLiveData }),
     // The uid generator now lives on the @/db seam; add() reads it here.
