@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { create, type StateCreator } from "zustand"
 import { persist } from "zustand/middleware"
 import { createStore } from "zustand/vanilla"
@@ -176,7 +176,10 @@ export function useWorkspaceTabSync() {
 
 /** Requests persistent browser storage once when the workspace mounts. */
 export function usePersistentStorage() {
+  const requested = useRef(false)
   useEffect(() => {
+    if (requested.current) return
+    requested.current = true
     requestPersistentStorage()
   }, [])
 }

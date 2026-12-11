@@ -1,3 +1,4 @@
+import { StrictMode } from "react"
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
@@ -92,14 +93,19 @@ describe("CalendarWorkspacePage", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("requests persistent browser storage once on mount", async () => {
+  it("requests persistent browser storage once on mount even under StrictMode", async () => {
     const persist = vi.fn(() => Promise.resolve(true))
     Object.defineProperty(navigator, "storage", {
       configurable: true,
       value: { persist },
     })
 
-    await renderPage()
+    await renderWithProvidersAsync(
+      <StrictMode>
+        <CalendarWorkspacePage />
+      </StrictMode>,
+      { route: "/app" },
+    )
 
     expect(persist).toHaveBeenCalledTimes(1)
   })
