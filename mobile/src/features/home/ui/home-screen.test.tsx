@@ -611,6 +611,22 @@ describe("HomeScreen", () => {
     expect(screen.queryByTestId("upcoming-scroller")).toBeNull()
   })
 
+  it("captions a >= 24h cross-midnight timed event as all-day, like its lane", async () => {
+    // 36h crossing midnight: the all-day lane holds it, so the caption must
+    // not call it ongoing (and the timeline must not draw it).
+    const multiDay = todayEvent({
+      startsAt: new Date(2026, 5, 15, 20),
+      endsAt: new Date(2026, 5, 17, 8),
+    })
+    mockUseCalendarEvents.mockReturnValue([multiDay])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-all-day")).toBeTruthy()
+    expect(screen.queryByTestId("today-timeline")).toBeNull()
+    expect(
+      screen.getByText("On the schedule all day, with no fixed time."),
+    ).toBeTruthy()
+  })
+
   it("uses the FAB as Android's add affordance", async () => {
     const original = Platform.OS
     Platform.OS = "android"

@@ -7,7 +7,7 @@ import { parseArgs } from "node:util"
 
 import {
   boundsCenter,
-  convertedPageIndex,
+  convertedPageRange,
   menuItemPoint,
   observeCalendarUi,
   selectedCalendarView,
@@ -17,6 +17,7 @@ import {
   HID_OVERHEAD_MS,
   pinch,
   plannedDurationMs,
+  shellQuotedUrl,
   swipeChain,
   toHidScript,
   verticalScroll,
@@ -72,6 +73,8 @@ if (!["soak", "stress"].includes(options.mode))
 if (!/^[0-9a-f]{40}$/.test(options.revision ?? ""))
   throw new Error("--revision must be a full git SHA")
 if (!options.apk) throw new Error("--apk is required for exact build identity")
+// Validated before any device work; the quoted form is what `am start -d` gets.
+const deepLink = shellQuotedUrl(options.url)
 if (!/^[a-zA-Z0-9._]+$/.test(options.package))
   throw new Error("invalid package")
 if (!/^[\w.-]+$/.test(options.label) || !/^[\w.-]*$/.test(options.serial))
@@ -298,15 +301,7 @@ try {
   shell("am", "force-stop", pkg)
   shell("am", "start", "-W", "-n", `${pkg}/.MainActivity`)
   await sleep(7000)
-  shell(
-    "am",
-    "start",
-    "-a",
-    "android.intent.action.VIEW",
-    "-d",
-    options.url,
-    pkg,
-  )
+  shell("am", "start", "-a", "android.intent.action.VIEW", "-d", deepLink, pkg)
   await sleep(5000)
   const originalPid = pid()
   if (!originalPid) throw new Error("app did not start")
@@ -482,8 +477,9 @@ try {
     const beforeXml = uiDump(`${name}-before`)
     const selected = selectedCalendarView(beforeXml, viewLabels, screen)
     const target = selected?.mode === "week" ? "day" : "week"
-    const expectedTargetPage =
-      selected && convertedPageIndex(selected.mode, state.page, target)
+    // Week → Day may open any day of the source week (the focused day).
+    const expectedTargetPages =
+      selected && convertedPageRange(selected.mode, state.page, target)
     const sourceWitness =
       selected &&
       observeCalendarUi(
@@ -500,7 +496,7 @@ try {
         from: selected?.mode ?? null,
         to: selected ? target : null,
         sourcePage,
-        expectedTargetPage,
+        expectedTargetPages,
         observedMode: null,
         verified: false,
         reason,
@@ -512,7 +508,7 @@ try {
       failSwitch("source Calendar page not witnessed before switch")
     if (observedMode !== null && observedMode !== selected.mode)
       failSwitch("Calendar mode control disagrees with native mounts")
-    if (expectedTargetPage === null)
+    if (expectedTargetPages === null)
       failSwitch("cannot convert witnessed source page")
     observedMode = selected.mode
     const option = await openModeMenu(selected, target, name)
@@ -535,7 +531,7 @@ try {
       observedMode: modeBaseline?.mode ?? null,
       mountedTarget,
       sourcePage,
-      expectedTargetPage,
+      expectedTargetPages,
       modeBaselinePage: modeBaseline?.page ?? null,
       modeBaselineSource: modeBaseline ? "stable-visible-date-header" : null,
       crossings: state.crossings,

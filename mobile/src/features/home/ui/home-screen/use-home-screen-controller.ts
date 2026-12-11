@@ -76,8 +76,8 @@ export function useHomeScreenController() {
     [timed, now, displayZone],
   )
   const caption = useMemo(
-    () => dayCaption(todayEvents, now),
-    [todayEvents, now],
+    () => dayCaption(todayEvents, now, displayZone),
+    [todayEvents, now, displayZone],
   )
   const greeting = useMemo(() => greetingSelection(now), [now])
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()

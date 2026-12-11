@@ -195,17 +195,17 @@ describe("home selectors", () => {
   })
 
   it("describes empty, all-day, ongoing, future, and finished schedules", () => {
-    expect(dayCaption([], now)).toEqual({ kind: "empty" })
+    expect(dayCaption([], now, ZONE)).toEqual({ kind: "empty" })
     const allDay = event("all", new Date(2026, 5, 16), new Date(2026, 5, 17), {
       allDay: true,
     })
-    expect(dayCaption([allDay], now)).toEqual({ kind: "allDayOnly" })
+    expect(dayCaption([allDay], now, ZONE)).toEqual({ kind: "allDayOnly" })
     const ongoing = event(
       "ongoing",
       new Date(2026, 5, 16, 11),
       new Date(2026, 5, 16, 13),
     )
-    expect(dayCaption([ongoing], now)).toEqual({
+    expect(dayCaption([ongoing], now, ZONE)).toEqual({
       kind: "ongoing",
       end: ongoing.endsAt,
     })
@@ -214,7 +214,7 @@ describe("home selectors", () => {
       new Date(2026, 5, 16, 14),
       new Date(2026, 5, 16, 15),
     )
-    expect(dayCaption([future], now)).toEqual({
+    expect(dayCaption([future], now, ZONE)).toEqual({
       kind: "singleFuture",
       start: future.startsAt,
       end: future.endsAt,
@@ -224,7 +224,7 @@ describe("home selectors", () => {
       new Date(2026, 5, 16, 16),
       new Date(2026, 5, 16, 18),
     )
-    expect(dayCaption([future, later], now)).toEqual({
+    expect(dayCaption([future, later], now, ZONE)).toEqual({
       kind: "futureSpan",
       start: future.startsAt,
       end: later.endsAt,
@@ -234,7 +234,7 @@ describe("home selectors", () => {
       new Date(2026, 5, 16, 17),
       new Date(2026, 5, 16, 17, 30),
     )
-    expect(dayCaption([future, later, shorter], now)).toEqual({
+    expect(dayCaption([future, later, shorter], now, ZONE)).toEqual({
       kind: "futureSpan",
       start: future.startsAt,
       end: later.endsAt,
@@ -244,7 +244,7 @@ describe("home selectors", () => {
       new Date(2026, 5, 16, 8),
       new Date(2026, 5, 16, 9),
     )
-    expect(dayCaption([past], now)).toEqual({ kind: "finished" })
+    expect(dayCaption([past], now, ZONE)).toEqual({ kind: "finished" })
   })
 
   it("builds a timed-only dynamic range and handles cross-midnight", () => {
@@ -290,6 +290,44 @@ describe("home selectors", () => {
     expect(dynamicHourRange([fromYesterday], now, ZONE)).toEqual({
       startHour: 0,
       endHour: 2,
+    })
+  })
+
+  it("leaves >= 24h cross-midnight timed events out of the caption and range", () => {
+    // 36h, crossing midnight: placed in the all-day lane like the Calendar.
+    const multiDay = event(
+      "multi-day",
+      new Date(2026, 5, 15, 20),
+      new Date(2026, 5, 17, 8),
+    )
+    expect(dayCaption([multiDay], now, ZONE)).toEqual({ kind: "allDayOnly" })
+    expect(dynamicHourRange([multiDay], now, ZONE)).toEqual({
+      startHour: 8,
+      endHour: 18,
+    })
+    const future = event(
+      "future",
+      new Date(2026, 5, 16, 14),
+      new Date(2026, 5, 16, 15),
+    )
+    expect(dayCaption([multiDay, future], now, ZONE)).toEqual({
+      kind: "singleFuture",
+      start: future.startsAt,
+      end: future.endsAt,
+    })
+    expect(dynamicHourRange([multiDay, future], now, ZONE)).toEqual({
+      startHour: 14,
+      endHour: 15,
+    })
+    // A long same-day timed event is still timed (no midnight crossing).
+    const longSameDay = event(
+      "long",
+      new Date(2026, 5, 16, 1),
+      new Date(2026, 5, 16, 23),
+    )
+    expect(dayCaption([longSameDay], now, ZONE)).toEqual({
+      kind: "ongoing",
+      end: longSameDay.endsAt,
     })
   })
 })

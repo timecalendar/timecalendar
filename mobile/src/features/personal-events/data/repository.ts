@@ -25,22 +25,51 @@ export async function findAll(): Promise<PersonalEvent[]> {
   return rows.map(rowToEvent)
 }
 
+// Uids are trimmed on write and on lookup — the decoder trims them too, so the
+// rendered event id is always the trimmed uid. A legacy row stored with a
+// whitespace-padded uid is still found by its trimmed uid (a fallback scan:
+// the table is small and the miss path is rare).
 export async function getById(uid: string): Promise<PersonalEvent | undefined> {
+  const trimmed = uid.trim()
+  if (trimmed.length === 0) return undefined
   const rows = await db
     .select()
     .from(personalEvents)
-    .where(eq(personalEvents.uid, uid))
-  const row = rows[0]
+    .where(eq(personalEvents.uid, trimmed))
+  const row =
+    rows[0] ??
+    (await db.select().from(personalEvents)).find(
+      (candidate) => candidate.uid.trim() === trimmed,
+    )
   return row ? rowToEvent(row) : undefined
 }
 
 // Upsert by uid — mirrors the Flutter `put` (one write path for create + edit).
+// The uid is stored trimmed; saving a legacy whitespace-padded event replaces
+// its padded row instead of leaving a duplicate beside the trimmed one.
 export async function upsert(event: PersonalEvent): Promise<void> {
-  const row = eventToRow(event)
-  await db
-    .insert(personalEvents)
-    .values(row)
-    .onConflictDoUpdate({ target: personalEvents.uid, set: row })
+  const uid = event.uid.trim()
+  if (uid.length === 0) throw new TypeError("Personal event uid is empty")
+  const row = eventToRow({ ...event, uid })
+  const legacyUids = (await db.select().from(personalEvents))
+    .map((candidate) => candidate.uid)
+    .filter((stored) => stored !== uid && stored.trim() === uid)
+  if (legacyUids.length === 0) {
+    await db
+      .insert(personalEvents)
+      .values(row)
+      .onConflictDoUpdate({ target: personalEvents.uid, set: row })
+    return
+  }
+  db.transaction((tx) => {
+    for (const stored of legacyUids) {
+      tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
+    }
+    tx.insert(personalEvents)
+      .values(row)
+      .onConflictDoUpdate({ target: personalEvents.uid, set: row })
+      .run()
+  })
 }
 
 // A personal event's uid never comes back once deleted (unlike a synced uid a

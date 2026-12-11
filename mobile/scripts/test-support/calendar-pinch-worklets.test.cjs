@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict")
 const { test } = require("node:test")
+const fs = require("node:fs")
+const path = require("node:path")
 const {
+  RENDERER_WORKLET_FILES,
+  inspectRendererWorklets,
   createRuntime,
   fixture,
   handlers,
@@ -221,4 +225,206 @@ test("an unsettled page keeps its painted tile and drops only the target", () =>
     held.find((node) => node.color === "red").height,
     painted.find((node) => node.color === "red").height,
   )
+})
+
+// Every production renderer worklet, by the name a reader finds in the source.
+// A site missing here, or compiled to anything but one closure-safe worklet,
+// fails the contract.
+const EXPECTED_WORKLETS = {
+  "owned-calendar-canvas.tsx": ["fullDayRowStyle"],
+  "owned-calendar-geometry.ts": [
+    "dayRowHeight",
+    "useMinutePositionStyle",
+    "useScrollLockProps",
+  ],
+  "owned-calendar-zoom.ts": [
+    "boundedRawOffset",
+    "unlockScrollIfReleased",
+    "Pinch.onTouchesDown",
+    "Pinch.onTouchesUp",
+    "Pinch.onTouchesCancelled",
+    "Pinch.onStart",
+    "Pinch.onUpdate",
+    "Pinch.onEnd",
+    "Pinch.onFinalize",
+    // Returned as `trackNativeTouch`.
+    "track",
+    "useOwnedCalendarZoom.useAnimatedReaction#prepare",
+    "useOwnedCalendarZoom.useAnimatedReaction#react",
+    "useAnimatedScrollHandler.onBeginDrag",
+    "useAnimatedScrollHandler.onScroll",
+  ],
+  "owned-calendar-pager.ts": [
+    "retire",
+    "settleToWorklet",
+    "settleToWorklet.withSpring#callback",
+    "jumpToWorklet",
+    "adopt",
+  ],
+  "owned-calendar-pager-gesture.ts": [
+    "Pan.onTouchesDown",
+    "Pan.onTouchesMove",
+    "Pan.onTouchesUp",
+    "Pan.onTouchesCancelled",
+    "Pan.onBegin",
+    "Pan.onStart",
+    "Pan.onUpdate",
+    "Pan.onEnd",
+    "Pan.onFinalize",
+  ],
+  "owned-calendar-pager-slot.tsx": ["usePagerSlotStyle"],
+  "owned-calendar-coordinator.ts": ["Native.onBegin", "Native.onFinalize"],
+  "owned-calendar-page.tsx": [
+    "liveEventVisualGeometry",
+    "liveEventInteractionGeometry",
+    // CalendarTileVisual's surface geometry.
+    "geometryStyle",
+    "nowIndicatorTop",
+    // NowIndicator's position.
+    "positionStyle",
+  ],
+}
+
+test("the contract covers every renderer file that declares a worklet", () => {
+  const root = path.join(__dirname, "../../src/features/calendar/renderer")
+  const withWorklets = fs
+    .readdirSync(root)
+    .filter(
+      (name) =>
+        /\.(ts|tsx)$/.test(name) &&
+        !/\.test\.tsx?$/.test(name) &&
+        /"worklet"|useAnimated(Style|Props)|Gesture\.\w+\(/.test(
+          fs.readFileSync(path.join(root, name), "utf8"),
+        ),
+    )
+    .sort()
+  assert.deepEqual(withWorklets, [...RENDERER_WORKLET_FILES].sort())
+  assert.deepEqual(
+    Object.keys(EXPECTED_WORKLETS).sort(),
+    [...RENDERER_WORKLET_FILES].sort(),
+  )
+})
+
+for (const file of RENDERER_WORKLET_FILES) {
+  test(`${file}: every worklet compiles with a hash and a closure-safe capture list`, () => {
+    const { sites, worklets, problems } = inspectRendererWorklets(file)
+    assert.deepEqual(problems, [])
+    assert.deepEqual(
+      sites.map((site) => site.label),
+      EXPECTED_WORKLETS[file],
+    )
+    assert.equal(worklets.length, sites.length)
+    for (const worklet of worklets) {
+      assert.ok(Number.isInteger(worklet.hash) && worklet.hash > 0)
+    }
+  })
+}
+
+test("the inspector rejects unsafe captures it is meant to catch", () => {
+  const file = "owned-calendar-pager-slot.tsx"
+  const source = fs.readFileSync(
+    path.join(__dirname, "../../src/features/calendar/renderer", file),
+    "utf8",
+  )
+  const anchor = "const width = pageWidthShared ?? staticWidth"
+  const body =
+    "return { transform: [{ translateX: (index - live) * width.get() }] }"
+  assert.ok(source.includes(anchor) && source.includes(body))
+  const mutate = (local, use) =>
+    source
+      .replace(anchor, `${anchor}\n  ${local}`)
+      .replace(body, `${use}\n    ${body}`)
+  const cases = [
+    [
+      mutate("const now = new Date()", "now.getTime()"),
+      /`new Date\(\)` instance/,
+    ],
+    [
+      mutate("const seen = new Map<number, number>()", "seen.get(1)"),
+      /`new Map\(\)` instance/,
+    ],
+    [
+      mutate("const twice = (x: number) => x * 2", "twice(index)"),
+      /calls the JS function `twice` on the UI thread/,
+    ],
+    [
+      source.replace(body, "pagerPageWidth(index)\n    " + body),
+      /calls the JS function `pagerPageWidth` on the UI thread/,
+    ],
+  ]
+  for (const [mutated, expected] of cases) {
+    const { problems } = inspectRendererWorklets(file, mutated)
+    assert.ok(
+      problems.some((problem) => expected.test(problem)),
+      `${expected} not in ${JSON.stringify(problems)}`,
+    )
+  }
+})
+
+test("the canvas day row height follows pixelsPerHour through the mapper", () => {
+  const runtime = createRuntime(60)
+  const scrollLocked = runtime.sharedValue(false)
+  const tree = runtime.render(runtime.canvas.OwnedCalendarCanvas, {
+    locale: "en",
+    uses24HourClock: true,
+    initialVerticalOffset: 0,
+    scrollRef: {},
+    verticalScrollProps: runtime.geometry.useScrollLockProps(scrollLocked),
+    pager: { spaceKey: "day", pageWidth: 0, panGesture: {} },
+    children: null,
+  })
+  const row = find(tree, (node) => node.props?.testID === "owned-calendar-day")
+  const height = () => runtime.snapshot(row).animated.height
+  close(height(), runtime.geometry.dayRowHeight(60))
+  for (const scale of [80, 120, 40, 60]) {
+    runtime.pixelsPerHour.set(scale)
+    close(height(), runtime.geometry.dayRowHeight(scale))
+  }
+})
+
+test("useScrollLockProps toggles scrollEnabled as the lock shared value changes", () => {
+  const runtime = createRuntime(60)
+  const scrollLocked = runtime.sharedValue(false)
+  const props = runtime.geometry.useScrollLockProps(scrollLocked)
+  assert.equal(props.scrollEnabled, true)
+  assert.equal(scrollLocked.listeners.size, 1, "the lock is a mapper input")
+  scrollLocked.set(true)
+  assert.equal(props.scrollEnabled, false)
+  scrollLocked.set(false)
+  assert.equal(props.scrollEnabled, true)
+  assert.equal(runtime.styles[0].runs, 3)
+})
+
+test("usePagerSlotStyle tracks livePage, the generation and the page width", () => {
+  const runtime = createRuntime(60)
+  const livePage = runtime.sharedValue(10)
+  const activeGeneration = runtime.sharedValue(1)
+  const pageWidthShared = runtime.sharedValue(300)
+  const source = {
+    livePage,
+    activeGeneration,
+    generation: 2,
+    origin: 12,
+    pageWidth: 300,
+    pageWidthShared,
+  }
+  const style = runtime.pagerSlot.usePagerSlotStyle(source, 13)
+  const translateX = () => style.transform[0].translateX
+  // Until the UI thread adopts generation 2, the slot rests at its origin.
+  assert.equal(translateX(), 300)
+  livePage.set(11)
+  assert.equal(translateX(), 300)
+  activeGeneration.set(2)
+  assert.equal(translateX(), 600)
+  livePage.set(12.5)
+  assert.equal(translateX(), 150)
+  pageWidthShared.set(320)
+  assert.equal(translateX(), 160)
+  // Without a shared width the slot falls back to its static page width.
+  runtime.reset()
+  const fallback = runtime.pagerSlot.usePagerSlotStyle(
+    { ...source, pageWidthShared: undefined },
+    13,
+  )
+  assert.equal(fallback.transform[0].translateX, 150)
 })

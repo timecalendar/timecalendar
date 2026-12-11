@@ -124,6 +124,23 @@ describe("calendar-sync repository", () => {
     ])
   })
 
+  it("replaceAll dedupes on the trimmed uid and drops a blank one", async () => {
+    await replaceAll([
+      row({ uid: "holiday", title: "first" }),
+      row({ uid: " holiday ", title: "padded" }),
+      row({ uid: " ev-2 ", title: "trimmed" }),
+      row({ uid: "   ", title: "blank" }),
+    ])
+    const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
+      uid: string
+      title: string
+    }[]
+    expect(inserted.map((r) => [r.uid, r.title])).toEqual([
+      ["holiday", "first"],
+      ["ev-2", "trimmed"],
+    ])
+  })
+
   it("dedupes a duplicate uid that lands in a LATER insert chunk", async () => {
     const many = Array.from({ length: 60 }, (_, i) => row({ uid: `ev-${i}` }))
     await replaceAll([...many, row({ uid: "ev-0", userCalendarId: "cal-2" })])

@@ -107,8 +107,14 @@ export function dtoToRow(
   }
 }
 
-function isValidDate(value: string): boolean {
-  return Number.isFinite(new Date(value).getTime())
+// `unknown`: the DTO is runtime data, so a `null`/boolean/number date must be
+// rejected too — `new Date(null)` is the epoch and would sync as 1970-01-01.
+function isValidDate(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    Number.isFinite(new Date(value).getTime())
+  )
 }
 
 /**

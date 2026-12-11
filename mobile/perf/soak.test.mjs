@@ -389,3 +389,38 @@ test("screen size prefers the wm override over the physical size", () => {
   })
   assert.equal(parseScreenSize("no size here"), null)
 })
+
+test("soak.mjs validates --url before any device work and single-quotes it for adb shell", async () => {
+  const { spawnSync } = await import("node:child_process")
+  const { fileURLToPath } = await import("node:url")
+  const fs = await import("node:fs")
+  const script = fileURLToPath(new URL("./soak.mjs", import.meta.url))
+  const run = (url) =>
+    spawnSync(
+      process.execPath,
+      [
+        script,
+        "--dry-run",
+        "--mode",
+        "soak",
+        "--revision",
+        "0".repeat(40),
+        "--apk",
+        "perf.apk",
+        "--url",
+        url,
+      ],
+      { encoding: "utf8" },
+    )
+  const safe = run(
+    "timecalendar-perf://calendar?focusDate=2026-10-05&mode=week",
+  )
+  assert.equal(safe.status, 0, safe.stderr)
+  const unsafe = run("timecalendar-perf://calendar?x=1'; reboot; '")
+  assert.notEqual(unsafe.status, 0)
+  assert.match(unsafe.stderr, /unsafe deep link/)
+  // The quoted form is what reaches `am start -d`, never the raw option.
+  const source = fs.readFileSync(script, "utf8")
+  assert.match(source, /const deepLink = shellQuotedUrl\(options\.url\)/)
+  assert.doesNotMatch(source, /"-d",\s*options\.url/)
+})
