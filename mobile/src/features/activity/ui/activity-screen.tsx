@@ -347,28 +347,38 @@ function ActivityItemRow({
   const event = item.kind === "changed" ? item.change.newItem : item.event
   const range = parseRange(event)
   const time = range === null ? undefined : formatTime(...range)
-  const changes =
+  const differences =
     item.kind === "changed"
       ? describeChangedItem(
           item.change.previousItem,
           item.change.newItem,
           formatTime,
-        ).map((difference) => {
-          const values = {
-            field: t(`activity.change.field.${difference.field}`),
-            from: difference.from,
-            to: difference.to,
-          }
-          return {
-            line: t("activity.change.line", values),
-            spoken: t("activity.change.spoken", values),
-          }
-        })
+        )
       : []
+  const changes = differences.map((difference) => {
+    const values = {
+      field: t(`activity.change.field.${difference.field}`),
+      from: difference.from,
+      to: difference.to,
+    }
+    return {
+      line: t("activity.change.line", values),
+      spoken: t("activity.change.spoken", values),
+    }
+  })
+  const locationChanged = differences.some(
+    (difference) => difference.field === "location",
+  )
+  const trimmedLocation = event.location?.trim()
+  const location =
+    !locationChanged && trimmedLocation ? trimmedLocation : undefined
   const row = {
     label: event.title,
     subtitle: time,
-    details: changes.map((change) => change.line),
+    details: [
+      ...(location === undefined ? [] : [location]),
+      ...changes.map((change) => change.line),
+    ],
     overline: {
       text: t(`activity.kind.${item.kind}`),
       tone: OVERLINE_TONE[item.kind],
@@ -380,6 +390,7 @@ function ActivityItemRow({
         title: event.title,
       }),
       time,
+      location,
       ...changes.map((change) => change.spoken),
     ]),
     testID: `activity-${item.kind}-${event.uid}`,

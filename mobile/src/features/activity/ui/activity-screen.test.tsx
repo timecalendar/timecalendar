@@ -397,11 +397,11 @@ describe("ActivityScreen behavior", () => {
     expect(changed.props.accessibilityHint).toBe("Opens event details")
     const added = screen.getByTestId("activity-new-new")
     expect(added.props.accessibilityLabel).toMatch(
-      /^New event Event new, [^.]+$/,
+      /^New event Event new, [^.]+, Room A$/,
     )
     expect(added.props.accessibilityHint).toBe("Opens event details")
     expect(
-      screen.getByLabelText(/^Cancelled event Event cancelled, [^.]+$/),
+      screen.getByLabelText(/^Cancelled event Event cancelled, [^.]+, Room A$/),
     ).toBeOnTheScreen()
     expect(
       screen
@@ -409,6 +409,105 @@ describe("ActivityScreen behavior", () => {
         .map((button) => String(button.props.testID))
         .filter((id) => id.startsWith("activity-")),
     ).toEqual(["activity-new-new", "activity-changed-changed-new"])
+  })
+
+  it("shows trimmed location on new, cancelled, and unchanged-location changed rows without duplicating location diffs", async () => {
+    mockUseActivityLogs.mockReturnValue({
+      loaded: true,
+      logs: [
+        populatedLog({
+          change: {
+            newItems: [
+              event("new-room", { location: "  Room 101  " }),
+              event("new-blank", { location: "   " }),
+              event("new-null", { location: null }),
+            ],
+            changedItems: [
+              {
+                previousItem: event("time-old", {
+                  title: "Algorithms",
+                  startsAt: "2026-08-30T10:00:00.000Z",
+                  endsAt: "2026-08-30T11:00:00.000Z",
+                  location: "Room 202",
+                }),
+                newItem: event("time-new", {
+                  title: "Algorithms",
+                  startsAt: "2026-08-30T12:00:00.000Z",
+                  endsAt: "2026-08-30T13:00:00.000Z",
+                  location: "Room 202",
+                }),
+              },
+              {
+                previousItem: event("loc-old", {
+                  title: "Databases",
+                  location: "Room 303",
+                }),
+                newItem: event("loc-new", {
+                  title: "Databases",
+                  location: "Room 404",
+                }),
+              },
+            ],
+            oldItems: [
+              event("cancelled-room", { location: "Room 505" }),
+              event("cancelled-empty", { location: "" }),
+            ],
+          },
+        }),
+      ],
+    })
+    await render(<ActivityScreen />)
+
+    const addedRoom = screen.getByTestId("activity-new-new-room")
+    expect(within(addedRoom).getByText("Room 101")).toBeTruthy()
+    expect(addedRoom.props.accessibilityLabel).toBe(
+      "New event Event new-room, Sunday, August 30th, 2026 · 10:00 – 11:00, Room 101",
+    )
+
+    const addedBlank = screen.getByTestId("activity-new-new-blank")
+    expect(addedBlank.props.accessibilityLabel).toBe(
+      "New event Event new-blank, Sunday, August 30th, 2026 · 10:00 – 11:00",
+    )
+    const addedNull = screen.getByTestId("activity-new-new-null")
+    expect(addedNull.props.accessibilityLabel).toBe(
+      "New event Event new-null, Sunday, August 30th, 2026 · 10:00 – 11:00",
+    )
+
+    const changedTime = screen.getByTestId("activity-changed-time-new")
+    expect(within(changedTime).getByText("Room 202")).toBeTruthy()
+    expect(
+      within(changedTime).getByText(
+        "Time: Sunday, August 30th, 2026 · 10:00 – 11:00 → Sunday, August 30th, 2026 · 12:00 – 13:00",
+      ),
+    ).toBeTruthy()
+    expect(changedTime.props.accessibilityLabel).toBe(
+      "Changed event Algorithms, Sunday, August 30th, 2026 · 12:00 – 13:00, Room 202, Time changed from Sunday, August 30th, 2026 · 10:00 – 11:00 to Sunday, August 30th, 2026 · 12:00 – 13:00",
+    )
+
+    const changedLocation = screen.getByTestId("activity-changed-loc-new")
+    expect(within(changedLocation).queryByText("Room 404")).toBeNull()
+    expect(
+      within(changedLocation).getByText("Location: Room 303 → Room 404"),
+    ).toBeTruthy()
+    expect(changedLocation.props.accessibilityLabel).toBe(
+      "Changed event Databases, Sunday, August 30th, 2026 · 10:00 – 11:00, Location changed from Room 303 to Room 404",
+    )
+
+    const cancelledRoom = screen.getByTestId(
+      "activity-cancelled-cancelled-room",
+    )
+    expect(within(cancelledRoom).getByText("Room 505")).toBeTruthy()
+    expect(
+      screen.getByLabelText(
+        "Cancelled event Event cancelled-room, Sunday, August 30th, 2026 · 10:00 – 11:00, Room 505",
+      ),
+    ).toBeOnTheScreen()
+
+    expect(
+      screen.getByLabelText(
+        "Cancelled event Event cancelled-empty, Sunday, August 30th, 2026 · 10:00 – 11:00",
+      ),
+    ).toBeOnTheScreen()
   })
 
   it.each(["no-calendars", "cursor-reset"] as const)(
