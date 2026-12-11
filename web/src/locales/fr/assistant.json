@@ -82,5 +82,40 @@
         "legend": "Sélectionnez \"Toutes les semaines publiées\" et copiez l'URL."
       }
     }
+  },
+  "guides": {
+    "metaTitle": "Guides d'import iCal - TimeCalendar",
+    "metaDescription": "Suivez nos guides étape par étape pour exporter votre emploi du temps depuis ADE, Celcat, Hyperplanning ou tout autre intranet au format iCal et l'importer dans TimeCalendar.",
+    "hero": {
+      "title": "Guides d'import iCal",
+      "subtitle": "Récupérez l'adresse iCal ou le QR code de votre emploi du temps depuis votre intranet, puis importez-le dans TimeCalendar sur mobile ou sur le web.",
+      "openWeb": "Importer sur le web",
+      "schools": "Voir les établissements configurés"
+    },
+    "pickerLabel": "Choisir votre logiciel d'emploi du temps",
+    "providers": {
+      "ade": {
+        "name": "ADE",
+        "summary": "Utilisé par la majorité des universités françaises et IUT."
+      },
+      "celcat": {
+        "name": "Celcat",
+        "summary": "Présent dans de nombreuses facultés et écoles d'ingénieurs."
+      },
+      "hplanning": {
+        "name": "Hyperplanning",
+        "summary": "Utilisé par des écoles, BTS, prépas et universités."
+      },
+      "generic": {
+        "name": "Autre intranet (iCal)",
+        "summary": "Fonctionne avec tout calendrier qui propose un lien .ics ou iCal."
+      }
+    },
+    "stepLabel": "Étape {number}",
+    "final": {
+      "title": "Importer le lien dans TimeCalendar",
+      "body": "Une fois l'adresse iCal copiée, collez-la dans l'application mobile (ou scannez le QR code affiché sur votre intranet) ou directement dans la version web.",
+      "openWeb": "Ouvrir le calendrier web"
+    }
   }
 }

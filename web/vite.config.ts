@@ -31,9 +31,13 @@ export default defineConfig(({ mode }) => {
     resolve: { tsconfigPaths: true, dedupe: SHARED_SINGLETONS },
     // The generated API client is CommonJS: pre-bundle it for the browser.
     optimizeDeps: { include: ["@timecalendar/api-client"] },
-    // @timecalendar/design ships TypeScript source: the server bundle compiles
-    // it like the app's own code instead of importing it from node_modules.
-    ssr: { noExternal: ["@timecalendar/design"] },
+    // @timecalendar/design ships TypeScript source: compile it like app code.
+    // @timecalendar/api-client is a workspace CommonJS build: load it through
+    // Node in SSR dev rather than Vite's ESM runner (`exports is not defined`).
+    ssr: {
+      noExternal: ["@timecalendar/design"],
+      external: ["@timecalendar/api-client"],
+    },
     plugins: [
       tanstackStart({
         // File-based routes live in src/app (scripts/generate-route-tree.mjs

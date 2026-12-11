@@ -25,10 +25,10 @@ const renderWithTheme = (ui: ReactNode) =>
 describe("createTimeCalendarTheme", () => {
   it("emits the tc-prefixed CSS variables for both schemes", () => {
     expect(theme.vars?.palette.accent.default).toBe(
-      "var(--tc-palette-accent-default, #C2185B)",
+      "var(--tc-palette-accent-default, #C81E42)",
     )
     const { colorSchemes } = theme as unknown as CssVarsTheme
-    expect(colorSchemes.dark?.palette.accent.default).toBe("#F2558A")
+    expect(colorSchemes.dark?.palette.accent.default).toBe("#FA5776")
     expect(theme.components?.MuiButtonBase?.defaultProps?.disableRipple).toBe(
       true,
     )

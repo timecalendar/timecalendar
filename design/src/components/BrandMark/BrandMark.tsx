@@ -1,7 +1,6 @@
-import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { Trans, useTranslation } from "react-i18next"
+import { useTranslation } from "react-i18next"
 import { BrandGlyph } from "./BrandGlyph"
 
 export { BrandGlyph, type BrandGlyphProps } from "./BrandGlyph"
@@ -47,18 +46,7 @@ export const BrandMark = ({
             color: inverse ? "#FFFFFF" : "fg.default",
           }}
         >
-          <Trans
-            t={t}
-            i18nKey="brand.wordmark"
-            components={{
-              accent: (
-                <Box
-                  component="span"
-                  sx={{ color: inverse ? "#FFFFFF" : "accent.fg" }}
-                />
-              ),
-            }}
-          />
+          {t("brand.name")}
         </Typography>
       )}
     </Stack>

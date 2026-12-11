@@ -1,74 +1,145 @@
+import CodeRounded from "@mui/icons-material/CodeRounded"
 import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
-import Grid from "@mui/material/Grid"
+import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, PageHeader } from "@timecalendar/design/components"
-import mockupImg from "@/modules/home/assets/mockup.png"
+import { DarkCtaBandUI } from "@/components/ui/DarkCtaBandUI"
+import { SectionIconTile } from "@/components/ui/SectionIconTile"
+import enCalendarShot from "@/modules/home/assets/screenshots/en-calendar.png"
+import frCalendarShot from "@/modules/home/assets/screenshots/fr-calendar.png"
+import { ScreenshotCrop } from "@/modules/home/components/ScreenshotCrop"
+
+const GITHUB_URL = "https://github.com/timecalendar/timecalendar"
+const STATUS_URL = "https://status.timecalendar.app/"
+
+const linkSx = {
+  color: "text.primary",
+  fontWeight: 650,
+  fontSize: "0.9375rem",
+  textDecoration: "underline",
+  textDecorationColor: "accent.brand",
+  textDecorationThickness: "2px",
+  textUnderlineOffset: "4px",
+  "&:hover": { color: "accent.fg" },
+} as const
 
 export function AboutBetaUI() {
-  const { t } = useTranslation("about")
+  const { t, i18n } = useTranslation("about")
+  const openSourceId = useId()
+  const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
+  const calendarSrc = isEn ? enCalendarShot : frCalendarShot
+
   return (
-    <Box
-      component="section"
-      sx={{
-        py: { xs: 16, md: 24 },
-        backgroundColor: "bg.sunken",
-        borderTop: 1,
-        borderColor: "border.subtle",
-      }}
-    >
-      <Container maxWidth="lg">
-        <Box sx={{ mb: { xs: 10, md: 14 } }}>
-          <PageHeader
-            size="h2"
-            titleComponent="h2"
-            align="center"
-            title={t("beta.title")}
-          />
-        </Box>
-        <Grid container spacing={12} sx={{ alignItems: "center" }}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Stack spacing={5}>
-              <Typography variant="h3" component="h3">
-                {t("beta.heading")}
+    <>
+      <Box
+        component="section"
+        aria-labelledby={openSourceId}
+        sx={{ py: { xs: 10, md: 14 } }}
+      >
+        <Container maxWidth="lg">
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+              gap: { xs: 3, md: 8 },
+              alignItems: "end",
+              mb: { xs: 5, md: 7 },
+            }}
+          >
+            <Stack spacing={2.5}>
+              <SectionIconTile icon={<CodeRounded />} />
+              <Typography
+                id={openSourceId}
+                variant="h2"
+                component="h2"
+                sx={{
+                  fontSize: { xs: "1.8rem", md: "2.35rem" },
+                  lineHeight: 1.1,
+                  letterSpacing: "-0.03em",
+                }}
+              >
+                {t("openSource.title")}
               </Typography>
-              <Typography sx={{ color: "text.secondary" }}>
-                {t("beta.intro")}
-              </Typography>
-              <Typography sx={{ color: "text.secondary" }}>
-                {t("beta.perks")}
-              </Typography>
-              <Box sx={{ pt: 2 }}>
-                <AppButton
-                  href="https://forms.gle/bMR4RWsnsTB5nU1z7"
-                  size="large"
-                  forward
-                >
-                  {t("beta.signUp")}
-                </AppButton>
-              </Box>
             </Stack>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box
-              component="img"
-              src={mockupImg}
-              alt={t("beta.mockupAlt")}
-              width={918}
-              height={1767}
+            <Stack spacing={2.5}>
+              <Typography
+                sx={{
+                  color: "text.secondary",
+                  fontSize: "1.025rem",
+                  lineHeight: 1.65,
+                }}
+              >
+                {t("openSource.body")}
+              </Typography>
+              <Stack
+                direction="row"
+                spacing={4}
+                useFlexGap
+                sx={{ flexWrap: "wrap" }}
+              >
+                <MuiLink
+                  href={GITHUB_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={linkSx}
+                >
+                  {t("openSource.github")}
+                </MuiLink>
+                <MuiLink
+                  href={STATUS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={linkSx}
+                >
+                  {t("openSource.status")}
+                </MuiLink>
+                <MuiLink href="mailto:hello@timecalendar.app" sx={linkSx}>
+                  {t("openSource.contact")}
+                </MuiLink>
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* Warm yellow visual plate behind real vertical week crop */}
+          <Box
+            sx={(theme) => ({
+              borderRadius: "28px",
+              backgroundColor: "#FFE15A",
+              px: { xs: 3, sm: 8 },
+              pt: { xs: 5, sm: 7 },
+              pb: 0,
+              overflow: "hidden",
+              ...theme.applyStyles("dark", { backgroundColor: "#332A0E" }),
+            })}
+          >
+            <ScreenshotCrop
+              src={calendarSrc}
+              alt={t("openSource.visualAlt")}
+              y={290}
+              h={1280}
+              radius={22}
               sx={{
-                display: "block",
-                width: "100%",
-                maxWidth: 320,
-                height: "auto",
+                width: { xs: "94%", sm: "52%" },
                 mx: "auto",
+                borderBottomLeftRadius: 0,
+                borderBottomRightRadius: 0,
+                borderBottom: 0,
               }}
             />
-          </Grid>
-        </Grid>
-      </Container>
-    </Box>
+          </Box>
+        </Container>
+      </Box>
+
+      <DarkCtaBandUI
+        title={t("closing.title")}
+        subtitle={t("closing.subtitle")}
+        buttonLabel={t("closing.openWeb")}
+        buttonTo="/app"
+        lang={isEn ? "en" : "fr"}
+      />
+    </>
   )
 }
