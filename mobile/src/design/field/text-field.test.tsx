@@ -406,7 +406,7 @@ describe.each(["ios", "android"] as const)(
 // when `textDecorationLine` is not "none", so a recycled view from a checked
 // checklist note (`line-through`) crossed out the next field's placeholder (the
 // onboarding "L3 Informatique" field). `textDecorationLine: "none"` cannot fix
-// that from JS: it adds no attribute. patches/react-native@*.patch makes every
+// that from JS: it adds no attribute. patches/react-native.patch makes every
 // placeholder name both decorations; this fails if an upgrade drops the patch.
 describe("iOS placeholder decorations", () => {
   it("names strikethrough and underline on every placeholder", () => {

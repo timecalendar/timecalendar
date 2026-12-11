@@ -194,7 +194,7 @@ overrides:
 packageExtensionsChecksum: sha256-EEsI8ScIxK4xx8EC/mOIeEh5UWgz0T0mSMi0sYO7Jfo=
 
 patchedDependencies:
-  react-native@0.88.1: 884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293
+  react-native: 884c79e5770d68466f6f7a8ba454cd3394eb157428ea274406303dc27792b293
 
 importers:
 
