@@ -173,6 +173,10 @@ jobs:
       working-directory: ./web
       run: pnpm run typecheck
 
+    - name: Unit tests
+      working-directory: ./web
+      run: pnpm run test
+
   test-ghcr-retention:
     name: Test GHCR retention contract
     runs-on: ubuntu-latest

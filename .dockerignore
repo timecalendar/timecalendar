@@ -7,7 +7,11 @@ web/Dockerfile
 web/.dockerignore
 web/npm-debug.log
 web/README.md
-web/.next
+web/.output
+web/.nitro
+web/.tanstack
+web/storybook-static
+web/src/routeTree.gen.ts
 web/.git
 web/.env.local
 

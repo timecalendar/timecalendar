@@ -1,58 +1,65 @@
 # TimeCalendar Web
 
-This is the web component of TimeCalendar, built with [Next.js](https://nextjs.org/). The web project serves two main purposes:
+The public site and the in-app import assistant of TimeCalendar, built with
+[TanStack Start](https://tanstack.com/start) (TanStack Router, server-side
+rendering, server functions) on Vite and Nitro, styled with MUI v9 and a small
+TimeCalendar design system documented in Storybook.
 
-1. **Landing Page**: A public-facing website to showcase TimeCalendar features and information
-2. **Assistant WebViews**: Interactive web interfaces embedded within the mobile app for:
-   - Assistant to help users select the right school groups
-   - Tutorial to guide users through importing calendars from school systems
+It serves:
 
-## Getting Started
+1. **The public site**: the landing page, `/about`, the school directory
+   (`/ecoles`, `/ecoles/$seoSlug`, `/universites/$seoSlug`, rendered on the
+   server with their SEO metadata and JSON-LD), the privacy policy and the
+   support pages (French and English).
+2. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
+   to help a student export their timetable from ADE, Hyperplanning, Celcat or
+   any iCal source. They talk to the app through `window.NativeApp.postMessage`.
 
-First, install dependencies:
+## Getting started
 
-```bash
-npm install
-```
-
-Copy the environment configuration file:
-
-```bash
-cp .env.local.sample .env.local
-```
-
-Then, run the development server (serves on port 3006):
+From the repository root, install the workspace and build the API client types:
 
 ```bash
-npm run dev
+pnpm install
+pnpm --filter @timecalendar/api-client run tsc
 ```
 
-Open [http://localhost:3006](http://localhost:3006) with your browser to see the landing page. The assistant WebViews are exercised through the mobile app — see the [app README](../app/README.md) and run `npm run setup` from the repo root to wire up the local dev env.
+Copy the environment file and start the dev server (port 3006):
 
-## Project Structure
+```bash
+cp web/.env.local.sample web/.env.local
+pnpm --dir web run dev
+```
 
-- `/pages` - Next.js pages and API routes
-  - `/assistants` - WebView pages for mobile app integration
-  - `index.tsx` - Landing page
-- `/modules` - Feature modules
-  - `/assistant` - Assistant functionality for group selection
-  - `/home` - Landing page components
-  - `/shared` - Shared components and utilities
+## Runtime configuration
 
-## WebView Integration
+`NEXT_PUBLIC_BACKEND_URL` and `NEXT_PUBLIC_FRONTEND_URL` are read from the
+server's environment at request time (the Kubernetes deployment injects them),
+never inlined at build time. The root route serialises them into
+`window.__TIMECALENDAR_ENV__`, so `getPublicEnv()` from `src/lib/env.ts` works on
+both sides. `VITE_BACKEND_URL` / `VITE_FRONTEND_URL` are accepted as fallbacks.
 
-The assistant pages are designed to be embedded as WebViews in the TimeCalendar mobile app. These provide rich, interactive experiences for:
+## Scripts
 
-- **Group Selection Assistant** (`/assistants/[assistantName]`): Helps users identify and select their correct school groups
-- **Calendar Import Tutorial**: Step-by-step guidance for importing school calendars
+| Script                    | What it does                                                   |
+| ------------------------- | -------------------------------------------------------------- |
+| `dev`                     | Vite dev server with SSR on <http://localhost:3006>            |
+| `build`                   | Production build into `.output/` (Nitro, self-contained)       |
+| `start`                   | Serves `.output/server/index.mjs` (`PORT`, default 3000)       |
+| `typecheck`               | Generates the route tree, then TypeScript 7 `--noEmit`         |
+| `lint` / `lint:check`     | Oxlint (type-aware)                                            |
+| `format` / `format:check` | Oxfmt                                                          |
+| `test`                    | Vitest (jsdom): env contract, WCAG contrast of every token     |
+| `storybook`               | Storybook on <http://localhost:6006>, light/dark scheme toggle |
+| `build-storybook`         | Static Storybook into `storybook-static/`                      |
 
-## Learn More
+## Project structure
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial
-
-## Deployment
-
-The web application is deployed using Docker and Kubernetes. See the main project README for deployment instructions.
+- `src/routes/` — file-based routes (thin: loader, `head`, layout)
+- `src/modules/` — feature modules (home, about, school, assistant, support,
+  privacy-policy, shared chrome)
+- `src/design/` — the design system: tokens (light and dark), the MUI theme
+  (`--tc-*` CSS variables), the OKLCH event appearance shared with the mobile
+  app, presentational components and their stories
+- `src/lib/` — runtime env, API client factory, SEO helpers
+- `public/` — static files served as-is
