@@ -17,13 +17,33 @@ function format(day: Date, zone: string, pattern: string, locale: AppLocale) {
   return formatInTimeZone(day, zone, pattern, { locale: LOCALES[locale] })
 }
 
-/** "Fri 11 Dec" / "ven. 11 déc." — the Home title. */
+/** "Fri 11 Dec" / "ven. 11 déc." — compact date label. */
 export function formatHomeDate(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): string {
   return format(day, zone, "EEE d MMM", locale)
+}
+
+/** "Friday, 11 December" / "Vendredi 11 décembre" — Home's natural date line. */
+export function formatHomeFullDate(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  const pattern = locale === "fr" ? "EEEE d MMMM" : "EEEE, d MMMM"
+  return capitalized(format(day, zone, pattern, locale), locale)
+}
+
+export type HomeGreetingPhase = "morning" | "afternoon" | "evening"
+
+/** Time-of-day greeting phase in the display zone, for a warm arrival without accounts. */
+export function homeGreetingPhase(now: Date, zone: string): HomeGreetingPhase {
+  const hour = Number(format(now, zone, "H", "en"))
+  if (hour >= 5 && hour < 12) return "morning"
+  if (hour >= 12 && hour < 18) return "afternoon"
+  return "evening"
 }
 
 // A label that opens a line: "lundi" reads "Lundi" there.

@@ -1,5 +1,6 @@
 import { router, Stack } from "expo-router"
 import type { TFunction } from "i18next"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -15,6 +16,7 @@ import {
   headerScrollProps,
   pageContentInsets,
   RootPage,
+  ThemedText,
   UndoBanner,
 } from "@/design"
 import { formatClockTime } from "@/features/calendar/data"
@@ -27,14 +29,21 @@ import {
   countsLabel,
   useAgendaColumns,
 } from "./home-screen/agenda-columns"
-import { HomeAgenda } from "./home-screen/home-agenda"
-import { HomeNextDay, HomeNextDayLine } from "./home-screen/home-next-day"
-import { HomeDayCard, homeCanvasBleed } from "./home-screen/home-section"
-import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
 import {
-  HomeSummaryLine,
-  HomeUpdatedLine,
-} from "./home-screen/home-summary-line"
+  HomeAllDayStrip,
+  HomeEarlierDisclosure,
+  HomeLaterToday,
+  HomeStillTodayStrip,
+} from "./home-screen/home-agenda"
+import { HomeNextDayLine } from "./home-screen/home-next-day"
+import {
+  HomeNowStageEvent,
+  HomeNowStageHoliday,
+  HomeNowStageNextDay,
+} from "./home-screen/home-now-stage"
+import { homeCanvasBleed } from "./home-screen/home-section"
+import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
+import { HomeSummaryLine } from "./home-screen/home-summary-line"
 import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
   FUTURE_WINDOW_DAYS,
@@ -42,12 +51,12 @@ import {
   useHomeScreenController,
 } from "./home-screen/use-home-screen-controller"
 
-// The Home tab root under its own native Stack. The large title is today's
-// date (the tab keeps its "Home" label); the line below it states the day's
-// facts or why they may be stale. The screen changes shape by state — loading,
-// a first-run setup canvas, or the day's agenda with what comes next — instead
-// of stacking empty sections. The create idiom is ADR 075's: a trailing iOS bar
-// item, an Android M3 FAB, one label and one testID for the pair.
+// The Home tab root under its own native Stack: "The Quiet Now Stage".
+// Open plain canvas (no grouped card-sea), warm time-of-day arrival in the
+// native header, one crisp architectural Focal Stage for what matters right
+// now (no left-border stripe, no pill badges, no live-tracker progress bar),
+// progressive disclosure for the rest of today, unboxed Prep & deadlines with
+// inline task ticking + Undo, and a whisper-quiet Tomorrow compass.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -76,9 +85,9 @@ export function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ ...headerActions, title: home.title }} />
+      <Stack.Screen options={{ ...headerActions, title: home.greeting }} />
       <RootPage
-        surface="grouped"
+        surface="plain"
         scrollsUnderHeader
         testID="home-responsive-owner"
       >
@@ -87,7 +96,6 @@ export function HomeScreen() {
             {...headerScrollProps(true)}
             testID="home-scroll"
             style={styles.scroll}
-            // The setup canvas is one centered message: nothing to scroll.
             scrollEnabled={!setup}
             bounces={!setup}
             contentContainerStyle={[
@@ -126,8 +134,6 @@ export function HomeScreen() {
           </ScrollView>
         )}
       </RootPage>
-      {/* The Undo banner and the Android FAB share the bottom edge: the FAB
-      steps aside while Undo is on screen, as on the Tasks screen. */}
       {tasks.undo === null ? (
         <FloatingAction
           icon={{ ios: "plus", android: "add" }}
@@ -153,9 +159,18 @@ export function HomeScreen() {
 
 function summaryText(t: TFunction, home: HomeScreenController): string {
   const counts = countsLabel(t, home.counts)
-  if (counts !== undefined) return counts
-  // Nothing today and nothing ahead: one message says both. With a timetable
-  // held it names the classes, so a holiday import still reads as landed.
+  if (counts !== undefined) {
+    if (home.activeToday && home.dayEnd !== undefined) {
+      const endTime = formatClockTime(
+        home.dayEnd,
+        home.locale,
+        home.displayZone,
+        home.uses24HourClock,
+      )
+      return t("home.summary.until", { counts, time: endTime })
+    }
+    return counts
+  }
   if (home.nextDay === undefined && home.allDay.length === 0) {
     return t(
       home.hasTimetable
@@ -208,67 +223,51 @@ function HomeAgendaPage({
   onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
-  // Once nothing timed is left today (a free day or its end), what comes next
-  // matters most, so it rises to the top and takes the screen's card.
-  const comingUpFirst = home.remaining.length === 0
-  const hasTodayRows =
-    home.allDay.length + home.finished.length + home.remaining.length > 0
-  const agendaProps = {
-    allDay: home.allDay,
-    finished: home.finished,
-    remaining: home.remaining,
-    focus: home.focus,
-    examIds: home.examIds,
-    now: home.now,
-    checklistProgress: home.checklistProgress,
-    commands: home.eventCommands,
-    columns,
-    locale: home.locale,
-    displayZone: home.displayZone,
-    uses24HourClock: home.uses24HourClock,
-  }
-  // While today runs, the next day is one line under its card; once today is
-  // over, it takes the card with its rows.
-  const shown = home.nextDayShown
-  const nextDay =
-    shown === undefined ? null : comingUpFirst ? (
-      <HomeNextDay
-        nextDay={shown.day}
-        preview={shown.preview}
-        primary
-        now={home.now}
-        examIds={home.examIds}
-        checklistProgress={home.checklistProgress}
-        commands={home.eventCommands}
-        columns={columns}
-        locale={home.locale}
-        displayZone={home.displayZone}
-        uses24HourClock={home.uses24HourClock}
-        onOpenDay={home.openCalendar}
-      />
-    ) : (
-      <HomeNextDayLine
-        nextDay={shown.day}
-        now={home.now}
-        locale={home.locale}
-        displayZone={home.displayZone}
-        uses24HourClock={home.uses24HourClock}
-        onOpenDay={home.openCalendar}
-      />
-    )
+  const [showEveningEarlier, setShowEveningEarlier] = useState(false)
+
+  // Remaining events after the Focal Stage event (zero duplication).
+  const focusId = home.focus?.event.id
+  const laterEvents =
+    focusId === undefined
+      ? home.remaining
+      : home.remaining.filter((event) => event.id !== focusId)
+
   const tasks = (
     <HomeTasks
       locale={home.locale}
       uses24HourClock={home.uses24HourClock}
+      unreadActivityCount={home.unreadActivityCount}
       onToggle={onToggleTask}
       onDelete={onDeleteTask}
       onOpenTasks={home.openTasks}
+      onAddTask={home.addTask}
+      onOpenActivity={home.openActivity}
     />
+  )
+
+  const holidayMessage = t(
+    home.hasTimetable
+      ? "home.summary.noClassesAhead"
+      : "home.summary.nothingAhead",
+    { count: FUTURE_WINDOW_DAYS },
   )
 
   return (
     <>
       <View style={styles.header}>
+        {home.schoolName === undefined ? null : (
+          <ThemedText
+            testID="home-school"
+            type="footnote"
+            tone="secondary"
+            numberOfLines={1}
+          >
+            {home.schoolName}
+          </ThemedText>
+        )}
+        <ThemedText testID="home-date" type="headline">
+          {home.fullDate}
+        </ThemedText>
         <HomeSummaryLine
           summary={summaryText(t, home)}
           status={home.syncStatus}
@@ -284,32 +283,111 @@ function HomeAgendaPage({
           />
         ) : null}
       </View>
+
       {home.needsCalendar ? (
         <HomeImportRow columns={columns} onImport={home.importCalendar} />
       ) : null}
-      {comingUpFirst ? (
+
+      <HomeAllDayStrip
+        events={home.allDay}
+        examIds={home.examIds}
+        checklistProgress={home.checklistProgress}
+        commands={home.eventCommands}
+        columns={columns}
+      />
+
+      {home.activeToday ? (
         <>
-          {nextDay}
+          {home.focus === undefined ? null : (
+            <HomeNowStageEvent
+              focus={home.focus}
+              exam={home.examIds.has(home.focus.event.id)}
+              progress={home.checklistProgress.get(home.focus.event.id)}
+              columns={columns}
+              locale={home.locale}
+              displayZone={home.displayZone}
+              uses24HourClock={home.uses24HourClock}
+              commands={home.eventCommands}
+            />
+          )}
+          <HomeLaterToday
+            finished={home.finished}
+            later={laterEvents}
+            focus={home.focus}
+            dayEnd={home.dayEnd}
+            examIds={home.examIds}
+            now={home.now}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            columns={columns}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+            onOpenToday={() => home.openCalendar(home.now)}
+          />
           {tasks}
-          {hasTodayRows ? (
-            <View style={[styles.later, homeCanvasBleed]}>
-              <HomeAgenda {...agendaProps} title={t("home.today.title")} />
-            </View>
-          ) : null}
+          {home.nextDay === undefined ? null : (
+            <HomeNextDayLine
+              nextDay={home.nextDay}
+              now={home.now}
+              locale={home.locale}
+              displayZone={home.displayZone}
+              uses24HourClock={home.uses24HourClock}
+              onOpenDay={home.openCalendar}
+            />
+          )}
         </>
       ) : (
         <>
-          <HomeDayCard testID="home-today-card">
-            <HomeAgenda {...agendaProps} />
-          </HomeDayCard>
-          {nextDay}
+          <HomeStillTodayStrip
+            events={home.remainingPersonal}
+            examIds={home.examIds}
+            checklistProgress={home.checklistProgress}
+            commands={home.eventCommands}
+            columns={columns}
+            locale={home.locale}
+            displayZone={home.displayZone}
+            uses24HourClock={home.uses24HourClock}
+          />
+          {home.nextDay !== undefined ? (
+            <HomeNowStageNextDay
+              nextDay={home.nextDay}
+              hadClassesToday={home.counts.classes > 0}
+              now={home.now}
+              locale={home.locale}
+              displayZone={home.displayZone}
+              uses24HourClock={home.uses24HourClock}
+              onOpenDay={home.openCalendar}
+            />
+          ) : (
+            <HomeNowStageHoliday
+              message={holidayMessage}
+              updatedText={
+                home.freshAt === undefined
+                  ? undefined
+                  : freshText(t, home, home.freshAt)
+              }
+            />
+          )}
           {tasks}
+          {home.finished.length > 0 ? (
+            <View style={[styles.eveningEarlier, homeCanvasBleed]}>
+              <HomeEarlierDisclosure
+                finished={home.finished}
+                expanded={showEveningEarlier}
+                onToggle={() => setShowEveningEarlier((shown) => !shown)}
+                examIds={home.examIds}
+                checklistProgress={home.checklistProgress}
+                commands={home.eventCommands}
+                columns={columns}
+                locale={home.locale}
+                displayZone={home.displayZone}
+                uses24HourClock={home.uses24HourClock}
+                withTopSeparator
+              />
+            </View>
+          ) : null}
         </>
-      )}
-      {home.freshAt === undefined ? null : (
-        <View style={styles.later}>
-          <HomeUpdatedLine text={freshText(t, home, home.freshAt)} />
-        </View>
       )}
     </>
   )
@@ -321,7 +399,6 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1 },
   lane: { flexGrow: 1 },
   androidContent: { paddingBottom: Layout.fabClearance },
-  header: { gap: Spacing.twoHalf, marginBottom: Spacing.three },
-  // The blocks after the sections start one section gap below them.
-  later: { marginTop: PageRhythm.sectionGap },
+  header: { gap: Spacing.one, marginBottom: Spacing.four },
+  eveningEarlier: { marginTop: PageRhythm.sectionGap },
 })

@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext } from "react"
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native"
 
+import { ColorDot } from "@/design/color-dot/color-dot"
 import { EventSurfaceContext } from "@/design/event-surface/event-surface-context"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
@@ -61,6 +62,8 @@ export type EventRowSurfaceProps = {
   eventColor: string
   /** Fills the row with the event's surface tint (the row in focus). */
   tinted?: boolean
+  /** Draws a 1px hairline border tuned to the event's surface. */
+  bordered?: boolean
   testID?: string | undefined
   style?: StyleProp<EventRowSurfaceLayoutStyle>
   children: ReactNode
@@ -69,6 +72,7 @@ export type EventRowSurfaceProps = {
 export function EventRowSurface({
   eventColor,
   tinted = false,
+  bordered = false,
   testID,
   style,
   children,
@@ -91,12 +95,35 @@ export function EventRowSurface({
             style,
             radius === undefined ? null : { borderRadius: radius },
             tinted ? { backgroundColor: appearance.surface } : null,
+            bordered
+              ? {
+                  borderWidth: 1,
+                  borderColor: appearance.increasedContrast
+                    ? appearance.outline
+                    : appearance.border,
+                }
+              : null,
           ]}
         >
           {children}
         </View>
       </EventSurfaceContext.Provider>
     </AccentContext.Provider>
+  )
+}
+
+/** A quiet static course-color dot for use inside an EventRowSurface. */
+export function EventAccentDot({ testID }: { testID?: string | undefined }) {
+  const appearance = useContext(AccentContext)
+  if (appearance === undefined) {
+    throw new Error("EventAccentDot must be rendered inside an EventRowSurface")
+  }
+  return (
+    <ColorDot
+      color={appearance.accent}
+      size="small"
+      {...(testID === undefined ? {} : { testID })}
+    />
   )
 }
 

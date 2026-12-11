@@ -67,6 +67,35 @@ export function latestCalendarUpdate(
 }
 
 /**
+ * The shared school name when every held calendar with a school belongs to
+ * the same institution, else undefined.
+ */
+export function singleSchoolName(
+  calendars: readonly { schoolName?: string | undefined }[],
+): string | undefined {
+  let found: string | undefined
+  for (const calendar of calendars) {
+    const trimmed = calendar.schoolName?.trim()
+    if (trimmed === undefined || trimmed.length === 0) continue
+    if (found === undefined) found = trimmed
+    else if (found !== trimmed) return undefined
+  }
+  return found
+}
+
+/** Latest end time among non-canceled timed events, for day-pace copy. */
+export function lastTimedEnd(
+  timed: readonly CalendarEvent[],
+): Date | undefined {
+  let latest: Date | undefined
+  for (const event of timed) {
+    if (event.canceled) continue
+    if (latest === undefined || event.endsAt > latest) latest = event.endsAt
+  }
+  return latest
+}
+
+/**
  * Whether today still holds a class that takes place. Personal events never
  * hold the day open: a late gym session stays listed, but once the last class
  * is over the evening already looks ahead to the next active day.

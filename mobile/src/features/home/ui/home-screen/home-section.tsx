@@ -1,57 +1,11 @@
-import type { ReactNode } from "react"
-import { Platform, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
-import { useListPalette } from "@/components/chrome"
-import {
-  Button,
-  EventRowRadiusContext,
-  groupedRadius,
-  joinRowName,
-  ThemedText,
-} from "@/design"
-import { ListGeometry, PageRhythm, Radii, Spacing, useTheme } from "@/theme"
-
-// Home's hierarchy: today (or, once today is done, the next active day) sits
-// in the screen's one card; what comes after sits on the canvas under quiet
-// headers, so it never outweighs the day in hand.
-
-// The card's inset on every side; rows inside it round to the card's radius
-// less this, so Android's 28 card holds 16 rows and iOS 26's 24 holds 12.
-const CARD_INSET = Spacing.twoHalf
-
-/** The screen's one card, holding the day in hand. */
-export function HomeDayCard({
-  testID,
-  children,
-}: {
-  testID?: string | undefined
-  children: ReactNode
-}) {
-  const palette = useListPalette()
-  const radius = groupedRadius()
-  return (
-    <View
-      testID={testID}
-      style={[
-        styles.card,
-        { backgroundColor: palette.surface, borderRadius: radius },
-      ]}
-    >
-      {/* The focus tint sits concentric inside the card: its radius is the
-          card's less the inset, and the inset is the same on all four sides. */}
-      <EventRowRadiusContext.Provider
-        value={Math.max(radius - CARD_INSET, Radii.small)}
-      >
-        {children}
-      </EventRowRadiusContext.Provider>
-    </View>
-  )
-}
+import { Button, joinRowName, ThemedText } from "@/design"
+import { ListGeometry, PageRhythm, Spacing } from "@/theme"
 
 /**
- * Sections on the canvas bleed out by the rows' own padding, so their text
- * lines up with the page margin (the summary line, the card's edge) instead of
- * sitting a second 16 in.
+ * Sections on the open canvas bleed out by the rows' own horizontal padding so
+ * row text lines up cleanly with the page margin and the Focal Stage edge.
  */
 export const homeCanvasBleed = {
   marginHorizontal: -ListGeometry.rowPaddingHorizontal,
@@ -66,50 +20,34 @@ export type HomeSectionAction = {
 }
 
 /**
- * A secondary section's header on the canvas: a quiet title (with an optional
- * tag such as "Next week"), a detail line under it, and one trailing link.
+ * An open-canvas section header on Home: crisp headline title on the left,
+ * optional quiet detail beneath it, and one trailing text link.
  */
 export function HomeSectionHeader({
   title,
-  tag,
   detail,
   action,
   flush = false,
   testID,
 }: {
   title: string
-  tag?: string | undefined
   detail?: string | undefined
   action?: HomeSectionAction | undefined
-  /** At the top of the page, where the summary line already spaces it. */
   flush?: boolean
   testID: string
 }) {
-  const theme = useTheme()
   return (
     <View style={[styles.header, flush ? styles.flush : null]}>
       <View
         accessible
         accessibilityRole="header"
-        accessibilityLabel={joinRowName([title, tag, detail])}
+        accessibilityLabel={joinRowName([title, detail])}
         testID={testID}
         style={styles.headerText}
       >
-        <View style={styles.titleLine}>
-          <ThemedText type="label" tone="secondary" numberOfLines={2}>
-            {title}
-          </ThemedText>
-          {tag === undefined ? null : (
-            <ThemedText
-              type="footnote"
-              tone="secondary"
-              testID={`${testID}-tag`}
-              style={[styles.tag, { backgroundColor: theme.backgroundElement }]}
-            >
-              {tag}
-            </ThemedText>
-          )}
-        </View>
+        <ThemedText type="headline" numberOfLines={2}>
+          {title}
+        </ThemedText>
         {detail === undefined ? null : (
           <ThemedText
             type="footnote"
@@ -138,14 +76,9 @@ export function HomeSectionHeader({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: CARD_INSET,
-    overflow: "hidden",
-    ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : {}),
-  },
   header: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: Spacing.two,
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
     paddingTop: PageRhythm.sectionGap,
@@ -153,15 +86,4 @@ const styles = StyleSheet.create({
   },
   flush: { paddingTop: 0 },
   headerText: { flex: 1, gap: Spacing.half },
-  titleLine: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: Spacing.one,
-  },
-  tag: {
-    overflow: "hidden",
-    borderRadius: Spacing.one,
-    paddingHorizontal: Spacing.one,
-  },
 })

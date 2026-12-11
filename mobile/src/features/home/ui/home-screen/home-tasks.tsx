@@ -2,7 +2,14 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
-import { haptics, ListPlainContext, ListSection, ThemedText } from "@/design"
+import {
+  haptics,
+  Icon,
+  ListPlainContext,
+  ListRow,
+  ListSection,
+  ThemedText,
+} from "@/design"
 import {
   type HubTask,
   type TaskBucketKey,
@@ -10,11 +17,11 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
-import { ListGeometry, Spacing } from "@/theme"
+import { IconSize, ListGeometry, Spacing, useTheme } from "@/theme"
 
 import { homeCanvasBleed, HomeSectionHeader } from "./home-section"
 
-// How many open tasks Home lists before "See all" takes over.
+// How many open tasks Home lists before "All tasks" takes over.
 const MAX_HOME_TASKS = 3
 // Home lists what is due this week; later tasks wait in the hub.
 const HOME_BUCKETS: readonly TaskBucketKey[] = ["overdue", "today", "thisWeek"]
@@ -74,22 +81,29 @@ export function useHomeTaskUndo() {
 export type HomeTasksProps = {
   locale: "fr" | "en"
   uses24HourClock: boolean | null
+  unreadActivityCount: number
   onToggle: (task: HubTask) => void
   onDelete: (task: HubTask) => void
   onOpenTasks: () => void
+  onAddTask: () => void
+  onOpenActivity: () => void
 }
 
-// Tasks & exams on the canvas under today: the next exam with its countdown,
-// then this week's open tasks (overdue first), each ticked right here. With
-// nothing due it is one quiet line, so a calm week stays calm.
+// Open-canvas "Prep & deadlines" desk: next exam, up to 3 urgent tickable
+// tasks, an always-reachable "+ Add a task" row, and a discreet timetable
+// updates row shown only when unread updates exist.
 export function HomeTasks({
   locale,
   uses24HourClock,
+  unreadActivityCount,
   onToggle,
   onDelete,
   onOpenTasks,
+  onAddTask,
+  onOpenActivity,
 }: HomeTasksProps) {
   const { t } = useTranslation()
+  const theme = useTheme()
   const hub = useTasksHub()
   const format = { now: hub.now, locale, zone: hub.zone, uses24HourClock }
   const tasks = HOME_BUCKETS.flatMap(
@@ -105,7 +119,7 @@ export function HomeTasks({
     <View testID="home-tasks" style={homeCanvasBleed}>
       <HomeSectionHeader
         testID="home-tasks-title"
-        title={t("home.tasks.title")}
+        title={t("home.tasks.prepTitle")}
         action={{
           label: t("home.tasks.seeAll"),
           accessibilityLabel: t("home.tasks.seeAllLabel"),
@@ -114,17 +128,18 @@ export function HomeTasks({
           testID: "home-tasks-see-all",
         }}
       />
-      {!hub.ready ? null : quiet ? (
-        <ThemedText
-          testID="home-tasks-none"
-          type="callout"
-          tone="secondary"
-          style={styles.none}
-        >
-          {t("home.tasks.nothingDue")}
-        </ThemedText>
-      ) : (
+      {!hub.ready ? null : (
         <ListPlainContext.Provider value>
+          {quiet ? (
+            <ThemedText
+              testID="home-tasks-none"
+              type="callout"
+              tone="secondary"
+              style={styles.none}
+            >
+              {t("home.tasks.nothingDue")}
+            </ThemedText>
+          ) : null}
           <ListSection testID="home-tasks-list" style={styles.list}>
             {exam === undefined ? null : (
               <LedgerExamRow
@@ -143,6 +158,49 @@ export function HomeTasks({
                 {...format}
               />
             ))}
+            <ListRow
+              key="add-task"
+              testID="home-tasks-add"
+              label={t("home.tasks.addTask")}
+              leading={{
+                element: (
+                  <Icon
+                    ios="plus"
+                    android="add"
+                    size={IconSize.medium}
+                    color={theme.actionText}
+                    scaling="fixed"
+                  />
+                ),
+                width: IconSize.large,
+              }}
+              onPress={onAddTask}
+            />
+            {unreadActivityCount > 0 ? (
+              <ListRow
+                key="activity-unread"
+                testID="home-activity-unread"
+                label={t("home.activity.unread", {
+                  count: unreadActivityCount,
+                })}
+                value={t("home.activity.view")}
+                hint={t("home.activity.hint")}
+                leading={{
+                  element: (
+                    <Icon
+                      ios="bell.badge"
+                      android="notifications"
+                      size={IconSize.medium}
+                      color={theme.actionText}
+                      scaling="fixed"
+                    />
+                  ),
+                  width: IconSize.large,
+                }}
+                trailing="chevron"
+                onPress={onOpenActivity}
+              />
+            ) : null}
           </ListSection>
         </ListPlainContext.Provider>
       )}
@@ -154,6 +212,7 @@ const styles = StyleSheet.create({
   list: { marginBottom: 0 },
   none: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
-    paddingVertical: Spacing.one,
+    paddingTop: Spacing.one,
+    paddingBottom: Spacing.one,
   },
 })

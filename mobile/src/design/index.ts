@@ -40,6 +40,7 @@ export {
   EVENT_ACCENT_BAR_WIDTH,
   EventAccentBar,
   type EventAccentBarProps,
+  EventAccentDot,
   EventRowRadiusContext,
   EventRowSurface,
   type EventRowSurfaceLayoutStyle,

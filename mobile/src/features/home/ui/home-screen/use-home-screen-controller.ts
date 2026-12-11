@@ -5,6 +5,7 @@ import { Share } from "react-native"
 
 import { useIsOnline } from "@/api/query-managers"
 import { haptics } from "@/design"
+import { useActivityState } from "@/features/activity/data"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   addDaysInZone,
@@ -27,16 +28,21 @@ import { useChecklistProgress } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import {
   agendaFocus,
+  classesRemain,
   dayCounts,
   eventsForDay,
   formatHomeDate,
+  formatHomeFullDate,
+  homeGreetingPhase,
   homeMode,
   homeSyncStatus,
   homeUpdatedAt,
+  lastTimedEnd,
   latestCalendarUpdate,
   NEXT_DAY_PREVIEW_MAX,
   nextActiveDay,
   nextDayPreview,
+  singleSchoolName,
   splitDayEvents,
   splitFinished,
   useExamTypeUids,
@@ -123,8 +129,24 @@ export function useHomeScreenController() {
   const { sync: syncCalendars, isSyncing, isError } = useSyncCalendars()
   const isOnline = useIsOnline()
   const userCalendars = useUserCalendarsSnapshot()
+  const activity = useActivityState()
   const calendarsFailed = userCalendars.error !== undefined
   const calendarCount = userCalendars.calendars.length
+  const hasTimetable = calendarCount > 0
+  const schoolName = singleSchoolName(userCalendars.calendars)
+  const dayEnd = lastTimedEnd(timed)
+  // Today stays active while a synced class remains (or, for personal-only
+  // students with no timetable, while any timed event remains). Once the
+  // academic day ends, the next active school day steps onto the Focal Stage
+  // while any remaining evening personal event stays clearly labeled above it.
+  const activeToday = hasTimetable
+    ? classesRemain(remaining)
+    : remaining.length > 0
+  const remainingPersonal = activeToday
+    ? []
+    : remaining.filter(
+        (event) => !event.canceled && event.identity.source === "personal",
+      )
   const mode = homeMode({
     calendarsReady: userCalendars.ready,
     calendarsFailed,
@@ -150,6 +172,7 @@ export function useHomeScreenController() {
   const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
   // No haptic: Add only navigates (the haptics contract skips navigation).
   const addEvent = () => router.push(personalEventFormRoute())
+  const addTask = () => router.push("/task-add")
   // The row context menu's commands (open, edit, share, hide) — the same
   // actions event details offers, one long-press away.
   const editEvent = (event: CalendarEvent) =>
@@ -182,6 +205,10 @@ export function useHomeScreenController() {
       params: { focusDate: dayKey(day, displayZone) },
     })
   const openTasks = () => router.push("/tasks")
+  const openActivity = () => router.push("/activity")
+
+  const greetingPhase = homeGreetingPhase(now, displayZone)
+  const greeting = t(`home.greeting.${greetingPhase}`)
 
   return {
     now,
@@ -189,6 +216,13 @@ export function useHomeScreenController() {
     displayZone,
     uses24HourClock,
     title: formatHomeDate(now, locale, displayZone),
+    greeting,
+    fullDate: formatHomeFullDate(now, locale, displayZone),
+    schoolName,
+    dayEnd,
+    activeToday,
+    remainingPersonal,
+    unreadActivityCount: hasTimetable ? activity.unreadCount : 0,
     mode,
     counts,
     allDay,
@@ -199,7 +233,7 @@ export function useHomeScreenController() {
     checklistProgress,
     nextDay,
     nextDayShown,
-    hasTimetable: calendarCount > 0,
+    hasTimetable,
     needsCalendar,
     syncStatus,
     updatedAt,
@@ -215,9 +249,11 @@ export function useHomeScreenController() {
     },
     hideFailed,
     addEvent,
+    addTask,
     importCalendar,
     openCalendar,
     openTasks,
+    openActivity,
   }
 }
 

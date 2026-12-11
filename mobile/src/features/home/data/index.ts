@@ -6,7 +6,10 @@ export {
   formatHomeDayHeading,
   formatHomeDayName,
   formatHomeDayParts,
+  formatHomeFullDate,
   formatUpdatedAt,
+  type HomeGreetingPhase,
+  homeGreetingPhase,
   isInLaterWeek,
   isTomorrow,
 } from "./format"
@@ -17,7 +20,9 @@ export {
   type HomeSyncStatus,
   homeSyncStatus,
   homeUpdatedAt,
+  lastTimedEnd,
   latestCalendarUpdate,
+  singleSchoolName,
 } from "./home-state"
 export {
   type AgendaFocus,

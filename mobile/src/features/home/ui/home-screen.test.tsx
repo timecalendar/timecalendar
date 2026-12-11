@@ -62,6 +62,17 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTasksHub: jest.fn(),
 }))
 
+jest.mock("@/features/activity/data", () => ({
+  ...jest.requireActual("@/features/activity/data"),
+  useActivityState: () => ({
+    lastReadAt: null,
+    unreadCount: 0,
+    lastSuccessfulRefreshAt: null,
+    olderPageCursor: null,
+    olderPageComplete: false,
+  }),
+}))
+
 jest.mock("@/api/query-managers", () => ({
   ...jest.requireActual("@/api/query-managers"),
   useIsOnline: jest.fn(),
@@ -182,6 +193,9 @@ function syncState(overrides = {}) {
 function tasksHub(overrides = {}) {
   return {
     ready: true,
+    now: new Date(2026, 5, 16, 12, 0),
+    zone: "Europe/Paris",
+    groups: { open: [], completed: [] },
     summary: { open: 0, overdue: 0, today: 0, nextExam: undefined },
     ...overrides,
   }
