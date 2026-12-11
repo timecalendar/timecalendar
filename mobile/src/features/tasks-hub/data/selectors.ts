@@ -170,12 +170,13 @@ export interface UpcomingExam {
   event: CalendarEvent
   countdown: Countdown
   source?: ExamResolutionSource | undefined
+  autoDetected?: boolean | undefined
 }
 
 export const MAX_EXAMS = 12
 
-/** Exams not yet over, soonest first, each with its countdown. */
-export function selectUpcomingExams(
+/** All upcoming non-canceled exams (uncapped) so subject counts stay accurate. */
+export function selectAllUpcomingExams(
   events: readonly CalendarEvent[],
   examTypeUids: ReadonlySet<string>,
   now: Date,
@@ -186,15 +187,40 @@ export function selectUpcomingExams(
     .flatMap((event) => {
       if (event.canceled || !isNotFinished(event, now, zone)) return []
       const resolution = resolveExamEvent(event, examTypeUids, overrides)
-      return resolution.isExam ? [{ event, source: resolution.source }] : []
+      return resolution.isExam
+        ? [
+            {
+              event,
+              source: resolution.source,
+              autoDetected: resolution.autoDetected,
+            },
+          ]
+        : []
     })
     .sort((a, b) => a.event.startsAt.getTime() - b.event.startsAt.getTime())
-    .slice(0, MAX_EXAMS)
-    .map(({ event, source }) => ({
+    .map(({ event, source, autoDetected }) => ({
       event,
       countdown: countdownFor(event, now, zone),
       source,
+      autoDetected,
     }))
+}
+
+/** Exams not yet over, soonest first, each with its countdown. */
+export function selectUpcomingExams(
+  events: readonly CalendarEvent[],
+  examTypeUids: ReadonlySet<string>,
+  now: Date,
+  zone: string,
+  overrides?: ExamOverridesInput | undefined,
+): UpcomingExam[] {
+  return selectAllUpcomingExams(
+    events,
+    examTypeUids,
+    now,
+    zone,
+    overrides,
+  ).slice(0, MAX_EXAMS)
 }
 
 /**

@@ -113,7 +113,7 @@ export function TasksHubScreen() {
 
   const dismissExam = (exam: UpcomingExam) => {
     const snapshot = examOverrides
-    const { event, source } = exam
+    const { event, source, autoDetected } = exam
     const rawTitle =
       event.identity.source === "synced"
         ? (event.originalTitle ?? event.title)
@@ -128,11 +128,11 @@ export function TasksHubScreen() {
     }
 
     if (source === "manual-occurrence") {
-      applyDismiss(examActions.clearByUid(event.id))
-      return
-    }
-    if (source === "manual-subject" && rawTitle !== undefined) {
-      applyDismiss(examActions.clearBySubject(rawTitle, event.id))
+      applyDismiss(
+        autoDetected === true
+          ? examActions.dismissByUid(event.id)
+          : examActions.clearByUid(event.id),
+      )
       return
     }
 
@@ -153,7 +153,11 @@ export function TasksHubScreen() {
           {
             text: t("tasksHub.exam.dismissScope.allSessions", { count }),
             onPress: () =>
-              applyDismiss(examActions.dismissBySubject(rawTitle, event.id)),
+              applyDismiss(
+                source === "manual-subject" && autoDetected !== true
+                  ? examActions.clearBySubject(rawTitle, event.id)
+                  : examActions.dismissBySubject(rawTitle, event.id),
+              ),
           },
           { text: t("common.cancel"), style: "cancel" },
         ],
@@ -167,13 +171,11 @@ export function TasksHubScreen() {
 
   const restoreExam = (exam: UpcomingExam) => {
     const { event, source } = exam
-    const rawTitle =
-      event.identity.source === "synced"
-        ? (event.originalTitle ?? event.title)
-        : undefined
+    // Per-row restore always targets just this session (markByUid overrides a
+    // subject-wide dismissal without silently clearing the subject rule).
     const ok =
-      source === "dismissed-subject" && rawTitle !== undefined
-        ? examActions.clearBySubject(rawTitle, event.id)
+      source === "dismissed-subject"
+        ? examActions.markByUid(event.id)
         : examActions.clearByUid(event.id)
     if (ok) haptics.selection()
     else haptics.error()

@@ -16,7 +16,6 @@ import {
 } from "@/db"
 import { parseJsonArray } from "@/storage"
 
-import { normalizeExamSubjectKey } from "./exam-overrides"
 import { decodeFields } from "./sync/types"
 
 // The RICH event-details read — the FIRST consumer of the verbatim calendar_events
@@ -250,31 +249,24 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
 }
 
 /**
- * Counts how many synced calendar_events rows share `rawTitle`'s normalized
- * subject key, so Event Details knows whether dismissing a false-positive exam
- * affects one occurrence or a recurring series.
+ * Counts synced calendar_events rows matching `rawTitle`, so Event Details
+ * knows whether dismissing a false-positive exam affects one session or a
+ * recurring series without a full-table GROUP BY scan.
  */
 export function useSubjectOccurrenceCount(
   rawTitle: string | undefined,
 ): number {
-  const targetKey = normalizeExamSubjectKey(rawTitle)
-  const grouped = useLiveQuery(
+  const trimmed = rawTitle?.trim() ?? ""
+  const matching = useLiveQuery(
     db
-      .select({
-        title: calendarEvents.title,
-        occurrences: sql<number>`count(*)`,
-      })
+      .select({ uid: calendarEvents.uid })
       .from(calendarEvents)
-      .where(targetKey === "" ? sql`0` : sql`1 = 1`)
-      .groupBy(calendarEvents.title),
-    [targetKey],
+      .where(
+        trimmed === "" || rawTitle === undefined
+          ? sql`0`
+          : eq(calendarEvents.title, rawTitle),
+      ),
+    [rawTitle ?? ""],
   )
-  if (targetKey === "") return 0
-  let total = 0
-  for (const row of grouped.data) {
-    if (normalizeExamSubjectKey(row.title) === targetKey) {
-      total += Number(row.occurrences)
-    }
-  }
-  return total
+  return trimmed === "" ? 0 : matching.data.length
 }

@@ -130,16 +130,11 @@ function ResolvedEventDetails({
         feedback(examActions.dismissBySubject(rawTitle, event.id))
       }
     },
-    onReset: () => {
-      if (
-        (examResolution.source === "manual-subject" ||
-          examResolution.source === "dismissed-subject") &&
-        rawTitle !== undefined
-      ) {
+    onResetOccurrence: () => feedback(examActions.clearByUid(event.id)),
+    onResetSubject: () => {
+      if (rawTitle !== undefined) {
         feedback(examActions.clearBySubject(rawTitle, event.id))
-        return
       }
-      feedback(examActions.clearByUid(event.id))
     },
   }
 

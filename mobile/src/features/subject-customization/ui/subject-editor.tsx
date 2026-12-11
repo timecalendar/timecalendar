@@ -26,6 +26,7 @@ import {
 } from "@/design"
 import {
   getSubjectExamOverride,
+  hasExamKeyword,
   type SubjectExamOverride,
   useExamOverrideActions,
   useExamOverrides,
@@ -79,6 +80,33 @@ function isDirty(values: EditorValues, initial: EditorValues): boolean {
     values.note.trim() !== initial.note.trim() ||
     values.examRule !== initial.examRule
   )
+}
+
+function subjectFieldsChanged(
+  values: EditorValues,
+  initial: EditorValues,
+): boolean {
+  return (
+    values.customTitle.trim() !== initial.customTitle.trim() ||
+    values.color !== initial.color ||
+    values.emoji !== initial.emoji ||
+    values.note.trim() !== initial.note.trim()
+  )
+}
+
+function previewMetadata(entry: SubjectEntry, values: EditorValues) {
+  const color =
+    values.color || entry.feedColor || entry.color || SUBJECT_PALETTE[4]
+  const baseTitle =
+    values.customTitle.trim().length > 0
+      ? values.customTitle.trim()
+      : entry.rawTitle
+  const title = values.emoji !== "" ? `${values.emoji} ${baseTitle}` : baseTitle
+  const showExamBadge =
+    values.examRule === "forced" ||
+    (values.examRule === "auto" &&
+      (hasExamKeyword(baseTitle) || hasExamKeyword(entry.rawTitle)))
+  return { color, title, showExamBadge }
 }
 
 function applySubjectExamRule(
@@ -294,12 +322,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
 
   const onSave = () =>
     void write(async () => {
-      const subjectChanged =
-        values.customTitle.trim() !== initial.customTitle.trim() ||
-        values.color !== initial.color ||
-        values.emoji !== initial.emoji ||
-        values.note.trim() !== initial.note.trim()
-      const subjectOk = subjectChanged
+      const subjectOk = subjectFieldsChanged(values, initial)
         ? await save({
             rawTitle: entry.rawTitle,
             customTitle: values.customTitle,
@@ -343,16 +366,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
     )
   }
 
-  const previewColor =
-    values.color || entry.feedColor || entry.color || SUBJECT_PALETTE[4]
-  const previewTitleBase =
-    values.customTitle.trim().length > 0
-      ? values.customTitle.trim()
-      : entry.rawTitle
-  const previewTitle =
-    values.emoji !== ""
-      ? `${values.emoji} ${previewTitleBase}`
-      : previewTitleBase
+  const preview = previewMetadata(entry, values)
 
   return (
     <>
@@ -382,9 +396,9 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         ) : null}
 
         <SubjectTilePreview
-          color={previewColor}
-          title={previewTitle}
-          showExamBadge={values.examRule === "forced"}
+          color={preview.color}
+          title={preview.title}
+          showExamBadge={preview.showExamBadge}
         />
 
         <ListSection

@@ -1,6 +1,7 @@
 import type { SFSymbol } from "expo-symbols"
 import * as WebBrowser from "expo-web-browser"
 import type { TFunction } from "i18next"
+import type { ReactElement } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, Platform, StyleSheet, View } from "react-native"
 
@@ -56,7 +57,8 @@ export interface EventExamControl {
   onMarkSubject: () => void
   onDismissOccurrence: () => void
   onDismissSubject: () => void
-  onReset: () => void
+  onResetOccurrence: () => void
+  onResetSubject: () => void
 }
 
 // The event-details canvas on the inset-grouped surface, Apple Calendar style:
@@ -242,17 +244,91 @@ function formatDuration(milliseconds: number, t: TFunction): string {
   return t("eventDetails.duration.hoursMinutes", { hours, minutes })
 }
 
-function EventExamSection({
+function ExamSectionIcon({ active }: { active: boolean }) {
+  const theme = useTheme()
+  return (
+    <Icon
+      ios="graduationcap.fill"
+      android="school"
+      size={DETAIL_ICON}
+      color={active ? theme.primaryStrong : theme.textSecondary}
+      scaling="fixed"
+    />
+  )
+}
+
+function NotExamSection({
+  control,
+  canScopeToSubject,
+  leading,
+}: {
+  control: EventExamControl
+  canScopeToSubject: boolean
+  leading: { element: ReactElement; width: number }
+}) {
+  const { t } = useTranslation()
+  const { resolution } = control
+  if (!resolution.isOverridden) {
+    return (
+      <ListSection testID="event-details-exam-section">
+        <ListRow
+          testID="event-details-exam-mark"
+          leading={leading}
+          label={t("eventDetails.exam.mark")}
+          hint={t("eventDetails.exam.markHint")}
+          onPress={control.onMarkOccurrence}
+        />
+      </ListSection>
+    )
+  }
+  if (resolution.source === "dismissed-subject") {
+    return (
+      <ListSection testID="event-details-exam-section">
+        <ListRow
+          key="restore-occurrence"
+          testID="event-details-exam-restore-occurrence"
+          leading={leading}
+          label={t("eventDetails.exam.restoreThisSession")}
+          subtitle={t("eventDetails.exam.dismissedSubjectByYou")}
+          onPress={control.onMarkOccurrence}
+        />
+        {canScopeToSubject ? (
+          <ListRow
+            key="restore-subject"
+            testID="event-details-exam-restore"
+            label={t("eventDetails.exam.resetSubject")}
+            onPress={control.onResetSubject}
+          />
+        ) : null}
+      </ListSection>
+    )
+  }
+  return (
+    <ListSection testID="event-details-exam-section">
+      <ListRow
+        testID="event-details-exam-restore"
+        leading={leading}
+        label={t("eventDetails.exam.restore")}
+        subtitle={t("eventDetails.exam.dismissedByYou")}
+        onPress={control.onResetOccurrence}
+      />
+    </ListSection>
+  )
+}
+
+function ActiveExamSection({
   control,
   displayTitle,
+  canScopeToSubject,
+  leading,
 }: {
   control: EventExamControl
   displayTitle: string | undefined
+  canScopeToSubject: boolean
+  leading: { element: ReactElement; width: number }
 }) {
   const { t } = useTranslation()
-  const theme = useTheme()
   const { resolution, rawTitle, occurrenceCount } = control
-  const canScopeToSubject = rawTitle !== undefined && rawTitle.trim().length > 0
 
   const onDismissAuto = () => {
     if (canScopeToSubject && occurrenceCount > 1) {
@@ -287,61 +363,21 @@ function EventExamSection({
     control.onDismissOccurrence()
   }
 
-  const leadingExamIcon = {
-    element: (
-      <Icon
-        ios="graduationcap.fill"
-        android="school"
-        size={DETAIL_ICON}
-        color={resolution.isExam ? theme.primaryStrong : theme.textSecondary}
-        scaling="fixed"
-      />
-    ),
-    width: DETAIL_ICON,
-  }
-
-  if (!resolution.isExam) {
-    if (resolution.isOverridden) {
-      const subtitle =
-        resolution.source === "dismissed-subject"
-          ? t("eventDetails.exam.dismissedSubjectByYou")
-          : t("eventDetails.exam.dismissedByYou")
-      return (
-        <ListSection testID="event-details-exam-section">
-          <ListRow
-            testID="event-details-exam-restore"
-            leading={leadingExamIcon}
-            label={t("eventDetails.exam.restore")}
-            subtitle={subtitle}
-            onPress={control.onReset}
-          />
-        </ListSection>
-      )
-    }
-    return (
-      <ListSection testID="event-details-exam-section">
-        <ListRow
-          testID="event-details-exam-mark"
-          leading={leadingExamIcon}
-          label={t("eventDetails.exam.mark")}
-          hint={t("eventDetails.exam.markHint")}
-          onPress={control.onMarkOccurrence}
-        />
-      </ListSection>
-    )
-  }
-
   if (resolution.source === "manual-occurrence") {
     return (
       <ListSection testID="event-details-exam-section">
         <ListRow
           key="reset"
           testID="event-details-exam-reset"
-          leading={leadingExamIcon}
+          leading={leading}
           label={t("eventDetails.exam.notExam")}
           subtitle={t("eventDetails.exam.markedByYou")}
           hint={t("eventDetails.exam.notExamHint")}
-          onPress={control.onReset}
+          onPress={
+            resolution.autoDetected
+              ? control.onDismissOccurrence
+              : control.onResetOccurrence
+          }
         />
         {canScopeToSubject ? (
           <ListRow
@@ -359,12 +395,22 @@ function EventExamSection({
     return (
       <ListSection testID="event-details-exam-section">
         <ListRow
-          testID="event-details-exam-reset"
-          leading={leadingExamIcon}
-          label={t("eventDetails.exam.reset")}
+          key="not-this-session"
+          testID="event-details-exam-dismiss-occurrence"
+          leading={leading}
+          label={t("eventDetails.exam.notThisSession")}
           subtitle={t("eventDetails.exam.markedSubjectByYou")}
-          onPress={control.onReset}
+          hint={t("eventDetails.exam.notExamHint")}
+          onPress={control.onDismissOccurrence}
         />
+        {canScopeToSubject ? (
+          <ListRow
+            key="reset-subject"
+            testID="event-details-exam-reset"
+            label={t("eventDetails.exam.resetSubject")}
+            onPress={control.onResetSubject}
+          />
+        ) : null}
       </ListSection>
     )
   }
@@ -380,13 +426,47 @@ function EventExamSection({
     <ListSection testID="event-details-exam-section">
       <ListRow
         testID="event-details-exam-dismiss"
-        leading={leadingExamIcon}
+        leading={leading}
         label={t("eventDetails.exam.notExam")}
         subtitle={autoSubtitle}
         hint={t("eventDetails.exam.notExamHint")}
         onPress={onDismissAuto}
       />
     </ListSection>
+  )
+}
+
+function EventExamSection({
+  control,
+  displayTitle,
+}: {
+  control: EventExamControl
+  displayTitle: string | undefined
+}) {
+  const canScopeToSubject =
+    control.rawTitle !== undefined && control.rawTitle.trim().length > 0
+  const leading = {
+    element: <ExamSectionIcon active={control.resolution.isExam} />,
+    width: DETAIL_ICON,
+  }
+
+  if (!control.resolution.isExam) {
+    return (
+      <NotExamSection
+        control={control}
+        canScopeToSubject={canScopeToSubject}
+        leading={leading}
+      />
+    )
+  }
+
+  return (
+    <ActiveExamSection
+      control={control}
+      displayTitle={displayTitle}
+      canScopeToSubject={canScopeToSubject}
+      leading={leading}
+    />
   )
 }
 

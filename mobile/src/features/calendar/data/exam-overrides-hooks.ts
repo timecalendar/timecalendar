@@ -1,5 +1,3 @@
-import { useCallback } from "react"
-
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 import { useParsedStoredString } from "@/storage"
 
@@ -38,44 +36,22 @@ export function useExamOverrideActions(): ExamOverrideActions {
   const { run, failed } = useRecordedAction("exam-overrides")
 
   return {
-    markByUid: useCallback(
-      (uid: string) => run("markByUid", () => markExamByUid(uid)),
-      [run],
-    ),
-    dismissByUid: useCallback(
-      (uid: string) => run("dismissByUid", () => dismissExamByUid(uid)),
-      [run],
-    ),
-    clearByUid: useCallback(
-      (uid: string) => run("clearByUid", () => clearExamByUid(uid)),
-      [run],
-    ),
-    markBySubject: useCallback(
-      (rawTitleOrKey: string, uidToClear?: string) =>
-        run("markBySubject", () =>
-          markExamBySubject(rawTitleOrKey, uidToClear),
-        ),
-      [run],
-    ),
-    dismissBySubject: useCallback(
-      (rawTitleOrKey: string, uidToClear?: string) =>
-        run("dismissBySubject", () =>
-          dismissExamBySubject(rawTitleOrKey, uidToClear),
-        ),
-      [run],
-    ),
-    clearBySubject: useCallback(
-      (rawTitleOrKey: string, uidToClear?: string) =>
-        run("clearBySubject", () =>
-          clearExamBySubject(rawTitleOrKey, uidToClear),
-        ),
-      [run],
-    ),
-    restoreSnapshot: useCallback(
-      (snapshot: ExamOverridesSet) =>
-        run("restoreSnapshot", () => restoreExamOverrides(snapshot)),
-      [run],
-    ),
+    markByUid: (uid: string) => run("markByUid", () => markExamByUid(uid)),
+    dismissByUid: (uid: string) =>
+      run("dismissByUid", () => dismissExamByUid(uid)),
+    clearByUid: (uid: string) => run("clearByUid", () => clearExamByUid(uid)),
+    markBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      run("markBySubject", () => markExamBySubject(rawTitleOrKey, uidToClear)),
+    dismissBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      run("dismissBySubject", () =>
+        dismissExamBySubject(rawTitleOrKey, uidToClear),
+      ),
+    clearBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
+      run("clearBySubject", () =>
+        clearExamBySubject(rawTitleOrKey, uidToClear),
+      ),
+    restoreSnapshot: (snapshot: ExamOverridesSet) =>
+      run("restoreSnapshot", () => restoreExamOverrides(snapshot)),
     failed,
   }
 }
