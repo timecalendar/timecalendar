@@ -1,8 +1,13 @@
 import {
+  deriveSharedTopBand,
+  deriveWorkspaceLayout,
+  type NativeLayoutMetrics,
   resolveResponsiveLayout,
   ResponsiveBreakpoints,
   ResponsiveContentWidths,
   type ResponsiveLane,
+  shouldForceCompactCalendar,
+  WorkspaceDimensions,
 } from "@/theme/responsive"
 import { MaxContentWidth, Spacing } from "@/theme/tokens"
 
@@ -164,5 +169,132 @@ describe("resolveResponsiveLayout", () => {
 
   it("keeps the standard cap compatible with MaxContentWidth", () => {
     expect(ResponsiveContentWidths.standard).toBe(MaxContentWidth)
+  })
+})
+
+describe("deriveWorkspaceLayout", () => {
+  it("stays compact on standard portrait phones and narrow iPad Split View", () => {
+    const phone = deriveWorkspaceLayout({
+      width: 393,
+      height: 852,
+      platform: "ios",
+    })
+    expect(phone.widthClass).toBe("compact")
+    expect(phone.heightClass).toBe("regular")
+    expect(phone.usesSplitView).toBe(false)
+    expect(phone.navigationStyle).toBe("tabs")
+
+    const splitThird = deriveWorkspaceLayout({
+      width: 340,
+      height: 820,
+      platform: "ios",
+    })
+    expect(splitThird.usesSplitView).toBe(false)
+    expect(shouldForceCompactCalendar(splitThird.mainWidth)).toBe(true)
+  })
+
+  it("classifies iPhone Duo Outer (466x678) as compact + short height", () => {
+    const duoOuter = deriveWorkspaceLayout({
+      width: 466,
+      height: 678,
+      platform: "ios",
+    })
+    expect(duoOuter.widthClass).toBe("compact")
+    expect(duoOuter.heightClass).toBe("short")
+    expect(duoOuter.usesSplitView).toBe(false)
+  })
+
+  it("keeps landscape slab phones compact because height is short", () => {
+    const landscapePhone = deriveWorkspaceLayout({
+      width: 852,
+      height: 393,
+      platform: "ios",
+    })
+    expect(landscapePhone.widthClass).toBe("compact")
+    expect(landscapePhone.heightClass).toBe("short")
+    expect(landscapePhone.usesSplitView).toBe(false)
+  })
+
+  it("aligns iPhone Duo Inner Portrait (626x890) split onto the native hinge", () => {
+    const metrics: NativeLayoutMetrics = {
+      width: 626,
+      height: 890,
+      hasHinge: true,
+      horizontalSizeClass: "regular",
+      verticalBarEdge: "right",
+      safeArea: { top: 44, bottom: 20, left: 0, right: 16 },
+      reservedRegions: [
+        { kind: "division", x: 309, y: 0, width: 8, height: 890 },
+        { kind: "occlusion", x: 480, y: 0, width: 146, height: 44 },
+      ],
+      bottomBarInset: 12,
+    }
+    const layout = deriveWorkspaceLayout({
+      width: 626,
+      height: 890,
+      platform: "ios",
+      nativeMetrics: metrics,
+      companionVisible: true,
+    })
+    expect(layout.widthClass).toBe("medium")
+    expect(layout.usesSplitView).toBe(true)
+    expect(layout.navigationStyle).toBe("topBar")
+    expect(layout.alignedToHinge).toBe(true)
+    expect(layout.mainWidth).toBe(309)
+    expect(layout.companionGap).toBe(8)
+    expect(layout.companionWidth).toBe(293)
+    expect(layout.verticalBarEdge).toBe("right")
+    expect(layout.bottomBarInset).toBe(12)
+    expect(deriveSharedTopBand(metrics)).toEqual({
+      height: 44,
+      left: 0,
+      right: 146,
+    })
+  })
+
+  it("gives iPad Pro 13 landscape 3 panes, and suppresses sidebar on narrower portrait iPad when companion opens", () => {
+    const ipadLandscape = deriveWorkspaceLayout({
+      width: 1366,
+      height: 1024,
+      platform: "ios",
+      sidebarPreferredVisible: true,
+      companionVisible: true,
+    })
+    expect(ipadLandscape.widthClass).toBe("expanded")
+    expect(ipadLandscape.navigationStyle).toBe("sidebar")
+    expect(ipadLandscape.sidebarVisible).toBe(true)
+    expect(ipadLandscape.sidebarSuppressedByCompanion).toBe(false)
+    expect(ipadLandscape.companionVisible).toBe(true)
+    expect(ipadLandscape.mainWidth).toBeGreaterThanOrEqual(
+      WorkspaceDimensions.minMainWidthThreePane,
+    )
+
+    const ipadPortrait = deriveWorkspaceLayout({
+      width: 834,
+      height: 1194,
+      platform: "ios",
+      sidebarPreferredVisible: true,
+      companionVisible: true,
+    })
+    expect(ipadPortrait.navigationStyle).toBe("sidebar")
+    expect(ipadPortrait.sidebarVisible).toBe(false)
+    expect(ipadPortrait.sidebarSuppressedByCompanion).toBe(true)
+    expect(ipadPortrait.companionVisible).toBe(true)
+  })
+
+  it("uses Material 3 rail and aligns to FoldingFeature on Android Fold/Tab", () => {
+    const fold = deriveWorkspaceLayout({
+      width: 720,
+      height: 840,
+      platform: "android",
+      androidHinge: { x: 356, width: 8 },
+      companionVisible: true,
+    })
+    expect(fold.usesSplitView).toBe(true)
+    expect(fold.navigationStyle).toBe("rail")
+    expect(fold.sidebarWidth).toBe(WorkspaceDimensions.railWidth)
+    expect(fold.alignedToHinge).toBe(true)
+    expect(fold.mainWidth).toBe(356 - WorkspaceDimensions.railWidth)
+    expect(fold.companionGap).toBe(8)
   })
 })

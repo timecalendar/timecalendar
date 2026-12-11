@@ -206,6 +206,9 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^21.3.0
         version: 21.3.0
+      '@lyrolab/worker-env':
+        specifier: ^2.0.0
+        version: 2.0.0
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -4216,6 +4219,11 @@ packages:
         optional: true
       pg:
         optional: true
+
+  '@lyrolab/worker-env@2.0.0':
+    resolution: {integrity: sha512-wgdFhlThgJLq2DjTFJvzP1bUFi8vHxQog9MwttS8W5UaIcA40YvddZy379oOL/+dQbex65i/k43xJNjtmUphgw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@mdx-js/react@3.1.1':
     resolution: {integrity: sha512-f++rKLQgUVYDAtECQ6fn/is15GkEH9+nZPM3MS0RcxVqoTfawHvDlSCH7JbMhAM6uJ32v3eXLvLmLvjGu7PTQw==}
@@ -18633,6 +18641,12 @@ snapshots:
       - keyv
       - supports-color
       - typescript
+
+  '@lyrolab/worker-env@2.0.0':
+    dependencies:
+      pg: 8.23.1
+    transitivePeerDependencies:
+      - pg-native
 
   '@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1)':
     dependencies:

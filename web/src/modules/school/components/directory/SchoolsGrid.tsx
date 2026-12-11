@@ -2,8 +2,8 @@ import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
+import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { PageHeader } from "@timecalendar/design/components"
 import { useSchoolSearch } from "@/modules/school/business/useSchoolSearch"
 import type { SchoolSummary } from "@/modules/school/types/school"
 import { SchoolCardUI } from "./SchoolCardUI"
@@ -22,26 +22,39 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
     useSchoolSearch(schools)
 
   return (
-    <Box component="section" sx={{ py: { xs: 14, md: 20 } }}>
+    <Box component="section" sx={{ py: { xs: 8, md: 12 } }}>
       <Container maxWidth="lg">
         <Stack
           component="header"
-          spacing={8}
-          sx={{ alignItems: "center", mb: { xs: 10, md: 14 } }}
+          direction={{ xs: "column", md: "row" }}
+          spacing={{ xs: 4, md: 6 }}
+          sx={{
+            alignItems: { xs: "stretch", md: "flex-end" },
+            justifyContent: "space-between",
+            mb: { xs: 6, md: 8 },
+          }}
         >
-          <PageHeader
-            size="h2"
-            titleComponent="h2"
-            align="center"
-            title={t("directory.title")}
-            description={t("directory.description")}
-          />
+          <Stack spacing={1} sx={{ maxWidth: 520 }}>
+            <Typography
+              variant="h2"
+              component="h2"
+              sx={{
+                fontSize: { xs: "1.4rem", md: "1.65rem" },
+                letterSpacing: "-0.02em",
+              }}
+            >
+              {t("directory.title")}
+            </Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              {t("directory.listLabel", { count: filteredSchools.length })}
+            </Typography>
+          </Stack>
           <SchoolSearchFieldUI value={searchTerm} onChange={setSearchTerm} />
         </Stack>
 
         <Grid
           container
-          spacing={6}
+          spacing={3.5}
           role="list"
           aria-label={t("directory.listLabel", {
             count: filteredSchools.length,
@@ -50,7 +63,7 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
           {filteredSchools.map((school) => (
             <Grid
               key={school.id}
-              size={{ xs: 12, sm: 6, md: 4 }}
+              size={{ xs: 12, sm: 6, lg: 4 }}
               role="listitem"
             >
               <SchoolCardUI school={school} />
@@ -59,7 +72,9 @@ export function SchoolsGrid({ schools }: SchoolsGridProps) {
         </Grid>
 
         {filteredSchools.length === 0 && (
-          <SchoolsEmptyStateUI onReset={resetSearch} />
+          <Box sx={{ mt: 6 }}>
+            <SchoolsEmptyStateUI onReset={resetSearch} />
+          </Box>
         )}
 
         <SchoolNotListedUI />

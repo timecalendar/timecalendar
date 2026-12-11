@@ -17,6 +17,7 @@ import {
   useCalendarZoomPreference,
   useDisplayZone,
 } from "@/features/settings/prefs"
+import { useWorkspaceState } from "@/workspace"
 
 export type { CalendarView } from "@/features/settings/prefs"
 
@@ -81,8 +82,17 @@ function anchorKey(
   )
 }
 
-export function useCalendarScreenController() {
+export function useCalendarScreenController({
+  forceCompactDay = false,
+}: {
+  forceCompactDay?: boolean
+} = {}) {
   const { focusDate } = useLocalSearchParams<{ focusDate?: string }>()
+  const {
+    focusedDayKey: workspaceFocusedDayKey,
+    focusVersion: workspaceFocusVersion,
+  } = useWorkspaceState()
+  const handledWorkspaceFocusRef = useRef(0)
   const displayZone = useDisplayZone()
   const { height: windowHeight } = useWindowDimensions()
   const { view: persistedView, setView: persistView } =
@@ -141,13 +151,15 @@ export function useCalendarScreenController() {
       // A commit names the page, not a day: the page the focused day already
       // sits on keeps it (Day Thu → Week → Day stays on Thursday), and a Week
       // page holding today focuses today, as the Agenda does.
+      const commitMode: CalendarTimelineMode =
+        forceCompactDay && state.mode === "week" ? "day" : state.mode
       const committed = dayKey(action.date, displayZone)
-      const page = anchorKey(committed, state.mode, displayZone)
+      const page = anchorKey(committed, commitMode, displayZone)
       const current = state.focusedDayKey ?? todayKey
-      if (page === anchorKey(current, state.mode, displayZone)) return state
+      if (page === anchorKey(current, commitMode, displayZone)) return state
       const focusedDayKey =
         committed === todayKey ||
-        (state.mode === "week" &&
+        (commitMode === "week" &&
           page === anchorKey(todayKey, "week", displayZone))
           ? null
           : committed
@@ -161,7 +173,10 @@ export function useCalendarScreenController() {
       focusRequests: 0,
     }),
   )
-  const { view, mode } = state
+  const view: CalendarView =
+    forceCompactDay && state.view === "week" ? "day" : state.view
+  const mode: CalendarTimelineMode =
+    forceCompactDay && state.mode === "week" ? "day" : state.mode
   const focusedDayKey = state.focusedDayKey ?? todayKey
   const selectedDate = normalizeTimelineAnchor(
     dayKeyToDate(focusedDayKey, displayZone),
@@ -199,6 +214,21 @@ export function useCalendarScreenController() {
       dispatch({ type: "focus", key: target, request: true })
     router.setParams({ focusDate: undefined })
   }, [focusDate, displayZone])
+
+  useEffect(() => {
+    if (
+      workspaceFocusVersion === 0 ||
+      workspaceFocusVersion === handledWorkspaceFocusRef.current ||
+      workspaceFocusedDayKey === null
+    ) {
+      return
+    }
+    handledWorkspaceFocusRef.current = workspaceFocusVersion
+    const target = parseFocusDate(workspaceFocusedDayKey, displayZone)
+    if (target !== undefined) {
+      dispatch({ type: "focus", key: target, request: true })
+    }
+  }, [workspaceFocusVersion, workspaceFocusedDayKey, displayZone])
 
   const setView = (nextView: CalendarView) => {
     persistView(nextView)

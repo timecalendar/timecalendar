@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
 
-import { HeaderToolbar } from "@/components/chrome"
+import { HeaderToolbar, PaneHeader } from "@/components/chrome"
 import {
   ErrorNotice,
   haptics,
@@ -17,6 +17,7 @@ import {
   pageContentInsets,
   RootPage,
   StatusView,
+  usePaneContext,
 } from "@/design"
 import {
   loadOlderPage,
@@ -26,15 +27,17 @@ import {
   useActivityScreenRefresh,
   useActivityState,
 } from "@/features/activity/data"
+import { dayKey } from "@/features/calendar/data/day-key"
 import {
-  eventRoute,
   formatEventDateRange,
   formatFullDateTime,
   resolveLocale,
-} from "@/features/calendar/data"
+} from "@/features/calendar/data/format"
+import { eventRoute } from "@/features/calendar/data/routes"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { PageRhythm, useTheme } from "@/theme"
+import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
 
 import {
   type ActivityFilter,
@@ -52,9 +55,17 @@ const FILTERS: readonly ActivityFilter[] = [
   "cancelled",
 ]
 
-export function ActivityScreen() {
+export function ActivityView({
+  onClose,
+}: {
+  onClose?: (() => void) | undefined
+}) {
   const { t, i18n } = useTranslation()
   const theme = useTheme()
+  const pane = usePaneContext()
+  const isPane = pane.presentation === "pane"
+  const workspaceLayout = useWorkspaceLayout()
+  const workspaceNav = useWorkspaceNavigation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
@@ -141,48 +152,65 @@ export function ActivityScreen() {
     />
   )
 
+  const filterMenu = hasItems
+    ? {
+        accessibilityLabel: t("activity.filter.accessibilityLabel"),
+        icon: {
+          ios: "line.3.horizontal.decrease.circle" as const,
+          android: "filter_list" as const,
+        },
+        testID: "activity-filter",
+        sections: [
+          {
+            id: "kind",
+            actions: FILTERS.map((option) => ({
+              id: option,
+              label: t(`activity.filter.${option}`),
+              checked: option === filter,
+              onPress: () => {
+                haptics.selection()
+                setFilter(option)
+              },
+            })),
+          },
+        ],
+      }
+    : undefined
+
+  const openEventInWorkspace = isPane || workspaceLayout.usesSplitView
+  const scrollsUnderHeader = !isPane && hasItems
+
   return (
     <>
-      <Stack.Screen options={{ title: t("activity.title") }} />
-      {hasItems ? (
+      {!isPane ? (
         <>
-          <HeaderToolbar
-            menu={{
-              accessibilityLabel: t("activity.filter.accessibilityLabel"),
-              icon: {
-                ios: "line.3.horizontal.decrease.circle",
-                android: "filter_list",
-              },
-              testID: "activity-filter",
-              sections: [
-                {
-                  id: "kind",
-                  actions: FILTERS.map((option) => ({
-                    id: option,
-                    label: t(`activity.filter.${option}`),
-                    checked: option === filter,
-                    onPress: () => {
-                      haptics.selection()
-                      setFilter(option)
-                    },
-                  })),
-                },
-              ],
-            }}
-          />
-          <Stack.SearchBar
-            autoCapitalize="none"
-            hideWhenScrolling={false}
-            onCancelButtonPress={() => setQuery("")}
-            onChangeText={(event) => setQuery(event.nativeEvent.text)}
-            onClose={() => setQuery("")}
-            placeholder={t("activity.searchPlaceholder")}
-          />
+          <Stack.Screen options={{ title: t("activity.title") }} />
+          {filterMenu !== undefined ? (
+            <>
+              <HeaderToolbar menu={filterMenu} />
+              <Stack.SearchBar
+                autoCapitalize="none"
+                hideWhenScrolling={false}
+                onCancelButtonPress={() => setQuery("")}
+                onChangeText={(event) => setQuery(event.nativeEvent.text)}
+                onClose={() => setQuery("")}
+                placeholder={t("activity.searchPlaceholder")}
+              />
+            </>
+          ) : null}
         </>
-      ) : null}
+      ) : (
+        <PaneHeader
+          title={t("activity.title")}
+          menu={filterMenu}
+          onClose={onClose ?? pane.onClose}
+          closeAccessibilityLabel={t("workspace.companion.close")}
+          testID="activity-pane-header"
+        />
+      )}
       <RootPage
         surface="grouped"
-        scrollsUnderHeader={hasItems}
+        scrollsUnderHeader={scrollsUnderHeader}
         testID="activity-layout-owner"
         lane="standard"
       >
@@ -216,7 +244,7 @@ export function ActivityScreen() {
           ) : (
             <SectionList<ActivityItem, ActivitySection>
               testID="activity-section-list"
-              {...headerScrollProps(hasItems)}
+              {...headerScrollProps(scrollsUnderHeader)}
               sections={visibleSections}
               keyExtractor={(item) => item.key}
               stickySectionHeadersEnabled
@@ -308,6 +336,13 @@ export function ActivityScreen() {
                 <ActivityItemRow
                   item={item}
                   position={listRowPosition(index, section.data.length)}
+                  displayZone={displayZone}
+                  onOpenEvent={
+                    openEventInWorkspace
+                      ? (uid, eventDayKey) =>
+                          workspaceNav.openEvent(uid, { dayKey: eventDayKey })
+                      : undefined
+                  }
                   formatTime={(start, end) =>
                     formatEventDateRange(
                       start,
@@ -328,6 +363,10 @@ export function ActivityScreen() {
   )
 }
 
+export function ActivityScreen() {
+  return <ActivityView />
+}
+
 const OVERLINE_TONE = {
   new: "positive",
   changed: "informational",
@@ -337,10 +376,14 @@ const OVERLINE_TONE = {
 function ActivityItemRow({
   item,
   position,
+  displayZone,
+  onOpenEvent,
   formatTime,
 }: {
   item: ActivityItem
   position: ListRowPosition
+  displayZone: string
+  onOpenEvent?: ((uid: string, eventDayKey?: string) => void) | undefined
   formatTime: (start: Date, end: Date) => string
 }) {
   const { t } = useTranslation()
@@ -397,6 +440,17 @@ function ActivityItemRow({
   }
 
   if (item.kind === "cancelled") return <ListRow {...row} />
+  if (onOpenEvent !== undefined) {
+    const eventDayKey =
+      range === null ? undefined : dayKey(range[0], displayZone)
+    return (
+      <ListRow
+        {...row}
+        onPress={() => onOpenEvent(event.uid, eventDayKey)}
+        hint={t("activity.item.hint")}
+      />
+    )
+  }
   return (
     <ListRow
       {...row}

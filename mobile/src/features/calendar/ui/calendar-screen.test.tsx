@@ -25,7 +25,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import * as Reanimated from "react-native-reanimated"
 
 import { isDevVariant } from "@/config/variant"
-import { haptics } from "@/design"
+import { haptics, PaneProvider } from "@/design"
 import {
   useUserCalendars,
   useUserCalendarsLoaded,
@@ -50,6 +50,7 @@ import {
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
 import {
+  getCalendarView,
   getCalendarZoomPixelsPerHour,
   setCalendarView,
   setCalendarZoomPixelsPerHour,
@@ -74,6 +75,7 @@ import {
   resolveEventAppearance,
   resolveResponsiveLayout,
 } from "@/theme"
+import { useWorkspaceActions, WorkspaceProvider } from "@/workspace"
 
 import { CalendarScreen } from "./calendar-screen"
 import * as titleFocusModule from "./calendar-screen/use-calendar-title-focus"
@@ -2431,6 +2433,69 @@ describe("CalendarScreen transparent header overlap inset", () => {
         <CalendarScreen />
       </HeaderHeightContext.Provider>,
     )
+    expect(
+      StyleSheet.flatten(screen.getByTestId("calendar-screen-root").props.style)
+        ?.paddingTop,
+    ).toBeUndefined()
+  })
+})
+
+describe("CalendarScreen workspace and pane composability", () => {
+  it("falls back from Week to Day below the compact floor without overwriting the Week preference", async () => {
+    setCalendarView("week")
+    await render(<CalendarScreen />)
+    const owner = screen.getByTestId("calendar-full-bleed-owner")
+    expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
+
+    await fireEvent(owner, "layout", {
+      nativeEvent: { layout: { width: 340, height: 820 } },
+    })
+    expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
+    expect(getCalendarView()).toBe("week")
+
+    await fireEvent(owner, "layout", {
+      nativeEvent: { layout: { width: 700, height: 820 } },
+    })
+    expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(7)
+    expect(getCalendarView()).toBe("week")
+  })
+
+  it("focuses the requested day when workspace focusCalendarDay fires", async () => {
+    setCalendarView("day")
+    let triggerFocus: ((key: string) => void) | undefined
+    function FocusHarness() {
+      const { focusCalendarDay } = useWorkspaceActions()
+      triggerFocus = focusCalendarDay
+      return <CalendarScreen />
+    }
+
+    await render(
+      <WorkspaceProvider>
+        <FocusHarness />
+      </WorkspaceProvider>,
+    )
+
+    await act(async () => {
+      triggerFocus?.("2026-09-16")
+    })
+
+    expect(
+      screen.getByRole("adjustable", {
+        name: formatFullDay(new Date(2026, 8, 16), "en", ZONE),
+      }),
+    ).toBeOnTheScreen()
+  })
+
+  it("renders inline PaneHeader with no header overlap inset in pane presentation", async () => {
+    await render(
+      <HeaderHeightContext.Provider value={106}>
+        <PaneProvider presentation="pane" role="main">
+          <CalendarScreen />
+        </PaneProvider>
+      </HeaderHeightContext.Provider>,
+    )
+
+    expect(screen.getByTestId("calendar-pane-header")).toBeOnTheScreen()
     expect(
       StyleSheet.flatten(screen.getByTestId("calendar-screen-root").props.style)
         ?.paddingTop,

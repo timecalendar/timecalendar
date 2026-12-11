@@ -1387,5 +1387,21 @@
   "home.tasks.emptyTitle": "Nothing due soon",
   "home.tasks.emptyCaption": "No open tasks right now.",
   "home.nextDay.sectionTitle": "Next school day",
-  "home.nextDay.startsAt": "Starts at {{time}}, {{counts}}"
+  "home.nextDay.startsAt": "Starts at {{time}}, {{counts}}",
+  "workspace.nav.home": "Home",
+  "workspace.nav.calendar": "Calendar",
+  "workspace.nav.tasks": "Tasks & exams",
+  "workspace.nav.activity": "Activity",
+  "workspace.nav.subjects": "Subjects",
+  "workspace.nav.settings": "Settings",
+  "workspace.nav.search": "Search",
+  "workspace.nav.calendars": "Calendars",
+  "workspace.sidebar.toggle": "Toggle sidebar",
+  "workspace.companion.details": "Details",
+  "workspace.companion.tasks": "Tasks",
+  "workspace.companion.activity": "Activity",
+  "workspace.companion.search": "Search",
+  "workspace.companion.close": "Close panel",
+  "workspace.companion.emptyDetails": "Select an event to inspect its details, subject notes, and checklist.",
+  "workspace.tasks.blockStudy": "Block study time"
 }

@@ -1,4 +1,3 @@
-import { router } from "expo-router"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -20,8 +19,10 @@ import {
 } from "@/design"
 import {
   type AppLocale,
+  type CalendarEvent,
+  dayKey,
   displayEventTitle,
-  eventRoute,
+  utcDayKey,
 } from "@/features/calendar/data"
 import {
   eventWhen,
@@ -39,6 +40,7 @@ import {
   StateOpacity,
   useTheme,
 } from "@/theme"
+import { useWorkspaceNavigation } from "@/workspace"
 
 import { useCountdownText } from "./countdown-text"
 
@@ -65,6 +67,10 @@ export interface LedgerFormat {
   locale: AppLocale
   zone: string
   uses24HourClock: boolean | null
+}
+
+function eventDayKey(event: CalendarEvent, zone: string): string {
+  return event.allDay ? utcDayKey(event.startsAt) : dayKey(event.startsAt, zone)
 }
 
 function useRowFeedback() {
@@ -149,6 +155,7 @@ export function LedgerTaskRow({
   const { t } = useTranslation()
   const theme = useTheme()
   const palette = useListPalette()
+  const workspaceNav = useWorkspaceNavigation()
   const tint = useClassTint(task.owner.color)
   const { ripple, pressedStyle } = useRowFeedback()
   const { item, owner } = task
@@ -211,7 +218,11 @@ export function LedgerTaskRow({
             onAccessibilityAction={(event: AccessibilityActionEvent) => {
               if (event.nativeEvent.actionName === "delete") onDelete()
             }}
-            onPress={() => router.push(eventRoute(owner.id))}
+            onPress={() =>
+              workspaceNav.openEvent(owner.id, {
+                dayKey: eventDayKey(owner, zone),
+              })
+            }
             android_ripple={ripple}
             style={({ pressed }) => [styles.taskBody, pressedStyle(pressed)]}
             testID={`tasks-hub-owner-${id}`}
@@ -263,6 +274,7 @@ export function LedgerExamRow({
   const { t } = useTranslation()
   const tint = useClassTint(event.color)
   const countdownText = useCountdownText()
+  const workspaceNav = useWorkspaceNavigation()
   const { ripple, pressedStyle } = useRowFeedback()
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
   const when = eventWhen(event, now, locale, zone, uses24HourClock)
@@ -306,7 +318,9 @@ export function LedgerExamRow({
                 if (a11yEvent.nativeEvent.actionName === "dismiss") onDismiss()
               }
         }
-        onPress={() => router.push(eventRoute(id))}
+        onPress={() =>
+          workspaceNav.openEvent(id, { dayKey: eventDayKey(event, zone) })
+        }
         android_ripple={ripple}
         style={({ pressed }) => [styles.examRow, pressedStyle(pressed)]}
         testID={`tasks-hub-exam-${id}`}

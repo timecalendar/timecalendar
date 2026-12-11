@@ -22,9 +22,9 @@ import { LOGO_PATH, seoMeta } from "@/lib/seo"
 const DESCRIPTION =
   "Consultez votre emploi du temps universitaire et recevez des notifications lors de modifications de cours grâce à votre nouvel assistant."
 
-// The light scheme is the default; a stored choice or the toggle switches it
-// before the first paint through InitColorSchemeScript.
-const DEFAULT_MODE = "light"
+// Follow the system color scheme by default; a stored override from the footer
+// toggle switches it before the first paint through InitColorSchemeScript.
+const DEFAULT_MODE = "system"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
@@ -47,7 +47,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         }),
       ],
       links: [
-        { rel: "icon", href: "/assets/images/favicon.png" },
+        {
+          rel: "icon",
+          type: "image/svg+xml",
+          href: "/assets/images/favicon.svg",
+        },
+        { rel: "icon", type: "image/png", href: "/assets/images/favicon.png" },
         { rel: "stylesheet", href: fontsCss },
       ],
       scripts: [{ children: publicEnvScript(loaderData ?? readPublicEnv()) }],

@@ -29,7 +29,8 @@
     },
     "notListed": {
       "title": "Votre établissement n'est pas listé ?",
-      "description": "Pas de problème ! TimeCalendar fonctionne avec la plupart des établissements qui permettent l'export iCal. Vous pouvez importer votre emploi du temps directement depuis votre système scolaire."
+      "description": "Pas de problème ! TimeCalendar fonctionne avec la plupart des établissements qui permettent l'export iCal. Vous pouvez importer votre emploi du temps directement depuis votre système scolaire.",
+      "cta": "Voir les guides d'import"
     }
   },
   "hero": {
@@ -84,7 +85,7 @@
     "steps": {
       "download": {
         "title": "Téléchargez l'application",
-        "description": "Installez TimeCalendar depuis l'App Store ou le Play Store"
+        "description": "Installez TimeCalendar depuis <ios>l'App Store</ios> ou le <android>Play Store</android>"
       },
       "select": {
         "title": "Sélectionnez votre université",
@@ -164,31 +165,35 @@
     },
     "why": {
       "title": "Pourquoi choisir TimeCalendar ?",
-      "description": "Les emplois du temps universitaires peuvent vite devenir difficiles à suivre. TimeCalendar rassemble vos cours de l''{school} dans une interface claire et moderne, pour que vous ayez toujours l'information qu'il vous faut, au bon moment.",
-      "adopted": "Déjà adopté par des milliers d'étudiants",
-      "designed": "TimeCalendar est conçu pour vous accompagner au quotidien et rendre votre emploi du temps plus lisible."
+      "description": "Les emplois du temps universitaires peuvent vite devenir difficiles à suivre. TimeCalendar rassemble vos cours à {school} dans une interface claire et moderne, pour que vous ayez toujours l'information qu'il vous faut, au bon moment.",
+      "highlights": {
+        "free": "Gratuit",
+        "noAccount": "Sans compte",
+        "adFree": "Sans publicité",
+        "platforms": "iOS, Android et Web"
+      }
     }
   },
   "cta": {
     "title": "Accédez à vos cours en toute simplicité",
     "subtitle": "Accédez dès aujourd'hui à votre emploi du temps {school}",
-    "web": "💻 Disponible bientôt aussi sur le web !",
+    "openWeb": "Ouvrir le calendrier web",
     "join": "Rejoignez les <highlight>milliers d'étudiants</highlight> qui utilisent déjà TimeCalendar",
     "stars": "5 étoiles sur 5",
     "quote": "\"{quote}\"",
     "author": "— {author}",
     "testimonials": {
-      "julie": {
-        "quote": "Enfin fini les galères avec l'ENT ! Mon emploi du temps est toujours à jour sur mon téléphone.",
-        "author": "Julie, Licence Droit"
+      "first": {
+        "quote": "L'affichage n'est pas surchargé et chaque matière a sa propre couleur. On repère toute sa semaine d'un coup d'œil, bien plus vite que sur l'ENT.",
+        "author": "Camille, Licence Informatique"
       },
-      "thomas": {
-        "quote": "Super pratique pour organiser ma semaine. Les notifications me sauvent la vie !",
-        "author": "Thomas, Master Économie"
+      "second": {
+        "quote": "Je l'ouvre tous les matins avant d'aller à la fac. Dès qu'une salle change ou qu'un cours bouge, je reçois une notif sans avoir à vérifier l'intranet.",
+        "author": "Lucas, Master Économie"
       },
-      "sarah": {
-        "quote": "Interface claire et moderne. Exactement ce qu'il fallait pour mes études !",
-        "author": "Sarah, Licence Lettres"
+      "third": {
+        "quote": "Très simple à prendre en main et propre visuellement. J'y ajoute aussi mes révisions et mes tâches perso au même endroit que mes cours.",
+        "author": "Manon, Licence Droit"
       }
     }
   }

@@ -14,7 +14,17 @@ import { PageRhythm } from "@/theme"
 
 import { PersonalEventEditor } from "./personal-event-editor"
 
-type FormParams = { uid?: string | string[]; origin?: string | string[] }
+type FormParams = {
+  uid?: string | string[]
+  origin?: string | string[]
+  prefillTitle?: string | string[]
+  prefillDay?: string | string[]
+}
+
+function firstParam(param: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(param) ? param[0] : param
+  return raw !== undefined && raw.length > 0 ? raw : undefined
+}
 
 export default function PersonalEventFormScreen() {
   const { i18n, t } = useTranslation()
@@ -24,7 +34,24 @@ export default function PersonalEventFormScreen() {
   // The uid travels encoded (G3-C4 — RFC 5545 UIDs hold `/`, `?`, `#`, `%`);
   // `origin=event-details` marks an edit opened from event details (G3-M10).
   const uid = eventUidFromParam(params.uid)
-  const origin = Array.isArray(params.origin) ? params.origin[0] : params.origin
+  const origin = firstParam(params.origin)
+  const rawPrefillTitle = firstParam(params.prefillTitle)?.trim()
+  const prefillTitle =
+    uid === undefined &&
+    rawPrefillTitle !== undefined &&
+    rawPrefillTitle.length > 0
+      ? rawPrefillTitle
+      : undefined
+  const prefillDay =
+    uid === undefined ? firstParam(params.prefillDay) : undefined
+  const prefill =
+    prefillTitle !== undefined || prefillDay !== undefined
+      ? { title: prefillTitle, dayKey: prefillDay }
+      : undefined
+  const editorKey =
+    uid !== undefined
+      ? `edit:${uid}`
+      : `create:${prefillTitle ?? ""}:${prefillDay ?? ""}`
   const toEdit = useEventToEdit(uid)
   // The editor mounts only with what it edits (G3-M11): create mode, or the
   // resolved event. Mounted while loading — or for a deleted uid — its Save
@@ -63,9 +90,10 @@ export default function PersonalEventFormScreen() {
         {(layout) =>
           blocked === undefined ? (
             <PersonalEventEditor
-              key={uid ?? "create"}
+              key={editorKey}
               uid={uid}
               existing={toEdit.event}
+              prefill={prefill}
               openedFromEventDetails={origin === "event-details"}
               locale={locale}
               displayZone={displayZone}

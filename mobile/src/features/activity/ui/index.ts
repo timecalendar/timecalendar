@@ -1,1 +1,1 @@
-export { ActivityScreen } from "./activity-screen"
+export { ActivityScreen, ActivityView } from "./activity-screen"

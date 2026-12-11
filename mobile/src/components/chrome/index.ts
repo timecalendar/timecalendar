@@ -39,6 +39,10 @@ export {
   type NativeTextEntryDialogProps,
 } from "@/components/chrome/native-text-entry-dialog"
 export {
+  PaneHeader,
+  type PaneHeaderProps,
+} from "@/components/chrome/pane-header"
+export {
   buildCompactRootScreenOptions,
   useHeaderOverlapInset,
 } from "@/components/chrome/root-screen-options"

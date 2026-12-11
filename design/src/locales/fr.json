@@ -1,7 +1,6 @@
 {
   "brand": {
-    "name": "TimeCalendar",
-    "wordmark": "Time<accent>Calendar</accent>"
+    "name": "TimeCalendar"
   },
   "theme": {
     "heading": "Thème",

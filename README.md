@@ -68,7 +68,30 @@ development most values already have sensible defaults (see
 `server/src/config/environments/development.ts`), so this file only needs
 `NODE_ENV=development`.
 
+### Isolated web + backend env (`pnpm worker up`)
+
+In any clone or worktree, one command starts the web app and the API on ports
+of their own, against a database and Redis key prefix of their own:
+
+```bash
+pnpm worker up      # prints the backend URL and the frontend's browser origin
+pnpm worker status
+pnpm worker down
+```
+
+It runs on [`@lyrolab/worker-env`](https://www.npmjs.com/package/@lyrolab/worker-env),
+configured in `worker.config.mjs`. It installs dependencies, builds the API
+client types, starts Postgres and Redis from `server/docker-compose.worker.yml`
+when nothing serves ports `37291`/`37292` yet, then creates, migrates and seeds a
+fresh database for the env. It needs no `server/.env`, `web/.env.local` or
+Firebase key. Logs and state live in `.worker/`. The env stops on its own after
+30 minutes without connections, and `pnpm worker down` drops its database and
+Redis keys.
+
 ### Working in a git worktree
+
+`pnpm worker up` covers web and server work in a worktree. For mobile work,
+or to run the server with your own `server/.env`, set the worktree up as below.
 
 A `git worktree` only checks out tracked files, so the gitignored files a working
 checkout needs — `server/.env`, `web/.env.local`, the Firebase key, the generated

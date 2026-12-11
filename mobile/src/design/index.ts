@@ -79,6 +79,14 @@ export {
   pageBlockStyle,
   pageContentInsets,
 } from "./layout/page-rhythm"
+export {
+  type PaneContextValue,
+  type PanePresentation,
+  PaneProvider,
+  type PaneRole,
+  useIsPane,
+  usePaneContext,
+} from "./layout/pane-context"
 export { PageIntro, RootPage } from "./layout/root-page"
 export { groupedRadius } from "./list/grouped-shape"
 export { ListCell, type ListCellProps } from "./list/list-cell"

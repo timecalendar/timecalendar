@@ -57,6 +57,7 @@ import {
 import { LocaleSynchronizer } from "@/i18n/locale-synchronizer"
 import { buildNavTheme, Colors } from "@/theme"
 import { OtaUpdateRuntime } from "@/updates"
+import { WorkspaceProvider } from "@/workspace"
 
 // Anchor the back stack at the tab group so a cold deep link into a non-tab
 // route (e.g. timecalendar-dev://personal-event-form, or a notification target)
@@ -197,157 +198,185 @@ export default function RootLayout() {
               <NotificationTapRouting />
               <ClassRemindersRuntime />
               <LocaleSynchronizer />
-              <ThemeProvider value={navTheme}>
-                {/* Not style="auto": "auto" reads the DEVICE scheme, while the
+              <WorkspaceProvider>
+                <ThemeProvider value={navTheme}>
+                  {/* Not style="auto": "auto" reads the DEVICE scheme, while the
                 app may run a Settings theme override (C1) — light glyphs on
                 the forced light theme would vanish. Derive from the resolved
                 scheme instead. */}
-                <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-                <Stack screenOptions={rootScreenOptions}>
-                  <Stack.Screen
-                    name="(tabs)"
-                    options={{ headerShown: false, title: t("common.back") }}
+                  <StatusBar
+                    style={colorScheme === "dark" ? "light" : "dark"}
                   />
-                  <Stack.Screen
-                    name="profile"
-                    options={{ headerShown: false }}
-                  />
-                  <Stack.Screen name="more" options={{ headerShown: false }} />
-                  <Stack.Screen
-                    name="onboarding"
-                    options={{ headerShown: false }}
-                  />
-                  {/* Replaces the spent onboarding journey (G3-C7): no swipe
+                  <Stack screenOptions={rootScreenOptions}>
+                    <Stack.Screen
+                      name="(tabs)"
+                      options={{ headerShown: false, title: t("common.back") }}
+                    />
+                    <Stack.Screen
+                      name="profile"
+                      options={{ headerShown: false }}
+                    />
+                    <Stack.Screen
+                      name="more"
+                      options={{ headerShown: false }}
+                    />
+                    <Stack.Screen
+                      name="onboarding"
+                      options={{ headerShown: false }}
+                    />
+                    {/* Replaces the spent onboarding journey (G3-C7): no swipe
                 back on iOS, and the screen maps Android Back to its finish. */}
-                  <Stack.Screen
-                    name="calendar-import-result"
-                    options={{ headerShown: false, gestureEnabled: false }}
-                  />
-                  <Stack.Screen name="appearance-settings" />
-                  <Stack.Screen name="language-settings" />
-                  <Stack.Screen name="developer" />
-                  <Stack.Screen name="developer/gallery" />
-                  <Stack.Screen name="developer/gallery/[story]" />
-                  <Stack.Screen name="about" />
-                  <Stack.Screen name="changelog" />
-                  {/* The full-screen export-guide image, opened by tapping a guide
+                    <Stack.Screen
+                      name="calendar-import-result"
+                      options={{ headerShown: false, gestureEnabled: false }}
+                    />
+                    <Stack.Screen name="appearance-settings" />
+                    <Stack.Screen name="language-settings" />
+                    <Stack.Screen name="developer" />
+                    <Stack.Screen name="developer/gallery" />
+                    <Stack.Screen name="developer/gallery/[story]" />
+                    <Stack.Screen name="about" />
+                    <Stack.Screen name="changelog" />
+                    {/* The full-screen export-guide image, opened by tapping a guide
                 page's image: a full-screen modal with the native Close. */}
-                  <Stack.Screen
-                    name="export-guide-image"
-                    options={modalRoute()}
-                  />
-                  <Stack.Screen
-                    name="changelog-sheet"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  {/* The display-timezone picker screen — a Stack sibling of (tabs),
+                    <Stack.Screen
+                      name="export-guide-image"
+                      options={modalRoute()}
+                    />
+                    <Stack.Screen
+                      name="changelog-sheet"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    {/* The display-timezone picker screen — a Stack sibling of (tabs),
                 reached from Settings, mirroring appearance settings. Header
                 shown for the accessible back affordance + the screen's own
                 title. Deep-linkable: timecalendar-dev://timezone-settings. */}
-                  <Stack.Screen name="timezone-settings" />
-                  <Stack.Screen
-                    name="timezone-chooser"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  <Stack.Screen
-                    name="personal-event-form"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  {/* The standalone personal-events list, relocated off the Home tab
+                    <Stack.Screen name="timezone-settings" />
+                    <Stack.Screen
+                      name="timezone-chooser"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
+                      name="personal-event-form"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    {/* The standalone personal-events list, relocated off the Home tab
                 (ADR 022 — the Home tab is now the today view). A Stack sibling of
                 (tabs), reached from Settings, mirroring calendar management.
                 Deep-linkable: timecalendar-dev://personal-events. */}
-                  <Stack.Screen name="personal-events" />
-                  {/* Header shown so the read-only details screen has the default
+                    <Stack.Screen name="personal-events" />
+                    {/* Header shown so the read-only details screen has the default
                 accessible back affordance (the screen sets its localized title
                 via its own <Stack.Screen options>). Deep-linkable:
                 timecalendar-dev://event-details/<uid>. */}
-                  <Stack.Screen name="event-details/[uid]" />
-                  {/* Instant offline search over the local timetable, pushed
+                    <Stack.Screen name="event-details/[uid]" />
+                    {/* Instant offline search over the local timetable, pushed
                 from the Home header's search action. Header shown: the native
                 search field lives in it. Deep-linkable:
                 timecalendar-dev://search. */}
-                  <Stack.Screen name="search" />
-                  {/* The hidden-events management screen (Phase 05 Ship A) — a Stack
+                    <Stack.Screen name="search" />
+                    {/* The hidden-events management screen (Phase 05 Ship A) — a Stack
                 sibling of (tabs), reached from Settings, where
                 hide-by-name (no per-event details surface) is un-hideable.
                 Header shown for the accessible back affordance + the screen's
                 own title. Deep-linkable: timecalendar-dev://hidden-events. */}
-                  <Stack.Screen name="hidden-events" />
-                  {/* The global Tasks & exam countdown hub and its quick-add
+                    <Stack.Screen name="hidden-events" />
+                    {/* The global Tasks & exam countdown hub and its quick-add
                 sheet — Stack siblings of (tabs), reached from Settings (and the
                 reusable TasksHubSummaryCard). Deep-linkable:
                 timecalendar-dev://tasks. */}
-                  <Stack.Screen
-                    name="tasks"
-                    options={pageRoute({ largeTitle: true })}
-                  />
-                  <Stack.Screen
-                    name="task-add"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  {/* Subject customization (F1-3): the "Matières & couleurs"
+                    <Stack.Screen
+                      name="tasks"
+                      options={pageRoute({ largeTitle: true })}
+                    />
+                    <Stack.Screen
+                      name="task-add"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    {/* Subject customization (F1-3): the "Matières & couleurs"
                 manager, reached from Settings, and its editor sheet, opened
                 from a manager row or the event-details Subject card.
                 Deep-linkable: timecalendar-dev://subjects. */}
-                  <Stack.Screen name="subjects" />
-                  <Stack.Screen
-                    name="subject-editor"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  {/* The Activity timeline — a Stack sibling of (tabs), reached from
+                    <Stack.Screen name="subjects" />
+                    <Stack.Screen
+                      name="subject-editor"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    {/* The Activity timeline — a Stack sibling of (tabs), reached from
                 Settings. Deep-linkable: timecalendar-dev://activity. */}
-                  <Stack.Screen name="activity" />
-                  {/* The notification subscription preferences screen (Phase 06 Ship
+                    <Stack.Screen name="activity" />
+                    {/* The notification subscription preferences screen (Phase 06 Ship
                 B) — a Stack sibling of (tabs), reached from Settings,
                 mirroring appearance settings / hidden-events. Header shown for the
                 accessible back affordance + the screen's own title.
                 Deep-linkable: timecalendar-dev://notification-settings. */}
-                  <Stack.Screen name="notification-settings" />
-                  <Stack.Screen name="notification-frequency" />
-                  <Stack.Screen name="notification-days-ahead" />
-                  {/* The offline class-reminder settings and the iOS lead-time
+                    <Stack.Screen name="notification-settings" />
+                    <Stack.Screen name="notification-frequency" />
+                    <Stack.Screen name="notification-days-ahead" />
+                    {/* The offline class-reminder settings and the iOS lead-time
                 chooser, reached from the notification settings. */}
-                  <Stack.Screen name="class-reminders" />
-                  <Stack.Screen name="class-reminder-lead" />
-                  <Stack.Screen
-                    name="notification-days-custom"
-                    options={sheetRoute({ detent: "medium", android: "modal" })}
-                  />
-                  <Stack.Screen
-                    name="feedback"
-                    options={sheetRoute({ detent: "large", android: "modal" })}
-                  />
-                  {/* The user-calendars management list ("Calendriers") and its
+                    <Stack.Screen name="class-reminders" />
+                    <Stack.Screen name="class-reminder-lead" />
+                    <Stack.Screen
+                      name="notification-days-custom"
+                      options={sheetRoute({
+                        detent: "medium",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
+                      name="feedback"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    {/* The user-calendars management list ("Calendriers") and its
                 per-calendar page (name, visibility, delete) — Stack siblings of
                 (tabs), reached from the Settings summary. Deep-linkable:
                 timecalendar-dev://user-calendars[/<id>]. */}
-                  <Stack.Screen name="user-calendars" />
-                  <Stack.Screen name="user-calendars/[id]" />
-                  {/* The dev-only import deep-link target (ADR 030) — a Stack sibling
+                    <Stack.Screen name="user-calendars" />
+                    <Stack.Screen name="user-calendars/[id]" />
+                    {/* The dev-only import deep-link target (ADR 030) — a Stack sibling
                 of (tabs), the E2E seam that makes the app durably hold a seeded
                 calendar token so real synced data renders. Headerless (it self-
                 routes to /calendar on success). The screen is runtime-gated on
                 the app variant (it leaves for Home in production); the route
                 file still ships in the prod bundle. Deep-linkable:
                 timecalendar-dev://dev-import?token=<token>. */}
-                  <Stack.Screen
-                    name="dev-import"
-                    options={{ headerShown: false }}
-                  />
-                  {/* Dev-only deterministic screenshot showcase seeder. Always
+                    <Stack.Screen
+                      name="dev-import"
+                      options={{ headerShown: false }}
+                    />
+                    {/* Dev-only deterministic screenshot showcase seeder. Always
                 runtime-gated on isDevVariant() so it leaves for Home in
                 production builds. Deep-linkable:
                 timecalendar-dev://dev-screenshot?locale=fr&theme=light&screen=home. */}
-                  <Stack.Screen
-                    name="dev-screenshot"
-                    options={{ headerShown: false }}
-                  />
-                </Stack>
-                {/* Renders nothing: fades the native splash out (or cuts it under
+                    <Stack.Screen
+                      name="dev-screenshot"
+                      options={{ headerShown: false }}
+                    />
+                  </Stack>
+                  {/* Renders nothing: fades the native splash out (or cuts it under
               reduced motion) once the gates above have settled. */}
-                <SplashScreen />
-              </ThemeProvider>
+                  <SplashScreen />
+                </ThemeProvider>
+              </WorkspaceProvider>
             </PersistQueryClientProvider>
           </BootstrapGate>
         </EnvironmentRuntimeGate>

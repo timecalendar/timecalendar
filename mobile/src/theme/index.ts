@@ -15,14 +15,28 @@ export {
 } from "@/theme/icon-tiles"
 export { buildNavTheme } from "@/theme/nav-theme"
 export type {
+  NativeLayoutMetrics,
+  ReservedRegion,
   ResponsiveLane,
   ResponsiveLayoutMetrics,
   ResponsiveSizeClass,
+  SharedTopBand,
+  VerticalHinge,
+  WorkspaceHeightClass,
+  WorkspaceLayout,
+  WorkspaceNavigationStyle,
+  WorkspaceWidthClass,
 } from "@/theme/responsive"
 export {
+  deriveSharedTopBand,
+  deriveWorkspaceLayout,
   resolveResponsiveLayout,
+  resolveVerticalHinge,
   ResponsiveBreakpoints,
   ResponsiveContentWidths,
+  shouldForceCompactCalendar,
+  WorkspaceBreakpoints,
+  WorkspaceDimensions,
 } from "@/theme/responsive"
 export {
   AccessibilityFontScale,

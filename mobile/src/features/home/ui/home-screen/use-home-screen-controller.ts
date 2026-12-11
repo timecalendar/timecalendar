@@ -12,7 +12,6 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
-  eventRoute,
   formatEventDateRange,
   isExamCalendarEvent,
   personalEventFormRoute,
@@ -49,6 +48,7 @@ import {
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
+import { useWorkspaceNavigation } from "@/workspace"
 
 // How far ahead Home reads: today plus the next active day, which may sit
 // past a weekend or a short holiday.
@@ -56,6 +56,7 @@ export const FUTURE_WINDOW_DAYS = 14
 
 export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
+  const workspaceNav = useWorkspaceNavigation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
@@ -166,9 +167,12 @@ export function useHomeScreenController() {
     haptics.selection()
     sync()
   }
-  const openEvent = (event: CalendarEvent) => router.push(eventRoute(event.id))
+  const openEvent = (event: CalendarEvent) =>
+    workspaceNav.openEvent(event.id, {
+      dayKey: dayKey(event.startsAt, displayZone),
+    })
   // No haptic: Add only navigates (the haptics contract skips navigation).
-  const addEvent = () => router.push(personalEventFormRoute())
+  const addEvent = () => workspaceNav.openPersonalEventForm()
   const addTask = () => router.push("/task-add")
   // The row context menu's commands (open, edit, share, hide) — the same
   // actions event details offers, one long-press away.
@@ -197,12 +201,9 @@ export function useHomeScreenController() {
   const importCalendar = () =>
     router.push({ pathname: "/onboarding/school", params: { source: "home" } })
   const openCalendar = (day: Date) =>
-    router.push({
-      pathname: "/calendar",
-      params: { focusDate: dayKey(day, displayZone) },
-    })
-  const openTasks = () => router.push("/tasks")
-  const openActivity = () => router.push("/activity")
+    workspaceNav.openCalendar(dayKey(day, displayZone))
+  const openTasks = () => workspaceNav.openTasks()
+  const openActivity = () => workspaceNav.openActivity()
 
   const greetingPhase = homeGreetingPhase(now, displayZone)
   const greeting = t(`home.greeting.${greetingPhase}`)

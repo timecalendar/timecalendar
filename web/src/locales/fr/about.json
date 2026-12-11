@@ -1,29 +1,38 @@
 {
   "hero": {
-    "title": "À propos",
-    "subtitle": "Une interface simple et intuitive pour vos emplois du temps"
+    "title": "À propos de TimeCalendar",
+    "subtitle": "Une application claire et rapide pour consulter votre emploi du temps universitaire sur mobile et sur ordinateur.",
+    "openWeb": "Ouvrir le calendrier web",
+    "schools": "Voir les établissements",
+    "visualAlt": "Écran d'accueil TimeCalendar affichant les cours du jour et le prochain créneau"
   },
   "process": {
-    "title": "Fonctionnement",
+    "title": "Comment fonctionne TimeCalendar",
+    "subtitle": "TimeCalendar se connecte au calendrier publié par votre établissement et le rend lisible au quotidien.",
     "connection": {
-      "title": "Connexion directe",
-      "body": "Nous nous connectons directement au calendrier de votre établissement, afin de récupérer et d'afficher la dernière version de votre emploi du temps."
+      "title": "Connexion au calendrier de votre établissement",
+      "body": "Choisissez votre université dans la liste intégrée ou importez directement le lien iCal ou le QR code depuis votre intranet (ADE, Celcat, Hyperplanning)."
     },
     "processing": {
-      "title": "Traitement et affichage",
-      "body": "Nous traitons les données de votre établissement afin de proposer un emploi du temps clair et compréhensible."
+      "title": "Traitement et mise en forme",
+      "body": "Les horaires, salles, groupes et matières sont mis en forme dans une vue claire, personnalisable par couleur et consultable hors ligne."
     },
     "sync": {
-      "title": "Synchronisation permanente",
-      "body": "Grâce à notre connexion, nous récupérons en temps réel les dernières modifications de votre emploi du temps."
+      "title": "Synchronisation et notifications",
+      "body": "Les mises à jour publiées par votre établissement sont synchronisées automatiquement, avec des notifications et un historique d'activité lors d'un changement."
     }
   },
-  "beta": {
-    "title": "Bêta fermée",
-    "heading": "Nous recherchons des bêta testeurs !",
-    "intro": "Pour améliorer la vie universitaire et offrir aux étudiants la meilleure expérience utilisateur, nous recherchons des testeurs pour la nouvelle version de notre application Android et iOS.",
-    "perks": "En tant que testeur de l'application, vous obtiendrez en avant-première les nouvelles fonctionnalités. Vous pourrez ainsi tester les dernières nouveautés et donner vos retours.",
-    "signUp": "S'inscrire à la bêta fermée",
-    "mockupAlt": "Mockup TimeCalendar"
+  "openSource": {
+    "title": "Gratuit, indépendant et open source",
+    "body": "TimeCalendar est développé pour les étudiants, sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels, listes de tâches et préférences restent sur votre appareil.",
+    "github": "Code source sur GitHub",
+    "status": "Statut des services",
+    "contact": "Écrire à hello@timecalendar.app",
+    "visualAlt": "Vue semaine TimeCalendar affichant les cours colorés par matière"
+  },
+  "closing": {
+    "title": "Téléchargez TimeCalendar",
+    "subtitle": "Disponible sur iOS, Android et directement dans votre navigateur.",
+    "openWeb": "Ouvrir le calendrier web"
   }
 }

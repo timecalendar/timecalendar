@@ -4,24 +4,106 @@
     "googlePlayAlt": "Disponible sur Google Play"
   },
   "hero": {
-    "title": "Consultez votre emploi du temps <accent>universitaire</accent>",
+    "title": "Consultez votre emploi du temps universitaire",
     "subtitle": "Consultez votre emploi du temps et recevez des notifications lors de modifications de cours grâce à votre nouvel assistant.",
-    "openCalendar": "Ouvrir le calendrier",
-    "schools": "Établissements"
+    "openWeb": "Ouvrir le calendrier web",
+    "schools": "Voir les établissements",
+    "calendarAlt": "Vue semaine de TimeCalendar affichant les cours colorés par matière",
+    "homeAlt": "Écran d'accueil TimeCalendar affichant les cours du jour et le prochain cours"
   },
   "features": {
-    "heading": "Fonctionnalités de TimeCalendar",
-    "timetable": {
-      "title": "Consultez votre emploi du temps",
-      "body": "Accédez facilement à votre emploi du temps universitaire. Nous récupérons votre calendrier directement auprès de votre établissement."
+    "week": {
+      "title": "Votre semaine en un coup d'œil",
+      "body": "Consultez vos cours par jour, par semaine ou en agenda avec une couleur par matière. Enregistré sur le téléphone pour rester lisible hors ligne, y compris avec plusieurs calendriers.",
+      "alt": "Vue semaine verticale de TimeCalendar montrant les cours du lundi au vendredi"
+    },
+    "today": {
+      "title": "L'essentiel de la journée sur l'accueil",
+      "body": "Les cours du jour, le créneau en cours ou le temps restant avant le suivant, vos événements personnels et le début de la journée suivante.",
+      "alt": "Écran d'accueil TimeCalendar avec les cours du jour et le décompte avant le prochain cours"
     },
     "notifications": {
-      "title": "Recevez des notifications",
-      "body": "Pour ne plus rater de changements, soyez notifié lors d'un ajout, d'une modification ou d'une suppression de cours."
+      "title": "Notifications lors d'un changement de cours",
+      "body": "Dès qu'un cours est ajouté, déplacé ou annulé, TimeCalendar vous envoie une notification et conserve l'historique complet dans Activité.",
+      "lockDate": "Vendredi 11 décembre",
+      "lockDateShort": "Ven. 11 déc.",
+      "androidHeader": "TimeCalendar · {time}",
+      "items": {
+        "moved": {
+          "time": "maintenant",
+          "title": "Cours modifié · [TD] Psychologie sociale",
+          "body": "Salle modifiée : A102 → B204 (10:00 – 12:00)"
+        },
+        "cancelled": {
+          "time": "il y a 4 min",
+          "title": "Cours annulé · [CM] Psychologie clinique",
+          "body": "Mercredi 13:30 – 15:30 · Amphi Janet"
+        },
+        "added": {
+          "time": "il y a 18 min",
+          "title": "Nouveau cours · Séminaire de révision",
+          "body": "Vendredi 15:00 – 17:00 · Amphi Ribot"
+        }
+      }
     },
-    "mobile": {
-      "title": "Disponible sur smartphone",
-      "body": "TimeCalendar est aussi disponible sur <android>Android</android> et <ios>iOS</ios> ! Consultez à tout moment votre emploi du temps sur votre smartphone."
+    "tasks": {
+      "title": "Tâches par cours et suivi des examens",
+      "body": "Notez un devoir, un document à apporter ou une révision directement sur un cours, et suivez le décompte de vos partiels à venir dans la même vue.",
+      "screenshotAlt": "Écran Tâches et examens de TimeCalendar listant les tâches et le décompte des partiels",
+      "startTime": "10:00",
+      "endTime": "12:00",
+      "courseTitle": "[TD] Psychologie sociale",
+      "courseRoom": "Salle B204",
+      "addPlaceholder": "Ajouter un élément",
+      "addLabel": "Ajouter une tâche à ce cours",
+      "initialTasks": {
+        "one": "Rendre le projet",
+        "two": "Relire le chapitre 4",
+        "three": "Imprimer la fiche de TD"
+      },
+      "examsHeading": "Cette semaine",
+      "exams": {
+        "oneTitle": "Partiel S5 - Psychologie cognitive (PSY301)",
+        "oneWhen": "Examen, Mar. 15 à 09:00, Amphi Ribot",
+        "oneDays": "J-4",
+        "twoTitle": "Partiel S5 - Psychologie sociale (PSY302)",
+        "twoWhen": "Examen, Mer. 16 à 14:00, Amphi Piaget",
+        "twoDays": "J-5",
+        "threeTitle": "Partiel S5 - Neurosciences comportementales",
+        "threeWhen": "Examen, Jeu. 17 à 09:00, Amphi Janet",
+        "threeDays": "J-6"
+      }
     }
+  },
+  "connect": {
+    "title": "Importez votre emploi du temps",
+    "subtitle": "Choisissez votre établissement dans la liste ou récupérez le lien iCal ou le QR code généré depuis votre intranet pour l'importer dans TimeCalendar.",
+    "directoryCta": "Parcourir les établissements",
+    "methods": {
+      "directory": {
+        "title": "Choisir son établissement",
+        "body": "Plus de 100 universités et écoles françaises sont déjà configurées dans l'application."
+      },
+      "ical": {
+        "title": "Importer un lien iCal",
+        "body": "Exportez l'adresse iCal depuis votre intranet (ADE, Celcat, Hyperplanning) et collez-la dans TimeCalendar.",
+        "cta": "Voir les guides d'import"
+      },
+      "qr": {
+        "title": "Scanner un QR code",
+        "body": "Générez ou affichez le QR code depuis votre intranet ou la version web, puis scannez-le dans l'application mobile."
+      }
+    }
+  },
+  "privacy": {
+    "title": "Gratuit, sans compte et open source",
+    "body": "TimeCalendar est gratuit et fonctionne sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels, listes de tâches et préférences restent sur votre appareil.",
+    "github": "Code source sur GitHub",
+    "status": "Statut des services"
+  },
+  "closing": {
+    "title": "Téléchargez TimeCalendar",
+    "subtitle": "Disponible sur iOS, Android et directement dans votre navigateur.",
+    "openWeb": "Ouvrir le calendrier web"
   }
 }

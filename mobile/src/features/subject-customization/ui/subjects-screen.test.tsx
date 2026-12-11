@@ -8,6 +8,7 @@ import {
 import { router } from "expo-router"
 import { Alert } from "react-native"
 
+import { PaneProvider } from "@/design"
 import {
   useDistinctSubjects,
   useSubjectActions,
@@ -17,7 +18,7 @@ import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 import { customizedEntry, subjectEntry } from "@/test-support/subject-entries"
 
-import { SubjectsScreen } from "./subjects-screen"
+import { SubjectsScreen, SubjectsView } from "./subjects-screen"
 
 jest.mock("@/features/subject-customization/data", () => ({
   ...jest.requireActual("@/features/subject-customization/data/apply"),
@@ -166,5 +167,18 @@ describe("SubjectsScreen states", () => {
     mockUseSubjectActions.mockReturnValue({ resetAll, failed: true })
     await render(<SubjectsScreen />)
     expect(screen.getByTestId("subjects-error")).toBeOnTheScreen()
+  })
+
+  it("renders PaneHeader in pane presentation without Stack.Screen", async () => {
+    const onClose = jest.fn()
+    await render(
+      <PaneProvider presentation="pane" role="main" onClose={onClose}>
+        <SubjectsView />
+      </PaneProvider>,
+    )
+    expect(screen.getByTestId("subjects-pane-header")).toBeOnTheScreen()
+    expect(stackToolbarMock.screenOptions.title).toBeUndefined()
+    await fireEvent.press(screen.getByTestId("subjects-pane-header-close"))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

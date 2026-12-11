@@ -5,9 +5,9 @@ import {
   render,
   within,
 } from "@testing-library/react-native"
-import { Alert } from "react-native"
+import { Alert, StyleSheet } from "react-native"
 
-import { haptics } from "@/design"
+import { haptics, PaneProvider } from "@/design"
 import {
   EXAM_OVERRIDES_KEYS,
   getExamOverrides,
@@ -27,9 +27,18 @@ import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
-import { Colors, readableClassAccent } from "@/theme"
+import { Colors, PageRhythm, readableClassAccent } from "@/theme"
+import {
+  useWorkspaceState,
+  WorkspaceProvider,
+  type WorkspaceState,
+} from "@/workspace"
 
-import { TasksHubScreen, UNDO_TIMEOUT_MS } from "./tasks-hub-screen"
+import {
+  TasksHubScreen,
+  TasksHubView,
+  UNDO_TIMEOUT_MS,
+} from "./tasks-hub-screen"
 
 // The Deadline Ledger over a mocked hub read + write hook (the selectors run
 // for real to build the groups); copy comes from the real catalogs.
@@ -49,10 +58,11 @@ jest.mock("expo-router", () => ({
 // RN's Jest preset reports a 2x font scale, an accessibility text size; the
 // default here is the standard size, and one test raises it.
 let mockFontScale = 1
+let mockWindowWidth = 390
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: () => ({
-    width: 390,
+    width: mockWindowWidth,
     height: 844,
     scale: 3,
     fontScale: mockFontScale,
@@ -154,6 +164,7 @@ beforeEach(async () => {
   jest.clearAllMocks()
   remove(EXAM_OVERRIDES_KEYS.set)
   mockFontScale = 1
+  mockWindowWidth = 390
   stackToolbarMock.reset()
   for (const action of [setChecked, removeTask, restoreTask]) {
     action.mockReset()
@@ -726,6 +737,91 @@ describe("TasksHubScreen", () => {
       await fireEvent.press(view.getByTestId("tasks-hub-ignored-exams-toggle"))
       await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-partiel"))
       expect(getExamOverrides().dismissedUids).toEqual([])
+    })
+  })
+
+  describe("workspace pane composition", () => {
+    it("renders PaneHeader with compact top padding and no Stack.Screen in pane mode", async () => {
+      const onClose = jest.fn()
+      mockUseTasksHub.mockReturnValue(hub([todayTask], [examOf(partiel)]))
+      const view = await render(
+        <PaneProvider presentation="pane" role="companion" onClose={onClose}>
+          <TasksHubView />
+        </PaneProvider>,
+      )
+
+      expect(stackToolbarMock.screenOptions).toEqual({})
+      const header = view.getByTestId("tasks-hub-pane-header")
+      expect(within(header).getByText("Tasks")).toBeTruthy()
+
+      const scrollStyle = StyleSheet.flatten(
+        view.getByTestId("tasks-hub-scroll").props.contentContainerStyle,
+      )
+      expect(scrollStyle.paddingTop).toBe(PageRhythm.contentTop)
+
+      await fireEvent.press(view.getByTestId("tasks-hub-pane-add"))
+      expect(mockPush).toHaveBeenCalledWith("/task-add")
+
+      await fireEvent.press(view.getByTestId("tasks-hub-pane-header-close"))
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it("routes task and exam taps through workspace navigation in split view", async () => {
+      mockWindowWidth = 1024
+      mockUseTasksHub.mockReturnValue(hub([todayTask], [examOf(partiel)]))
+      let latestState: WorkspaceState | undefined
+      function StateProbe() {
+        latestState = useWorkspaceState()
+        return null
+      }
+
+      const view = await render(
+        <WorkspaceProvider initialSection="calendar">
+          <StateProbe />
+          <PaneProvider presentation="pane" role="companion">
+            <TasksHubView />
+          </PaneProvider>
+        </WorkspaceProvider>,
+      )
+
+      await fireEvent.press(view.getByTestId("tasks-hub-owner-t1"))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(latestState).toMatchObject({
+        selectedEventUid: "td-bdd",
+        focusedDayKey: "2026-12-14",
+        companion: "inspector",
+      })
+
+      await fireEvent.press(view.getByTestId("tasks-hub-exam-partiel"))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(latestState).toMatchObject({
+        selectedEventUid: "partiel",
+        focusedDayKey: "2026-12-17",
+        companion: "inspector",
+      })
+    })
+
+    describe("on Android", () => {
+      usePlatform("android")
+
+      it("hides the FAB in a companion pane while keeping it in a main pane", async () => {
+        mockUseTasksHub.mockReturnValue(hub([todayTask]))
+        const companion = await render(
+          <PaneProvider presentation="pane" role="companion">
+            <TasksHubView />
+          </PaneProvider>,
+        )
+        expect(companion.queryByTestId("tasks-hub-add")).toBeNull()
+        expect(companion.getByTestId("tasks-hub-pane-add")).toBeTruthy()
+        await cleanup()
+
+        const main = await render(
+          <PaneProvider presentation="pane" role="main">
+            <TasksHubView />
+          </PaneProvider>,
+        )
+        expect(main.getByTestId("tasks-hub-add")).toBeTruthy()
+      })
     })
   })
 })

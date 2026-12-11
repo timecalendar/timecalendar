@@ -8,4 +8,6 @@ export {
   TasksHubScreen,
   TasksHubSummaryCard,
   type TasksHubSummaryCardProps,
+  TasksHubView,
+  type TasksHubViewProps,
 } from "./ui"

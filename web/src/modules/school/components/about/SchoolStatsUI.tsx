@@ -8,7 +8,7 @@ import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { SchoolProfile } from "@/modules/school/types/school"
-import { IconTile } from "@/components/ui/PageSection"
+import { SectionIconTile } from "@/components/ui/SectionIconTile"
 
 type Stat = {
   icon: ReactNode
@@ -56,9 +56,7 @@ export function SchoolStatsUI({ profile }: { profile: SchoolProfile }) {
       {stats.map((stat) => (
         <Grid key={stat.label} size={{ xs: 6, md: 4 }}>
           <Stack spacing={3} sx={{ alignItems: "center", textAlign: "center" }}>
-            <IconTile size={60} tone="solid">
-              {stat.icon}
-            </IconTile>
+            <SectionIconTile icon={stat.icon} />
             <Typography variant="h2" component="p">
               {stat.value}
             </Typography>

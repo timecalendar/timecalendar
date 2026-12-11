@@ -82,5 +82,40 @@
         "legend": "Select \"All published weeks\" and copy the URL."
       }
     }
+  },
+  "guides": {
+    "metaTitle": "iCal import guides - TimeCalendar",
+    "metaDescription": "Step-by-step guides to export your timetable from ADE, Celcat, Hyperplanning or any iCal intranet and import it into TimeCalendar.",
+    "hero": {
+      "title": "iCal import guides",
+      "subtitle": "Export the iCal link or QR code for your timetable from your school intranet, then import it into TimeCalendar on mobile or the web.",
+      "openWeb": "Import on the web",
+      "schools": "Browse listed schools"
+    },
+    "pickerLabel": "Choose your timetable software",
+    "providers": {
+      "ade": {
+        "name": "ADE",
+        "summary": "Used by most French universities and technology institutes."
+      },
+      "celcat": {
+        "name": "Celcat",
+        "summary": "Used across many faculties and engineering schools."
+      },
+      "hplanning": {
+        "name": "Hyperplanning",
+        "summary": "Common in schools, colleges and universities."
+      },
+      "generic": {
+        "name": "Other intranet (iCal)",
+        "summary": "Works with any schedule offering an .ics or iCal feed URL."
+      }
+    },
+    "stepLabel": "Step {number}",
+    "final": {
+      "title": "Import the link into TimeCalendar",
+      "body": "Once you have copied the iCal address, paste it into the mobile app (or scan the QR code shown on your intranet) or straight into the web calendar.",
+      "openWeb": "Open web calendar"
+    }
   }
 }

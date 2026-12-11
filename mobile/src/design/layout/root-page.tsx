@@ -18,6 +18,7 @@ import { ThemedText } from "@/design/text/themed-text"
 import { PageRhythm, type ResponsiveLane } from "@/theme"
 
 import { type AdaptiveLayout, useAdaptiveLayout } from "./adaptive-content"
+import { useIsPane } from "./pane-context"
 
 type RootPageProps = {
   children: ReactNode | ((layout: AdaptiveLayout) => ReactNode)
@@ -75,6 +76,7 @@ function RootPageCanvas({
   scrollsUnderHeader: boolean
 }) {
   const palette = useListPalette()
+  const isPane = useIsPane()
   const headerInset = useHeaderOverlapInset()
   const layout = useAdaptiveLayout(lane)
   const content =
@@ -88,6 +90,18 @@ function RootPageCanvas({
         {children}
       </View>
     )
+
+  if (isPane) {
+    return (
+      <View
+        testID={testID}
+        onLayout={layout.onLayout}
+        style={[styles.page, { backgroundColor: palette.canvas }, style]}
+      >
+        {content}
+      </View>
+    )
+  }
 
   // On iOS, a self-insetting scroll view (`contentInsetAdjustmentBehavior="automatic"`)
   // runs under both the header and the floating Liquid Glass tab bar while

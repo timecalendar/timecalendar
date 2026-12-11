@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router"
+import { Stack } from "expo-router"
 import type { TFunction } from "i18next"
 import { useContext, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -14,7 +14,11 @@ import {
 } from "react-native"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
-import { useHeaderActions } from "@/components/chrome"
+import {
+  type HeaderToolbarAction,
+  PaneHeader,
+  useHeaderActions,
+} from "@/components/chrome"
 import {
   ErrorNotice,
   headerScrollProps,
@@ -24,6 +28,7 @@ import {
   Separator,
   ThemedText,
   UndoBanner,
+  useIsPane,
 } from "@/design"
 import { formatClockTime } from "@/features/calendar/data"
 import {
@@ -40,6 +45,7 @@ import {
   StateOpacity,
   useTheme,
 } from "@/theme"
+import { useWorkspaceNavigation } from "@/workspace"
 
 import {
   type AgendaColumns,
@@ -81,6 +87,8 @@ const HEADER_ACTIONS_CLEARANCE =
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
+  const isPane = useIsPane()
+  const workspaceNav = useWorkspaceNavigation()
   const safeInsets = useContext(SafeAreaInsetsContext) ?? {
     top: 0,
     right: 0,
@@ -89,21 +97,28 @@ export function HomeScreen() {
   }
   const home = useHomeScreenController()
   const columns = useAgendaColumns(home.uses24HourClock)
+  const onSearch = () => workspaceNav.openSearch()
+  const searchAction: HeaderToolbarAction = {
+    icon: { ios: "magnifyingglass", android: "search" },
+    accessibilityLabel: t("search.open"),
+    testID: "home-search",
+    onPress: onSearch,
+  }
+  const addAction: HeaderToolbarAction = {
+    icon: { ios: "plus", android: "add" },
+    accessibilityLabel: t("home.addPersonalEvent"),
+    testID: "home-add-personal-event",
+    onPress: home.addEvent,
+  }
   const headerActions = useHeaderActions({
     right: [
       {
-        icon: { ios: "magnifyingglass", android: "search" },
-        accessibilityLabel: t("search.open"),
+        ...searchAction,
         accessibilityHint: t("search.open.hint"),
-        testID: "home-search",
-        onPress: () => router.push("/search"),
       },
       {
-        icon: { ios: "plus", android: "add" },
-        accessibilityLabel: t("home.addPersonalEvent"),
-        testID: "home-add-personal-event",
+        ...addAction,
         platform: "ios",
-        onPress: home.addEvent,
       },
     ],
   })
@@ -112,7 +127,12 @@ export function HomeScreen() {
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
   const appTitle = t("app.name")
-  const topInset = ios ? Spacing.one : safeInsets.top + Spacing.two
+  const topInset = isPane
+    ? Spacing.two
+    : ios
+      ? Spacing.one
+      : safeInsets.top + Spacing.two
+  const scrollsUnderHeader = !isPane && ios
   const [scrollY] = useState(() => new Animated.Value(0))
   const stickyOpacity = scrollY.interpolate({
     inputRange: [STICKY_FADE_START_Y, STICKY_FADE_END_Y],
@@ -120,31 +140,38 @@ export function HomeScreen() {
     extrapolate: "clamp",
   })
 
-  const onScroll = ios
-    ? undefined
-    : Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-        useNativeDriver: true,
-      })
-
-  const onSearch = () => router.push("/search")
+  const onScroll =
+    isPane || ios
+      ? undefined
+      : Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+          useNativeDriver: true,
+        })
 
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          ...(ios ? headerActions : { headerShown: false }),
-          title: appTitle,
-        }}
-      />
+      {isPane ? (
+        <PaneHeader
+          title={appTitle}
+          actions={[searchAction, addAction]}
+          testID="home-pane-header"
+        />
+      ) : (
+        <Stack.Screen
+          options={{
+            ...(ios ? headerActions : { headerShown: false }),
+            title: appTitle,
+          }}
+        />
+      )}
       <RootPage
         surface="grouped"
-        scrollsUnderHeader={ios}
+        scrollsUnderHeader={scrollsUnderHeader}
         testID="home-responsive-owner"
       >
         {({ laneStyle }) => (
           <>
             <Animated.ScrollView
-              {...headerScrollProps(ios)}
+              {...headerScrollProps(scrollsUnderHeader)}
               testID="home-scroll"
               style={styles.scroll}
               scrollEnabled={!setup}
@@ -188,13 +215,13 @@ export function HomeScreen() {
                   columns={columns}
                   laneStyle={laneStyle}
                   topInset={topInset}
-                  showInlineHeader={!ios}
+                  showInlineHeader={!isPane && !ios}
                   onToggleTask={(task) => void tasks.toggle(task)}
                   onDeleteTask={(task) => void tasks.remove(task)}
                 />
               ) : null}
             </Animated.ScrollView>
-            {!ios && home.mode === "agenda" ? (
+            {!isPane && !ios && home.mode === "agenda" ? (
               <View
                 testID="home-android-top-chrome"
                 pointerEvents="box-none"
@@ -271,6 +298,8 @@ export function HomeScreen() {
     </View>
   )
 }
+
+export const HomeView = HomeScreen
 
 function summaryInfo(
   t: TFunction,

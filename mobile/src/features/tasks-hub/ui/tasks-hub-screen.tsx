@@ -6,6 +6,7 @@ import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
 import {
   FloatingAction,
   pageRoute,
+  PaneHeader,
   useHeaderActions,
 } from "@/components/chrome"
 import {
@@ -17,6 +18,7 @@ import {
   RootPage,
   StatusView,
   UndoBanner,
+  usePaneContext,
 } from "@/design"
 import {
   displayEventTitle,
@@ -59,8 +61,19 @@ type Undo =
   | { kind: "completed" | "deleted"; item: HubTask["item"] }
   | { kind: "exam-dismissed"; id: string; snapshot: ExamOverridesSet }
 
+export type TasksHubViewProps = {
+  onClose?: (() => void) | undefined
+}
+
 export function TasksHubScreen() {
+  return <TasksHubView />
+}
+
+export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const { t, i18n } = useTranslation()
+  const pane = usePaneContext()
+  const isPane = pane.presentation === "pane"
+  const isCompanion = pane.role === "companion"
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
   const accessibilityTextSize = useIsAccessibilityTextSize()
@@ -208,23 +221,42 @@ export function TasksHubScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: t("tasksHub.title"),
-          ...pageRoute({ largeTitle: true }),
-          ...headerActions,
-        }}
-      />
+      {isPane ? null : (
+        <Stack.Screen
+          options={{
+            title: t("tasksHub.title"),
+            ...pageRoute({ largeTitle: true }),
+            ...headerActions,
+          }}
+        />
+      )}
       <RootPage
         surface="grouped"
-        scrollsUnderHeader={!locked}
+        scrollsUnderHeader={!locked && !isPane}
         testID="tasks-hub-layout-owner"
         lane="standard"
       >
         {({ laneStyle }) => (
           <>
+            {isPane ? (
+              <PaneHeader
+                title={t("tasksHub.title")}
+                actions={[
+                  {
+                    icon: addIcon,
+                    accessibilityLabel: t("tasksHub.add"),
+                    testID: "tasks-hub-pane-add",
+                    onPress: openAdd,
+                  },
+                ]}
+                onClose={onClose ?? pane.onClose}
+                closeAccessibilityLabel={t("workspace.companion.close")}
+                testID="tasks-hub-pane-header"
+              />
+            ) : null}
             <ScrollView
-              {...headerScrollProps(!locked)}
+              {...headerScrollProps(!locked && !isPane)}
+              alwaysBounceVertical={!locked}
               scrollEnabled={!locked || accessibilityTextSize}
               bounces={!locked}
               overScrollMode={locked ? "never" : "auto"}
@@ -232,8 +264,12 @@ export function TasksHubScreen() {
               testID="tasks-hub-scroll"
               contentContainerStyle={[
                 laneStyle,
-                locked ? styles.centered : styles.content,
-                android && !locked && styles.fabClearance,
+                locked
+                  ? styles.centered
+                  : isPane
+                    ? styles.paneContent
+                    : styles.content,
+                android && !locked && !isCompanion && styles.fabClearance,
               ]}
             >
               {failed || examActions.failed ? (
@@ -307,7 +343,7 @@ export function TasksHubScreen() {
             {/* The Undo banner and the Android FAB share the bottom edge:
             the FAB steps aside while Undo is on screen so Undo stays
             tappable. State D's own button is the one Add action there. */}
-            {undo === null && !locked ? (
+            {undo === null && !locked && !isCompanion ? (
               <FloatingAction
                 icon={addIcon}
                 label={t("tasksHub.add")}
@@ -348,6 +384,10 @@ const styles = StyleSheet.create({
       ios: PageRhythm.contentTopLargeTitle,
       default: PageRhythm.contentTop,
     }),
+    paddingBottom: PageRhythm.contentBottom,
+  },
+  paneContent: {
+    paddingTop: PageRhythm.contentTop,
     paddingBottom: PageRhythm.contentBottom,
   },
   centered: {
