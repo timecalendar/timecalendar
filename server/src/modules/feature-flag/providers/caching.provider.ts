@@ -86,7 +86,8 @@ export class CachingProvider implements Provider {
   >()
   private readonly undefinedFlags = new Set<string>()
   private readonly now: () => number
-  private failing = false
+  /** Flags whose last evaluation failed: the outage lasts while any does. */
+  private readonly failingFlags = new Set<string>()
   private closed = false
 
   constructor(
@@ -218,7 +219,7 @@ export class CachingProvider implements Provider {
         answer.errorCode === undefined ||
         AUTHORITATIVE_ERROR_CODES.has(answer.errorCode)
       ) {
-        this.recovered()
+        this.recovered(flagKey)
         this.noteDefinition(flagKey, answer)
         return serve(this.store(key, { answer }))
       }
@@ -228,7 +229,7 @@ export class CachingProvider implements Provider {
     }
     if (this.closed) throw failure
 
-    this.failed(failure)
+    this.failed(flagKey, failure)
     return serve(this.store(key, { answer: previousAnswer, failure }))
   }
 
@@ -285,9 +286,15 @@ export class CachingProvider implements Provider {
     )
   }
 
-  private failed(failure: Error) {
-    if (this.failing) return
-    this.failing = true
+  /**
+   * Logs the outage when the first flag starts failing, and the recovery
+   * when the last one answers again, so one flag failing while another
+   * answers does not log every TTL.
+   */
+  private failed(flagKey: string, failure: Error) {
+    const outageStarts = this.failingFlags.size === 0
+    this.failingFlags.add(flagKey)
+    if (!outageStarts) return
     this.logger.warn(
       `${this.inner.metadata.name} cannot evaluate flags (${describeFailure(
         failure,
@@ -295,9 +302,8 @@ export class CachingProvider implements Provider {
     )
   }
 
-  private recovered() {
-    if (!this.failing) return
-    this.failing = false
+  private recovered(flagKey: string) {
+    if (!this.failingFlags.delete(flagKey) || this.failingFlags.size > 0) return
     this.logger.log(`${this.inner.metadata.name} evaluates flags again`)
   }
 }

@@ -21,9 +21,10 @@ export const FLIPT_CACHE_MAX_ENTRIES = 1_000
 
 /**
  * The company Flipt over OFREP, configured like lyrochat: bearer token and
- * `X-Flipt-Environment` header. Every option is explicit and takes precedence
- * over the provider's own OFREP_* environment variables, which TimeCalendar
- * never sets: FLIPT_* is the only configuration surface.
+ * `X-Flipt-Environment` header. Every option is explicit, which overrides
+ * the provider's own OFREP_ENDPOINT and OFREP_TIMEOUT_MS; OFREP_HEADERS would
+ * still add headers of other names. TimeCalendar sets none of them: FLIPT_*
+ * is the only configuration surface.
  *
  * Only `knownFlagKeys` are sent to Flipt; see {@link CachingProvider}.
  */
@@ -97,7 +98,7 @@ export const fetchWithDeadline =
       // also tears down a body stream that stalls.
       const body = await untilAborted(response.arrayBuffer(), signal)
       return new Response(
-        response.status === 204 || response.status === 304 ? null : body,
+        NULL_BODY_STATUSES.has(response.status) ? null : body,
         {
           status: response.status,
           statusText: response.statusText,
@@ -108,6 +109,9 @@ export const fetchWithDeadline =
       clearTimeout(timer)
     }
   }
+
+/** Statuses a Response cannot be built with a body for. */
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304])
 
 /** Answers OFREP handles from their status and headers alone. */
 const HEADER_ONLY_STATUSES: ReadonlySet<number> = new Set([401, 403, 429])

@@ -318,13 +318,32 @@ describe("CachingProvider", () => {
     for (const flag of ["a", "b", "c"]) await evaluate(flag).catch(() => {})
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0][0]).toContain("ECONNREFUSED")
-    expect(log).not.toHaveBeenCalled()
 
+    now += TTL_MS
     resolveBooleanEvaluation.mockResolvedValue(answer(true))
-    for (const flag of ["d", "e"]) await evaluate(flag)
+    for (const flag of ["a", "b"]) await evaluate(flag)
+    expect(log).not.toHaveBeenCalled()
+    await evaluate("c")
     expect(log).toHaveBeenCalledTimes(1)
     expect(log.mock.calls[0][0]).toContain("evaluates flags again")
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not log every TTL while one flag keeps failing and another answers", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockImplementation(async (flagKey) => {
+      if (flagKey === "a") throw new Error("Flipt answered HTTP 500")
+      return answer(true)
+    })
+
+    for (let round = 0; round < 3; round++) {
+      await evaluate("a").catch(() => {})
+      await evaluate("b")
+      now += TTL_MS
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(log).not.toHaveBeenCalled()
   })
 
   it("evicts the least recently refreshed entry past its bound", async () => {
