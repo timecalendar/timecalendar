@@ -30,7 +30,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // is dehydrated into the page and the browser keeps it.
     loader: () => readPublicEnv(),
     staleTime: Infinity,
-    head: ({ loaderData }) => ({
+    head: ({ loaderData, matches }) => ({
       meta: [
         { charSet: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -39,7 +39,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           title: "TimeCalendar - Votre emploi du temps universitaire",
           ogTitle: "TimeCalendar",
           description: DESCRIPTION,
-          url: siteUrl("/"),
+          // A shared timetable's address holds its token: no og:url there.
+          url: matches.some(
+            (match) => (match.routeId as string) === "/c/$token",
+          )
+            ? undefined
+            : siteUrl("/"),
           imageAlt: "TimeCalendar Logo",
           twitterCard: "summary",
         }),

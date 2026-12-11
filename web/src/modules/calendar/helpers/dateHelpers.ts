@@ -275,3 +275,66 @@ export const formatMonthTitle = (date: Date) =>
   capitalize(fmt(date, "MMMM yyyy"))
 
 export const formatDayKey = (date: Date) => format(date, "yyyy-MM-dd")
+
+/**
+ * The toolbar title: the short month on phones (the week strip shows the days), the
+ * week for the agenda, else the visible days of the view.
+ */
+export function formatToolbarTitle(
+  view: CalendarViewMode,
+  anchor: Date,
+  events: readonly CalendarEventData[],
+  mobile: boolean,
+): string {
+  if (mobile)
+    return view === "agenda"
+      ? formatViewTitle("week", anchor)
+      : capitalize(fmt(anchor, "MMM yyyy"))
+  const hidden =
+    view === "workWeek"
+      ? computeWorkWeekHiddenDays(
+          eventsInRange(events, weekRange(anchor)),
+          anchor,
+        )
+      : []
+  return formatViewTitle(view === "agenda" ? "week" : view, anchor, hidden)
+}
+
+export type DaySchedule<T> = {
+  date: Date
+  /** Each event clipped to the day, all-day events first, then by start. */
+  items: { event: T; start: Date; end: Date }[]
+}
+
+/** The days of `range` with the part of every event that falls on them. */
+export function eventsByDay<T extends CalendarEventData>(
+  events: readonly T[],
+  range: DateRange,
+): DaySchedule<T>[] {
+  const withIntervals = events.map((event) => ({
+    event,
+    interval: eventInterval(event),
+  }))
+  const days: DaySchedule<T>[] = []
+  for (
+    let date = startOfDay(range.start);
+    date < range.end;
+    date = addDays(date, 1)
+  ) {
+    const day = { start: date, end: addDays(date, 1) }
+    const items = withIntervals
+      .filter(({ interval }) => overlaps(interval, day))
+      .map(({ event, interval }) => ({
+        event,
+        start: interval.start < day.start ? day.start : interval.start,
+        end: interval.end > day.end ? day.end : interval.end,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.event.allDay) - Number(a.event.allDay) ||
+          a.start.getTime() - b.start.getTime(),
+      )
+    days.push({ date, items })
+  }
+  return days
+}

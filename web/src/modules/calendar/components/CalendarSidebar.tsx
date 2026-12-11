@@ -25,6 +25,7 @@ export type CalendarSidebarProps = {
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
+  onExportCalendar: (calendar: SavedCalendar) => void
 }
 
 /** Mini month, "Mes calendriers" and the next course. */
@@ -41,6 +42,7 @@ export function CalendarSidebar({
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
+  onExportCalendar,
 }: CalendarSidebarProps) {
   const content = (
     <Box
@@ -73,6 +75,7 @@ export function CalendarSidebar({
           if (mobile) onClose()
           onAddCalendar()
         }}
+        onExport={onExportCalendar}
       />
       <Box sx={{ flex: 1 }} />
       {nextCourse && (

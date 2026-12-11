@@ -1,4 +1,5 @@
 import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
+import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded"
 import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded"
 import EventRounded from "@mui/icons-material/EventRounded"
 import NotesRounded from "@mui/icons-material/NotesRounded"
@@ -12,6 +13,7 @@ import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 import { toast } from "sonner"
 import {
+  AppButton,
   EventColorChip,
   ResponsiveSheet,
   StatusBadge,
@@ -27,6 +29,7 @@ import {
   eventColorVars,
   eventVarsSx,
 } from "../helpers/eventStyle"
+import { exportIcs } from "../helpers/exportIcs"
 import type { WorkspaceEvent } from "../types"
 import { LinkifiedText } from "./LinkifiedText"
 
@@ -82,6 +85,22 @@ export function EventDetailSheet({
       open={open && event !== null}
       onClose={onClose}
       width={460}
+      actions={
+        event ? (
+          <AppButton
+            variant="soft"
+            startIcon={<CalendarMonthRounded />}
+            onClick={() =>
+              exportIcs([event], {
+                name: event.calendarName,
+                filename: event.title,
+              })
+            }
+          >
+            Ajouter au calendrier (.ics)
+          </AppButton>
+        ) : undefined
+      }
       title={
         event ? (
           <Stack direction="row" spacing={3} sx={{ alignItems: "stretch" }}>

@@ -1,0 +1,140 @@
+import CloseRounded from "@mui/icons-material/CloseRounded"
+import Box from "@mui/material/Box"
+import IconButton from "@mui/material/IconButton"
+import Link from "@mui/material/Link"
+import Typography from "@mui/material/Typography"
+import { useEffect, useRef, useState } from "react"
+import { AppButton, BrandGlyph } from "@/design/components"
+import {
+  APP_STORE_URL,
+  GOOGLE_PLAY_URL,
+} from "@/modules/home/components/AppCTAs"
+import {
+  detectMobilePlatform,
+  openAppOrStore,
+  type MobilePlatform,
+} from "../helpers/platform"
+
+export const OPEN_IN_APP_DISMISSED_KEY = "tc_open_in_app_dismissed"
+
+const readDismissed = () => {
+  try {
+    return window.sessionStorage.getItem(OPEN_IN_APP_DISMISSED_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+const storeDismissed = () => {
+  try {
+    window.sessionStorage.setItem(OPEN_IN_APP_DISMISSED_KEY, "1")
+  } catch {
+    // Storage blocked: the bar stays closed for this page view only.
+  }
+}
+
+const currentPlatform = (): MobilePlatform | null =>
+  typeof navigator === "undefined"
+    ? null
+    : detectMobilePlatform(navigator.userAgent, navigator.maxTouchPoints)
+
+/**
+ * The invitation to the mobile app above the public timetable: on phones a
+ * banner that opens the app (or its store page), on desktop a quiet strip with
+ * the store links. Dismissed for the rest of the browser session.
+ */
+export function OpenInAppBar() {
+  const [dismissed, setDismissed] = useState(readDismissed)
+  const [platform] = useState(currentPlatform)
+  const cleanup = useRef<(() => void) | null>(null)
+  useEffect(() => () => cleanup.current?.(), [])
+
+  if (dismissed) return null
+
+  const dismiss = () => {
+    storeDismissed()
+    setDismissed(true)
+  }
+
+  return (
+    <Box
+      role="region"
+      aria-label="Application mobile TimeCalendar"
+      sx={(theme) => {
+        const { palette } = theme.vars ?? theme
+        return {
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 3,
+          minHeight: platform ? 56 : 40,
+          pl: { xs: 3, md: 4 },
+          pr: 1,
+          borderBottom: `1px solid ${palette.border.subtle}`,
+          bgcolor: platform ? palette.bg.raised : palette.bg.sunken,
+        }
+      }}
+    >
+      {platform ? (
+        <>
+          <BrandGlyph size={32} />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+              Application TimeCalendar
+            </Typography>
+            <Typography
+              variant="caption"
+              component="p"
+              sx={{ color: "text.secondary", lineHeight: 1.3 }}
+            >
+              {platform === "ios" ? "Sur l’App Store" : "Sur Google Play"}
+            </Typography>
+          </Box>
+          <AppButton
+            size="small"
+            aria-label="Ouvrir dans TimeCalendar"
+            onClick={() => {
+              cleanup.current?.()
+              cleanup.current = openAppOrStore(platform)
+            }}
+          >
+            Ouvrir
+          </AppButton>
+        </>
+      ) : (
+        <Typography
+          variant="caption"
+          component="p"
+          sx={{ flex: 1, minWidth: 0, color: "text.secondary" }}
+        >
+          Retrouvez cet emploi du temps sur votre téléphone avec l’application
+          TimeCalendar :{" "}
+          <Link
+            href={APP_STORE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{ fontWeight: 650 }}
+          >
+            App Store
+          </Link>
+          {" · "}
+          <Link
+            href={GOOGLE_PLAY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{ fontWeight: 650 }}
+          >
+            Google Play
+          </Link>
+        </Typography>
+      )}
+      <IconButton
+        size="small"
+        aria-label="Masquer la suggestion d’application"
+        onClick={dismiss}
+      >
+        <CloseRounded fontSize="small" />
+      </IconButton>
+    </Box>
+  )
+}

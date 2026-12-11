@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { isShortcutBlocked } from "./useKeyboardShortcuts"
+import {
+  formatShortcutKey,
+  isShortcutBlocked,
+  resolveShortcut,
+  SHORTCUTS,
+} from "./useKeyboardShortcuts"
 
 function keyEvent(
   target: EventTarget | null,
@@ -49,5 +54,115 @@ describe("isShortcutBlocked", () => {
 
     modal.classList.add("MuiModal-hidden")
     expect(isShortcutBlocked(keyEvent(div))).toBe(false)
+  })
+})
+
+describe("resolveShortcut", () => {
+  afterEach(() => {
+    document.body.innerHTML = ""
+  })
+
+  const onPage = () => {
+    const div = document.createElement("div")
+    document.body.appendChild(div)
+    return div
+  }
+
+  it("maps plain keys to their actions", () => {
+    const div = onPage()
+    expect(resolveShortcut(keyEvent(div, { key: "w" }))).toBe("week")
+    expect(resolveShortcut(keyEvent(div, { key: "ArrowLeft" }))).toBe(
+      "previous",
+    )
+    expect(resolveShortcut(keyEvent(div, { key: "?" }))).toBe("help")
+  })
+
+  it("opens the search with ⌘K and Ctrl+K despite the modifier", () => {
+    const div = onPage()
+    expect(resolveShortcut(keyEvent(div, { key: "k", metaKey: true }))).toBe(
+      "search",
+    )
+    expect(resolveShortcut(keyEvent(div, { key: "k", ctrlKey: true }))).toBe(
+      "search",
+    )
+    expect(resolveShortcut(keyEvent(div, { key: "K", ctrlKey: true }))).toBe(
+      "search",
+    )
+    // Non-Latin layouts report the physical key.
+    expect(
+      resolveShortcut(keyEvent(div, { key: "л", code: "KeyK", metaKey: true })),
+    ).toBe("search")
+    // A Latin layout that puts another letter there keeps that letter.
+    expect(
+      resolveShortcut(keyEvent(div, { key: "t", code: "KeyK", metaKey: true })),
+    ).toBeNull()
+  })
+
+  it("does not take over other modifier combinations", () => {
+    const div = onPage()
+    expect(resolveShortcut(keyEvent(div, { key: "k" }))).toBeNull()
+    expect(
+      resolveShortcut(
+        keyEvent(div, { key: "k", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBeNull()
+    expect(
+      resolveShortcut(keyEvent(div, { key: "k", ctrlKey: true, altKey: true })),
+    ).toBeNull()
+    expect(resolveShortcut(keyEvent(div, { key: "w", ctrlKey: true }))).toBe(
+      null,
+    )
+  })
+
+  it("opens the search with ⌘K even from a text field", () => {
+    const input = document.createElement("input")
+    document.body.appendChild(input)
+    expect(resolveShortcut(keyEvent(input, { key: "k", ctrlKey: true }))).toBe(
+      "search",
+    )
+  })
+
+  it("ignores ⌘K over an open dialog and when repeated", () => {
+    const div = onPage()
+    expect(
+      resolveShortcut(keyEvent(div, { key: "k", metaKey: true, repeat: true })),
+    ).toBeNull()
+    const modal = document.createElement("div")
+    modal.className = "MuiModal-root"
+    document.body.appendChild(modal)
+    expect(
+      resolveShortcut(keyEvent(div, { key: "k", metaKey: true })),
+    ).toBeNull()
+  })
+
+  it("opens the search with / on the page but not while typing", () => {
+    const div = onPage()
+    expect(resolveShortcut(keyEvent(div, { key: "/" }))).toBe("search")
+    // "/" is Shift+: on AZERTY keyboards: Shift alone never blocks.
+    expect(resolveShortcut(keyEvent(div, { key: "/", shiftKey: true }))).toBe(
+      "search",
+    )
+    const input = document.createElement("input")
+    document.body.appendChild(input)
+    expect(resolveShortcut(keyEvent(input, { key: "/" }))).toBeNull()
+    const modal = document.createElement("div")
+    modal.className = "MuiModal-root"
+    document.body.appendChild(modal)
+    expect(resolveShortcut(keyEvent(div, { key: "/" }))).toBeNull()
+  })
+})
+
+describe("formatShortcutKey", () => {
+  it("renders the platform modifier", () => {
+    expect(formatShortcutKey("Mod K", true)).toBe("⌘K")
+    expect(formatShortcutKey("Mod K", false)).toBe("Ctrl K")
+    expect(formatShortcutKey("/", true)).toBe("/")
+  })
+
+  it("lists the search shortcut in the reference", () => {
+    expect(SHORTCUTS.find((shortcut) => shortcut.keys.includes("/"))).toEqual({
+      keys: ["Mod K", "/"],
+      label: "Rechercher un cours",
+    })
   })
 })
