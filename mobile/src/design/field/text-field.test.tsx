@@ -161,6 +161,30 @@ describe.each(["ios", "android"] as const)("TextField on %s", (os) => {
     ).toBeUndefined()
   })
 
+  // Regression: Android Fabric crashed ("addViewAt: failed to insert view …
+  // already has a parent") when Import turned the iCal field disabled. The dim
+  // wrapper was flattened while enabled and unflattened by its disabled
+  // opacity, so Fabric re-parented the field box mid-commit. The wrapper must
+  // stay one native view, with the same identity, across the toggle.
+  it("keeps the dim wrapper a stable native view across a disabled toggle", async () => {
+    const view = await render(<TextField testID="name" label="" />)
+    const wrapper = () => screen.getByTestId("name-field").parent
+    const before = wrapper()
+    expect(before?.props.collapsable).toBe(false)
+    expect(StyleSheet.flatten(before?.props.style)?.opacity).toBeUndefined()
+
+    await view.rerender(<TextField testID="name" label="" disabled />)
+    expect(wrapper()).toBe(before)
+    expect(wrapper()?.props.collapsable).toBe(false)
+    expect(StyleSheet.flatten(wrapper()?.props.style).opacity).toBe(
+      StateOpacity.disabled,
+    )
+
+    await view.rerender(<TextField testID="name" label="" />)
+    expect(wrapper()).toBe(before)
+    expect(wrapper()?.props.collapsable).toBe(false)
+  })
+
   it("is editable and enabled by default", async () => {
     await render(<TextField testID="name" label="Name" />)
     expect(input().props.editable).toBe(true)
