@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { siteUrl } from "@/lib/env"
 import { canonicalLinks } from "@/lib/seo"
-import { PRIVACY_POLICY_PATHS } from "@/modules/privacy-policy/components"
-import { PrivacyPolicyEn } from "@/modules/privacy-policy/PrivacyPolicyEn"
+import { PRIVACY_POLICY_PATHS } from "@/modules/privacy-policy/constants"
+import { PrivacyPolicyPage } from "@/modules/privacy-policy/pages/PrivacyPolicyPage"
 import { HomeLayout } from "@/modules/shared/components/layouts/HomeLayout"
 
 export const Route = createFileRoute("/privacy-policy/en")({
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/privacy-policy/en")({
 function Page() {
   return (
     <HomeLayout>
-      <PrivacyPolicyEn />
+      <PrivacyPolicyPage lang="en" />
     </HomeLayout>
   )
 }

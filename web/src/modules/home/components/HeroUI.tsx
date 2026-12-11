@@ -7,7 +7,7 @@ import { AppCTAs } from "@/modules/home/components/AppCTAs"
 import homeImg from "@/modules/home/assets/home.png"
 import { ButtonLink } from "@/modules/shared/components/RouterLink"
 
-export function Hero() {
+export function HeroUI() {
   return (
     <Box
       component="section"

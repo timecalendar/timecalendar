@@ -1,11 +1,11 @@
-import { Features } from "@/modules/home/components/Features"
-import { Hero } from "@/modules/home/components/Hero"
+import { FeaturesUI } from "@/modules/home/components/FeaturesUI"
+import { HeroUI } from "@/modules/home/components/HeroUI"
 
 export function HomePage() {
   return (
     <>
-      <Hero />
-      <Features />
+      <HeroUI />
+      <FeaturesUI />
     </>
   )
 }

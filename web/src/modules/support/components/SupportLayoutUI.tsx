@@ -1,18 +1,9 @@
-import Box from "@mui/material/Box"
 import type { PropsWithChildren } from "react"
 import { DocumentLayout } from "@/modules/shared/components/layouts/DocumentLayout"
-
-export type SupportLanguage = "fr" | "en"
-
-export const SUPPORT_PATHS = {
-  fr: "/support",
-  en: "/support/en",
-} as const satisfies Record<SupportLanguage, string>
-
-export const GITHUB_ISSUES_URL =
-  "https://github.com/timecalendar/timecalendar/issues"
-
-export const STATUS_URL = "https://status.timecalendar.app/"
+import {
+  SUPPORT_PATHS,
+  type SupportLanguage,
+} from "@/modules/support/constants"
 
 const copy = {
   fr: {
@@ -31,14 +22,17 @@ const copy = {
   },
 } as const
 
-export function SupportLayout({
+export type SupportLayoutUIProps = PropsWithChildren<{
+  lang: SupportLanguage
+  sections: ReadonlyArray<{ id: string; title: string }>
+}>
+
+/** The help page's document frame: title, intro, language switch, contents. */
+export function SupportLayoutUI({
   lang,
   sections,
   children,
-}: PropsWithChildren<{
-  lang: SupportLanguage
-  sections: ReadonlyArray<{ id: string; title: string }>
-}>) {
+}: SupportLayoutUIProps) {
   const text = copy[lang]
   const otherLang: SupportLanguage = lang === "fr" ? "en" : "fr"
 
@@ -56,25 +50,5 @@ export function SupportLayout({
     >
       {children}
     </DocumentLayout>
-  )
-}
-
-export function Steps({ children }: PropsWithChildren) {
-  return (
-    <Box
-      component="ol"
-      sx={{ m: 0, pl: 6, display: "grid", gap: 2, listStyleType: "decimal" }}
-    >
-      {children}
-    </Box>
-  )
-}
-
-/** A label the reader sees in the app, set apart from the prose. */
-export function Ui({ children }: PropsWithChildren) {
-  return (
-    <Box component="strong" sx={{ fontWeight: 650, color: "fg.default" }}>
-      {children}
-    </Box>
   )
 }

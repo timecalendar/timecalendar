@@ -6,7 +6,7 @@ import Typography from "@mui/material/Typography"
 import { AppButton, PageHeader } from "@/design/components"
 import mockupImg from "@/modules/home/assets/mockup.png"
 
-export function AboutBeta() {
+export function AboutBetaUI() {
   return (
     <Box
       component="section"

@@ -3,6 +3,8 @@ import Container, { type ContainerProps } from "@mui/material/Container"
 import type { ReactNode } from "react"
 import { PageHeader, type PageHeaderProps } from "@/design/components"
 
+export { IconTile, type IconTileProps } from "./IconTile"
+
 type PageSectionProps = {
   children: ReactNode
   /** `sunken` alternates sections on long pages. */
@@ -75,50 +77,6 @@ export function PageSection({
         )}
         {children}
       </Container>
-    </Box>
-  )
-}
-
-/** A rounded icon tile for cards and lists. */
-export function IconTile({
-  children,
-  size = 48,
-  tone = "accent",
-}: {
-  children: ReactNode
-  size?: number
-  tone?: "accent" | "solid" | "neutral"
-}) {
-  return (
-    <Box
-      aria-hidden
-      sx={(theme) => {
-        const { palette } = theme.vars ?? theme
-        return {
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: size,
-          height: size,
-          borderRadius: `${theme.design.radius.lg}px`,
-          backgroundColor:
-            tone === "solid"
-              ? palette.accent.default
-              : tone === "neutral"
-                ? palette.bg.sunken
-                : palette.accent.subtle,
-          color:
-            tone === "solid"
-              ? palette.fg.onAccent
-              : tone === "neutral"
-                ? palette.fg.muted
-                : palette.accent.fg,
-          "& > svg": { fontSize: size / 2 },
-        }
-      }}
-    >
-      {children}
     </Box>
   )
 }

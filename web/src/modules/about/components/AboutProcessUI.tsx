@@ -7,7 +7,7 @@ import Grid from "@mui/material/Grid"
 import { PageHeader } from "@/design/components"
 import { Feature } from "@/modules/shared/components/ui/Feature"
 
-export function AboutProcess() {
+export function AboutProcessUI() {
   return (
     <Box component="section" sx={{ py: { xs: 16, md: 24 } }}>
       <Container maxWidth="lg">

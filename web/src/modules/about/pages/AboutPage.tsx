@@ -1,13 +1,13 @@
-import { AboutBeta } from "@/modules/about/components/AboutBeta"
-import { AboutHero } from "@/modules/about/components/AboutHero"
-import { AboutProcess } from "@/modules/about/components/AboutProcess"
+import { AboutBetaUI } from "@/modules/about/components/AboutBetaUI"
+import { AboutHeroUI } from "@/modules/about/components/AboutHeroUI"
+import { AboutProcessUI } from "@/modules/about/components/AboutProcessUI"
 
 export function AboutPage() {
   return (
     <>
-      <AboutHero />
-      <AboutProcess />
-      <AboutBeta />
+      <AboutHeroUI />
+      <AboutProcessUI />
+      <AboutBetaUI />
     </>
   )
 }
