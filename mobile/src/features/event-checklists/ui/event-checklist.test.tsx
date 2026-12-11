@@ -6,7 +6,7 @@ import {
   userEvent,
   within,
 } from "@testing-library/react-native"
-import { Keyboard, TextInput } from "react-native"
+import { Keyboard, StyleSheet, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
@@ -128,6 +128,11 @@ beforeEach(() => {
   mockUseChecklistActions.mockReturnValue({ ...actions, failed: false })
 })
 
+// The note's text is a child of its input (see EventChecklistRow), so read
+// what the row renders rather than the input's display value.
+const noteText = (uuid: string) =>
+  screen.getByTestId(`checklist-text-${uuid}`).props.children as string
+
 describe("EventChecklist", () => {
   it("renders the section heading and the add row", async () => {
     await renderChecklist()
@@ -150,7 +155,7 @@ describe("EventChecklist", () => {
       item({ content: "Lab coat", isChecked: true }),
     ])
     await renderChecklist()
-    expect(screen.getByDisplayValue("Lab coat")).toBeTruthy()
+    expect(noteText("u-1")).toBe("Lab coat")
     const checkbox = screen.getByRole("checkbox")
     expect(checkbox.props.accessibilityState.checked).toBe(true)
   })
@@ -201,7 +206,7 @@ describe("EventChecklist", () => {
     expect(input.props.multiline).toBe(true)
     expect(input.props.submitBehavior).toBe("newline")
     expect(input.props.scrollEnabled).toBe(false)
-    expect(screen.getByDisplayValue(note)).toBeTruthy()
+    expect(noteText("u-1")).toBe(note)
 
     await fireEvent.changeText(input, `${note}\nBring calculator`)
     expect(actions.setContent).toHaveBeenLastCalledWith(
@@ -223,13 +228,13 @@ describe("EventChecklist", () => {
       await fireEvent.changeText(input, typed)
     }
     expect(actions.setContent).toHaveBeenLastCalledWith("u-1", "Buy")
-    expect(screen.getByDisplayValue("Buy")).toBeTruthy()
+    expect(noteText("u-1")).toBe("Buy")
 
     // The live read finally re-emits — still two writes behind.
     mockUseChecklist.mockReturnValue([item({ uuid: "u-1", content: "B" })])
     await rerender(<EventChecklist eventUid="ev-1" />)
 
-    expect(screen.getByDisplayValue("Buy")).toBeTruthy()
+    expect(noteText("u-1")).toBe("Buy")
 
     // ...and again, one write behind. Each echo must drop only itself and what
     // preceded it: forgetting the *rest* of the writes makes this second echo
@@ -238,7 +243,7 @@ describe("EventChecklist", () => {
     mockUseChecklist.mockReturnValue([item({ uuid: "u-1", content: "Bu" })])
     await rerender(<EventChecklist eventUid="ev-1" />)
 
-    expect(screen.getByDisplayValue("Buy")).toBeTruthy()
+    expect(noteText("u-1")).toBe("Buy")
   })
 
   it("adopts a live value the row never wrote", async () => {
@@ -250,7 +255,7 @@ describe("EventChecklist", () => {
     mockUseChecklist.mockReturnValue([item({ uuid: "u-1", content: "Gloves" })])
     await rerender(<EventChecklist eventUid="ev-1" />)
 
-    expect(screen.getByDisplayValue("Gloves")).toBeTruthy()
+    expect(noteText("u-1")).toBe("Gloves")
   })
 
   it("draws no `•••` menu: a row is driven by native gestures alone", async () => {
@@ -357,12 +362,32 @@ describe("EventChecklist", () => {
     ])
     await renderChecklist()
     expect(screen.getByTestId("checklist-input-u-1")).toHaveStyle({
-      textDecorationLine: "line-through",
       color: Colors.light.textSecondary,
     })
-    expect(screen.getByTestId("checklist-input-u-2")).not.toHaveStyle({
+    expect(screen.getByTestId("checklist-text-u-1")).toHaveStyle({
       textDecorationLine: "line-through",
     })
+    expect(screen.getByTestId("checklist-text-u-2")).not.toHaveStyle({
+      textDecorationLine: "line-through",
+    })
+  })
+
+  // Regression: iOS recycles native text inputs across the whole app, and an
+  // input styled `line-through` passed that strike to the next field's
+  // placeholder (onboarding's Formation field). Only the note's text is struck.
+  it("never puts a text decoration on the note input itself", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "u-1", isChecked: true }),
+      item({ uuid: "u-2", isChecked: false, order: 2 }),
+    ])
+    await renderChecklist()
+    for (const uuid of ["u-1", "u-2"]) {
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId(`checklist-input-${uuid}`).props.style,
+        ).textDecorationLine,
+      ).toBeUndefined()
+    }
   })
 
   it("shows done / total progress beside the heading", async () => {
