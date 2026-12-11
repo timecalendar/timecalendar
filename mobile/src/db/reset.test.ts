@@ -9,6 +9,7 @@ const mockFake = createFakeDb({
     activityState: { columns: ["id"] },
     calendarEvents: { columns: ["uid"], pk: "uid" },
     userCalendars: { columns: ["id"] },
+    subjectOverrides: { columns: ["normalizedKey"], pk: "normalizedKey" },
     personalEvents: { columns: ["uid"], pk: "uid" },
   },
 })
@@ -19,6 +20,7 @@ const tables = {
   activityState: mockFake.module.activityState,
   calendarEvents: mockFake.module.calendarEvents,
   userCalendars: mockFake.module.userCalendars,
+  subjectOverrides: mockFake.module.subjectOverrides,
   personalEvents: mockFake.module.personalEvents,
 }
 
@@ -29,6 +31,7 @@ beforeEach(() => {
   mockFake.seed("activityState", [{ id: 1 }])
   mockFake.seed("calendarEvents", [{ uid: "synced" }])
   mockFake.seed("userCalendars", [{ id: "calendar" }])
+  mockFake.seed("subjectOverrides", [{ normalizedKey: "inf3042" }])
   mockFake.seed("personalEvents", [{ uid: "personal" }])
 })
 
@@ -60,6 +63,7 @@ it("wipes every backend-owned table in one synchronous transaction", () => {
     tables.activityState,
     tables.calendarEvents,
     tables.userCalendars,
+    tables.subjectOverrides,
     tables.personalEvents,
   ])
 })
@@ -79,7 +83,7 @@ it("leaves every seeded backend-owned table empty, Activity included", async () 
 it("filters every DELETE so SQLite cannot truncate past the update hook", () => {
   runReset()
 
-  expect(mockFake.spies.where).toHaveBeenCalledTimes(6)
+  expect(mockFake.spies.where).toHaveBeenCalledTimes(7)
   for (const [condition] of mockFake.spies.where.mock.calls)
     expect(condition).toEqual({ op: "alwaysTrue" })
 })
@@ -87,7 +91,7 @@ it("filters every DELETE so SQLite cannot truncate past the update hook", () => 
 it("deletes child/cache tables before identity and local event tables", () => {
   runReset()
 
-  expect(mockFake.spies.delete).toHaveBeenCalledTimes(6)
+  expect(mockFake.spies.delete).toHaveBeenCalledTimes(7)
   const orders = mockFake.spies.delete.mock.invocationCallOrder
   for (let i = 1; i < orders.length; i += 1) {
     expect(orders[i - 1]).toBeLessThan(orders[i]!)

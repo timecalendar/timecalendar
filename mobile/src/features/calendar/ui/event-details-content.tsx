@@ -26,6 +26,10 @@ import {
   formatTimeRange,
 } from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
+import {
+  type EffectiveSubject,
+  EventSubjectSection,
+} from "@/features/subject-customization"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -44,30 +48,17 @@ import {
 // by a quiet "Updated …" footnote for a synced event.
 export function EventDetailsContent({
   event,
+  subject,
   locale,
   displayZone,
 }: {
   event: EventDetails
+  /** A synced event's course (subject customization); absent otherwise. */
+  subject?: EffectiveSubject | undefined
   locale: AppLocale
   displayZone: string
 }) {
   const { t } = useTranslation()
-  const calendars = useUserCalendars()
-  const heldCalendar =
-    calendars.length < 2
-      ? undefined
-      : calendars.find((calendar) => calendar.id === event.userCalendarId)
-  const calendarName =
-    heldCalendar === undefined
-      ? undefined
-      : effectiveCalendarName(
-          heldCalendar.name,
-          t("userCalendars.namePlaceholder"),
-        )
-  const location =
-    event.location !== undefined && event.location.length > 0
-      ? event.location
-      : undefined
   const description =
     event.description !== undefined && event.description.length > 0
       ? event.description
@@ -76,39 +67,8 @@ export function EventDetailsContent({
   return (
     <>
       <Hero event={event} locale={locale} zone={displayZone} />
-      {(location !== undefined ||
-        calendarName !== undefined ||
-        event.teachers.length > 0) && (
-        <ListSection testID="event-details-info">
-          {location !== undefined && (
-            <DetailCell
-              key="location"
-              testID="event-details-location"
-              icon={{ ios: "mappin.and.ellipse", android: "location_on" }}
-              label={t("eventDetails.location")}
-              value={location}
-            />
-          )}
-          {calendarName !== undefined && (
-            <DetailCell
-              key="calendar"
-              testID="event-details-calendar"
-              icon={{ ios: "calendar", android: "calendar_today" }}
-              label={t("eventDetails.calendarName")}
-              value={calendarName}
-            />
-          )}
-          {event.teachers.length > 0 && (
-            <DetailCell
-              key="teachers"
-              testID="event-details-teachers"
-              icon={{ ios: "person.2", android: "group" }}
-              label={t("eventDetails.teachers")}
-              value={event.teachers.join("\n")}
-            />
-          )}
-        </ListSection>
-      )}
+      <EventInfo event={event} />
+      {subject !== undefined && <EventSubjectSection subject={subject} />}
       {description !== undefined && (
         <ListSection
           title={t("eventDetails.description")}
@@ -133,6 +93,67 @@ export function EventDetailsContent({
         </ThemedText>
       )}
     </>
+  )
+}
+
+// The details card — location, the source calendar (named only when the
+// student holds several), the teachers — or nothing when none applies.
+function EventInfo({ event }: { event: EventDetails }) {
+  const { t } = useTranslation()
+  const calendars = useUserCalendars()
+  const heldCalendar =
+    calendars.length < 2
+      ? undefined
+      : calendars.find((calendar) => calendar.id === event.userCalendarId)
+  const calendarName =
+    heldCalendar === undefined
+      ? undefined
+      : effectiveCalendarName(
+          heldCalendar.name,
+          t("userCalendars.namePlaceholder"),
+        )
+  const location =
+    event.location !== undefined && event.location.length > 0
+      ? event.location
+      : undefined
+
+  if (
+    location === undefined &&
+    calendarName === undefined &&
+    event.teachers.length === 0
+  )
+    return null
+
+  return (
+    <ListSection testID="event-details-info">
+      {location !== undefined && (
+        <DetailCell
+          key="location"
+          testID="event-details-location"
+          icon={{ ios: "mappin.and.ellipse", android: "location_on" }}
+          label={t("eventDetails.location")}
+          value={location}
+        />
+      )}
+      {calendarName !== undefined && (
+        <DetailCell
+          key="calendar"
+          testID="event-details-calendar"
+          icon={{ ios: "calendar", android: "calendar_today" }}
+          label={t("eventDetails.calendarName")}
+          value={calendarName}
+        />
+      )}
+      {event.teachers.length > 0 && (
+        <DetailCell
+          key="teachers"
+          testID="event-details-teachers"
+          icon={{ ios: "person.2", android: "group" }}
+          label={t("eventDetails.teachers")}
+          value={event.teachers.join("\n")}
+        />
+      )}
+    </ListSection>
   )
 }
 

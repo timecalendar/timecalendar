@@ -51,6 +51,14 @@ const destinations = [
   },
   {
     section: "events" as const,
+    href: "/subjects" as const,
+    label: "settingsHub.subjects.label" as const,
+    hint: "settingsHub.subjects.hint" as const,
+    testID: "settings-subjects",
+    icon: { ios: "book.closed", android: "palette", tone: "orange" },
+  },
+  {
+    section: "events" as const,
     href: "/hidden-events" as const,
     label: "settingsHub.hiddenEvents.label" as const,
     hint: "settingsHub.hiddenEvents.hint" as const,
@@ -163,27 +171,26 @@ export function SettingsScreen() {
           title={t(`settingsHub.section.${section}`)}
           testID={`settings-section-${section}`}
         >
-          {destinations
-            .filter((destination) => destination.section === section)
-            .map((destination) => {
-              const hasUnreadBadge = "unreadBadge" in destination
-              return (
-                <NativeListRow
-                  key={destination.href}
-                  kind="navigation"
-                  href={destination.href}
-                  label={t(destination.label)}
-                  icon={destination.icon}
-                  hint={t(destination.hint)}
-                  badge={
-                    hasUnreadBadge
-                      ? (formatUnreadBadge(unreadCount) ?? undefined)
-                      : undefined
-                  }
-                  testID={destination.testID}
-                />
-              )
-            })}
+          {destinations.flatMap((destination) => {
+            if (destination.section !== section) return []
+            const hasUnreadBadge = "unreadBadge" in destination
+            return [
+              <NativeListRow
+                key={destination.href}
+                kind="navigation"
+                href={destination.href}
+                label={t(destination.label)}
+                icon={destination.icon}
+                hint={t(destination.hint)}
+                badge={
+                  hasUnreadBadge
+                    ? (formatUnreadBadge(unreadCount) ?? undefined)
+                    : undefined
+                }
+                testID={destination.testID}
+              />,
+            ]
+          })}
         </NativeListSection>
       ))}
       {showDeveloperTools ? (

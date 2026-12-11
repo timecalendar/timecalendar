@@ -1,0 +1,234 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  type RenderResult,
+} from "@testing-library/react-native"
+import { router, useLocalSearchParams } from "expo-router"
+import { Alert } from "react-native"
+
+import {
+  useDistinctSubjects,
+  useSubjectActions,
+} from "@/features/subject-customization/data"
+import i18n from "@/i18n"
+import { usePlatform } from "@/test-support/platform"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { customizedEntry, subjectEntry } from "@/test-support/subject-entries"
+
+import { SubjectEditorScreen } from "./subject-editor-screen"
+
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data/types"),
+  ...jest.requireActual("@/features/subject-customization/data/emojis"),
+  useDistinctSubjects: jest.fn(),
+  useSubjectActions: jest.fn(),
+}))
+
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: jest.fn(),
+  router: { back: jest.fn(), push: jest.fn() },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+const mockParams = useLocalSearchParams as jest.Mock
+const mockUseDistinctSubjects = useDistinctSubjects as jest.Mock
+const mockUseSubjectActions = useSubjectActions as jest.Mock
+const save = jest.fn((_input: unknown) => Promise.resolve(true))
+const reset = jest.fn((_key: string) => Promise.resolve(true))
+
+const saveButton = (view: RenderResult) =>
+  view.getByTestId("toolbar-button-checkmark")
+
+beforeEach(async () => {
+  await i18n.changeLanguage("en")
+  jest.clearAllMocks()
+  stackToolbarMock.reset()
+  mockUseSubjectActions.mockReturnValue({ save, reset, failed: false })
+  mockUseDistinctSubjects.mockReturnValue({
+    loaded: true,
+    subjects: [customizedEntry(), subjectEntry()],
+  })
+  mockParams.mockReturnValue({ key: "mat101" })
+})
+
+describe("SubjectEditorScreen", () => {
+  usePlatform("ios")
+
+  it("titles the sheet and keeps Save off until something changes", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    expect(stackToolbarMock.screenOptions.title).toBe("Subject")
+    expect(saveButton(view)).toBeDisabled()
+    expect(view.getByText("Original name: MAT101")).toBeOnTheScreen()
+    expect(view.queryByTestId("subject-editor-reset")).toBeNull()
+  })
+
+  it("saves a rename, a palette color, an emoji and a note", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    await act(async () => {
+      fireEvent.changeText(
+        view.getByTestId("subject-editor-name-input"),
+        "Mathématiques",
+      )
+    })
+    await fireEvent.press(view.getByTestId("subject-editor-color-#2E7D32"))
+    await fireEvent.press(view.getByTestId("subject-editor-emoji"))
+    await fireEvent.press(view.getByTestId("menu-action-📐"))
+    await act(async () => {
+      fireEvent.changeText(
+        view.getByTestId("subject-editor-note-input"),
+        "Amphi B",
+      )
+    })
+    expect(saveButton(view)).toBeEnabled()
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(save).toHaveBeenCalledWith({
+      rawTitle: "MAT101",
+      customTitle: "Mathématiques",
+      customColor: "#2E7D32",
+      emoji: "📐",
+      note: "Amphi B",
+    })
+    expect(router.back).toHaveBeenCalled()
+  })
+
+  it("offers the feed color first and maps it back to no custom color", async () => {
+    mockParams.mockReturnValue({ key: "inf3042_gr2_td_s1" })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-color-#E53935")).toBeOnTheScreen()
+    await fireEvent.press(view.getByTestId("subject-editor-color-#E53935"))
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ customColor: undefined, emoji: "💻" }),
+    )
+  })
+
+  it("restores the original name and clears the emoji", async () => {
+    mockParams.mockReturnValue({ key: "inf3042_gr2_td_s1" })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-name-input")).toHaveProp(
+      "value",
+      "Algorithmique",
+    )
+    await fireEvent.press(view.getByTestId("subject-editor-use-original"))
+    expect(view.getByTestId("subject-editor-name-input")).toHaveProp(
+      "value",
+      "",
+    )
+    expect(view.queryByTestId("subject-editor-use-original")).toBeNull()
+    await fireEvent.press(view.getByTestId("subject-editor-emoji"))
+    await fireEvent.press(view.getByTestId("menu-action-none"))
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ customTitle: "", emoji: "" }),
+    )
+  })
+
+  it("resets a customized subject after confirming", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+    mockParams.mockReturnValue({ key: "inf3042_gr2_td_s1" })
+    const view = await render(<SubjectEditorScreen />)
+    await fireEvent.press(view.getByTestId("subject-editor-reset"))
+    const [title, message, buttons] = alert.mock.lastCall ?? []
+    expect(title).toBe("Reset this subject?")
+    expect(message).toContain("INF3042_GR2_TD_S1")
+    await act(async () => buttons?.[1]?.onPress?.())
+    expect(reset).toHaveBeenCalledWith("inf3042_gr2_td_s1")
+    expect(router.back).toHaveBeenCalled()
+    alert.mockRestore()
+  })
+
+  it("stays open and shows the error when a write fails", async () => {
+    save.mockResolvedValueOnce(false)
+    mockUseSubjectActions.mockReturnValue({ save, reset, failed: true })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-error")).toBeOnTheScreen()
+    await act(async () => {
+      fireEvent.changeText(view.getByTestId("subject-editor-name-input"), "M")
+    })
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it("selects a lower-case feed color in the palette and keeps it as no custom color", async () => {
+    mockUseDistinctSubjects.mockReturnValue({
+      loaded: true,
+      subjects: [subjectEntry({ feedColor: "#2e7d32", color: "#2e7d32" })],
+    })
+    const view = await render(<SubjectEditorScreen />)
+    // The palette's green is the feed color: no extra "original" swatch.
+    expect(view.queryByTestId("subject-editor-color-#2e7d32")).toBeNull()
+    expect(
+      view.getByTestId("subject-editor-color-#2E7D32-ring", {
+        includeHiddenElements: true,
+      }),
+    ).toBeOnTheScreen()
+    await act(async () => {
+      fireEvent.changeText(view.getByTestId("subject-editor-note-input"), "n")
+    })
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ customColor: undefined, note: "n" }),
+    )
+  })
+
+  it("re-seeds the form when the stored override changes", async () => {
+    mockParams.mockReturnValue({ key: "inf3042_gr2_td_s1" })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-name-input")).toHaveProp(
+      "value",
+      "Algorithmique",
+    )
+    const updated = customizedEntry()
+    updated.override = {
+      ...updated.override!,
+      customTitle: "Algo avancée",
+      updatedAt: new Date("2026-12-12T08:00:00.000Z"),
+    }
+    mockUseDistinctSubjects.mockReturnValue({
+      loaded: true,
+      subjects: [updated],
+    })
+    await view.rerender(<SubjectEditorScreen />)
+    expect(screen.getByTestId("subject-editor-name-input")).toHaveProp(
+      "value",
+      "Algo avancée",
+    )
+  })
+
+  it("shows an error page with a way out when a read fails", async () => {
+    mockUseDistinctSubjects.mockReturnValue({
+      loaded: false,
+      subjects: [],
+      error: new Error("read"),
+    })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-load-error")).toBeOnTheScreen()
+    await fireEvent.press(view.getByTestId("subject-editor-error-back"))
+    expect(router.back).toHaveBeenCalled()
+  })
+
+  it("shows a loading page, then a not-found page with a way out", async () => {
+    mockParams.mockReturnValue({ key: ["gone", "extra"] })
+    mockUseDistinctSubjects.mockReturnValue({ loaded: false, subjects: [] })
+    const view = await render(<SubjectEditorScreen />)
+    expect(view.getByTestId("subject-editor-loading")).toBeOnTheScreen()
+
+    mockUseDistinctSubjects.mockReturnValue({ loaded: true, subjects: [] })
+    await view.rerender(<SubjectEditorScreen />)
+    expect(screen.getByTestId("subject-editor-not-found")).toBeOnTheScreen()
+    await fireEvent.press(screen.getByTestId("subject-editor-go-back"))
+    expect(router.back).toHaveBeenCalled()
+  })
+})

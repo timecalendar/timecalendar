@@ -283,6 +283,15 @@ export default function RootLayout() {
                     name="task-add"
                     options={sheetRoute({ detent: "large", android: "modal" })}
                   />
+                  {/* Subject customization (F1-3): the "Matières & couleurs"
+                manager, reached from Settings, and its editor sheet, opened
+                from a manager row or the event-details Subject card.
+                Deep-linkable: timecalendar-dev://subjects. */}
+                  <Stack.Screen name="subjects" />
+                  <Stack.Screen
+                    name="subject-editor"
+                    options={sheetRoute({ detent: "large", android: "modal" })}
+                  />
                   {/* The Activity timeline — a Stack sibling of (tabs), reached from
                 Settings. Deep-linkable: timecalendar-dev://activity. */}
                   <Stack.Screen name="activity" />

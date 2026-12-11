@@ -3,6 +3,10 @@ import { useEffect, useState } from "react"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import { usePersonalEventRowsInRange } from "@/features/personal-events"
+import {
+  useSubjectOverrideSnapshot,
+  withSubjectOverrides,
+} from "@/features/subject-customization/data"
 
 import { utcDayKey } from "./day-key"
 import {
@@ -96,6 +100,7 @@ export function useCalendarEventsSnapshot(
   const personal = usePersonalEventRowsInRange(range)
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendarSources = useUserCalendarsSnapshot()
+  const subjects = useSubjectOverrideSnapshot()
 
   const syncedDecoded = decodeSyncedEventRows([
     ...synced.timedRows,
@@ -116,7 +121,7 @@ export function useCalendarEventsSnapshot(
   for (const calendar of calendarSources.calendars) {
     if (calendar.visible) visibleCalendarIds.add(calendar.id)
   }
-  const events = decoded.events.filter(
+  const visibleEvents = decoded.events.filter(
     (event) =>
       !event.canceled &&
       !isHiddenByUser(event, { hiddenUids, hiddenNames }) &&
@@ -125,8 +130,14 @@ export function useCalendarEventsSnapshot(
           visibleCalendarIds.has(event.userCalendarId))) &&
       eventIntersectsRange(event, range, civil),
   )
-  const ready = synced.ready && personal.ready && calendarSources.ready
-  const revision = `${synced.revision}:${personal.revision}:${calendarSources.revision}`
+  // Subject overrides apply AFTER the filter (hide-by-name matches the feed
+  // title) and before any presentation, so Home and Agenda tiles take the
+  // custom title and color through the regular event appearance. Not ready
+  // until the overrides are read, so the feed title never flashes first.
+  const events = withSubjectOverrides(visibleEvents, subjects.map)
+  const ready =
+    synced.ready && personal.ready && calendarSources.ready && subjects.ready
+  const revision = `${synced.revision}:${personal.revision}:${calendarSources.revision}:${subjects.signature}`
   useRejectedRowDiagnostics(ready, revision, decoded.rejectedCounts)
 
   return {
@@ -140,7 +151,7 @@ export function useCalendarEventsSnapshot(
       queriedSyncedDateOnly: synced.dateOnlyRows.length,
       queriedPersonal: personal.rows.length,
       accepted: decoded.events.length,
-      filtered: decoded.events.length - events.length,
+      filtered: decoded.events.length - visibleEvents.length,
     },
   }
 }

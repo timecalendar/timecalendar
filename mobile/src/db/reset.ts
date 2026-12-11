@@ -12,6 +12,7 @@ export interface BackendResetTables {
   activityState: unknown
   calendarEvents: unknown
   userCalendars: unknown
+  subjectOverrides: unknown
   personalEvents: unknown
 }
 
@@ -24,6 +25,8 @@ export interface BackendResetTables {
 // Order: cache-shaped tables first, then identity and local user data. The
 // Activity tables sit with calendar_events because they are the same kind of data
 // — backend-bound and rebuildable by a refetch, not user-authored.
+// subject_overrides is local user data keyed by the course titles of THIS
+// environment's calendars, so it leaves with them (like personal_events).
 //
 // `everyRow` is `sql\`1 = 1\``: a WHERE-less DELETE takes SQLite's truncate
 // optimization, which skips sqlite3_update_hook, so live queries and the table
@@ -40,6 +43,7 @@ export function resetBackendDatabaseWith(
       tables.activityState,
       tables.calendarEvents,
       tables.userCalendars,
+      tables.subjectOverrides,
       tables.personalEvents,
     ])
       tx.delete(table).where(everyRow).run()

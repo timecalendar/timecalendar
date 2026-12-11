@@ -23,6 +23,7 @@ import {
   calendarEvents,
   checklistItems,
   personalEvents,
+  subjectOverrides,
   userCalendars,
 } from "./schema"
 import { subscribeToTableChanges } from "./table-changes"
@@ -59,6 +60,7 @@ export function resetBackendDatabase(): void {
       activityState,
       calendarEvents,
       userCalendars,
+      subjectOverrides,
       personalEvents,
     },
     sql`1 = 1`,
@@ -104,6 +106,7 @@ export {
   calendarEvents,
   checklistItems,
   personalEvents,
+  subjectOverrides,
   userCalendars,
 } from "./schema"
 

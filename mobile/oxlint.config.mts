@@ -58,6 +58,7 @@ const styleLiteralIgnores = [
   generatedCode,
   "src/theme/**",
   "src/features/personal-events/ui/color-swatch-presets.ts",
+  "src/features/subject-customization/ui/subject-palette.ts",
   "src/test-support/**",
   "**/*.test.{ts,tsx}",
 ]
@@ -730,9 +731,10 @@ export default defineConfig({
       rules: { "no-redeclare": "off" },
     },
     // The storage seam dirs ARE the wrappers for react-native-mmkv /
-    // expo-sqlite / drizzle-orm.
+    // expo-sqlite / drizzle-orm. The real-SQLite repository harness builds a
+    // Drizzle database for tests, so it reaches drizzle-orm directly too.
     importsBlock(
-      ["src/storage/**", "src/db/**"],
+      ["src/storage/**", "src/db/**", "src/test-support/drizzle-sqlite.ts"],
       restrictedImports([], { banStorageBackends: false }),
     ),
     // The app shell and the chrome seam reach each other by path.

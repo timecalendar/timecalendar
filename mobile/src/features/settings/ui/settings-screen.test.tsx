@@ -53,6 +53,7 @@ describe.each(["ios", "android"] as const)(
       for (const id of [
         "settings-activity",
         "settings-personal-events",
+        "settings-subjects",
         "settings-hidden-events",
         "settings-appearance",
         "settings-timezone",

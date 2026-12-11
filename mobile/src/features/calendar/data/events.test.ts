@@ -26,6 +26,16 @@ jest.mock("./sync/hooks", () => ({
   useSyncedEventRowsInRange: jest.fn(),
 }))
 jest.mock("@/firebase", () => ({ recordError: jest.fn() }))
+// The real pure wiring with a controllable snapshot of subject_overrides.
+let mockSubjects: {
+  map: Map<string, unknown>
+  ready: boolean
+  signature: string
+} = { map: new Map(), ready: true, signature: "" }
+jest.mock("@/features/subject-customization/data", () => ({
+  ...jest.requireActual("@/features/subject-customization/data/apply"),
+  useSubjectOverrideSnapshot: () => mockSubjects,
+}))
 
 const mockPersonal = usePersonalEventRowsInRange as jest.Mock
 const mockHidden = useHiddenEvents as jest.Mock
@@ -76,6 +86,7 @@ const range = {
 }
 
 beforeEach(() => {
+  mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockSynced.mockReturnValue({
     timedRows: [],
     dateOnlyRows: [],
@@ -320,7 +331,7 @@ describe("bounded calendar events seam", () => {
     )
     expect(result.current.ready).toBe(false)
     expect(result.current.events).toEqual([])
-    expect(result.current.revision).toBe("sync-1:personal-1:pending")
+    expect(result.current.revision).toBe("sync-1:personal-1:pending:")
 
     mockCalendarSources.mockReturnValue({
       calendars: [{ id: "cal-1", visible: true }],
@@ -338,7 +349,70 @@ describe("bounded calendar events seam", () => {
     })
     await rerender({})
     expect(result.current.ready).toBe(false)
-    expect(result.current.revision).toBe("sync-1:personal-1:pending")
+    expect(result.current.revision).toBe("sync-1:personal-1:pending:")
+  })
+
+  it("applies subject overrides to synced events after the hidden-name filter", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [
+        syncedRow({ uid: "kept", title: "MATHS " }),
+        syncedRow({ uid: "named", title: "Secret" }),
+      ],
+      dateOnlyRows: [],
+      error: undefined,
+      ready: true,
+      revision: "sync-1",
+    })
+    mockPersonal.mockReturnValue({
+      rows: [personalRow({ title: "Maths" })],
+      error: undefined,
+      ready: true,
+      revision: "personal-1",
+    })
+    mockHidden.mockReturnValue({
+      uidHiddenEvents: [],
+      namedHiddenEvents: ["Secret"],
+    })
+    mockCalendarSources.mockReturnValue({
+      calendars: [{ id: "cal-1", visible: true }],
+      ready: true,
+      revision: "sources-1",
+    })
+    const override = (key: string, customTitle: string) => ({
+      normalizedKey: key,
+      rawTitle: key,
+      customTitle,
+      customColor: "#1565C0",
+      emoji: "📐",
+      note: undefined,
+      updatedAt: new Date("2026-12-11T08:00:00.000Z"),
+    })
+    mockSubjects = {
+      map: new Map([
+        ["maths", override("maths", "Mathématiques")],
+        ["secret", override("secret", "Visible?")],
+      ]),
+      ready: true,
+      signature: "maths@1|secret@1",
+    }
+
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    expect(
+      result.current.events.map(({ id, title, color }) => [id, title, color]),
+    ).toEqual([
+      ["kept", "📐 Mathématiques", "#1565C0"],
+      // A personal event titled like a course keeps its own title and color.
+      ["personal-1", "Maths", "#334455"],
+    ])
+    expect(result.current.revision).toBe(
+      "sync-1:personal-1:sources-1:maths@1|secret@1",
+    )
+  })
+
+  it("is not ready until the subject overrides are read", async () => {
+    mockSubjects = { map: new Map(), ready: false, signature: "" }
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(range))
+    expect(result.current.ready).toBe(false)
   })
 
   it("uses distinct instant and civil intersection semantics", () => {
