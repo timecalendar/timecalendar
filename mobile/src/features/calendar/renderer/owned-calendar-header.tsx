@@ -22,6 +22,7 @@ import { PagerSlot, type PagerSlotSource } from "./owned-calendar-pager-slot"
 import { pagingLog } from "./owned-calendar-paging-log"
 
 const DAY_NUMBER_RATIO = 20 / 32
+const DAY_NUMBER_LINE_RATIO = 24 / 20
 /** All-day rows a column shows before the last one becomes a "+N" pill. */
 export const ALL_DAY_MAX_ROWS = 2
 const ALL_DAY_FONT_SIZE = 11
@@ -474,6 +475,10 @@ function HeaderSlot({
                       // 20pt in the full 32pt badge; a split-screen week shrinks
                       // the badge, and the numeral shrinks with it.
                       fontSize: Math.round(badgeSize * DAY_NUMBER_RATIO),
+                      // 24pt in the full badge: never taller than a shrunk one.
+                      lineHeight: Math.round(
+                        badgeSize * DAY_NUMBER_RATIO * DAY_NUMBER_LINE_RATIO,
+                      ),
                     },
                   ]}
                 >
@@ -807,10 +812,12 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontWeight: 500,
   },
+  // No full height: iOS has no `textAlignVertical`, so a stretched line box
+  // pins the numeral to the badge's top edge. The badge centres it instead.
   dayNumber: {
     width: "100%",
-    height: "100%",
     fontSize: 20,
+    lineHeight: 24,
     fontWeight: 700,
     textAlign: "center",
     textAlignVertical: "center",

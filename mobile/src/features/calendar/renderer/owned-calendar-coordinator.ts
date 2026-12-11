@@ -262,6 +262,13 @@ export function useOwnedCalendarCoordinator({
       // Android blocked native scroll events for this layout; with nothing
       // to seek, they belong to the vertical owner again after the frame.
       if (Platform.OS === "android") releaseCallbacksAfterFrames()
+      // iOS blocks them on a resized scroll event; with no geometry seek
+      // left to commit, nothing else would release them.
+      else if (
+        geometryRevision === geometryRevisionRef.current &&
+        !zoom.pinchActive.get()
+      )
+        zoom.verticalCallbacksBlocked.set(false)
       return
     }
 
@@ -274,11 +281,19 @@ export function useOwnedCalendarCoordinator({
     )
     if (interruptionSequence !== null)
       handledPinchSequenceRef.current = interruptionSequence
+    // A pinch that settled on the UI thread before this resize, but whose
+    // settlement has not reached React, is filtered out by revision below:
+    // its scale survives on the UI thread (any newer pinch the resize ended
+    // returned to it), so the resize commits it with the re-anchored offset.
+    const settledSequence = zoom.pinchSettledSequence.get()
+    const unacknowledgedSettledPinch =
+      settledSequence > settledZoomSequenceRef.current
     // A pinch settled under the previous revision is filtered out: it no
     // longer awaits React (see the foreground exit below).
     settledZoomSequenceRef.current = Math.max(
       settledZoomSequenceRef.current,
       zoom.pinchSequence.get(),
+      settledSequence,
     )
     // The resize seeks its own offset: a drag or a pinch it interrupted no
     // longer owns vertical movement (their end events are filtered by
@@ -291,7 +306,15 @@ export function useOwnedCalendarCoordinator({
     committedVerticalOffsetRef.current = next.rawOffset
     setViewportWidth(next.geometry.width)
     setGeometryRevision(next.geometryRevision)
-    reportAwayFromNow(next.rawOffset)
+    reportAwayFromNow(next.rawOffset, next.pixelsPerHour)
+    if (unacknowledgedSettledPinch)
+      onZoomSettled({
+        geometryRevision: next.geometryRevision,
+        pixelsPerHour: next.pixelsPerHour,
+        rawOffset: next.rawOffset,
+        sequence: settledSequence,
+        source: "pinch",
+      })
   }
   const zoom = useOwnedCalendarZoom({
     initialPixelsPerHour,
@@ -300,9 +323,11 @@ export function useOwnedCalendarCoordinator({
     onInteractionInterrupted: () => {
       // Queued by the pinch's start: a resize or a foreground exit may have
       // ended that pinch first, and nothing would release a claim made now.
+      // A drag end waiting for its frame is stale either way: a pinch that
+      // started and ended before this ran still moved the timeline.
+      cancelVerticalCandidate()
       if (!zoom.pinchActive.get()) return
       movementOwnedRef.current = true
-      cancelVerticalCandidate()
     },
     onInteractionFinished: () => {
       movementOwnedRef.current = false
@@ -409,14 +434,16 @@ export function useOwnedCalendarCoordinator({
     const candidateGeometryRevision = geometryRevision
     verticalFrameRef.current = requestAnimationFrame(() => {
       verticalFrameRef.current = null
+      // A pinch or a seek that began within the frame owns the offset now.
+      // Checked before reading the candidate: observing a pinch that already
+      // ended cancels it.
+      const interrupted = pinchActive.get() || verticalCallbacksAreBlocked()
       const nextOffset = verticalCandidateRef.current
       verticalCandidateRef.current = null
-      // A pinch or a seek that began within the frame owns the offset now.
       if (
+        interrupted ||
         nextOffset === null ||
-        candidateGeometryRevision !== geometryRevisionRef.current ||
-        pinchActive.get() ||
-        verticalCallbacksAreBlocked()
+        candidateGeometryRevision !== geometryRevisionRef.current
       ) {
         releaseMovementUnlessPinching()
         return
@@ -552,6 +579,10 @@ export function useOwnedCalendarCoordinator({
 
   const restoreVerticalOffset = useEffectEvent(() => {
     scrollToOffset(committedVerticalOffsetRef.current)
+    // Today during a pinch forgot the last answer for its finalize to
+    // re-report, and a foreground exit skips that finalize.
+    if (awayFromNowRef.current === null)
+      reportAwayFromNow(committedVerticalOffsetRef.current)
   })
   /**
    * Forgets every in-flight touch. Returns whether a pinch settled on the UI
@@ -559,9 +590,10 @@ export function useOwnedCalendarCoordinator({
    * already the settled one, and that settlement commits it.
    */
   const forgetInteractions = useEffectEvent(() => {
+    // Any settled pinch React has not acknowledged, even one a newer pinch
+    // (rolled back below) started after.
     const settlementPending =
-      zoom.pinchSettled.get() &&
-      zoom.pinchSequence.get() > settledZoomSequenceRef.current
+      zoom.pinchSettledSequence.get() > settledZoomSequenceRef.current
     resetInteractionState()
     return settlementPending
   })

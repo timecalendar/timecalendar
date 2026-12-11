@@ -30,6 +30,10 @@ import {
 } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import {
+  useSubjectOverrideSnapshot,
+  withSubjectOverrides,
+} from "@/features/subject-customization/data"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -88,6 +92,7 @@ function useOwnedTasks(): {
   )
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendars = useUserCalendarsSnapshot()
+  const subjects = useSubjectOverrideSnapshot()
 
   const visibleCalendarIds = new Set<string>()
   for (const calendar of calendars.calendars) {
@@ -98,16 +103,28 @@ function useOwnedTasks(): {
     hiddenNames: new Set(namedHiddenEvents),
     visibleCalendarIds,
   }
-  const owners = new Map<string, CalendarEvent>()
-  for (const event of [
+  // Hide-by-name matches the feed title, so the filter runs first; the owner
+  // rows then take the student's custom title and color like every other
+  // surface (and keep the feed title for exam detection).
+  const visible = [
     ...decodeSyncedEventRows(synced.data).accepted,
     ...decodePersonalEventRows(personal.data).accepted,
-  ]) {
-    if (isVisibleOwner(event, filter)) owners.set(event.identity.uid, event)
+  ].filter((event) => isVisibleOwner(event, filter))
+  const owners = new Map<string, CalendarEvent>()
+  for (const event of withSubjectOverrides(visible, subjects.map)) {
+    owners.set(event.identity.uid, event)
   }
 
+  // The owner reads re-run whenever the uid set changes: until both have
+  // answered (or failed — an error degrades to "no owner" instead of an
+  // endless spinner) every task would join to nothing and read as orphaned.
+  const settled = (query: { updatedAt: unknown; error: unknown }) =>
+    query.updatedAt !== undefined || query.error !== undefined
+  const ownersReady =
+    ownerUids.length === 0 || (settled(synced) && settled(personal))
+
   return {
-    ready: items.updatedAt !== undefined && calendars.ready,
+    ready: settled(items) && calendars.ready && subjects.ready && ownersReady,
     tasks: joinTasks(checklist, owners),
   }
 }

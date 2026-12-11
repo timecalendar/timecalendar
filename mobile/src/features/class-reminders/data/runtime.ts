@@ -5,6 +5,7 @@ import { AppState } from "react-native"
 
 import {
   addDaysInZone,
+  dayKey,
   eventRoute,
   resolveLocale,
   startOfDayInZone,
@@ -141,7 +142,15 @@ export function useClassRemindersSync(): void {
   // key their live queries on the ISO bounds, so this is stable within a day.
   const from = startOfDayInZone(now, zone)
   const to = addDaysInZone(from, CLASS_REMINDER_HORIZON_DAYS + 2, zone)
-  const snapshot = useCalendarEventsSnapshot({ from, to })
+  // The civil bounds are the DISPLAY zone's days: left to default, they read
+  // the UTC day of each bound, which for a UTC+ zone (Paris midnight is 23:00Z
+  // the day before) ends one day early and drops the last day's all-day exam.
+  const snapshot = useCalendarEventsSnapshot({
+    from,
+    to,
+    civilFromDay: dayKey(from, zone),
+    civilToDay: dayKey(to, zone),
+  })
   const { uidHiddenEvents } = useHiddenEvents()
   const checklists = useUncheckedChecklistItems()
   const exams = useExamEventUids(from.toISOString(), to.toISOString())

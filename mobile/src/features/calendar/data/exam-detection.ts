@@ -176,13 +176,24 @@ export interface ExamSignals {
   /** The server type, when known (synced events only). */
   type?: string | null | undefined
   title: string | null | undefined
+  /** The feed title a subject override renamed away, when one did. */
+  originalTitle?: string | null | undefined
   tags: readonly string[]
 }
 
 /** Whether an event is an exam: the server type first, then keywords. */
-export function isExamEvent({ type, title, tags }: ExamSignals): boolean {
+export function isExamEvent({
+  type,
+  title,
+  originalTitle,
+  tags,
+}: ExamSignals): boolean {
   if (isExamType(type)) return true
-  return hasExamKeyword(title) || tags.some((tag) => hasExamKeyword(tag))
+  return (
+    hasExamKeyword(title) ||
+    hasExamKeyword(originalTitle) ||
+    tags.some((tag) => hasExamKeyword(tag))
+  )
 }
 
 /**
@@ -191,7 +202,7 @@ export function isExamEvent({ type, title, tags }: ExamSignals): boolean {
  * borrows a synced uid's type.
  */
 export function isExamCalendarEvent(
-  event: Pick<CalendarEvent, "identity" | "title" | "tags">,
+  event: Pick<CalendarEvent, "identity" | "title" | "originalTitle" | "tags">,
   examTypeUids: ReadonlySet<string>,
 ): boolean {
   const typed =
@@ -199,6 +210,7 @@ export function isExamCalendarEvent(
   return isExamEvent({
     type: typed ? EXAM_EVENT_TYPE : undefined,
     title: event.title,
+    originalTitle: event.originalTitle,
     tags: event.tags,
   })
 }

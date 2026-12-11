@@ -13,6 +13,8 @@ export type SubjectOverrideMap = ReadonlyMap<string, SubjectOverride>
 export interface SubjectSource {
   title: string | undefined
   color: string
+  /** The feed title an earlier override replaced, when one did. */
+  readonly originalTitle?: string | undefined
 }
 
 export interface EffectiveSubject {
@@ -93,6 +95,9 @@ export function withSubjectOverride<T extends SubjectSource>(
     ...event,
     title: subjectDisplayTitle(effective),
     color: effective.color,
+    // Kept so keyword exam detection still sees the feed title; the first
+    // feed title wins if overrides are ever applied twice.
+    originalTitle: event.originalTitle ?? effective.originalTitle,
   } as T
 }
 

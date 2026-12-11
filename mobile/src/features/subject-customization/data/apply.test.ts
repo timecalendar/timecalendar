@@ -1,5 +1,8 @@
+import { isExamCalendarEvent } from "@/features/calendar/data"
+
 import {
   applySubjectOverride,
+  type SubjectSource,
   subjectDisplayTitle,
   subjectOverrideSignature,
   toSubjectOverrideMap,
@@ -85,7 +88,35 @@ describe("withSubjectOverride", () => {
       title: "💻 Algorithmique",
       color: "#1565C0",
       location: "A1",
+      originalTitle: "INF3042_GR2_TD_S1",
     })
+  })
+
+  it("keeps a renamed exam detectable through its feed title", () => {
+    const exam: SubjectOverride = {
+      ...override,
+      normalizedKey: "partiel inf3042",
+      rawTitle: "Partiel INF3042",
+      emoji: undefined,
+    }
+    const examMap = toSubjectOverrideMap([exam])
+    const event: SubjectSource & {
+      identity: { source: "synced"; uid: string }
+      tags: string[]
+    } = {
+      identity: { source: "synced", uid: "ev-exam" },
+      title: "Partiel INF3042",
+      color: "#E53935",
+      tags: [],
+    }
+    const renamed = withSubjectOverride(event, examMap)
+    expect(renamed.title).toBe("Algorithmique")
+    expect(renamed.originalTitle).toBe("Partiel INF3042")
+    expect(isExamCalendarEvent(renamed, new Set())).toBe(true)
+    // Applied twice, the first feed title wins.
+    expect(withSubjectOverride(renamed, examMap).originalTitle).toBe(
+      "Partiel INF3042",
+    )
   })
 
   it("returns the same object when nothing applies", () => {

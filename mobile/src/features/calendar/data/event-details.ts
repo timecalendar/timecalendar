@@ -9,7 +9,9 @@ import {
   db,
   eq,
   isoToDate,
+  or,
   personalEvents,
+  sql,
   useLiveQuery,
 } from "@/db"
 import { parseJsonArray } from "@/storage"
@@ -151,7 +153,9 @@ export function rowToEventDetails(row: CalendarEventRow): EventDetails {
 export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
   return {
     kind: "personal",
-    id: row.uid,
+    // Trimmed like the decoder's event id, so a legacy padded row routes (edit,
+    // checklist) under the same uid as everywhere else.
+    id: row.uid.trim(),
     title: optionalText(row.title),
     color: row.color,
     groupColor: row.color,
@@ -183,7 +187,17 @@ export interface UseEventDetails {
 // (a uid is unique to one table). loading clears only once BOTH queries have
 // resolved, so a personal event isn't briefly shown as not-found while the synced
 // query is still pending.
+// The characters JS `String.prototype.trim` strips that a legacy uid could
+// carry; SQLite's one-argument trim() strips only spaces.
+const UID_PADDING = " \t\n\r"
+
 export function useEventDetails(uid: string | undefined): UseEventDetails {
+  // Tiles route by the decoder's TRIMMED uid. A legacy personal row stored
+  // whitespace-padded (before uids were trimmed on write) is still found by
+  // it, as the personal-events repository finds it: the exact match first,
+  // else the padded row (personal_events is small, so the non-indexed trim
+  // term is cheap).
+  const trimmedUid = uid?.trim() ?? ""
   const synced = useLiveQuery(
     db
       .select()
@@ -195,7 +209,12 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
     db
       .select()
       .from(personalEvents)
-      .where(eq(personalEvents.uid, uid ?? "")),
+      .where(
+        or(
+          eq(personalEvents.uid, trimmedUid),
+          sql`trim(${personalEvents.uid}, ${UID_PADDING}) = ${trimmedUid}`,
+        ),
+      ),
     [uid],
   )
   // useLiveQuery leaves updatedAt undefined until the first query resolves —
@@ -212,7 +231,8 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
   if (syncedRow !== undefined) {
     return { event: rowToEventDetails(syncedRow), loading: false }
   }
-  const personalRow = personal.data[0]
+  const personalRow =
+    personal.data.find((row) => row.uid === trimmedUid) ?? personal.data[0]
   return {
     event:
       personalRow === undefined ? null : personalRowToEventDetails(personalRow),

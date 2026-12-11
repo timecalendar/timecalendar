@@ -124,7 +124,9 @@ export function useOwnedCalendarZoom({
   const pinchBaselinePointerCount = useSharedValue(0)
   const pinchActive = useSharedValue(false)
   const pinchStarted = useSharedValue(false)
-  const pinchSettled = useSharedValue(false)
+  // The last pinch sequence that settled on the UI thread. Monotonic: a newer
+  // pinch starting never hides an older settle still queued for React.
+  const pinchSettledSequence = useSharedValue(0)
   const pinchSequence = useSharedValue(0)
   const pinchInterruptionSequence = useSharedValue(0)
   const verticalCallbacksBlocked = useSharedValue(false)
@@ -226,7 +228,6 @@ export function useOwnedCalendarZoom({
         focalY.set(event.focalY)
         pinchActive.set(true)
         pinchStarted.set(true)
-        pinchSettled.set(false)
         scheduleOnRN(bridge.interactionInterrupted)
       })
       .onUpdate((event) => {
@@ -276,7 +277,7 @@ export function useOwnedCalendarZoom({
           return
         const settledScale = resolvePixelsPerHour(pixelsPerHour.get())
         const settledOffset = rawOffset.get()
-        pinchSettled.set(true)
+        pinchSettledSequence.set(pinchSequence.get())
         scheduleOnRN(bridge.zoomSettled, {
           geometryRevision: geometryRevision.get(),
           pixelsPerHour: settledScale,
@@ -294,7 +295,7 @@ export function useOwnedCalendarZoom({
         pinchStarted.set(false)
         if (
           !success &&
-          !pinchSettled.get() &&
+          pinchSettledSequence.get() !== pinchSequence.get() &&
           pinchGeometryRevision.get() === geometryRevision.get()
         ) {
           pixelsPerHour.set(pinchBaselineScale.get())
@@ -336,7 +337,7 @@ export function useOwnedCalendarZoom({
     pinchGeometryRevision,
     pinchInterruptionSequence,
     pinchSequence,
-    pinchSettled,
+    pinchSettledSequence,
     pinchStarted,
     pixelsPerHour,
     rawOffset,
@@ -356,7 +357,10 @@ export function useOwnedCalendarZoom({
   const resetInteractionState = () => {
     // A pinch the app left mid-gesture never settled: its finalize (which
     // rolls back) may never arrive, so the baseline is restored here.
-    if (pinchStarted.get() && !pinchSettled.get()) {
+    if (
+      pinchStarted.get() &&
+      pinchSettledSequence.get() !== pinchSequence.get()
+    ) {
       const scale = pinchBaselineScale.get()
       const restored = boundedRawOffset(pinchBaselineOffset.get(), scale)
       pixelsPerHour.set(scale)
@@ -427,7 +431,13 @@ export function useOwnedCalendarZoom({
               ? {}
               : { rawOffset: event.contentOffset.y }),
           })
-          if (resized) return
+          if (resized) {
+            // As on Android: a follow-up scroll event on the new frame (an
+            // automatic inset adjustment mid-rotation) must not overwrite
+            // the offset with one clamped in it before JS re-anchors.
+            verticalCallbacksBlocked.set(true)
+            return
+          }
         }
       }
       if (callbacksBlocked) return
@@ -689,7 +699,7 @@ export function useOwnedCalendarZoom({
     pinchGesture,
     pinchInterruptionSequence,
     pinchSequence,
-    pinchSettled,
+    pinchSettledSequence,
     pixelsPerHour,
     rawOffset,
     requestZoom,

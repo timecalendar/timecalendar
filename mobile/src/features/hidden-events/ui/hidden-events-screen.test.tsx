@@ -438,5 +438,29 @@ describe("HiddenEventsScreen", () => {
       await act(() => typeInSearchBar("zzz"))
       expect(screen.getByText("No matching hidden events")).toBeTruthy()
     })
+
+    it("drops the search query once nothing is hidden, so Undo shows every row", async () => {
+      const view = await render(<HiddenEventsScreen />)
+      await act(() => typeInSearchBar("zzz"))
+      expect(screen.getByText("No matching hidden events")).toBeTruthy()
+
+      // "Un-hide all": the list empties and the SearchBar unmounts.
+      mockUseHiddenEvents.mockReturnValue({
+        uidHiddenEvents: [],
+        namedHiddenEvents: [],
+      })
+      await view.rerender(<HiddenEventsScreen />)
+      expect(screen.queryByTestId("stack-search-bar")).toBeNull()
+
+      // Undo: the rows come back under a fresh, empty search field.
+      mockUseHiddenEvents.mockReturnValue({
+        uidHiddenEvents: ["ev-1"],
+        namedHiddenEvents: ["Algorithms"],
+      })
+      await view.rerender(<HiddenEventsScreen />)
+      expect(screen.queryByText("No matching hidden events")).toBeNull()
+      expect(screen.getByText("Lecture")).toBeTruthy()
+      expect(screen.getByText("Algorithms")).toBeTruthy()
+    })
   })
 })

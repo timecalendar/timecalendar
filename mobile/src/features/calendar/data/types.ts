@@ -11,6 +11,12 @@ interface CalendarEventBaseV1 {
   /** Compatibility alias used by existing Home/Agenda routes. */
   id: string
   title: string | undefined
+  /**
+   * The feed title before a subject override renamed the event, set only when
+   * one did — keyword-based exam detection still reads it ("Partiel INF3042"
+   * renamed "Algorithmique" is still the exam).
+   */
+  readonly originalTitle?: string | undefined
   /** Validated #RRGGBB surface input. */
   color: string
   location: string | undefined
