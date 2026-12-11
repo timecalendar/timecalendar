@@ -2,6 +2,7 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import request from "lib/supertest"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { NotificationSubscriptionModule } from "modules/notification-subscription/notification-subscription.module"
+import { FcmNotificationChannel } from "modules/notification-subscription/models/entities/fcm-notification-channel.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
 import { nanoid } from "nanoid"
@@ -156,6 +157,72 @@ describe("NotificationSubscriptionController", () => {
           fcmToken: `fcm_${nanoid()}`,
           timezone: "Paris/Nowhere",
         })
+        .expect(400)
+    })
+  })
+
+  describe("POST /notification-subscription/unsubscribe", () => {
+    it("hard-deletes the subscription and FCM channel for the given token", async () => {
+      const calendar = await calendarFactory().create()
+      const fcmToken = `fcm_${nanoid()}`
+      const otherToken = `fcm_${nanoid()}`
+
+      await request(app)
+        .put("/notification-subscription")
+        .send({
+          frequency: NotificationFrequency.DAILY,
+          nbDaysAhead: 7,
+          isActive: true,
+          calendarIds: [calendar.id],
+          fcmToken,
+        })
+        .expect(204)
+
+      await request(app)
+        .put("/notification-subscription")
+        .send({
+          frequency: NotificationFrequency.DAILY,
+          nbDaysAhead: 7,
+          isActive: true,
+          calendarIds: [calendar.id],
+          fcmToken: otherToken,
+        })
+        .expect(204)
+
+      await request(app)
+        .post("/notification-subscription/unsubscribe")
+        .send({ fcmToken })
+        .expect(204)
+
+      const ds = app.get(DataSource)
+      expect(
+        await ds
+          .getRepository(FcmNotificationChannel)
+          .findOneBy({ token: fcmToken }),
+      ).toBeNull()
+      expect(await ds.getRepository(NotificationSubscription).count()).toBe(1)
+      expect(
+        await ds
+          .getRepository(FcmNotificationChannel)
+          .findOneBy({ token: otherToken }),
+      ).not.toBeNull()
+    })
+
+    it("is idempotent for an unknown token", async () => {
+      await request(app)
+        .post("/notification-subscription/unsubscribe")
+        .send({ fcmToken: `fcm_unknown_${nanoid()}` })
+        .expect(204)
+    })
+
+    it("rejects missing or empty fcmToken", async () => {
+      await request(app)
+        .post("/notification-subscription/unsubscribe")
+        .send({})
+        .expect(400)
+      await request(app)
+        .post("/notification-subscription/unsubscribe")
+        .send({ fcmToken: "" })
         .expect(400)
     })
   })

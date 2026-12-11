@@ -3,7 +3,8 @@ import { act, renderHook } from "@testing-library/react-native"
 import { recordUnknownError } from "@/firebase"
 
 import { useUserCalendarActions } from "./actions"
-import { remove, setVisible } from "./repository"
+import { enqueueServerCalendarDelete } from "./pending-deletes"
+import { getById, remove, setVisible } from "./repository"
 
 // useUserCalendarActions wraps the async repository writes with the shared write
 // controller (D5): the repository is mocked (so a rejecting write is
@@ -12,18 +13,29 @@ import { remove, setVisible } from "./repository"
 // hidden-events actions test posture.
 
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
+jest.mock("./pending-deletes", () => ({
+  enqueueServerCalendarDelete: jest.fn(),
+}))
 jest.mock("./repository", () => ({
+  getById: jest.fn(),
   setVisible: jest.fn(),
   remove: jest.fn(),
 }))
 
 const mockRecordUnknownError = recordUnknownError as jest.Mock
+const mockGetById = getById as jest.Mock
 const mockSetVisible = setVisible as jest.Mock
 const mockRemove = remove as jest.Mock
+const mockEnqueueDelete = enqueueServerCalendarDelete as jest.Mock
 
 beforeEach(() => {
+  mockGetById.mockReset().mockResolvedValue({
+    id: "cal-1",
+    token: "tok-1",
+  })
   mockSetVisible.mockReset().mockResolvedValue(undefined)
   mockRemove.mockReset().mockResolvedValue(undefined)
+  mockEnqueueDelete.mockReset()
   mockRecordUnknownError.mockReset()
 })
 
@@ -41,6 +53,7 @@ describe("useUserCalendarActions", () => {
 
     expect(mockSetVisible).toHaveBeenCalledWith("cal-1", false)
     expect(mockRemove).toHaveBeenCalledWith("cal-1")
+    expect(mockEnqueueDelete).toHaveBeenCalledWith("tok-1")
     expect(visibleOk).toBe(true)
     expect(removeOk).toBe(true)
     expect(result.current.failed).toBe(false)
@@ -57,6 +70,7 @@ describe("useUserCalendarActions", () => {
     })
 
     expect(ok).toBe(false)
+    expect(mockEnqueueDelete).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledWith(
       expect.any(Error),
       "user-calendars/setVisible",
@@ -74,6 +88,7 @@ describe("useUserCalendarActions", () => {
     })
 
     expect(ok).toBe(false)
+    expect(mockEnqueueDelete).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledWith(
       expect.any(Error),
       "user-calendars/remove",

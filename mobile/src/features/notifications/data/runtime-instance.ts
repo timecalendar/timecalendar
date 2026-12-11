@@ -1,4 +1,8 @@
-import { getFcmToken, recordUnknownError } from "@/firebase"
+import {
+  disableFcmAndDeleteToken,
+  getFcmToken,
+  recordUnknownError,
+} from "@/firebase"
 
 import {
   acknowledgeNotificationIntent,
@@ -12,8 +16,18 @@ import {
   createNotificationSyncRuntime,
   type NotificationSyncRuntime,
 } from "./notification-sync-runtime"
-import { getFrequency, getIsActive, getNbDaysAhead } from "./prefs"
-import { putNotificationSubscription } from "./transport"
+import {
+  clearRegisteredFcmToken,
+  getFrequency,
+  getIsActive,
+  getNbDaysAhead,
+  getRegisteredFcmToken,
+  setRegisteredFcmToken,
+} from "./prefs"
+import {
+  putNotificationSubscription,
+  unsubscribeNotificationSubscription,
+} from "./transport"
 
 export const notificationSyncRuntime: NotificationSyncRuntime =
   createNotificationSyncRuntime({
@@ -24,6 +38,11 @@ export const notificationSyncRuntime: NotificationSyncRuntime =
     }),
     getToken: getFcmToken,
     transport: putNotificationSubscription,
+    unsubscribeTransport: unsubscribeNotificationSubscription,
+    getRegisteredToken: getRegisteredFcmToken,
+    setRegisteredToken: setRegisteredFcmToken,
+    clearRegisteredToken: clearRegisteredFcmToken,
+    disableMessaging: disableFcmAndDeleteToken,
     recordError: recordUnknownError,
     isDirty: isNotificationIntentDirty,
     getGeneration: getNotificationIntentGeneration,

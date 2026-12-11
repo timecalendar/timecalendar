@@ -56,6 +56,7 @@ export class Calendar {
   syncPlannedAt: Date
 
   @Column({ type: "timestamp", nullable: true })
+  @Index("IDX_calendar_lastAccessedAt")
   lastAccessedAt: Date | null
 
   @CreateDateColumn()

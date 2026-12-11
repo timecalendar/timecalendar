@@ -3,7 +3,11 @@ import firebaseAdmin from "config/firebase"
 import { FirebaseMetricsService } from "modules/firebase/services/firebase-metrics.service"
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 
-const INVALID_TOKEN_ERROR_CODE = "messaging/registration-token-not-registered"
+const INVALID_TOKEN_ERROR_CODES = new Set([
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+  "messaging/mismatched-credential",
+])
 const INVALID_TOKEN_ERROR_MESSAGE = "Requested entity was not found."
 
 @Injectable()
@@ -64,6 +68,7 @@ function isInvalidTokenError(e: unknown): boolean {
   const code = (e as { code?: unknown }).code
   const message = (e as { message?: unknown }).message
   return (
-    code === INVALID_TOKEN_ERROR_CODE || message === INVALID_TOKEN_ERROR_MESSAGE
+    (typeof code === "string" && INVALID_TOKEN_ERROR_CODES.has(code)) ||
+    message === INVALID_TOKEN_ERROR_MESSAGE
   )
 }

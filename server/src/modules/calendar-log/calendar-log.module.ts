@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common"
 import { TypeOrmModule } from "@nestjs/typeorm"
-import { PruneCalendarLogJob } from "./jobs/prune-calendar-log.job"
 import { CalendarLog } from "./models/calendar-log.entity"
 import { CalendarLogRepository } from "./repositories/calendar-log.repository"
 import { DetectCalendarChangeService } from "./services/detect-calendar-change.service"
@@ -18,7 +17,6 @@ import { CalendarLogV1Controller } from "./controllers/calendar-log-v1.controlle
     CalendarLogService,
     CalendarLogMetricsService,
     CalendarLogMapper,
-    PruneCalendarLogJob,
   ],
   controllers: [CalendarLogController, CalendarLogV1Controller],
   exports: [DetectCalendarChangeService],

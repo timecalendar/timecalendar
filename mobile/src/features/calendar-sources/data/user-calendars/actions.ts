@@ -1,8 +1,7 @@
-import { useCallback } from "react"
-
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-import { remove, setVisible } from "./repository"
+import { enqueueServerCalendarDelete } from "./pending-deletes"
+import { getById, remove, setVisible } from "./repository"
 
 export interface UserCalendarActions {
   // Each resolves `true` when the write persisted, `false` when it rejected (and
@@ -26,12 +25,16 @@ export function useUserCalendarActions(): UserCalendarActions {
   const { run, failed } = useRecordedAction("user-calendars")
 
   return {
-    setVisible: useCallback(
-      (id: string, visible: boolean) =>
-        run("setVisible", () => setVisible(id, visible)),
-      [run],
-    ),
-    remove: useCallback((id: string) => run("remove", () => remove(id)), [run]),
+    setVisible: (id: string, visible: boolean) =>
+      run("setVisible", () => setVisible(id, visible)),
+    remove: (id: string) =>
+      run("remove", async () => {
+        const existing = await getById(id)
+        await remove(id)
+        if (existing?.token) {
+          enqueueServerCalendarDelete(existing.token)
+        }
+      }),
     failed,
   }
 }

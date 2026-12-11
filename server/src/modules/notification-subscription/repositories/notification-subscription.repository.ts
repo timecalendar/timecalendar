@@ -1,21 +1,40 @@
 import { Injectable } from "@nestjs/common"
-import { InjectRepository } from "@nestjs/typeorm"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
 import { NotificationLocale } from "modules/notification-subscription/models/notification-locale"
-import { DataSource, Repository } from "typeorm"
+import { DataSource } from "typeorm"
 
 @Injectable()
 export class NotificationSubscriptionRepository {
-  constructor(
-    @InjectRepository(NotificationSubscription)
-    private readonly repository: Repository<NotificationSubscription>,
-    private readonly dataSource: DataSource,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
-  async deactivate(subscriptionId: string): Promise<void> {
-    await this.repository.update(subscriptionId, { isActive: false })
+  async deleteById(subscriptionId: string): Promise<boolean> {
+    const deleted: { id: string }[] = await this.dataSource.query(
+      `WITH deleted AS (
+         DELETE FROM "notification_subscription"
+         WHERE "id" = $1
+         RETURNING "id"
+       )
+       SELECT "id" FROM deleted`,
+      [subscriptionId],
+    )
+    return deleted.length > 0
+  }
+
+  async deleteByFcmToken(fcmToken: string): Promise<boolean> {
+    const deleted: { id: string }[] = await this.dataSource.query(
+      `WITH deleted AS (
+         DELETE FROM "notification_subscription" ns
+         USING "fcm_notification_channel" fcm
+         WHERE fcm."notificationSubscriptionId" = ns."id"
+           AND fcm."token" = $1
+         RETURNING ns."id"
+       )
+       SELECT "id" FROM deleted`,
+      [fcmToken],
+    )
+    return deleted.length > 0
   }
 
   async createOrUpdateSubscription(

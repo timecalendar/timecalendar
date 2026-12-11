@@ -12,7 +12,7 @@ import {
   ensureNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
-import { useIsActive } from "./prefs"
+import { getRegisteredFcmToken, useIsActive } from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
 
@@ -25,7 +25,10 @@ jest.mock("./permission", () => ({
   ensureNotificationPermission: jest.fn(),
   useNotificationPermissionStatus: jest.fn(),
 }))
-jest.mock("./prefs", () => ({ useIsActive: jest.fn() }))
+jest.mock("./prefs", () => ({
+  useIsActive: jest.fn(),
+  getRegisteredFcmToken: jest.fn(),
+}))
 jest.mock("@/i18n", () => ({
   __esModule: true,
   default: { language: "fr", on: jest.fn(), off: jest.fn() },
@@ -36,6 +39,7 @@ jest.mock("./runtime-instance", () => ({
     updateCalendars: jest.fn(),
     updateTimezone: jest.fn(),
     updateLocale: jest.fn(),
+    updatePermission: jest.fn(),
     updateToken: jest.fn(),
     setActive: jest.fn(),
     foreground: jest.fn(),
@@ -51,6 +55,7 @@ const mockOnTokenRefresh = jest.mocked(onFcmTokenRefresh)
 const mockEnsure = jest.mocked(ensureNotificationPermission)
 const mockPermission = jest.mocked(useNotificationPermissionStatus)
 const mockIsActive = jest.mocked(useIsActive)
+const mockRegisteredToken = jest.mocked(getRegisteredFcmToken)
 const mockLocale = jest.mocked(getEffectiveLocale)
 const runtime = jest.mocked(notificationSyncRuntime)
 let tokenListener: ((token: string) => void) | undefined
@@ -67,6 +72,7 @@ beforeEach(() => {
   mockEnsure.mockResolvedValue("not_determined")
   mockPermission.mockReturnValue("unknown")
   mockIsActive.mockReturnValue(true)
+  mockRegisteredToken.mockReturnValue(undefined)
   mockOnTokenRefresh.mockImplementation((listener) => {
     tokenListener = listener
     return unsubscribeToken
@@ -178,25 +184,30 @@ it("swallows a permission failure without starting", async () => {
   await view.unmount()
 })
 
-it.each(["unknown", "not_determined"] as const)(
-  "does not start while the permission is %s",
+it.each(["unknown", "not_determined", "denied"] as const)(
+  "never starts or subscribes to token refresh when permission is %s and no prior token exists",
   async (state) => {
     mockPermission.mockReturnValue(state)
     const view = await renderHook(() => useNotificationSyncRuntime())
     await act(async () => {})
+    expect(runtime.updatePermission).toHaveBeenCalledWith(state)
     expect(runtime.start).not.toHaveBeenCalled()
+    expect(mockOnTokenRefresh).not.toHaveBeenCalled()
     await view.unmount()
   },
 )
 
-it("starts once the permission settles, keeping a background snapshot", async () => {
+it("starts on denied ONLY when a previously registered token must be unsubscribed", async () => {
+  mockRegisteredToken.mockReturnValue("prior-fcm-token")
   const view = await renderHook(() => useNotificationSyncRuntime())
   appStateListener?.("background")
   expect(runtime.start).not.toHaveBeenCalled()
 
   mockPermission.mockReturnValue("denied")
   await view.rerender(undefined)
+  expect(runtime.updatePermission).toHaveBeenLastCalledWith("denied")
   expect(runtime.start).toHaveBeenCalledTimes(1)
+  expect(mockOnTokenRefresh).not.toHaveBeenCalled()
   expect(runtime.foreground).not.toHaveBeenCalled()
   expect(runtime.setActive.mock.invocationCallOrder.at(-1)).toBeLessThan(
     runtime.start.mock.invocationCallOrder[0]!,
@@ -204,7 +215,9 @@ it("starts once the permission settles, keeping a background snapshot", async ()
 
   mockPermission.mockReturnValue("authorized")
   await view.rerender(undefined)
+  expect(runtime.updatePermission).toHaveBeenLastCalledWith("authorized")
   expect(runtime.start).toHaveBeenCalledTimes(2)
+  expect(mockOnTokenRefresh).toHaveBeenCalledTimes(1)
   await view.unmount()
 })
 

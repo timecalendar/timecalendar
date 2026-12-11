@@ -13,7 +13,6 @@ import {
 } from "@/features/onboarding/draft"
 
 import { createExportGuideJourneyCoordinator } from "./coordinator"
-import { attemptBucket, emitExportGuideEvent } from "./telemetry"
 
 export const exportGuideLocale = (
   language: string | undefined,
@@ -115,29 +114,7 @@ export function useExportGuideLoad({
           selectorKey(now.selector) !== selectorKey(request.selector)
         )
           return
-        emitExportGuideEvent({
-          name: "export_guide_catalogue_load",
-          params: {
-            outcome: outcome.source === "none" ? "blocked" : "success",
-            source: outcome.source,
-            locale: request.locale,
-            schema_version: 1,
-            cache_age_bucket: outcome.source === "lkg" ? "fresh" : "none",
-            ...(outcome.source === "none"
-              ? {}
-              : { catalogue_version: outcome.catalogue.catalogueVersion }),
-          },
-        })
         if (outcome.source === "none") {
-          emitExportGuideEvent({
-            name: "export_guide_blocked",
-            params: {
-              failure: outcome.failure,
-              cache_age_bucket: "unknown",
-              locale: request.locale,
-              schema_version: 1,
-            },
-          })
           dispatch({
             type: "block",
             locale: request.locale,
@@ -165,17 +142,6 @@ export function useExportGuideLoad({
   }
 
   const retry = () => {
-    const current = latest.current.state
-    if (current.phase === "blocked") {
-      emitExportGuideEvent({
-        name: "export_guide_retry",
-        params: {
-          prior_failure: current.failure,
-          attempt_bucket: attemptBucket(current.attempt + 1),
-          lkg_availability: "unknown",
-        },
-      })
-    }
     load()
   }
 

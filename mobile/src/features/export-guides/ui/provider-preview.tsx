@@ -56,7 +56,7 @@ export function ProviderPreview({
 }: {
   provider: ExportGuideProvider
   testID: string
-  onThumbnailError: () => void
+  onThumbnailError?: () => void
 }) {
   const theme = useTheme()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
@@ -85,7 +85,7 @@ export function ProviderPreview({
             contentFit={current.remote ? "contain" : "cover"}
             onError={() => {
               setFailed((previous) => new Set(previous).add(current.key))
-              if (current.remote) onThumbnailError()
+              if (current.remote) onThumbnailError?.()
             }}
             style={StyleSheet.absoluteFill}
           />

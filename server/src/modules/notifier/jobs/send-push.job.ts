@@ -20,12 +20,13 @@ export class SendPushJob implements JobProcessorInterface {
   async process(job: Job<SendPushJobData>) {
     const { subscriptionId, token, push } = job.data
 
-    // notify() returns null on registration-token-not-registered (and only
-    // then): the token is dead, so retire the subscription instead of retrying.
+    // notify() returns null on terminal invalid-token errors (unregistered,
+    // invalid token, mismatched credential): hard-delete the dead subscription
+    // and its FCM channel instead of retaining or retrying it.
     const result = await this.firebaseService.notify(token, push)
 
     if (result === null) {
-      await this.subscriptionService.deactivateSubscription(subscriptionId)
+      await this.subscriptionService.deleteSubscription(subscriptionId)
     }
   }
 }

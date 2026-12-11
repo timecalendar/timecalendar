@@ -36,7 +36,6 @@ import { Motion, Radii, Spacing, useTheme } from "@/theme"
 
 import { ExportGuideImage } from "./export-guide-image"
 import { GuideBlockingError, GuideProgress } from "./guide-status"
-import { emitExportGuideEvent } from "./telemetry"
 import { exportGuideLocale, useExportGuideLoad } from "./use-export-guide-load"
 
 type FocusTargets = (ComponentRef<typeof View> | null)[]
@@ -108,28 +107,10 @@ export default function GuidePageScreen() {
       outcome.catalogue,
       requestedProvider,
     )
-    emitExportGuideEvent({
-      name: "export_guide_provider_resolved",
-      params: {
-        requested_provider: requestedProvider,
-        resolved_provider: resolution.snapshot.providerSlug,
-        reason: resolution.reason,
-        catalogue_version: resolution.snapshot.catalogueVersion,
-      },
-    })
     dispatch({
       type: "start-guide",
       snapshot: resolution.snapshot,
       draftRevision: state.draftRevision,
-    })
-    emitExportGuideEvent({
-      name: "export_guide_started",
-      params: {
-        provider_slug: resolution.snapshot.providerSlug,
-        page_count: resolution.snapshot.pages.length,
-        locale: resolution.snapshot.locale,
-        catalogue_version: resolution.snapshot.catalogueVersion,
-      },
     })
   }
   const { busy, load, retry } = useExportGuideLoad({
@@ -214,7 +195,6 @@ export default function GuidePageScreen() {
   // re-arms it: returning to the guide is a new view.
   const viewedProvider = shownPage?.state.snapshot.providerSlug
   const viewedVersion = shownPage?.state.snapshot.catalogueVersion
-  const viewedPageCount = shownPage?.state.snapshot.pages.length
   const viewedPageIndex = shownPage?.pageIndex
   useEffect(() => {
     if (!isFocused) {
@@ -224,31 +204,15 @@ export default function GuidePageScreen() {
     if (
       viewedProvider === undefined ||
       viewedVersion === undefined ||
-      viewedPageCount === undefined ||
       viewedPageIndex === undefined
     )
       return
     const key = `${viewedProvider}:${viewedVersion}:${viewedPageIndex}`
     if (lastViewedKey.current === key) return
     lastViewedKey.current = key
-    emitExportGuideEvent({
-      name: "export_guide_page_viewed",
-      params: {
-        provider_slug: viewedProvider,
-        page_index: viewedPageIndex,
-        page_count: viewedPageCount,
-        catalogue_version: viewedVersion,
-      },
-    })
     const handle = findNodeHandle(focusTargets.current[viewedPageIndex] ?? null)
     if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
-  }, [
-    isFocused,
-    viewedPageCount,
-    viewedPageIndex,
-    viewedProvider,
-    viewedVersion,
-  ])
+  }, [isFocused, viewedPageIndex, viewedProvider, viewedVersion])
 
   return (
     <>
@@ -314,14 +278,6 @@ function GuidePager({
     }
     if (state.phase === "guide") {
       dispatch({ type: "complete-guide", pageIndex })
-      emitExportGuideEvent({
-        name: "export_guide_completed",
-        params: {
-          provider_slug: state.snapshot.providerSlug,
-          page_count: total,
-          catalogue_version: state.snapshot.catalogueVersion,
-        },
-      })
     }
     haptics.success()
     router.push("/onboarding/import")
@@ -426,17 +382,6 @@ function GuidePageBody({
         <ExportGuideImage
           image={page.image}
           testID={pageTestID("page-image", index, current)}
-          onFailure={() => {
-            emitExportGuideEvent({
-              name: "export_guide_image_failed",
-              params: {
-                provider_slug: state.snapshot.providerSlug,
-                image_role: "page",
-                page_index: index,
-                failure: "load",
-              },
-            })
-          }}
         />
       )}
     </ScrollView>

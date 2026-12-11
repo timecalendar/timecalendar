@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Optional } from "@nestjs/common"
 import { USER_SYNC_CONCURRENCY } from "modules/calendar-sync/calendar-sync.constants"
 import {
   CalendarSyncContext,
@@ -21,6 +21,7 @@ import {
   CalendarSyncMetricsService,
   CalendarSyncOutcome,
 } from "./calendar-sync-metrics.service"
+import { ActiveUsersMetricsService } from "./active-users-metrics.service"
 
 const metadataRowToSyncCalendar = (row: CalendarSyncMetadataRow): Calendar =>
   ({
@@ -50,6 +51,8 @@ export class CalendarSyncAllService {
     private readonly calendarRepository: CalendarRepository,
     private readonly calendarService: CalendarService,
     private readonly metrics: CalendarSyncMetricsService,
+    @Optional()
+    private readonly activeUsersMetrics?: ActiveUsersMetricsService,
   ) {}
 
   supportsSerializedFastPath(): boolean {
@@ -113,6 +116,11 @@ export class CalendarSyncAllService {
             ),
           ),
         ])
+        if (response.length > 0) {
+          void this.activeUsersMetrics?.recordSync(
+            response.map((c) => c.calendar.token),
+          )
+        }
         return response
       } catch (error) {
         outcome = "error"
@@ -225,6 +233,11 @@ export class CalendarSyncAllService {
             ),
           ),
         ])
+        if (metadata.length > 0) {
+          void this.activeUsersMetrics?.recordSync(
+            metadata.map((row) => row.token),
+          )
+        }
         return response
       } catch (error) {
         outcome = "error"

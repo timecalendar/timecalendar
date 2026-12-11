@@ -4,7 +4,11 @@ import type {
 } from "@/api/generated/timeCalendar.schemas"
 
 import type { NotificationIntentVersion } from "./intent"
-import type { NotificationSubscriptionTransport } from "./transport"
+import type { NotificationPermissionState } from "./permission"
+import type {
+  NotificationSubscriptionTransport,
+  NotificationUnsubscribeTransport,
+} from "./transport"
 import type { NotificationFrequency } from "./types"
 
 export type NotificationSyncWaitingReason = "registration" | "calendars"
@@ -29,6 +33,11 @@ export interface NotificationSyncRuntimeDependencies {
   }
   getToken: () => Promise<string | null>
   transport: NotificationSubscriptionTransport
+  unsubscribeTransport?: NotificationUnsubscribeTransport
+  getRegisteredToken?: () => string | undefined
+  setRegisteredToken?: (token: string) => void
+  clearRegisteredToken?: () => void
+  disableMessaging?: () => Promise<void>
   recordError: (error: unknown, context: string) => void
   isDirty: () => boolean
   getGeneration: () => number
@@ -53,6 +62,7 @@ export interface NotificationSyncRuntime {
   retry: () => void
   foreground: () => void
   setActive: (active: boolean) => void
+  updatePermission: (permission: NotificationPermissionState) => void
   updateToken: (token: string | null) => void
   updateCalendars: (snapshot: NotificationCalendarsSnapshot) => void
   updateLocale: (locale: NotificationSubscriptionCreateLocale) => void
@@ -85,6 +95,7 @@ export function createNotificationSyncRuntime(
   let unsubscribeIntent: (() => void) | undefined
   let drainRequested = false
   let draining = false
+  let permission: NotificationPermissionState = "unknown"
   let token: string | null | undefined
   let calendars: NotificationCalendarsSnapshot = {
     calendars: [],
@@ -148,6 +159,40 @@ export function createNotificationSyncRuntime(
     scheduleRetry()
   }
 
+  const attemptUnsubscribe = async (
+    registeredToken: string,
+    generation: number,
+    capturedEpoch: number,
+  ): Promise<void> => {
+    const requestController = new AbortController()
+    controller = requestController
+    try {
+      await dependencies.unsubscribeTransport?.(
+        registeredToken,
+        requestController.signal,
+      )
+      if (!identitiesMatch(generation, capturedEpoch)) {
+        drainRequested = dependencies.isDirty()
+        return
+      }
+      token = undefined
+      dependencies.clearRegisteredToken?.()
+      await dependencies.disableMessaging?.().catch(() => {})
+      if (!identitiesMatch(generation, capturedEpoch)) {
+        drainRequested = dependencies.isDirty()
+        return
+      }
+      if (dependencies.acknowledge(generation)) {
+        retryIndex = 0
+        publish(ACKNOWLEDGED)
+      }
+    } catch {
+      handleFailure(generation, capturedEpoch)
+    } finally {
+      if (controller === requestController) controller = undefined
+    }
+  }
+
   const attempt = async (): Promise<void> => {
     if (!dependencies.isDirty()) {
       publish(ACKNOWLEDGED)
@@ -156,6 +201,26 @@ export function createNotificationSyncRuntime(
 
     const generation = dependencies.getGeneration()
     const capturedEpoch = epoch
+    const preferences = dependencies.getPreferences()
+    const shouldSubscribe = permission === "authorized" && preferences.isActive
+
+    if (!shouldSubscribe) {
+      const registeredToken = dependencies.getRegisteredToken?.()
+      if (registeredToken === undefined) {
+        // Never mint or upload an FCM token when OS permission is not granted
+        // or the user disabled push notifications before ever registering.
+        token = undefined
+        if (dependencies.acknowledge(generation)) {
+          retryIndex = 0
+          publish(ACKNOWLEDGED)
+        }
+        return
+      }
+      publish(PENDING)
+      await attemptUnsubscribe(registeredToken, generation, capturedEpoch)
+      return
+    }
+
     publish(PENDING)
 
     if (!calendars.ready) {
@@ -184,7 +249,6 @@ export function createNotificationSyncRuntime(
       return
     }
 
-    const preferences = dependencies.getPreferences()
     const snapshot: NotificationSubscriptionCreate = {
       ...preferences,
       fcmToken: currentToken,
@@ -200,6 +264,15 @@ export function createNotificationSyncRuntime(
       if (!identitiesMatch(generation, capturedEpoch)) {
         drainRequested = dependencies.isDirty()
         return
+      }
+      const previousToken = dependencies.getRegisteredToken?.()
+      dependencies.setRegisteredToken?.(currentToken)
+      if (previousToken !== undefined && previousToken !== currentToken) {
+        // Best-effort cleanup of a rotated token on the server; never blocks
+        // acknowledging the new registration.
+        void dependencies
+          .unsubscribeTransport?.(previousToken, new AbortController().signal)
+          .catch(() => {})
       }
       if (dependencies.acknowledge(generation)) {
         retryIndex = 0
@@ -274,10 +347,18 @@ export function createNotificationSyncRuntime(
       active = nextActive
       if (!active) cancelTimer()
     },
+    updatePermission(nextPermission) {
+      if (permission === nextPermission) return
+      permission = nextPermission
+      if (permission !== "authorized") {
+        token = undefined
+      }
+      if (live) markAndAccept()
+    },
     updateToken(nextToken) {
       if (token === nextToken) return
       token = nextToken
-      if (live) markAndAccept()
+      if (live && permission === "authorized") markAndAccept()
     },
     updateCalendars(nextCalendars) {
       if (
@@ -306,8 +387,10 @@ export function createNotificationSyncRuntime(
     dispose: disposeWork,
     resetForEnvironment() {
       disposeWork()
+      permission = "unknown"
       token = undefined
       calendars = { calendars: [], ready: false, revision: "pending" }
+      dependencies.clearRegisteredToken?.()
       dependencies.resetIntent()
     },
   }

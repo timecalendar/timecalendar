@@ -12,15 +12,19 @@ import {
   ensureNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
-import { useIsActive } from "./prefs"
+import { getRegisteredFcmToken, useIsActive } from "./prefs"
 import { notificationSyncRuntime } from "./runtime-instance"
 
 // The app-lifetime owner of the notification sync runtime (mounted once by the
 // root layout). The OS permission is never cold-prompted at launch: the prompt
 // waits until the user has a calendar to be notified about AND keeps
 // notifications on, and the automatic prompt happens at most once (afterwards
-// only an explicit settings action prompts). The runtime starts once the
-// permission is settled — granted, or refused (preferences still sync).
+// only an explicit settings action prompts).
+//
+// Consent guarantee (P0-1): when notification permission is not granted, the
+// runtime never mints or uploads an FCM token. It starts only when permission
+// is authorized — or when a previously registered device transitions to denied,
+// solely so it can unsubscribe and delete the prior token.
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
@@ -48,9 +52,6 @@ export function useNotificationSyncRuntime(): void {
     notificationSyncRuntime.updateLocale(getEffectiveLocale())
     notificationSyncRuntime.setActive(AppState.currentState === "active")
 
-    const unsubscribeToken = onFcmTokenRefresh((token) => {
-      notificationSyncRuntime.updateToken(token)
-    })
     const onLanguageChanged = () => {
       notificationSyncRuntime.updateLocale(getEffectiveLocale())
     }
@@ -83,19 +84,30 @@ export function useNotificationSyncRuntime(): void {
 
     return () => {
       unsubscribeOnline()
-      unsubscribeToken()
       i18n.off("languageChanged", onLanguageChanged)
       appStateSubscription.remove()
       notificationSyncRuntime.dispose()
     }
   }, [])
 
+  // Only listen for FCM token refreshes while permission is authorized.
+  useEffect(() => {
+    if (permission !== "authorized") return
+    return onFcmTokenRefresh((token) => {
+      notificationSyncRuntime.updateToken(token)
+    })
+  }, [permission])
+
   useEffect(() => {
     void ensureNotificationPermission(mayPrompt).catch(() => {})
   }, [mayPrompt])
 
   useEffect(() => {
-    if (permission === "authorized" || permission === "denied") {
+    notificationSyncRuntime.updatePermission(permission)
+    if (
+      permission === "authorized" ||
+      (permission === "denied" && getRegisteredFcmToken() !== undefined)
+    ) {
       notificationSyncRuntime.start()
     }
   }, [permission])

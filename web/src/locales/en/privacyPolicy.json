@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 10, 2026",
+    "updated": "Last updated: December 11, 2026",
     "switchLanguage": "Lire en français"
   },
   "summary": {
@@ -37,7 +37,7 @@
     },
     "notifications": {
       "title": "Notifications",
-      "body": "If you allow notifications, the app sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. The token is not linked to any identity: it is used only to tell you when a class is added, changed or cancelled. You can turn notifications off at any time in the app or in your device settings."
+      "body": "Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. The token is not linked to any identity: it is used only to tell you when a class is added, changed or cancelled. If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device."
     },
     "contactForm": {
       "title": "Contact form",
@@ -54,12 +54,11 @@
   },
   "diagnostics": {
     "id": "diagnostics",
-    "title": "Diagnostics and usage statistics",
+    "title": "Diagnostics",
     "items": {
-      "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs.",
-      "analytics": "<strong>Firebase Analytics</strong> measures how screens and features are used to improve the app, using a random installation identifier, without an advertising identifier, without ad personalization and without tracking across apps or websites."
+      "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs."
     },
-    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising."
+    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK."
   },
   "camera": {
     "id": "camera",
@@ -73,7 +72,7 @@
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong>: hosting of our servers and database in the European Union (Frankfurt data center, Germany). <external>Privacy policy</external>",
       "cloudflare": "<strong>Cloudflare (R2)</strong>: delivery of app updates. <external>Privacy policy</external>",
-      "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery), Crashlytics (crash reports) and Analytics (usage statistics without advertising tracking). <external>Privacy and security in Firebase</external>",
+      "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery, only with your permission) and Crashlytics (crash reports). <external>Privacy and security in Firebase</external>",
       "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>"
     },
     "appleHref": "https://www.apple.com/legal/privacy/",
@@ -85,7 +84,7 @@
     "items": {
       "sync": "Syncing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
       "messages": "Answering your messages: your request, through the contact form.",
-      "diagnostics": "Diagnostics, usage statistics and the migration report: legitimate interest in running and improving the app."
+      "diagnostics": "Diagnostics and the migration report: legitimate interest in running and fixing the app."
     }
   },
   "retention": {
@@ -93,7 +92,7 @@
     "title": "Retention",
     "items": {
       "local": "On-device data: until you delete it or uninstall the app.",
-      "identifiers": "Calendar links and identifiers, notification tokens: as long as they are used to sync a calendar or send notifications.",
+      "identifiers": "Calendars, change logs and notification tokens: deleting a calendar in the app deletes it from our servers; inactive calendars and calendar change logs are deleted automatically after 1 year. Sync failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
       "messages": "Messages sent through the contact form: as long as needed to handle your request.",
       "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics."
     }

@@ -26,6 +26,32 @@
         ]
       }
     },
+    "/notification-subscription/unsubscribe": {
+      "post": {
+        "description": "Idempotently removes the device's FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.",
+        "operationId": "NotificationSubscriptionController_unsubscribe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionUnsubscribe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Delete notification subscription and FCM token",
+        "tags": [
+          "notification-subscription"
+        ]
+      }
+    },
     "/calendars/by-token/{token}": {
       "get": {
         "operationId": "CalendarController_findCalendarByToken",
@@ -102,6 +128,35 @@
           }
         },
         "summary": "Rename a calendar",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/v1/calendars/delete": {
+      "post": {
+        "description": "Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.",
+        "operationId": "CalendarV1Controller_deleteCalendar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Calendar deleted (or already absent)"
+          },
+          "400": {
+            "description": "The token is missing or not a non-empty string"
+          }
+        },
+        "summary": "Delete a calendar",
         "tags": [
           "Calendars"
         ]
@@ -748,6 +803,17 @@
           "fcmToken"
         ]
       },
+      "NotificationSubscriptionUnsubscribe": {
+        "type": "object",
+        "properties": {
+          "fcmToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fcmToken"
+        ]
+      },
       "CalendarForPublic": {
         "type": "object",
         "properties": {
@@ -796,6 +862,18 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "DeleteCalendarDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The secret calendar token identifying the calendar to delete."
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "OrleansGetIcalUrlFromStudentNumberDto": {

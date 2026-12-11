@@ -3,6 +3,7 @@ import { Job } from "bullmq"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
+import { FcmNotificationChannel } from "modules/notification-subscription/models/entities/fcm-notification-channel.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
 import {
   SendPushJobData,
@@ -66,7 +67,7 @@ describe("SendPushJob", () => {
     expect(reloaded.isActive).toBe(true)
   })
 
-  it("deactivates the subscription on an invalid token without throwing", async () => {
+  it("hard-deletes the subscription and its FCM channel on an invalid token without throwing", async () => {
     notify.mockResolvedValue(null)
     const subscription = await createSubscription()
 
@@ -76,8 +77,13 @@ describe("SendPushJob", () => {
 
     const reloaded = await dataSource
       .getRepository(NotificationSubscription)
-      .findOneByOrFail({ id: subscription.id })
-    expect(reloaded.isActive).toBe(false)
+      .findOneBy({ id: subscription.id })
+    expect(reloaded).toBeNull()
+
+    const remainingChannels = await dataSource
+      .getRepository(FcmNotificationChannel)
+      .count({ where: { notificationSubscription: { id: subscription.id } } })
+    expect(remainingChannels).toBe(0)
   })
 
   it("rethrows transient FCM failures so BullMQ retries", async () => {

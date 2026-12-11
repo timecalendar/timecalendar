@@ -114,6 +114,21 @@ export class CalendarService {
     return this.repository.renameByToken(token, name)
   }
 
+  async deleteCalendar(token: string): Promise<void> {
+    const deletedId = await this.repository.deleteByToken(token)
+    if (deletedId) {
+      this.evictFromCache(deletedId)
+    }
+  }
+
+  evictFromCache(calendarId: string): void {
+    this.calendarJsonCache.delete(calendarId)
+    const tokenPrefix = `${calendarId}:`
+    this.batchResponseCache.deleteMatching(
+      (key) => key.startsWith(tokenPrefix) || key.includes(`,${tokenPrefix}`),
+    )
+  }
+
   async findCalendarsForPublic(
     tokens: string[],
   ): Promise<CalendarWithContent[]> {

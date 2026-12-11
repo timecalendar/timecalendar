@@ -7,6 +7,14 @@ export {
   useUserCalendarsLoaded,
   useUserCalendarsSnapshot,
 } from "./hooks"
+export {
+  cancelPendingServerCalendarDelete,
+  drainPendingServerCalendarDeletes,
+  enqueueServerCalendarDelete,
+  getPendingServerCalendarDeletes,
+  resetPendingServerCalendarDeletesState,
+  usePendingCalendarDeletesRuntime,
+} from "./pending-deletes"
 export { type UseRenameCalendar, useRenameCalendar } from "./rename"
 export {
   findAll,

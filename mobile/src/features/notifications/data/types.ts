@@ -16,6 +16,10 @@ export const NOTIFICATION_KEYS = {
   frequency: "notifications.frequency",
   nbDaysAhead: "notifications.nbDaysAhead",
   isActive: "notifications.isActive",
+  // The last FCM token successfully registered with the backend for this
+  // environment. Present only after an authorized PUT succeeds; used to
+  // unsubscribe on revocation or opt-out without ever minting a fresh token.
+  registeredToken: "notifications.registeredToken",
   // Device-level record that the OS permission prompt was shown once.
   // Paired with permissionRequestedInstallId so a backup restored onto a new
   // device does not suppress the first OS prompt on the replacement phone.

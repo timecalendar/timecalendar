@@ -2,6 +2,7 @@ import {
   getBoolean,
   getNumber,
   getString,
+  remove,
   setBoolean,
   setNumber,
   setString,
@@ -91,4 +92,17 @@ export function getPermissionRequestedInstallId(): string | undefined {
 
 export function setPermissionRequestedInstallId(installId: string): void {
   setString(NOTIFICATION_KEYS.permissionRequestedInstallId, installId)
+}
+
+export function getRegisteredFcmToken(): string | undefined {
+  const token = getString(NOTIFICATION_KEYS.registeredToken)
+  return token && token.length > 0 ? token : undefined
+}
+
+export function setRegisteredFcmToken(token: string): void {
+  setString(NOTIFICATION_KEYS.registeredToken, token)
+}
+
+export function clearRegisteredFcmToken(): void {
+  remove(NOTIFICATION_KEYS.registeredToken)
 }

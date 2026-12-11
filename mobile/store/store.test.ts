@@ -314,16 +314,23 @@ describe("app-privacy.md", () => {
     expect(config.ios?.config?.usesNonExemptEncryption).toBe(false)
   })
 
-  it("keeps Firebase Analytics off the advertising identifier", () => {
+  it("disables Firebase Messaging auto-init and excludes Firebase Analytics / AD_ID", () => {
     const firebase = JSON.parse(
       readFileSync(join(mobileDirectory, "firebase.json"), "utf8"),
     ) as { "react-native"?: Record<string, unknown> }
+    expect(firebase["react-native"]?.messaging_auto_init_enabled).toBe(false)
     expect(
-      firebase["react-native"]?.google_analytics_adid_collection_enabled,
+      firebase["react-native"]?.messaging_ios_auto_register_for_remote_messages,
     ).toBe(false)
     expect(config.android?.blockedPermissions).toContain(
       "com.google.android.gms.permission.AD_ID",
     )
+    const pkg = JSON.parse(
+      readFileSync(join(mobileDirectory, "package.json"), "utf8"),
+    ) as { dependencies?: Record<string, string> }
+    expect(
+      pkg.dependencies?.["@react-native-firebase/analytics"],
+    ).toBeUndefined()
   })
 })
 

@@ -41,6 +41,10 @@ export interface NotificationSubscriptionCreate {
   timezone?: string
 }
 
+export interface NotificationSubscriptionUnsubscribe {
+  fcmToken: string
+}
+
 export interface CalendarForPublic {
   id: string
   token: string
@@ -59,6 +63,11 @@ export interface UpdateCalendarDto {
    * @maxLength 100
    */
   name: string
+}
+
+export interface DeleteCalendarDto {
+  /** The secret calendar token identifying the calendar to delete. */
+  token: string
 }
 
 export interface OrleansGetIcalUrlFromStudentNumberDto {

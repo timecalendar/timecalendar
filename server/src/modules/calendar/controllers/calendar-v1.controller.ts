@@ -1,6 +1,15 @@
-import { Body, Controller, Param, Patch } from "@nestjs/common"
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+} from "@nestjs/common"
 import {
   ApiBadRequestResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -8,6 +17,7 @@ import {
   ApiTags,
 } from "@nestjs/swagger"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
+import { DeleteCalendarDto } from "modules/calendar/models/dto/delete-calendar.dto"
 import { UpdateCalendarDto } from "modules/calendar/models/dto/update-calendar.dto"
 import { CalendarService } from "modules/calendar/services/calendar.service"
 
@@ -52,5 +62,22 @@ export class CalendarV1Controller {
     @Body() body: UpdateCalendarDto,
   ) {
     return this.calendarService.renameCalendar(token, body.name)
+  }
+
+  @Post("delete")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: "Delete a calendar",
+    description:
+      "Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.",
+  })
+  @ApiNoContentResponse({
+    description: "Calendar deleted (or already absent)",
+  })
+  @ApiBadRequestResponse({
+    description: "The token is missing or not a non-empty string",
+  })
+  async deleteCalendar(@Body() body: DeleteCalendarDto): Promise<void> {
+    await this.calendarService.deleteCalendar(body.token)
   }
 }

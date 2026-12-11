@@ -15,7 +15,10 @@ import type {
 
 import { customFetch } from "../../mutator"
 import type { ErrorType } from "../../mutator"
-import type { NotificationSubscriptionCreate } from "../timeCalendar.schemas"
+import type {
+  NotificationSubscriptionCreate,
+  NotificationSubscriptionUnsubscribe,
+} from "../timeCalendar.schemas"
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
 
@@ -144,6 +147,104 @@ export const useNotificationSubscriptionControllerCreateOrUpdateSubscription = <
     getNotificationSubscriptionControllerCreateOrUpdateSubscriptionMutationOptions(
       options,
     ),
+    queryClient,
+  )
+}
+export const getNotificationSubscriptionControllerUnsubscribeUrl = () => {
+  return `/notification-subscription/unsubscribe`
+}
+
+/**
+ * Idempotently removes the device's FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+ * @summary Delete notification subscription and FCM token
+ */
+export const notificationSubscriptionControllerUnsubscribe = async (
+  notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(
+    getNotificationSubscriptionControllerUnsubscribeUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(notificationSubscriptionUnsubscribe),
+    },
+  )
+}
+
+export const getNotificationSubscriptionControllerUnsubscribeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>,
+    TError,
+    { data: NotificationSubscriptionUnsubscribe },
+    TContext
+  >
+  request?: SecondParameter<typeof customFetch>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>,
+  TError,
+  { data: NotificationSubscriptionUnsubscribe },
+  TContext
+> => {
+  const mutationKey = ["notificationSubscriptionControllerUnsubscribe"]
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>,
+    { data: NotificationSubscriptionUnsubscribe }
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return notificationSubscriptionControllerUnsubscribe(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type NotificationSubscriptionControllerUnsubscribeMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>
+  >
+export type NotificationSubscriptionControllerUnsubscribeMutationBody =
+  NotificationSubscriptionUnsubscribe
+export type NotificationSubscriptionControllerUnsubscribeMutationError =
+  ErrorType<unknown>
+
+/**
+ * @summary Delete notification subscription and FCM token
+ */
+export const useNotificationSubscriptionControllerUnsubscribe = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>,
+      TError,
+      { data: NotificationSubscriptionUnsubscribe },
+      TContext
+    >
+    request?: SecondParameter<typeof customFetch>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof notificationSubscriptionControllerUnsubscribe>>,
+  TError,
+  { data: NotificationSubscriptionUnsubscribe },
+  TContext
+> => {
+  return useMutation(
+    getNotificationSubscriptionControllerUnsubscribeMutationOptions(options),
     queryClient,
   )
 }
