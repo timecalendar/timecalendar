@@ -57,6 +57,38 @@ describe("withAndroidNotifications", () => {
           "tools:replace": "android:value",
         },
       },
+      {
+        $: {
+          "android:name":
+            "expo.modules.notifications.default_notification_icon",
+          "android:resource": "@drawable/notification_icon",
+        },
+      },
+      {
+        $: {
+          "android:name":
+            "expo.modules.notifications.default_notification_color",
+          "android:resource": "@color/notification_icon_color",
+        },
+      },
+    ])
+  })
+
+  it("removes the expo-notifications FCM service so RNFB owns remote push", () => {
+    const manifest = applyNotificationMetaData(sampleManifest())
+    const twice = applyNotificationMetaData(manifest)
+
+    expect(
+      (twice.manifest.application[0] as unknown as { service?: MetaData[] })
+        .service,
+    ).toEqual([
+      {
+        $: {
+          "android:name":
+            "expo.modules.notifications.service.ExpoFirebaseMessagingService",
+          "tools:node": "remove",
+        },
+      },
     ])
   })
 
@@ -74,7 +106,7 @@ describe("withAndroidNotifications", () => {
     )
     const twice = applyNotificationMetaData(manifest)
 
-    expect(twice.manifest.application[0]["meta-data"]).toHaveLength(3)
+    expect(twice.manifest.application[0]["meta-data"]).toHaveLength(5)
   })
 
   it("creates the channel natively right after super.onCreate()", () => {

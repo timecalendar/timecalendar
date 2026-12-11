@@ -32,6 +32,10 @@ import {
   useActivityOwnershipReconciliation,
 } from "@/features/activity"
 import { useStartupSync } from "@/features/calendar"
+import {
+  useClassReminderTapRouting,
+  useClassRemindersSync,
+} from "@/features/class-reminders"
 import { EnvironmentRuntimeGate } from "@/features/environment"
 import {
   BootstrapGate,
@@ -104,6 +108,19 @@ function NotificationTapRouting() {
   return null
 }
 
+// The opt-in local class reminders (expo-notifications, LOCAL only — remote
+// push stays on @react-native-firebase/messaging above). Reconciles the
+// device's `tc-class-reminder:*` notifications whenever the events, checklists,
+// hidden events or reminder prefs change (an empty plan while the feature is
+// off, so nothing is ever scheduled for a student who did not opt in), and
+// routes a tap on one to the class details or Home. Needs the mounted <Stack>
+// for the cold-start tap, like NotificationTapRouting; renders nothing.
+function ClassRemindersRuntime() {
+  useClassRemindersSync()
+  useClassReminderTapRouting()
+  return null
+}
+
 // The two app-lifetime Activity triggers (TIM-399 / ADR 049), mounted once
 // alongside StartupSync and for the same reason its siblings are components: a
 // hook needs a mounted tree, and this one renders nothing.
@@ -168,6 +185,7 @@ export default function RootLayout() {
               <ActivityRuntime />
               <NotificationRuntime />
               <NotificationTapRouting />
+              <ClassRemindersRuntime />
               <LocaleSynchronizer />
               <ThemeProvider value={navTheme}>
                 {/* Not style="auto": "auto" reads the DEVICE scheme, while the
@@ -266,6 +284,10 @@ export default function RootLayout() {
                   <Stack.Screen name="notification-settings" />
                   <Stack.Screen name="notification-frequency" />
                   <Stack.Screen name="notification-days-ahead" />
+                  {/* The offline class-reminder settings and the iOS lead-time
+                chooser, reached from the notification settings. */}
+                  <Stack.Screen name="class-reminders" />
+                  <Stack.Screen name="class-reminder-lead" />
                   <Stack.Screen
                     name="notification-days-custom"
                     options={sheetRoute({ detent: "medium", android: "modal" })}
