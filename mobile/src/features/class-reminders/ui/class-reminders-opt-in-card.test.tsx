@@ -38,9 +38,25 @@ beforeEach(() => {
 })
 
 describe("ClassRemindersOptInCard", () => {
-  it("offers two pre-selected reminders without turning anything on", async () => {
+  it("names itself Notifications at first glance", async () => {
     const { getByTestId, getByText } = await render(<ClassRemindersOptInCard />)
-    expect(getByText("Never miss your first class?")).toBeTruthy()
+    const header = getByTestId("class-reminders-opt-in-header")
+    expect(header.props.accessibilityRole).toBe("header")
+    expect(header.props.accessibilityLabel).toBe(
+      "Notifications. Get alerts before your classes",
+    )
+    expect(
+      getByTestId("class-reminders-opt-in-bell", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+    expect(getByText("Notifications")).toBeTruthy()
+    expect(getByText("Enable notifications")).toBeTruthy()
+    expect(getByText("Not now")).toBeTruthy()
+  })
+
+  it("offers two pre-selected reminders without turning anything on", async () => {
+    const { getByTestId } = await render(<ClassRemindersOptInCard />)
     for (const id of ["first-class", "briefing"]) {
       expect(
         getByTestId(`class-reminders-opt-in-${id}`).props.accessibilityState,
