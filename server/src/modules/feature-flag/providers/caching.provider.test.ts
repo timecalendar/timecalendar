@@ -346,6 +346,69 @@ describe("CachingProvider", () => {
     expect(log).not.toHaveBeenCalled()
   })
 
+  it("forgets a failing flag that is no longer evaluated, so it hides neither recovery nor the next outage", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockRejectedValue(
+      new Error("Flipt answered HTTP 503"),
+    )
+    await evaluate("a").catch(() => {})
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    // Only b is evaluated from now on.
+    resolveBooleanEvaluation.mockResolvedValue(answer(true))
+    for (let round = 0; round < 5; round++) {
+      await evaluate("b")
+      now += TTL_MS
+    }
+    expect(log).toHaveBeenCalledTimes(1)
+
+    resolveBooleanEvaluation.mockRejectedValue(
+      new Error("connect ECONNREFUSED"),
+    )
+    await evaluate("b")
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[1][0]).toContain("ECONNREFUSED")
+  })
+
+  it("starts a new outage when only forgotten failures kept the last one open", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockRejectedValueOnce(
+      new Error("Flipt answered HTTP 503"),
+    )
+    await evaluate("a").catch(() => {})
+    now += 14_000
+    resolveBooleanEvaluation.mockResolvedValueOnce(answer(true))
+    await evaluate("b")
+    expect(log).not.toHaveBeenCalled()
+
+    now += 5_000
+    resolveBooleanEvaluation.mockRejectedValueOnce(
+      new Error("connect ECONNREFUSED"),
+    )
+    await evaluate("b")
+
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[1][0]).toContain("ECONNREFUSED")
+  })
+
+  it("does not log every TTL while one context fails and another answers", async () => {
+    const { evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockImplementation(async (_key, _default, ctx) => {
+      if (ctx.targetingKey === "x") throw new Error("Flipt answered HTTP 500")
+      return answer(true)
+    })
+
+    for (let round = 0; round < 3; round++) {
+      await evaluate("flag", { targetingKey: "x" }).catch(() => {})
+      await evaluate("flag", { targetingKey: "y" })
+      now += TTL_MS
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(log).not.toHaveBeenCalled()
+  })
+
   it("evicts the least recently refreshed entry past its bound", async () => {
     const { evaluate, resolveBooleanEvaluation } = build(2)
     resolveBooleanEvaluation.mockResolvedValue(answer(true))
@@ -431,6 +494,49 @@ describe("CachingProvider", () => {
     expect(warn).not.toHaveBeenCalled()
     resolveBooleanEvaluation.mockResolvedValueOnce(answer(true))
     expect(await evaluate()).toEqual(answer(true))
+  })
+
+  it("serves the last known value to an evaluation cut short by closing", async () => {
+    const { provider, evaluate, resolveBooleanEvaluation, onClose } = build()
+    resolveBooleanEvaluation.mockResolvedValueOnce(answer(true))
+    await evaluate()
+    now += TTL_MS
+    let abort!: (error: Error) => void
+    resolveBooleanEvaluation.mockReturnValueOnce(
+      new Promise((_resolve, reject) => (abort = reject)),
+    )
+    onClose.mockImplementation(async () => {
+      abort(new Error("Provider is closed"))
+      return undefined
+    })
+
+    const pending = evaluate()
+    await provider.onClose()
+
+    expect(await pending).toEqual(answer(true, StandardResolutionReasons.STALE))
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("serves the last known value when a refresh answers an error after closing", async () => {
+    const { provider, evaluate, resolveBooleanEvaluation } = build()
+    resolveBooleanEvaluation.mockResolvedValueOnce(answer(true))
+    await evaluate()
+    now += TTL_MS
+    let respond!: (details: ResolutionDetails<boolean>) => void
+    resolveBooleanEvaluation.mockReturnValueOnce(
+      new Promise((resolve) => (respond = resolve)),
+    )
+
+    const pending = evaluate()
+    await provider.onClose()
+    respond({
+      value: false,
+      reason: StandardResolutionReasons.ERROR,
+      errorCode: ErrorCode.GENERAL,
+    })
+
+    expect(await pending).toEqual(answer(true, StandardResolutionReasons.STALE))
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it("names itself after the wrapped provider and closes it", async () => {

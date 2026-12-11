@@ -79,7 +79,7 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
      enabled: true
    ```
 
-   The chart then renders `FLIPT_URL=http://flipt.lyrolab-flipt.svc.cluster.local:8080` and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, on in both environments) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup, and so is a new `FLIPT_TOKEN`. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
+   The chart then renders `FLIPT_URL=http://flipt.lyrolab-flipt.svc.cluster.local:8080` and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, set in both environments' values in `lyrolab/platform`) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup. A change to `FLIPT_TOKEN` alone, such as a rotation, leaves the ConfigMap unchanged and always needs that restart. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
 
 4. **Check** the new pods log `Feature flags served by Flipt at ..., environment timecalendar-<stage>`, then neither `does not define` nor `cannot evaluate flags`, and that `GET /v1/export-guides?locale=fr&clientSchema=1` still answers as before.
 

@@ -375,6 +375,10 @@ assert_feature_flags_need_environment() {
 
   assert_configmap_line 'FLIPT_ENVIRONMENT: "timecalendar-staging"' \
     --set featureFlags.enabled=true --set featureFlags.environment=timecalendar-staging
+
+  # --set types a bare number; it must still render as a name.
+  assert_configmap_line 'FLIPT_ENVIRONMENT: "123"' \
+    --set featureFlags.enabled=true --set featureFlags.environment=123
 }
 
 # Enabling flags must change the ConfigMap checksum, so ArgoCD rolls the server

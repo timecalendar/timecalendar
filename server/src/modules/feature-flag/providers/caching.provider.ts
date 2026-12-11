@@ -47,6 +47,13 @@ export type CachingProviderOptions = Readonly<{
 }>
 
 /**
+ * An entry still failing is retried, and its failure renewed, every TTL
+ * while it is evaluated. One not failing again for this many TTLs no longer
+ * counts towards the outage.
+ */
+const FAILURE_MEMORY_TTLS = 3
+
+/**
  * Error codes that are the flag source's real answer about the flag. Any
  * other code (GENERAL, PROVIDER_NOT_READY, one OFREP adds later...) describes
  * the source failing, and keeps the last known value.
@@ -86,8 +93,14 @@ export class CachingProvider implements Provider {
   >()
   private readonly undefinedFlags = new Set<string>()
   private readonly now: () => number
-  /** Flags whose last evaluation failed: the outage lasts while any does. */
-  private readonly failingFlags = new Set<string>()
+  /**
+   * Entries (flag and context) whose last evaluation failed, with when: the
+   * outage lasts while any of them failed recently.
+   */
+  private readonly failingEntries = new Map<string, number>()
+  private outage = false
+  /** An answer arrived since the last failure. */
+  private answeredSinceFailure = false
   private closed = false
 
   constructor(
@@ -214,12 +227,12 @@ export class CachingProvider implements Provider {
     let failure: Error
     try {
       const answer = await evaluate()
-      if (this.closed) return answer
       if (
         answer.errorCode === undefined ||
         AUTHORITATIVE_ERROR_CODES.has(answer.errorCode)
       ) {
-        this.recovered(flagKey)
+        if (this.closed) return answer
+        this.recovered(key)
         this.noteDefinition(flagKey, answer)
         return serve(this.store(key, { answer }))
       }
@@ -227,9 +240,13 @@ export class CachingProvider implements Provider {
     } catch (error) {
       failure = error instanceof Error ? error : new Error(String(error))
     }
-    if (this.closed) throw failure
+    if (this.closed) {
+      if (previousAnswer)
+        return { ...previousAnswer, reason: StandardResolutionReasons.STALE }
+      throw failure
+    }
 
-    this.failed(flagKey, failure)
+    this.failed(key, failure)
     return serve(this.store(key, { answer: previousAnswer, failure }))
   }
 
@@ -287,14 +304,28 @@ export class CachingProvider implements Provider {
   }
 
   /**
-   * Logs the outage when the first flag starts failing, and the recovery
-   * when the last one answers again, so one flag failing while another
-   * answers does not log every TTL.
+   * Logs the outage when a first entry starts failing, and the recovery once
+   * no entry has failed recently, so one flag or context failing while
+   * another answers does not log every TTL. A failing entry that stops being
+   * evaluated is forgotten after a few TTLs, so it cannot hide the recovery,
+   * or the next outage, of the entries still in use; the price is a
+   * recovery line, then a new warning, when a rarely evaluated entry that
+   * still fails comes back.
    */
-  private failed(flagKey: string, failure: Error) {
-    const outageStarts = this.failingFlags.size === 0
-    this.failingFlags.add(flagKey)
-    if (!outageStarts) return
+  private failed(key: string, failure: Error) {
+    this.forgetQuietFailures()
+    // Only forgotten entries kept the outage open while something answered:
+    // that outage is over, and this failure starts a new one.
+    if (
+      this.outage &&
+      this.failingEntries.size === 0 &&
+      this.answeredSinceFailure
+    )
+      this.endOutage()
+    this.answeredSinceFailure = false
+    this.failingEntries.set(key, this.now())
+    if (this.outage) return
+    this.outage = true
     this.logger.warn(
       `${this.inner.metadata.name} cannot evaluate flags (${describeFailure(
         failure,
@@ -302,9 +333,22 @@ export class CachingProvider implements Provider {
     )
   }
 
-  private recovered(flagKey: string) {
-    if (!this.failingFlags.delete(flagKey) || this.failingFlags.size > 0) return
+  private recovered(key: string) {
+    this.answeredSinceFailure = true
+    this.failingEntries.delete(key)
+    this.forgetQuietFailures()
+    if (this.outage && this.failingEntries.size === 0) this.endOutage()
+  }
+
+  private endOutage() {
+    this.outage = false
     this.logger.log(`${this.inner.metadata.name} evaluates flags again`)
+  }
+
+  private forgetQuietFailures() {
+    const since = this.now() - FAILURE_MEMORY_TTLS * this.options.ttlMs
+    for (const [key, failedAt] of this.failingEntries)
+      if (failedAt < since) this.failingEntries.delete(key)
   }
 }
 
