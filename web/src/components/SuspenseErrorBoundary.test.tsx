@@ -61,7 +61,7 @@ describe("SuspenseErrorBoundary", () => {
   it("shows a retry state on error and resets the query cache on retry", async () => {
     // React reports errors caught by a boundary through console.error.
     vi.spyOn(console, "error").mockImplementation(() => {})
-    let current = Promise.reject(new Error("boom"))
+    let current: Promise<string> = Promise.reject(new Error("boom"))
     current.catch(() => {})
     const queryClient = createTestQueryClient()
     const resetQueries = vi
