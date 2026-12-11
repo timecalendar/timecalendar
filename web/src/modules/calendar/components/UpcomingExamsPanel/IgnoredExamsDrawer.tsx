@@ -5,7 +5,7 @@ import ButtonBase from "@mui/material/ButtonBase"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useState } from "react"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
 import { useTranslation } from "react-i18next"
 

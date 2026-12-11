@@ -6,7 +6,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { Trans, useTranslation } from "react-i18next"
-import { BrandBand } from "@/modules/shared/components/ui/BrandBand"
+import { BrandBand } from "@/components/ui/BrandBand"
 import { glassTile } from "./glassTile"
 import { HeroStatUI } from "./HeroStatUI"
 

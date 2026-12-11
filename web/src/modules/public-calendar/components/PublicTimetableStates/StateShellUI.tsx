@@ -2,7 +2,7 @@ import Box from "@mui/material/Box"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import type { ReactNode } from "react"
-import { BrandMark, ThemeModeToggle } from "@/design/components"
+import { BrandMark, ThemeModeToggle } from "@timecalendar/design/components"
 
 /** A bare header and a centred body, for the states without a timetable. */
 export function StateShellUI({ children }: { children: ReactNode }) {

@@ -2,7 +2,7 @@ import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
 import { Trans, useTranslation } from "react-i18next"
-import { EmptyState } from "@/design/components"
+import { EmptyState } from "@timecalendar/design/components"
 
 /** No school matches the search: offers to show them all again. */
 export function SchoolsEmptyStateUI({ onReset }: { onReset: () => void }) {

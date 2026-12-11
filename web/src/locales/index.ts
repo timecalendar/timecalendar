@@ -1,8 +1,8 @@
+import { designLocales } from "@timecalendar/design/locales"
 import enAbout from "./en/about.json"
 import enAssistant from "./en/assistant.json"
 import enCalendar from "./en/calendar.json"
 import enCommon from "./en/common.json"
-import enDesign from "./en/design.json"
 import enHome from "./en/home.json"
 import enMockups from "./en/mockups.json"
 import enPrivacyPolicy from "./en/privacyPolicy.json"
@@ -13,7 +13,6 @@ import frAbout from "./fr/about.json"
 import frAssistant from "./fr/assistant.json"
 import frCalendar from "./fr/calendar.json"
 import frCommon from "./fr/common.json"
-import frDesign from "./fr/design.json"
 import frHome from "./fr/home.json"
 import frMockups from "./fr/mockups.json"
 import frPrivacyPolicy from "./fr/privacyPolicy.json"
@@ -23,8 +22,9 @@ import frSupport from "./fr/support.json"
 
 /**
  * The bundled translation catalogs: one namespace per feature module under
- * `src/modules/`, plus `common` for the shared chrome (navigation, footer,
- * error and loading states). French is the reference locale; every other
+ * `src/modules/`, `common` for the shared chrome (navigation, footer, error
+ * and loading states) and `design`, which `@timecalendar/design` ships for its
+ * own components. French is the reference locale; every other
  * locale carries exactly its keys (see `parity.test.ts`).
  */
 export const REFERENCE_LANGUAGE = "fr"
@@ -38,7 +38,7 @@ const fr = {
   about: frAbout,
   assistant: frAssistant,
   calendar: frCalendar,
-  design: frDesign,
+  design: designLocales.fr,
   home: frHome,
   mockups: frMockups,
   privacyPolicy: frPrivacyPolicy,
@@ -54,7 +54,7 @@ const en: Record<Namespace, object> = {
   about: enAbout,
   assistant: enAssistant,
   calendar: enCalendar,
-  design: enDesign,
+  design: designLocales.en,
   home: enHome,
   mockups: enMockups,
   privacyPolicy: enPrivacyPolicy,

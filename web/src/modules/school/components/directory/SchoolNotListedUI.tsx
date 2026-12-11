@@ -2,7 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { SurfaceCard } from "@/design/components"
+import { SurfaceCard } from "@timecalendar/design/components"
 import { AppCTAs } from "@/modules/home/components/AppCTAs"
 
 /** Reassures students whose school is missing: any iCal export works. */

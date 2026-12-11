@@ -3,7 +3,7 @@ import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { StatusBadge } from "@/design/components"
+import { StatusBadge } from "@timecalendar/design/components"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 

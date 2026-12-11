@@ -5,13 +5,10 @@ import Grid from "@mui/material/Grid"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { StatusBadge, SurfaceCard } from "@/design/components"
+import { StatusBadge, SurfaceCard } from "@timecalendar/design/components"
 import { formatUniversityName } from "@/modules/school/business/school"
 import type { School } from "@/modules/school/types/school"
-import {
-  IconTile,
-  PageSection,
-} from "@/modules/shared/components/ui/PageSection"
+import { IconTile, PageSection } from "@/components/ui/PageSection"
 
 type SchoolFormationsUIProps = {
   school: Pick<School, "name" | "profile">

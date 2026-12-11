@@ -12,7 +12,7 @@ import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useThemeModeMenuItems } from "@/design/components"
+import { useThemeModeMenuItems } from "@timecalendar/design/components"
 import type { PublicTimetableActions } from "./publicTimetableActions"
 
 /**

@@ -1,7 +1,7 @@
 import RestartAltRounded from "@mui/icons-material/RestartAltRounded"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 
 /** Reset (customized subjects only), cancel and save. */
 export function SubjectEditorActionsUI({

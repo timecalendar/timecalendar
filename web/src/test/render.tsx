@@ -9,7 +9,7 @@ import {
 import { type RenderOptions, act, render } from "@testing-library/react"
 import type { ReactElement, ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { theme } from "@/design/theme"
+import { theme } from "@timecalendar/design/theme"
 import { i18n } from "@/lib/i18n"
 
 /** A QueryClient for one test: no retries, so a failing request fails fast. */

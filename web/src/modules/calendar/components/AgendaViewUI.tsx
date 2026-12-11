@@ -5,7 +5,7 @@ import Typography from "@mui/material/Typography"
 import { isSameDay } from "date-fns"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { EmptyState } from "@/design/components"
+import { EmptyState } from "@timecalendar/design/components"
 import {
   eventsByDay,
   findWeekWithEvents,

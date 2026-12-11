@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next"
 import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@/design/components"
+import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"

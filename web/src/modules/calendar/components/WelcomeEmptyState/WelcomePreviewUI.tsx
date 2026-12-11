@@ -1,6 +1,6 @@
 import Box from "@mui/material/Box"
 import { useTranslation } from "react-i18next"
-import { EventTilePreview } from "@/design/components"
+import { EventTilePreview } from "@timecalendar/design/components"
 
 /** A decorative stack of course tiles beside the welcome text (desktop). */
 export function WelcomePreviewUI() {

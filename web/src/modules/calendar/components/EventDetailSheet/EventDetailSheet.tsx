@@ -1,4 +1,4 @@
-import { ResponsiveSheet } from "@/design/components"
+import { ResponsiveSheet } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
 import { EventDetailBody } from "./EventDetailBody"
 import { EventDetailTitleUI } from "./EventDetailTitleUI"

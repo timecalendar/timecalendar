@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useCreateAssistantCalendar } from "@/modules/assistant/data/queries/assistant"
 import { useAssistantStore } from "@/modules/assistant/store/assistantStore"
-import { postNativeMessage } from "@/modules/shared/helpers/post-native-message"
+import { postNativeMessage } from "@/lib/post-native-message"
 
 const DEFAULT_CALENDAR_NAME = "TimeCalendar"
 

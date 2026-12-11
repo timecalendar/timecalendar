@@ -28,10 +28,10 @@
     "storybook": "pnpm --filter @timecalendar/web run storybook",
     "build-storybook": "pnpm --filter @timecalendar/web run build-storybook",
     "test-storybook": "pnpm --filter @timecalendar/web run test-storybook",
-    "typecheck": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run typecheck",
-    "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run lint:check",
-    "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run format:check",
-    "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/web run test"
+    "typecheck": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run typecheck",
+    "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run lint:check",
+    "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run format:check",
+    "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/web run test"
   },
   "lint-staged": {
     "*.dart": [

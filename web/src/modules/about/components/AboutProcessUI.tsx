@@ -5,8 +5,8 @@ import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
 import Grid from "@mui/material/Grid"
 import { useTranslation } from "react-i18next"
-import { PageHeader } from "@/design/components"
-import { Feature } from "@/modules/shared/components/ui/Feature"
+import { PageHeader } from "@timecalendar/design/components"
+import { Feature } from "@/components/ui/Feature"
 
 export function AboutProcessUI() {
   const { t } = useTranslation("about")

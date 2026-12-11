@@ -5,7 +5,7 @@ import Tabs from "@mui/material/Tabs"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { ResponsiveSheet } from "@/design/components"
+import { ResponsiveSheet } from "@timecalendar/design/components"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import {
   isCalendarLimitReached,

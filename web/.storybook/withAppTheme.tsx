@@ -2,7 +2,7 @@ import CssBaseline from "@mui/material/CssBaseline"
 import { ThemeProvider } from "@mui/material/styles"
 import type { Decorator } from "@storybook/react-vite"
 import { I18nextProvider } from "react-i18next"
-import { theme } from "../src/design/theme"
+import { theme } from "@timecalendar/design/theme"
 import { i18n } from "../src/lib/i18n"
 
 export type Scheme = "light" | "dark"

@@ -1,9 +1,9 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { toast } from "sonner"
-import { getApiErrorMessage } from "@/modules/shared/helpers/error-message"
-import { DefaultError } from "@/modules/shared/components/DefaultError"
-import { DefaultNotFound } from "@/modules/shared/components/DefaultNotFound"
+import { getApiErrorMessage } from "@/lib/error-message"
+import { DefaultError } from "@/components/DefaultError"
+import { DefaultNotFound } from "@/components/DefaultNotFound"
 import { routeTree } from "./routeTree.gen"
 
 // A new router, and with it a new QueryClient, for every request: nothing

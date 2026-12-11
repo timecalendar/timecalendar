@@ -1,4 +1,4 @@
-import "../src/design/fonts.css"
+import "@timecalendar/design/fonts.css"
 import type { Preview } from "@storybook/react-vite"
 import { withAppTheme } from "./withAppTheme"
 

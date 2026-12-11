@@ -1,8 +1,8 @@
 import EventBusyRounded from "@mui/icons-material/EventBusyRounded"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
-import { EmptyState } from "@/design/components"
-import { ButtonLink } from "@/modules/shared/components/RouterLink"
+import { EmptyState } from "@timecalendar/design/components"
+import { ButtonLink } from "@/components/RouterLink"
 import { StateShellUI } from "./StateShellUI"
 
 /** The link points to no timetable: an invalid, unknown or expired token. */

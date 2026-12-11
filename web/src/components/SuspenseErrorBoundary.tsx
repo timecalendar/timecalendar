@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, Suspense } from "react"
 import { ErrorBoundary } from "react-error-boundary"
 import { useTranslation } from "react-i18next"
-import { EmptyState } from "@/design/components"
+import { EmptyState } from "@timecalendar/design/components"
 
 export type SuspenseErrorBoundaryProps = {
   children: ReactNode

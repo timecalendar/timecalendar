@@ -3,7 +3,7 @@ import { ContactEmailUI } from "@/modules/privacy-policy/components/ContactEmail
 import { ExternalLinkUI } from "@/modules/privacy-policy/components/ExternalLinkUI"
 import { ListUI } from "@/modules/privacy-policy/components/ListUI"
 import { PRIVACY_POLICY_PATHS } from "@/modules/privacy-policy/constants"
-import { TextLink } from "@/modules/shared/components/TextLink"
+import { TextLink } from "@/components/TextLink"
 import { AppLabelUI } from "@/modules/support/components/AppLabelUI"
 import { SupportSectionUI } from "@/modules/support/components/SupportSectionUI"
 import {

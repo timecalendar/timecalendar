@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router"
-import { postNativeMessage } from "@/modules/shared/helpers/post-native-message"
+import { postNativeMessage } from "@/lib/post-native-message"
 
 /** Tells the app the assistant is over; it closes the WebView on `/assistants/end`. */
 export const useEndAssistant = () => {

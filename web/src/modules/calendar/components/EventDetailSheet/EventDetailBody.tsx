@@ -1,6 +1,6 @@
 import EventRounded from "@mui/icons-material/EventRounded"
 import Stack from "@mui/material/Stack"
-import { EventColorChip } from "@/design/components"
+import { EventColorChip } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
 import { CustomizeSubjectButtonUI } from "./CustomizeSubjectButtonUI"
 import { DetailRowUI } from "./DetailRowUI"

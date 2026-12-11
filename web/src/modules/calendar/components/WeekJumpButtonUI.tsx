@@ -2,7 +2,7 @@ import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@/design/components"
+import { AppButton } from "@timecalendar/design/components"
 import { startOfCalendarWeek } from "../business/dateHelpers"
 
 /**

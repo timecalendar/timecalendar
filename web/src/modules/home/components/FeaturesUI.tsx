@@ -12,7 +12,7 @@ import {
   APP_STORE_URL,
   GOOGLE_PLAY_URL,
 } from "@/modules/home/components/AppCTAs"
-import { Feature } from "@/modules/shared/components/ui/Feature"
+import { Feature } from "@/components/ui/Feature"
 
 export function FeaturesUI() {
   const { t } = useTranslation("home")
