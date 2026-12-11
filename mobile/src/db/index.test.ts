@@ -9,5 +9,7 @@ it("opens the one database with a busy timeout so concurrent writers wait instea
   expect(openDatabaseSync).toHaveBeenCalledWith("timecalendar.db", {
     enableChangeListener: true,
   })
+  expect(handle.execSync).toHaveBeenCalledWith("PRAGMA journal_mode = WAL;")
+  expect(handle.execSync).toHaveBeenCalledWith("PRAGMA synchronous = NORMAL;")
   expect(handle.execSync).toHaveBeenCalledWith("PRAGMA busy_timeout = 5000;")
 })

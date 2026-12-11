@@ -119,16 +119,63 @@ export function settleClassReminderRuntime(): Promise<void> {
 function useClock(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
+    let lastState = AppState.currentState
+    let tick: ReturnType<typeof setInterval> | undefined
+    const startTick = () => {
+      if (tick !== undefined) return
+      tick = setInterval(() => setNow(new Date()), CLOCK_TICK_MS)
+    }
+    const stopTick = () => {
+      if (tick === undefined) return
+      clearInterval(tick)
+      tick = undefined
+    }
+    if (lastState === "active") startTick()
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") setNow(new Date())
+      const returningFromBackground = lastState === "background"
+      lastState = next
+      if (next === "active") {
+        startTick()
+        if (returningFromBackground) setNow(new Date())
+      } else {
+        stopTick()
+      }
     })
-    const tick = setInterval(() => setNow(new Date()), CLOCK_TICK_MS)
     return () => {
       subscription.remove()
-      clearInterval(tick)
+      stopTick()
     }
   }, [])
   return now
+}
+
+/**
+ * Lightweight reconciliation when class reminders are turned off: avoids
+ * mounting the 7 SQLite live queries and 15-minute interval while still
+ * cancelling any previously scheduled reminders once OS permission is known.
+ */
+export function useClassRemindersDisabledSync(): void {
+  const { t } = useTranslation()
+  const permission = useNotificationPermissionStatus()
+
+  useEffect(() => {
+    installClassReminderPresentation()
+  }, [])
+
+  const channelName = t("classReminders.channel.name")
+  const channelDescription = t("classReminders.channel.description")
+  useEffect(() => {
+    if (permission === "unknown" || lastAppliedSignature === "") return
+    const timer = setTimeout(
+      () =>
+        apply(() => [], {
+          name: channelName,
+          description: channelDescription,
+        }),
+      RECONCILE_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [permission, channelName, channelDescription])
 }
 
 export function useClassRemindersSync(): void {

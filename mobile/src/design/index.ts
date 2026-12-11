@@ -69,7 +69,9 @@ export {
 export {
   AdaptiveContent,
   type AdaptiveContentProps,
+  type AdaptiveLane,
   type AdaptiveLayout,
+  useAdaptiveLane,
   useAdaptiveLayout,
 } from "./layout/adaptive-content"
 export { headerScrollProps } from "./layout/header-scroll-props"
@@ -95,6 +97,7 @@ export {
 export {
   ListPlainContext,
   type ListRowPosition,
+  ListRowPositionContext,
   listRowPosition,
 } from "./list/list-row-position"
 export {

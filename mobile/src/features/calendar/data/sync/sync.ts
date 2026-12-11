@@ -71,80 +71,89 @@ export function resetCalendarSyncCoordinatorForTests(): void {
   queuedFreshPass = null
 }
 
+type SyncMutateAsync = ReturnType<
+  typeof useCalendarSyncControllerSyncCalendars
+>["mutateAsync"]
+
+async function executeSyncPass(
+  mutateAsync: SyncMutateAsync,
+): Promise<CalendarSyncOutcome> {
+  try {
+    const calendars = await findAllUserCalendars()
+    const tokens = calendars.map((calendar) => calendar.token)
+    if (tokens.length === 0) return { status: "no-calendars" }
+
+    const result = await mutateAsync({ data: { tokens } })
+    // Held tokens always come back as calendars. A non-array or an empty list
+    // is a broken answer (captive portal, proxy, server fault): replacing the
+    // table with it would wipe the offline timetable, so keep last-good rows.
+    if (!Array.isArray(result) || result.length === 0)
+      return { status: "failed", reason: "remote-read" }
+
+    try {
+      const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
+      let skipped = 0
+      for (const { calendar, events } of result) {
+        for (const event of events) {
+          const row = tryDtoToRow(event, calendar.id)
+          if (row === null) skipped += 1
+          else rows.push(row)
+        }
+      }
+      if (skipped > 0) {
+        recordUnknownError(
+          new RangeError(`Skipped ${skipped} malformed calendar event(s)`),
+          "calendar/sync-rows",
+        )
+      }
+      await commitSync(rows)
+    } catch (error) {
+      recordUnknownError(error, "calendar/sync")
+      return { status: "failed", reason: "event-write" }
+    }
+
+    // Event readiness is established by the committed replace. Activity is an
+    // isolated fire-and-forget consequence and cannot change this outcome.
+    void refreshNewestPage({ force: true })
+
+    try {
+      const localNames = new Map(
+        calendars.map((calendar) => [calendar.id, calendar.name]),
+      )
+      // Every changed name in ONE transaction, after (and separate from) the
+      // event commit: a failed rename never rolls the user's events back.
+      const renamed: { id: string; name: string }[] = []
+      for (const { calendar } of result) {
+        if (localNames.get(calendar.id) !== calendar.name) {
+          renamed.push({ id: calendar.id, name: calendar.name })
+        }
+      }
+      if (renamed.length > 0) await updateUserCalendarNames(renamed)
+    } catch (error) {
+      recordUnknownError(error, "calendar/sync-names")
+      return { status: "events-ready", metadata: "stale" }
+    }
+
+    return { status: "events-ready", metadata: "current" }
+  } catch {
+    // Token reads and remote fetches are recoverable. They never enter the
+    // transactional replacement, so last-good offline rows remain intact.
+    return { status: "failed", reason: "remote-read" }
+  }
+}
+
 export function useSyncCalendars(): UseSyncCalendars {
   const { mutateAsync, reset: resetMutation } =
     useCalendarSyncControllerSyncCalendars()
   const [isSyncing, setIsSyncing] = useState(false)
   const [isError, setIsError] = useState(false)
 
-  const runPass = async (): Promise<CalendarSyncOutcome> => {
-    try {
-      const calendars = await findAllUserCalendars()
-      const tokens = calendars.map((calendar) => calendar.token)
-      if (tokens.length === 0) return { status: "no-calendars" }
-
-      const result = await mutateAsync({ data: { tokens } })
-      // Held tokens always come back as calendars. A non-array or an empty list
-      // is a broken answer (captive portal, proxy, server fault): replacing the
-      // table with it would wipe the offline timetable, so keep last-good rows.
-      if (!Array.isArray(result) || result.length === 0)
-        return { status: "failed", reason: "remote-read" }
-
-      try {
-        const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
-        let skipped = 0
-        for (const { calendar, events } of result) {
-          for (const event of events) {
-            const row = tryDtoToRow(event, calendar.id)
-            if (row === null) skipped += 1
-            else rows.push(row)
-          }
-        }
-        if (skipped > 0) {
-          recordUnknownError(
-            new RangeError(`Skipped ${skipped} malformed calendar event(s)`),
-            "calendar/sync-rows",
-          )
-        }
-        await commitSync(rows)
-      } catch (error) {
-        recordUnknownError(error, "calendar/sync")
-        return { status: "failed", reason: "event-write" }
-      }
-
-      // Event readiness is established by the committed replace. Activity is an
-      // isolated fire-and-forget consequence and cannot change this outcome.
-      void refreshNewestPage({ force: true })
-
-      try {
-        const localNames = new Map(
-          calendars.map((calendar) => [calendar.id, calendar.name]),
-        )
-        // Every changed name in ONE transaction, after (and separate from) the
-        // event commit: a failed rename never rolls the user's events back.
-        const renamed = result
-          .map(({ calendar }) => ({ id: calendar.id, name: calendar.name }))
-          .filter(({ id, name }) => localNames.get(id) !== name)
-        if (renamed.length > 0) await updateUserCalendarNames(renamed)
-      } catch (error) {
-        recordUnknownError(error, "calendar/sync-names")
-        return { status: "events-ready", metadata: "stale" }
-      }
-
-      return { status: "events-ready", metadata: "current" }
-    } catch {
-      // Token reads and remote fetches are recoverable. They never enter the
-      // transactional replacement, so last-good offline rows remain intact.
-      return { status: "failed", reason: "remote-read" }
-    }
-  }
-
   const sync = async (
     options: CalendarSyncOptions = {},
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setIsError(false)
-    return coordinateSync(runPass, options).then(
+    return coordinateSync(() => executeSyncPass(mutateAsync), options).then(
       (outcome) => {
         setIsError(
           outcome.status === "failed" ||

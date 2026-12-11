@@ -36,6 +36,8 @@ type PersonalEventEditorProps = {
   now?: () => Date
 }
 
+const defaultNow = () => new Date()
+
 // The modal editor (Apple Calendar's New Event sheet, the M3 full-screen
 // dialog): Cancel / title / Save live in the native header, the fields scroll
 // alone in an inset-grouped form so the focused one is kept above the keyboard,
@@ -46,7 +48,7 @@ export function PersonalEventEditor({
   existing,
   locale,
   displayZone,
-  now = () => new Date(),
+  now = defaultNow,
 }: PersonalEventEditorProps) {
   const { t } = useTranslation()
   const [initial] = useState<EventFormValues>(() =>

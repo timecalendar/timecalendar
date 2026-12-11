@@ -63,7 +63,8 @@ export function HomeNowStageEvent({
 }: HomeNowStageEventProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { menuRef, onLongPress } = useHomeEventMenuTrigger()
+  const { menuRef, onLongPress, androidMenuMounted, closeAndroidMenu } =
+    useHomeEventMenuTrigger()
   const { event } = focus
   const ios = Platform.OS === "ios"
   const point = event.endsAt.getTime() <= event.startsAt.getTime()
@@ -109,6 +110,8 @@ export function HomeNowStageEvent({
       event={event}
       commands={commands}
       menuRef={menuRef}
+      androidMenuMounted={androidMenuMounted}
+      onCloseAndroidMenu={closeAndroidMenu}
       testID={`home-menu-${event.id}`}
       style={styles.menu}
     >

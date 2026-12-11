@@ -1,7 +1,7 @@
 import { type ReactElement, type Ref, useState } from "react"
 import { type RefreshControlProps, StyleSheet, View } from "react-native"
 
-import { useAdaptiveLayout } from "@/design"
+import { useAdaptiveLane } from "@/design"
 import {
   type AppLocale,
   type CalendarEvent,
@@ -95,7 +95,7 @@ export function CalendarAgendaPane({
   const checklistProgress = useChecklistProgress(
     shown.events.map((event) => event.id),
   )
-  const layout = useAdaptiveLayout("standard")
+  const layout = useAdaptiveLane("standard")
   return (
     <View
       testID="calendar-agenda-responsive-owner"

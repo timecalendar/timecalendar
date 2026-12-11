@@ -201,12 +201,15 @@ export function nextActiveDay(
   zone: string,
 ): NextActiveDay | undefined {
   const todayKey = dayKey(now, zone)
-  const tomorrowKey = dayKey(
-    addDaysInZone(startOfDayInZone(now, zone), 1, zone),
-    zone,
-  )
+  const tomorrowStart = addDaysInZone(startOfDayInZone(now, zone), 1, zone)
+  const tomorrowStartMs = tomorrowStart.getTime()
+  const tomorrowKey = dayKey(tomorrowStart, zone)
   let firstKey: string | undefined
   for (const event of events) {
+    // Fast skip for timed events that finish before tomorrow begins.
+    if (event.kind === "timed" && event.endsAt.getTime() <= tomorrowStartMs) {
+      continue
+    }
     const key = firstFutureDayKey(event, todayKey, tomorrowKey, zone)
     if (key !== undefined && (firstKey === undefined || key < firstKey)) {
       firstKey = key

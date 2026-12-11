@@ -191,6 +191,7 @@ export {
   useSyncCalendars,
   useSyncedEventRowsInRange,
   useSyncedEvents,
+  useSyncedEventsByUids,
 } from "./sync"
 export {
   planTargetConflicts,

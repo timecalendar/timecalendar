@@ -238,10 +238,30 @@ describe("useClassRemindersSync", () => {
 
     jest.setSystemTime(new Date("2026-12-14T07:05:00+01:00"))
     await act(async () => {
+      appStateListener?.("background")
       appStateListener?.("active")
     })
     await flushApply()
     expect(mockSchedule).toHaveBeenCalledTimes(1)
+  })
+
+  it("ignores inactive-to-active blips and pauses periodic ticks in background", async () => {
+    await renderHook(() => useClassRemindersSync())
+    await flushApply()
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      appStateListener?.("inactive")
+      appStateListener?.("active")
+    })
+    await flushApply()
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      appStateListener?.("background")
+      jest.advanceTimersByTime(30 * 60_000)
+    })
+    expect(mockList).toHaveBeenCalledTimes(1)
   })
 
   it("does not re-apply an unchanged plan on the next foreground", async () => {
@@ -249,6 +269,7 @@ describe("useClassRemindersSync", () => {
     await flushApply()
     jest.setSystemTime(new Date("2026-12-14T07:05:00+01:00"))
     await act(async () => {
+      appStateListener?.("background")
       appStateListener?.("active")
     })
     await flushApply()
@@ -320,6 +341,7 @@ describe("cancelAllClassReminders", () => {
     await cancelAllClassReminders()
     jest.setSystemTime(new Date("2026-12-14T07:05:00+01:00"))
     await act(async () => {
+      appStateListener?.("background")
       appStateListener?.("active")
     })
     await flushApply()

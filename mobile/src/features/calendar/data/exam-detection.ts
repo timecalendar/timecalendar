@@ -247,10 +247,16 @@ export function resolveExamStatus(
   const byServerType = isExamType(type)
   let matchedKeyword: string | undefined
   if (!byServerType) {
-    matchedKeyword =
-      findExamKeyword(title) ??
-      findExamKeyword(originalTitle) ??
-      tags.map((tag) => findExamKeyword(tag)).find((word) => word !== undefined)
+    matchedKeyword = findExamKeyword(title) ?? findExamKeyword(originalTitle)
+    if (matchedKeyword === undefined) {
+      for (const tag of tags) {
+        const hit = findExamKeyword(tag)
+        if (hit !== undefined) {
+          matchedKeyword = hit
+          break
+        }
+      }
+    }
   }
   const autoDetected = byServerType || matchedKeyword !== undefined
 
@@ -334,7 +340,23 @@ export function isExamEvent(
   signals: ExamSignals,
   overrides?: ExamOverridesInput | undefined,
 ): boolean {
-  return resolveExamStatus(signals, overrides).isExam
+  const lookup = asLookup(overrides)
+  if (lookup !== undefined) {
+    const cleanUid = signals.uid?.trim()
+    if (cleanUid !== undefined && cleanUid.length > 0) {
+      if (lookup.forcedUids.has(cleanUid)) return true
+      if (lookup.dismissedUids.has(cleanUid)) return false
+    }
+    if (signals.source !== "personal") {
+      const feedTitle = signals.originalTitle ?? signals.title ?? undefined
+      const subjectKey = normalizeExamSubjectKey(feedTitle)
+      if (subjectKey.length > 0) {
+        if (lookup.forcedSubjects.has(subjectKey)) return true
+        if (lookup.dismissedSubjects.has(subjectKey)) return false
+      }
+    }
+  }
+  return resolveExamStatus(signals).isExam
 }
 
 /** Domain-event form returning the full resolution (effective flag + source). */

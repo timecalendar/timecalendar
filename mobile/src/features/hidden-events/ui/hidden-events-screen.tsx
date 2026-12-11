@@ -1,7 +1,7 @@
 import { Stack } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
+import { Alert, Platform, SectionList, StyleSheet } from "react-native"
 
 import { FullWidthMenuView, HeaderToolbar } from "@/components/chrome"
 import {
@@ -9,7 +9,10 @@ import {
   haptics,
   headerScrollProps,
   ListRow,
-  ListSection,
+  type ListRowPosition,
+  ListRowPositionContext,
+  listRowPosition,
+  ListSectionHeader,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -23,7 +26,7 @@ import {
   displayEventTitle,
   formatEventDateRange,
   resolveLocale,
-  useSyncedEvents,
+  useSyncedEventsByUids,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -46,6 +49,17 @@ interface UidEntry {
   when: string
 }
 
+type HiddenRowItem =
+  | { kind: "name"; key: string; name: string }
+  | { kind: "uid"; key: string; entry: UidEntry }
+
+interface HiddenSection {
+  key: "name" | "uid"
+  title: string
+  testID: string
+  data: readonly HiddenRowItem[]
+}
+
 /** What one un-hide restored, so Undo can hide it again. */
 interface Restored {
   names: readonly string[]
@@ -60,7 +74,7 @@ export function HiddenEventsScreen() {
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const { unhideUid, unhideName, hideByUid, hideByName, failed } =
     useHideActions()
-  const syncedEvents = useSyncedEvents()
+  const syncedEvents = useSyncedEventsByUids(uidHiddenEvents)
   const [query, setQuery] = useState("")
   const [restored, setRestored] = useState<Restored | null>(null)
 
@@ -87,8 +101,9 @@ export function HiddenEventsScreen() {
       uses24HourClock,
     )
 
+  const syncedById = new Map(syncedEvents.map((event) => [event.id, event]))
   const uidEntries: UidEntry[] = uidHiddenEvents.flatMap((uid) => {
-    const event = syncedEvents.find((candidate) => candidate.id === uid)
+    const event = syncedById.get(uid)
     if (event === undefined) return []
     return [
       {
@@ -112,6 +127,32 @@ export function HiddenEventsScreen() {
   )
   const noResults =
     !isEmpty && visibleNames.length === 0 && visibleUids.length === 0
+
+  const sections: HiddenSection[] = []
+  if (visibleNames.length > 0) {
+    sections.push({
+      key: "name",
+      title: t("hiddenEvents.namedSection"),
+      testID: "hidden-events-name-section",
+      data: visibleNames.map((name) => ({
+        kind: "name",
+        key: `name-${name}`,
+        name,
+      })),
+    })
+  }
+  if (visibleUids.length > 0) {
+    sections.push({
+      key: "uid",
+      title: t("hiddenEvents.uidSection"),
+      testID: "hidden-events-uid-section",
+      data: visibleUids.map((entry) => ({
+        kind: "uid",
+        key: `uid-${entry.uid}`,
+        entry,
+      })),
+    })
+  }
 
   const restore = (names: readonly string[], uids: readonly string[]) => {
     const ok = [
@@ -198,9 +239,14 @@ export function HiddenEventsScreen() {
       >
         {({ laneStyle }) => (
           <>
-            <ScrollView
+            <SectionList<HiddenRowItem, HiddenSection>
               {...headerScrollProps(!isEmpty)}
               testID="hidden-events-responsive-content"
+              sections={sections}
+              keyExtractor={(item) => item.key}
+              stickySectionHeadersEnabled={false}
+              initialNumToRender={15}
+              windowSize={9}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
@@ -208,69 +254,65 @@ export function HiddenEventsScreen() {
                 pageContentInsets(),
                 styles.content,
               ]}
-            >
-              {failed && (
-                <ErrorNotice
-                  message={t("hiddenEvents.error")}
-                  style={pageBlockStyle}
+              ListHeaderComponent={
+                failed ? (
+                  <ErrorNotice
+                    message={t("hiddenEvents.error")}
+                    style={pageBlockStyle}
+                  />
+                ) : undefined
+              }
+              ListEmptyComponent={
+                isEmpty ? (
+                  <StatusView
+                    kind="empty"
+                    testID="hidden-events-empty"
+                    presentation="section"
+                    title={t("hiddenEvents.empty.title")}
+                    caption={t("hiddenEvents.empty.caption")}
+                    symbol={{ ios: "eye.slash", android: "visibility_off" }}
+                  />
+                ) : noResults ? (
+                  <StatusView
+                    kind="empty"
+                    testID="hidden-events-no-results"
+                    presentation="section"
+                    title={t("hiddenEvents.noResults")}
+                    announcementKey="noResults"
+                    symbol={{ ios: "magnifyingglass", android: "search" }}
+                  />
+                ) : undefined
+              }
+              renderSectionHeader={({ section }) => (
+                <ListSectionHeader
+                  separated={section !== sections[0]}
+                  title={section.title}
+                  testID={section.testID}
                 />
               )}
-
-              {isEmpty ? (
-                <StatusView
-                  kind="empty"
-                  testID="hidden-events-empty"
-                  presentation="section"
-                  title={t("hiddenEvents.empty.title")}
-                  caption={t("hiddenEvents.empty.caption")}
-                  symbol={{ ios: "eye.slash", android: "visibility_off" }}
-                />
-              ) : noResults ? (
-                <StatusView
-                  kind="empty"
-                  testID="hidden-events-no-results"
-                  presentation="section"
-                  title={t("hiddenEvents.noResults")}
-                  announcementKey="noResults"
-                  symbol={{ ios: "magnifyingglass", android: "search" }}
-                />
-              ) : (
-                <>
-                  {visibleNames.length > 0 && (
-                    <ListSection
-                      title={t("hiddenEvents.namedSection")}
-                      testID="hidden-events-name-section"
-                    >
-                      {visibleNames.map((name) => (
-                        <HiddenRow
-                          key={`name-${name}`}
-                          testID={`hidden-events-name-${name}`}
-                          title={name}
-                          onUnhide={() => restore([name], [])}
-                        />
-                      ))}
-                    </ListSection>
-                  )}
-
-                  {visibleUids.length > 0 && (
-                    <ListSection
-                      title={t("hiddenEvents.uidSection")}
-                      testID="hidden-events-uid-section"
-                    >
-                      {visibleUids.map((entry) => (
-                        <HiddenRow
-                          key={`uid-${entry.uid}`}
-                          testID={`hidden-events-uid-${entry.uid}`}
-                          title={entry.title}
-                          subtitle={entry.when}
-                          onUnhide={() => restore([], [entry.uid])}
-                        />
-                      ))}
-                    </ListSection>
-                  )}
-                </>
-              )}
-            </ScrollView>
+              renderItem={({ item, index, section }) => {
+                const position = listRowPosition(index, section.data.length)
+                if (item.kind === "name") {
+                  return (
+                    <HiddenRow
+                      position={position}
+                      testID={`hidden-events-name-${item.name}`}
+                      title={item.name}
+                      onUnhide={() => restore([item.name], [])}
+                    />
+                  )
+                }
+                return (
+                  <HiddenRow
+                    position={position}
+                    testID={`hidden-events-uid-${item.entry.uid}`}
+                    title={item.entry.title}
+                    subtitle={item.entry.when}
+                    onUnhide={() => restore([], [item.entry.uid])}
+                  />
+                )
+              }}
+            />
             {restored === null ? null : (
               <UndoBanner
                 // A new restore re-mounts the banner so it is announced again.
@@ -290,11 +332,13 @@ export function HiddenEventsScreen() {
 }
 
 function HiddenRow({
+  position,
   title,
   subtitle,
   testID,
   onUnhide,
 }: {
+  position: ListRowPosition
   title: string
   subtitle?: string | undefined
   testID: string
@@ -309,15 +353,21 @@ function HiddenRow({
     onPress: onUnhide,
   }
   return (
-    <SwipeableRow testID={`${testID}-swipe`} trailingActions={[unhide]}>
-      <RowContextMenu
-        testID={`${testID}-menu`}
-        action={unhide}
-        accessibilityLabel={t("hiddenEvents.unhideLabel", { title })}
+    <ListRowPositionContext.Provider value={position}>
+      <SwipeableRow
+        testID={`${testID}-swipe`}
+        trailingActions={[unhide]}
+        resetKey={testID}
       >
-        <ListRow label={title} subtitle={subtitle} testID={testID} />
-      </RowContextMenu>
-    </SwipeableRow>
+        <RowContextMenu
+          testID={`${testID}-menu`}
+          action={unhide}
+          accessibilityLabel={t("hiddenEvents.unhideLabel", { title })}
+        >
+          <ListRow label={title} subtitle={subtitle} testID={testID} />
+        </RowContextMenu>
+      </SwipeableRow>
+    </ListRowPositionContext.Provider>
   )
 }
 

@@ -14,7 +14,7 @@ import {
 
 import { PageRhythm, type ResponsiveLane, Spacing } from "@/theme"
 
-import { useAdaptiveLayout } from "./adaptive-content"
+import { useAdaptiveLane } from "./adaptive-content"
 import { headerScrollProps } from "./header-scroll-props"
 
 type KeyboardSafeActionLayoutProps = {
@@ -52,7 +52,7 @@ export function KeyboardSafeActionLayout({
   scrollsUnderHeader,
 }: KeyboardSafeActionLayoutProps) {
   const centered = contentPlacement === "center"
-  const { laneStyle, onLayout } = useAdaptiveLayout(lane)
+  const { laneStyle, onLayout } = useAdaptiveLane(lane)
   const scrollTestID =
     contentTestID ?? (testID === undefined ? undefined : `${testID}-content`)
   const contentStyle = [

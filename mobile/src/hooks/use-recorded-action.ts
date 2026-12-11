@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 import { recordUnknownError } from "@/firebase"
 
@@ -26,37 +26,43 @@ export interface RecordedAction {
   failed: boolean
 }
 
+function executeRecordedWrite(
+  context: string,
+  write: () => void | Promise<void>,
+  setFailed: (failed: boolean) => void,
+): boolean | Promise<boolean> {
+  const succeed = (): true => {
+    setFailed(false)
+    return true
+  }
+  const fail = (error: unknown): false => {
+    recordUnknownError(error, context)
+    setFailed(true)
+    return false
+  }
+  try {
+    const result = write()
+    // A sync write already resolved; an async write records on rejection
+    // (a sync try/catch cannot catch a Promise rejection, hence the split).
+    if (result instanceof Promise) {
+      return result.then(succeed, fail)
+    }
+    return succeed()
+  } catch (error) {
+    return fail(error)
+  }
+}
+
 export function useRecordedAction(scope = ""): RecordedAction {
   const [failed, setFailed] = useState(false)
 
-  const run = useCallback(
-    (
-      action: string,
-      write: () => void | Promise<void>,
-    ): boolean | Promise<boolean> => {
-      const context = scope ? `${scope}/${action}` : action
-      const succeed = (): true => {
-        setFailed(false)
-        return true
-      }
-      const fail = (error: unknown): false => {
-        recordUnknownError(error, context)
-        setFailed(true)
-        return false
-      }
-      try {
-        const result = write()
-        // A sync write already resolved; an async write records on rejection
-        // (a sync try/catch cannot catch a Promise rejection, hence the split).
-        return result instanceof Promise
-          ? result.then(succeed, fail)
-          : succeed()
-      } catch (error) {
-        return fail(error)
-      }
-    },
-    [scope],
-  )
+  const run = (
+    action: string,
+    write: () => void | Promise<void>,
+  ): boolean | Promise<boolean> => {
+    const context = scope ? `${scope}/${action}` : action
+    return executeRecordedWrite(context, write, setFailed)
+  }
 
   return { run: run as RecordedAction["run"], failed }
 }

@@ -123,11 +123,13 @@ describe("useWidgetSnapshotSync", () => {
     expect(setSnapshot).not.toHaveBeenCalled()
   })
 
-  it("reads the next week from the events-source seam and publishes once", async () => {
+  it("reads the day-anchored window from the events-source seam and publishes once", async () => {
     const { setSnapshot } = await mount([timed("a", 1, 2)])
     const range = mockedSource.mock.calls[0]?.[0]
-    expect(range?.from).toEqual(NOW)
-    expect(range?.to).toEqual(new Date(NOW.getTime() + 7 * 24 * 3_600_000))
+    expect(range?.from).toEqual(new Date("2026-12-10T23:00:00.000Z"))
+    expect(range?.to).toEqual(new Date("2026-12-19T23:00:00.000Z"))
+    expect(range?.civilFromDay).toBe("2026-12-11")
+    expect(range?.civilToDay).toBe("2026-12-20")
     await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
     expect(sentUids(setSnapshot)).toEqual([["a"]])
     const sent = JSON.parse(
@@ -188,12 +190,27 @@ describe("useWidgetSnapshotSync", () => {
     expect(sentUids(setSnapshot)).toEqual([["a"]])
   })
 
-  it("moves the read window forward when the app returns to the foreground", async () => {
+  it("moves the read window forward on background-to-active across days, not on inactive blips", async () => {
     await mount([timed("a", 1, 2)])
+    const initialFrom = mockedSource.mock.lastCall?.[0].from
+
+    // Returning from an inactive overlay on the same day does not advance `now`.
+    jest.setSystemTime(new Date(NOW.getTime() + 60_000))
+    await act(() => {
+      emitAppState("inactive")
+      emitAppState("active")
+    })
+    expect(mockedSource.mock.lastCall?.[0].from).toEqual(initialFrom)
+
     const later = new Date(NOW.getTime() + 26 * 3_600_000)
     jest.setSystemTime(later)
-    await act(() => emitAppState("active"))
-    expect(mockedSource.mock.lastCall?.[0].from).toEqual(later)
+    await act(() => {
+      emitAppState("background")
+      emitAppState("active")
+    })
+    expect(mockedSource.mock.lastCall?.[0].from).toEqual(
+      new Date("2026-12-11T23:00:00.000Z"),
+    )
   })
 
   it("republishes when the display time zone changes", async () => {

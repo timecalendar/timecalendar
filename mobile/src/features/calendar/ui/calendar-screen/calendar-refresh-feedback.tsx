@@ -23,6 +23,7 @@ import Animated, {
 
 import { GlassSurface, TabBarOverlay } from "@/components/chrome"
 import { Icon, ThemedText } from "@/design"
+import { useAppActive } from "@/hooks/use-app-active"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { IconSize, Motion, Radii, Spacing, useTheme } from "@/theme"
@@ -40,14 +41,21 @@ const MIN_SEGMENT_WIDTH = 48
  * Under Reduce Motion (or while the setting is still loading), renders a calm
  * static hairline instead of sweeping.
  */
-export function CalendarRefreshBar({ active }: { active: boolean }) {
+export function CalendarRefreshBar({
+  active,
+  paused = false,
+}: {
+  active: boolean
+  paused?: boolean
+}) {
   if (!active) return null
-  return <CalendarRefreshBarTrack />
+  return <CalendarRefreshBarTrack paused={paused} />
 }
 
-function CalendarRefreshBarTrack() {
+function CalendarRefreshBarTrack({ paused }: { paused: boolean }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const appActive = useAppActive()
   const { width: windowWidth } = useWindowDimensions()
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null)
   const trackWidth = measuredWidth ?? windowWidth
@@ -56,7 +64,7 @@ function CalendarRefreshBarTrack() {
     Math.round(trackWidth * SEGMENT_WIDTH_RATIO),
   )
   const reduceMotion = useReducedMotion()
-  const animate = reduceMotion === false
+  const animate = !paused && appActive && reduceMotion === false
   const progress = useSharedValue(0)
 
   useEffect(() => {

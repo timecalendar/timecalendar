@@ -34,13 +34,17 @@ export function clampTranslation(
   heights: readonly number[],
   from: number,
   translationY: number,
+  precomputedOffsets?: readonly number[],
+  precomputedTotal?: number,
 ): number {
   "worklet"
-  const offsets = slotOffsets(heights)
+  const offsets = precomputedOffsets ?? slotOffsets(heights)
   const top = offsets[from] ?? 0
   const height = heights[from] ?? 0
-  let total = 0
-  for (const each of heights) total += each
+  let total = precomputedTotal ?? 0
+  if (precomputedTotal === undefined) {
+    for (const each of heights) total += each
+  }
   // `0 - top`, not `-top`: a first row would otherwise clamp to -0.
   return Math.min(Math.max(translationY, 0 - top), total - top - height)
 }
@@ -55,9 +59,10 @@ export function targetIndex(
   heights: readonly number[],
   from: number,
   translationY: number,
+  precomputedOffsets?: readonly number[],
 ): number {
   "worklet"
-  const offsets = slotOffsets(heights)
+  const offsets = precomputedOffsets ?? slotOffsets(heights)
   const top = (offsets[from] ?? 0) + translationY
   const bottom = top + (heights[from] ?? 0)
   let to = from

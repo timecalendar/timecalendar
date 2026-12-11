@@ -12,6 +12,8 @@ const RETRY_INTERVAL_MS = 60_000
 export function MigrationReportRuntime() {
   useEffect(() => {
     let mounted = true
+    let lastState = AppState.currentState
+    let needsRetry = false
     let interval: ReturnType<typeof setInterval> | undefined
     const stopPolling = () => {
       if (interval === undefined) return
@@ -19,22 +21,33 @@ export function MigrationReportRuntime() {
       interval = undefined
     }
     const keepPolling = () => {
-      if (!mounted || interval !== undefined) return
+      if (!mounted || interval !== undefined || lastState !== "active") return
       interval = setInterval(deliver, RETRY_INTERVAL_MS)
     }
     function deliver() {
       void deliverMigrationReports().then(
         (idle) => {
+          needsRetry = !idle
           if (idle) stopPolling()
           else keepPolling()
         },
         // A throw is not proof of an empty outbox: keep retrying.
-        keepPolling,
+        () => {
+          needsRetry = true
+          keepPolling()
+        },
       )
     }
     deliver()
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") deliver()
+      const returningFromBackground = lastState === "background"
+      lastState = state
+      if (state !== "active") {
+        stopPolling()
+      } else {
+        if (needsRetry) keepPolling()
+        if (returningFromBackground) deliver()
+      }
     })
     return () => {
       mounted = false

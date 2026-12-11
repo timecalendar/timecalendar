@@ -3,7 +3,7 @@ import {
   type GlassViewProps,
   isLiquidGlassAvailable,
 } from "expo-glass-effect"
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native"
 
 import { useResolvedScheme } from "@/components/chrome/compose-host"
@@ -24,26 +24,62 @@ import { Elevation, useTheme } from "@/theme"
 // Consumers request a glass surface without branching on platform or OS
 // version; `isLiquidGlassAvailable()` is itself alpha, so it lives here too.
 
-export function useReduceTransparency(): boolean {
-  const [reduced, setReduced] = useState(false)
-  useEffect(() => {
-    if (Platform.OS !== "ios") return undefined
-    let mounted = true
+let reduceTransparencyValue = false
+let reduceTransparencyGeneration = 0
+let reduceTransparencySubscription: { remove(): void } | undefined
+const reduceTransparencyListeners = new Set<() => void>()
+
+function publishReduceTransparency(next: boolean): void {
+  if (reduceTransparencyValue === next) return
+  reduceTransparencyValue = next
+  for (const listener of reduceTransparencyListeners) listener()
+}
+
+function subscribeReduceTransparency(listener: () => void): () => void {
+  const first = reduceTransparencyListeners.size === 0
+  reduceTransparencyListeners.add(listener)
+  if (first) {
+    const generation = ++reduceTransparencyGeneration
+    let changed = false
     AccessibilityInfo.isReduceTransparencyEnabled()
       .then((enabled) => {
-        if (mounted) setReduced(enabled)
+        if (generation === reduceTransparencyGeneration && !changed) {
+          publishReduceTransparency(enabled)
+        }
       })
       .catch(() => undefined)
-    const subscription = AccessibilityInfo.addEventListener(
+    reduceTransparencySubscription = AccessibilityInfo.addEventListener(
       "reduceTransparencyChanged",
-      setReduced,
+      (enabled) => {
+        changed = true
+        if (generation === reduceTransparencyGeneration) {
+          publishReduceTransparency(enabled)
+        }
+      },
     )
-    return () => {
-      mounted = false
-      subscription?.remove()
+  }
+  return () => {
+    reduceTransparencyListeners.delete(listener)
+    if (reduceTransparencyListeners.size === 0) {
+      reduceTransparencyGeneration += 1
+      reduceTransparencySubscription?.remove()
+      reduceTransparencySubscription = undefined
+      reduceTransparencyValue = false
     }
-  }, [])
-  return reduced
+  }
+}
+
+const subscribeNoop = () => () => {}
+const getReduceTransparencySnapshot = () => reduceTransparencyValue
+const getFalseSnapshot = () => false
+
+export function useReduceTransparency(): boolean {
+  const isIos = Platform.OS === "ios"
+  return useSyncExternalStore(
+    isIos ? subscribeReduceTransparency : subscribeNoop,
+    isIos ? getReduceTransparencySnapshot : getFalseSnapshot,
+    getFalseSnapshot,
+  )
 }
 
 export function useGlassAvailable(): boolean {

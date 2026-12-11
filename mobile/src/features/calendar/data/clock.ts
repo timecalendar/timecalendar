@@ -42,7 +42,13 @@ export function useCalendarClock({
       timer = undefined
     }
     const tick = () => {
-      setValue(now())
+      const next = now()
+      setValue((previous) =>
+        Math.floor(previous.getTime() / MINUTE_MS) ===
+        Math.floor(next.getTime() / MINUTE_MS)
+          ? previous
+          : next,
+      )
       timer = setTimeout(tick, msToNextMinute())
     }
     // Focus and every foreground return recompute the clock immediately, then

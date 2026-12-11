@@ -46,8 +46,7 @@ import {
   isVisibleOwner,
   joinTasks,
   MAX_EXAMS,
-  selectAllUpcomingExams,
-  selectDismissedUpcomingExams,
+  partitionUpcomingExams,
   selectPickerEvents,
   summarizeTasks,
   type TaskGroups,
@@ -204,21 +203,15 @@ export function useTasksHub({
   const examOverrides = toExamOverridesLookup(useExamOverrides())
 
   const groups = groupTasks(owned.tasks, now, zone)
-  const allUpcomingExams = selectAllUpcomingExams(
-    upcoming.events,
-    examTypeUids,
-    now,
-    zone,
-    examOverrides,
-  )
+  const { active: allUpcomingExams, dismissed: dismissedExams } =
+    partitionUpcomingExams(
+      upcoming.events,
+      examTypeUids,
+      now,
+      zone,
+      examOverrides,
+    )
   const exams = allUpcomingExams.slice(0, MAX_EXAMS)
-  const dismissedExams = selectDismissedUpcomingExams(
-    upcoming.events,
-    examTypeUids,
-    now,
-    zone,
-    examOverrides,
-  )
   const examSubjectCounts = countUpcomingExamSubjects(allUpcomingExams)
   const pickerEvents = selectPickerEvents(
     upcoming.events,

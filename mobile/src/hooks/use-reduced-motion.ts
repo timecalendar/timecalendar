@@ -1,30 +1,52 @@
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { AccessibilityInfo } from "react-native"
 
-export function useReducedMotion(): boolean | null {
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null)
+// Single ref-counted subscription shared across all callers so animated
+// components share one native listener and one initial bridge read.
+let reduceMotionValue: boolean | null = null
+let generation = 0
+let subscription: { remove(): void } | undefined
+const listeners = new Set<() => void>()
 
-  useEffect(() => {
-    let active = true
+function publish(next: boolean | null): void {
+  if (reduceMotionValue === next) return
+  reduceMotionValue = next
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void): () => void {
+  const first = listeners.size === 0
+  listeners.add(listener)
+  if (first) {
+    const current = ++generation
     let changed = false
     const applyInitial = (enabled: boolean) => {
-      if (active && !changed) setReduceMotion(enabled)
+      if (current === generation && !changed) publish(enabled)
     }
     void AccessibilityInfo.isReduceMotionEnabled().then(applyInitial, () =>
       applyInitial(true),
     )
-    const subscription = AccessibilityInfo.addEventListener(
+    subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       (enabled) => {
         changed = true
-        if (active) setReduceMotion(enabled)
+        if (current === generation) publish(enabled)
       },
     )
-    return () => {
-      active = false
-      subscription.remove()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      generation += 1
+      subscription?.remove()
+      subscription = undefined
+      reduceMotionValue = null
     }
-  }, [])
+  }
+}
 
-  return reduceMotion
+const getSnapshot = (): boolean | null => reduceMotionValue
+
+export function useReducedMotion(): boolean | null {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

@@ -14,6 +14,7 @@ import { format } from "date-fns"
 import { formatInTimeZone } from "date-fns-tz"
 import { enUS, fr } from "date-fns/locale"
 
+import { dayKey } from "./day-key"
 import { createLruCache } from "./lru-cache"
 
 export type AppLocale = "fr" | "en"
@@ -27,6 +28,29 @@ const HOUR_12_LOCALES: Record<AppLocale, string> = { fr: "fr-FR", en: "en-US" }
 // Bounded: the zone is a user preference, so a session that browses many zones
 // must not grow the formatter set without limit.
 const HOUR_12_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const HOUR_24_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+
+function buildHour12Formatter(
+  locale: AppLocale,
+  zone: string,
+  includesMinutes: boolean,
+): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(HOUR_12_LOCALES[locale], {
+    hour: "numeric",
+    ...(includesMinutes ? { minute: "2-digit" as const } : {}),
+    hourCycle: "h12",
+    timeZone: zone,
+  })
+}
+
+function buildHour24Formatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: zone,
+  })
+}
 
 function hour12Formatter(
   locale: AppLocale,
@@ -35,13 +59,7 @@ function hour12Formatter(
 ): Intl.DateTimeFormat {
   return HOUR_12_FORMATTERS.getOrCreate(
     `${locale}:${zone}:${includesMinutes}`,
-    () =>
-      new Intl.DateTimeFormat(HOUR_12_LOCALES[locale], {
-        hour: "numeric",
-        ...(includesMinutes ? { minute: "2-digit" as const } : {}),
-        hourCycle: "h12",
-        timeZone: zone,
-      }),
+    () => buildHour12Formatter(locale, zone, includesMinutes),
   )
 }
 
@@ -108,10 +126,19 @@ export function formatTimeRange(
 
 export function formatTime(
   date: Date,
-  locale: AppLocale,
+  _locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(date, zone, "HH:mm", { locale: LOCALES[locale] })
+  const formatter = HOUR_24_FORMATTERS.getOrCreate(zone, () =>
+    buildHour24Formatter(zone),
+  )
+  let hour = "00"
+  let minute = "00"
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type === "hour") hour = part.value === "24" ? "00" : part.value
+    else if (part.type === "minute") minute = part.value
+  }
+  return `${hour}:${minute}`
 }
 
 /**
@@ -170,9 +197,7 @@ export function formatEventDateRange(
       ? format(firstDay, "PPPP", opts)
       : `${format(firstDay, "PPPP", opts)} – ${format(lastDay, "PPPP", opts)}`
   }
-  const sameDay =
-    formatInTimeZone(start, zone, "yyyy-MM-dd") ===
-    formatInTimeZone(end, zone, "yyyy-MM-dd")
+  const sameDay = dayKey(start, zone) === dayKey(end, zone)
   if (sameDay) {
     return `${formatInTimeZone(start, zone, "PPPP", opts)}, ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
   }

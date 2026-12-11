@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
@@ -285,17 +284,28 @@ describe("PersonalEventsList", () => {
       ])
     })
 
-    const titlesIn = (testID: string) =>
-      within(screen.getByTestId(testID))
-        .getAllByTestId(/^personal-event-row-[a-z-]+$/)
-        .map((row) => row.props.accessibilityLabel as string)
-
     it("groups upcoming soonest first and past most recent first", async () => {
       await render(<PersonalEventsList />)
       expect(screen.getByRole("header", { name: "Upcoming" })).toBeTruthy()
       expect(screen.getByRole("header", { name: "Past" })).toBeTruthy()
-      expect(titlesIn("personal-events-upcoming")).toEqual(["Gym", "Dentist"])
-      expect(titlesIn("personal-events-past")).toEqual(["Concert", "Old party"])
+      const ordered = screen
+        .getAllByTestId(
+          /^(personal-events-(upcoming|past)|personal-event-row-[a-z-]+)$/,
+        )
+        .map((node) =>
+          node.props.testID === "personal-events-upcoming" ||
+          node.props.testID === "personal-events-past"
+            ? node.props.testID
+            : (node.props.accessibilityLabel as string),
+        )
+      expect(ordered).toEqual([
+        "personal-events-upcoming",
+        "Gym",
+        "Dentist",
+        "personal-events-past",
+        "Concert",
+        "Old party",
+      ])
     })
 
     it("searches title, location and description", async () => {

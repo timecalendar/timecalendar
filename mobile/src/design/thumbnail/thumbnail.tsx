@@ -72,6 +72,7 @@ export function Thumbnail({
           <Image
             testID={testID}
             source={{ uri }}
+            recyclingKey={uri}
             contentFit="contain"
             onError={() => {
               setFailedUri(uri)

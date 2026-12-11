@@ -59,6 +59,7 @@ export interface CalendarTimelinePageV1 {
 
 const MS_PER_MINUTE = 60_000
 const MINUTES_PER_DAY = 24 * 60
+const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE
 
 function subMinuteMs(instant: Date): number {
   return ((instant.getTime() % MS_PER_MINUTE) + MS_PER_MINUTE) % MS_PER_MINUTE
@@ -79,6 +80,7 @@ function segmentEndMinute(
   segEnd: Date,
   startMinute: number,
   zone: string,
+  mayCrossOffsetTransition: boolean,
 ): number {
   const durationEnd = Math.floor(
     (startMinute * MS_PER_MINUTE +
@@ -88,8 +90,9 @@ function segmentEndMinute(
   )
   let end = durationEnd
   if (
+    mayCrossOffsetTransition &&
     zoneOffsetMinutes(segStart, zone) !==
-    zoneOffsetMinutes(new Date(segEnd.getTime() - 1), zone)
+      zoneOffsetMinutes(new Date(segEnd.getTime() - 1), zone)
   ) {
     const wallEnd = minuteOfDayInZone(segEnd, zone)
     if (wallEnd > startMinute) end = wallEnd
@@ -138,13 +141,20 @@ function timedSegments(
     const segEnd = new Date(Math.min(endsAt, nextStart))
     if (segEnd.getTime() <= segStart.getTime()) continue
     const startMinute = minuteOfDayInZone(segStart, zone)
+    const mayCrossOffsetTransition = nextStart - dayStart !== MS_PER_DAY
     segments.push({
       day: epochDayKey(day),
       startMinute,
       endMinute:
         segEnd.getTime() === nextStart
           ? MINUTES_PER_DAY
-          : segmentEndMinute(segStart, segEnd, startMinute, zone),
+          : segmentEndMinute(
+              segStart,
+              segEnd,
+              startMinute,
+              zone,
+              mayCrossOffsetTransition,
+            ),
       continuesBefore: startsAt < dayStart,
       continuesAfter: endsAt > nextStart,
     })
@@ -215,11 +225,11 @@ function placeDayTiles(tiles: readonly TimedTileV1[]): TimedTileV1[] {
     }
     identities.add(key)
   }
-  const placements = layoutOverlaps(
-    tiles
-      .filter((tile) => tile.shape === "interval")
-      .map((tile) => projectedInterval(tile)),
-  )
+  const intervals: ReturnType<typeof projectedInterval>[] = []
+  for (const tile of tiles) {
+    if (tile.shape === "interval") intervals.push(projectedInterval(tile))
+  }
+  const placements = layoutOverlaps(intervals)
   return tiles.map((tile) => {
     const placement = placements.get(overlapIdentityKey(tile.identity))
     return {

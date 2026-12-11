@@ -48,6 +48,12 @@ export interface FoldedText {
 }
 
 function foldCodePoint(char: string): string {
+  const code = char.charCodeAt(0)
+  // Fast path for ASCII: avoids per-character `.normalize("NFD")` and
+  // combining-mark scanning for ~90%+ of characters in timetables.
+  if (code < 0x80) {
+    return code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : char
+  }
   const lower = char.toLowerCase()
   const special = SPECIAL_FOLDS[lower]
   if (special !== undefined) return special
@@ -56,7 +62,11 @@ function foldCodePoint(char: string): string {
 
 /** Fold a string without tracking offsets (queries, keyword tests). */
 export function foldString(source: string): string {
-  return foldText(source).text
+  let text = ""
+  for (const char of source) {
+    text += foldCodePoint(char)
+  }
+  return text
 }
 
 /** Fold `source`, keeping a per-unit map back to source offsets. */

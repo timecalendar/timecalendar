@@ -307,7 +307,10 @@ export function CalendarScreen() {
               }
             />
           )}
-          <CalendarRefreshBar active={view !== "agenda" && isRefreshing} />
+          <CalendarRefreshBar
+            active={view !== "agenda" && isRefreshing}
+            paused={!isFocused}
+          />
           <CalendarRefreshUpdatedPill noticeKey={updatedNoticeKey} />
           <CalendarImportPrompt
             active={hasNoCalendars}

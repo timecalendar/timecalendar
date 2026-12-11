@@ -2,6 +2,45 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
 
 import { createLruCache } from "./lru-cache"
 
+const DAY_KEY_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const MINUTE_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+const OFFSET_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
+// Caches resolved day-start instants (`${zone}\0${key}` -> epoch ms) across
+// calendar page presentation, home selectors, and tasks bucketing. Returns a
+// fresh `Date` per call so callers never alias mutable Date instances.
+const DAY_START_MS_CACHE = createLruCache<string, number>(256)
+
+function buildDayKeyFormatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+}
+
+function buildMinuteFormatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  })
+}
+
+function buildOffsetFormatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+}
+
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
 // machine day-key for TIMED events (NOT locale-aware display; formatting is
 // `format.ts`'s job). Zone-aware so a 23:30 instant keys on the DISPLAY zone's
@@ -9,7 +48,18 @@ import { createLruCache } from "./lru-cache"
 // (`groupEventsByDay`), the calendar grid's `initialDate`, and the home
 // selectors — every "which display day is this" question.
 export function dayKey(date: Date, zone: string): string {
-  return formatInTimeZone(date, zone, "yyyy-MM-dd")
+  const formatter = DAY_KEY_FORMATTERS.getOrCreate(zone, () =>
+    buildDayKeyFormatter(zone),
+  )
+  let year = ""
+  let month = ""
+  let day = ""
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type === "year") year = part.value
+    else if (part.type === "month") month = part.value
+    else if (part.type === "day") day = part.value
+  }
+  return `${year.padStart(4, "0")}-${month}-${day}`
 }
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -20,9 +70,9 @@ const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 // jumps. A zone whose fall-back fold lands on midnight (Atlantic/Azores) starts
 // the day at the FIRST of its two midnights. A non-existent date (e.g. 2026-02-31) yields an Invalid Date, which is
 // how `parseFocusDate` rejects it.
-export function dayKeyToDate(key: string, zone: string): Date {
+function computeDayKeyStartMs(key: string, zone: string): number {
   const midnight = fromZonedTime(`${key}T00:00:00`, zone)
-  if (Number.isNaN(midnight.getTime())) return midnight
+  if (Number.isNaN(midnight.getTime())) return Number.NaN
   if (dayKey(midnight, zone) === key) {
     // A fall-back fold AT midnight (Atlantic/Azores, 2026-10-25: 01:00 → 00:00)
     // shows 00:00 twice; `fromZonedTime` resolves the ambiguous wall time to the
@@ -32,11 +82,19 @@ export function dayKeyToDate(key: string, zone: string): Date {
     if (dayKey(justBefore, zone) === key) {
       const foldMinutes =
         zoneOffsetMinutes(justBefore, zone) - zoneOffsetMinutes(midnight, zone)
-      return new Date(midnight.getTime() - foldMinutes * 60_000)
+      return midnight.getTime() - foldMinutes * 60_000
     }
-    return midnight
+    return midnight.getTime()
   }
-  return fromZonedTime(`${key}T01:00:00`, zone)
+  return fromZonedTime(`${key}T01:00:00`, zone).getTime()
+}
+
+export function dayKeyToDate(key: string, zone: string): Date {
+  if (!DAY_KEY_PATTERN.test(key)) return new Date(Number.NaN)
+  const ms = DAY_START_MS_CACHE.getOrCreate(`${zone}\0${key}`, () =>
+    computeDayKeyStartMs(key, zone),
+  )
+  return new Date(ms)
 }
 
 // The instant the display zone's day containing `date` begins.
@@ -96,23 +154,14 @@ export function atHourInZone(day: Date, hour: number, zone: string): Date {
   return fromZonedTime(`${key}T${String(hour).padStart(2, "0")}:00:00`, zone)
 }
 
-const MINUTE_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
-
 // The zone wall-clock minute-of-day of an instant (bucketing/positioning math;
 // display formatting stays in format.ts). Read straight from `Intl` in the
 // display zone — never through a device-local proxy Date, whose fields follow
 // the DEVICE's DST rules and shift by an hour when the device sits in another
 // zone across a transition (a New York phone showing Paris on March 8).
 export function minuteOfDayInZone(date: Date, zone: string): number {
-  const formatter = MINUTE_FORMATTERS.getOrCreate(
-    zone,
-    () =>
-      new Intl.DateTimeFormat("en-US", {
-        timeZone: zone,
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }),
+  const formatter = MINUTE_FORMATTERS.getOrCreate(zone, () =>
+    buildMinuteFormatter(zone),
   )
   let hour = 0
   let minute = 0
@@ -127,9 +176,27 @@ export function minuteOfDayInZone(date: Date, zone: string): number {
 // `getTimezoneOffset` reads the Date's device-local fields as the zone's wall
 // clock, so it answers for a different instant outside UTC (lint L11).
 export function zoneOffsetMinutes(instant: Date, zone: string): number {
-  const offset = formatInTimeZone(instant, zone, "xxx")
-  const magnitude = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))
-  return offset.startsWith("-") ? -magnitude : magnitude
+  const formatter = OFFSET_FORMATTERS.getOrCreate(zone, () =>
+    buildOffsetFormatter(zone),
+  )
+  let year = 0
+  let month = 1
+  let day = 1
+  let hour = 0
+  let minute = 0
+  let second = 0
+  for (const part of formatter.formatToParts(instant)) {
+    if (part.type === "year") year = Number(part.value)
+    else if (part.type === "month") month = Number(part.value)
+    else if (part.type === "day") day = Number(part.value)
+    else if (part.type === "hour") hour = Number(part.value) % 24
+    else if (part.type === "minute") minute = Number(part.value)
+    else if (part.type === "second") second = Number(part.value)
+  }
+  const zonedUtcMs = Date.UTC(year, month - 1, day, hour, minute, second)
+  const instantSecondMs = Math.floor(instant.getTime() / 1000) * 1000
+  const offset = Math.round((zonedUtcMs - instantSecondMs) / 60_000)
+  return offset === 0 ? 0 : offset
 }
 
 // The UTC calendar day of a `Date` as `YYYY-MM-DD` — the all-day key. An all-day
