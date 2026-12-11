@@ -269,9 +269,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // `group.<bundleIdentifier>` App Group on both targets, so each identity
       // has its own snapshot. Android: points the Glance widget's deep links at
       // this variant's scheme (the widget itself ships in the module library).
-      // SCHEDULE_WIDGET_IOS=0 (set by both store lanes in
-      // mobile-release.config.json) leaves iOS untouched until the extension's
-      // App ID, App Group and match profiles exist (modules/schedule-widget/README.md).
+      // Set SCHEDULE_WIDGET_IOS=0 to opt out of the iOS extension target
+      // (e.g. emergency rollback if store signing profiles are unavailable).
       [
         "./modules/schedule-widget/app.plugin.js",
         { ios: process.env.SCHEDULE_WIDGET_IOS !== "0" },

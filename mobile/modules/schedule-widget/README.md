@@ -81,19 +81,21 @@ A backend environment switch calls `clearSnapshot()` (through `clearWidgetSnapsh
 drawing the previous backend's classes. Both platforms then show their "open TimeCalendar"
 empty state until the app publishes a snapshot from the new backend.
 
-## Store signing (owner action before enabling iOS in store lanes)
+## Store signing
 
-Both store lanes in `mobile-release.config.json` set `SCHEDULE_WIDGET_IOS=0`, and
-`app.config.ts` then passes `{ ios: false }` to the plugin. Store builds therefore contain no
-extension and no App Group entitlement. Development and local iOS builds, and every Android
-build, include the widgets. Before removing that flag:
+Both store lanes (`preview` and `production`) in `mobile-release.config.json` ship the iOS widget
+extension by declaring `TimeCalendarWidget` (`fr.samuelprak.timecalendar.TimeCalendarWidget`) under
+`ios.extensions`, which `@lyrolab/mobile-shared` (`>=1.4.0`) wires into Fastlane `match`,
+per-target `update_code_signing_settings`, and `export_options.provisioningProfiles`.
 
-1. In the Apple Developer portal, register the extension App ID
-   `<bundleIdentifier>.TimeCalendarWidget`. Create the App Group `group.<bundleIdentifier>` and
-   enable it on the app and extension App IDs.
-2. Regenerate the `match` App Store profiles for both bundle ids.
-3. Extend `@lyrolab/mobile-shared`'s Fastlane `match` and `export_options.provisioningProfiles`.
-   Today they handle a single `bundle_identifier`; they must also cover the extension profile.
+- `group.fr.samuelprak.timecalendar` is attached to both `fr.samuelprak.timecalendar` and
+  `fr.samuelprak.timecalendar.TimeCalendarWidget` in the Apple Developer portal.
+- To regenerate both `match` `appstore` profiles (for example after adding an entitlement or
+  extension), run `bundle exec fastlane ios sync_signing channel:preview force:true` from `mobile/`
+  with `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` (or `ASC_KEY_PATH`), `MATCH_GIT_URL`, and
+  `MATCH_PASSWORD` set.
+- Setting `SCHEDULE_WIDGET_IOS=0` remains available as an escape hatch to omit the iOS extension
+  target from `app.config.ts`.
 
 ## Tests
 
