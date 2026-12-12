@@ -6,6 +6,4 @@ appId: fr.samuelprak.timecalendar.dev
 - extendedWaitUntil:
     visible: "Calendar"
     timeout: 60000
-- tapOn:
-    id: "calendar-view"
-- tapOn: "Agenda"
+- runFlow: choose-calendar-agenda.yaml

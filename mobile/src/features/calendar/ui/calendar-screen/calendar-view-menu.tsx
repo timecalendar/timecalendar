@@ -18,32 +18,35 @@ export type {
   CalendarZoomMenuState,
 } from "./calendar-view-menu-actions"
 
-type CalendarPlatformMenuProps = {
+type CalendarMenuProps = {
   view: CalendarView
   onChange: (view: CalendarView) => void
   zoom: CalendarZoomMenuState | null
   refresh: CalendarRefreshMenuState
+}
+
+type CalendarPlatformMenuProps = CalendarMenuProps & {
   minimumTarget: 44 | 48
 }
 
-function CalendarPlatformMenu({
+/**
+ * The view switcher's labels, native menu tree, and the one dispatcher for
+ * its actions, shared by the in-content `MenuView` (Android, iPad pane) and
+ * the iOS navigation-bar `UIMenu` item.
+ */
+export function useCalendarMenu({
   view,
   onChange,
   zoom,
   refresh,
-  minimumTarget,
-}: CalendarPlatformMenuProps) {
+}: CalendarMenuProps) {
   const { t } = useTranslation()
-  const theme = useTheme()
-  const menuRef = useRef<MenuComponentRef>(null)
-  const ios = Platform.OS === "ios"
   const labels: Record<CalendarView, string> = {
     day: t("calendar.view.day"),
     week: t("calendar.view.week"),
     agenda: t("calendar.view.agenda"),
   }
   const actions = calendarMenuActions({ view, labels, zoom, refresh, t })
-
   const onPressAction = (action: string) => {
     if (action === "zoom-in") zoom?.onZoomIn()
     else if (action === "zoom-out") zoom?.onZoomOut()
@@ -55,6 +58,23 @@ function CalendarPlatformMenu({
       onChange(action)
     }
   }
+  return {
+    labels,
+    actions,
+    onPressAction,
+    menuLabel: t("calendar.view.menuLabel", { view: labels[view] }),
+  }
+}
+
+function CalendarPlatformMenu({
+  minimumTarget,
+  ...menu
+}: CalendarPlatformMenuProps) {
+  const theme = useTheme()
+  const menuRef = useRef<MenuComponentRef>(null)
+  const ios = Platform.OS === "ios"
+  const { view } = menu
+  const { labels, actions, onPressAction, menuLabel } = useCalendarMenu(menu)
 
   // A bar-button label, not a filled pill: on iOS 26 the system wraps the
   // header item in its own Liquid Glass capsule; on Android it reads as an M3
@@ -69,9 +89,7 @@ function CalendarPlatformMenu({
         testID="calendar-view"
         accessibilityRole="button"
         accessibilityLabel={labels[view]}
-        accessibilityHint={t("calendar.view.menuLabel", {
-          view: labels[view],
-        })}
+        accessibilityHint={menuLabel}
         accessibilityActions={[{ name: "activate" }]}
         onPress={() => menuRef.current?.show()}
         onAccessibilityAction={({ nativeEvent }) => {

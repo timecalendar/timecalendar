@@ -1,0 +1,18 @@
+# Switches the Calendar to Agenda from its header view menu. iOS draws the
+# switcher as a native bar button with a UIMenu, reachable only by its
+# accessibility label ("Calendar view: <current view>"); Android's trigger
+# carries the `calendar-view` test ID.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Calendar view: .*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "calendar-view"
+- tapOn: "Agenda"

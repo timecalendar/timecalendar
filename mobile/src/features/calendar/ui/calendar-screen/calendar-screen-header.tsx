@@ -18,6 +18,7 @@ import {
 
 import {
   type HeaderAction,
+  headerMenuItem,
   type HeaderToolbarAction,
   PaneHeader,
   useHeaderActions,
@@ -32,6 +33,7 @@ import {
   type CalendarRefreshMenuState,
   CalendarViewMenu,
   type CalendarZoomMenuState,
+  useCalendarMenu,
 } from "./calendar-view-menu"
 
 export function CalendarScreenHeader({
@@ -95,6 +97,7 @@ export function CalendarScreenHeader({
       },
     ],
   })
+  const menu = useCalendarMenu({ view, onChange: onViewChange, zoom, refresh })
   const viewMenu =
     Platform.OS === "android" ? (
       <CalendarAndroidViewMenu
@@ -160,7 +163,25 @@ export function CalendarScreenHeader({
           ? {}
           : { headerStyle: { backgroundColor: theme.background } }),
         headerShadowVisible: false,
-        headerLeft: () => viewMenu,
+        // iOS: a native bar button with a UIKit UIMenu, never the SwiftUI
+        // MenuView: hosted in the navigation bar, its item taps could be
+        // dropped, which left the calendar stuck on the current view.
+        ...(Platform.OS === "ios"
+          ? {
+              unstable_headerLeftItems: () => [
+                headerMenuItem({
+                  label: menu.labels[view],
+                  // "Calendar view: Week": the bar item reads as what it
+                  // switches, and stays distinct from the menu's own items.
+                  accessibilityLabel: menu.menuLabel,
+                  identifier: "calendar-view",
+                  tintColor: theme.text,
+                  actions: menu.actions,
+                  onPressAction: menu.onPressAction,
+                }),
+              ],
+            }
+          : { headerLeft: () => viewMenu }),
         ...headerActions,
       }}
     />
