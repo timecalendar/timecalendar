@@ -306,16 +306,38 @@ function weekPageId(date: Date) {
   return `owned-calendar-page-${pageKey(space, pageIndexOfInstant(space, date, ZONE))}`
 }
 
+const MENU_ACTION_NAMES = {
+  day: /^Day$/,
+  week: /^Week$/,
+  agenda: /^Agenda$/,
+  refresh: /^Refresh/,
+  "zoom-in": /^Zoom in/,
+  "zoom-out": /^Zoom out/,
+  "zoom-reset": /^Reset zoom/,
+} as const
+
+/**
+ * An open view-menu action: the iOS navigation bar's native UIMenu item
+ * (a `menuitem` in the header preview), or the in-content MenuView's action
+ * (Android, the iPad pane).
+ */
+function menuAction(id: keyof typeof MENU_ACTION_NAMES) {
+  return (
+    screen.queryByRole("menuitem", { name: MENU_ACTION_NAMES[id] }) ??
+    screen.getByTestId(`menu-action-${id}`)
+  )
+}
+
 async function openCalendarMenu() {
   await fireEvent.press(screen.getByTestId("calendar-view"))
   await waitFor(() => {
-    expect(screen.getByTestId("menu-action-week")).toBeOnTheScreen()
+    expect(menuAction("week")).toBeOnTheScreen()
   })
 }
 
 async function chooseCalendarView(view: "day" | "week" | "agenda") {
   await openCalendarMenu()
-  await fireEvent.press(screen.getByTestId(`menu-action-${view}`))
+  await fireEvent.press(menuAction(view))
 }
 
 /** Lays the pager viewport out so pan swipes can drive it. */
@@ -636,9 +658,7 @@ describe("CalendarScreen owned shell", () => {
     ).toBeOnTheScreen()
     expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(1)
     await openCalendarMenu()
-    expect(
-      screen.getByTestId("menu-action-day").props.accessibilityState.selected,
-    ).toBe(true)
+    expect(menuAction("day").props.accessibilityState.selected).toBe(true)
   })
 
   it("keeps persisted Day after remount but derives a fresh date", async () => {
@@ -657,9 +677,7 @@ describe("CalendarScreen owned shell", () => {
       }),
     ).toBeOnTheScreen()
     await openCalendarMenu()
-    expect(
-      screen.getByTestId("menu-action-day").props.accessibilityState.selected,
-    ).toBe(true)
+    expect(menuAction("day").props.accessibilityState.selected).toBe(true)
     expect(mockAnnounce).not.toHaveBeenCalled()
   })
 
@@ -1490,10 +1508,7 @@ describe("CalendarScreen retained Agenda", () => {
     await chooseCalendarView("agenda")
     await openCalendarMenu()
     await waitFor(() => {
-      expect(
-        screen.getByTestId("menu-action-agenda").props.accessibilityState
-          .selected,
-      ).toBe(true)
+      expect(menuAction("agenda").props.accessibilityState.selected).toBe(true)
     })
   }
 
@@ -1501,9 +1516,9 @@ describe("CalendarScreen retained Agenda", () => {
     await render(<CalendarScreen />)
 
     await openCalendarMenu()
-    expect(screen.getByTestId("menu-action-week")).toBeOnTheScreen()
-    expect(screen.getByTestId("menu-action-agenda")).toBeOnTheScreen()
-    expect(screen.getByTestId("menu-action-day")).toBeOnTheScreen()
+    expect(menuAction("week")).toBeOnTheScreen()
+    expect(menuAction("agenda")).toBeOnTheScreen()
+    expect(menuAction("day")).toBeOnTheScreen()
     await openAgenda()
     expect(screen.queryByTestId("owned-calendar-canvas")).toBeNull()
     expect(screen.getByTestId("agenda-section-list")).toBeOnTheScreen()
@@ -1914,7 +1929,7 @@ describe("CalendarScreen retained Agenda", () => {
   it("refreshes from the view menu in Week, disabled while syncing", async () => {
     await render(<CalendarScreen />)
     await openCalendarMenu()
-    await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+    await fireEvent.press(menuAction("refresh"))
     expect(mockSync).toHaveBeenCalledTimes(1)
   })
 
@@ -1937,7 +1952,7 @@ describe("CalendarScreen retained Agenda", () => {
       expect(screen.queryByTestId("calendar-refresh-updated")).toBeNull()
 
       await openCalendarMenu()
-      await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+      await fireEvent.press(menuAction("refresh"))
       expect(mockSync).toHaveBeenCalledTimes(1)
       expect(screen.getByTestId("calendar-refresh-bar")).toBeOnTheScreen()
 
@@ -1970,7 +1985,7 @@ describe("CalendarScreen retained Agenda", () => {
     try {
       await render(<CalendarScreen />)
       await openCalendarMenu()
-      await fireEvent.press(screen.getByTestId("menu-action-refresh"))
+      await fireEvent.press(menuAction("refresh"))
 
       expect(screen.queryByTestId("calendar-refresh-bar")).toBeNull()
       expect(screen.queryByTestId("calendar-refresh-updated")).toBeNull()
@@ -2216,10 +2231,10 @@ describe("CalendarScreen platform chrome", () => {
       mockScrollTo.mockClear()
 
       await openCalendarMenu()
-      expect(
-        screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
-      ).toMatchObject({ disabled: true })
-      await fireEvent.press(screen.getByTestId("menu-action-zoom-in"))
+      expect(menuAction("zoom-reset").props.accessibilityState).toMatchObject({
+        disabled: true,
+      })
+      await fireEvent.press(menuAction("zoom-in"))
       await act(async () => flushReactions())
 
       expect(getCalendarZoomPixelsPerHour()).toBe(70)
@@ -2241,10 +2256,10 @@ describe("CalendarScreen platform chrome", () => {
       ).toEqual([{ translateY: 1680 }])
 
       await openCalendarMenu()
-      expect(
-        screen.getByTestId("menu-action-zoom-reset").props.accessibilityState,
-      ).toMatchObject({ disabled: false })
-      await fireEvent.press(screen.getByTestId("menu-action-zoom-reset"))
+      expect(menuAction("zoom-reset").props.accessibilityState).toMatchObject({
+        disabled: false,
+      })
+      await fireEvent.press(menuAction("zoom-reset"))
       await act(async () => flushReactions())
       expect(getCalendarZoomPixelsPerHour()).toBe(60)
       expect(mockAnnounce).toHaveBeenNthCalledWith(2, "Calendar zoom 100%")
@@ -2265,13 +2280,47 @@ describe("CalendarScreen platform chrome", () => {
     await openCalendarMenu()
 
     expect(
-      screen.getByRole("button", {
+      screen.getByRole("menuitem", {
         name: "Zoom in (maximum reached)",
       }).props.accessibilityState,
     ).toMatchObject({ disabled: true })
-    expect(
-      screen.getByTestId("menu-action-zoom-out").props.accessibilityState,
-    ).toMatchObject({ disabled: false })
+    expect(menuAction("zoom-out").props.accessibilityState).toMatchObject({
+      disabled: false,
+    })
+  })
+
+  it("switches Day, Week and Agenda rapidly from the iOS native header menu", async () => {
+    await render(<CalendarScreen />)
+    // A UIKit bar menu, not the SwiftUI MenuView label with its chevron.
+    expect(screen.queryByTestId("calendar-view-chevron", HIDDEN)).toBeNull()
+    const shows = async (view: "day" | "week" | "agenda") => {
+      expect(screen.getByTestId("calendar-view")).toHaveTextContent(
+        { day: "Day", week: "Week", agenda: "Agenda" }[view],
+      )
+      if (view === "agenda") {
+        expect(screen.getByTestId("agenda-section-list")).toBeOnTheScreen()
+        expect(screen.queryByTestId("owned-calendar-canvas")).toBeNull()
+      } else {
+        expect(screen.getAllByTestId(WEEK_DATE_ID)).toHaveLength(
+          view === "day" ? 1 : 7,
+        )
+      }
+    }
+
+    await shows("week")
+    for (const view of [
+      "day",
+      "week",
+      "day",
+      "agenda",
+      "week",
+      "agenda",
+      "day",
+      "week",
+    ] as const) {
+      await chooseCalendarView(view)
+      await shows(view)
+    }
   })
 
   it("keeps Add in the iOS header", async () => {
@@ -2290,10 +2339,10 @@ describe("CalendarScreen platform chrome", () => {
       expect(StyleSheet.flatten(trigger.props.style).minHeight).toBe(48)
       await fireEvent.press(trigger)
       await waitFor(() => {
-        expect(screen.getByTestId("menu-action-day")).toBeOnTheScreen()
-        expect(screen.getByTestId("menu-action-week")).toBeOnTheScreen()
+        expect(menuAction("day")).toBeOnTheScreen()
+        expect(menuAction("week")).toBeOnTheScreen()
       })
-      expect(screen.getByTestId("menu-action-agenda")).toBeOnTheScreen()
+      expect(menuAction("agenda")).toBeOnTheScreen()
       const fab = screen.getByTestId("calendar-fab")
       await fireEvent.press(fab)
       expect(mockPush).toHaveBeenCalledWith("/personal-event-form")

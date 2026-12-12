@@ -2,9 +2,7 @@
 appId: fr.samuelprak.timecalendar.dev
 ---
 - runFlow: helpers/import-seeded-calendar.yaml
-- tapOn:
-    id: "calendar-view"
-- tapOn: "Agenda"
+- runFlow: helpers/choose-calendar-agenda.yaml
 - extendedWaitUntil:
     visible: "E2E Hide Control(,.*)?"
     timeout: 60000

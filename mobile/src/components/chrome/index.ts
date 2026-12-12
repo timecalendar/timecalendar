@@ -24,6 +24,7 @@ export {
   type HeaderActionOptions,
   useHeaderActions,
 } from "@/components/chrome/header-action"
+export { headerMenuItem } from "@/components/chrome/header-menu-item"
 export {
   type HeaderMenu,
   type HeaderMenuAction,

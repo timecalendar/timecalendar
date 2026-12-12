@@ -5,6 +5,8 @@ import { StyleSheet, View } from "react-native"
 import { haptics, PaneProvider } from "@/design"
 import {
   headerBarItems,
+  headerMenuItems,
+  headerMenuLeaves,
   mergedScreenOptions,
   renderHeaderSide,
 } from "@/test-support/header-actions"
@@ -32,7 +34,16 @@ jest.mock("@/design/haptics", () => ({
 beforeEach(() => jest.mocked(haptics.selection).mockClear())
 afterEach(() => mockOptions.reset())
 
-const header = (onToday: (() => void) | undefined) => (
+const header = (
+  onToday: (() => void) | undefined,
+  {
+    view = "agenda",
+    onViewChange = jest.fn(),
+  }: {
+    view?: "day" | "week" | "agenda"
+    onViewChange?: (view: "day" | "week" | "agenda") => void
+  } = {},
+) => (
   <CalendarScreenHeader
     title="June 2026"
     compactTitle="Jun 2026"
@@ -40,8 +51,8 @@ const header = (onToday: (() => void) | undefined) => (
     pageKey="2026-06-15"
     titleTargetActive={false}
     onTitleTargetChange={jest.fn()}
-    view="agenda"
-    onViewChange={jest.fn()}
+    view={view}
+    onViewChange={onViewChange}
     onToday={onToday}
     onAdd={jest.fn()}
     zoom={null}
@@ -85,6 +96,72 @@ describe("Calendar header on ios", () => {
     expect(mockOptions.get().headerStyle).toBeUndefined()
   })
 
+  // The view switcher is a UIBarButtonItem with a UIKit UIMenu, not a SwiftUI
+  // MenuView hosted in the navigation bar, whose item taps could be lost and
+  // leave the calendar stuck on Day.
+  it("declares the view switcher as a native UIMenu bar item, not a hosted view", async () => {
+    await render(header(jest.fn(), { view: "day" }))
+    const options = mockOptions.get()
+    expect(options.headerLeft).toBeUndefined()
+    const [menu, ...rest] = headerMenuItems(options, "left")
+    expect(rest).toEqual([])
+    expect(menu).toMatchObject({
+      type: "menu",
+      identifier: "calendar-view",
+      label: "Day",
+      accessibilityLabel: "Calendar view: Day",
+      tintColor: Colors.light.text,
+      menu: { multiselectable: true },
+    })
+    expect(menu?.menu.items.map((item) => item.type)).toEqual([
+      "submenu",
+      "submenu",
+    ])
+    expect(
+      headerMenuLeaves(menu!).map((action) => [action.label, action.state]),
+    ).toEqual([
+      ["Day", "on"],
+      ["Week", "off"],
+      ["Agenda", "off"],
+      ["Refresh your calendar", undefined],
+    ])
+  })
+
+  it("switches Day, Week and Agenda from the native menu, through re-renders", async () => {
+    const onViewChange = jest.fn()
+    const view = await render(header(jest.fn(), { view: "day", onViewChange }))
+    const choose = (label: string) => {
+      const [menu] = headerMenuItems(mockOptions.get(), "left")
+      headerMenuLeaves(menu!)
+        .find((action) => action.label === label)!
+        .onPress()
+    }
+
+    choose("Week")
+    expect(onViewChange).toHaveBeenLastCalledWith("week")
+    await view.rerender(header(jest.fn(), { view: "week", onViewChange }))
+    expect(headerMenuItems(mockOptions.get(), "left")[0]?.label).toBe("Week")
+
+    choose("Agenda")
+    await view.rerender(header(jest.fn(), { view: "agenda", onViewChange }))
+    choose("Day")
+    await view.rerender(header(jest.fn(), { view: "day", onViewChange }))
+    choose("Week")
+
+    expect(onViewChange.mock.calls.map(([next]) => next)).toEqual([
+      "week",
+      "agenda",
+      "day",
+      "week",
+    ])
+    expect(haptics.selection).toHaveBeenCalledTimes(4)
+
+    // Picking the current view again is harmless and silent.
+    choose("Day")
+    expect(onViewChange).toHaveBeenLastCalledWith("day")
+    expect(haptics.selection).toHaveBeenCalledTimes(4)
+  })
+
   it("drops Today when the selected date is today", async () => {
     await renderHeader(undefined)
     expect(
@@ -119,6 +196,22 @@ describe("Calendar header on android", () => {
     const right = await renderHeaderSide(mockOptions.get(), "right")
     expect(right.queryByTestId("calendar-today")).toBeNull()
     expect(mockOptions.get().headerLeft).toEqual(expect.any(Function))
+  })
+
+  it("switches Day, Week and Agenda from the header view menu", async () => {
+    const onViewChange = jest.fn()
+    await render(header(jest.fn(), { view: "day", onViewChange }))
+    expect(headerMenuItems(mockOptions.get(), "left")).toEqual([])
+    const left = await renderHeaderSide(mockOptions.get(), "left")
+    for (const next of ["week", "agenda", "day"] as const) {
+      await fireEvent.press(left.getByTestId("calendar-view"))
+      await fireEvent.press(left.getByTestId(`menu-action-${next}`))
+    }
+    expect(onViewChange.mock.calls.map(([next]) => next)).toEqual([
+      "week",
+      "agenda",
+      "day",
+    ])
   })
 })
 

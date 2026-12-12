@@ -2,6 +2,8 @@ import { render } from "@testing-library/react-native"
 import type {
   NativeStackHeaderItem,
   NativeStackHeaderItemButton,
+  NativeStackHeaderItemMenu,
+  NativeStackHeaderItemMenuAction,
   NativeStackNavigationOptions,
 } from "expo-router"
 
@@ -31,6 +33,33 @@ export function headerBarItems(
     (item: NativeStackHeaderItem): item is NativeStackHeaderItemButton =>
       item.type === "button",
   )
+}
+
+export function headerMenuItems(
+  options: HeaderOptions | undefined,
+  side: HeaderSide,
+): NativeStackHeaderItemMenu[] {
+  const items =
+    side === "left"
+      ? options?.unstable_headerLeftItems
+      : options?.unstable_headerRightItems
+  return (items?.({}) ?? []).filter(
+    (item: NativeStackHeaderItem): item is NativeStackHeaderItemMenu =>
+      item.type === "menu",
+  )
+}
+
+/** A native menu's actions in order, inline sections and submenus flattened. */
+export function headerMenuLeaves(
+  menu: NativeStackHeaderItemMenu,
+): NativeStackHeaderItemMenuAction[] {
+  const walk = (
+    items: NativeStackHeaderItemMenu["menu"]["items"],
+  ): NativeStackHeaderItemMenuAction[] =>
+    items.flatMap((item) =>
+      item.type === "action" ? [item] : walk(item.items),
+    )
+  return walk(menu.menu.items)
 }
 
 export function headerBarItem(
