@@ -1,5 +1,6 @@
 import { router } from "expo-router"
 import type { SFSymbol } from "expo-symbols"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { Platform, Pressable, StyleSheet, View } from "react-native"
 
@@ -141,24 +142,81 @@ export interface ActivityRowProps {
   onOpenEvent?: ((uid: string, eventDayKey?: string) => void) | undefined
 }
 
-/**
- * Renders one Activity timeline change inside an inset-grouped `ListCell` with
- * a semantic leading icon tile, explicit change-subtype eyebrow, clear before →
- * after delta, and compact icon-prefixed date/room metadata.
- */
-export function ActivityRow({
-  item,
-  position,
-  locale,
-  displayZone,
-  uses24HourClock,
-  now,
-  onOpenEvent,
-}: ActivityRowProps) {
-  const { t } = useTranslation()
-  const theme = useTheme()
-  const accessibilitySize = useIsAccessibilityTextSize()
+interface RowViewModel {
+  event: Extract<ActivityItem, { kind: "new" }>["event"]
+  eventDayKey: string | undefined
+  treatment: VisualTreatment
+  differences: ChangedDifference[]
+  actionLabel: string
+  formerlyFor: (from: string) => string
+  arrow: string
+  metaDay: string | null
+  metaTime: string | null
+  unchangedLocation: string | undefined
+  hasMeta: boolean
+  isCancelled: boolean
+  accessibilityLabel: string
+}
 
+function formatSpokenDiff(diff: ChangedDifference, t: TFunction): string {
+  const field = t(`activity.change.field.${diff.field}`)
+  if (diff.from.length === 0) {
+    return t("activity.change.spokenAdded", { field, to: diff.to })
+  }
+  if (diff.to.length === 0) {
+    return t("activity.change.spokenRemoved", { field, from: diff.from })
+  }
+  return t("activity.change.spoken", { field, from: diff.from, to: diff.to })
+}
+
+function resolveCalendarMeta(options: {
+  range: [Date, Date] | null
+  timeChanged: boolean
+  sameDayTimeShift: boolean
+  locale: AppLocale
+  displayZone: string
+  uses24HourClock: boolean | null
+  now: Date
+}): { metaDay: string | null; metaTime: string | null } {
+  const {
+    range,
+    timeChanged,
+    sameDayTimeShift,
+    locale,
+    displayZone,
+    uses24HourClock,
+    now,
+  } = options
+  if (range === null) return { metaDay: null, metaTime: null }
+  if (!timeChanged) {
+    const metaDate = formatActivityMetaDate(
+      range[0],
+      range[1],
+      locale,
+      displayZone,
+      uses24HourClock,
+      now,
+    )
+    return { metaDay: metaDate.day, metaTime: metaDate.time }
+  }
+  if (sameDayTimeShift) {
+    return {
+      metaDay: formatActivityDay(range[0], locale, displayZone, now),
+      metaTime: null,
+    }
+  }
+  return { metaDay: null, metaTime: null }
+}
+
+function buildRowViewModel(options: {
+  item: ActivityItem
+  locale: AppLocale
+  displayZone: string
+  uses24HourClock: boolean | null
+  now: Date
+  t: TFunction
+}): RowViewModel {
+  const { item, locale, displayZone, uses24HourClock, now, t } = options
   const event = item.kind === "changed" ? item.change.newItem : item.event
   const range = parseRange(event)
 
@@ -201,26 +259,15 @@ export function ActivityRow({
   const unchangedLocation =
     !locationChanged && trimmedLocation ? trimmedLocation : undefined
 
-  const metaDate =
-    range === null
-      ? null
-      : formatActivityMetaDate(
-          range[0],
-          range[1],
-          locale,
-          displayZone,
-          uses24HourClock,
-          now,
-        )
-
-  const showFullDateMeta = !timeChanged && metaDate !== null
-  const showSameDayDateOnly = timeChanged && sameDayTimeShift && range !== null
-  const calendarMetaDay = showFullDateMeta
-    ? metaDate.day
-    : showSameDayDateOnly && range !== null
-      ? formatActivityDay(range[0], locale, displayZone, now)
-      : null
-  const calendarMetaTime = showFullDateMeta ? metaDate.time : null
+  const { metaDay, metaTime } = resolveCalendarMeta({
+    range,
+    timeChanged,
+    sameDayTimeShift,
+    locale,
+    displayZone,
+    uses24HourClock,
+    now,
+  })
 
   const spokenTime =
     range === null
@@ -233,23 +280,9 @@ export function ActivityRow({
           uses24HourClock,
           now,
         )
-
-  const spokenDiffs = differences.map((diff) => {
-    const field = t(`activity.change.field.${diff.field}`)
-    if (diff.from.length === 0) {
-      return t("activity.change.spokenAdded", { field, to: diff.to })
-    }
-    if (diff.to.length === 0) {
-      return t("activity.change.spokenRemoved", { field, from: diff.from })
-    }
-    return t("activity.change.spoken", {
-      field,
-      from: diff.from,
-      to: diff.to,
-    })
-  })
-
+  const spokenDiffs = differences.map((diff) => formatSpokenDiff(diff, t))
   const actionLabel = t(treatment.kindKey)
+
   const accessibilityLabel = joinRowName([
     t(`activity.item.${item.kind}.accessibilityLabel`, {
       title: event.title,
@@ -260,105 +293,159 @@ export function ActivityRow({
     ...spokenDiffs,
   ])
 
-  const hasMetaRow = calendarMetaDay !== null || unchangedLocation !== undefined
-  const isCancelled = item.kind === "cancelled"
-  const arrow = t("activity.change.arrow")
+  return {
+    event,
+    eventDayKey: range === null ? undefined : dayKey(range[0], displayZone),
+    treatment,
+    differences,
+    actionLabel,
+    formerlyFor: (from) => t("activity.change.formerly", { title: from }),
+    arrow: t("activity.change.arrow"),
+    metaDay,
+    metaTime,
+    unchangedLocation,
+    hasMeta: metaDay !== null || unchangedLocation !== undefined,
+    isCancelled: item.kind === "cancelled",
+    accessibilityLabel,
+  }
+}
 
-  const rowContent = (
+/**
+ * Renders one Activity timeline change inside an inset-grouped `ListCell` with
+ * a semantic leading icon tile, explicit change-subtype eyebrow, clear before →
+ * after delta, and compact icon-prefixed date/room metadata.
+ */
+export function ActivityRow({
+  item,
+  position,
+  locale,
+  displayZone,
+  uses24HourClock,
+  now,
+  onOpenEvent,
+}: ActivityRowProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const accessibilitySize = useIsAccessibilityTextSize()
+  const model = buildRowViewModel({
+    item,
+    locale,
+    displayZone,
+    uses24HourClock,
+    now,
+    t,
+  })
+
+  const handlePress = () => {
+    if (onOpenEvent !== undefined) {
+      onOpenEvent(model.event.uid, model.eventDayKey)
+      return
+    }
+    router.push(eventRoute(model.event.uid))
+  }
+
+  const content = (
+    <ActivityRowContent model={model} stacked={accessibilitySize} />
+  )
+
+  return (
+    <ListCell
+      padded={false}
+      position={position}
+      leadingWidth={ListGeometry.ios.leadingIconTile}
+      testID={`activity-cell-${item.kind}-${model.event.uid}`}
+    >
+      {model.isCancelled ? (
+        <View
+          testID={`activity-cancelled-${model.event.uid}`}
+          accessible
+          accessibilityLabel={model.accessibilityLabel}
+          style={styles.rowContainer}
+        >
+          {content}
+        </View>
+      ) : (
+        <Pressable
+          testID={`activity-${item.kind}-${model.event.uid}`}
+          accessibilityRole="button"
+          accessibilityLabel={model.accessibilityLabel}
+          accessibilityHint={t("activity.item.hint")}
+          onPress={handlePress}
+          android_ripple={{ color: theme.ripple }}
+          style={({ pressed }) => [
+            styles.rowContainer,
+            pressed && Platform.OS === "ios" && styles.pressed,
+          ]}
+        >
+          {content}
+        </Pressable>
+      )}
+    </ListCell>
+  )
+}
+
+function ActivityRowContent({
+  model,
+  stacked,
+}: {
+  model: RowViewModel
+  stacked: boolean
+}) {
+  const theme = useTheme()
+  return (
     <View style={styles.rowInner}>
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.tile, { backgroundColor: theme[treatment.soft] }]}
+        style={[styles.tile, { backgroundColor: theme[model.treatment.soft] }]}
       >
         <Icon
-          ios={treatment.ios}
-          android={treatment.android}
+          ios={model.treatment.ios}
+          android={model.treatment.android}
           size={IconSize.medium}
-          color={theme[treatment.hue]}
+          color={theme[model.treatment.hue]}
           scaling="fixed"
         />
       </View>
       <View style={styles.body}>
-        <ThemedText type="caption" themeColor={treatment.hue} numberOfLines={2}>
-          {actionLabel}
+        <ThemedText
+          type="caption"
+          themeColor={model.treatment.hue}
+          numberOfLines={2}
+        >
+          {model.actionLabel}
         </ThemedText>
         <ThemedText
-          type={isCancelled ? "callout" : "label"}
-          tone={isCancelled ? "secondary" : "primary"}
-          style={isCancelled ? styles.struck : undefined}
+          type={model.isCancelled ? "callout" : "label"}
+          tone={model.isCancelled ? "secondary" : "primary"}
+          style={model.isCancelled ? styles.struck : undefined}
           numberOfLines={4}
         >
-          {event.title}
+          {model.event.title}
         </ThemedText>
-        {differences.length > 0 ? (
+        {model.differences.length > 0 ? (
           <View style={styles.diffStack}>
-            {differences.map((diff) => (
+            {model.differences.map((diff) => (
               <DiffRow
                 key={diff.field}
                 diff={diff}
-                hue={treatment.hue}
-                arrow={arrow}
-                formerly={t("activity.change.formerly", { title: diff.from })}
+                hue={model.treatment.hue}
+                arrow={model.arrow}
+                formerly={model.formerlyFor(diff.from)}
               />
             ))}
           </View>
         ) : null}
-        {hasMetaRow ? (
-          <View
-            style={[styles.metaRow, accessibilitySize && styles.metaRowStacked]}
-          >
-            {calendarMetaDay !== null ? (
-              <View style={styles.metaChunk}>
-                <Icon
-                  ios="calendar"
-                  android="calendar_today"
-                  size={IconSize.small}
-                  color={theme.textSecondary}
-                  scaling="text"
-                  maxFontSizeMultiplier={ChevronMaxFontScale}
-                />
-                <ThemedText type="caption" tone="secondary" numberOfLines={2}>
-                  {calendarMetaDay}
-                </ThemedText>
-                {calendarMetaTime !== null ? (
-                  <>
-                    <View
-                      style={[
-                        styles.metaHairline,
-                        { backgroundColor: theme.separator },
-                      ]}
-                    />
-                    <ThemedText
-                      type="caption"
-                      tone="secondary"
-                      numberOfLines={2}
-                    >
-                      {calendarMetaTime}
-                    </ThemedText>
-                  </>
-                ) : null}
-              </View>
-            ) : null}
-            {unchangedLocation !== undefined ? (
-              <View style={styles.metaChunk}>
-                <Icon
-                  ios="mappin"
-                  android="location_on"
-                  size={IconSize.small}
-                  color={theme.textSecondary}
-                  scaling="text"
-                  maxFontSizeMultiplier={ChevronMaxFontScale}
-                />
-                <ThemedText type="caption" tone="secondary" numberOfLines={2}>
-                  {unchangedLocation}
-                </ThemedText>
-              </View>
-            ) : null}
-          </View>
+        {model.hasMeta ? (
+          <ActivityMetaRow
+            day={model.metaDay}
+            time={model.metaTime}
+            location={model.unchangedLocation}
+            stacked={stacked}
+          />
         ) : null}
       </View>
-      {!isCancelled ? (
+      {!model.isCancelled ? (
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -376,50 +463,66 @@ export function ActivityRow({
       ) : null}
     </View>
   )
+}
 
-  const handlePress = () => {
-    if (onOpenEvent !== undefined) {
-      const eventDayKey =
-        range === null ? undefined : dayKey(range[0], displayZone)
-      onOpenEvent(event.uid, eventDayKey)
-      return
-    }
-    router.push(eventRoute(event.uid))
-  }
-
+function ActivityMetaRow({
+  day,
+  time,
+  location,
+  stacked,
+}: {
+  day: string | null
+  time: string | null
+  location: string | undefined
+  stacked: boolean
+}) {
+  const theme = useTheme()
   return (
-    <ListCell
-      padded={false}
-      position={position}
-      leadingWidth={ListGeometry.ios.leadingIconTile}
-      testID={`activity-cell-${item.kind}-${event.uid}`}
-    >
-      {isCancelled ? (
-        <View
-          testID={`activity-cancelled-${event.uid}`}
-          accessible
-          accessibilityLabel={accessibilityLabel}
-          style={styles.rowContainer}
-        >
-          {rowContent}
+    <View style={[styles.metaRow, stacked && styles.metaRowStacked]}>
+      {day !== null ? (
+        <View style={styles.metaChunk}>
+          <Icon
+            ios="calendar"
+            android="calendar_today"
+            size={IconSize.small}
+            color={theme.textSecondary}
+            scaling="text"
+            maxFontSizeMultiplier={ChevronMaxFontScale}
+          />
+          <ThemedText type="caption" tone="secondary" numberOfLines={2}>
+            {day}
+          </ThemedText>
+          {time !== null ? (
+            <>
+              <View
+                style={[
+                  styles.metaHairline,
+                  { backgroundColor: theme.separator },
+                ]}
+              />
+              <ThemedText type="caption" tone="secondary" numberOfLines={2}>
+                {time}
+              </ThemedText>
+            </>
+          ) : null}
         </View>
-      ) : (
-        <Pressable
-          testID={`activity-${item.kind}-${event.uid}`}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityHint={t("activity.item.hint")}
-          onPress={handlePress}
-          android_ripple={{ color: theme.ripple }}
-          style={({ pressed }) => [
-            styles.rowContainer,
-            pressed && Platform.OS === "ios" && styles.pressed,
-          ]}
-        >
-          {rowContent}
-        </Pressable>
-      )}
-    </ListCell>
+      ) : null}
+      {location !== undefined ? (
+        <View style={styles.metaChunk}>
+          <Icon
+            ios="mappin"
+            android="location_on"
+            size={IconSize.small}
+            color={theme.textSecondary}
+            scaling="text"
+            maxFontSizeMultiplier={ChevronMaxFontScale}
+          />
+          <ThemedText type="caption" tone="secondary" numberOfLines={2}>
+            {location}
+          </ThemedText>
+        </View>
+      ) : null}
+    </View>
   )
 }
 
