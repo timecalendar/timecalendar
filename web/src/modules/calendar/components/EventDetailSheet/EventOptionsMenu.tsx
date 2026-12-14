@@ -1,4 +1,5 @@
 import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded"
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import IconButton from "@mui/material/IconButton"
 import ListItemIcon from "@mui/material/ListItemIcon"
@@ -18,22 +19,27 @@ import type { ExamScope } from "../../store/subjectReducers"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
 
-export type EventExamMenuProps = {
+export type EventOptionsMenuProps = {
   event: WorkspaceEvent
-  resolution: ExamResolution
+  /** Local exam status; without it the menu has no exam action. */
+  resolution?: ExamResolution
   /** Number of synced occurrences sharing the event's raw feed title. */
   occurrenceCount: number
+  /** Opens the subject editor; without it the menu has no Customize subject. */
+  onCustomizeSubject?: () => void
 }
 
 /**
- * "Options du cours": one exam action. When the subject has several sessions,
- * a dialog asks whether it applies to this one or to all of them.
+ * "Options du cours", in the same order as the mobile app: Customize subject,
+ * then the exam action. When the subject has several sessions, the exam action
+ * asks whether it applies to this one or to all of them.
  */
-export function EventExamMenu({
+export function EventOptionsMenu({
   event,
   resolution,
   occurrenceCount,
-}: EventExamMenuProps) {
+  onCustomizeSubject,
+}: EventOptionsMenuProps) {
   const { t } = useTranslation("calendar")
   const examOverrides = useWorkspaceStore((state) => state.examOverrides)
   const actions = useWorkspaceActions()
@@ -44,7 +50,7 @@ export function EventExamMenu({
   const labelFor = (makeExam: boolean) =>
     makeExam ? t("examMenu.mark") : t("examMenu.notAnExam")
 
-  const makeExamNow = !resolution.isExam
+  const makeExamNow = !(resolution?.isExam ?? false)
   const rawTitle = event.originalTitle ?? event.title
   const asksScope = occurrenceCount > 1 && rawTitle.trim() !== ""
 
@@ -88,18 +94,33 @@ export function EventExamMenu({
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        <MenuItem
-          onClick={() => {
-            setAnchor(null)
-            if (asksScope) setPrompt({ open: true, makeExam: makeExamNow })
-            else apply(makeExamNow, "occurrence")
-          }}
-        >
-          <ListItemIcon>
-            <SchoolRounded fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>{labelFor(makeExamNow)}</ListItemText>
-        </MenuItem>
+        {onCustomizeSubject && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null)
+              onCustomizeSubject()
+            }}
+          >
+            <ListItemIcon>
+              <PaletteOutlined fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{t("details.customize")}</ListItemText>
+          </MenuItem>
+        )}
+        {resolution && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null)
+              if (asksScope) setPrompt({ open: true, makeExam: makeExamNow })
+              else apply(makeExamNow, "occurrence")
+            }}
+          >
+            <ListItemIcon>
+              <SchoolRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{labelFor(makeExamNow)}</ListItemText>
+          </MenuItem>
+        )}
       </Menu>
       <SessionScopeDialogUI
         open={prompt.open}

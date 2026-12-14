@@ -121,8 +121,8 @@ jest.mock("@/features/personal-events", () => ({
   useDeleteEvent: jest.fn(),
 }))
 
-// The subject strip's live read is replaced by a controllable effective
-// subject; the real EventSubjectSection renders from it.
+// The subject's live read is replaced by a controllable effective subject;
+// the real menu item and EventSubjectNoteSection render from it.
 jest.mock("@/features/subject-customization", () => ({
   ...jest.requireActual("@/features/subject-customization"),
   useEventSubject: jest.fn(),
@@ -1114,7 +1114,7 @@ describe.each(["ios", "android"] as const)(
       expect(mockUseEventSubject).toHaveBeenLastCalledWith(
         expect.objectContaining({ title: "Algorithms", color: "#1E88E5" }),
       )
-      expect(screen.queryByTestId("event-subject-section")).toBeNull()
+      expect(screen.queryByTestId("event-subject-note-section")).toBeNull()
 
       mockUseEventDetails.mockReturnValue({
         event: eventDetails({ kind: "personal", id: "pers-1" }),
@@ -1142,21 +1142,63 @@ describe.each(["ios", "android"] as const)(
       expect(screen.queryByRole("header", { name: "Algorithms" })).toBeNull()
     })
 
-    it("invites to customize an untouched course", async () => {
+    const untouched = {
+      ...customized,
+      title: "Algorithms",
+      color: "#1E88E5",
+      emoji: undefined,
+      note: undefined,
+      isCustomized: false,
+    }
+
+    it("offers Customize subject in the menu, not in the page, and opens the editor", async () => {
+      mockUseEventSubject.mockReturnValue({ subject: untouched, ready: true })
+      const push = jest.fn()
+      mockUseRouter.mockReturnValue({ back: jest.fn(), push })
+      await render(<EventDetailsScreen />)
+      expect(screen.queryByTestId("event-subject-note-section")).toBeNull()
+      expect(screen.queryByText("Customize this subject")).toBeNull()
+      expect(screen.queryByText("Subject")).toBeNull()
+      expect(await menuItems()).toEqual([
+        "Share",
+        "Customize subject",
+        "Mark as exam",
+        "Hide",
+      ])
+
+      await pressMenuItem("customize-subject", "Customize subject")
+      expect(push).toHaveBeenCalledWith({
+        pathname: "/subject-editor",
+        params: { key: "algorithms" },
+      })
+    })
+
+    it("keeps a saved subject note in the page, tappable into the editor", async () => {
+      mockUseEventSubject.mockReturnValue({ subject: customized, ready: true })
+      await render(<EventDetailsScreen />)
+      expect(screen.getByText("Subject note")).toBeOnTheScreen()
+      expect(screen.getByTestId("event-subject-note-row")).toHaveTextContent(
+        "Bât. Nautibus, apporter PC",
+        { exact: false },
+      )
+    })
+
+    it("shows no subject block for a customized subject without a note", async () => {
       mockUseEventSubject.mockReturnValue({
-        subject: {
-          ...customized,
-          title: "Algorithms",
-          color: "#1E88E5",
-          emoji: undefined,
-          note: undefined,
-          isCustomized: false,
-        },
+        subject: { ...customized, note: undefined },
         ready: true,
       })
       await render(<EventDetailsScreen />)
-      expect(screen.getByTestId("event-subject-section")).toBeOnTheScreen()
-      expect(screen.getByText("Customize this subject")).toBeOnTheScreen()
+      expect(screen.queryByTestId("event-subject-note-section")).toBeNull()
+    })
+
+    it("leaves Customize subject out of a personal event's menu", async () => {
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({ kind: "personal", id: "pers-1" }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(await menuItems()).not.toContain("Customize subject")
     })
 
     it("shows the effective name and color, keeping hide-by-name on the feed title", async () => {

@@ -25,7 +25,7 @@ export {
   withSubjectOverrides,
 } from "./data"
 export {
-  EventSubjectSection,
+  EventSubjectNoteSection,
   subjectEditorRoute,
   SubjectEditorScreen,
   SubjectsScreen,

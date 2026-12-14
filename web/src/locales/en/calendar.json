@@ -146,8 +146,8 @@
     "roomCopied": "Room copied",
     "copyFailed": "Could not copy to the clipboard",
     "subjectNote": "Subject note",
-    "customize": "Customize the subject",
-    "customizeHint": "Color, name, emoji and note"
+    "editNote": "Edit the note",
+    "customize": "Customize subject"
   },
   "examMenu": {
     "mark": "Mark as exam",
@@ -251,7 +251,7 @@
       "exam": "Exam"
     },
     "editor": {
-      "title": "Customize the subject",
+      "title": "Customize subject",
       "saved": "Subject saved",
       "reset": "Subject reset",
       "undo": "Undo",

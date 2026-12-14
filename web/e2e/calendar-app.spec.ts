@@ -167,9 +167,12 @@ test.describe("Interactive student web calendar: customization", () => {
     await page.getByRole("menuitem", { name: /Marquer comme examen/i }).click()
     await expect(detailDialog.getByText("Examen")).toBeVisible()
 
-    // Customize the subject right from the detail sheet
+    // Customize the subject from the same overflow menu
     await detailDialog
-      .getByRole("button", { name: /Personnaliser la matière/i })
+      .getByRole("button", { name: /Options du cours/i })
+      .click()
+    await page
+      .getByRole("menuitem", { name: /Personnaliser la matière/i })
       .click()
     const editorDialog = page.getByRole("dialog", {
       name: /Personnaliser la matière/i,

@@ -59,6 +59,20 @@ export const AllDay: Story = {
   },
 }
 
+/** Workspace sheet: Customize subject lives in the options menu; a saved
+ * subject note stays in the body and opens the subject editor. */
+export const WithSubjectNote: Story = {
+  args: {
+    editable: true,
+    onCustomizeSubject: fn(),
+    event: {
+      ...richEvent,
+      isCustomized: true,
+      subjectNote: "Code Moodle : BDD-L3\nPermanence mardi 14 h, bureau 204",
+    },
+  },
+}
+
 /** Phone: the same content as a bottom sheet. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone", isRotated: false } },

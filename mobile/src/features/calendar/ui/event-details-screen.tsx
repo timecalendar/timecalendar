@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
@@ -22,6 +22,7 @@ import { useDisplayZone } from "@/features/settings/prefs"
 import {
   type EffectiveSubject,
   subjectDisplayTitle,
+  subjectEditorRoute,
   useEventSubject,
 } from "@/features/subject-customization"
 import { Spacing } from "@/theme"
@@ -110,6 +111,7 @@ function ResolvedEventDetails({
   onClose?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
+  const router = useRouter()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   // The toolbar keeps the feed event for hide-by-name, which matches the feed
@@ -131,6 +133,10 @@ function ResolvedEventDetails({
   })
   const { toolbar, failure } = useEventDetailsToolbar(event, {
     shown,
+    onCustomizeSubject:
+      subject === undefined
+        ? undefined
+        : () => router.push(subjectEditorRoute(subject.key)),
     examSection: exam.section,
     sessions: subjectOccurrenceCount,
     chooseScope,
