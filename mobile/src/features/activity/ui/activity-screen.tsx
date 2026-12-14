@@ -4,15 +4,13 @@ import { useTranslation } from "react-i18next"
 import { RefreshControl, SectionList, StyleSheet, View } from "react-native"
 
 import { HeaderToolbar, PaneHeader } from "@/components/chrome"
+import { getScreenshotClockOverride } from "@/config/screenshot-mode"
 import {
   ErrorNotice,
   haptics,
   headerScrollProps,
   joinRowName,
-  ListRow,
-  type ListRowPosition,
   listRowPosition,
-  ListSectionHeader,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -27,18 +25,13 @@ import {
   useActivityScreenRefresh,
   useActivityState,
 } from "@/features/activity/data"
-import { dayKey } from "@/features/calendar/data/day-key"
-import {
-  formatEventDateRange,
-  formatFullDateTime,
-  resolveLocale,
-} from "@/features/calendar/data/format"
-import { eventRoute } from "@/features/calendar/data/routes"
+import { resolveLocale } from "@/features/calendar/data/format"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { PageRhythm, useTheme } from "@/theme"
 import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
 
+import { formatActivitySyncTime } from "./activity-format"
 import {
   type ActivityFilter,
   type ActivityItem,
@@ -46,7 +39,8 @@ import {
   buildActivitySections,
   filterActivitySections,
 } from "./activity-items"
-import { describeChangedItem, parseRange } from "./describe-change"
+import { ActivityRow } from "./activity-row"
+import { ActivitySectionHeader } from "./activity-section-header"
 
 const FILTERS: readonly ActivityFilter[] = [
   "all",
@@ -70,7 +64,14 @@ export function ActivityView({
   const displayZone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
   const { logs, loaded } = useActivityLogs()
-  const { unreadCount, olderPageComplete } = useActivityState()
+  const { lastReadAt, unreadCount, olderPageComplete } = useActivityState()
+  const [now] = useState(() => getScreenshotClockOverride() ?? new Date())
+  const [sessionReadWatermark, setSessionReadWatermark] = useState<Date | null>(
+    () => (unreadCount > 0 ? lastReadAt : null),
+  )
+  if (sessionReadWatermark === null && unreadCount > 0 && lastReadAt !== null) {
+    setSessionReadWatermark(lastReadAt)
+  }
   const {
     outcome: refreshOutcome,
     isRefreshing: refreshing,
@@ -156,7 +157,7 @@ export function ActivityView({
     ? {
         accessibilityLabel: t("activity.filter.accessibilityLabel"),
         icon: {
-          ios: "line.3.horizontal.decrease.circle" as const,
+          ios: "line.3.horizontal.decrease" as const,
           android: "filter_list" as const,
         },
         testID: "activity-filter",
@@ -179,6 +180,13 @@ export function ActivityView({
 
   const openEventInWorkspace = isPane || workspaceLayout.usesSplitView
   const scrollsUnderHeader = !isPane && hasItems
+
+  const syncTimeLabels = {
+    today: (time: string) => t("activity.syncTime.today", { time }),
+    yesterday: (time: string) => t("activity.syncTime.yesterday", { time }),
+    date: (day: string, time: string) =>
+      t("activity.syncTime.date", { day, time }),
+  }
 
   return (
     <>
@@ -311,47 +319,58 @@ export function ActivityView({
                 styles.grow,
               ]}
               renderSectionHeader={({ section }) => {
-                const time = formatFullDateTime(
+                const syncTime = formatActivitySyncTime(
                   section.log.createdAt,
                   locale,
                   displayZone,
                   uses24HourClock,
+                  now,
+                  syncTimeLabels,
                 )
+                const groupUnreadCount =
+                  sessionReadWatermark !== null &&
+                  section.log.createdAt.getTime() >
+                    sessionReadWatermark.getTime()
+                    ? section.data.length
+                    : 0
+                const unreadLabel =
+                  groupUnreadCount > 0
+                    ? t("activity.group.unreadCount", {
+                        count: groupUnreadCount,
+                      })
+                    : undefined
                 return (
                   // Sticky: it pins over the rows scrolling beneath it.
-                  <ListSectionHeader
+                  <ActivitySectionHeader
                     pinned
                     separated={section !== visibleSections[0]}
-                    title={section.log.calendarName}
-                    detail={time}
-                    accessibilityLabel={t("activity.group.accessibilityLabel", {
-                      calendar: section.log.calendarName,
-                      time,
-                    })}
+                    syncTime={syncTime}
+                    unreadLabel={unreadLabel}
+                    calendarName={section.log.calendarName}
+                    accessibilityLabel={joinRowName([
+                      t("activity.group.accessibilityLabel", {
+                        calendar: section.log.calendarName,
+                        time: syncTime,
+                      }),
+                      unreadLabel,
+                    ])}
                     testID={`activity-group-${section.log.id}`}
                   />
                 )
               }}
               renderItem={({ item, index, section }) => (
-                <ActivityItemRow
+                <ActivityRow
                   item={item}
                   position={listRowPosition(index, section.data.length)}
+                  locale={locale}
                   displayZone={displayZone}
+                  uses24HourClock={uses24HourClock}
+                  now={now}
                   onOpenEvent={
                     openEventInWorkspace
                       ? (uid, eventDayKey) =>
                           workspaceNav.openEvent(uid, { dayKey: eventDayKey })
                       : undefined
-                  }
-                  formatTime={(start, end) =>
-                    formatEventDateRange(
-                      start,
-                      end,
-                      locale,
-                      false,
-                      displayZone,
-                      uses24HourClock,
-                    )
                   }
                 />
               )}
@@ -365,99 +384,6 @@ export function ActivityView({
 
 export function ActivityScreen() {
   return <ActivityView />
-}
-
-const OVERLINE_TONE = {
-  new: "positive",
-  changed: "informational",
-  cancelled: "destructive",
-} as const
-
-function ActivityItemRow({
-  item,
-  position,
-  displayZone,
-  onOpenEvent,
-  formatTime,
-}: {
-  item: ActivityItem
-  position: ListRowPosition
-  displayZone: string
-  onOpenEvent?: ((uid: string, eventDayKey?: string) => void) | undefined
-  formatTime: (start: Date, end: Date) => string
-}) {
-  const { t } = useTranslation()
-  const event = item.kind === "changed" ? item.change.newItem : item.event
-  const range = parseRange(event)
-  const time = range === null ? undefined : formatTime(...range)
-  const differences =
-    item.kind === "changed"
-      ? describeChangedItem(
-          item.change.previousItem,
-          item.change.newItem,
-          formatTime,
-        )
-      : []
-  const changes = differences.map((difference) => {
-    const values = {
-      field: t(`activity.change.field.${difference.field}`),
-      from: difference.from,
-      to: difference.to,
-    }
-    return {
-      line: t("activity.change.line", values),
-      spoken: t("activity.change.spoken", values),
-    }
-  })
-  const locationChanged = differences.some(
-    (difference) => difference.field === "location",
-  )
-  const trimmedLocation = event.location?.trim()
-  const location =
-    !locationChanged && trimmedLocation ? trimmedLocation : undefined
-  const row = {
-    label: event.title,
-    subtitle: time,
-    details: [
-      ...(location === undefined ? [] : [location]),
-      ...changes.map((change) => change.line),
-    ],
-    overline: {
-      text: t(`activity.kind.${item.kind}`),
-      tone: OVERLINE_TONE[item.kind],
-    },
-    position,
-    struck: item.kind === "cancelled",
-    accessibilityLabel: joinRowName([
-      t(`activity.item.${item.kind}.accessibilityLabel`, {
-        title: event.title,
-      }),
-      time,
-      location,
-      ...changes.map((change) => change.spoken),
-    ]),
-    testID: `activity-${item.kind}-${event.uid}`,
-  }
-
-  if (item.kind === "cancelled") return <ListRow {...row} />
-  if (onOpenEvent !== undefined) {
-    const eventDayKey =
-      range === null ? undefined : dayKey(range[0], displayZone)
-    return (
-      <ListRow
-        {...row}
-        onPress={() => onOpenEvent(event.uid, eventDayKey)}
-        hint={t("activity.item.hint")}
-      />
-    )
-  }
-  return (
-    <ListRow
-      {...row}
-      href={eventRoute(event.uid)}
-      hint={t("activity.item.hint")}
-    />
-  )
 }
 
 function OlderFooter({
