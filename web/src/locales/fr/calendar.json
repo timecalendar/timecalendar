@@ -145,9 +145,9 @@
     "copyRoomLabel": "Copier la salle {room}",
     "roomCopied": "Salle copiée",
     "copyFailed": "Impossible de copier dans le presse-papiers",
-    "subjectNote": "Note de la matière",
-    "customize": "Personnaliser la matière",
-    "customizeHint": "Couleur, nom, emoji et note"
+    "subjectNote": "Note de matière",
+    "editNote": "Modifier la note",
+    "customize": "Personnaliser la matière"
   },
   "examMenu": {
     "mark": "Marquer comme examen",

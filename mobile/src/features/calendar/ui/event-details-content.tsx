@@ -29,7 +29,7 @@ import {
 import { EventChecklist } from "@/features/event-checklists"
 import {
   type EffectiveSubject,
-  EventSubjectSection,
+  EventSubjectNoteSection,
 } from "@/features/subject-customization"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
@@ -48,9 +48,9 @@ import { resolveTagIcon } from "./event-tag-icon"
 
 // The event-details canvas on the inset-grouped surface, Apple Calendar style:
 // an unboxed hero (accent bar, title, when, tags), then grouped cards for the
-// details (location, calendar, teachers), the subject, the
-// notes, and the checklist, closed by a quiet "Updated …" footnote for a synced
-// event.
+// details (location, calendar, teachers), the subject note when one is saved,
+// the description, and the checklist, closed by a quiet "Updated …" footnote
+// for a synced event.
 export function EventDetailsContent({
   event,
   subject,
@@ -80,7 +80,7 @@ export function EventDetailsContent({
     <>
       <Hero event={event} isExam={isExam} locale={locale} zone={displayZone} />
       <EventInfo event={event} />
-      {subject !== undefined && <EventSubjectSection subject={subject} />}
+      {subject !== undefined && <EventSubjectNoteSection subject={subject} />}
       {description !== undefined && (
         <ListSection
           title={t("eventDetails.description")}

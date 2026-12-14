@@ -29,8 +29,8 @@ import type { SessionScopeRequest } from "./event-details-scope"
 export type EventDetailsFailure = "hide" | "delete"
 
 // The resolved event's header chrome (decision 3A): a personal event gets an
-// Edit button, and both kinds get the `•••` native menu — Share, the exam
-// verb, then Hide / Unhide for a synced event or a destructive Delete for a
+// Edit button, and both kinds get the `•••` native menu — Share, Customize
+// subject (a synced course only), the exam verb, then Hide / Unhide for a synced event or a destructive Delete for a
 // personal one. Hide is one verb: a recurring course then asks whether it
 // covers this session or all of them; a delete asks for confirmation because
 // it cannot be undone.
@@ -38,6 +38,7 @@ export function useEventDetailsToolbar(
   event: EventDetails,
   {
     shown,
+    onCustomizeSubject,
     examSection,
     sessions,
     chooseScope,
@@ -45,6 +46,8 @@ export function useEventDetailsToolbar(
   }: {
     /** What Share sends — the event as displayed (a customized subject's name). */
     shown: EventDetails
+    /** Opens the subject editor; absent when the event has no subject. */
+    onCustomizeSubject?: (() => void) | undefined
     /** The exam override verb, between Share and Hide / Delete. */
     examSection: HeaderMenuSection
     /** Synced sessions sharing the feed title, this one included. */
@@ -81,11 +84,27 @@ export function useEventDetailsToolbar(
     ],
   }
 
+  const subjectSection: HeaderMenuSection | undefined =
+    onCustomizeSubject === undefined
+      ? undefined
+      : {
+          id: "subject",
+          actions: [
+            {
+              id: "customize-subject",
+              label: t("eventDetails.customizeSubject.action"),
+              icon: { ios: "paintpalette", android: "palette" },
+              onPress: onCustomizeSubject,
+            },
+          ],
+        }
+
   const menu = {
     accessibilityLabel: t("eventDetails.more.label"),
     testID: "event-details-more",
     sections: [
       shareSection,
+      ...(subjectSection ? [subjectSection] : []),
       ...(examSection.actions.length > 0 ? [examSection] : []),
       event.kind === "personal" ? remove.section : hide.section,
     ],

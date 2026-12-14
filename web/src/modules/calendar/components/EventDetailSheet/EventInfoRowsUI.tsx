@@ -1,13 +1,16 @@
 import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
 import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded"
+import EditOutlined from "@mui/icons-material/EditOutlined"
 import NotesRounded from "@mui/icons-material/NotesRounded"
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined"
+import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"
 import Stack from "@mui/material/Stack"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
+import type { MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
   eventInterval,
@@ -22,8 +25,17 @@ import { DetailRowUI } from "./DetailRowUI"
 
 const longTextSx = { whiteSpace: "pre-line", overflowWrap: "anywhere" }
 
+export type EventInfoRowsUIProps = {
+  event: WorkspaceEvent
+  /** Opens the subject editor from the subject note. */
+  onEditSubject?: () => void
+}
+
 /** When, where, who, the subject note and the description of a course. */
-export function EventInfoRowsUI({ event }: { event: WorkspaceEvent }) {
+export function EventInfoRowsUI({
+  event,
+  onEditSubject,
+}: EventInfoRowsUIProps) {
   const { t } = useTranslation("calendar")
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
@@ -75,17 +87,48 @@ export function EventInfoRowsUI({ event }: { event: WorkspaceEvent }) {
         </DetailRowUI>
       )}
 
-      {event.subjectNote && (
+      {event.subjectNote?.trim() && (
         <DetailRowUI icon={<StickyNote2Outlined />}>
-          <Typography
-            variant="caption"
-            sx={{ color: "text.secondary", display: "block", mb: 0.25 }}
-          >
-            {t("details.subjectNote")}
-          </Typography>
-          <Typography variant="body2" component="div" sx={longTextSx}>
-            <LinkifiedTextUI text={event.subjectNote} />
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+            <Box
+              data-testid="event-subject-note"
+              onClick={
+                onEditSubject
+                  ? (e: MouseEvent<HTMLElement>) => {
+                      // A link in the note opens the link, not the editor.
+                      if (!(e.target as HTMLElement).closest("a"))
+                        onEditSubject()
+                    }
+                  : undefined
+              }
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                cursor: onEditSubject ? "pointer" : undefined,
+              }}
+            >
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", mb: 0.25 }}
+              >
+                {t("details.subjectNote")}
+              </Typography>
+              <Typography variant="body2" component="div" sx={longTextSx}>
+                <LinkifiedTextUI text={event.subjectNote.trim()} />
+              </Typography>
+            </Box>
+            {onEditSubject && (
+              <Tooltip title={t("details.editNote")}>
+                <IconButton
+                  size="small"
+                  aria-label={t("details.editNote")}
+                  onClick={onEditSubject}
+                >
+                  <EditOutlined sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
         </DetailRowUI>
       )}
 
