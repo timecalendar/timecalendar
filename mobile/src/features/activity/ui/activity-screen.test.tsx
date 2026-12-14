@@ -9,6 +9,7 @@ import {
 import { router } from "expo-router"
 import { Dimensions, Platform, StyleSheet } from "react-native"
 
+import * as screenshotMode from "@/config/screenshot-mode"
 import { haptics, PaneProvider } from "@/design"
 import type { ActivityLog, ActivityState } from "@/features/activity/data"
 import i18n from "@/i18n"
@@ -279,9 +280,7 @@ describe("ActivityScreen behavior", () => {
       loaded: true,
     })
     const view = await render(<ActivityScreen />)
-    expect(
-      view.getByText(/^Sunday, August 30th, 2026 at 12:00\sPM$/),
-    ).toBeTruthy()
+    expect(view.getByText(/^Sun 30 Aug(?: 2026)? at 12:00\sPM$/)).toBeTruthy()
     expect(view.getAllByText(/10:00\sAM – 11:00\sAM/).length).toBeGreaterThan(0)
     expect(view.queryByText(/\b10:00 – 11:00\b/)).toBeNull()
   })
@@ -292,7 +291,7 @@ describe("ActivityScreen behavior", () => {
       loaded: true,
     })
     const view = await render(<ActivityScreen />)
-    expect(view.getByText("Sunday, August 30th, 2026 at 12:00")).toBeTruthy()
+    expect(view.getByText(/^Sun 30 Aug(?: 2026)? at 12:00$/)).toBeTruthy()
     expect(view.queryByText(/\sAM|\sPM/)).toBeNull()
   })
 
@@ -392,16 +391,18 @@ describe("ActivityScreen behavior", () => {
     expect(cancelled.props.accessibilityRole).toBeUndefined()
     const changed = screen.getByTestId("activity-changed-changed-new")
     expect(changed.props.accessibilityLabel).toMatch(
-      /^Changed event Event changed-new, [^.]+, .+ changed from .+ to /,
+      /^Changed event Event changed-new, Title and room changed, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room changed from Room A to Room B, Title changed from Event changed-old to Event changed-new$/,
     )
     expect(changed.props.accessibilityHint).toBe("Opens event details")
     const added = screen.getByTestId("activity-new-new")
     expect(added.props.accessibilityLabel).toMatch(
-      /^New event Event new, [^.]+, Room A$/,
+      /^Added event Event new, Added, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room A$/,
     )
     expect(added.props.accessibilityHint).toBe("Opens event details")
     expect(
-      screen.getByLabelText(/^Cancelled event Event cancelled, [^.]+, Room A$/),
+      screen.getByLabelText(
+        /^Cancelled event Event cancelled, Cancelled, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room A$/,
+      ),
     ).toBeOnTheScreen()
     expect(
       screen
@@ -460,37 +461,34 @@ describe("ActivityScreen behavior", () => {
 
     const addedRoom = screen.getByTestId("activity-new-new-room")
     expect(within(addedRoom).getByText("Room 101")).toBeTruthy()
-    expect(addedRoom.props.accessibilityLabel).toBe(
-      "New event Event new-room, Sunday, August 30th, 2026, 10:00 – 11:00, Room 101",
+    expect(addedRoom.props.accessibilityLabel).toMatch(
+      /^Added event Event new-room, Added, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room 101$/,
     )
 
     const addedBlank = screen.getByTestId("activity-new-new-blank")
-    expect(addedBlank.props.accessibilityLabel).toBe(
-      "New event Event new-blank, Sunday, August 30th, 2026, 10:00 – 11:00",
+    expect(addedBlank.props.accessibilityLabel).toMatch(
+      /^Added event Event new-blank, Added, Sun 30 Aug(?: 2026)?, 10:00 – 11:00$/,
     )
     const addedNull = screen.getByTestId("activity-new-new-null")
-    expect(addedNull.props.accessibilityLabel).toBe(
-      "New event Event new-null, Sunday, August 30th, 2026, 10:00 – 11:00",
+    expect(addedNull.props.accessibilityLabel).toMatch(
+      /^Added event Event new-null, Added, Sun 30 Aug(?: 2026)?, 10:00 – 11:00$/,
     )
 
     const changedTime = screen.getByTestId("activity-changed-time-new")
+    expect(within(changedTime).getByText("Time moved")).toBeTruthy()
     expect(within(changedTime).getByText("Room 202")).toBeTruthy()
-    expect(
-      within(changedTime).getByText(
-        "Time: Sunday, August 30th, 2026, 10:00 – 11:00 → Sunday, August 30th, 2026, 12:00 – 13:00",
-      ),
-    ).toBeTruthy()
-    expect(changedTime.props.accessibilityLabel).toBe(
-      "Changed event Algorithms, Sunday, August 30th, 2026, 12:00 – 13:00, Room 202, Time changed from Sunday, August 30th, 2026, 10:00 – 11:00 to Sunday, August 30th, 2026, 12:00 – 13:00",
+    expect(within(changedTime).getByText("10:00 – 11:00")).toBeTruthy()
+    expect(within(changedTime).getByText("12:00 – 13:00")).toBeTruthy()
+    expect(changedTime.props.accessibilityLabel).toMatch(
+      /^Changed event Algorithms, Time moved, Sun 30 Aug(?: 2026)?, 12:00 – 13:00, Room 202, Time changed from 10:00 – 11:00 to 12:00 – 13:00$/,
     )
 
     const changedLocation = screen.getByTestId("activity-changed-loc-new")
-    expect(within(changedLocation).queryByText("Room 404")).toBeNull()
-    expect(
-      within(changedLocation).getByText("Location: Room 303 → Room 404"),
-    ).toBeTruthy()
-    expect(changedLocation.props.accessibilityLabel).toBe(
-      "Changed event Databases, Sunday, August 30th, 2026, 10:00 – 11:00, Location changed from Room 303 to Room 404",
+    expect(within(changedLocation).getByText("Room changed")).toBeTruthy()
+    expect(within(changedLocation).getByText("Room 303")).toBeTruthy()
+    expect(within(changedLocation).getAllByText("Room 404")).toHaveLength(1)
+    expect(changedLocation.props.accessibilityLabel).toMatch(
+      /^Changed event Databases, Room changed, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room changed from Room 303 to Room 404$/,
     )
 
     const cancelledRoom = screen.getByTestId(
@@ -499,13 +497,13 @@ describe("ActivityScreen behavior", () => {
     expect(within(cancelledRoom).getByText("Room 505")).toBeTruthy()
     expect(
       screen.getByLabelText(
-        "Cancelled event Event cancelled-room, Sunday, August 30th, 2026, 10:00 – 11:00, Room 505",
+        /^Cancelled event Event cancelled-room, Cancelled, Sun 30 Aug(?: 2026)?, 10:00 – 11:00, Room 505$/,
       ),
     ).toBeOnTheScreen()
 
     expect(
       screen.getByLabelText(
-        "Cancelled event Event cancelled-empty, Sunday, August 30th, 2026, 10:00 – 11:00",
+        /^Cancelled event Event cancelled-empty, Cancelled, Sun 30 Aug(?: 2026)?, 10:00 – 11:00$/,
       ),
     ).toBeOnTheScreen()
   })
@@ -692,7 +690,6 @@ describe.each(["ios", "android"] as const)(
   "ActivityScreen group headers on %s",
   (platform) => {
     usePlatform(platform)
-    const ios = platform === "ios"
 
     it("titles each group with one list-section header", async () => {
       mockUseActivityLogs.mockReturnValue({
@@ -710,7 +707,6 @@ describe.each(["ios", "android"] as const)(
         name: /^Computer Science, changed /,
       })
       expect(headers).toHaveLength(2)
-      expect(headers).toHaveLength(2)
       const first = screen.getByTestId("activity-group-log-1")
       const second = screen.getByTestId("activity-group-log-2")
       // Sticky headers carry the canvas and their gap as padding, so rows
@@ -720,11 +716,11 @@ describe.each(["ios", "android"] as const)(
         paddingTop: Spacing.four,
         backgroundColor: Colors.light.backgroundGrouped,
       })
-      const title = screen.getAllByText("Computer Science")[0]!
-      expect(title.props.accessibilityRole).toBeUndefined()
-      expect(StyleSheet.flatten(title.props.style)).toMatchObject({
-        fontSize: TypeRamp[ios ? "footnote" : "label"].style.fontSize,
-        color: ios ? Colors.light.textSecondary : Colors.light.actionText,
+      const calendarTitle = screen.getAllByText("Computer Science")[0]!
+      expect(calendarTitle.props.accessibilityRole).toBeUndefined()
+      expect(StyleSheet.flatten(calendarTitle.props.style)).toMatchObject({
+        fontSize: TypeRamp.footnote.style.fontSize,
+        color: Colors.light.textSecondary,
       })
     })
   },
@@ -767,7 +763,7 @@ describe("ActivityScreen search and filter", () => {
     await render(<ActivityScreen />)
     const menu = within(screen.getByTestId("toolbar-menu"))
     expect(screen.getByTestId("toolbar-menu").props.icon).toBe(
-      "line.3.horizontal.decrease.circle",
+      "line.3.horizontal.decrease",
     )
     expect(
       menu.getByRole("menuitem", { name: "All changes" }).props
@@ -842,5 +838,230 @@ describe("ActivityView in pane presentation", () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     await fireEvent.press(screen.getByTestId("activity-new-new"))
     expect(mockPush).toHaveBeenCalledWith("/event-details/new")
+  })
+})
+
+describe("ActivityScreen scannable subtypes, unread pills, and French localization", () => {
+  usePlatform("ios")
+
+  it("renders explicit subtype eyebrows, Formerly subtitle on rename, and unread batch pill", async () => {
+    const clockSpy = jest
+      .spyOn(screenshotMode, "getScreenshotClockOverride")
+      .mockReturnValue(new Date("2026-12-18T14:00:00.000Z"))
+
+    mockUseActivityState.mockReturnValue(
+      state({
+        unreadCount: 3,
+        lastReadAt: new Date("2026-12-18T10:00:00.000Z"),
+      }),
+    )
+    mockUseActivityLogs.mockReturnValue({
+      loaded: true,
+      logs: [
+        populatedLog({
+          id: "log-unread",
+          calendarName: "Psycho",
+          createdAt: new Date("2026-12-18T13:25:00.000Z"),
+          change: {
+            newItems: [],
+            oldItems: [],
+            changedItems: [
+              {
+                previousItem: event("room-add", {
+                  title: "TD Social",
+                  location: null,
+                }),
+                newItem: event("room-add", {
+                  title: "TD Social",
+                  location: "Salle B204",
+                }),
+              },
+              {
+                previousItem: event("room-rem", {
+                  title: "TD Stats",
+                  location: "Amphi A",
+                }),
+                newItem: event("room-rem", {
+                  title: "TD Stats",
+                  location: null,
+                }),
+              },
+              {
+                previousItem: event("renamed", { title: "Option clinique" }),
+                newItem: event("renamed", { title: "Séminaire clinique" }),
+              },
+            ],
+          },
+        }),
+        populatedLog({
+          id: "log-read",
+          calendarName: "Examens",
+          createdAt: new Date("2026-12-17T09:00:00.000Z"),
+          change: {
+            newItems: [],
+            oldItems: [],
+            changedItems: [
+              {
+                previousItem: event("combo", {
+                  title: "Partiel S5",
+                  startsAt: "2026-12-16T09:00:00.000Z",
+                  endsAt: "2026-12-16T11:00:00.000Z",
+                  location: "Amphi Ribot",
+                }),
+                newItem: event("combo", {
+                  title: "Partiel S5",
+                  startsAt: "2026-12-16T14:00:00.000Z",
+                  endsAt: "2026-12-16T16:00:00.000Z",
+                  location: "Amphi Piaget",
+                }),
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    await render(<ActivityScreen />)
+
+    expect(screen.getByText("Today at 13:25")).toBeTruthy()
+    expect(screen.getByText("Yesterday at 09:00")).toBeTruthy()
+    expect(screen.getByText("3 new")).toBeTruthy()
+    expect(screen.getByText("Room added")).toBeTruthy()
+    expect(screen.getByText("Room removed")).toBeTruthy()
+    expect(screen.getByText("Renamed")).toBeTruthy()
+    expect(screen.getAllByText("Séminaire clinique")).toHaveLength(1)
+    expect(screen.getByText("Formerly: Option clinique")).toBeTruthy()
+    expect(screen.getByText("Time and room changed")).toBeTruthy()
+
+    clockSpy.mockRestore()
+  })
+
+  it("renders natural French copy with zero median dots", async () => {
+    const clockSpy = jest
+      .spyOn(screenshotMode, "getScreenshotClockOverride")
+      .mockReturnValue(new Date("2026-12-18T14:00:00.000Z"))
+    await i18n.changeLanguage("fr")
+
+    mockUseActivityState.mockReturnValue(
+      state({
+        unreadCount: 2,
+        lastReadAt: new Date("2026-12-18T10:00:00.000Z"),
+      }),
+    )
+    mockUseActivityLogs.mockReturnValue({
+      loaded: true,
+      logs: [
+        populatedLog({
+          id: "log-fr",
+          calendarName: "Psycho",
+          createdAt: new Date("2026-12-18T13:25:00.000Z"),
+          change: {
+            newItems: [
+              event("fr-add", {
+                title: "Psychologie cognitive",
+                startsAt: "2026-12-18T15:00:00.000Z",
+                endsAt: "2026-12-18T17:00:00.000Z",
+                location: "Amphi Ribot",
+              }),
+            ],
+            oldItems: [],
+            changedItems: [
+              {
+                previousItem: event("fr-renamed", {
+                  title: "Option clinique",
+                  startsAt: "2026-12-17T13:30:00.000Z",
+                  endsAt: "2026-12-17T15:30:00.000Z",
+                }),
+                newItem: event("fr-renamed", {
+                  title: "Séminaire clinique",
+                  startsAt: "2026-12-17T13:30:00.000Z",
+                  endsAt: "2026-12-17T15:30:00.000Z",
+                }),
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    const view = await render(<ActivityScreen />)
+
+    expect(view.getByText("Aujourd’hui à 13:25")).toBeTruthy()
+    expect(view.getByText("2 nouveaux")).toBeTruthy()
+    expect(view.getByText("Ajouté")).toBeTruthy()
+    expect(view.getByText("Renommé")).toBeTruthy()
+    expect(view.getByText("Anciennement : Option clinique")).toBeTruthy()
+    expect(view.getByText("ven. 18 déc.")).toBeTruthy()
+    expect(view.getByText("15:00 – 17:00")).toBeTruthy()
+    expect(view.queryAllByText(/·/)).toHaveLength(0)
+    expect(
+      view.getByTestId("activity-new-fr-add").props.accessibilityLabel,
+    ).not.toContain("·")
+    expect(
+      view.getByTestId("activity-changed-fr-renamed").props.accessibilityLabel,
+    ).not.toContain("·")
+
+    clockSpy.mockRestore()
+  })
+
+  it("latches the unread watermark once SQLite hydrates and retains the pill after clearing unreadCount", async () => {
+    const clockSpy = jest
+      .spyOn(screenshotMode, "getScreenshotClockOverride")
+      .mockReturnValue(new Date("2026-12-18T14:00:00.000Z"))
+
+    const hydratedLogs = [
+      populatedLog({
+        id: "log-hydrated",
+        calendarName: "Psycho",
+        createdAt: new Date("2026-12-18T13:25:00.000Z"),
+        change: {
+          newItems: [
+            event("h1", { title: "Cours 1" }),
+            event("h2", { title: "Cours 2" }),
+          ],
+          oldItems: [event("h3", { title: "Cours 3" })],
+          changedItems: [
+            {
+              previousItem: event("h4", { location: "Salle A" }),
+              newItem: event("h4", { location: "Salle B" }),
+            },
+          ],
+        },
+      }),
+    ]
+
+    // Render #1 before useLiveQuery hydrates from SQLite
+    mockUseActivityState.mockReturnValue(
+      state({ unreadCount: 0, lastReadAt: null }),
+    )
+    mockUseActivityLogs.mockReturnValue({ loaded: false, logs: [] })
+
+    const view = await render(<ActivityScreen />)
+    expect(view.queryByText("4 new")).toBeNull()
+
+    // Hydrated emission: unreadCount = 4 with pre-visit lastReadAt watermark
+    mockUseActivityState.mockReturnValue(
+      state({
+        unreadCount: 4,
+        lastReadAt: new Date("2026-12-18T10:00:00.000Z"),
+      }),
+    )
+    mockUseActivityLogs.mockReturnValue({ loaded: true, logs: hydratedLogs })
+    await view.rerender(<ActivityScreen />)
+
+    expect(view.getByText("4 new")).toBeTruthy()
+
+    // Simulate markActivityReadFromCache clearing unreadCount to 0 on this visit
+    mockUseActivityState.mockReturnValue(
+      state({
+        unreadCount: 0,
+        lastReadAt: new Date("2026-12-18T13:30:00.000Z"),
+      }),
+    )
+    await view.rerender(<ActivityScreen />)
+
+    expect(view.getByText("4 new")).toBeTruthy()
+
+    clockSpy.mockRestore()
   })
 })

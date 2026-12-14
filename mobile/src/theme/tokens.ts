@@ -17,8 +17,13 @@ export const Colors = {
     primarySoft: "#E91E631F",
     onPrimarySoft: "#AD1457",
     positive: "#146C43",
+    positiveSoft: "#146C431C",
+    warning: "#AD4E00",
+    warningSoft: "#AD4E001C",
     informational: "#0B57D0",
+    informationalSoft: "#0B57D01C",
     destructive: "#B3261E",
+    destructiveSoft: "#B3261E1C",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
     error: "#B3261E",
@@ -54,8 +59,13 @@ export const Colors = {
     primarySoft: "#FF40811F",
     onPrimarySoft: "#FF80AB",
     positive: "#7EE2A8",
+    positiveSoft: "#7EE2A826",
+    warning: "#FFCC66",
+    warningSoft: "#FFCC6626",
     informational: "#A8C7FA",
+    informationalSoft: "#A8C7FA26",
     destructive: "#FFB4AB",
+    destructiveSoft: "#FFB4AB26",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
     error: "#FFB4AB",
@@ -215,10 +225,21 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - positive light #146C43 on backgroundElement #F0F0F3 → 5.67:1 (body ✅)
  *   - positive dark #7EE2A8 on background #000 → 13.33:1 (body ✅)
  *   - positive dark #7EE2A8 on backgroundElement #212225 → 10.10:1 (body ✅)
+ *   - positive on positiveSoft over surfaceGrouped → 5.49:1 light / 7.59:1 dark (body ✅)
+ *   - warning light #AD4E00 on background #fff → 5.43:1 (body ✅)
+ *   - warning light #AD4E00 on backgroundElement #F0F0F3 → 4.78:1 (body ✅)
+ *   - warning light #AD4E00 on surfaceGrouped #fff → 5.43:1 (body ✅)
+ *   - warning dark #FFCC66 on background #000 → 14.08:1 (body ✅)
+ *   - warning dark #FFCC66 on backgroundElement #212225 → 10.67:1 (body ✅)
+ *   - warning dark #FFCC66 on surfaceGrouped #1C1C1E → 11.41:1 (body ✅)
+ *   - warning on warningSoft over surfaceGrouped → 4.66:1 light / 7.98:1 dark (body ✅)
  *   - informational light #0B57D0 on background #fff → 6.39:1 (body ✅)
  *   - informational light #0B57D0 on backgroundElement #F0F0F3 → 5.61:1 (body ✅)
  *   - informational dark #A8C7FA on background #000 → 12.21:1 (body ✅)
  *   - informational dark #A8C7FA on backgroundElement #212225 → 9.25:1 (body ✅)
+ *   - informational on informationalSoft over surfaceGrouped → 5.41:1 light / 7.14:1 dark (body ✅)
+ *   - informational on informationalSoft over backgroundGrouped → 4.87:1 light / 9.74:1 dark (body ✅)
+ *   - destructive on destructiveSoft over surfaceGrouped → 5.46:1 light / 7.17:1 dark (body ✅)
  *
  * THE RULE (Settings inherits it): white text on brand rides `primaryStrong`
  * #C2185B (the filled-button pair `onPrimary` on `primaryStrong` = 5.87:1, AA body,
