@@ -190,7 +190,11 @@ export default function FeedbackScreen() {
 
             <ListSection
               testID="feedback-section-message"
-              footer={t("feedback.intro")}
+              footer={`${t("feedback.intro")}\n${t(
+                calendarUrl
+                  ? "feedback.diagnosticNoticeWithCalendarUrl"
+                  : "feedback.diagnosticNotice",
+              )}`}
             >
               <ListCell testID="feedback-message-cell">
                 <TextField

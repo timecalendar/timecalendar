@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser"
 import { AccessibilityInfo } from "react-native"
 
 import type { UpdateInfo } from "@/features/about/data"
+import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
 
 import { AboutScreen } from "./about-screen"
@@ -27,7 +28,8 @@ jest.mock("@/features/about/data", () => ({
   readUpdateInfo: () => mockReadUpdateInfo(),
 }))
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("en")
   jest.mocked(router.push).mockReset()
   jest.mocked(Linking.openURL).mockReset()
   jest.mocked(WebBrowser.openBrowserAsync).mockReset()
@@ -61,7 +63,18 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
     await fireEvent.press(view.getByTestId("about-changelog"))
     expect(router.push).toHaveBeenCalledWith("/changelog")
     await fireEvent.press(view.getByTestId("about-privacy"))
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalled()
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      "https://timecalendar.app/privacy-policy/en",
+    )
+  })
+
+  it("opens the French privacy policy when the app language is French", async () => {
+    await i18n.changeLanguage("fr")
+    const view = await render(<AboutScreen />)
+    await fireEvent.press(view.getByTestId("about-privacy"))
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      "https://timecalendar.app/privacy-policy",
+    )
   })
 
   it("gives the contact row its address and, on iOS, every row its hint", async () => {
@@ -180,3 +193,19 @@ it("keeps localized failure feedback when an action rejects", async () => {
   expect(mockAnnounce).not.toHaveBeenCalled()
   queued.mockRestore()
 })
+
+it.each([
+  ["fr", "https://timecalendar.app/privacy-policy"],
+  ["fr-FR", "https://timecalendar.app/privacy-policy"],
+  ["en", "https://timecalendar.app/privacy-policy/en"],
+  ["en-US", "https://timecalendar.app/privacy-policy/en"],
+  ["de", "https://timecalendar.app/privacy-policy/en"],
+] as const)(
+  "routes %s to %s when opening the privacy policy",
+  async (locale, expectedUrl) => {
+    await i18n.changeLanguage(locale)
+    const view = await render(<AboutScreen />)
+    await fireEvent.press(view.getByTestId("about-privacy"))
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(expectedUrl)
+  },
+)

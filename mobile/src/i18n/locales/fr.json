@@ -867,6 +867,8 @@
   "calendarImport.action.viewCalendar": "Voir l'emploi du temps",
   "feedback.title": "Retours et suggestions",
   "feedback.intro": "Vous avez trouvé un bug ou avez une suggestion ? Dites-le-nous ici.",
+  "feedback.diagnosticNotice": "Les infos de l’appareil et les identifiants de vos calendriers sont joints pour le diagnostic.",
+  "feedback.diagnosticNoticeWithCalendarUrl": "Les infos de l’appareil, les identifiants de vos calendriers et le lien du calendrier sont joints pour le diagnostic.",
   "feedback.email.label": "Adresse e-mail",
   "feedback.message.label": "Message",
   "feedback.error.emailRequired": "Saisissez votre adresse e-mail.",
