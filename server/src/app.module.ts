@@ -17,7 +17,6 @@ import { MailerModule } from "modules/mailer/mailer.module"
 import { NotifierModule } from "modules/notifier/notifier.module"
 import { SchoolGroupModule } from "modules/school-group/school-group.module"
 import { SchoolModule } from "modules/school/school.module"
-import { UnivOrleansModule } from "modules/univ-orleans/univ-orleans.module"
 import { NotificationPipelineModule } from "modules/notification-pipeline/notification-pipeline.module"
 import { NotificationSubscriptionModule } from "modules/notification-subscription/notification-subscription.module"
 import { FeatureFlagModule } from "modules/feature-flag/feature-flag.module"
@@ -56,7 +55,6 @@ export const e2eFixtureControllers = (
     NotifierModule,
     MailerModule,
     FetchModule,
-    UnivOrleansModule,
     SchoolModule,
     CalendarLogModule,
     CalendarSyncModule,

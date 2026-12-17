@@ -66,14 +66,8 @@ timecalendar:
   syncCalendarsCron: ""
   smtpFrom: ""
   s3PublicBucketClientUrl: ""
-  crisp:
-    identifier: ""
-    websiteId: ""
-  feedback:
-    # "crisp" (default) or "cotto". Switching to "cotto" requires
-    # COTTO_FEEDBACK_WEBHOOK_URL in timecalendar-env-secret first: the full
-    # incoming-webhook URL from the Cotto board's Board settings.
-    provider: "crisp"
+  # Feedback-screen delivery uses COTTO_FEEDBACK_WEBHOOK_URL from
+  # timecalendar-env-secret (never a chart value).
   otel:
     enabled: ""
     exporterUrl: ""

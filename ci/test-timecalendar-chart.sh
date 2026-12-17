@@ -64,32 +64,20 @@ assert_queue_concurrency() {
   fi
 }
 
-# FEEDBACK_PROVIDER must render "crisp" unless an environment opts into Cotto:
-# an unset or emptied value keeps today's Crisp delivery. The Cotto webhook URL
-# is a secret and must never render into the ConfigMap.
-assert_feedback_provider() {
-  local expected="$1"
-  shift
-
+# Feedback delivery reads COTTO_FEEDBACK_WEBHOOK_URL from timecalendar-env-secret,
+# so neither the secret URL nor the retired Crisp / FEEDBACK_PROVIDER keys should
+# render into the ConfigMap. Legacy Helm overrides that still pass
+# timecalendar.feedback.provider must keep rendering cleanly.
+assert_feedback_config() {
   local rendered
   rendered="$(helm template timecalendar "$CHART_DIR" --show-only templates/server-configmap.yaml "$@")"
 
-  local key_count
-  key_count="$(grep -c '^[[:space:]]*FEEDBACK_PROVIDER:' <<<"$rendered" || true)"
-  if [[ "$key_count" -ne 1 ]]; then
-    echo "Expected exactly one FEEDBACK_PROVIDER entry, found $key_count" >&2
-    return 1
-  fi
-
-  if ! grep -q "^[[:space:]]*FEEDBACK_PROVIDER: \"${expected}\"$" <<<"$rendered"; then
-    echo "Expected FEEDBACK_PROVIDER to render as \"${expected}\"" >&2
-    return 1
-  fi
-
-  if grep -q 'COTTO_FEEDBACK_WEBHOOK_URL:' <<<"$rendered"; then
-    echo "Expected COTTO_FEEDBACK_WEBHOOK_URL to stay out of the ConfigMap" >&2
-    return 1
-  fi
+  for forbidden in CRISP_IDENTIFIER CRISP_WEBSITE_ID FEEDBACK_PROVIDER COTTO_FEEDBACK_WEBHOOK_URL; do
+    if grep -q "^[[:space:]]*${forbidden}:" <<<"$rendered"; then
+      echo "Expected ${forbidden} to stay out of the ConfigMap" >&2
+      return 1
+    fi
+  done
 }
 
 readonly STAMP='--set-string server.podAnnotations.tim337=stamp'
@@ -222,13 +210,13 @@ assert_configmap_checksum_annotations_compose() {
 }
 
 assert_configmap_checksum_dependencies() {
-  local baseline_checksum crisp_checksum tag_checksum
+  local baseline_checksum config_checksum tag_checksum
   baseline_checksum="$(configmap_checksum "${CHECKSUM_ENABLED[@]}")"
-  crisp_checksum="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" \
-    --set-string timecalendar.crisp.websiteId=changed-for-checksum-test)"
+  config_checksum="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" \
+    --set-string timecalendar.smtpFrom=changed-for-checksum-test)"
   tag_checksum="$(configmap_checksum "${CHECKSUM_ENABLED[@]}" --set-string server.tag=checksum-test-tag)"
 
-  if [[ "$crisp_checksum" == "$baseline_checksum" ]]; then
+  if [[ "$config_checksum" == "$baseline_checksum" ]]; then
     echo "Expected a rendered ConfigMap value change to change checksum/config" >&2
     return 1
   fi
@@ -505,11 +493,11 @@ assert_server_probe_paths
 
 echo "TimeCalendar chart queue-concurrency and server probe renders passed"
 
-assert_feedback_provider crisp
-assert_feedback_provider crisp --set-string timecalendar.feedback.provider=
-assert_feedback_provider cotto --set timecalendar.feedback.provider=cotto
+assert_feedback_config
+assert_feedback_config --set-string timecalendar.feedback.provider=
+assert_feedback_config --set timecalendar.feedback.provider=legacy --set timecalendar.crisp.websiteId=legacy
 
-echo "TimeCalendar chart feedback provider renders passed"
+echo "TimeCalendar chart feedback config renders passed"
 
 assert_pod_annotations_default_inert
 assert_pod_annotations_placement

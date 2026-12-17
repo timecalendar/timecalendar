@@ -84,10 +84,6 @@ export interface DeleteCalendarDto {
   token: string
 }
 
-export interface OrleansGetIcalUrlFromStudentNumberDto {
-  studentNumber: string
-}
-
 export interface SchoolAssistant {
   slug: string
   requireIntranetAccess: boolean

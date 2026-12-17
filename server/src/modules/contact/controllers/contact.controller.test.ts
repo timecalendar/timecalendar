@@ -1,15 +1,27 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import request from "lib/supertest"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
-import { CrispDeliveryError } from "modules/contact/clients/crisp.client"
 import { ContactModule } from "modules/contact/contact.module"
-import { FEEDBACK_PROVIDER_TOKEN } from "modules/contact/providers/feedback-provider"
+import {
+  FEEDBACK_PROVIDER_TOKEN,
+  FeedbackDeliveryError,
+  type FeedbackProvider,
+} from "modules/contact/providers/feedback-provider"
 import { CONTACT_UNAVAILABLE_MESSAGE } from "modules/contact/services/contact.service"
 import createTestApp from "test-utils/create-test-app"
 
+class TestDeliveryError extends FeedbackDeliveryError {
+  constructor() {
+    super("response")
+  }
+}
+
 describe("ContactController", () => {
   let app: NestExpressApplication
-  const crispClient = { name: "crisp", send: jest.fn() }
+  const feedbackProvider: jest.Mocked<FeedbackProvider> = {
+    name: "unconfigured",
+    send: jest.fn(),
+  }
 
   beforeAll(async () => {
     app = await createTestApp(
@@ -18,7 +30,7 @@ describe("ContactController", () => {
         overrides: [
           {
             provide: FEEDBACK_PROVIDER_TOKEN,
-            useValue: crispClient,
+            useValue: feedbackProvider,
           },
         ],
       },
@@ -27,7 +39,7 @@ describe("ContactController", () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    crispClient.send.mockResolvedValue(undefined)
+    feedbackProvider.send.mockResolvedValue(undefined)
   })
 
   describe("POST /contact", () => {
@@ -46,7 +58,7 @@ describe("ContactController", () => {
         })
         .expect(201)
 
-      expect(crispClient.send).toHaveBeenCalledWith({
+      expect(feedbackProvider.send).toHaveBeenCalledWith({
         message: "My message",
         email: "martin.matin@email.com",
         name: "Martin Matin",
@@ -70,7 +82,7 @@ describe("ContactController", () => {
         })
         .expect(201)
 
-      expect(crispClient.send).toHaveBeenCalledWith(
+      expect(feedbackProvider.send).toHaveBeenCalledWith(
         expect.objectContaining({
           data: {
             gradeName: "My Grade",
@@ -90,7 +102,7 @@ describe("ContactController", () => {
         })
         .expect(201)
 
-      expect(crispClient.send).toHaveBeenCalledWith(
+      expect(feedbackProvider.send).toHaveBeenCalledWith(
         expect.objectContaining({ data: { gradeName: "My Grade" } }),
       )
     })
@@ -98,11 +110,11 @@ describe("ContactController", () => {
     it("keeps DTO validation failures at 400", async () => {
       await request(app).post("/contact").send({}).expect(400)
 
-      expect(crispClient.send).not.toHaveBeenCalled()
+      expect(feedbackProvider.send).not.toHaveBeenCalled()
     })
 
-    it("returns a static 503 when Crisp rejects metadata", async () => {
-      crispClient.send.mockRejectedValueOnce(new CrispDeliveryError("metadata"))
+    it("returns a static 503 when feedback delivery fails", async () => {
+      feedbackProvider.send.mockRejectedValueOnce(new TestDeliveryError())
 
       const response = await request(app)
         .post("/contact")
@@ -120,7 +132,7 @@ describe("ContactController", () => {
       expect(JSON.stringify(response.body)).not.toMatch(
         /invalid_data|private|example\.fr|session/i,
       )
-      expect(crispClient.send).toHaveBeenCalledTimes(1)
+      expect(feedbackProvider.send).toHaveBeenCalledTimes(1)
     })
   })
 })

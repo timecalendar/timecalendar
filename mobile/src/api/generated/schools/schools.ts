@@ -28,7 +28,6 @@ import type {
   FindSchoolsRepDto,
   GetSchoolGroupsIcalUrlDto,
   GetSchoolGroupsIcalUrlRepDto,
-  OrleansGetIcalUrlFromStudentNumberDto,
   SchoolForList,
   SchoolForSeo,
   SearchSchoolsDto,
@@ -37,112 +36,6 @@ import type {
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
 
-export const getUnivOrleansControllerGetIcalUrlFromStudentNumberUrl = () => {
-  return `/schools/univ-orleans/students`
-}
-
-/**
- * @summary Get the ICal URL from a student number
- */
-export const univOrleansControllerGetIcalUrlFromStudentNumber = async (
-  orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto,
-  options?: RequestInit,
-): Promise<void> => {
-  return customFetch<void>(
-    getUnivOrleansControllerGetIcalUrlFromStudentNumberUrl(),
-    {
-      ...options,
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...options?.headers },
-      body: JSON.stringify(orleansGetIcalUrlFromStudentNumberDto),
-    },
-  )
-}
-
-export const getUnivOrleansControllerGetIcalUrlFromStudentNumberMutationOptions =
-  <TError = ErrorType<unknown>, TContext = unknown>(options?: {
-    mutation?: UseMutationOptions<
-      Awaited<
-        ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>
-      >,
-      TError,
-      { data: OrleansGetIcalUrlFromStudentNumberDto },
-      TContext
-    >
-    request?: SecondParameter<typeof customFetch>
-  }): UseMutationOptions<
-    Awaited<
-      ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>
-    >,
-    TError,
-    { data: OrleansGetIcalUrlFromStudentNumberDto },
-    TContext
-  > => {
-    const mutationKey = ["univOrleansControllerGetIcalUrlFromStudentNumber"]
-    const { mutation: mutationOptions, request: requestOptions } = options
-      ? options.mutation &&
-        "mutationKey" in options.mutation &&
-        options.mutation.mutationKey
-        ? options
-        : { ...options, mutation: { ...options.mutation, mutationKey } }
-      : { mutation: { mutationKey }, request: undefined }
-
-    const mutationFn: MutationFunction<
-      Awaited<
-        ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>
-      >,
-      { data: OrleansGetIcalUrlFromStudentNumberDto }
-    > = (props) => {
-      const { data } = props ?? {}
-
-      return univOrleansControllerGetIcalUrlFromStudentNumber(
-        data,
-        requestOptions,
-      )
-    }
-
-    return { mutationFn, ...mutationOptions }
-  }
-
-export type UnivOrleansControllerGetIcalUrlFromStudentNumberMutationResult =
-  NonNullable<
-    Awaited<ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>>
-  >
-export type UnivOrleansControllerGetIcalUrlFromStudentNumberMutationBody =
-  OrleansGetIcalUrlFromStudentNumberDto
-export type UnivOrleansControllerGetIcalUrlFromStudentNumberMutationError =
-  ErrorType<unknown>
-
-/**
- * @summary Get the ICal URL from a student number
- */
-export const useUnivOrleansControllerGetIcalUrlFromStudentNumber = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<
-        ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>
-      >,
-      TError,
-      { data: OrleansGetIcalUrlFromStudentNumberDto },
-      TContext
-    >
-    request?: SecondParameter<typeof customFetch>
-  },
-  queryClient?: QueryClient,
-): UseMutationResult<
-  Awaited<ReturnType<typeof univOrleansControllerGetIcalUrlFromStudentNumber>>,
-  TError,
-  { data: OrleansGetIcalUrlFromStudentNumberDto },
-  TContext
-> => {
-  return useMutation(
-    getUnivOrleansControllerGetIcalUrlFromStudentNumberMutationOptions(options),
-    queryClient,
-  )
-}
 export const getSchoolControllerFindSchoolsUrl = () => {
   return `/schools`
 }

@@ -1,17 +1,8 @@
-export const FEEDBACK_PROVIDER_NAMES = ["crisp", "cotto"] as const
-
-export type FeedbackProviderName = (typeof FEEDBACK_PROVIDER_NAMES)[number]
-
 export type CottoFeedbackConfig = {
   webhookUrl: string
 }
 
-export type FeedbackProviderConfig =
-  | { provider: "crisp" }
-  | { provider: "cotto"; cotto: CottoFeedbackConfig }
-
 export type FeedbackProviderEnv = {
-  FEEDBACK_PROVIDER: string
   COTTO_FEEDBACK_WEBHOOK_URL: string
 }
 
@@ -36,7 +27,7 @@ const isLoopbackHost = (hostname: string) =>
   LOOPBACK_HOSTS.has(hostname) || hostname.endsWith(".localhost")
 
 const MISSING_WEBHOOK_URL =
-  "FEEDBACK_PROVIDER=cotto requires COTTO_FEEDBACK_WEBHOOK_URL. Copy the URL from the Cotto board's Board settings → Incoming webhook into timecalendar-env-secret, or set FEEDBACK_PROVIDER=crisp."
+  "COTTO_FEEDBACK_WEBHOOK_URL is required. Copy the URL from Board settings → Incoming webhook into timecalendar-env-secret."
 
 // Every message below withholds the URL itself: its path carries the webhook
 // token, and a boot failure lands in pod logs.
@@ -73,19 +64,4 @@ const parseCottoWebhookUrl = (value: string): CottoFeedbackConfig => {
 
 export const parseFeedbackProviderConfig = (
   env: FeedbackProviderEnv,
-): FeedbackProviderConfig => {
-  // An unset Helm value renders as "", which must keep Crisp.
-  const provider = env.FEEDBACK_PROVIDER.trim().toLowerCase() || "crisp"
-
-  if (provider === "crisp") return { provider: "crisp" }
-  if (provider === "cotto") {
-    return {
-      provider: "cotto",
-      cotto: parseCottoWebhookUrl(env.COTTO_FEEDBACK_WEBHOOK_URL),
-    }
-  }
-
-  throw new FeedbackProviderConfigError(
-    `FEEDBACK_PROVIDER must be one of ${FEEDBACK_PROVIDER_NAMES.map((name) => `"${name}"`).join(", ")} (got "${provider.slice(0, 40)}").`,
-  )
-}
+): CottoFeedbackConfig => parseCottoWebhookUrl(env.COTTO_FEEDBACK_WEBHOOK_URL)

@@ -23,9 +23,6 @@ overrides:
   "lint-staged>micromatch": ^4.0.8
   "lint-staged>yaml": ^2.8.3
   "engine.io-client>ws": ^8.20.1
-  # crisp-api 8 pins fbemitter to a GitHub commit, which blockExoticSubdeps refuses
-  # for a transitive dependency. That commit is fbemitter 3.0.0 as published to npm.
-  "crisp-api>fbemitter": 3.0.0
   # The global virtual store hashes a package without the full graph of a package it
   # forms a dependency cycle with, so a cycle member can reuse a store entry that links
   # an older copy of the other member. These entries drop the optional peers that close

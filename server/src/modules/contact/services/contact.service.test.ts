@@ -1,7 +1,5 @@
 import { ServiceUnavailableException } from "@nestjs/common"
 import { CottoDeliveryError } from "modules/contact/clients/cotto.client"
-import { CrispDeliveryError } from "modules/contact/clients/crisp.client"
-import type { FeedbackProviderName } from "modules/contact/config/feedback-provider.config"
 import type {
   FeedbackDeliveryStage,
   FeedbackProviderLabel,
@@ -16,7 +14,7 @@ import {
 describe("ContactService", () => {
   const send = jest.fn()
   const add = jest.fn()
-  const buildService = (name: FeedbackProviderLabel = "crisp") =>
+  const buildService = (name: FeedbackProviderLabel = deliveryFailures[0][0]) =>
     new ContactService({ name, send }, {
       add,
     } as unknown as ContactMetricsService)
@@ -26,41 +24,39 @@ describe("ContactService", () => {
     send.mockResolvedValue(undefined)
   })
 
-  it.each<FeedbackProviderName>(["crisp", "cotto"])(
-    "sends fully enriched feedback through the %s provider and increments success exactly once",
-    async (provider) => {
-      await buildService(provider).sendMessage({
-        message: "Message",
-        email: "martin.matin@email.com",
-        calendarIds: ["123"],
+  it("sends fully enriched feedback through the configured provider and increments success exactly once", async () => {
+    const provider = deliveryFailures[0][0]
+    await buildService(provider).sendMessage({
+      message: "Message",
+      email: "martin.matin@email.com",
+      calendarIds: ["123"],
+      schoolId: "456",
+      schoolName: "School Name",
+      gradeName: "Grade Name",
+      deviceInfo: "Device Info",
+      calendarUrl: "https://example.fr/calendar.ics",
+    })
+
+    expect(send).toHaveBeenCalledWith({
+      message: "Message",
+      email: "martin.matin@email.com",
+      name: "Martin Matin",
+      data: {
         schoolId: "456",
         schoolName: "School Name",
         gradeName: "Grade Name",
         deviceInfo: "Device Info",
         calendarUrl: "https://example.fr/calendar.ics",
-      })
-
-      expect(send).toHaveBeenCalledWith({
-        message: "Message",
-        email: "martin.matin@email.com",
-        name: "Martin Matin",
-        data: {
-          schoolId: "456",
-          schoolName: "School Name",
-          gradeName: "Grade Name",
-          deviceInfo: "Device Info",
-          calendarUrl: "https://example.fr/calendar.ics",
-          calendarIds: "123",
-        },
-      })
-      expect(add).toHaveBeenCalledTimes(1)
-      expect(add).toHaveBeenCalledWith({
-        provider,
-        result: "success",
-        stage: "complete",
-      })
-    },
-  )
+        calendarIds: "123",
+      },
+    })
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(add).toHaveBeenCalledWith({
+      provider,
+      result: "success",
+      stage: "complete",
+    })
+  })
 
   it("passes empty derived enrichment to the adapter for total normalization", async () => {
     await buildService().sendMessage({
@@ -82,9 +78,6 @@ describe("ContactService", () => {
     FeedbackDeliveryStage,
     Error,
   ][] = [
-    ["crisp", "create", new CrispDeliveryError("create")],
-    ["crisp", "metadata", new CrispDeliveryError("metadata")],
-    ["crisp", "message", new CrispDeliveryError("message")],
     ["cotto", "request", new CottoDeliveryError("request")],
     ["cotto", "response", new CottoDeliveryError("response", 404)],
     ["unconfigured", "config", new FeedbackNotConfiguredError()],

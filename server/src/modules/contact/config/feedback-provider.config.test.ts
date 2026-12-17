@@ -7,12 +7,12 @@ const BOARD_ID = "0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f"
 const TOKEN = "secret-webhook-token"
 const WEBHOOK_URL = `https://cotto.example.com/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`
 
-const parse = (FEEDBACK_PROVIDER: string, COTTO_FEEDBACK_WEBHOOK_URL = "") =>
-  parseFeedbackProviderConfig({ FEEDBACK_PROVIDER, COTTO_FEEDBACK_WEBHOOK_URL })
+const parse = (COTTO_FEEDBACK_WEBHOOK_URL = "") =>
+  parseFeedbackProviderConfig({ COTTO_FEEDBACK_WEBHOOK_URL })
 
-const parseError = (provider: string, url?: string) => {
+const parseError = (url?: string) => {
   try {
-    parse(provider, url)
+    parse(url)
   } catch (error) {
     return error as Error
   }
@@ -20,62 +20,40 @@ const parseError = (provider: string, url?: string) => {
 }
 
 describe("parseFeedbackProviderConfig", () => {
-  describe("flag off", () => {
-    it.each(["", "   ", "crisp", " CRISP "])(
-      "keeps Crisp for %j without requiring any Cotto variable",
-      (provider) => {
-        expect(parse(provider)).toEqual({ provider: "crisp" })
-      },
-    )
-
-    it("ignores a Cotto URL, even a malformed one, while Crisp is selected", () => {
-      expect(parse("crisp", "not a url")).toEqual({ provider: "crisp" })
-    })
-  })
-
-  describe("flag on", () => {
-    it("selects Cotto with the webhook URL", () => {
-      expect(parse("cotto", WEBHOOK_URL)).toEqual({
-        provider: "cotto",
-        cotto: { webhookUrl: WEBHOOK_URL },
-      })
+  describe("valid webhook URL", () => {
+    it("accepts the webhook URL", () => {
+      expect(parse(WEBHOOK_URL)).toEqual({ webhookUrl: WEBHOOK_URL })
     })
 
-    it("accepts the provider name case-insensitively and trims the URL", () => {
-      expect(parse(" Cotto ", ` ${WEBHOOK_URL}\n`)).toEqual({
-        provider: "cotto",
-        cotto: { webhookUrl: WEBHOOK_URL },
-      })
+    it("trims whitespace around the URL", () => {
+      expect(parse(` ${WEBHOOK_URL}\n`)).toEqual({ webhookUrl: WEBHOOK_URL })
     })
 
     it("accepts a webhook served at the API origin's root, without /api", () => {
-      const url = `https://api.cotto.example.com/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`
+      const url = WEBHOOK_URL.replace("/api/", "/")
 
-      expect(parse("cotto", url)).toEqual({
-        provider: "cotto",
-        cotto: { webhookUrl: url },
-      })
+      expect(parse(url)).toEqual({ webhookUrl: url })
     })
 
     it.each([
       `http://localhost:4780/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`,
       `http://127.0.0.1:4780/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`,
-      `http://worker-1.cotto.localhost:5000/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`,
-    ])("accepts plain http for a local Cotto: %s", (url) => {
-      expect(parse("cotto", url)).toMatchObject({ provider: "cotto" })
+      `http://worker-1.feedback.localhost:5000/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`,
+    ])("accepts plain http for a local webhook: %s", (url) => {
+      expect(parse(url)).toEqual({ webhookUrl: url })
     })
   })
 
-  describe("flag on with missing or invalid Cotto secrets", () => {
+  describe("missing or invalid webhook URL", () => {
     it.each(["", "   "])(
       "fails with an actionable error when the webhook URL is %j",
       (url) => {
-        const error = parseError("cotto", url)
+        const error = parseError(url)
 
         expect(error).toBeInstanceOf(FeedbackProviderConfigError)
         expect(error.name).toBe("FeedbackProviderConfigError")
         expect(error.message).toBe(
-          "Invalid feedback provider configuration: FEEDBACK_PROVIDER=cotto requires COTTO_FEEDBACK_WEBHOOK_URL. Copy the URL from the Cotto board's Board settings → Incoming webhook into timecalendar-env-secret, or set FEEDBACK_PROVIDER=crisp.",
+          "Invalid feedback provider configuration: COTTO_FEEDBACK_WEBHOOK_URL is required. Copy the URL from Board settings → Incoming webhook into timecalendar-env-secret.",
         )
       },
     )
@@ -93,40 +71,31 @@ describe("parseFeedbackProviderConfig", () => {
       ],
       [
         "a non-http scheme",
-        `ftp://cotto.example.com/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`,
+        WEBHOOK_URL.replace("https:", "ftp:"),
         /must use https/,
       ],
       [
         "the board page instead of the webhook",
-        "https://cotto.example.com/boards/timecalendar",
-        /must be a Cotto incoming-webhook URL/,
+        "https://feedback.example.com/boards/timecalendar",
+        /incoming-webhook URL/,
       ],
       [
         "a board slug instead of its id",
-        `https://cotto.example.com/api/hooks/boards/timecalendar/feedback/${TOKEN}`,
-        /must be a Cotto incoming-webhook URL/,
+        WEBHOOK_URL.replace(BOARD_ID, "timecalendar"),
+        /incoming-webhook URL/,
       ],
       [
         "a missing token",
-        `https://cotto.example.com/api/hooks/boards/${BOARD_ID}/feedback/`,
-        /must be a Cotto incoming-webhook URL/,
+        WEBHOOK_URL.replace(TOKEN, ""),
+        /incoming-webhook URL/,
       ],
     ])("rejects %s without echoing the URL", (_case, url, expected) => {
-      const error = parseError("cotto", url)
+      const error = parseError(url)
 
       expect(error).toBeInstanceOf(FeedbackProviderConfigError)
       expect(error.message).toMatch(expected)
       expect(error.message).not.toContain(TOKEN)
-      expect(error.message).not.toContain("cotto.example.com")
+      expect(error.message).not.toContain(new URL(WEBHOOK_URL).hostname)
     })
-  })
-
-  it("rejects an unknown provider, listing the accepted values", () => {
-    const error = parseError("zendesk")
-
-    expect(error).toBeInstanceOf(FeedbackProviderConfigError)
-    expect(error.message).toBe(
-      'Invalid feedback provider configuration: FEEDBACK_PROVIDER must be one of "crisp", "cotto" (got "zendesk").',
-    )
   })
 })
