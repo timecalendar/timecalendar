@@ -30,7 +30,7 @@ const CONTACT_URL = "mailto:hello@timecalendar.app"
 const SAMUEL_URL = "https://www.samuelprak.fr/"
 const EDDY_URL = "https://www.eddymonnot.com/"
 
-export function privacyUrlForLanguage(language: string): string {
+function privacyUrlForLanguage(language: string): string {
   return language.toLowerCase().startsWith("fr")
     ? PRIVACY_URLS.fr
     : PRIVACY_URLS.en

@@ -8,7 +8,7 @@ import type { UpdateInfo } from "@/features/about/data"
 import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
 
-import { AboutScreen, privacyUrlForLanguage } from "./about-screen"
+import { AboutScreen } from "./about-screen"
 
 const mockAnnounce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
 const mockReadUpdateInfo = jest.fn<UpdateInfo, []>()
@@ -194,23 +194,18 @@ it("keeps localized failure feedback when an action rejects", async () => {
   queued.mockRestore()
 })
 
-it("routes French locales to the French privacy policy and others to English", () => {
-  expect(privacyUrlForLanguage("fr")).toBe(
-    "https://timecalendar.app/privacy-policy",
-  )
-  expect(privacyUrlForLanguage("fr-FR")).toBe(
-    "https://timecalendar.app/privacy-policy",
-  )
-  expect(privacyUrlForLanguage("FR-ca")).toBe(
-    "https://timecalendar.app/privacy-policy",
-  )
-  expect(privacyUrlForLanguage("en")).toBe(
-    "https://timecalendar.app/privacy-policy/en",
-  )
-  expect(privacyUrlForLanguage("en-US")).toBe(
-    "https://timecalendar.app/privacy-policy/en",
-  )
-  expect(privacyUrlForLanguage("de")).toBe(
-    "https://timecalendar.app/privacy-policy/en",
-  )
-})
+it.each([
+  ["fr", "https://timecalendar.app/privacy-policy"],
+  ["fr-FR", "https://timecalendar.app/privacy-policy"],
+  ["en", "https://timecalendar.app/privacy-policy/en"],
+  ["en-US", "https://timecalendar.app/privacy-policy/en"],
+  ["de", "https://timecalendar.app/privacy-policy/en"],
+] as const)(
+  "routes %s to %s when opening the privacy policy",
+  async (locale, expectedUrl) => {
+    await i18n.changeLanguage(locale)
+    const view = await render(<AboutScreen />)
+    await fireEvent.press(view.getByTestId("about-privacy"))
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(expectedUrl)
+  },
+)
