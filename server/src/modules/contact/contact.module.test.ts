@@ -1,7 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
 import { CottoClient } from "modules/contact/clients/cotto.client"
-import { CrispClient } from "modules/contact/clients/crisp.client"
 import { ContactModule } from "modules/contact/contact.module"
 import {
   FEEDBACK_PROVIDER_TOKEN,
@@ -14,13 +13,11 @@ import {
 import { ContactService } from "modules/contact/services/contact.service"
 
 type FeedbackEnv = {
-  FEEDBACK_PROVIDER: string
   COTTO_FEEDBACK_WEBHOOK_URL: string
 }
 
 jest.mock("config/constants", () => ({
   ...jest.requireActual<object>("config/constants"),
-  FEEDBACK_PROVIDER: "",
   COTTO_FEEDBACK_WEBHOOK_URL: "",
 }))
 
@@ -33,14 +30,13 @@ const WEBHOOK_URL =
 
 const compileContactModule = (env: Partial<FeedbackEnv>) => {
   Object.assign(mockedConstants, {
-    FEEDBACK_PROVIDER: "",
     COTTO_FEEDBACK_WEBHOOK_URL: "",
     ...env,
   })
   return Test.createTestingModule({ imports: [ContactModule] }).compile()
 }
 
-describe("ContactModule feedback provider selection", () => {
+describe("ContactModule feedback provider configuration", () => {
   let fetchSpy: jest.SpiedFunction<typeof fetch>
 
   beforeEach(() => {
@@ -52,33 +48,8 @@ describe("ContactModule feedback provider selection", () => {
     jest.restoreAllMocks()
   })
 
-  it.each([
-    ["unset", {}],
-    ["crisp", { FEEDBACK_PROVIDER: "crisp" }],
-  ])(
-    "wires Crisp when FEEDBACK_PROVIDER is %s, with no Cotto variable and no Cotto call",
-    async (_case, env) => {
-      const module = await compileContactModule(env)
-
-      const provider = module.get<FeedbackProvider>(FEEDBACK_PROVIDER_TOKEN)
-      expect(provider).toBeInstanceOf(CrispClient)
-      expect(provider.name).toBe("crisp")
-      expect(module.get(ContactService)).toBeInstanceOf(ContactService)
-      expect(fetchSpy).not.toHaveBeenCalled()
-    },
-  )
-
-  it("keeps Crisp when only the Cotto secret is present", async () => {
+  it("wires the webhook client when COTTO_FEEDBACK_WEBHOOK_URL is set", async () => {
     const module = await compileContactModule({
-      COTTO_FEEDBACK_WEBHOOK_URL: WEBHOOK_URL,
-    })
-
-    expect(module.get(FEEDBACK_PROVIDER_TOKEN)).toBeInstanceOf(CrispClient)
-  })
-
-  it("wires Cotto when FEEDBACK_PROVIDER=cotto and the webhook URL is set", async () => {
-    const module = await compileContactModule({
-      FEEDBACK_PROVIDER: "cotto",
       COTTO_FEEDBACK_WEBHOOK_URL: WEBHOOK_URL,
     })
 
@@ -88,6 +59,7 @@ describe("ContactModule feedback provider selection", () => {
     expect(Logger.prototype.log).toHaveBeenCalledWith(
       "Feedback submissions are delivered to Cotto",
     )
+    expect(module.get(ContactService)).toBeInstanceOf(ContactService)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -107,10 +79,10 @@ describe("ContactModule feedback provider selection", () => {
       data: {},
     }
 
-    it("boots, logs the actionable error, and fails every submission when FEEDBACK_PROVIDER=cotto lacks the webhook URL", async () => {
-      const module = await compileContactModule({ FEEDBACK_PROVIDER: "cotto" })
+    it("boots, logs the actionable error, and fails every submission when COTTO_FEEDBACK_WEBHOOK_URL is missing", async () => {
+      const module = await compileContactModule({})
       const expected =
-        "Invalid feedback provider configuration: FEEDBACK_PROVIDER=cotto requires COTTO_FEEDBACK_WEBHOOK_URL. Copy the URL from the Cotto board's Board settings → Incoming webhook into timecalendar-env-secret, or set FEEDBACK_PROVIDER=crisp."
+        "Invalid feedback provider configuration: COTTO_FEEDBACK_WEBHOOK_URL is required. Copy the URL from Board settings → Incoming webhook into timecalendar-env-secret."
 
       const provider = module.get<FeedbackProvider>(FEEDBACK_PROVIDER_TOKEN)
       expect(provider).toBeInstanceOf(UnconfiguredFeedbackProvider)
@@ -135,25 +107,8 @@ describe("ContactModule feedback provider selection", () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
-    it("does not fall back to Crisp on an unknown FEEDBACK_PROVIDER", async () => {
-      const module = await compileContactModule({
-        FEEDBACK_PROVIDER: "intercom",
-        COTTO_FEEDBACK_WEBHOOK_URL: WEBHOOK_URL,
-      })
-
-      expect(module.get(FEEDBACK_PROVIDER_TOKEN)).toBeInstanceOf(
-        UnconfiguredFeedbackProvider,
-      )
-      expect(errorLog).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'FEEDBACK_PROVIDER must be one of "crisp", "cotto" (got "intercom").',
-        ),
-      )
-    })
-
     it("withholds the webhook URL when it is malformed", async () => {
       const module = await compileContactModule({
-        FEEDBACK_PROVIDER: "cotto",
         COTTO_FEEDBACK_WEBHOOK_URL: WEBHOOK_URL.replace("https:", "http:"),
       })
 

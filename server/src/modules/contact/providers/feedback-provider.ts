@@ -1,4 +1,4 @@
-import type { FeedbackProviderName } from "modules/contact/config/feedback-provider.config"
+import type { FeedbackProviderName } from "modules/contact/providers/create-feedback-provider"
 
 export type FeedbackSubmission = {
   message: string
@@ -16,13 +16,7 @@ export interface FeedbackProvider {
 
 export const FEEDBACK_PROVIDER_TOKEN = Symbol("FeedbackProvider")
 
-export type FeedbackDeliveryStage =
-  | "create"
-  | "metadata"
-  | "message"
-  | "request"
-  | "response"
-  | "config"
+export type FeedbackDeliveryStage = "request" | "response" | "config"
 
 /**
  * A provider-side delivery failure. It carries only a closed-union stage, never

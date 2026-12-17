@@ -162,31 +162,6 @@
         ]
       }
     },
-    "/schools/univ-orleans/students": {
-      "post": {
-        "operationId": "UnivOrleansController_getIcalUrlFromStudentNumber",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OrleansGetIcalUrlFromStudentNumberDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Get the ICal URL from a student number",
-        "tags": [
-          "Schools"
-        ]
-      }
-    },
     "/schools": {
       "get": {
         "operationId": "SchoolController_findSchools",
@@ -886,17 +861,6 @@
         },
         "required": [
           "token"
-        ]
-      },
-      "OrleansGetIcalUrlFromStudentNumberDto": {
-        "type": "object",
-        "properties": {
-          "studentNumber": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "studentNumber"
         ]
       },
       "SchoolAssistant": {
