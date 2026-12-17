@@ -33,7 +33,7 @@ The listings link these `web/` routes, served at https://timecalendar.app. `stor
 - The Play listing has no support URL field: each full description ends on the support page of its language, and the review notes link the English one. Both pages give hello@timecalendar.app, the GitHub issue tracker and the privacy policy of their language.
 - Marketing URL and website: https://timecalendar.app
 
-The app's About screen opens the French privacy policy. Keep the privacy policy, `app-privacy.md` and `data-safety.md` describing the same data: a change to what the app collects changes all three in the same pull request.
+The app's About screen opens the French privacy policy for French users and the English one otherwise. Keep the privacy policy, `app-privacy.md` and `data-safety.md` describing the same data: a change to what the app collects changes all three in the same pull request.
 
 ## Updating App Store Connect
 
@@ -76,4 +76,3 @@ Commit the raw captures with the framed images, so a later change to the framing
 - **Screenshots.** Capture and frame them once the UI work lands (see above). Until then the screenshot checks pass with nothing to check.
 - **Privacy manifest.** `app-privacy.md` must list the same data types and purposes as `IOS_PRIVACY_MANIFESTS` in `app.config.ts`; `store.test.ts` fails otherwise. Change both, and `data-safety.md` and the privacy policy, in the same pull request.
 - **Trader status.** The owner decides whether to declare trader status in each console (see `ratings-and-compliance.md`).
-- **Firebase Analytics retention.** The privacy policy gives no retention for Analytics events. Check the retention set in the Firebase project (Analytics → Data settings) and add it to the policy if you want a number there.

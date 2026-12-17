@@ -334,15 +334,41 @@ describe("app-privacy.md", () => {
   })
 })
 
+describe("data-safety.md", () => {
+  const safety = read("data-safety.md")
+
+  it("omits dropped Firebase Analytics declarations and stays aligned with app-privacy.md", () => {
+    expect(safety).not.toMatch(/firebase analytics/i)
+    expect(safety).not.toMatch(/### App activity → App interactions/)
+    expect(safety).not.toMatch(/app instance identifier/i)
+    expect(safety).not.toMatch(/performance measurements/i)
+    const dataTypesSection =
+      safety.split("## Data types")[1]?.split("## Not collected")[0] ?? ""
+    const headings = [...dataTypesSection.matchAll(/^### (.+)$/gm)].map(
+      ([, heading]) => heading?.trim(),
+    )
+    expect(headings).toEqual([
+      "Personal info → Email address",
+      "Messages → Other in-app messages",
+      "App info and performance → Crash logs",
+      "App info and performance → Diagnostics",
+      "Device or other IDs → Device or other IDs",
+    ])
+  })
+})
+
 describe("the app's own privacy link", () => {
-  it("opens a privacy policy page that web/ serves", () => {
+  it("opens localized privacy policy pages that web/ serves", () => {
     const about = readFileSync(
       join(mobileDirectory, "src/features/about/ui/about-screen.tsx"),
       "utf8",
     )
-    const url = about.match(/PRIVACY_URL = "([^"]+)"/)?.[1]
-    expect(url).toBe(PRIVACY_URL.fr)
-    expectServedByWeb(url ?? "")
+    const frUrl = about.match(/fr:\s*"([^"]+)"/)?.[1]
+    const enUrl = about.match(/en:\s*"([^"]+)"/)?.[1]
+    expect(frUrl).toBe(PRIVACY_URL.fr)
+    expect(enUrl).toBe(PRIVACY_URL.en)
+    expectServedByWeb(frUrl ?? "")
+    expectServedByWeb(enUrl ?? "")
   })
 })
 

@@ -110,7 +110,14 @@ describe("on iOS", () => {
     const bodyStyle = StyleSheet.flatten(body.props.contentContainerStyle)
     expect(bodyStyle).toMatchObject({ paddingTop: PageRhythm.contentTop })
     expect(bodyStyle).not.toHaveProperty("gap")
-    expect(view.getByText(i18n.t("feedback.intro"))).toBeOnTheScreen()
+    const footer = view.getByTestId("feedback-section-message-footer")
+    expect(footer).toHaveTextContent(i18n.t("feedback.intro"), {
+      exact: false,
+    })
+    expect(footer).toHaveTextContent(i18n.t("feedback.diagnosticNotice"), {
+      exact: false,
+    })
+    expect(view.queryByRole("switch")).toBeNull()
     expect(
       view.getByTestId("feedback-email-input").props.accessibilityLabel,
     ).toBe("E-mail address")
@@ -118,6 +125,37 @@ describe("on iOS", () => {
       true,
     )
   })
+
+  it.each([
+    [
+      "en",
+      "Device info and calendar IDs are included to help us investigate.",
+      "Device info, calendar IDs, and the calendar link are included to help us investigate.",
+    ],
+    [
+      "fr",
+      "Les infos de l’appareil et les identifiants de vos calendriers sont joints pour le diagnostic.",
+      "Les infos de l’appareil, les identifiants de vos calendriers et le lien du calendrier sont joints pour le diagnostic.",
+    ],
+  ] as const)(
+    "shows a concise diagnostic notice in %s with and without a calendar link",
+    async (locale, baseNotice, noticeWithLink) => {
+      await i18n.changeLanguage(locale)
+      const view = await render(<FeedbackScreen />)
+      expect(
+        view.getByTestId("feedback-section-message-footer"),
+      ).toHaveTextContent(baseNotice, { exact: false })
+      expect(view.queryByRole("switch")).toBeNull()
+      await view.unmount()
+
+      mockParams.mockReturnValue({ calendarUrl: "https://example.fr/a.ics" })
+      const withLinkView = await render(<FeedbackScreen />)
+      expect(
+        withLinkView.getByTestId("feedback-section-message-footer"),
+      ).toHaveTextContent(noticeWithLink, { exact: false })
+      expect(withLinkView.queryByRole("switch")).toBeNull()
+    },
+  )
 
   it("enables Send only once both fields hold text", async () => {
     const view = await render(<FeedbackScreen />)
@@ -168,6 +206,11 @@ describe("on iOS", () => {
     sendFeedback.mockResolvedValue(true)
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
     const view = await render(<FeedbackScreen />)
+    expect(
+      view.getByTestId("feedback-section-message-footer"),
+    ).toHaveTextContent(i18n.t("feedback.diagnosticNoticeWithCalendarUrl"), {
+      exact: false,
+    })
     expect(view.getByTestId("feedback-email-input").props.value).toBe(
       "remembered@example.fr",
     )
