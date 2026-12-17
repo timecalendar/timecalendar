@@ -354,6 +354,12 @@ describe("data-safety.md", () => {
       "App info and performance → Diagnostics",
       "Device or other IDs → Device or other IDs",
     ])
+    const deviceIdsSection =
+      dataTypesSection.split(
+        "### Device or other IDs → Device or other IDs",
+      )[1] ?? ""
+    expect(deviceIdsSection).toContain("Required")
+    expect(deviceIdsSection).toContain("Crashlytics")
   })
 })
 
@@ -363,8 +369,9 @@ describe("the app's own privacy link", () => {
       join(mobileDirectory, "src/features/about/ui/about-screen.tsx"),
       "utf8",
     )
-    const frUrl = about.match(/fr:\s*"([^"]+)"/)?.[1]
-    const enUrl = about.match(/en:\s*"([^"]+)"/)?.[1]
+    const block = about.match(/const PRIVACY_URLS = \{([\s\S]*?)\}/)?.[1] ?? ""
+    const frUrl = block.match(/fr:\s*"([^"]+)"/)?.[1]
+    const enUrl = block.match(/en:\s*"([^"]+)"/)?.[1]
     expect(frUrl).toBe(PRIVACY_URL.fr)
     expect(enUrl).toBe(PRIVACY_URL.en)
     expectServedByWeb(frUrl ?? "")
