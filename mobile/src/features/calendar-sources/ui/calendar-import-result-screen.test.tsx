@@ -5,6 +5,7 @@ import { router, Stack } from "expo-router"
 import { BackHandler } from "react-native"
 
 import { haptics } from "@/design"
+import { hasActiveReloadHold } from "@/updates"
 
 import CalendarImportResultScreen from "./calendar-import-result-screen"
 import { useCalendarImportResult } from "./use-calendar-import-result"
@@ -113,4 +114,14 @@ describe("CalendarImportResultScreen", () => {
       expect(remove).toHaveBeenCalledTimes(1)
     },
   )
+
+  it("holds silent OTA reloads while mounted and releases on unmount", async () => {
+    expect(hasActiveReloadHold()).toBe(false)
+    mockController.mockReturnValue({ phase: "success", retry: jest.fn() })
+    const view = await render(<CalendarImportResultScreen />)
+    expect(hasActiveReloadHold()).toBe(true)
+
+    await view.unmount()
+    expect(hasActiveReloadHold()).toBe(false)
+  })
 })

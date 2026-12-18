@@ -5,7 +5,6 @@ import {
 import { useEffect, useSyncExternalStore } from "react"
 import { AppState, Platform } from "react-native"
 
-import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import {
   getNotificationPermissionStatus,
   type NotificationPermissionStatus,
@@ -19,10 +18,9 @@ import {
   setPermissionRequestedInstallId,
 } from "./prefs"
 
-// The OS notification-permission state, shared by the registration owner and
-// the settings screen. Never prompts on its own: the prompt is reserved for a
-// moment the user understands (a calendar exists and notifications are on, or an
-// explicit settings action), with no cold prompt on the Welcome screen.
+// The OS notification-permission state, shared by the registration owner, the
+// post-import opt-in card, and the settings screens. Never prompts on its own:
+// the OS dialog is shown only from an explicit user action.
 
 export type NotificationPermissionState =
   | NotificationPermissionStatus
@@ -89,20 +87,15 @@ function getCurrentInstallId(): Promise<string | null> {
   return installIdPromise
 }
 
-function isPermissionRequestedForInstall(
-  raw: NotificationPermissionStatus,
-  installId: string | null,
-): boolean {
+function isPermissionRequestedForInstall(installId: string | null): boolean {
   if (!getPermissionRequested()) return false
   const storedInstallId = getPermissionRequestedInstallId()
   if (storedInstallId === undefined) {
     // Pre-stamp legacy backup (permissionRequested=true without an install ID):
-    // when the OS still reports not_determined, keep the install eligible for
-    // one prompt so a backup created before install-scoped stamps works cleanly
-    // on a replacement phone even if the store auto-updated the app before
-    // first launch. On Android 13+, a previously permanent refusal is a silent
-    // no-op from PermissionsAndroid.request and stamps this install immediately.
-    return raw !== "not_determined"
+    // keep an undecided Android permission open so a backup restored onto a
+    // replacement phone can still prompt explicitly without falsely showing
+    // "Open settings".
+    return false
   }
   if (installId === null) return true
   return storedInstallId === installId
@@ -135,7 +128,7 @@ function resolve(
   if (
     raw === "not_determined" &&
     Platform.OS === "android" &&
-    isPermissionRequestedForInstall(raw, installId)
+    isPermissionRequestedForInstall(installId)
   ) {
     return "denied"
   }
@@ -155,9 +148,9 @@ export async function refreshNotificationPermission(): Promise<NotificationPermi
 
 /**
  * Show the OS prompt (deduplicated while one is open) and publish the outcome.
- * Records that the prompt was shown on this install so the automatic path never
- * repeats it on the same device, while a backup restored onto a new phone still
- * prompts cleanly.
+ * Records that the prompt was shown on this install so Android 13+ can tell a
+ * refusal apart from an undecided permission on the same device, while a backup
+ * restored onto a new phone still reads as undecided.
  */
 export function promptNotificationPermission(): Promise<NotificationPermissionStatus> {
   if (inFlight) return inFlight
@@ -180,31 +173,6 @@ export function promptNotificationPermission(): Promise<NotificationPermissionSt
     })
   inFlight = request
   return request
-}
-
-/**
- * The automatic path: refresh, and prompt only when the status is still open,
- * the caller says the moment is right, and we never prompted on this install.
- */
-export async function ensureNotificationPermission(
-  mayPrompt: boolean,
-): Promise<NotificationPermissionStatus> {
-  const [status, installId] = await Promise.all([
-    refreshNotificationPermission(),
-    getCurrentInstallId(),
-  ])
-  // Defer automatic prompting while the install ID is unavailable so the first
-  // automatic request is always stamped and cannot prompt twice after recovery.
-  if (
-    isScreenshotDemoActive() ||
-    status !== "not_determined" ||
-    !mayPrompt ||
-    installId === null ||
-    isPermissionRequestedForInstall(status, installId)
-  ) {
-    return status
-  }
-  return promptNotificationPermission()
 }
 
 function subscribe(listener: () => void): () => void {

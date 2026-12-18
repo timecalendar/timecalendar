@@ -94,8 +94,13 @@ async function emitAppState(state: AppStateStatus) {
   })
 }
 
-async function crossBoundary() {
+async function crossBoundary(backgroundDurationMs = 30_000) {
   await emitAppState("background")
+  if (backgroundDurationMs > 0) {
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(backgroundDurationMs)
+    })
+  }
   await emitAppState("active")
   await act(async () => {
     await jest.advanceTimersByTimeAsync(1000)
@@ -217,6 +222,143 @@ describe("OtaUpdateRuntime", () => {
     expect(mockReloadAsync).toHaveBeenCalledTimes(1)
   })
 
+  it("does not reload on a short background pause (e.g. Android permission dialog) and keeps the update pending", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    // Android emits background → active for transient permission dialogs.
+    await crossBoundary(5_000)
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    // A later real background stay applies the still-pending update.
+    await crossBoundary(30_000)
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("defers reloads while an interactive hold is active and applies them after release", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime, holdOtaReload, hasActiveReloadHold } =
+      loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    const releaseFirst = holdOtaReload()
+    const releaseSecond = holdOtaReload()
+    expect(hasActiveReloadHold()).toBe(true)
+
+    await crossBoundary(60_000)
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    // Calling one release twice must not drop another active hold.
+    releaseFirst()
+    releaseFirst()
+    expect(hasActiveReloadHold()).toBe(true)
+
+    await crossBoundary(60_000)
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    releaseSecond()
+    expect(hasActiveReloadHold()).toBe(false)
+
+    await crossBoundary(30_000)
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("invalidates a pending reload if the app backgrounds again during the grace window and retries later", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000)
+    })
+    await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200)
+    })
+    // User leaves the app again before the 800 ms grace window expires.
+    await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    // Returning after a real background stay retries and applies the update.
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000)
+    })
+    await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("invalidates a pending reload if a short pause occurs during the grace window and retries on the next long stay", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    await render(<OtaUpdateRuntime />)
+    await flush()
+
+    await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000)
+    })
+    await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200)
+    })
+    // A transient dialog pauses and resumes before the grace window ends.
+    await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100)
+    })
+    await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+
+    await crossBoundary(30_000)
+    expect(mockReloadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("invalidates a pending reload if the runtime unmounts during the grace window", async () => {
+    mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
+    const { OtaUpdateRuntime } = loadRuntime()
+
+    const view = await render(<OtaUpdateRuntime />)
+    await flush()
+
+    await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000)
+    })
+    await emitAppState("active")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200)
+    })
+    await view.unmount()
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockReloadAsync).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+  })
+
   it("defers the reload while a notification tap owns the foreground", async () => {
     mockCheckForUpdateAsync.mockResolvedValue({ isAvailable: true })
     const { OtaUpdateRuntime, markNotificationNavigation } = loadRuntime()
@@ -226,6 +368,9 @@ describe("OtaUpdateRuntime", () => {
 
     // The tap arrives just after the foreground event, inside the grace window.
     await emitAppState("background")
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000)
+    })
     await emitAppState("active")
     markNotificationNavigation()
     await act(async () => {

@@ -137,6 +137,7 @@ describe("ClassRemindersOptInCard", () => {
       <ClassRemindersOptInCard />,
     )
     await fireEvent.press(getByTestId("class-reminders-opt-in-later"))
+    expect(mockPrompt).not.toHaveBeenCalled()
     expect(getClassReminderPrefs()).toMatchObject({
       enabled: false,
       onboardingPromptDismissed: true,

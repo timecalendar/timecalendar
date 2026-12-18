@@ -14,6 +14,7 @@ import {
 } from "@/design"
 import { ClassRemindersOptInCard } from "@/features/class-reminders/ui"
 import { Motion, Spacing, useTheme } from "@/theme"
+import { useHoldOtaReload } from "@/updates"
 
 import { ImportProgressView } from "./import-progress-view"
 import {
@@ -34,6 +35,7 @@ const SYMBOL_SIZE = 72
 // the matching notification haptic. The symbol and copy fade in under the
 // system Reduce Motion setting (ReduceMotion.System snaps them).
 export default function CalendarImportResultScreen() {
+  useHoldOtaReload()
   const { t } = useTranslation()
   const { phase, retry } = useCalendarImportResult()
   const openCalendar = () => router.dismissTo("/calendar")

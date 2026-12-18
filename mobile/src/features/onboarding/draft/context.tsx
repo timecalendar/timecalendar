@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useReducer } from "react"
 import { isDevVariant } from "@/config/variant"
 import type { ExportGuidePinnedSnapshot } from "@/features/export-guides/data"
 import type { SchoolListItem } from "@/features/school-selection/data"
+import { useHoldOtaReload } from "@/updates"
 
 import { type ImportJourneyAction, importJourneyReducer } from "./reducer"
 import {
@@ -40,6 +41,7 @@ const NO_DRAFT: ImportDraftValue = {
 const ImportDraftContext = createContext<ImportDraftValue>(NO_DRAFT)
 
 export function ImportDraftProvider({ children }: { children: ReactNode }) {
+  useHoldOtaReload()
   const [state, dispatch] = useReducer(
     importJourneyReducer,
     undefined,

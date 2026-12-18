@@ -10,7 +10,8 @@ import {
 // The OS-permission recovery surface. Refused at the system level → only the
 // system settings can turn notifications back on, so say so and link there.
 // Still undecided while the subscription is on → offer the prompt explicitly
-// (the automatic one waits for a calendar). Authorized / unknown → nothing.
+// (permissions are only ever requested on an explicit user action). Authorized
+// / unknown → nothing.
 export function NotificationPermissionSection({
   permission,
   isActive,
