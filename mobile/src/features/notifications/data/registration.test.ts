@@ -9,7 +9,7 @@ import i18n from "@/i18n"
 
 import { getEffectiveLocale } from "./localization"
 import {
-  ensureNotificationPermission,
+  promptNotificationPermission,
   refreshNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
@@ -17,7 +17,6 @@ import {
   getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
-  useIsActive,
 } from "./prefs"
 import { useNotificationSyncRuntime } from "./registration"
 import { notificationSyncRuntime } from "./runtime-instance"
@@ -28,12 +27,11 @@ jest.mock("@/features/calendar-sources/data", () => ({
 jest.mock("@/features/settings/prefs", () => ({ useDisplayZone: jest.fn() }))
 jest.mock("@/firebase", () => ({ onFcmTokenRefresh: jest.fn() }))
 jest.mock("./permission", () => ({
-  ensureNotificationPermission: jest.fn(),
+  promptNotificationPermission: jest.fn(),
   refreshNotificationPermission: jest.fn(),
   useNotificationPermissionStatus: jest.fn(),
 }))
 jest.mock("./prefs", () => ({
-  useIsActive: jest.fn(),
   getRegisteredFcmTokens: jest.fn(),
   isPendingNativeTokenDelete: jest.fn(),
   isLegacyTokenCleanupDone: jest.fn(),
@@ -61,10 +59,9 @@ jest.mock("./runtime-instance", () => ({
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 const mockZone = jest.mocked(useDisplayZone)
 const mockOnTokenRefresh = jest.mocked(onFcmTokenRefresh)
-const mockEnsure = jest.mocked(ensureNotificationPermission)
+const mockPrompt = jest.mocked(promptNotificationPermission)
 const mockRefresh = jest.mocked(refreshNotificationPermission)
 const mockPermission = jest.mocked(useNotificationPermissionStatus)
-const mockIsActive = jest.mocked(useIsActive)
 const mockRegisteredTokens = jest.mocked(getRegisteredFcmTokens)
 const mockPendingNativeDelete = jest.mocked(isPendingNativeTokenDelete)
 const mockLegacyCleanupDone = jest.mocked(isLegacyTokenCleanupDone)
@@ -81,10 +78,9 @@ beforeEach(() => {
   mockCalendars.mockReturnValue({ calendars: [], ready: false, revision: "p" })
   mockZone.mockReturnValue("Europe/Paris")
   mockLocale.mockReturnValue("fr")
-  mockEnsure.mockResolvedValue("not_determined")
+  mockPrompt.mockResolvedValue("authorized")
   mockRefresh.mockResolvedValue("authorized")
   mockPermission.mockReturnValue("unknown")
-  mockIsActive.mockReturnValue(true)
   mockRegisteredTokens.mockReturnValue([])
   mockPendingNativeDelete.mockReturnValue(false)
   mockLegacyCleanupDone.mockReturnValue(true)
@@ -157,46 +153,28 @@ it("owns one lifecycle runtime and feeds every current-input trigger", async () 
   expect(runtime.dispose).toHaveBeenCalledTimes(1)
 })
 
-it("never allows the prompt during onboarding (no calendar yet)", async () => {
+it("never prompts for OS permission automatically on mount, calendar import, or foreground", async () => {
+  mockPermission.mockReturnValue("not_determined")
+  mockRefresh.mockResolvedValue("not_determined")
   const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
 
-  expect(mockEnsure).toHaveBeenCalledTimes(1)
-  expect(mockEnsure).toHaveBeenCalledWith(false)
+  expect(mockPrompt).not.toHaveBeenCalled()
   expect(runtime.start).not.toHaveBeenCalled()
-  await view.unmount()
-})
 
-it("allows the prompt once a calendar exists and notifications are on", async () => {
-  const view = await renderHook(() => useNotificationSyncRuntime())
-  expect(mockEnsure).toHaveBeenLastCalledWith(false)
-
+  // Importing a calendar must not trigger an unsolicited OS permission prompt.
   mockCalendars.mockReturnValue(oneCalendar)
   await view.rerender(undefined)
-  expect(mockEnsure).toHaveBeenLastCalledWith(true)
-  expect(mockEnsure).toHaveBeenCalledTimes(2)
-
-  // A revision change with the same gate does not re-run the permission flow.
-  mockCalendars.mockReturnValue({ ...oneCalendar, revision: "2" })
-  await view.rerender(undefined)
-  expect(mockEnsure).toHaveBeenCalledTimes(2)
-  await view.unmount()
-})
-
-it("keeps the prompt closed while notifications are off", async () => {
-  mockCalendars.mockReturnValue(oneCalendar)
-  mockIsActive.mockReturnValue(false)
-  const view = await renderHook(() => useNotificationSyncRuntime())
-
-  expect(mockEnsure).toHaveBeenCalledWith(false)
-  expect(mockEnsure).not.toHaveBeenCalledWith(true)
-  await view.unmount()
-})
-
-it("swallows a permission failure without starting", async () => {
-  mockEnsure.mockRejectedValueOnce(new Error("permission unavailable"))
-  const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
+  expect(mockPrompt).not.toHaveBeenCalled()
+  expect(runtime.start).not.toHaveBeenCalled()
+
+  // Returning to the foreground refreshes status passively without prompting.
+  appStateListener?.("background")
+  appStateListener?.("active")
+  await act(async () => {})
+  expect(mockRefresh).toHaveBeenCalledTimes(1)
+  expect(mockPrompt).not.toHaveBeenCalled()
   expect(runtime.start).not.toHaveBeenCalled()
   await view.unmount()
 })
@@ -326,39 +304,26 @@ it("never forwards a failed user_calendars read (no unsubscribe-all POST)", asyn
   await view.unmount()
 })
 
-it("retries prompting on foreground until permission is authorized", async () => {
+it("refreshes OS permission on foreground without prompting even when undecided or denied", async () => {
   mockCalendars.mockReturnValue(oneCalendar)
   mockPermission.mockReturnValue("not_determined")
+  mockRefresh.mockResolvedValueOnce("not_determined")
   const view = await renderHook(() => useNotificationSyncRuntime())
   await act(async () => {})
-  expect(mockEnsure).toHaveBeenCalledTimes(1)
-  expect(mockEnsure).toHaveBeenLastCalledWith(true)
 
-  // Returning to foreground retries ensureNotificationPermission so a transient
-  // pre-unlock install-ID lookup failure on a restored device recovers.
-  mockRefresh.mockResolvedValueOnce("not_determined")
   appStateListener?.("background")
   appStateListener?.("active")
   await act(async () => {})
-  expect(mockEnsure).toHaveBeenCalledTimes(2)
-  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+  expect(mockRefresh).toHaveBeenCalledTimes(1)
+  expect(mockPrompt).not.toHaveBeenCalled()
 
-  // Also retries from a temporary denied state (e.g. Android firstInstallTime
-  // transiently failed on launch and resolved as denied before recovering).
   mockPermission.mockReturnValue("denied")
   mockRefresh.mockResolvedValueOnce("denied")
   await view.rerender(undefined)
   appStateListener?.("active")
   await act(async () => {})
-  expect(mockEnsure).toHaveBeenCalledTimes(3)
-  expect(mockEnsure).toHaveBeenLastCalledWith(true)
+  expect(mockRefresh).toHaveBeenCalledTimes(2)
+  expect(mockPrompt).not.toHaveBeenCalled()
 
-  // Once authorized, foregrounding no longer retries the automatic prompt.
-  mockPermission.mockReturnValue("authorized")
-  mockRefresh.mockResolvedValueOnce("authorized")
-  await view.rerender(undefined)
-  appStateListener?.("active")
-  await act(async () => {})
-  expect(mockEnsure).toHaveBeenCalledTimes(3)
   await view.unmount()
 })

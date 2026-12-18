@@ -3,6 +3,7 @@ import Constants from "expo-constants"
 import type { ReactNode } from "react"
 
 import type { SchoolListItem } from "@/features/school-selection/data"
+import { hasActiveReloadHold } from "@/updates"
 
 import { ImportDraftProvider, useImportDraft } from "./context"
 import { toCreateFields, useImportCreateFields } from "./create-fields"
@@ -221,5 +222,14 @@ describe("useImportDraft", () => {
       )
     })
     expect(result.current.state.phase).toBe("completed")
+  })
+
+  it("holds silent OTA reloads while mounted and releases on unmount", async () => {
+    expect(hasActiveReloadHold()).toBe(false)
+    const view = await renderHook(() => useImportDraft(), { wrapper })
+    expect(hasActiveReloadHold()).toBe(true)
+
+    await view.unmount()
+    expect(hasActiveReloadHold()).toBe(false)
   })
 })

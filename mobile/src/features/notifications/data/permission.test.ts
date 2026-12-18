@@ -12,7 +12,6 @@ import {
 } from "@/firebase"
 
 import {
-  ensureNotificationPermission,
   promptNotificationPermission,
   refreshNotificationPermission,
   resetNotificationPermissionState,
@@ -77,38 +76,31 @@ describe("on iOS", () => {
   })
   afterEach(() => os?.restore())
 
-  it("never prompts when the caller does not allow it", async () => {
-    await expect(ensureNotificationPermission(false)).resolves.toBe(
+  it("refreshes status without prompting", async () => {
+    await expect(refreshNotificationPermission()).resolves.toBe(
       "not_determined",
     )
     expect(mockRequest).not.toHaveBeenCalled()
     expect(mockSetRequested).not.toHaveBeenCalled()
   })
 
-  it("prompts once when allowed, then never again automatically on the same install", async () => {
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
+  it("stamps the install ID when an explicit prompt runs", async () => {
+    await expect(promptNotificationPermission()).resolves.toBe("authorized")
     expect(mockRequest).toHaveBeenCalledTimes(1)
     expect(mockSetRequested).toHaveBeenCalledTimes(1)
     expect(requestedInstallId).toBe("ios:ios-device-a")
-
-    // iOS kept not_determined (e.g. the app was killed during the prompt).
-    await expect(ensureNotificationPermission(true)).resolves.toBe(
-      "not_determined",
-    )
-    expect(mockRequest).toHaveBeenCalledTimes(1)
   })
 
-  it("prompts again after an iCloud backup restores onto a replacement iPhone", async () => {
+  it("backfills the install stamp on upgrade when OS permission is already settled", async () => {
     requested = true
-    requestedInstallId = "ios:ios-device-a"
-    mockIosVendorId.mockResolvedValue("ios-device-b")
+    requestedInstallId = undefined
+    mockStatus.mockResolvedValue("authorized")
 
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
-    expect(mockRequest).toHaveBeenCalledTimes(1)
-    expect(requestedInstallId).toBe("ios:ios-device-b")
+    await expect(refreshNotificationPermission()).resolves.toBe("authorized")
+    expect(requestedInstallId).toBe("ios:ios-device-a")
   })
 
-  it("prompts again when a pre-stamp legacy iCloud backup restores onto a new iPhone", async () => {
+  it("does not stamp a legacy pre-stamp backup while permission is still undecided", async () => {
     requested = true
     requestedInstallId = undefined
     mockStatus.mockResolvedValue("not_determined")
@@ -118,40 +110,6 @@ describe("on iOS", () => {
       "not_determined",
     )
     expect(requestedInstallId).toBeUndefined()
-
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
-    expect(mockRequest).toHaveBeenCalledTimes(1)
-    expect(requestedInstallId).toBe("ios:ios-device-b")
-  })
-
-  it("backfills the install stamp on upgrade so a future iPhone restore prompts", async () => {
-    requested = true
-    requestedInstallId = undefined
-    mockStatus.mockResolvedValue("authorized")
-
-    await expect(refreshNotificationPermission()).resolves.toBe("authorized")
-    expect(requestedInstallId).toBe("ios:ios-device-a")
-  })
-
-  it("retries lookup later if IDFV is temporarily unavailable before first unlock", async () => {
-    requested = true
-    requestedInstallId = "ios:ios-device-a"
-    mockIosVendorId.mockResolvedValueOnce(null)
-
-    await expect(ensureNotificationPermission(true)).resolves.toBe(
-      "not_determined",
-    )
-    expect(mockRequest).not.toHaveBeenCalled()
-
-    mockIosVendorId.mockResolvedValueOnce("ios-device-b")
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
-    expect(mockRequest).toHaveBeenCalledTimes(1)
-  })
-
-  it("skips the prompt when the status is already settled", async () => {
-    mockStatus.mockResolvedValue("authorized")
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
-    expect(mockRequest).not.toHaveBeenCalled()
   })
 
   it("lets an explicit action prompt again and dedupes concurrent prompts", async () => {
@@ -204,7 +162,7 @@ describe("on Android", () => {
     await expect(refreshNotificationPermission()).resolves.toBe("denied")
   })
 
-  it("treats a backup restored onto a new Android install as undecided and prompts cleanly", async () => {
+  it("treats a backup restored onto a new Android install as undecided until explicitly prompted", async () => {
     requested = true
     requestedInstallId = "android:1700000000000"
     mockInstallTime.mockResolvedValue(new Date(1_800_000_000_000))
@@ -212,7 +170,7 @@ describe("on Android", () => {
     await expect(refreshNotificationPermission()).resolves.toBe(
       "not_determined",
     )
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
+    await expect(promptNotificationPermission()).resolves.toBe("authorized")
     expect(mockRequest).toHaveBeenCalledTimes(1)
     expect(requestedInstallId).toBe("android:1800000000000")
   })
@@ -225,29 +183,20 @@ describe("on Android", () => {
     await expect(refreshNotificationPermission()).resolves.toBe("denied")
 
     mockInstallTime.mockResolvedValueOnce(new Date(1_800_000_000_000))
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
-    expect(mockRequest).toHaveBeenCalledTimes(1)
-    expect(requestedInstallId).toBe("android:1800000000000")
-  })
-
-  it("defers automatic prompting while Android installation time is unavailable so denial never double-prompts", async () => {
-    mockInstallTime.mockRejectedValueOnce(new Error("unavailable"))
-    mockRequest.mockResolvedValue("not_determined")
-
-    await expect(ensureNotificationPermission(true)).resolves.toBe(
+    await expect(refreshNotificationPermission()).resolves.toBe(
       "not_determined",
     )
-    expect(mockRequest).not.toHaveBeenCalled()
-    expect(requested).toBe(false)
+  })
 
+  it("records a refusal on this install so subsequent refreshes read as denied", async () => {
     mockInstallTime.mockResolvedValue(new Date(1_800_000_000_000))
-    await expect(ensureNotificationPermission(true)).resolves.toBe("denied")
+    mockRequest.mockResolvedValueOnce("not_determined")
+
+    await expect(promptNotificationPermission()).resolves.toBe("denied")
     expect(mockRequest).toHaveBeenCalledTimes(1)
     expect(requestedInstallId).toBe("android:1800000000000")
 
-    // Foreground recovery sees the stamped install and never prompts a second time.
-    await expect(ensureNotificationPermission(true)).resolves.toBe("denied")
-    expect(mockRequest).toHaveBeenCalledTimes(1)
+    await expect(refreshNotificationPermission()).resolves.toBe("denied")
   })
 
   it("backfills a legacy pre-stamp record when OS permission is already settled", async () => {
@@ -259,7 +208,7 @@ describe("on Android", () => {
     expect(requestedInstallId).toBe("android:1700000000000")
   })
 
-  it("prompts once for a pre-stamp legacy backup with undecided Android permission", async () => {
+  it("keeps a pre-stamp legacy backup with undecided Android permission open for an explicit prompt", async () => {
     requested = true
     requestedInstallId = undefined
     mockInstallTime.mockResolvedValue(new Date(1_800_000_000_000))
@@ -269,7 +218,7 @@ describe("on Android", () => {
     )
     expect(requestedInstallId).toBeUndefined()
 
-    await expect(ensureNotificationPermission(true)).resolves.toBe("authorized")
+    await expect(promptNotificationPermission()).resolves.toBe("authorized")
     expect(mockRequest).toHaveBeenCalledTimes(1)
     expect(requestedInstallId).toBe("android:1800000000000")
   })

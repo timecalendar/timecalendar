@@ -9,7 +9,6 @@ import i18n from "@/i18n"
 
 import { getEffectiveLocale } from "./localization"
 import {
-  ensureNotificationPermission,
   refreshNotificationPermission,
   useNotificationPermissionStatus,
 } from "./permission"
@@ -17,15 +16,13 @@ import {
   getRegisteredFcmTokens,
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
-  useIsActive,
 } from "./prefs"
 import { notificationSyncRuntime } from "./runtime-instance"
 
 // The app-lifetime owner of the notification sync runtime (mounted once by the
-// root layout). The OS permission is never cold-prompted at launch: the prompt
-// waits until the user has a calendar to be notified about AND keeps
-// notifications on, and the automatic prompt happens at most once (afterwards
-// only an explicit settings action prompts).
+// root layout). Never prompts the OS for notification permission automatically:
+// the OS dialog is shown only from an explicit user action (the post-import
+// opt-in card or Settings › Notifications / Class reminders).
 //
 // Consent guarantee (P0-1): when notification permission is not granted, the
 // runtime never mints or uploads an FCM token. It starts only when permission
@@ -36,13 +33,11 @@ import { notificationSyncRuntime } from "./runtime-instance"
 export function useNotificationSyncRuntime(): void {
   const calendars = useUserCalendarsSnapshot()
   const timezone = useDisplayZone()
-  const isActive = useIsActive()
   const permission = useNotificationPermissionStatus()
-  const mayPrompt = calendars.calendars.length > 0 && isActive
-  const promptContextRef = useRef({ mayPrompt, permission })
+  const permissionRef = useRef(permission)
   useEffect(() => {
-    promptContextRef.current = { mayPrompt, permission }
-  }, [mayPrompt, permission])
+    permissionRef.current = permission
+  }, [permission])
 
   useEffect(() => {
     // A failed user_calendars read surfaces as a "ready" empty list; forwarding
@@ -82,17 +77,13 @@ export function useNotificationSyncRuntime(): void {
           clearForegroundRetry()
           notificationSyncRuntime.updatePermission(freshPermission)
           notificationSyncRuntime.foreground()
-          const { mayPrompt: canPrompt } = promptContextRef.current
-          if (canPrompt && freshPermission !== "authorized") {
-            void ensureNotificationPermission(true).catch(() => {})
-          }
         })
         .catch(() => {
           if (disposed || !isActiveAppState) return
           // Never resume a subscribe path under a potentially stale
           // `authorized` state, but allow pending revocation/cleanup to run and
           // retry the OS permission lookup once while still active.
-          if (promptContextRef.current.permission !== "authorized") {
+          if (permissionRef.current !== "authorized") {
             notificationSyncRuntime.foreground()
             return
           }
@@ -142,10 +133,6 @@ export function useNotificationSyncRuntime(): void {
       notificationSyncRuntime.updateToken(token)
     })
   }, [permission])
-
-  useEffect(() => {
-    void ensureNotificationPermission(mayPrompt).catch(() => {})
-  }, [mayPrompt])
 
   useEffect(() => {
     notificationSyncRuntime.updatePermission(permission)
