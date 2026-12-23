@@ -14,15 +14,33 @@ It serves:
    support pages (French and English).
 2. **The student calendar** (`/app`, `/calendar` redirects to it): a local-only
    timetable workspace (5-day, week, day and agenda views, a phone day
-   timeline). Calendars, preferences and the last synced events live in the
-   browser (`localStorage`); server functions relay sync and import calls to the
-   backend so tokens never travel in a URL. Quick course search (`⌘K`, `/`),
+   timeline). Calendars, subjects, exam marks and the last synced events live in
+   the browser (see [The student's data](#the-students-data)); server functions
+   relay sync and import calls to the backend so tokens never travel in a URL.
+   Quick course search (`⌘K`, `/`),
    RFC 5545 `.ics` export (one course, one calendar or everything visible) and
    a print-only timetable (`@media print`). The timed grid is FullCalendar
    Standard (MIT) behind the `TimedCalendarGrid` seam.
 3. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
    to help a student export their timetable from ADE, Hyperplanning, Celcat or
    any iCal source. They talk to the app through `window.NativeApp.postMessage`.
+
+## The student's data
+
+`src/modules/calendar/store/` keeps it in an IndexedDB database, one row per
+item (`workspaceRows.ts`), so that two tabs keep each other's edits.
+
+- Every edit goes through `saveEdit(work)`. In `work`, change fields with
+  `tx.set(table, key, fields)` rather than replacing a row. It resolves to
+  `{ value, undo }`, or to `null` when nothing was saved: the student was then
+  told, and the screen must not say that it was. `undo` takes that edit alone
+  back.
+- A field that is absent was never set; `null` means that the student cleared
+  it.
+- A later version of the database may add tables, and never remove one: a tab
+  of the previous version can still be open.
+- `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It
+  is read at each start and never written.
 
 ## Getting started
 
