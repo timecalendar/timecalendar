@@ -4,6 +4,7 @@ import {
   findEventChanges,
 } from "modules/calendar-log/models/change-detection/find-event-changes"
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
+import { CalendarLogMetricsService } from "modules/calendar-log/services/calendar-log-metrics.service"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { EntityManager } from "typeorm"
 
@@ -40,6 +41,8 @@ const toSlimChange = (
 
 @Injectable()
 export class DetectCalendarChangeService {
+  constructor(private readonly metrics: CalendarLogMetricsService) {}
+
   // Takes the caller's EntityManager so the CalendarLog row commits in the same
   // transaction as the calendar content it describes (design D4).
   async detectAndLogChanges(
@@ -51,9 +54,30 @@ export class DetectCalendarChangeService {
     const referenceDate = new Date()
     const changes = findEventChanges(referenceDate, oldEvents, newEvents)
 
+    this.metrics.recordChangeRun(
+      changes.oldItems.length +
+        changes.newItems.length +
+        changes.changedItems.length,
+      this.isMajorityChanged(referenceDate, oldEvents, changes),
+    )
+
     if (this.hasChanges(changes)) {
       await this.saveCalendarLog(manager, calendarId, changes)
     }
+  }
+
+  /** Among the upcoming classes the student had, not the ones just added. */
+  private isMajorityChanged(
+    referenceDate: Date,
+    oldEvents: CalendarEvent[],
+    changes: CalendarChange,
+  ): boolean {
+    const isUpcoming = (event: EventForChangeDetection) =>
+      event.startsAt >= referenceDate
+    const affected =
+      changes.oldItems.length +
+      changes.changedItems.filter(([before]) => isUpcoming(before)).length
+    return affected * 2 > oldEvents.filter(isUpcoming).length
   }
 
   private hasChanges(changes: CalendarChange): boolean {

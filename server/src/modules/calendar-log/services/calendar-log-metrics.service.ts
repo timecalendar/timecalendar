@@ -14,7 +14,7 @@ export type CalendarLogSearchAttributes = {
 }
 
 /**
- * Telemetry for the v1 search path.
+ * Telemetry for the v1 search path and for the comparison that feeds it.
  *
  * Every label value below is a literal from a TypeScript union — at most four
  * combinations — so nothing derived from a token, calendar, user, event, log id
@@ -22,8 +22,9 @@ export type CalendarLogSearchAttributes = {
  * numbers, not identifiers.
  *
  * Deliberately narrow: HTTP route latency and status already come free from
- * auto-instrumentation, so these three cover only what the capacity gate asks
- * for (page payload size, unread-count cost, first-page/cursor outcome).
+ * auto-instrumentation, so the search instruments cover only what the capacity
+ * gate asks for (page payload size, unread-count cost, first-page/cursor
+ * outcome).
  */
 @Injectable()
 export class CalendarLogMetricsService {
@@ -49,6 +50,28 @@ export class CalendarLogMetricsService {
       description: "Atomic v1 change entries exceeding the fragment target",
     },
   )
+
+  private readonly changesPerRun = meter.createHistogram(
+    "calendar_log_changes_per_run",
+    {
+      unit: "{changes}",
+      description: "Upcoming classes reported as changed by one comparison",
+    },
+  )
+
+  private readonly majorityChangeCounter = meter.createCounter(
+    "calendar_log_majority_change_runs_total",
+    {
+      unit: "{runs}",
+      description:
+        "Comparisons where more than half of the upcoming classes changed",
+    },
+  )
+
+  recordChangeRun(changes: number, majorityChanged: boolean) {
+    this.changesPerRun.record(changes)
+    if (majorityChanged) this.majorityChangeCounter.add(1)
+  }
 
   recordPageRows(rows: number, page: CalendarLogSearchPage) {
     this.pageRows.record(rows, { page })

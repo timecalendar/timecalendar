@@ -193,6 +193,19 @@ describe("CalendarLogMetricsService", () => {
     })
   })
 
+  it("records the changes of each comparison without labels", () => {
+    const metrics = new CalendarLogMetricsService()
+
+    metrics.recordChangeRun(0, false)
+    metrics.recordChangeRun(12, true)
+
+    expect(mockMeasurements).toEqual([
+      { instrument: "calendar_log_changes_per_run", value: 0 },
+      { instrument: "calendar_log_changes_per_run", value: 12 },
+      { instrument: "calendar_log_majority_change_runs_total", value: 1 },
+    ])
+  })
+
   // The privacy negative the Reviewer can point at.
   it("never emits a token, calendar, log id or cursor in any label", async () => {
     const cursor = encodeCursor({

@@ -12,7 +12,7 @@
  *    and parameterized properties (LANGUAGE=fr, LANGUAGE=en-GB)
  *  - Versioned feed variants ("v1", "v2", "unstable-uids") to stress
  *    large calendar diffs (thousands of added/removed/changed events)
- *    and bad-iCal UID-churn detection.
+ *    and the comparison of a feed whose UIDs all change.
  */
 
 export type MonsterIcalVariant = "v1" | "v2" | "unstable-uids"
@@ -178,7 +178,7 @@ const RRULE_TEMPLATES = [
  *    and appends ~16% brand-new future events — producing ~2,000 atomic diffs
  *    on the default 3,000 non-repeating event feed.
  *  - "unstable-uids": identical content to "v1" except every UID has a new prefix,
- *    exercising bad-iCal UID-churn detection and content-based diff fallback.
+ *    exercising the content-based diff.
  */
 export const buildMonsterIcalFixture = (
   input: MonsterIcalOptions = {},

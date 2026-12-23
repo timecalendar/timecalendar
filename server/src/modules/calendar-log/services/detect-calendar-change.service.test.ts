@@ -2,6 +2,7 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
 import { CalendarLogRepository } from "modules/calendar-log/repositories/calendar-log.repository"
+import { CalendarLogMetricsService } from "modules/calendar-log/services/calendar-log-metrics.service"
 import { DetectCalendarChangeService } from "modules/calendar-log/services/detect-calendar-change.service"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
@@ -197,6 +198,65 @@ describe("DetectCalendarChangeService", () => {
 
       const logs = await repository.findByCalendarId(calendar.id)
       expect(logs).toHaveLength(0)
+    })
+  })
+
+  describe("counters", () => {
+    const future = new Date("2024-01-16T10:00:00Z")
+    const past = new Date("2024-01-14T10:00:00Z")
+    const event = (
+      uid: string,
+      title: string,
+      startsAt = future,
+    ): CalendarEvent => ({
+      uid,
+      title,
+      startsAt,
+      endsAt: startsAt,
+      location: null,
+      allDay: false,
+      description: null,
+      teachers: [],
+      tags: [],
+      type: EventType.CM,
+      fields: null,
+      exportedAt: past,
+    })
+    const abcd = ["a", "b", "c", "d"].map((uid) => event(uid, uid))
+
+    const countsOf = async (old: CalendarEvent[], updated: CalendarEvent[]) => {
+      const calendar = await calendarFactory().create()
+      const record = jest.spyOn(
+        app.get(CalendarLogMetricsService),
+        "recordChangeRun",
+      )
+      await service.detectAndLogChanges(
+        dataSource.manager,
+        calendar.id,
+        old,
+        updated,
+      )
+      expect(record).toHaveBeenCalledTimes(1)
+      return record.mock.calls[0]
+    }
+
+    it("counts a run without any change", async () => {
+      expect(await countsOf(abcd, abcd)).toEqual([0, false])
+    })
+
+    it("does not flag a run where exactly half of the classes changed", async () => {
+      const updated = [event("a", "x"), event("b", "y"), ...abcd.slice(2)]
+      expect(await countsOf(abcd, updated)).toEqual([2, false])
+    })
+
+    it("flags a run where more than half of the classes changed", async () => {
+      const updated = [event("a", "x"), event("b", "y"), abcd[3]]
+      expect(await countsOf(abcd, updated)).toEqual([3, true])
+    })
+
+    it("does not count past classes, nor flag classes that are only added", async () => {
+      const old = [event("p", "past", past), abcd[0]]
+      expect(await countsOf(old, abcd)).toEqual([3, false])
     })
   })
 })
