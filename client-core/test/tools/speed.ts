@@ -13,12 +13,14 @@ const EDITS = 500
 const WARM_UP = 20
 const RUNS = 101
 const HOUR = 3_600_000
+const SAVED_CALENDARS = [{ id: "cal-0" }, { id: "cal-1" }, { id: "cal-2" }]
 
 type Place = { title: string; hours: number; location: string | null }
 
 function makeTimetable(
   placeOf: (rank: number) => Place,
   uidOf = (rank: number) => `ADE6050${rank}`,
+  calendars = 3,
 ): TimetableClass[] {
   return Array.from({ length: CLASSES }, (_, rank) => {
     const { title, hours, location } = placeOf(rank)
@@ -28,7 +30,7 @@ function makeTimetable(
       title,
       start: new Date(start).toISOString(),
       location,
-      calendarId: `cal-${rank % 3}`,
+      calendarId: `cal-${rank % calendars}`,
     }
   })
 }
@@ -39,6 +41,16 @@ const course = (rank: number): Place => ({
   location: `Amphi ${rank % 40}`,
 })
 const twin = (): Place => ({ title: "Projet", hours: 0, location: null })
+
+/** 5,000 classes with the same id, then as many others with that id. */
+const withOneId = (calendars: number): [TimetableClass[], TimetableClass[]] => [
+  makeTimetable(course, () => "1", calendars),
+  makeTimetable(
+    (rank) => ({ ...twin(), title: `New ${rank}`, hours: rank * 2 + 1 }),
+    () => "1",
+    calendars,
+  ),
+]
 
 const SCENARIOS: Record<string, [TimetableClass[], TimetableClass[]]> = {
   "nothing changed": [makeTimetable(course), makeTimetable(course)],
@@ -58,13 +70,8 @@ const SCENARIOS: Record<string, [TimetableClass[], TimetableClass[]]> = {
     makeTimetable(twin),
     makeTimetable((rank) => ({ ...twin(), hours: rank })),
   ],
-  "5,000 classes with one id, none agrees": [
-    makeTimetable(course, () => "1"),
-    makeTimetable(
-      (rank) => ({ ...twin(), title: `New ${rank}`, hours: rank * 2 + 1 }),
-      () => "1",
-    ),
-  ],
+  "one id in three calendars, none agrees": withOneId(3),
+  "one id in one calendar, none agrees": withOneId(1),
 }
 
 const median = (values: number[]) =>
@@ -72,7 +79,7 @@ const median = (values: number[]) =>
 
 const rows: Record<string, Record<string, number | string>> = {}
 for (const [name, [before, after]] of Object.entries(SCENARIOS)) {
-  const edited = indexTimetable(before)
+  const edited = indexTimetable(before, SAVED_CALENDARS)
   const records = Array.from({ length: EDITS }, (_, rank) => {
     const event = before[rank * (CLASSES / EDITS)]
     const key = event && getClassMarkKey(event)
@@ -85,7 +92,7 @@ for (const [name, [before, after]] of Object.entries(SCENARIOS)) {
   let found = 0
   for (let turn = 0; turn < WARM_UP + RUNS; turn += 1) {
     const start = performance.now()
-    const timetable = indexTimetable(after)
+    const timetable = indexTimetable(after, SAVED_CALENDARS)
     const middle = performance.now()
     const { notFound } = matchClassMarks(records, timetable)
     const end = performance.now()

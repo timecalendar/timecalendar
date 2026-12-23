@@ -18,10 +18,22 @@ export type ClassIdentity = {
   start: string
 }
 
+/**
+ * Half an emoji becomes U+FFFD, as it does in any UTF-8 text. Ids, titles and
+ * places are read this way before they are compared, stored or hashed: otherwise
+ * two different classes could share one key.
+ */
+export const repairText = (text: string): string =>
+  text.replace(/[\ud800-\udfff]/gu, "\ufffd")
+
+/** The key of a title or of a place, "" for none. */
+export const readTextKey = (value: unknown): SubjectKey =>
+  normalizeSubjectKey(typeof value === "string" ? repairText(value) : undefined)
+
 /** A trimmed id, or "" for a missing, blank or oversized one. */
 export function readClassId(value: unknown): string {
   if (typeof value !== "string") return ""
-  const uid = value.trim()
+  const uid = repairText(value).trim()
   // A UTF-16 unit takes 3 bytes at most.
   if (uid.length * 3 <= CLASS_ID_MAX_BYTES) return uid
   return utf8Bytes(uid).length <= CLASS_ID_MAX_BYTES ? uid : ""
@@ -52,6 +64,7 @@ export function readInstant(value: unknown): number | null {
     hours <= 23 &&
     minutes <= 59 &&
     seconds <= 59 &&
+    Number(offsetH) <= 23 &&
     Number(offsetMi) <= 59
   if (!isReal) return null
   const offset = Number(offsetH) * 3600 + Number(offsetMi) * 60
@@ -67,28 +80,19 @@ export function writeInstant(seconds: number): string {
 }
 
 /**
- * The parts of a class, joined. Neither a title key nor a start can hold a line
- * break, so two different classes never give the same text.
- */
-export function joinIdentity(
-  uid: string,
-  titleKey: SubjectKey,
-  start: number,
-): string {
-  return `${uid}\n${titleKey}\n${writeInstant(start)}`
-}
-
-/**
  * The key of a new record of marks on this class, null when its id or its start
  * cannot be used. Frozen by examples/classes.json: another key for the same
  * class would rename records in every account.
+ *
+ * Neither a title key nor a start can hold a line break, so two classes never
+ * give the same text, and the first line keeps the two kinds of keys apart.
  */
 export function getClassMarkKey(event: ClassIdentity): ClassMarkKey | null {
   const uid = readClassId(event.uid)
   const start = readInstant(event.start)
   if (!uid || start === null) return null
-  const titleKey = normalizeSubjectKey(event.title)
-  return sha256Hex(joinIdentity(uid, titleKey, start)) as ClassMarkKey
+  const parts = ["class", uid, readTextKey(event.title), writeInstant(start)]
+  return sha256Hex(parts.join("\n")) as ClassMarkKey
 }
 
 /**
@@ -97,5 +101,5 @@ export function getClassMarkKey(event: ClassIdentity): ClassMarkKey | null {
  */
 export function getIdOnlyMarkKey(uid: string): ClassMarkKey | null {
   const id = readClassId(uid)
-  return id ? (sha256Hex(id) as ClassMarkKey) : null
+  return id ? (sha256Hex(`id\n${id}`) as ClassMarkKey) : null
 }

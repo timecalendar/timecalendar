@@ -49,6 +49,15 @@ describe("SHA-256", () => {
   })
 })
 
+describe("the key of a record", () => {
+  it("is never the same for a class and for an id alone", () => {
+    const start = "2026-10-05T06:00:00Z"
+    const key = classes.getClassMarkKey({ uid: "1", title: "Math", start })
+    for (const id of [`1\nmath\n${start}`, `class\n1\nmath\n${start}`])
+      expect(classes.getIdOnlyMarkKey(id)).not.toBe(key)
+  })
+})
+
 describe("the timetable", () => {
   const event = {
     uid: "C-1",
@@ -67,7 +76,7 @@ describe("the timetable", () => {
         },
       })
     })
-    const timetable = classes.indexTimetable(watched)
+    const timetable = classes.indexTimetable(watched, [])
     const [first] = watched
     if (!first) throw new Error("No class")
     const copy = classes.copyClass(first, timetable)
@@ -81,13 +90,13 @@ describe("the timetable", () => {
 
   it("keeps the events as they are", () => {
     const frozen = Object.freeze({ ...event, color: "#FF0000" })
-    const timetable = classes.indexTimetable([frozen])
+    const timetable = classes.indexTimetable([frozen], [])
     const copy = classes.copyClass(frozen, timetable)
     expect(classes.findClass(copy, timetable)?.events[0]).toBe(frozen)
   })
 
   it("finds nothing for a copy that holds other types", () => {
-    const timetable = classes.indexTimetable([event])
+    const timetable = classes.indexTimetable([event], [])
     const damaged = { uid: 1, title: [], titleKey: {}, start: 5, hadTwin: "no" }
     expect(
       classes.findClass(damaged as unknown as classes.SavedClass, timetable),

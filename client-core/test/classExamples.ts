@@ -12,6 +12,20 @@ const timetableOf = (names: readonly string[]) =>
     return event
   })
 
+type Example = { calendars?: string[] | undefined }
+
+/**
+ * The calendars of the student: those of the classes, unless the example names
+ * them because one of them shows no class, or is removed.
+ */
+const calendarsOf = (
+  { calendars }: Example,
+  events: readonly Classes.TimetableClass[],
+) =>
+  (calendars ?? events.map(({ calendarId }) => calendarId ?? ""))
+    .filter((id) => id !== "")
+    .map((id) => ({ id }))
+
 type Match = { rule: number; found: number[] } | null
 
 /** The ranks, in the timetable, of the events of a class. */
@@ -23,9 +37,13 @@ export function describeClassExamples(name: string, rules: typeof Classes) {
   const find = (
     saved: Classes.SavedClass | null,
     names: readonly string[],
+    example: Example = {},
   ): Match => {
     const events = timetableOf(names)
-    const match = rules.findClass(saved, rules.indexTimetable(events))
+    const match = rules.findClass(
+      saved,
+      rules.indexTimetable(events, calendarsOf(example, events)),
+    )
     return match && { rule: match.rule, found: ranksOf(match.events, events) }
   }
 
@@ -33,7 +51,10 @@ export function describeClassExamples(name: string, rules: typeof Classes) {
     const events = timetableOf(names)
     const [event] = events
     if (!event) throw new Error("No class to copy")
-    return rules.copyClass(event, rules.indexTimetable(events))
+    return rules.copyClass(
+      event,
+      rules.indexTimetable(events, calendarsOf({}, events)),
+    )
   }
 
   describe(name, () => {
@@ -52,7 +73,7 @@ export function describeClassExamples(name: string, rules: typeof Classes) {
     it.each(examples.changes)("follows a class: $name", (example) => {
       const copy = copyFirst(example.before)
       expect(copy).not.toBeNull()
-      expect(find(copy, example.after)).toEqual(example.expected)
+      expect(find(copy, example.after, example)).toEqual(example.expected)
     })
 
     it.each(examples.savedCopies)("reads a copy: $name", (example) => {
@@ -65,7 +86,10 @@ export function describeClassExamples(name: string, rules: typeof Classes) {
       ({ expected, ...example }) => {
         const records = example.records as Classes.ClassMarkRecord[]
         const events = timetableOf(example.timetable)
-        const timetable = rules.indexTimetable(events)
+        const timetable = rules.indexTimetable(
+          events,
+          calendarsOf(example, events),
+        )
         for (const list of [records, records.toReversed()]) {
           const { marked, notFound, marksOf } = rules.matchClassMarks(
             list,

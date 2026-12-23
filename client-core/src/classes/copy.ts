@@ -1,5 +1,5 @@
 import type { SubjectKey } from "../subjects"
-import { readClassId, readInstant, writeInstant } from "./identity"
+import { readClassId, readInstant, repairText, writeInstant } from "./identity"
 import { contentOf, type Timetable, type TimetableClass } from "./timetable"
 
 /**
@@ -42,11 +42,11 @@ export function copyClass(
   const same = timetable.shelfOf().byContent.get(contentOf(titleKey, start))
   return {
     uid,
-    title: event.title,
+    title: repairText(event.title),
     titleKey,
     start: writeInstant(start),
     end: end === null ? null : writeInstant(end),
-    location: event.location?.trim() || null,
+    location: repairText(event.location ?? "").trim() || null,
     calendarId: event.calendarId || null,
     // `null` stands for several classes.
     hadTwin: same === null || (same !== undefined && same.uid !== uid),

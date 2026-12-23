@@ -60,7 +60,7 @@ function idsByContent(classes: ReadonlyMap<string, FeedClass>) {
 function describe(classes: ReadonlyMap<string, FeedClass>) {
   const starts = [...classes.values()].map((event) => event.rawStart).sort()
   return {
-    timetable: indexTimetable([...classes.values()]),
+    timetable: indexTimetable([...classes.values()], []),
     ids: idsByContent(classes),
     first: starts[0] ?? "",
     last: starts.at(-1) ?? "",

@@ -1,5 +1,10 @@
-import { normalizeSubjectKey, type SubjectKey } from "../subjects"
-import { type ClassIdentity, readClassId, readInstant } from "./identity"
+import type { SubjectKey } from "../subjects"
+import {
+  type ClassIdentity,
+  readClassId,
+  readInstant,
+  readTextKey,
+} from "./identity"
 
 /** A class of today's timetable, as the school gives it. */
 export type TimetableClass = ClassIdentity & {
@@ -32,7 +37,10 @@ type Shelf<T> = {
 /** Today's timetable, read once by `indexTimetable`. Its fields are internal. */
 export type Timetable<T extends TimetableClass = TimetableClass> = {
   readonly entries: ReadonlyMap<string, ClassEntry<T>>
-  /** The classes of a calendar, of all of them when it is unknown or gone. */
+  /**
+   * The classes of a calendar of the student, none when it is empty, and those of
+   * every calendar when it is unknown or removed.
+   */
   readonly shelfOf: (calendarId?: string | null) => Shelf<T>
   /** The key of a title or of a place, "" for none. */
   readonly keyOf: (text: unknown) => SubjectKey
@@ -84,7 +92,7 @@ function keyReader(): Timetable["keyOf"] {
   return (text) => {
     let key = known.get(text)
     if (key === undefined) {
-      key = normalizeSubjectKey(typeof text === "string" ? text : undefined)
+      key = readTextKey(text)
       known.set(text, key)
     }
     return key
@@ -93,15 +101,25 @@ function keyReader(): Timetable["keyOf"] {
 
 /**
  * Reads the timetable once, so that finding a class does not read it again.
+ *
  * `events` holds every class of every calendar, those of a calendar the student
  * switched off included: a class that is only out of sight is not lost.
+ *
+ * `savedCalendars` is the student's own list of calendars, whole, and never a
+ * list made from `events` or from the answers of the server. A calendar missing
+ * from both counts as removed, and an edit on one of its classes may then go to
+ * a class of another calendar. One that is empty, switched off, still loading or
+ * that failed to refresh has to be in the list.
  */
 export function indexTimetable<T extends TimetableClass>(
   events: readonly T[],
+  savedCalendars: readonly { readonly id: string }[],
 ): Timetable<T> {
   const entries = new Map<string, ClassEntry<T>>()
   const rows: Row<T>[] = []
-  const calendars = new Map<string, Row<T>[]>()
+  const calendars = new Map<string, Row<T>[]>(
+    savedCalendars.map(({ id }) => [id, []]),
+  )
   const keyOf = keyReader()
 
   for (const event of events) {
@@ -136,7 +154,7 @@ export function indexTimetable<T extends TimetableClass>(
   // the first one that is not.
   const shelves = new Map<Row<T>[], Shelf<T>>()
   const shelfOf = (calendarId?: string | null) => {
-    const searched = (calendarId && calendars.get(calendarId)) || rows
+    const searched = calendars.get(calendarId ?? "") ?? rows
     let shelf = shelves.get(searched)
     if (!shelf) {
       shelf = makeShelf(searched)

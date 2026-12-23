@@ -5,98 +5,140 @@
       "uid": "C-1",
       "title": "Algèbre TD",
       "start": "2026-10-05T06:00:00.000Z",
-      "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+      "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
     },
     {
       "name": "a decomposed accent, other spaces and case",
       "uid": " C-1 ",
       "title": "  ALGE\u0300BRE\u00a0 td\u200b",
       "start": "2026-10-05T06:00:00.000Z",
-      "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+      "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
     },
     {
       "name": "the same instant with an offset",
       "uid": "C-1",
       "title": "Algèbre TD",
       "start": "2026-10-05T08:00:00+02:00",
-      "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+      "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
     },
     {
       "name": "the same instant with fractions of a second",
       "uid": "C-1",
       "title": "Algèbre TD",
       "start": "2026-10-05T06:00:00.999Z",
-      "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+      "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
     },
     {
       "name": "another start",
       "uid": "C-1",
       "title": "Algèbre TD",
       "start": "2026-10-05T06:00:01Z",
-      "key": "81fe55506860de58db14bbd653591af1730b37c12f6eddcbf0b08fb72224371b"
+      "key": "09de1132c61d3197130249454ece6db04365ffca553099ea0d22f89eba5b63e9"
     },
     {
       "name": "another id, whose case counts",
       "uid": "c-1",
       "title": "Algèbre TD",
       "start": "2026-10-05T06:00:00.000Z",
-      "key": "d8839014c7cec5405a595fdd1b400651f7a135c39d8e6d251351e102cd720bb7"
+      "key": "78ffa550e4fc24101f7294c6f8a5f0bfb732fbd3bab4403932e76fd3b05727d5"
     },
     {
       "name": "a Hyperplanning id",
       "uid": "Cours-3651-1-INFO-Index-Education",
       "title": "INF3042_GR2_TD",
       "start": "2026-12-15T08:00:00Z",
-      "key": "f3a1b01b5f2fe17f847926171309d6e9de5efef21d9e9bab1e297bafb6c4fd95"
+      "key": "7b017f797a61c8763140ef0d29e6a4098da1a0403de23681d59f1476e5fc22ac"
     },
     {
       "name": "an emoji made of several characters",
       "uid": "ADE60504c",
       "title": "Dev 👨\u200d💻 😀",
       "start": "2026-12-15T08:00:00Z",
-      "key": "c15c57b7a416de8abddbfa03bfff6908b2901384cdf822f4542df0a355c43ec9"
+      "key": "fdaf24dadd214c82a053107d2497fd4f112ef163ba7f112be7c368ac2797314b"
     },
     {
       "name": "an id with an accent and an emoji",
       "uid": "cours-é-😀",
       "title": "Maths",
       "start": "2026-12-15T08:00:00Z",
-      "key": "e7f914d45cd02b02e6fcd0c81bd5005ba9761b95d3ba8ef903892f4194fa51fd"
+      "key": "c4798812781e2eac9123551b9fd98f83a3068e256af665c4cdaff4b243b09830"
     },
     {
       "name": "no title",
       "uid": "C-1",
       "title": "",
       "start": "2026-12-15T08:00:00Z",
-      "key": "6de119f7eea15445f34e21a4ea5eed0ac2dd6a1a7c3af7f8a4d11c30a8af833b"
+      "key": "0279bfeda0dbb3e49b72ea59cca1acbb78797512c9df9f48e0d3278582e0cf13"
     },
     {
       "name": "a class of a whole day, at midnight in Paris",
       "uid": "C-1",
       "title": "Forum",
       "start": "2026-10-24T22:00:00.000Z",
-      "key": "baac26905dd9749f9cd89626403ab96c91a3a0834113e8f678a4bdf3b78f4450"
+      "key": "5595b95a3f094aef1353f95a9c2b27d64a4fccf1b022f3e5cd400454185303df"
     },
     {
       "name": "the hour that a clock change repeats, first time",
       "uid": "C-1",
       "title": "Astronomie",
       "start": "2026-10-25T02:30:00+02:00",
-      "key": "4b25f1978806cad551cd73e0c10f355ad20f8bf564375650e2e7a4743182efc1"
+      "key": "e2358c4d53fb0d19cb81c7babaa44cbe8cbc1ba90b75865f423266e89fa870f9"
     },
     {
       "name": "the hour that a clock change repeats, second time",
       "uid": "C-1",
       "title": "Astronomie",
       "start": "2026-10-25T02:30:00+01:00",
-      "key": "0f42fab8fc7e40abbb5f5bc8de47623661ea447c1effb815a4c839431157515b"
+      "key": "a7c6113c0d46647e8b3848bbb726f609117bcc1233f2e528d6b65c96d7e5e1b0"
     },
     {
       "name": "an id of 512 bytes",
       "uid": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
       "title": "Maths",
       "start": "2026-12-15T08:00:00Z",
-      "key": "33a365da52e2ee0525b562820a2f9db004fdcdd28fbfba21e3857c31b90cbf58"
+      "key": "9b4ee5847e02e8aff89b4e3b7d0f172533203fa9cb67d1eb3a4aaaa22dab50d3"
+    },
+    {
+      "name": "a start with the largest offset",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-06T05:59:00+23:59",
+      "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
+    },
+    {
+      "name": "half an emoji in the id",
+      "uid": "x\ud800",
+      "title": "Maths",
+      "start": "2026-12-15T08:00:00Z",
+      "key": "c05ec4e25f4aba3c5e3c22cd0ca8982c3e942ce5aa4b2c2b8124898ead4253db"
+    },
+    {
+      "name": "U+FFFD in the id, the same class",
+      "uid": "x\ufffd",
+      "title": "Maths",
+      "start": "2026-12-15T08:00:00Z",
+      "key": "c05ec4e25f4aba3c5e3c22cd0ca8982c3e942ce5aa4b2c2b8124898ead4253db"
+    },
+    {
+      "name": "half an emoji in the title",
+      "uid": "C-1",
+      "title": "Dev \udc00",
+      "start": "2026-12-15T08:00:00Z",
+      "key": "32332672179d0e83d18073133f3f2b9fdf5e80928e60509285a76bc093e6ba3f"
+    },
+    {
+      "name": "U+FFFD in the title, the same class",
+      "uid": "C-1",
+      "title": "Dev \ufffd",
+      "start": "2026-12-15T08:00:00Z",
+      "key": "32332672179d0e83d18073133f3f2b9fdf5e80928e60509285a76bc093e6ba3f"
+    },
+    {
+      "name": "an id with the parts of another class, on several lines",
+      "uid": "1\nmath\n2026-10-05T06:00:00Z",
+      "title": "",
+      "start": "2026-10-05T06:00:00Z",
+      "key": "9eb547b00beefc9fdd4ba37e55d9b8b5d8838b2b98550c1afaf55d50c11d02fe"
     },
     {
       "name": "an empty id",
@@ -148,6 +190,27 @@
       "key": null
     },
     {
+      "name": "an offset of 24 hours",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T08:00:00+24:00",
+      "key": null
+    },
+    {
+      "name": "an offset of 99 hours",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T08:00:00-99:59",
+      "key": null
+    },
+    {
+      "name": "an offset of 60 minutes",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T08:00:00+02:60",
+      "key": null
+    },
+    {
       "name": "another form of date",
       "uid": "C-1",
       "title": "Algèbre TD",
@@ -158,19 +221,35 @@
   "idOnlyKeys": [
     {
       "uid": "C-1",
-      "key": "07e9a9696557f5c8f882be06e799bc096a740341e798ddd7337614f5ffc1a070"
+      "key": "1d61de825f6236271fd8c1c557cc0904f069593c7f7f0da17097b8b0b28b7fc4"
     },
     {
       "uid": " C-1 ",
-      "key": "07e9a9696557f5c8f882be06e799bc096a740341e798ddd7337614f5ffc1a070"
+      "key": "1d61de825f6236271fd8c1c557cc0904f069593c7f7f0da17097b8b0b28b7fc4"
     },
     {
       "uid": "Cours-3651-1-INFO-Index-Education",
-      "key": "e555309338135c1a73b5a451eb9cffc9c9481cbe46a44859a14b029799974f30"
+      "key": "ad5ebf5d1c1385499968b09a7287b32d9f38ae3ee6578ab3ea821e7b67913c2e"
     },
     {
       "uid": "cours-é-😀",
-      "key": "2ef9b0411351862cb5228be2db1cb1e724b21a9f460bde9bdc170671c22d9711"
+      "key": "e2f69591a33423428b14567b0180f9e0e7ea1dd8e7b39bcdaeea763b8fdd68be"
+    },
+    {
+      "uid": "x\ud800",
+      "key": "077fa59851ba6d2926fd1f9a059802cafc9a3b1d5f7a975ac1e506166777345a"
+    },
+    {
+      "uid": "x\ufffd",
+      "key": "077fa59851ba6d2926fd1f9a059802cafc9a3b1d5f7a975ac1e506166777345a"
+    },
+    {
+      "uid": "1\nmath\n2026-10-05T06:00:00Z",
+      "key": "3e2675d6e9d1a69d1e31233b101f436bf7eceec7132e766364a460f46ba8a095"
+    },
+    {
+      "uid": "class\n1\nmath\n2026-10-05T06:00:00Z",
+      "key": "77fc721e31357f231ff5b992d3eb5af9e24d93b7dedacdfe8f6dc14c96a89665"
     },
     { "uid": " ", "key": null }
   ],
@@ -359,6 +438,62 @@
       "location": "C5",
       "calendarId": "cal-1"
     },
+    "C-2, no room": {
+      "uid": "C-2",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": null,
+      "calendarId": "cal-1"
+    },
+    "C-1, 2026-10-05T07:00, no room": {
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T07:00:00.000Z",
+      "end": "2026-10-05T09:00:00.000Z",
+      "location": null,
+      "calendarId": "cal-1"
+    },
+    "broken: xhalf emoji, dev U+FFFD, room Bhalf emoji": {
+      "uid": "x\ud800",
+      "title": "Dev \ud83d",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B\ud83d",
+      "calendarId": "cal-1"
+    },
+    "xU+FFFD, dev U+FFFD, room BU+FFFD": {
+      "uid": "x\ufffd",
+      "title": "Dev \ufffd",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B\ufffd",
+      "calendarId": "cal-1"
+    },
+    "broken: C-1, dev U+FFFD, room Bhalf emoji": {
+      "uid": "C-1",
+      "title": "Dev \ud83d",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B\ud83d",
+      "calendarId": "cal-1"
+    },
+    "C-2, dev U+FFFD, room BU+FFFD": {
+      "uid": "C-2",
+      "title": "Dev \ufffd",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B\ufffd",
+      "calendarId": "cal-1"
+    },
+    "C-1, 2026-10-05T08:00, until 2026-10-05T06:00": {
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T08:00:00+99:59",
+      "end": "2026-10-05T06:00:00.000Z",
+      "location": "B12",
+      "calendarId": "cal-1"
+    },
     "C-1, droit cm, 2026-11-02T07:00": {
       "uid": "C-1",
       "title": "Droit CM",
@@ -439,6 +574,30 @@
       "location": "B12",
       "calendarId": "cal-2"
     },
+    "C-2, cal-2": {
+      "uid": "C-2",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B12",
+      "calendarId": "cal-2"
+    },
+    "C-2, room C3, cal-2": {
+      "uid": "C-2",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "C3",
+      "calendarId": "cal-2"
+    },
+    "C-1, cal-2": {
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "2026-10-05T06:00:00.000Z",
+      "end": "2026-10-05T08:00:00.000Z",
+      "location": "B12",
+      "calendarId": "cal-2"
+    },
     "C-1, cal-3": {
       "uid": "C-1",
       "title": "Algèbre TD",
@@ -462,14 +621,6 @@
       "end": "2026-10-05T08:00:00.000Z",
       "location": "B12",
       "calendarId": "cal-4"
-    },
-    "C-1, cal-2": {
-      "uid": "C-1",
-      "title": "Algèbre TD",
-      "start": "2026-10-05T06:00:00.000Z",
-      "end": "2026-10-05T08:00:00.000Z",
-      "location": "B12",
-      "calendarId": "cal-2"
     },
     "C-1, 2026-10-05T07:00, cal-2": {
       "uid": "C-1",
@@ -509,14 +660,6 @@
       "start": "2026-10-05T06:00:00.000Z",
       "end": "2026-10-05T08:00:00.000Z",
       "location": "B12",
-      "calendarId": "cal-2"
-    },
-    "C-2, room C3, cal-2": {
-      "uid": "C-2",
-      "title": "Algèbre TD",
-      "start": "2026-10-05T06:00:00.000Z",
-      "end": "2026-10-05T08:00:00.000Z",
-      "location": "C3",
       "calendarId": "cal-2"
     },
     "C-1, dev 👨💻": {
@@ -582,14 +725,6 @@
       "end": "2026-10-05T08:00:00.000Z",
       "location": "C3",
       "calendarId": "cal-1"
-    },
-    "C-2, cal-2": {
-      "uid": "C-2",
-      "title": "Algèbre TD",
-      "start": "2026-10-05T06:00:00.000Z",
-      "end": "2026-10-05T08:00:00.000Z",
-      "location": "B12",
-      "calendarId": "cal-2"
     },
     "C-2, droit": {
       "uid": "C-2",
@@ -782,6 +917,33 @@
       "expected": { "rule": 2, "found": [0] }
     },
     {
+      "name": "twin, both without room: moved, and the twin takes the edit (known limit)",
+      "before": ["C-1, no room", "C-2, no room"],
+      "after": ["C-1, 2026-10-05T07:00, no room", "C-2, no room"],
+      "expected": { "rule": 2, "found": [1] }
+    },
+    {
+      "name": "half an emoji in its texts, then U+FFFD",
+      "before": ["broken: xhalf emoji, dev U+FFFD, room Bhalf emoji"],
+      "after": ["xU+FFFD, dev U+FFFD, room BU+FFFD"],
+      "expected": { "rule": 1, "found": [0] }
+    },
+    {
+      "name": "half an emoji in its title and room, recreated",
+      "before": ["broken: C-1, dev U+FFFD, room Bhalf emoji"],
+      "after": ["C-2, dev U+FFFD, room BU+FFFD"],
+      "expected": { "rule": 2, "found": [0] }
+    },
+    {
+      "name": "a class with an impossible offset",
+      "before": ["C-1"],
+      "after": [
+        "C-1, 2026-10-05T08:00, until 2026-10-05T06:00",
+        "C-1, 2026-10-05T07:00"
+      ],
+      "expected": { "rule": 4, "found": [1] }
+    },
+    {
       "name": "id used again for another class",
       "before": ["C-1"],
       "after": ["C-1, droit cm, 2026-11-02T07:00"],
@@ -843,6 +1005,48 @@
       "before": ["1", "1, anglais, room L2, cal-2", "9, droit cm"],
       "after": ["9, droit cm", "1, anglais, room L2, cal-2"],
       "expected": null
+    },
+    {
+      "name": "one id and one start in two calendars: cancelled, and its calendar shows no class",
+      "before": ["1", "1, anglais, room L2, cal-2"],
+      "after": ["1, anglais, room L2, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "expected": null
+    },
+    {
+      "name": "one id and one title in two calendars: cancelled, and its calendar shows no class",
+      "before": ["1", "1, 2026-10-05T07:00, cal-2"],
+      "after": ["1, 2026-10-05T07:00, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "expected": null
+    },
+    {
+      "name": "one id and one start in two calendars: its calendar was removed",
+      "before": ["1", "1, anglais, room L2, cal-2"],
+      "after": ["1, anglais, room L2, cal-2"],
+      "calendars": ["cal-2"],
+      "expected": { "rule": 4, "found": [0] }
+    },
+    {
+      "name": "cancelled, its calendar shows no class, and another one has its title, time and room",
+      "before": ["C-1"],
+      "after": ["C-2, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "expected": null
+    },
+    {
+      "name": "cancelled, its calendar shows no class, and another one has its title and time",
+      "before": ["C-1"],
+      "after": ["C-2, room C3, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "expected": null
+    },
+    {
+      "name": "its calendar shows no class, and another one has the same class",
+      "before": ["C-1", "C-1, cal-2"],
+      "after": ["C-1, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "expected": { "rule": 1, "found": [0] }
     },
     {
       "name": "one id and one title in two calendars: cancelled in its own",
@@ -1095,6 +1299,21 @@
       "expected": null
     },
     {
+      "name": "with the start \"2026-10-06T06:00:00+24:00\"",
+      "copy": {
+        "uid": "C-1",
+        "title": "Algèbre TD",
+        "titleKey": "algèbre td",
+        "start": "2026-10-06T06:00:00+24:00",
+        "end": "2026-10-05T08:00:00Z",
+        "location": "B12",
+        "calendarId": "cal-1",
+        "hadTwin": false
+      },
+      "timetable": ["C-1"],
+      "expected": null
+    },
+    {
       "name": "without id, one class in its room",
       "copy": {
         "title": "Algèbre TD",
@@ -1310,6 +1529,20 @@
       }
     },
     {
+      "name": "with half an emoji in its texts",
+      "timetable": ["broken: xhalf emoji, dev U+FFFD, room Bhalf emoji"],
+      "copy": {
+        "uid": "x\ufffd",
+        "title": "Dev \ufffd",
+        "titleKey": "dev \ufffd",
+        "start": "2026-10-05T06:00:00Z",
+        "end": "2026-10-05T08:00:00Z",
+        "location": "B\ufffd",
+        "calendarId": "cal-1",
+        "hadTwin": false
+      }
+    },
+    {
       "name": "without end",
       "timetable": ["C-1, no end"],
       "copy": {
@@ -1339,7 +1572,7 @@
       ],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1353,7 +1586,7 @@
           "hidden": true
         },
         {
-          "key": "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
+          "key": "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1372,8 +1605,8 @@
           {
             "found": [0],
             "records": [
-              "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
-              "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+              "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
+              "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
             ],
             "hidden": true,
             "exam": "forced"
@@ -1387,7 +1620,7 @@
       "timetable": ["C-1, 2026-10-05T07:00"],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1402,7 +1635,7 @@
           "hidden": true
         },
         {
-          "key": "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
+          "key": "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1421,8 +1654,8 @@
           {
             "found": [0],
             "records": [
-              "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
-              "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+              "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
+              "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
             ],
             "hidden": true,
             "exam": "dismissed"
@@ -1436,7 +1669,7 @@
       "timetable": ["C-1, 2026-10-05T07:00"],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1451,7 +1684,7 @@
           "hidden": true
         },
         {
-          "key": "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
+          "key": "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1471,8 +1704,8 @@
           {
             "found": [0],
             "records": [
-              "e1062e691d94d20200a2ea4a05ebf54d244e77002ecf3fe6c90898899a7a08c8",
-              "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+              "3d05124d7c378729ecda7f8a385fa29d8ca315a6d9ca9acbcc2a2ce2029c8551",
+              "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
             ],
             "hidden": null,
             "exam": null
@@ -1486,21 +1719,7 @@
       "timetable": ["C-1, 2026-10-05T07:00"],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
-          "class": {
-            "uid": "C-1",
-            "title": "Algèbre TD",
-            "titleKey": "algèbre td",
-            "start": "2026-10-05T06:00:00Z",
-            "end": "2026-10-05T08:00:00Z",
-            "location": "B12",
-            "calendarId": "cal-1",
-            "hadTwin": false
-          },
-          "exam": "forced"
-        },
-        {
-          "key": "780a6c3a283f23a76c14347a2ec13f5afa62bb0674261f357e76c5060f1fb958",
+          "key": "c123c6578f52a32962875f35115e4772ddf9815f52d444c2c12f40ef8cc7221f",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1513,6 +1732,20 @@
           },
           "exam": "dismissed",
           "hidden": false
+        },
+        {
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
+          "class": {
+            "uid": "C-1",
+            "title": "Algèbre TD",
+            "titleKey": "algèbre td",
+            "start": "2026-10-05T06:00:00Z",
+            "end": "2026-10-05T08:00:00Z",
+            "location": "B12",
+            "calendarId": "cal-1",
+            "hadTwin": false
+          },
+          "exam": "forced"
         }
       ],
       "expected": {
@@ -1520,11 +1753,11 @@
           {
             "found": [0],
             "records": [
-              "780a6c3a283f23a76c14347a2ec13f5afa62bb0674261f357e76c5060f1fb958",
-              "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+              "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
+              "c123c6578f52a32962875f35115e4772ddf9815f52d444c2c12f40ef8cc7221f"
             ],
             "hidden": false,
-            "exam": "dismissed"
+            "exam": "forced"
           }
         ],
         "notFound": []
@@ -1535,7 +1768,7 @@
       "timetable": ["C-9, droit cm, 2026-10-06T06:00, room A1"],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1550,7 +1783,7 @@
           "exam": "dismissed"
         },
         {
-          "key": "d0718b941ec0daa6f5e92c012c37858b00a256bd8d5fb85bd952f6a0c48dfcdf",
+          "key": "cc712403ea2c433067389fa8b3801640bed079946f2246b9bb6a63b9cfd8d4c5",
           "class": {
             "uid": "C-9",
             "title": "Droit CM",
@@ -1569,13 +1802,13 @@
           {
             "found": [0],
             "records": [
-              "d0718b941ec0daa6f5e92c012c37858b00a256bd8d5fb85bd952f6a0c48dfcdf"
+              "cc712403ea2c433067389fa8b3801640bed079946f2246b9bb6a63b9cfd8d4c5"
             ],
             "exam": "forced"
           }
         ],
         "notFound": [
-          "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+          "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
         ]
       }
     },
@@ -1584,7 +1817,7 @@
       "timetable": ["1", "1, anglais, 2026-10-05T07:00, room L2, cal-2"],
       "records": [
         {
-          "key": "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8",
+          "key": "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213",
           "class": {
             "uid": "1",
             "title": "Algèbre TD",
@@ -1598,7 +1831,7 @@
           "hidden": true
         },
         {
-          "key": "ec9fb2b761675c756cd1d5b0d8ad30bdab6795428022479833f9324fe2ba1d01",
+          "key": "fbb06c542415b69fd66a2e4a1b9a24338386d11a1b3125ff0cb5be500b5b107f",
           "class": {
             "uid": "1",
             "title": "Anglais",
@@ -1617,14 +1850,14 @@
           {
             "found": [0],
             "records": [
-              "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8"
+              "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213"
             ],
             "hidden": true
           },
           {
             "found": [1],
             "records": [
-              "ec9fb2b761675c756cd1d5b0d8ad30bdab6795428022479833f9324fe2ba1d01"
+              "fbb06c542415b69fd66a2e4a1b9a24338386d11a1b3125ff0cb5be500b5b107f"
             ],
             "exam": "forced"
           }
@@ -1637,7 +1870,7 @@
       "timetable": ["1", "1, anglais, 2026-10-05T07:00, room L2, cal-2"],
       "records": [
         {
-          "key": "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8",
+          "key": "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213",
           "class": {
             "uid": "1",
             "title": "Algèbre TD",
@@ -1656,7 +1889,7 @@
           {
             "found": [0],
             "records": [
-              "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8"
+              "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213"
             ],
             "hidden": true
           }
@@ -1672,7 +1905,7 @@
       ],
       "records": [
         {
-          "key": "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8",
+          "key": "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213",
           "class": {
             "uid": "1",
             "title": "Algèbre TD",
@@ -1689,7 +1922,34 @@
       "expected": {
         "marked": [],
         "notFound": [
-          "c21a994f78232a8f378e5b9505bd177edde47f55892f2b9d2254b47e3018f3d8"
+          "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213"
+        ]
+      }
+    },
+    {
+      "name": "two classes with one id and one start in two calendars: the marked one is cancelled, and its calendar shows no class",
+      "timetable": ["1, anglais, room L2, cal-2"],
+      "calendars": ["cal-1", "cal-2"],
+      "records": [
+        {
+          "key": "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213",
+          "class": {
+            "uid": "1",
+            "title": "Algèbre TD",
+            "titleKey": "algèbre td",
+            "start": "2026-10-05T06:00:00Z",
+            "end": "2026-10-05T08:00:00Z",
+            "location": "B12",
+            "calendarId": "cal-1",
+            "hadTwin": false
+          },
+          "hidden": true
+        }
+      ],
+      "expected": {
+        "marked": [],
+        "notFound": [
+          "b6a728e0cd9436782ba4feb71e0783006a3ed7e92f029f5aa37cd5eb6c5d8213"
         ]
       }
     },
@@ -1698,7 +1958,7 @@
       "timetable": ["C-1", "C-1, cal-2"],
       "records": [
         {
-          "key": "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3",
+          "key": "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0",
           "class": {
             "uid": "C-1",
             "title": "Algèbre TD",
@@ -1717,7 +1977,7 @@
           {
             "found": [0, 1],
             "records": [
-              "e9cfa622ac683612ce3025b62e6c2293fcc6548b6cd1e632e46cea07657271f3"
+              "92ac1139b2c9f614f71e861b9c067f6dbe7c0ad833725eac180a9ea820b355e0"
             ],
             "hidden": true
           }
@@ -1730,20 +1990,20 @@
       "timetable": ["C-1"],
       "records": [
         {
-          "key": "07e9a9696557f5c8f882be06e799bc096a740341e798ddd7337614f5ffc1a070",
+          "key": "1d61de825f6236271fd8c1c557cc0904f069593c7f7f0da17097b8b0b28b7fc4",
           "class": { "uid": "C-1" },
           "hidden": true
         },
         {
-          "key": "3764ac4a57122f9f42c9c0dd2d0dea6f30f86ec0ace382bef2cef586933176fe",
+          "key": "006682fc1b421d5fca3a5fa89487dbaeb1b81323d9b38c91f5d6ede7f850b273",
           "hidden": true
         }
       ],
       "expected": {
         "marked": [],
         "notFound": [
-          "07e9a9696557f5c8f882be06e799bc096a740341e798ddd7337614f5ffc1a070",
-          "3764ac4a57122f9f42c9c0dd2d0dea6f30f86ec0ace382bef2cef586933176fe"
+          "1d61de825f6236271fd8c1c557cc0904f069593c7f7f0da17097b8b0b28b7fc4",
+          "006682fc1b421d5fca3a5fa89487dbaeb1b81323d9b38c91f5d6ede7f850b273"
         ]
       }
     }

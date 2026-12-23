@@ -41,8 +41,9 @@ import {
   matchClassMarks,
 } from "@timecalendar/client-core/classes"
 
-// Once per refresh, with every class of every calendar.
-const timetable = indexTimetable(events)
+// Once per refresh, with every class of every calendar, and the student's own
+// list of calendars.
+const timetable = indexTimetable(events, savedCalendars)
 
 // A task: store the copy, then look for its class at each display.
 const owner = copyClass(event, timetable)
@@ -72,6 +73,12 @@ The rules, the closest first:
 - Give the school's own title, whole, and never the name the student chose. Give
   the classes of the calendars the student switched off too: a class that is only
   out of sight is not lost.
+- `savedCalendars` is the list the student manages, whole: also the calendars that
+  are empty, switched off, still loading or that failed to refresh. Never build it
+  from the classes, nor from the answers of the server. A calendar missing from it
+  counts as removed, and an edit on one of its classes may then go to a class of
+  another calendar. While a calendar loads, its edits are
+  only not found: store nothing because of that.
 - A start is an ISO instant with its offset. `copyClass` and `getClassMarkKey`
   return null for a class without a usable id or start: it cannot be marked.
 - Never rewrite a copy after a match, and keep an edit whose class is not found:
@@ -79,17 +86,23 @@ The rules, the closest first:
 - Two events with the same id, title and start are one class, even in two
   calendars: `events` holds both, and they share their marks. Two different
   classes with one id each keep their own.
-- After rule 1, only the calendar of the copy is searched while the timetable has
-  it, and every calendar once it is gone. An id such as "1" means nothing in
+- After rule 1, only the calendar of the copy is searched while the student has it,
+  and every calendar once it is removed. An id such as "1" means nothing in
   another calendar.
 - When several records match one class, each field comes from the closest rule
   that carries it, then from the smallest key. An absent field was never set, a
   null one was cleared and counts.
-- The key of a record is the SHA-256 of the trimmed id, the title key and the
-  start in UTC to the second, joined by line breaks. `getIdOnlyMarkKey` makes the
-  key of a mark saved before copies existed, whose class is no longer known.
-  `examples/classes.json` freezes both: another key for the same class would
-  rename records in every account.
+- The key of a record is the SHA-256, in lower-case hexadecimal, of four lines
+  joined by a line break: the word `class`, the trimmed id, the title key, and the
+  start in UTC to the second. `getIdOnlyMarkKey` makes the key of a mark saved
+  before copies existed, whose class is no longer known: the word `id`, then the
+  trimmed id. `examples/classes.json` freezes both: another key for the same class
+  would rename records in every account.
+- Half an emoji in an id, a title or a place is read as U+FFFD everywhere: in the
+  timetable, in the copy and in the key.
+- Known limits, kept in the examples: two classes of one course that swap their
+  times keep the edit on the date, and a twin in the same room, or without room
+  like the marked class, takes the edit when that class moves or is cancelled.
 - SHA-256 is written in the package: WebCrypto only answers with a promise, on
   secure pages, and the phone's engine does not have it. The tests compare it
   with Node's.

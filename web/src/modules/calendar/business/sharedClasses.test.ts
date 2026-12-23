@@ -24,14 +24,20 @@ type FeedClass = {
 }
 const classes: Record<string, FeedClass> = examples.classes
 
-/** The timetable the website shows, and the class each event comes from. */
-function openTimetable(names: readonly string[]) {
+/**
+ * The timetable the website shows, and the class each event comes from. The
+ * example names the calendars when one of them shows no class, or is removed.
+ */
+function openTimetable(
+  names: readonly string[],
+  { calendars: saved }: { calendars?: string[] | undefined } = {},
+) {
   const feed = names.map((name) => {
     const event = classes[name]
     if (!event) throw new Error(`Unknown class ${name}`)
     return event
   })
-  const ids = [...new Set(feed.map(({ calendarId }) => calendarId))]
+  const ids = saved ?? [...new Set(feed.map(({ calendarId }) => calendarId))]
   const synced = parseSyncedCalendars(
     ids.map((id) => ({
       calendar: { id, token: id },
@@ -64,7 +70,7 @@ function openTimetable(names: readonly string[]) {
         event.calendarId === calendarId,
     )
   }
-  return { events, eventOf, timetable: indexTimetable(events) }
+  return { events, eventOf, timetable: indexTimetable(events, calendars) }
 }
 
 /** The website drops an event without id, title or valid start. */
@@ -83,11 +89,11 @@ describe("the website finds a class as the shared rules do", () => {
     examples.changes.filter(({ before, after }) =>
       [...before, ...after].every(isShown),
     ),
-  )("follows a class: $name", ({ before, after, expected }) => {
+  )("follows a class: $name", ({ before, after, expected, ...example }) => {
     const past = openTimetable(before)
     const edited = past.eventOf(0)
     if (!edited) throw new Error("The website dropped the class")
-    const today = openTimetable(after)
+    const today = openTimetable(after, example)
 
     const match = findClass(copyClass(edited, past.timetable), today.timetable)
     expect(match?.rule).toBe(expected?.rule)
@@ -97,7 +103,10 @@ describe("the website finds a class as the shared rules do", () => {
   })
 
   it.each(examples.marks)("finds marks: $name", (example) => {
-    const { events, eventOf, timetable } = openTimetable(example.timetable)
+    const { events, eventOf, timetable } = openTimetable(
+      example.timetable,
+      example,
+    )
     const { marksOf, notFound } = matchClassMarks(
       example.records as ClassMarkRecord[],
       timetable,
