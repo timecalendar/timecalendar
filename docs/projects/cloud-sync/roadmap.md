@@ -6,7 +6,8 @@ status: approved
 # Roadmap
 
 Four epics, 49 tickets. The project starts when version 4 is out: what comes before is in
-[Before version 4](../v4-launch/README.md). The first two epics need no account. The third starts only after a check
+[Before version 4](../v4-launch/README.md). Eight tickets start earlier, at the owner's request: T03, T04, T08 and T11 to
+T15, without any change to the phone app until version 4 is out ([Delivery](README.md#delivery)). The first two epics need no account. The third starts only after a check
 of three numbers. The fourth brings the website into the account.
 
 ## Sequencing principles
@@ -101,10 +102,11 @@ and applied before the tickets start.
 **Conditions**
 
 - [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three additions.
-  *Owner.* Used by every ticket.
-- [ ] The share of production calendars whose classes have random or missing ids is counted, with one read-only
+  *Owner.* Used by every ticket, except T03, T04, T08 and T11 to T15, whose phone half waits for it.
+- [x] The share of production calendars whose classes have random or missing ids is counted, with one read-only
   query, the one that also prepares the launch of version 4. Above 5%, [D06](decisions/D06-class-identity.md) is reviewed
-  before going on. *Owner, 10 minutes.* Used by T08, T09 and T10.
+  before going on. *Owner, 10 minutes.* Used by T08, T09 and T10. Measured on 2026-12-23 on a sample of production
+  calendars: well below the limit, so D06 stands.
 - [ ] v4.0 is public in both stores for two weeks, with quiet crash reports. *Owner.* Used by T09 and T10.
 - [ ] The check before E03 is done and its three numbers are written in this file. *Owner, one query and a
   count of messages.* Used by every ticket of E03 and E04.
