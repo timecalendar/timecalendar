@@ -2,7 +2,7 @@ import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
-import { MAX_CALENDARS } from "../store/workspaceReducers"
+import { MAX_CALENDARS } from "../store/workspaceDefaults"
 
 // Input schemas of the calendar server functions. Their inputs come from the
 // browser: they are checked again on the server before reaching the API.

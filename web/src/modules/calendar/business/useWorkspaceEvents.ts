@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react"
 import { useShallow } from "zustand/react/shallow"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { DEFAULT_CALENDAR_NAME } from "../store/workspaceReducers"
+import { DEFAULT_CALENDAR_NAME } from "../store/workspaceDefaults"
 import type { SavedCalendar } from "../types"
 import {
   applyWorkspaceOverrides,

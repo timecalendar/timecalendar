@@ -8,8 +8,10 @@ import {
   normalizeSubjectKey,
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
-import { CALENDAR_COLORS } from "../store/workspaceReducers"
+import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
+import { markedClassId } from "./classId"
+import { cutTitle } from "./longTitles"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -33,10 +35,10 @@ export function applyWorkspaceOverrides(
     const rawTitle = event.originalTitle ?? event.title
     const key = normalizeSubjectKey(rawTitle)
     const rule = key ? subjects[key] : undefined
-    const displayTitle = formatSubjectDisplayTitle(rawTitle, rule)
+    const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
     const resolution = resolveExamStatus(
       {
-        uid: event.uid,
+        uid: markedClassId(event.uid),
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
         originalTitle: rawTitle,
@@ -108,7 +110,7 @@ export function collectDistinctSubjects(
       return {
         key,
         rawTitle: info.rawTitle,
-        displayTitle: formatSubjectDisplayTitle(info.rawTitle, rule),
+        displayTitle: formatSubjectDisplayTitle(cutTitle(info.rawTitle), rule),
         feedColor: info.feedColor,
         effectiveColor: rule?.customColor ?? info.feedColor,
         occurrences: info.occurrences,

@@ -3,7 +3,7 @@ import {
   type CalendarSyncHistory,
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
-import { useWorkspaceActions, useWorkspaceStore } from "../store/calendarStore"
+import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import { isRefreshDue } from "./calendarFreshness"
 
 // The store is read when the event happens, so a success that another tab just
@@ -22,7 +22,6 @@ const refreshesOnReturn = (history: CalendarSyncHistory) =>
  */
 export function useCalendarSync() {
   const calendars = useWorkspaceStore((state) => state.calendars)
-  const { applySyncResults } = useWorkspaceActions()
   const tokens = useMemo(
     () => [...new Set(calendars.map((c) => c.token))].sort(),
     [calendars],
@@ -31,8 +30,12 @@ export function useCalendarSync() {
   const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
-    if (query.data) applySyncResults(query.data.results, query.data.syncedAt)
-  }, [query.data, applySyncResults])
+    if (query.data)
+      void workspaceActions.applySyncResults(
+        query.data.results,
+        query.data.syncedAt,
+      )
+  }, [query.data])
 
   const lastSyncedAt = useMemo(() => {
     const times = calendars
