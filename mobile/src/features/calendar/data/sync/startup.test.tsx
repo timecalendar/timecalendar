@@ -315,6 +315,27 @@ describe("a return to the app", () => {
     expect(requests()).toBe(3)
   })
 
+  it("forgets a failure once a refresh works, even with an earlier date", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    // Fails at 08:00 by a clock that is ahead, works at 07:59 by the right one.
+    mockFetch.mockImplementationOnce(offline)
+    atMinute(60)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    atMinute(59)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    atMinute(66)
+    await comeBack()
+    expect(requests()).toBe(3)
+    atMinute(74)
+    await comeBack()
+    expect(requests()).toBe(4)
+  })
+
   it("ignores a success dated in the future", async () => {
     await launch()
     atMinute(-120)
