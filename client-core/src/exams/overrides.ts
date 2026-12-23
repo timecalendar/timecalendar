@@ -1,9 +1,10 @@
-import { normalizeSubjectKey } from "../subjects"
+import type { SubjectKey } from "../subjects"
 
 // The student's own exam marks, in three states (forced, dismissed, automatic):
 //  - occurrence lists (`forcedUids` / `dismissedUids`) target one session;
 //  - subject lists (`forcedSubjects` / `dismissedSubjects`) target every
-//    session whose title has the same subject key.
+//    session whose title has the same subject key. The functions take that key
+//    as it is: the caller computes it once from the title.
 // Occurrence overrides always beat subject overrides, which beat automatic
 // detection (server type / title keyword).
 
@@ -97,10 +98,9 @@ export function withClearedExamUid(
 
 export function withForcedExamSubject(
   set: ExamOverridesSet,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
 ): ExamOverridesSet {
-  const key = normalizeSubjectKey(rawTitleOrKey)
   if (key === "") return set
   const base =
     uidToClear === undefined ? set : withClearedExamUid(set, uidToClear)
@@ -113,10 +113,9 @@ export function withForcedExamSubject(
 
 export function withDismissedExamSubject(
   set: ExamOverridesSet,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
 ): ExamOverridesSet {
-  const key = normalizeSubjectKey(rawTitleOrKey)
   if (key === "") return set
   const base =
     uidToClear === undefined ? set : withClearedExamUid(set, uidToClear)
@@ -129,10 +128,9 @@ export function withDismissedExamSubject(
 
 export function withClearedExamSubject(
   set: ExamOverridesSet,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
 ): ExamOverridesSet {
-  const key = normalizeSubjectKey(rawTitleOrKey)
   if (key === "") return set
   const base =
     uidToClear === undefined ? set : withClearedExamUid(set, uidToClear)
@@ -145,9 +143,8 @@ export function withClearedExamSubject(
 
 export function getSubjectExamOverride(
   set: ExamOverridesSet,
-  rawTitleOrKey: string | undefined,
+  key: SubjectKey,
 ): SubjectExamOverride {
-  const key = normalizeSubjectKey(rawTitleOrKey)
   if (key === "") return "auto"
   if (set.forcedSubjects.includes(key)) return "forced"
   if (set.dismissedSubjects.includes(key)) return "dismissed"

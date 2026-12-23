@@ -1,5 +1,5 @@
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import { subjectKeyOf } from "../../business/subjectIdentity"
 import type { WorkspaceEvent } from "../../types"
 import { EventDetailBody } from "./EventDetailBody"
 import { EventDetailTitleUI } from "./EventDetailTitleUI"
@@ -29,10 +29,7 @@ export function EventDetailSheet({
 }: EventDetailSheetProps) {
   // An untitled course has no subject to customize.
   const customizeSubject =
-    editable &&
-    event &&
-    onCustomizeSubject &&
-    normalizeSubjectKey(event.originalTitle ?? event.title) !== ""
+    editable && event && onCustomizeSubject && subjectKeyOf(event) !== ""
       ? () => onCustomizeSubject(event)
       : undefined
   const hasOptions =

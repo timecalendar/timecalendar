@@ -5,7 +5,10 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { StatusBadge } from "@timecalendar/design/components"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
-import type { DistinctSubject } from "../../business/subjectOverrides"
+import {
+  displayFeedTitle,
+  type DistinctSubject,
+} from "../../business/subjectOverrides"
 
 const ellipsis = {
   overflow: "hidden",
@@ -22,6 +25,7 @@ export function SubjectRowUI({
   onSelect: () => void
 }) {
   const { t } = useTranslation("calendar")
+  const feedTitle = displayFeedTitle(subject.rawTitle)
   const sessions = t("subjects.row.sessions", { count: subject.occurrences })
   return (
     <ButtonBase
@@ -70,9 +74,9 @@ export function SubjectRowUI({
           variant="caption"
           sx={{ ...ellipsis, color: "text.secondary", display: "block" }}
         >
-          {subject.displayTitle !== subject.rawTitle
+          {subject.displayTitle !== feedTitle
             ? t("subjects.row.renamed", {
-                rawTitle: subject.rawTitle,
+                rawTitle: feedTitle,
                 sessions,
               })
             : sessions}

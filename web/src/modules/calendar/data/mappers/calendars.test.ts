@@ -112,8 +112,22 @@ describe("parseCalendarEvent", () => {
   })
 
   it("bounds very long strings", () => {
-    const event = parseCalendarEvent(rawEvent({ title: "x".repeat(1000) }))
-    expect(event?.title.length).toBeLessThanOrEqual(300)
+    const event = parseCalendarEvent(rawEvent({ location: "x".repeat(1000) }))
+    expect(event?.location).toHaveLength(300)
+  })
+
+  it("keeps the title and the tags whole", () => {
+    const title = `${"x".repeat(1000)} Jury`
+    const names = Array.from({ length: 40 }, (_, i) => `${"t".repeat(70)}${i}`)
+    const event = parseCalendarEvent(
+      rawEvent({ title: ` ${title} `, tags: names.map((name) => ({ name })) }),
+    )
+    expect(event?.title).toBe(title)
+    expect(event?.tags.map((tag) => tag.name)).toEqual(names)
+  })
+
+  it("reads an exam type whatever its case and spaces", () => {
+    expect(parseCalendarEvent(rawEvent({ type: " Exam " }))?.type).toBe("exam")
   })
 })
 

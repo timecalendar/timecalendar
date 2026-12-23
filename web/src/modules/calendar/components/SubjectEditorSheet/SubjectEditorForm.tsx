@@ -10,7 +10,10 @@ import {
   SUBJECT_NOTE_MAX_LENGTH,
   SUBJECT_TITLE_MAX_LENGTH,
 } from "@timecalendar/client-core/limits"
-import type { DistinctSubject } from "../../business/subjectOverrides"
+import {
+  displayFeedTitle,
+  type DistinctSubject,
+} from "../../business/subjectOverrides"
 import type { FormHelpers } from "../../types"
 import { buildSubjectPreviewEvent } from "./subjectPreviewEvent"
 import { SubjectColorPickerUI } from "./SubjectColorPickerUI"
@@ -53,6 +56,7 @@ export function SubjectEditorForm({
   onCancel,
 }: SubjectEditorFormProps) {
   const { t } = useTranslation("calendar")
+  const feedTitle = displayFeedTitle(subject.rawTitle)
   const { control, handleSubmit, setError, reset, setValue, formState } =
     useForm<SubjectEditorValues>({
       resolver: zodResolver(schema),
@@ -83,13 +87,13 @@ export function SubjectEditorForm({
               fullWidth
               size="small"
               label={t("subjects.editor.nameLabel")}
-              placeholder={subject.rawTitle}
+              placeholder={feedTitle}
               error={fieldState.invalid}
               slotProps={{
                 htmlInput: { maxLength: SUBJECT_TITLE_MAX_LENGTH },
               }}
               helperText={t("subjects.editor.originalName", {
-                name: subject.rawTitle,
+                name: feedTitle,
               })}
             />
           )}

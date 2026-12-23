@@ -20,4 +20,6 @@ depend on the package yet.
   phone's files (`test/phone.test.ts`). Change a rule in both copies at once,
   and add its example.
 - Students' saved customizations are stored under the subject key: a change to
-  `normalizeSubjectKey` loses them.
+  `normalizeSubjectKey` loses them. Compute it once, from a raw title, and use a
+  stored key as it is: the key of a key can be the key of another subject. The
+  `SubjectKey` type tells the two apart.

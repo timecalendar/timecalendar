@@ -1,5 +1,6 @@
 import rules from "@timecalendar/client-core/examples/rules.json"
 import { describe, expect, it } from "vitest"
+import { parseCalendarEvent } from "../data/mappers/calendars"
 import { saveSubjectRule } from "../store/subjectReducers"
 import { EMPTY_WORKSPACE } from "../store/workspaceReducers"
 import type { WorkspaceEvent } from "../types"
@@ -32,9 +33,22 @@ const makeEvent = (overrides: Partial<WorkspaceEvent>): WorkspaceEvent => ({
   ...overrides,
 })
 
+/** A course as the school's feed gives it, read by the real parser. */
+const feedEvent = (raw: Record<string, unknown>): WorkspaceEvent => {
+  const parsed = parseCalendarEvent({
+    uid: "ev-0",
+    type: "td",
+    startsAt: "2026-12-15T08:00:00.000Z",
+    endsAt: "2026-12-15T10:00:00.000Z",
+    ...raw,
+  })
+  if (!parsed) throw new Error("The parser dropped the event")
+  return makeEvent(parsed)
+}
+
 const typeOf = (title: string) =>
   applyWorkspaceOverrides(
-    [makeEvent({ title })],
+    [feedEvent({ title, type: "class" })],
     {},
     EMPTY_WORKSPACE.examOverrides,
   )[0]?.type
@@ -44,9 +58,12 @@ describe("the calendar follows the shared rules", () => {
     expect(typeOf(title)).toBe("exam")
   })
 
-  it.each(rules.examTitles.notExam)("shows %j as a class", (title) => {
-    expect(typeOf(title)).toBe("class")
-  })
+  it.each(rules.examTitles.notExam.filter(Boolean))(
+    "shows %j as a class",
+    (title) => {
+      expect(typeOf(title)).toBe("class")
+    },
+  )
 
   it.each(rules.subjectKeys)("files $title under $key", ({ title, key }) => {
     const subjects = collectDistinctSubjects(
@@ -82,32 +99,51 @@ describe("the calendar follows the shared rules", () => {
     expect(rule?.customColor ?? null).toBe(color)
   })
 
-  // Personal events do not exist on the website.
-  it.each(rules.examStatuses.filter((example) => !("source" in example.event)))(
-    "resolves $name",
-    ({ event, overrides, expected }) => {
-      const raw = event as {
-        uid?: string
-        type?: string
-        title: string | null
-        originalTitle?: string
-        tags: string[]
-      }
-      const [shown] = applyWorkspaceOverrides(
-        [
-          makeEvent({
+  // The website has no personal event, and its parser drops untitled ones.
+  it.each(
+    rules.examStatuses.filter(
+      ({ event }) => !("source" in event) && event.title !== null,
+    ),
+  )("resolves $name", ({ event, overrides, expected }) => {
+    const raw = event as {
+      uid?: string
+      type?: string
+      title: string
+      originalTitle?: string
+      tags: string[]
+    }
+    const [shown] = applyWorkspaceOverrides(
+      [
+        {
+          ...feedEvent({
+            ...raw,
             uid: raw.uid ?? "ev-0",
-            title: raw.title ?? "",
-            type: raw.type?.trim().toLowerCase() === "exam" ? "exam" : "td",
             tags: raw.tags.map((name) => ({ name, color: "#000000" })),
-            ...(raw.originalTitle ? { originalTitle: raw.originalTitle } : {}),
           }),
-        ],
+          ...(raw.originalTitle ? { originalTitle: raw.originalTitle } : {}),
+        },
+      ],
+      {},
+      overrides,
+    )
+    expect(shown?.examResolution).toMatchObject(expected)
+    expect(shown?.type === "exam").toBe(expected.isExam)
+  })
+
+  it.each(rules.examTypes)("reads the type $type", ({ type, isExam }) => {
+    expect(feedEvent({ title: "Maths", type }).type === "exam").toBe(isExam)
+  })
+
+  it.each(rules.examLookups.filter(({ title }) => title.trim() !== ""))(
+    "presents $title as $examRule in the list of subjects",
+    ({ title, overrides, examRule }) => {
+      const [subject] = collectDistinctSubjects(
+        [feedEvent({ title })],
         {},
         overrides,
       )
-      expect(shown?.examResolution).toMatchObject(expected)
-      expect(shown?.type === "exam").toBe(expected.isExam)
+      expect(subject?.examRule).toBe(examRule)
+      expect(subject?.isCustomized).toBe(examRule !== "auto")
     },
   )
 })

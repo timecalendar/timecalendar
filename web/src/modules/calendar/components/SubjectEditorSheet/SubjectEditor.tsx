@@ -29,6 +29,7 @@ export function SubjectEditor({
 
   const save = (values: SubjectEditorValues) => {
     actions.saveSubjectRule({
+      key: subject.key,
       rawTitle: subject.rawTitle,
       customTitle: values.customTitle,
       customColor: values.color === feedColor ? undefined : values.color,

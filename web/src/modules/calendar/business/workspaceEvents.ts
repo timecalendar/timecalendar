@@ -4,9 +4,10 @@ import {
   resolveExamStatus,
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceReducers"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
+import { feedTitleOf, subjectKeyIn } from "./subjectIdentity"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -27,8 +28,8 @@ export function applyWorkspaceOverrides(
 ): WorkspaceEvent[] {
   const lookup = toExamOverridesLookup(examOverrides)
   return events.map((event) => {
-    const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const rawTitle = feedTitleOf(event)
+    const key = subjectKeyIn({ subjects, examOverrides }, rawTitle)
     const rule = key ? subjects[key] : undefined
     const displayTitle = formatSubjectDisplayTitle(rawTitle, rule)
     const resolution = resolveExamStatus(
@@ -37,6 +38,7 @@ export function applyWorkspaceOverrides(
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
         originalTitle: rawTitle,
+        subjectKey: key,
         tags: event.tags.map((tag) => tag.name),
       },
       lookup,
@@ -48,6 +50,7 @@ export function applyWorkspaceOverrides(
         : event.type
     return {
       ...event,
+      subjectKey: key,
       title: displayTitle,
       color: rule?.customColor ?? event.color,
       type: effectiveType,
@@ -69,12 +72,12 @@ export function collectDistinctSubjects(
   examOverrides: ExamOverridesSet,
 ): DistinctSubject[] {
   const byKey = new Map<
-    string,
+    SubjectKey,
     { rawTitle: string; feedColor: string; occurrences: number }
   >()
   for (const event of rawEvents) {
-    const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const rawTitle = feedTitleOf(event)
+    const key = subjectKeyIn({ subjects, examOverrides }, rawTitle)
     if (!key) continue
     const existing = byKey.get(key)
     if (existing) {
@@ -87,7 +90,8 @@ export function collectDistinctSubjects(
       })
     }
   }
-  for (const [key, rule] of Object.entries(subjects)) {
+  for (const [storedKey, rule] of Object.entries(subjects)) {
+    const key = storedKey as SubjectKey
     if (!byKey.has(key)) {
       byKey.set(key, {
         rawTitle: rule.rawTitle,

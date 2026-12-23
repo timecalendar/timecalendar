@@ -1,3 +1,4 @@
+import { isExamType } from "@timecalendar/client-core/exams"
 import {
   EVENT_TYPES,
   type CalendarEventData,
@@ -10,12 +11,13 @@ import {
 // The sync endpoint relays timetables scraped from school systems: every field
 // is treated as untrusted. Malformed events are dropped (never the whole
 // calendar), strings are trimmed and bounded, and colours must be opaque
-// `#RRGGBB` hex before they can reach a style.
+// `#RRGGBB` hex before they can reach a style. Titles and tags stay whole:
+// they tell which subject a course belongs to and whether it is an exam, and
+// are cut only where they are shown.
 
 export const DEFAULT_EVENT_COLOR = "#64748B"
 
 const MAX_EVENTS_PER_CALENDAR = 5000
-const MAX_TITLE = 300
 const MAX_TEXT = 4000
 const MAX_SHORT = 300
 const MAX_LIST = 30
@@ -43,7 +45,7 @@ export function sanitizeHexColor(
   return fallback
 }
 
-const text = (value: unknown, max: number): string | null => {
+const text = (value: unknown, max = Infinity): string | null => {
   if (typeof value !== "string") return null
   const trimmed = value.trim()
   if (!trimmed) return null
@@ -70,23 +72,24 @@ const parseTags = (value: unknown): CalendarEventTag[] =>
     ? value
         .filter(isRecord)
         .map((tag) => {
-          const name = text(tag.name, 60)
+          const name = text(tag.name)
           return name ? { name, color: sanitizeHexColor(tag.color) } : null
         })
         .filter((tag): tag is CalendarEventTag => tag !== null)
-        .slice(0, MAX_LIST)
     : []
 
-const parseType = (value: unknown): CalendarEventType =>
-  EVENT_TYPES.includes(value as CalendarEventType)
+const parseType = (value: unknown): CalendarEventType => {
+  if (typeof value === "string" && isExamType(value)) return "exam"
+  return EVENT_TYPES.includes(value as CalendarEventType)
     ? (value as CalendarEventType)
     : "class"
+}
 
 /** One untrusted event, or null when it lacks a uid, a title or a valid range. */
 export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   if (!isRecord(raw)) return null
   const uid = text(raw.uid, MAX_SHORT)
-  const title = text(raw.title, MAX_TITLE)
+  const title = text(raw.title)
   const start = parseInstant(raw.startsAt)
   const end = parseInstant(raw.endsAt)
   if (!uid || !title || !start || !end) return null

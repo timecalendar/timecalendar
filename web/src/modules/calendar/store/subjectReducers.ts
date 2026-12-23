@@ -10,7 +10,8 @@ import {
   withForcedExamSubject,
   withForcedExamUid,
 } from "@timecalendar/client-core/exams"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import { feedTitleOf, subjectKeyIn } from "../business/subjectIdentity"
 import {
   buildSubjectRule,
   type SubjectRuleInput,
@@ -53,32 +54,32 @@ const SUBJECT_EXAM_CHANGES = {
 
 const setSubjectExamRule = (
   state: WorkspaceState,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   rule: SubjectExamOverride,
   uidToClear?: string,
 ) =>
   withExamOverrides(
     state,
-    SUBJECT_EXAM_CHANGES[rule](state.examOverrides, rawTitleOrKey, uidToClear),
+    SUBJECT_EXAM_CHANGES[rule](state.examOverrides, key, uidToClear),
   )
 
 export const markExamBySubject = (
   state: WorkspaceState,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
-) => setSubjectExamRule(state, rawTitleOrKey, "forced", uidToClear)
+) => setSubjectExamRule(state, key, "forced", uidToClear)
 
 export const dismissExamBySubject = (
   state: WorkspaceState,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
-) => setSubjectExamRule(state, rawTitleOrKey, "dismissed", uidToClear)
+) => setSubjectExamRule(state, key, "dismissed", uidToClear)
 
 export const clearExamBySubject = (
   state: WorkspaceState,
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
-) => setSubjectExamRule(state, rawTitleOrKey, "auto", uidToClear)
+) => setSubjectExamRule(state, key, "auto", uidToClear)
 
 /** Which sessions an exam action applies to. */
 export type ExamScope = "occurrence" | "subject"
@@ -96,18 +97,18 @@ export function setEventExamStatus(
   isExam: boolean,
   scope: ExamScope,
 ): WorkspaceState {
-  const rawTitle = event.originalTitle ?? event.title
-  if (scope === "subject" && normalizeSubjectKey(rawTitle)) {
+  const key = subjectKeyIn(state, feedTitleOf(event))
+  if (scope === "subject" && key) {
     // An explicit rule: sibling sessions may not share this one's detection.
     return setSubjectExamRule(
       state,
-      rawTitle,
+      key,
       isExam ? "forced" : "dismissed",
       event.uid,
     )
   }
   const cleared = clearExamByUid(state, event.uid)
-  const fallback = getSubjectExamOverride(cleared.examOverrides, rawTitle)
+  const fallback = getSubjectExamOverride(cleared.examOverrides, key)
   const fallsBackTo =
     fallback === "auto"
       ? (event.examResolution?.autoDetected ?? false)
@@ -123,11 +124,17 @@ export const restoreExamOverrides = (
   snapshot: ExamOverridesSet,
 ): WorkspaceState => ({ ...state, examOverrides: copyExamOverrides(snapshot) })
 
+export type SaveSubjectInput = SubjectRuleInput & {
+  /** The key the subject already has; computed from `rawTitle` without one. */
+  key?: SubjectKey
+  examRule?: SubjectExamOverride
+}
+
 export function saveSubjectRule(
   state: WorkspaceState,
-  input: SubjectRuleInput & { examRule?: SubjectExamOverride },
+  input: SaveSubjectInput,
 ): WorkspaceState {
-  const key = normalizeSubjectKey(input.rawTitle)
+  const key = input.key ?? subjectKeyIn(state, input.rawTitle)
   if (!key) return state
   const rule = buildSubjectRule(input)
   const subjects = { ...state.subjects }
@@ -139,9 +146,8 @@ export function saveSubjectRule(
 
 export function resetSubjectRule(
   state: WorkspaceState,
-  rawTitleOrKey: string,
+  key: SubjectKey,
 ): WorkspaceState {
-  const key = normalizeSubjectKey(rawTitleOrKey)
   if (!key) return state
   const subjects = { ...state.subjects }
   delete subjects[key]

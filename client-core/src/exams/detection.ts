@@ -1,4 +1,4 @@
-import { normalizeSubjectKey } from "../subjects"
+import { normalizeSubjectKey, type SubjectKey } from "../subjects"
 import {
   type ExamOverridesLookup,
   type ExamOverridesSet,
@@ -262,6 +262,8 @@ export interface ExamSignals {
   title: string | null | undefined
   /** The feed title a subject override renamed away, when one did. */
   originalTitle?: string | null | undefined
+  /** The key the subject is saved under, when it is not the feed title's. */
+  subjectKey?: SubjectKey | undefined
   tags: readonly string[]
 }
 
@@ -287,7 +289,15 @@ function asLookup(
  *   3. Automatic detection: server `type === "exam"`, then title/tag keywords.
  */
 export function resolveExamStatus(
-  { uid, source, type, title, originalTitle, tags }: ExamSignals,
+  {
+    uid,
+    source,
+    type,
+    title,
+    originalTitle,
+    subjectKey: savedKey,
+    tags,
+  }: ExamSignals,
   overrides?: ExamOverridesInput,
 ): ExamResolution {
   const byServerType = isExamType(type)
@@ -326,7 +336,7 @@ export function resolveExamStatus(
 
     if (source !== "personal") {
       const feedTitle = originalTitle ?? title ?? undefined
-      const subjectKey = normalizeSubjectKey(feedTitle)
+      const subjectKey = savedKey ?? normalizeSubjectKey(feedTitle)
       if (subjectKey.length > 0) {
         if (lookup.forcedSubjects.has(subjectKey)) {
           return {

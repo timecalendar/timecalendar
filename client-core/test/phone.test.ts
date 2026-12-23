@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import * as limits from "../src/limits"
 import {
   describeExamples,
-  type ExamChanges,
+  type ExamMarks,
   type ExamDetection,
   type RuleCopy,
 } from "./examples"
@@ -20,7 +20,7 @@ type PhoneStyle = { customTitle?: string; note?: string }
 
 const detection = await vi.importActual<ExamDetection>(EXAM_DETECTION)
 const overrides = await vi.importActual<
-  ExamChanges & { normalizeExamSubjectKey: KeyOf }
+  ExamMarks & { normalizeExamSubjectKey: KeyOf }
 >(`${FEATURES}/calendar/data/exam-overrides.ts`)
 const { normalizeSubjectKey } = await vi.importActual<{
   normalizeSubjectKey: KeyOf

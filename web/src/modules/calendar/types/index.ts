@@ -1,4 +1,5 @@
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
@@ -92,6 +93,8 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarColor: string
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
+  /** The key the event's subject is saved under in this workspace. */
+  subjectKey?: SubjectKey
   /** Local persistent note attached to the course's subject. */
   subjectNote?: string
   /** True when a local subject rule restyles this event. */

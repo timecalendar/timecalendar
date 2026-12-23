@@ -2,10 +2,13 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
+import { feedTitleOf } from "../../business/subjectIdentity"
+import { displayFeedTitle } from "../../business/subjectOverrides"
 import type { WorkspaceEvent } from "../../types"
 
 /** The sheet's title: the course colour bar, its title and its feed title. */
 export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
+  const feedTitle = displayFeedTitle(feedTitleOf(event))
   return (
     <Stack direction="row" spacing={3} sx={{ alignItems: "stretch" }}>
       <Box
@@ -33,7 +36,7 @@ export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
         >
           {event.title}
         </Typography>
-        {event.originalTitle && event.originalTitle !== event.title && (
+        {feedTitle !== event.title && (
           <Typography
             component="span"
             variant="caption"
@@ -44,7 +47,7 @@ export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
               mt: 0.5,
             }}
           >
-            {event.originalTitle}
+            {feedTitle}
           </Typography>
         )}
       </Box>

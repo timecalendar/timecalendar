@@ -22,7 +22,7 @@ export type WorkspaceState = {
   preferences: WorkspacePreferences
   /** The last synced events of each calendar, by token. */
   eventCache: Record<string, CachedCalendarEvents>
-  /** Local-first subject rules keyed by `normalizeSubjectKey(rawTitle)`. */
+  /** Local-first subject rules, by `SubjectKey`. */
   subjects: Record<string, SubjectRule>
   /** Local-first tri-state exam overrides (occurrence and subject scope). */
   examOverrides: ExamOverridesSet

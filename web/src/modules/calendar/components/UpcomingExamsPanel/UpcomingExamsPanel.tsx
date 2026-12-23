@@ -12,7 +12,8 @@ import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
 import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
-import { collectUpcomingExams, subjectKeyOf } from "./upcomingExams"
+import { subjectKeyOf } from "../../business/subjectIdentity"
+import { collectUpcomingExams } from "./upcomingExams"
 import { useTranslation } from "react-i18next"
 
 export type UpcomingExamsPanelProps = {

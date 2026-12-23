@@ -9,13 +9,21 @@
 // the joiner inside emoji sequences, is kept.
 const ZERO_WIDTH = /[\u200B\u200C\u2060\uFEFF]/gu
 
+declare const subjectKey: unique symbol
+
+/**
+ * A key as `normalizeSubjectKey` made it, or as it was stored. It is not a
+ * title: computing the key of a key can give the key of another subject.
+ */
+export type SubjectKey = string & { readonly [subjectKey]: true }
+
 /** The key of a course title; "" when the title is missing or blank. */
-export function normalizeSubjectKey(rawTitle: string | undefined): string {
-  if (rawTitle === undefined) return ""
+export function normalizeSubjectKey(rawTitle: string | undefined): SubjectKey {
+  if (rawTitle === undefined) return "" as SubjectKey
   return rawTitle
     .normalize("NFC")
     .replace(ZERO_WIDTH, "")
     .replace(/\s+/gu, " ")
     .trim()
-    .toLowerCase()
+    .toLowerCase() as SubjectKey
 }

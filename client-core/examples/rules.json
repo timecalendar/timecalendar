@@ -813,5 +813,76 @@
         "dismissedSubjects": ["jury"]
       }
     }
+  ],
+  "examTypes": [
+    { "type": "exam", "isExam": true },
+    { "type": " Exam ", "isExam": true },
+    { "type": "EXAM", "isExam": true },
+    { "type": "exams", "isExam": false },
+    { "type": "cm", "isExam": false },
+    { "type": "", "isExam": false },
+    { "type": null, "isExam": false }
+  ],
+  "examLookups": [
+    {
+      "title": "  ECOS ",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "forced"
+    },
+    {
+      "title": "Analyse",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "forced"
+    },
+    {
+      "title": "Jury",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "dismissed"
+    },
+    {
+      "title": "Jury PFE",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "auto"
+    },
+    {
+      "title": "Maths",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "auto"
+    },
+    {
+      "title": "  ",
+      "overrides": {
+        "forcedUids": [],
+        "dismissedUids": [],
+        "forcedSubjects": ["ecos", "analyse"],
+        "dismissedSubjects": ["jury"]
+      },
+      "examRule": "auto"
+    }
   ]
 }
