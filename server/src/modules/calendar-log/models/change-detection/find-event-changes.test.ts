@@ -17,7 +17,7 @@ const createEvent = (
 describe("findEventChanges", () => {
   const referenceDate = new Date("2024-01-10T00:00:00Z")
 
-  describe("nominal cases without bad ICal detection", () => {
+  describe("nominal cases", () => {
     it("should identify new, removed, and changed events in a single operation", () => {
       const oldArray = [
         createEvent("1", "Unchanged Event"),
@@ -74,35 +74,6 @@ describe("findEventChanges", () => {
 
       expect(result.changedItems).toHaveLength(0)
     })
-
-    it("should use UID comparison by default", () => {
-      const oldArray = [createEvent("1", "Same Title", "Same Location")]
-      const newArray = [createEvent("2", "Same Title", "Same Location")]
-
-      const result = findEventChanges(referenceDate, oldArray, newArray)
-
-      // With UID comparison, these are different events
-      expect(result.oldItems).toHaveLength(1)
-      expect(result.newItems).toHaveLength(1)
-      expect(result.changedItems).toHaveLength(0)
-    })
-
-    it("should use content comparison when specified", () => {
-      const oldArray = [createEvent("1", "Same Title", "Same Location")]
-      const newArray = [createEvent("2", "Same Title", "Same Location")]
-
-      const result = findEventChanges(
-        referenceDate,
-        oldArray,
-        newArray,
-        true, // compareWithContent
-      )
-
-      // With content comparison, these are the same event
-      expect(result.oldItems).toHaveLength(0)
-      expect(result.newItems).toHaveLength(0)
-      expect(result.changedItems).toHaveLength(0)
-    })
   })
 
   describe("bad ICal implementation detection and recovery", () => {
@@ -125,31 +96,6 @@ describe("findEventChanges", () => {
       const result = findEventChanges(referenceDate, oldArray, newArray)
 
       // Should return empty changes after detecting bad implementation
-      expect(result.oldItems).toHaveLength(0)
-      expect(result.newItems).toHaveLength(0)
-      expect(result.changedItems).toHaveLength(0)
-    })
-
-    it("should return empty changes when bad ICal is detected with content comparison already enabled", () => {
-      const totalEvents = 10
-      const baseDate = new Date("2024-01-15T10:00:00Z")
-      const endDate = new Date("2024-01-15T11:00:00Z")
-
-      const oldArray = Array.from({ length: totalEvents }, (_, i) =>
-        createEvent(`old-${i}`, "Math Course", "Room 101", baseDate, endDate),
-      )
-
-      const newArray = Array.from({ length: totalEvents }, (_, i) =>
-        createEvent(`new-${i}`, "Math Course", "Room 101", baseDate, endDate),
-      )
-
-      const result = findEventChanges(
-        referenceDate,
-        oldArray,
-        newArray,
-        true, // Already using content comparison
-      )
-
       expect(result.oldItems).toHaveLength(0)
       expect(result.newItems).toHaveLength(0)
       expect(result.changedItems).toHaveLength(0)
@@ -195,6 +141,170 @@ describe("findEventChanges", () => {
       expect(result.oldItems).toHaveLength(0)
       expect(result.newItems).toHaveLength(0)
       expect(result.changedItems).toHaveLength(0)
+    })
+  })
+
+  describe("ids that do not follow the classes", () => {
+    const day = (n: number, hour = 10) =>
+      new Date(Date.UTC(2024, 0, 15 + n, hour))
+    const lecture = (uid: string, n: number, room = "Room 1") =>
+      createEvent(uid, "Maths", room, day(n), day(n, 12))
+    const nothing = { oldItems: [], newItems: [], changedItems: [] }
+
+    it("reports nothing when a single class gets a new id", () => {
+      expect(
+        findEventChanges(referenceDate, [lecture("a", 0)], [lecture("b", 0)]),
+      ).toEqual(nothing)
+    })
+
+    it("reports nothing late in the semester, when most classes are past", () => {
+      const semester = (prefix: string) =>
+        Array.from({ length: 60 }, (_, i) => lecture(`${prefix}-${i}`, i - 55))
+
+      expect(
+        findEventChanges(day(0, 0), semester("old"), semester("new")),
+      ).toEqual(nothing)
+    })
+
+    it("reports nothing when two classes exchange their ids", () => {
+      expect(
+        findEventChanges(
+          referenceDate,
+          [lecture("a", 0), lecture("b", 1)],
+          [lecture("b", 0), lecture("a", 1)],
+        ),
+      ).toEqual(nothing)
+    })
+
+    it("reports only the removed class when its id goes to the next one", () => {
+      const removed = lecture("1", 0)
+
+      expect(
+        findEventChanges(
+          referenceDate,
+          [removed, lecture("2", 7), lecture("3", 14)],
+          [lecture("1", 7), lecture("2", 14)],
+        ),
+      ).toEqual({ ...nothing, oldItems: [removed] })
+    })
+
+    it("reports only the class that moved when all the others get new ids", () => {
+      const before = lecture("kept", 2)
+      const after = lecture("kept", 3)
+
+      expect(
+        findEventChanges(
+          referenceDate,
+          [lecture("a", 0), lecture("b", 1), before],
+          [lecture("c", 0), lecture("d", 1), after],
+        ),
+      ).toEqual({ ...nothing, changedItems: [[before, after]] })
+    })
+
+    it("reports a class that moves and gets a new id as removed and added", () => {
+      const before = lecture("a", 0)
+      const after = lecture("b", 1)
+
+      expect(findEventChanges(referenceDate, [before], [after])).toEqual({
+        ...nothing,
+        oldItems: [before],
+        newItems: [after],
+      })
+    })
+
+    it("still reports a past class put off to a later day", () => {
+      const before = lecture("a", -10)
+      const after = lecture("a", 0)
+
+      expect(findEventChanges(referenceDate, [before], [after])).toEqual({
+        ...nothing,
+        changedItems: [[before, after]],
+      })
+    })
+
+    it("ignores a past class whose id goes to a class already known", () => {
+      expect(
+        findEventChanges(
+          referenceDate,
+          [lecture("a", -10), lecture("b", 0)],
+          [lecture("a", 0)],
+        ),
+      ).toEqual(nothing)
+    })
+  })
+
+  describe("twins", () => {
+    const twin = (uid: string) => createEvent(uid, "Lab", "Room 1")
+    const nothing = { oldItems: [], newItems: [], changedItems: [] }
+
+    it("reports nothing when twins get new ids", () => {
+      expect(
+        findEventChanges(
+          referenceDate,
+          [twin("a"), twin("b")],
+          [twin("c"), twin("d")],
+        ),
+      ).toEqual(nothing)
+    })
+
+    it("reports nothing when a twin appears or disappears", () => {
+      const one = [twin("a")]
+      const two = [twin("a"), twin("b")]
+
+      expect(findEventChanges(referenceDate, one, two)).toEqual(nothing)
+      expect(findEventChanges(referenceDate, two, one)).toEqual(nothing)
+    })
+
+    it("reports nothing when a past class gives its id to a new twin", () => {
+      const past = createEvent("b", "Lab", "Room 1", new Date("2024-01-08"))
+
+      expect(
+        findEventChanges(
+          referenceDate,
+          [past, twin("a")],
+          [twin("a"), twin("b")],
+        ),
+      ).toEqual(nothing)
+    })
+
+    it.each(["a", "b"])("follows twin %s when it changes room", (uid) => {
+      const old = [twin("a"), twin("b")]
+      const moved = createEvent(uid, "Lab", "Room 2")
+      const updated = old.map((event) => (event.uid === uid ? moved : event))
+
+      for (const order of [updated, [...updated].reverse()]) {
+        expect(findEventChanges(referenceDate, old, order)).toEqual({
+          ...nothing,
+          changedItems: [[twin(uid), moved]],
+        })
+      }
+    })
+
+    it("tells apart two classes with the same title and time in two rooms", () => {
+      const group = (uid: string, room: string) =>
+        createEvent(uid, "English", room)
+      const moved = group("b", "Room 3")
+
+      expect(
+        findEventChanges(
+          referenceDate,
+          [group("a", "Room 1"), group("b", "Room 2")],
+          [group("a", "Room 1"), moved],
+        ),
+      ).toEqual({
+        ...nothing,
+        changedItems: [[group("b", "Room 2"), moved]],
+      })
+    })
+
+    it("pairs classes that share one id, one with one", () => {
+      const first = createEvent("shared", "Lab", "Room 1")
+      const second = createEvent("shared", "Lab", "Room 2")
+      const moved = createEvent("shared", "Lab", "Room 3")
+
+      expect(
+        findEventChanges(referenceDate, [first, second], [first, moved]),
+      ).toEqual({ ...nothing, changedItems: [[second, moved]] })
     })
   })
 

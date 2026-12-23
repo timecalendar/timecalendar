@@ -16,134 +16,75 @@ export interface EventForChangeDetection {
   endsAt: Date
 }
 
-const diffByContent = <T extends EventForChangeDetection>(
-  refMs: number,
-  oldArray: T[],
-  newArray: T[],
-  oldKeys: string[],
-  newKeys: string[],
-): CalendarChange<T> => {
-  const newSet = new Set<string>(newKeys)
-  const oldSet = new Set<string>(oldKeys)
+const contentKey = (event: EventForChangeDetection) =>
+  eventComparisonKey(event, true)
 
-  const oldItems: T[] = []
-  for (let i = 0; i < oldArray.length; i++) {
-    const oldItem = oldArray[i]
-    if (oldItem.startsAt.getTime() < refMs) continue
-    if (!newSet.has(oldKeys[i])) {
-      oldItems.push(oldItem)
-    }
+const uidKey = (event: EventForChangeDetection) => event.uid
+
+/** Pairs each old event with at most one matching new event of the same key. */
+const pairBy = <T extends EventForChangeDetection>(
+  oldEvents: T[],
+  newEvents: T[],
+  keyOf: (event: EventForChangeDetection) => string,
+  matches: typeof eventContentEquals = () => true,
+) => {
+  const newByKey = new Map<string, T[]>()
+  for (const event of newEvents) {
+    const key = keyOf(event)
+    const sameKey = newByKey.get(key)
+    if (sameKey) sameKey.push(event)
+    else newByKey.set(key, [event])
   }
 
-  const newItems: T[] = []
-  for (let i = 0; i < newArray.length; i++) {
-    const newItem = newArray[i]
-    if (newItem.startsAt.getTime() < refMs) continue
-    if (!oldSet.has(newKeys[i])) {
-      newItems.push(newItem)
-    }
+  const pairs: [T, T][] = []
+  const oldRest: T[] = []
+  for (const event of oldEvents) {
+    const sameKey = newByKey.get(keyOf(event)) ?? []
+    const index = sameKey.findIndex((other) => matches(event, other))
+    if (index === -1) oldRest.push(event)
+    else pairs.push([event, sameKey.splice(index, 1)[0]])
   }
 
-  return { oldItems, newItems, changedItems: [] }
+  return { pairs, oldRest, newRest: [...newByKey.values()].flat() }
 }
 
 /**
  * Returns the list of differences between two arrays of events.
  *
- * The comparison between the events is made with their uid.
- * If the old and new elements are similar, the comparison is made
- * with their content (title, location, start, end). This allows to deal
- * with cases where providers return a different uid for the same event.
+ * A uid names a position in the school's file, not a class: it can change while
+ * the class does not, or move to another class. So events with the same content
+ * (title, location, start, end) are matched first, and the uid only tells what
+ * became of the others.
  */
 export const findEventChanges = <T extends EventForChangeDetection>(
   referenceDate: Date,
   oldArray: T[],
   newArray: T[],
-  compareWithContent = false,
 ): CalendarChange<T> => {
+  // Among twins, the one that kept its uid is matched first. Otherwise the twin
+  // that moved would be reported as removed and added.
+  const same = pairBy(oldArray, newArray, uidKey, eventContentEquals)
+  if (same.oldRest.length === 0 && same.newRest.length === 0) {
+    return { oldItems: [], newItems: [], changedItems: [] }
+  }
+  const renumbered = pairBy(same.oldRest, same.newRest, contentKey)
+  const changed = pairBy(renumbered.oldRest, renumbered.newRest, uidKey)
+
+  // One twin more or less changes nothing for the student: the class is still
+  // there, at the same time.
   const refMs = referenceDate.getTime()
+  const oldContents = new Set(oldArray.map(contentKey))
+  const newContents = new Set(newArray.map(contentKey))
+  const isGone = (event: EventForChangeDetection) =>
+    event.startsAt.getTime() >= refMs && !newContents.has(contentKey(event))
+  const isNew = (event: EventForChangeDetection) =>
+    event.startsAt.getTime() >= refMs && !oldContents.has(contentKey(event))
 
-  if (compareWithContent) {
-    const oldKeys = new Array<string>(oldArray.length)
-    for (let i = 0; i < oldArray.length; i++) {
-      oldKeys[i] = eventComparisonKey(oldArray[i], true)
-    }
-    const newKeys = new Array<string>(newArray.length)
-    for (let i = 0; i < newArray.length; i++) {
-      newKeys[i] = eventComparisonKey(newArray[i], true)
-    }
-    return diffByContent(refMs, oldArray, newArray, oldKeys, newKeys)
+  return {
+    oldItems: changed.oldRest.filter(isGone),
+    newItems: changed.newRest.filter(isNew),
+    changedItems: changed.pairs.filter(
+      ([before, after]) => isGone(before) || isNew(after),
+    ),
   }
-
-  // Pass 1: UID-based diff with single map per side
-  const newByUid = new Map<string, T>()
-  for (let i = 0; i < newArray.length; i++) {
-    const ev = newArray[i]
-    if (!newByUid.has(ev.uid)) newByUid.set(ev.uid, ev)
-  }
-
-  const oldUids = new Set<string>()
-  const oldItems: T[] = []
-  const changedItems: [T, T][] = []
-
-  for (let i = 0; i < oldArray.length; i++) {
-    const oldItem = oldArray[i]
-    oldUids.add(oldItem.uid)
-    const correspondingNewEv = newByUid.get(oldItem.uid)
-
-    if (
-      oldItem.startsAt.getTime() < refMs &&
-      (!correspondingNewEv || correspondingNewEv.startsAt.getTime() < refMs)
-    ) {
-      continue
-    }
-
-    if (correspondingNewEv) {
-      if (!eventContentEquals(oldItem, correspondingNewEv)) {
-        changedItems.push([oldItem, correspondingNewEv])
-      }
-    } else {
-      oldItems.push(oldItem)
-    }
-  }
-
-  const newItems: T[] = []
-  for (let i = 0; i < newArray.length; i++) {
-    const newItem = newArray[i]
-    if (newItem.startsAt.getTime() < refMs) continue
-    if (!oldUids.has(newItem.uid)) {
-      newItems.push(newItem)
-    }
-  }
-
-  // Bad-iCal check (providers regenerating UIDs on every fetch):
-  // compute content keys ONCE and reuse them directly for content fallback.
-  const threshold = Math.max(5, Math.ceil(newArray.length / 2))
-  if (newItems.length >= threshold) {
-    const oldItemContentKeys = new Set<string>()
-    for (let i = 0; i < oldItems.length; i++) {
-      oldItemContentKeys.add(eventComparisonKey(oldItems[i], true))
-    }
-
-    let matched = 0
-    for (let i = 0; i < newItems.length; i++) {
-      if (oldItemContentKeys.has(eventComparisonKey(newItems[i], true))) {
-        matched++
-      }
-    }
-
-    if (matched > threshold) {
-      const oldKeys = new Array<string>(oldArray.length)
-      for (let i = 0; i < oldArray.length; i++) {
-        oldKeys[i] = eventComparisonKey(oldArray[i], true)
-      }
-      const newKeys = new Array<string>(newArray.length)
-      for (let i = 0; i < newArray.length; i++) {
-        newKeys[i] = eventComparisonKey(newArray[i], true)
-      }
-      return diffByContent(refMs, oldArray, newArray, oldKeys, newKeys)
-    }
-  }
-
-  return { oldItems, newItems, changedItems }
 }
