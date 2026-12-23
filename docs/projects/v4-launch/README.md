@@ -25,12 +25,14 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
 - Phase: delivery. Plan revision: `9aeadaf5`
-- E01: T01 is merged (#718), its product QA waits for the epic. T02 is in progress
+- E01: T01 is merged (#718), its product QA waits for the epic. T02 is written
+  (#720) and waits for the repair of the Android widget
 - E02: T03 and T04 are in progress
 - Also merged: #717, which repairs the dependency audit on `main`
-- Blockers: none
+- Blockers: the Android home screen widget stays on its loading icon in release builds, already before this project. Its
+  repair is in progress, in a pull request of its own, merged before T02
 - Last verified commit of `main`: `4b1a756b`
-- Next action: review the pull requests of T02, T03 and T04 as they arrive
+- Next action: review and merge the widget repair, bring T02 up to date, review T03 and T04 as they arrive
 
 ## What goes before the launch, and what goes after
 
@@ -73,6 +75,11 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   `v4-launch-1-advisor-domutils-1`, round 1), 2026-12-23; mandate: "auto until the end"; evidence `9aeadaf5`. Remove the
   unused `domutils` from the path of the Storybook test runner, in a pull request of its own, merged before T01 and T02. If
   the Storybook tests fail with it, ignore this one advisory
+- Delivery blocker, the Android widget in release builds: approve_with_edits by advisor (Claude Opus 5.6 xhigh, task
+  `v4-launch-1-advisor-widget-1`, round 1), 2026-12-23; mandate: "auto until the end"; evidence `4b1a756b`. The mandate
+  covers it as repair work, because the approved QA of E01 and T02 opens the app from a widget. One keep rule in the widget
+  module, its test and one line in the release checklist, in a pull request of its own, merged before T02. Not covered: an
+  upgrade of WorkManager, a global change of the code shrinker, other widget work
 
 ## Residual risks and caveats
 
