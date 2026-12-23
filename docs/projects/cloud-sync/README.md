@@ -41,9 +41,9 @@ asked to start on 2026-12-23, and T05, which ships in version 4. What has to hap
 | Backend receipt | [delivery-receipt.md](delivery-receipt.md) |
 | Active epic | E02. E01 stays open: its other tickets are not part of this run |
 | Blockers | None |
-| Last verified `main` | `de01c2ed` |
-| Last action | Mandate recorded, T03 and T04 dispatched |
-| Next action | Review and merge T03 and T04, then dispatch T08 and T11 |
+| Last verified `main` | `6eeecfdf`, on preprod |
+| Last action | T03 and the website part of T04 merged, T08 and T11 dispatched |
+| Next action | Review T08 and T11, then dispatch T12 and T13 |
 
 **Until version 4 is in the stores, nothing that ships in the phone app changes, with one exception: T05.** Releases are built from `main`, so:
 
@@ -138,6 +138,10 @@ This safeguard comes from the thread that dispatched the work. The owner was tol
   dispatch them now also?". The dispatching thread reads "also" as the same mode, `auto until the end`, for the web parity
   tickets and the three they depend on. It covers merges to `main` and what they start by themselves. It does not cover
   production deploys, store builds, spending, secrets, external publication, mailboxes or production data
+- T03, merging #727 with the older limit of combined notifications: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-T03-merge-r1, round 1), 2026-12-23; mandate: "auto until the end"; evidence head `e9d0d8fb`.
+  Edits: repeat the product QA on that head, state the limit in the pull request and the ticket, and propose a separate
+  ticket for notifications to the owner without starting it
 
 ## Owner constraints
 

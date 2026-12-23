@@ -13,7 +13,7 @@ confidence: high
 
 ## Outcome
 
-"Jury", "khôlle", "devoir" and "concours" are exams on the website as on the phone, and both apps compare subject names in the same way.
+"Jury", "khôlle", "devoir surveillé" and "concours blanc" are exams on the website as on the phone, and both apps compare subject names in the same way.
 
 ## Scope
 
