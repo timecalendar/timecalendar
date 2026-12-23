@@ -53,7 +53,7 @@ names are still accepted as fallbacks when the `VITE_*` value is unset.
 
 `web/Dockerfile` builds from the repository root (the pnpm workspace);
 `web/Dockerfile.dockerignore` narrows the context to the workspace manifests,
-`web/`, `design/` and the generated API client:
+`web/`, `design/`, `client-core/` and the generated API client:
 
 ```bash
 docker build -f web/Dockerfile -t timecalendar-web .

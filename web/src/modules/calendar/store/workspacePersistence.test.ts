@@ -141,3 +141,46 @@ describe("requestPersistentStorage", () => {
     await Promise.resolve()
   })
 })
+
+describe("a workspace saved before the shared rules", () => {
+  // Subjects, marks and names exactly as an earlier version wrote them.
+  const saved = {
+    calendars: [
+      {
+        id: "1",
+        token: "token-one",
+        name: "L".repeat(120),
+        color: "#3B82F6",
+        visible: true,
+      },
+    ],
+    preferences: { view: "week", sidebarOpen: true },
+    eventCache: {},
+    subjects: {
+      "inf3042 td": {
+        rawTitle: "INF3042   TD",
+        customTitle: "Algorithmique",
+        customColor: "#2E7D32",
+        emoji: "🧠",
+        note: "Apporter le PC",
+      },
+      économie: { rawTitle: "E\u0301conomie", emoji: "⚙️" },
+      // Cut at 80 characters inside an emoji.
+      "long name": {
+        rawTitle: "Long name",
+        customTitle: `${"a".repeat(78)}👨\u200d`,
+      },
+      jury: { rawTitle: "Jury", note: "Salle 12" },
+    },
+    examOverrides: {
+      forcedUids: ["ev-1"],
+      dismissedUids: ["ev-2"],
+      forcedSubjects: ["ecos", "tp noté"],
+      dismissedSubjects: ["jury"],
+    },
+  }
+
+  it("loads unchanged", () => {
+    expect(parseWorkspace(JSON.stringify(saved))).toEqual(saved)
+  })
+})

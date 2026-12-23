@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
-import { CALENDAR_NAME_MAX_LENGTH } from "./calendarSchemas"
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import {
   CALENDAR_NOT_FOUND_MESSAGE,
   renameCalendarFn,

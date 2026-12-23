@@ -10,7 +10,7 @@ import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import type { ExamResolution } from "../../business/examDetection"
+import type { ExamResolution } from "@timecalendar/client-core/exams"
 import {
   useWorkspaceActions,
   useWorkspaceStore,

@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react"
+import {
+  normalizeSubjectKey,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import type { WorkspaceEvent } from "../types"
-import { normalizeSubjectKey, type DistinctSubject } from "./subjectOverrides"
+import type { DistinctSubject } from "./subjectOverrides"
 
 const subjectKeyOf = (event: WorkspaceEvent) =>
   normalizeSubjectKey(event.originalTitle ?? event.title)
 
 /** Lookups over the workspace's subjects and the subject being edited. */
 export function useWorkspaceSubjects(subjects: readonly DistinctSubject[]) {
-  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [editingKey, setEditingKey] = useState<SubjectKey | null>(null)
   const byKey = useMemo(
     () => new Map(subjects.map((subject) => [subject.key, subject])),
     [subjects],

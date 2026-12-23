@@ -2,14 +2,14 @@
   "addCalendar": {
     "title": "Ajouter un calendrier",
     "added": "« {name} » ajouté",
-    "limitReached": "Vous avez atteint la limite de {max} calendriers synchronisés. Supprimez-en un dans la barre latérale pour en ajouter un nouveau.",
+    "limitReached": "Vous avez atteint la limite de {max} calendriers. Supprimez-en un dans la barre latérale pour en ajouter un nouveau.",
     "tabsLabel": "Source du calendrier",
     "tabs": {
       "school": "Établissement",
       "ical": "Lien iCal"
     },
     "importError": "Une erreur est survenue. Réessayez.",
-    "nameMax": "120 caractères au maximum.",
+    "nameMax": "100 caractères au maximum.",
     "assistant": {
       "usesTool": "Votre établissement utilise {tool}.",
       "getLink": "Récupérez votre lien iCal.",
@@ -92,17 +92,17 @@
     "next": "Période suivante",
     "nextTooltip": "Période suivante (→)",
     "menu": "Menu",
-    "menuSyncFailed": "Menu (synchronisation échouée)",
-    "sync": "Synchroniser",
-    "syncFailed": "Échec de la synchronisation",
+    "menuSyncFailed": "Menu (échec de l’actualisation)",
+    "sync": "Actualiser",
+    "syncFailed": "Échec de l’actualisation",
     "print": "Imprimer",
     "shortcuts": "Raccourcis clavier"
   },
   "syncStatus": {
-    "fetching": "Synchronisation…",
-    "error": "Synchronisation échouée — cliquez pour réessayer",
-    "syncedAt": "Synchronisé à {time}",
-    "idle": "Synchroniser"
+    "fetching": "Actualisation…",
+    "error": "Échec de l’actualisation. Cliquez pour réessayer.",
+    "syncedAt": "Actualisé à {time}",
+    "idle": "Actualiser"
   },
   "eventTypes": {
     "cm": "CM",

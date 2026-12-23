@@ -111,6 +111,10 @@ describe("parseCalendarEvent", () => {
     expect(event?.end).toBe("2026-12-14T09:00:00.000Z")
   })
 
+  it("reads an exam type whatever its case and spaces", () => {
+    expect(parseCalendarEvent(rawEvent({ type: " Exam " }))?.type).toBe("exam")
+  })
+
   it("bounds very long strings", () => {
     const event = parseCalendarEvent(rawEvent({ title: "x".repeat(1000) }))
     expect(event?.title.length).toBeLessThanOrEqual(300)

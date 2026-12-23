@@ -48,10 +48,10 @@ DATABASE_URL=postgres://postgres@localhost:47291/timecalendar_test \
 
 TimeCalendar is written in TypeScript and runs with Node.js. [Install Node.js](https://nodejs.org/en/) on your environment.
 
-The repository is one [pnpm](https://pnpm.io/) workspace (`web`, `server`,
-`mobile`, `openapi/javascript`, `openapi/scripts`) with a single root
-`pnpm-lock.yaml`. Enable the pinned pnpm with Corepack (`corepack enable`), then
-install every app's dependencies from the repository root:
+The repository is one [pnpm](https://pnpm.io/) workspace (`web`, `design`,
+`client-core`, `server`, `mobile`, `openapi/javascript`, `openapi/scripts`) with
+a single root `pnpm-lock.yaml`. Enable the pinned pnpm with Corepack (`corepack
+enable`), then install every app's dependencies from the repository root:
 
 ```bash
 pnpm install

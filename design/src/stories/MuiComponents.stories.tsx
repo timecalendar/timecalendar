@@ -66,7 +66,7 @@ export const Feedback: Story = {
   render: () => (
     <Stack spacing={3} sx={{ maxWidth: 520 }}>
       <Alert severity="success">Emploi du temps importé.</Alert>
-      <Alert severity="info">Synchronisé il y a une minute.</Alert>
+      <Alert severity="info">Actualisé il y a une minute.</Alert>
       <Alert severity="warning">Un cours a été déplacé.</Alert>
       <Alert severity="error">Impossible d’importer ce calendrier.</Alert>
       <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
@@ -90,8 +90,8 @@ export const AccordionAndLinks: Story = {
         </AccordionSummary>
         <AccordionDetails>
           <Typography sx={{ color: "text.secondary" }}>
-            Oui, une fois vos cours synchronisés, vous pouvez consulter votre
-            emploi du temps même sans connexion internet.
+            Oui, une fois vos cours chargés, vous pouvez consulter votre emploi
+            du temps même sans connexion internet.
           </Typography>
         </AccordionDetails>
       </Accordion>

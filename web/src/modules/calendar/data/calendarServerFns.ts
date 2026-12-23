@@ -62,7 +62,7 @@ export const syncCalendarsFn = createServerFn({ method: "POST" })
     syncTokens(data.tokens).catch((error: unknown) => {
       throw toUserError(
         error,
-        "La synchronisation a échoué. Vos cours en cache restent affichés.",
+        "L’actualisation a échoué. Vos cours déjà enregistrés restent affichés.",
       )
     }),
   )

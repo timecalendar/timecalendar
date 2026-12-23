@@ -67,7 +67,7 @@
       },
       "upToDate": {
         "title": "Always up to date",
-        "description": "Your lectures, tutorials and labs sync automatically, even when they change."
+        "description": "Your lectures, tutorials and labs stay up to date automatically, even when they change."
       },
       "personal": {
         "title": "Add your personal events",
@@ -125,7 +125,7 @@
       },
       "offline": {
         "question": "Does the app work offline?",
-        "answer": "Yes, once your classes are synced, you can check your timetable even without an internet connection."
+        "answer": "Yes, once your classes are loaded, you can check your timetable even without an internet connection."
       }
     },
     "more": {

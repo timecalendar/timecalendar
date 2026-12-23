@@ -6,7 +6,7 @@ import { SurfaceCard } from "./SurfaceCard"
 const content = (
   <Stack spacing={2}>
     <Typography variant="title" component="h3">
-      Synchronisation permanente
+      Toujours à jour
     </Typography>
     <Typography sx={{ color: "text.secondary" }}>
       Nous récupérons en temps réel les dernières modifications de votre emploi

@@ -7,7 +7,7 @@ import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
-import { CALENDAR_NAME_MAX_LENGTH } from "../../data/calendarSchemas"
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import type { FormHelpers } from "../../types"
 
 const createSchema = (t: TFunction<"calendar">) =>

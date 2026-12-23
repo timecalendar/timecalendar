@@ -1,18 +1,18 @@
 import type { PersistStorage, StorageValue } from "zustand/middleware"
-import { isValidCalendarToken } from "../business/calendarToken"
 import {
   EMPTY_EXAM_OVERRIDES,
-  type ExamOverrides,
-} from "../business/examDetection"
+  type ExamOverridesSet,
+} from "@timecalendar/client-core/exams"
+import { isValidCalendarToken } from "../business/calendarToken"
 import {
   buildSubjectRule,
-  normalizeSubjectKey,
   type SubjectRule,
 } from "../business/subjectOverrides"
 import {
   parseCalendarEvent,
   parseInstant,
   sanitizeHexColor,
+  STORED_CALENDAR_NAME_MAX_LENGTH,
 } from "../data/mappers/calendars"
 import {
   CALENDAR_VIEW_MODES,
@@ -57,7 +57,9 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
   return {
     id,
     token,
-    name: optionalString(raw.name, 120) ?? DEFAULT_CALENDAR_NAME,
+    name:
+      optionalString(raw.name, STORED_CALENDAR_NAME_MAX_LENGTH) ??
+      DEFAULT_CALENDAR_NAME,
     color: sanitizeHexColor(raw.color, CALENDAR_COLORS[0]),
     visible: raw.visible !== false,
     ...(schoolId ? { schoolId } : {}),
@@ -99,15 +101,17 @@ function parseStringList(raw: unknown): string[] {
   ]
 }
 
+// Keys come back as they were stored: normalising one again can give the key of
+// another subject.
 function parseSubjects(raw: unknown): Record<string, SubjectRule> {
   if (!isRecord(raw)) return {}
   const subjects: Record<string, SubjectRule> = {}
-  for (const [entryKey, value] of Object.entries(raw)) {
-    if (!isRecord(value)) continue
+  for (const [key, value] of Object.entries(raw)) {
+    if (!key.trim() || !isRecord(value)) continue
     const rawTitle =
       typeof value.rawTitle === "string" && value.rawTitle.trim()
         ? value.rawTitle.trim()
-        : entryKey
+        : key
     const rule = buildSubjectRule({
       rawTitle,
       customTitle:
@@ -117,26 +121,18 @@ function parseSubjects(raw: unknown): Record<string, SubjectRule> {
       emoji: typeof value.emoji === "string" ? value.emoji : undefined,
       note: typeof value.note === "string" ? value.note : undefined,
     })
-    const key = normalizeSubjectKey(rawTitle)
-    if (key && rule) subjects[key] = rule
+    if (rule) subjects[key] = rule
   }
   return subjects
 }
 
-function parseExamOverrides(raw: unknown): ExamOverrides {
+function parseExamOverrides(raw: unknown): ExamOverridesSet {
   if (!isRecord(raw)) return EMPTY_EXAM_OVERRIDES
-  const normalizedList = (list: unknown) => [
-    ...new Set(
-      parseStringList(list)
-        .map((item) => normalizeSubjectKey(item))
-        .filter(Boolean),
-    ),
-  ]
   return {
     forcedUids: parseStringList(raw.forcedUids),
     dismissedUids: parseStringList(raw.dismissedUids),
-    forcedSubjects: normalizedList(raw.forcedSubjects),
-    dismissedSubjects: normalizedList(raw.dismissedSubjects),
+    forcedSubjects: parseStringList(raw.forcedSubjects),
+    dismissedSubjects: parseStringList(raw.dismissedSubjects),
   }
 }
 

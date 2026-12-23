@@ -1,4 +1,4 @@
-import type { ExamResolution } from "../business/examDetection"
+import type { ExamResolution } from "@timecalendar/client-core/exams"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
