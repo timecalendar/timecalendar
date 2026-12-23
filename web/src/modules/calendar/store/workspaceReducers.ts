@@ -1,5 +1,8 @@
-import { EMPTY_EXAM_OVERRIDES } from "../business/examDetection"
-import { sanitizeHexColor } from "../data/mappers/calendars"
+import { EMPTY_EXAM_OVERRIDES } from "@timecalendar/client-core/exams"
+import {
+  sanitizeHexColor,
+  STORED_CALENDAR_NAME_MAX_LENGTH,
+} from "../data/mappers/calendars"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -94,7 +97,9 @@ export function addCalendar(
   const calendar: SavedCalendar = {
     id: newId(),
     token: input.token,
-    name: input.name.trim().slice(0, 120) || DEFAULT_CALENDAR_NAME,
+    name:
+      input.name.trim().slice(0, STORED_CALENDAR_NAME_MAX_LENGTH) ||
+      DEFAULT_CALENDAR_NAME,
     color: sanitizeHexColor(input.color, pickCalendarColor(state.calendars)),
     visible: true,
     ...(input.schoolId ? { schoolId: input.schoolId } : {}),
@@ -122,7 +127,7 @@ export const renameCalendar = (
   id: string,
   name: string,
 ): WorkspaceState => {
-  const trimmed = name.trim().slice(0, 120)
+  const trimmed = name.trim().slice(0, STORED_CALENDAR_NAME_MAX_LENGTH)
   if (!trimmed) return state
   return updateCalendar(state, id, (calendar) => ({
     ...calendar,
@@ -203,7 +208,8 @@ export function applySyncResults(
     changed = true
     const { schoolId, schoolName } = result.calendar
     const syncedName =
-      result.calendar.name.trim().slice(0, 120) || DEFAULT_CALENDAR_NAME
+      result.calendar.name.trim().slice(0, STORED_CALENDAR_NAME_MAX_LENGTH) ||
+      DEFAULT_CALENDAR_NAME
     return {
       ...calendar,
       name: syncedName,

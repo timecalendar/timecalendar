@@ -1,18 +1,19 @@
 import type { PersistStorage, StorageValue } from "zustand/middleware"
-import { isValidCalendarToken } from "../business/calendarToken"
 import {
   EMPTY_EXAM_OVERRIDES,
-  type ExamOverrides,
-} from "../business/examDetection"
+  type ExamOverridesSet,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import { isValidCalendarToken } from "../business/calendarToken"
 import {
   buildSubjectRule,
-  normalizeSubjectKey,
   type SubjectRule,
 } from "../business/subjectOverrides"
 import {
   parseCalendarEvent,
   parseInstant,
   sanitizeHexColor,
+  STORED_CALENDAR_NAME_MAX_LENGTH,
 } from "../data/mappers/calendars"
 import {
   CALENDAR_VIEW_MODES,
@@ -57,7 +58,9 @@ function parseSavedCalendar(raw: unknown): SavedCalendar | null {
   return {
     id,
     token,
-    name: optionalString(raw.name, 120) ?? DEFAULT_CALENDAR_NAME,
+    name:
+      optionalString(raw.name, STORED_CALENDAR_NAME_MAX_LENGTH) ??
+      DEFAULT_CALENDAR_NAME,
     color: sanitizeHexColor(raw.color, CALENDAR_COLORS[0]),
     visible: raw.visible !== false,
     ...(schoolId ? { schoolId } : {}),
@@ -123,7 +126,7 @@ function parseSubjects(raw: unknown): Record<string, SubjectRule> {
   return subjects
 }
 
-function parseExamOverrides(raw: unknown): ExamOverrides {
+function parseExamOverrides(raw: unknown): ExamOverridesSet {
   if (!isRecord(raw)) return EMPTY_EXAM_OVERRIDES
   const normalizedList = (list: unknown) => [
     ...new Set(

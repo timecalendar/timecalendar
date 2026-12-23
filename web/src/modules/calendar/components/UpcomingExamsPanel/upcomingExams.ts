@@ -1,7 +1,7 @@
 import { differenceInCalendarDays } from "date-fns"
 import type { TFunction } from "i18next"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { eventInterval } from "../../business/dateHelpers"
-import { normalizeSubjectKey } from "../../business/subjectOverrides"
 import type { WorkspaceEvent } from "../../types"
 
 const UPCOMING_EXAM_WINDOW_MS = 30 * 24 * 60 * 60 * 1000

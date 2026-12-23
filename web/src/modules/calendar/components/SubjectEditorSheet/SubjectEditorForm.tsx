@@ -9,8 +9,8 @@ import { AppButton } from "@timecalendar/design/components"
 import {
   SUBJECT_NOTE_MAX_LENGTH,
   SUBJECT_TITLE_MAX_LENGTH,
-  type DistinctSubject,
-} from "../../business/subjectOverrides"
+} from "@timecalendar/client-core/limits"
+import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { FormHelpers } from "../../types"
 import { buildSubjectPreviewEvent } from "./subjectPreviewEvent"
 import { SubjectColorPickerUI } from "./SubjectColorPickerUI"

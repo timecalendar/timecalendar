@@ -1,7 +1,7 @@
+import type { SubjectExamOverride } from "@timecalendar/client-core/exams"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
-  type SubjectExamRule,
 } from "../../business/subjectOverrides"
 import type { WorkspaceEvent } from "../../types"
 
@@ -9,7 +9,7 @@ export type SubjectPreviewFields = {
   customTitle: string
   color: string
   emoji: string
-  examRule: SubjectExamRule
+  examRule: SubjectExamOverride
 }
 
 /** A sample course styled by the rule being edited, for the live preview. */

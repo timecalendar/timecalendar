@@ -7,6 +7,7 @@ import { useMemo } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { AppButton } from "@timecalendar/design/components"
 import { normalizeIcalUrl } from "../../business/icalUrl"
 import { CALENDAR_COLORS } from "../../store/workspaceReducers"
@@ -25,7 +26,10 @@ const createSchema = (t: TFunction<"calendar">) =>
       })
       return z.NEVER
     }),
-    name: z.string().trim().max(120, t("addCalendar.nameMax")),
+    name: z
+      .string()
+      .trim()
+      .max(CALENDAR_NAME_MAX_LENGTH, t("addCalendar.nameMax")),
     color: z.enum(CALENDAR_COLORS),
   })
 
@@ -107,7 +111,7 @@ export function IcalForm({
             placeholder={t("addCalendar.ical.namePlaceholder")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message}
-            slotProps={{ htmlInput: { maxLength: 120 } }}
+            slotProps={{ htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH } }}
           />
         )}
       />

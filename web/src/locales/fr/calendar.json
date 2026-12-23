@@ -9,7 +9,7 @@
       "ical": "Lien iCal"
     },
     "importError": "Une erreur est survenue. Réessayez.",
-    "nameMax": "120 caractères au maximum.",
+    "nameMax": "100 caractères au maximum.",
     "assistant": {
       "usesTool": "Votre établissement utilise {tool}.",
       "getLink": "Récupérez votre lien iCal.",

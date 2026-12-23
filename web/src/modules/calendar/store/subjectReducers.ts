@@ -1,12 +1,18 @@
 import {
-  type ExamOverrides,
+  type ExamOverridesSet,
   type ExamResolution,
-  getSubjectExamRule,
-} from "../business/examDetection"
+  getSubjectExamOverride,
+  type SubjectExamOverride,
+  withClearedExamSubject,
+  withClearedExamUid,
+  withDismissedExamSubject,
+  withDismissedExamUid,
+  withForcedExamSubject,
+  withForcedExamUid,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import {
   buildSubjectRule,
-  normalizeSubjectKey,
-  type SubjectExamRule,
   type SubjectRuleInput,
 } from "../business/subjectOverrides"
 import type {
@@ -17,101 +23,62 @@ import type {
 
 // Pure reducers for the local subject rules and the tri-state exam overrides.
 
-const addUnique = (list: readonly string[], value: string) =>
-  list.includes(value) ? [...list] : [...list, value]
-
-const removeItem = (list: readonly string[], value: string) =>
-  list.filter((item) => item !== value)
-
-const copyExamOverrides = (overrides: ExamOverrides): ExamOverrides => ({
+const copyExamOverrides = (overrides: ExamOverridesSet): ExamOverridesSet => ({
   forcedUids: [...overrides.forcedUids],
   dismissedUids: [...overrides.dismissedUids],
   forcedSubjects: [...overrides.forcedSubjects],
   dismissedSubjects: [...overrides.dismissedSubjects],
 })
 
-type ExamRuleChange = "forced" | "dismissed" | "auto"
-
-const forcedList = (
-  list: readonly string[],
-  value: string,
-  rule: ExamRuleChange,
-) => (rule === "forced" ? addUnique(list, value) : removeItem(list, value))
-
-const dismissedList = (
-  list: readonly string[],
-  value: string,
-  rule: ExamRuleChange,
-) => (rule === "dismissed" ? addUnique(list, value) : removeItem(list, value))
-
-function setUidRule(
+const withExamOverrides = (
   state: WorkspaceState,
-  uid: string,
-  rule: ExamRuleChange,
-): WorkspaceState {
-  const clean = uid.trim()
-  if (!clean) return state
-  const { examOverrides } = state
-  return {
-    ...state,
-    examOverrides: {
-      ...examOverrides,
-      forcedUids: forcedList(examOverrides.forcedUids, clean, rule),
-      dismissedUids: dismissedList(examOverrides.dismissedUids, clean, rule),
-    },
-  }
-}
-
-function setSubjectRule(
-  state: WorkspaceState,
-  rawTitleOrKey: string,
-  rule: ExamRuleChange,
-  uidToClear?: string,
-): WorkspaceState {
-  const key = normalizeSubjectKey(rawTitleOrKey)
-  if (!key) return state
-  const base = uidToClear ? setUidRule(state, uidToClear, "auto") : state
-  const { examOverrides } = base
-  return {
-    ...base,
-    examOverrides: {
-      ...examOverrides,
-      forcedSubjects: forcedList(examOverrides.forcedSubjects, key, rule),
-      dismissedSubjects: dismissedList(
-        examOverrides.dismissedSubjects,
-        key,
-        rule,
-      ),
-    },
-  }
-}
+  examOverrides: ExamOverridesSet,
+): WorkspaceState =>
+  examOverrides === state.examOverrides ? state : { ...state, examOverrides }
 
 export const markExamByUid = (state: WorkspaceState, uid: string) =>
-  setUidRule(state, uid, "forced")
+  withExamOverrides(state, withForcedExamUid(state.examOverrides, uid))
 
 export const dismissExamByUid = (state: WorkspaceState, uid: string) =>
-  setUidRule(state, uid, "dismissed")
+  withExamOverrides(state, withDismissedExamUid(state.examOverrides, uid))
 
 export const clearExamByUid = (state: WorkspaceState, uid: string) =>
-  setUidRule(state, uid, "auto")
+  withExamOverrides(state, withClearedExamUid(state.examOverrides, uid))
+
+const SUBJECT_EXAM_CHANGES = {
+  forced: withForcedExamSubject,
+  dismissed: withDismissedExamSubject,
+  auto: withClearedExamSubject,
+} as const satisfies Record<SubjectExamOverride, unknown>
+
+const setSubjectExamRule = (
+  state: WorkspaceState,
+  rawTitleOrKey: string,
+  rule: SubjectExamOverride,
+  uidToClear?: string,
+) =>
+  withExamOverrides(
+    state,
+    SUBJECT_EXAM_CHANGES[rule](state.examOverrides, rawTitleOrKey, uidToClear),
+  )
 
 export const markExamBySubject = (
   state: WorkspaceState,
   rawTitleOrKey: string,
   uidToClear?: string,
-) => setSubjectRule(state, rawTitleOrKey, "forced", uidToClear)
+) => setSubjectExamRule(state, rawTitleOrKey, "forced", uidToClear)
 
 export const dismissExamBySubject = (
   state: WorkspaceState,
   rawTitleOrKey: string,
   uidToClear?: string,
-) => setSubjectRule(state, rawTitleOrKey, "dismissed", uidToClear)
+) => setSubjectExamRule(state, rawTitleOrKey, "dismissed", uidToClear)
 
 export const clearExamBySubject = (
   state: WorkspaceState,
   rawTitleOrKey: string,
   uidToClear?: string,
-) => setSubjectRule(state, rawTitleOrKey, "auto", uidToClear)
+) => setSubjectExamRule(state, rawTitleOrKey, "auto", uidToClear)
 
 /** Which sessions an exam action applies to. */
 export type ExamScope = "occurrence" | "subject"
@@ -132,7 +99,7 @@ export function setEventExamStatus(
   const rawTitle = event.originalTitle ?? event.title
   if (scope === "subject" && normalizeSubjectKey(rawTitle)) {
     // An explicit rule: sibling sessions may not share this one's detection.
-    return setSubjectRule(
+    return setSubjectExamRule(
       state,
       rawTitle,
       isExam ? "forced" : "dismissed",
@@ -140,23 +107,25 @@ export function setEventExamStatus(
     )
   }
   const cleared = clearExamByUid(state, event.uid)
-  const fallback = getSubjectExamRule(cleared.examOverrides, rawTitle)
+  const fallback = getSubjectExamOverride(cleared.examOverrides, rawTitle)
   const fallsBackTo =
     fallback === "auto"
       ? (event.examResolution?.autoDetected ?? false)
       : fallback === "forced"
   if (fallsBackTo === isExam) return cleared
-  return setUidRule(state, event.uid, isExam ? "forced" : "dismissed")
+  return isExam
+    ? markExamByUid(state, event.uid)
+    : dismissExamByUid(state, event.uid)
 }
 
 export const restoreExamOverrides = (
   state: WorkspaceState,
-  snapshot: ExamOverrides,
+  snapshot: ExamOverridesSet,
 ): WorkspaceState => ({ ...state, examOverrides: copyExamOverrides(snapshot) })
 
 export function saveSubjectRule(
   state: WorkspaceState,
-  input: SubjectRuleInput & { examRule?: SubjectExamRule },
+  input: SubjectRuleInput & { examRule?: SubjectExamOverride },
 ): WorkspaceState {
   const key = normalizeSubjectKey(input.rawTitle)
   if (!key) return state
@@ -165,7 +134,7 @@ export function saveSubjectRule(
   if (rule) subjects[key] = rule
   else delete subjects[key]
   const next: WorkspaceState = { ...state, subjects }
-  return input.examRule ? setSubjectRule(next, key, input.examRule) : next
+  return input.examRule ? setSubjectExamRule(next, key, input.examRule) : next
 }
 
 export function resetSubjectRule(

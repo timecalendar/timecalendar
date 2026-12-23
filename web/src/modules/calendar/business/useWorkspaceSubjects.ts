@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import type { WorkspaceEvent } from "../types"
-import { normalizeSubjectKey, type DistinctSubject } from "./subjectOverrides"
+import type { DistinctSubject } from "./subjectOverrides"
 
 const subjectKeyOf = (event: WorkspaceEvent) =>
   normalizeSubjectKey(event.originalTitle ?? event.title)

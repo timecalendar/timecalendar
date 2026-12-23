@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { EMPTY_EXAM_OVERRIDES } from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { createWorkspaceStore } from "../store/calendarStore"
 import { parseWorkspace } from "../store/workspacePersistence"
 import { WORKSPACE_STORAGE_KEY } from "../store/workspaceReducers"
 import type { WorkspaceEvent } from "../types"
-import { EMPTY_EXAM_OVERRIDES } from "./examDetection"
-import { buildSubjectRule, normalizeSubjectKey } from "./subjectOverrides"
+import { buildSubjectRule } from "./subjectOverrides"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,

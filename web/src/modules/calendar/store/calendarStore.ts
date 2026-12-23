@@ -2,11 +2,11 @@ import { useEffect, useRef } from "react"
 import { create, type StateCreator } from "zustand"
 import { persist } from "zustand/middleware"
 import { createStore } from "zustand/vanilla"
-import type { ExamOverrides } from "../business/examDetection"
 import type {
-  SubjectExamRule,
-  SubjectRuleInput,
-} from "../business/subjectOverrides"
+  ExamOverridesSet,
+  SubjectExamOverride,
+} from "@timecalendar/client-core/exams"
+import type { SubjectRuleInput } from "../business/subjectOverrides"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -44,7 +44,7 @@ export type WorkspaceActions = {
   ) => void
   setPreferences: (patch: Partial<WorkspacePreferences>) => void
   saveSubjectRule: (
-    input: SubjectRuleInput & { examRule?: SubjectExamRule },
+    input: SubjectRuleInput & { examRule?: SubjectExamOverride },
   ) => void
   resetSubjectRule: (rawTitleOrKey: string) => void
   resetAllSubjectRules: () => void
@@ -55,7 +55,7 @@ export type WorkspaceActions = {
   markExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
   dismissExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
   clearExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
-  restoreExamOverrides: (snapshot: ExamOverrides) => void
+  restoreExamOverrides: (snapshot: ExamOverridesSet) => void
   setEventExamStatus: (
     event: Parameters<typeof subjects.setEventExamStatus>[1],
     isExam: boolean,

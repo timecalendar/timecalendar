@@ -1,3 +1,4 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
 import { useImportSchoolGroupsMutation } from "../../data/queries/calendars"
 import { useWorkspaceActions } from "../../store/calendarStore"
@@ -35,7 +36,7 @@ export function GroupImport({
         .filter((group) => picked.has(group.value))
         .map((group) => group.text)
         .join(", ")
-        .slice(0, 120)
+        .slice(0, CALENDAR_NAME_MAX_LENGTH)
     mutation.mutate(
       { schoolId: school.id, groups: values.groups, name },
       {

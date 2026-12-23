@@ -1,5 +1,5 @@
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import { normalizeSubjectKey } from "../../business/subjectOverrides"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import type { WorkspaceEvent } from "../../types"
 import { EventDetailBody } from "./EventDetailBody"
 import { EventDetailTitleUI } from "./EventDetailTitleUI"

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { normalizeHexColor } from "@timecalendar/client-core/subjects"
 import {
-  normalizeHexColor,
   SUBJECT_PALETTE,
   type DistinctSubject,
 } from "../../business/subjectOverrides"
