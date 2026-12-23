@@ -4,14 +4,26 @@ import {
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import type { WorkspaceState } from "../types"
 import { isRefreshDue } from "./calendarFreshness"
+
+/**
+ * When the timetable that this page shows was fetched, for each calendar. The
+ * date of the calendar itself can be newer: another tab writes it even when its
+ * timetable does not fit in the storage.
+ */
+const shownTimetables = ({
+  calendars,
+  eventCache,
+}: Pick<WorkspaceState, "calendars" | "eventCache">) =>
+  calendars.map(({ token }) => ({ lastSyncedAt: eventCache[token]?.syncedAt }))
 
 // The store is read when the event happens, so a success that another tab just
 // wrote counts too.
 const refreshesOnReturn = (history: CalendarSyncHistory) =>
   isRefreshDue({
     ...history,
-    calendars: useWorkspaceStore.getState().calendars,
+    calendars: shownTimetables(useWorkspaceStore.getState()),
   })
 
 /**
@@ -22,6 +34,7 @@ const refreshesOnReturn = (history: CalendarSyncHistory) =>
  */
 export function useCalendarSync() {
   const calendars = useWorkspaceStore((state) => state.calendars)
+  const eventCache = useWorkspaceStore((state) => state.eventCache)
   const tokens = useMemo(
     () => [...new Set(calendars.map((c) => c.token))].sort(),
     [calendars],
@@ -38,12 +51,12 @@ export function useCalendarSync() {
   }, [query.data])
 
   const lastSyncedAt = useMemo(() => {
-    const times = calendars
-      .map((calendar) => calendar.lastSyncedAt)
+    const times = shownTimetables({ calendars, eventCache })
+      .map(({ lastSyncedAt: time }) => time)
       .filter((time): time is string => Boolean(time))
       .sort()
     return times.at(-1) ?? null
-  }, [calendars])
+  }, [calendars, eventCache])
 
   return {
     hasRemoteCalendars: tokens.length > 0,
