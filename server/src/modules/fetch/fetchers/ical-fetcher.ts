@@ -24,6 +24,7 @@ import {
   NoCalendarEventsError,
   retryAfterDelayMs,
 } from "modules/fetch/models/calendar-fetch-failure"
+import { publicHttpAdapter } from "modules/shared/http/public-http-adapter"
 
 const waitForRetry = (delayMs: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -74,6 +75,10 @@ const relayOrigin = (relay?: EgressRelay) => {
 // The relay sits behind Cloudflare Access, which answers a missing or wrong
 // service token with a redirect to its login page; following it would turn an
 // auth failure into an "invalid ical" HTML page, so redirects stay off.
+//
+// A student chooses only the query: host and path must equal the configured
+// ones, and the origin comes from the operator. The relay has no exemption from
+// publicHttpAdapter, so its origin must have a public address.
 const relayRequest = (
   url: string,
   relay: EgressRelay,
@@ -166,7 +171,7 @@ export class IcalFetcher implements Fetcher {
     const axiosConfig: AxiosRequestConfig = {
       method: "get",
       url,
-      maxRedirects: 99,
+      adapter: publicHttpAdapter,
       signal: budgetController.signal,
       responseType: "text",
       transformResponse: identityTransform,
