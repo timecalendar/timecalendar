@@ -86,8 +86,8 @@ export function resetCalendarSyncCoordinatorForTests(): void {
 export async function isPassiveRefreshDue(): Promise<boolean> {
   const calendars = await findAllUserCalendars()
   // Read after the await: a notification tap can start a refresh meanwhile.
-  if (activePass !== null || queuedFreshPass !== null) return false
-  return isRefreshDue(calendars.map((calendar) => calendar.id))
+  const isRunning = activePass !== null || queuedFreshPass !== null
+  return !isRunning && isRefreshDue(calendars.map((calendar) => calendar.id))
 }
 
 function failed(
