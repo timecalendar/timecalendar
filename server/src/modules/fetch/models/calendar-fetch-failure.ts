@@ -1,10 +1,7 @@
 import { BadRequestException } from "@nestjs/common"
 import { AxiosError } from "axios"
 import { CustomError } from "modules/shared/errors/custom-error"
-import {
-  ADDRESS_NOT_REACHABLE,
-  LinkRefusedError,
-} from "modules/shared/http/link-refusal"
+import { LinkRefusedError } from "modules/shared/http/link-refusal"
 
 export type CalendarFetchClassification =
   | "timeout"
@@ -71,11 +68,9 @@ export class CalendarFetchFailure extends BadRequestException {
   ) {
     super(
       `Failed to request the API: ${
-        classification === "dns_permanent"
-          ? ADDRESS_NOT_REACHABLE
-          : originalCause instanceof Error
-            ? originalCause.message
-            : String(originalCause)
+        originalCause instanceof Error
+          ? originalCause.message
+          : String(originalCause)
       }`,
     )
     this.disposition = dispositionOf(classification)
@@ -103,6 +98,8 @@ export const classifyCalendarFailure = ({
   url,
   parserResult,
 }: CalendarFailureInput): CalendarFetchClassification => {
+  // Before the link is judged by its shape: a refusal is certain.
+  if (error instanceof LinkRefusedError) return "refused"
   if (url !== undefined) {
     try {
       const parsed = new URL(url)
@@ -121,7 +118,6 @@ export const classifyCalendarFailure = ({
   }
   if (parserResult) return parserResult
   if (error instanceof NoCalendarEventsError) return "no_events"
-  if (error instanceof LinkRefusedError) return "refused"
   if (
     error instanceof CustomError &&
     (error.payload?.auth || error.payload?.basicAuth)

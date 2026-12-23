@@ -11,6 +11,7 @@ jest.mock("config/observability/meter", () => ({
 import { readFileSync } from "node:fs"
 import dns from "node:dns"
 import {
+  Agent,
   createServer,
   IncomingMessage,
   Server,
@@ -19,11 +20,17 @@ import {
 import { AddressInfo, Server as NetServer } from "node:net"
 import { join } from "node:path"
 import { createServer as createTlsServer } from "node:tls"
+import { setFlagsFromString } from "node:v8"
+import { runInNewContext } from "node:vm"
 import { createGzip, gzipSync } from "node:zlib"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
+import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import schoolStrategies from "modules/fetch/schools/schools"
 import { FetchService } from "modules/fetch/services/fetch.service"
-import { MAX_LINK_BYTES } from "modules/shared/http/public-http-adapter"
+import {
+  lookupPublicAddress,
+  MAX_LINK_BYTES,
+} from "modules/shared/http/public-http-adapter"
 
 const ICAL = readFileSync(join(__dirname, "__tests__/ical.ics"), "utf-8")
 const REFUSED_MESSAGE =
@@ -153,21 +160,86 @@ describe("IcalFetcher with a local server", () => {
     expect(hits).toEqual([])
   })
 
-  it("says the same thing for a name that does not exist", async () => {
-    jest.spyOn(dns, "lookup").mockImplementation(((
-      name: string,
-      _options: object,
-      callback: (error: Error) => void,
-    ) =>
-      callback(
-        Object.assign(new Error(`getaddrinfo ENOTFOUND ${name}`), {
-          code: "ENOTFOUND",
-        }),
-      )) as never)
-    await expect(fetchLink("http://missing.example/a.ics")).rejects.toThrow(
-      REFUSED_MESSAGE,
-    )
-    expect(add).not.toHaveBeenCalled()
+  const failDns = (code: string) =>
+    jest
+      .spyOn(dns, "lookup")
+      .mockImplementation(((
+        name: string,
+        _options: object,
+        callback: (error: Error) => void,
+      ) =>
+        callback(
+          Object.assign(new Error(`getaddrinfo ${code} ${name}`), { code }),
+        )) as never)
+
+  describe.each([
+    ["a plain link", "/a.ics"],
+    ["a timetable page", "/jsp/custom/modules/plannings/index.jsp"],
+  ])("with %s", (_, path) => {
+    it.each([
+      ["a refused address", () => mockDns(["10.0.0.8"])],
+      ["a missing name", () => failDns("ENOTFOUND")],
+      ["a temporary DNS failure", () => failDns("EAI_AGAIN")],
+      ["an empty DNS answer", () => mockDns([])],
+    ])("answers the same text for %s", async (_case, prepare) => {
+      prepare()
+      const failure = await fetchLink(`http://school.example${path}`).catch(
+        (error) => error,
+      )
+      expect(failure).toBeInstanceOf(CalendarFetchFailure)
+      expect(failure.getResponse()).toEqual({
+        message: REFUSED_MESSAGE,
+        error: "Bad Request",
+        statusCode: 400,
+      })
+    })
+  })
+
+  it.each([true, false])(
+    "reports an empty DNS answer as a missing name when all is %s",
+    async (all) => {
+      mockDns([])
+      const error = await new Promise((resolve) =>
+        lookupPublicAddress("school.example", { all }, resolve),
+      )
+      expect(error).toMatchObject({
+        code: "ENOTFOUND",
+        message: "The address cannot be reached",
+      })
+    },
+  )
+
+  it("keeps nothing in memory after many refused addresses", async () => {
+    setFlagsFromString("--expose-gc")
+    const collect = runInNewContext("gc") as () => void
+    // Newer than our TypeScript target, but every supported Node has it.
+    const { WeakRef } = globalThis as unknown as {
+      WeakRef: new (target: object) => { deref: () => object | undefined }
+    }
+    // Node calls this method of the agent for each request.
+    const prototype = Agent.prototype as unknown as {
+      addRequest: (...args: unknown[]) => void
+    }
+    const { addRequest } = prototype
+    const agents: { deref: () => object | undefined }[] = []
+    prototype.addRequest = function (this: object, ...args) {
+      agents.push(new WeakRef(this))
+      return addRequest.apply(this, args)
+    }
+    try {
+      for (let i = 1; i <= 40; i++) {
+        const scheme = i % 2 ? "http" : "https"
+        await fetchLink(`${scheme}://10.0.0.${i}/a.ics`).catch(() => undefined)
+      }
+    } finally {
+      prototype.addRequest = addRequest
+    }
+    expect(agents).toHaveLength(40)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    collect()
+    // The last call may still be on the stack; a shared agent would keep all.
+    const kept = agents.filter((agent) => agent.deref())
+    expect(kept.length).toBeLessThanOrEqual(1)
   })
 
   it("refuses a redirect to a private address", async () => {
@@ -238,15 +310,19 @@ describe("IcalFetcher with a local server", () => {
   }
 
   it("stops reading an endless file", async () => {
-    let sent = 0
-    handler = (_request, response) => {
-      response.on("close", () => {
-        sent = response.socket?.bytesWritten ?? 0
-        response.removeAllListeners("drain")
-      })
-      endless(response)
-    }
+    const closed = new Promise<number>((resolve) => {
+      handler = (_request, response) => {
+        const { socket } = response
+        response.on("close", () => {
+          response.removeAllListeners("drain")
+          resolve(socket?.bytesWritten ?? 0)
+        })
+        endless(response)
+      }
+    })
     await expectRefusal(`http://127.0.0.1:${port}/`, "too_large")
+    const sent = await closed
+    expect(sent).toBeGreaterThan(MAX_LINK_BYTES)
     expect(sent).toBeLessThan(4 * MAX_LINK_BYTES)
   })
 

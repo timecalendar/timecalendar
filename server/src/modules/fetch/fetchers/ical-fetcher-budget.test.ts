@@ -26,6 +26,8 @@ describe("IcalFetcher time budget", () => {
     await expect(
       new IcalFetcher({ withRetries: true }).fetch(`http://127.0.0.1:${port}/`),
     ).rejects.toMatchObject({ classification: "timeout" })
+    // The second request proves that a redirect was followed before the end.
+    expect(hits).toBeGreaterThanOrEqual(2)
     expect(hits).toBeLessThanOrEqual(3)
 
     server.closeAllConnections()

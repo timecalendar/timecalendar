@@ -1,5 +1,6 @@
 import { AxiosError } from "axios"
 import { CustomError } from "modules/shared/errors/custom-error"
+import { LinkRefusedError } from "modules/shared/http/link-refusal"
 import {
   classifyCalendarFailure,
   NoCalendarEventsError,
@@ -31,6 +32,13 @@ describe("calendar fetch failure classifier", () => {
       {
         url: "https://example.test/jsp/custom/modules/plannings/index.jsp",
         error: httpError(500),
+      },
+    ],
+    [
+      "refused",
+      {
+        url: "https://example.test/jsp/custom/modules/plannings/index.jsp",
+        error: new LinkRefusedError("private"),
       },
     ],
     ["invalid_url", { url: "not a URL" }],
