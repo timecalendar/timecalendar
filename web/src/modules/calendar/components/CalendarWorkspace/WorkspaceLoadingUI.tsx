@@ -14,7 +14,6 @@ export function WorkspaceLoadingUI() {
   return (
     <Box
       component="main"
-      role="status"
       sx={{
         flex: 1,
         display: "grid",
@@ -23,7 +22,9 @@ export function WorkspaceLoadingUI() {
         animation: `${appear} 200ms ease 400ms forwards`,
       }}
     >
-      <CircularProgress size={28} aria-label={t("storage.loading")} />
+      <Box role="status">
+        <CircularProgress size={28} aria-label={t("storage.loading")} />
+      </Box>
     </Box>
   )
 }
