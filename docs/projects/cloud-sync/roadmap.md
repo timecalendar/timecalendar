@@ -7,7 +7,8 @@ status: approved
 
 Four epics, 49 tickets. The project starts when version 4 is out: what comes before is in
 [Before version 4](../v4-launch/README.md). Eight tickets start earlier, at the owner's request: T03, T04, T08 and T11 to
-T15, without any change to the phone app until version 4 is out ([Delivery](README.md#delivery)). The first two epics need no account. The third starts only after a check
+T15, without any change to the phone app until version 4 is out ([Delivery](README.md#delivery)). T05 also starts earlier:
+it ships in 4.0.0, and it is the only ticket of this project that changes the phone app before then. The first two epics need no account. The third starts only after a check
 of three numbers. The fourth brings the website into the account.
 
 ## Sequencing principles
@@ -25,7 +26,7 @@ of three numbers. The fourth brings the website into the account.
 
 | Epic | Need, and why it is separate | Tickets | Starts when |
 | --- | --- | --- | --- |
-| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10, T49 | Version 4 is out, except T03, T04 and T08, which start now within the delivery mandate. T09 and T10 wait until it is stable |
+| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10, T49 | Version 4 is out, except T03, T04 and T08, which start now within the delivery mandate, and T05, which ships in version 4. T09 and T10 wait until it is stable |
 | [E02](epics/E02-web-parity/README.md) | The website does what the phone does, in one browser. Can be postponed without touching the phone | T11 to T15 | After T04, and T03 with T08 for T12 |
 | [E03](epics/E03-phones-share-an-account/README.md) | An account that joins phones and tablets. Can be refused after E01 | T16 to T43 | After the check below |
 | [E04](epics/E04-browser-joins/README.md) | The website joins the account. Accounts can open on phones without it | T44 to T48 | After E02 and the phone sync of E03 |
@@ -39,7 +40,8 @@ fails, the project stops after E02 and says so.
 
 **E01**
 
-- *At once, in parallel:* T01 to T07, and T49. T49 is in production before the first account can start.
+- *Before version 4:* T05, delivered with [Before version 4](../v4-launch/README.md).
+- *At once, in parallel:* T01 to T04, T06, T07, and T49. T49 is in production before the first account can start.
 - *Then:* T08, which gives phone and website one function to find a class again.
 - *When v4.0 is public and stable for two weeks:* T09, then T10. They move real student data, and an urgent
   correction of v4.0 would carry them.
@@ -101,8 +103,10 @@ and applied before the tickets start.
 
 **Conditions**
 
-- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three additions.
-  *Owner.* Used by every ticket, except T03, T04, T08 and T11 to T15, whose phone half waits for it.
+- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three
+  original additions and T05.
+  *Owner.* Used by every ticket, except T05, which ships in it, and T03, T04, T08 and T11 to T15, whose phone half waits
+  for it.
 - [x] The share of production calendars whose classes have random or missing ids is counted, with one read-only
   query, the one that also prepares the launch of version 4. Above 5%, [D06](decisions/D06-class-identity.md) is reviewed
   before going on. *Owner, 10 minutes.* Used by T08, T09 and T10. Measured on 2026-12-23 on a sample of production
@@ -239,3 +243,5 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   `2313dddcfa08`, files of `epics/` in order of path sha256 `6109d8889d90`
 - Roadmap, amendment (T49 joins E01, which makes 49 tickets): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- Roadmap, amendment (T05 goes before version 4 and ships in 4.0.0, phone and website): approved by human (owner),
+  2026-12-23; T3 Code thread "Local vs. Cloud Sync": "yes add T05 to 4.0.0". It keeps its place and number here

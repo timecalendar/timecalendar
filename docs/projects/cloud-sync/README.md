@@ -16,7 +16,7 @@ from then on finds the same timetable, with every personal edit, on each of thei
 The app keeps working in full without an account and without a network.
 
 This project starts when version 4 is out, except for the eight tickets of [Delivery](#delivery), which the owner
-asked to start on 2026-12-23. What has to happen before that launch is in [Before version 4](../v4-launch/README.md).
+asked to start on 2026-12-23, and T05, which ships in version 4. What has to happen before that launch is in [Before version 4](../v4-launch/README.md).
 
 ## State
 
@@ -26,8 +26,9 @@ asked to start on 2026-12-23. What has to happen before that launch is in [Befor
 - Readiness: `not-implementable`. The plan is complete. What is missing is the setup of [roadmap.md](roadmap.md),
   which needs the owner
 - In delivery, before version 4: T03, T04, T08 and T11 to T15. See [Delivery](#delivery)
-- Can start as soon as version 4 is out: T01, T02, T05, T06, T07 and T49
-- Not authorised by the delivery mandate: the 41 other tickets
+- In delivery with [Before version 4](../v4-launch/README.md), because it ships in 4.0.0: T05, on the phone and the website
+- Can start as soon as version 4 is out: T01, T02, T06, T07 and T49
+- Not authorised by a delivery mandate: the 40 other tickets
 
 ## Delivery
 
@@ -44,7 +45,7 @@ asked to start on 2026-12-23. What has to happen before that launch is in [Befor
 | Last action | Mandate recorded, T03 and T04 dispatched |
 | Next action | Review and merge T03 and T04, then dispatch T08 and T11 |
 
-**Until version 4 is in the stores, nothing that ships in the phone app changes.** Releases are built from `main`, so:
+**Until version 4 is in the stores, nothing that ships in the phone app changes, with one exception: T05.** Releases are built from `main`, so:
 
 - `client-core/` is created from the phone's rules and the website uses it. The phone keeps its own copy.
 - One table of examples runs against both copies, so that a difference fails a test. The test that reads the phone's
