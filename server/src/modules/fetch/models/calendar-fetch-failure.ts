@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common"
 import { AxiosError } from "axios"
 import { CustomError } from "modules/shared/errors/custom-error"
+import { LinkRefusedError } from "modules/shared/http/link-refusal"
 
 export type CalendarFetchClassification =
   | "timeout"
@@ -17,6 +18,7 @@ export type CalendarFetchClassification =
   | "tls"
   | "dns_permanent"
   | "http_client"
+  | "refused"
   | "unknown"
 
 export type CalendarFetchDisposition = "transient" | "terminal"
@@ -96,6 +98,8 @@ export const classifyCalendarFailure = ({
   url,
   parserResult,
 }: CalendarFailureInput): CalendarFetchClassification => {
+  // Before the link is judged by its shape: a refusal is certain.
+  if (error instanceof LinkRefusedError) return "refused"
   if (url !== undefined) {
     try {
       const parsed = new URL(url)

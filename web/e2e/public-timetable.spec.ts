@@ -10,6 +10,7 @@ async function registerCalendar(
     data: {
       url: `https://ent.example.com/${suffix}.ics`,
       name: `Secret Calendar ${suffix}`,
+      schoolName: "",
     },
   })
   expect(response.status()).toBe(200)
