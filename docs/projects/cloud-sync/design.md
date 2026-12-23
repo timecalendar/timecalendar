@@ -365,9 +365,10 @@ reference and last error) on the account screen.
 
 **Order imposed by compatibility:**
 
-1. Before version 4 is submitted: removing a calendar leaves the shared one in place, and v4.0 sends its version and
-   holds the native parts of sign-in ([Before version 4](../v4-launch/README.md)).
-2. Local work without accounts: website, server fixes, and the phone's data moves once v4.0 is stable.
+1. Before version 4 is submitted: v4.0 sends its version and holds the native parts of sign-in
+   ([Before version 4](../v4-launch/README.md)).
+2. Local work without accounts: website, server fixes, among them a calendar removal that leaves the shared one in place,
+   and the phone's data moves once v4.0 is stable.
 3. Accounts and sync on the server, switched off.
 4. The phone version with accounts, then accounts on the web. The web can be corrected in minutes, the
    phone cannot, so the phone's format is settled by tests before it ships.

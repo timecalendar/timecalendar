@@ -255,8 +255,8 @@ rehearsal.
   Google Play requires a deletion page that works without the app.
 - An app version stays installed for years. What it sends to the server cannot be corrected later,
   so the parts that cannot change must be right before the first student signs in.
-- Three things are cheap only before version 4 is submitted: the version header, the native parts sign-in needs, and a
-  calendar removal that leaves the shared copy in place. They ship with version 4, in their own project
+- Two things are cheap only before version 4 is submitted: the version header and the native parts sign-in needs. They ship
+  with version 4, in their own project
   ([Before version 4](../v4-launch/README.md)). This project starts after that launch.
 - September, October and January are when students need their timetable most. Opening to everyone
   happens between February and June. If that window is missed, volunteers keep the feature and the

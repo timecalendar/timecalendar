@@ -1,6 +1,6 @@
 ---
 kind: ticket
-id: T05
+id: T04
 epic: E02
 status: planned
 traces-to: [P02]
@@ -9,7 +9,7 @@ size: M
 confidence: low
 ---
 
-# T05: [timecalendar] The nightly phone journeys pass again
+# T04: [timecalendar] The nightly phone journeys pass again
 
 ## Outcome
 

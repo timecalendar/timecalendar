@@ -4,7 +4,7 @@ id: T21
 epic: E03
 status: planned
 traces-to: [P01, P02, P08, D05]
-depends-on: [T20, T01]
+depends-on: [T20, T01, T49]
 size: M
 confidence: medium
 ---
@@ -24,7 +24,7 @@ Calendars follow the student with their own name and visibility. The same school
 - The job for calendars unused for 365 days skips those linked to an account. Deleting an account removes its links only.
 - The simulator learns calendars.
 
-**Depends on:** calendars are a kind of T20. The status comes from T01. Removing a calendar already leaves the shared one in place, since version 4.
+**Depends on:** calendars are a kind of T20. The status comes from T01. Removing a calendar already leaves the shared one in place, since T49.
 
 ## Definition of done
 

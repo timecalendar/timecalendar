@@ -1,6 +1,6 @@
 ---
 kind: ticket
-id: T04
+id: T03
 epic: E02
 status: planned
 traces-to: [P02]
@@ -9,7 +9,7 @@ size: M
 confidence: high
 ---
 
-# T04: [timecalendar] An imported link cannot reach our own network
+# T03: [timecalendar] An imported link cannot reach our own network
 
 ## Outcome
 

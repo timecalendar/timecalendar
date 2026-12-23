@@ -5,7 +5,7 @@ status: approved
 
 # Roadmap
 
-Four epics, 48 tickets. The project starts when version 4 is out: what comes before is in
+Four epics, 49 tickets. The project starts when version 4 is out: what comes before is in
 [Before version 4](../v4-launch/README.md). The first two epics need no account. The third starts only after a check
 of three numbers. The fourth brings the website into the account.
 
@@ -24,7 +24,7 @@ of three numbers. The fourth brings the website into the account.
 
 | Epic | Need, and why it is separate | Tickets | Starts when |
 | --- | --- | --- | --- |
-| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10 | Version 4 is out. T09 and T10 wait until it is stable |
+| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10, T49 | Version 4 is out. T09 and T10 wait until it is stable |
 | [E02](epics/E02-web-parity/README.md) | The website does what the phone does, in one browser. Can be postponed without touching the phone | T11 to T15 | After T04, and T03 with T08 for T12 |
 | [E03](epics/E03-phones-share-an-account/README.md) | An account that joins phones and tablets. Can be refused after E01 | T16 to T43 | After the check below |
 | [E04](epics/E04-browser-joins/README.md) | The website joins the account. Accounts can open on phones without it | T44 to T48 | After E02 and the phone sync of E03 |
@@ -38,7 +38,7 @@ fails, the project stops after E02 and says so.
 
 **E01**
 
-- *At once, in parallel:* T01 to T07.
+- *At once, in parallel:* T01 to T07, and T49. T49 is in production before the first account can start.
 - *Then:* T08, which gives phone and website one function to find a class again.
 - *When v4.0 is public and stable for two weeks:* T09, then T10. They move real student data, and an urgent
   correction of v4.0 would carry them.
@@ -79,13 +79,13 @@ these, because two changes collide:
 | --- | --- |
 | Phone database schema and migrations | T09, T10, T43, T26 |
 | `client-core/` | T04, T08, T18, T19, T42 |
-| Server migrations, OpenAPI document and generated clients | T01, T16, T17, T18, T20, T21, T41 |
+| Server migrations, OpenAPI document and generated clients | T01, T49, T16, T17, T18, T20, T21, T41 |
 | Settings and account screens on the phone | T25, T27 to T33 |
 | Web store and menu | T11 to T15, T44 to T47 |
 | Shared Keycloak image and realms in the platform repository | T23, T39 |
 | Translation files | Every ticket with a screen: merge often, small conflicts |
 
-**Size.** 48 tickets, of which five (T16, T18, T23, T34, T36) also need a small pull request in another
+**Size.** 49 tickets, of which five (T16, T18, T23, T34, T36) also need a small pull request in another
 repository. The setup below adds about eight. That is about 60 pull requests, more than the 45 to 50 estimated in
 [product.md](product.md). The check before E03 is the real stop. At
 that check, if E01 and E02 took more than 18 pull requests, the cuts apply before E03 starts. If the work grows beyond this, the cuts
@@ -100,8 +100,8 @@ and applied before the tickets start.
 
 **Conditions**
 
-- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three additions, and the
-  production server leaves shared calendars in place. *Owner.* Used by every ticket.
+- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three additions.
+  *Owner.* Used by every ticket.
 - [ ] The share of production calendars whose classes have random or missing ids is counted, with one read-only
   query, the one that also prepares the launch of version 4. Above 5%, [D06](decisions/D06-class-identity.md) is reviewed
   before going on. *Owner, 10 minutes.* Used by T08, T09 and T10.
@@ -235,3 +235,5 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 - Roadmap, with 4 epics and 48 tickets that start after version 4: approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "approve"; evidence `roadmap.md` body sha256
   `2313dddcfa08`, files of `epics/` in order of path sha256 `6109d8889d90`
+- Roadmap, amendment (T49 joins E01, which makes 49 tickets): approved by human (owner), 2026-12-23;
+  T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."

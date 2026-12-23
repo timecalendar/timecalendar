@@ -13,8 +13,8 @@ A calendar on the server is anonymous. Whoever knows its token can read, rename 
 several people can hold the same one. The phone uses the server's id as its own key.
 
 - `POST /v1/calendars/delete` needs only the token and deletes the row at once, for everybody
-  ([V01](../research/V01-coordinator-checks.md)). It arrived with pull request #706, which is on
-  main and **not in production**.
+  ([V01](../research/V01-coordinator-checks.md)). It arrived with pull request #706, which
+  reaches production with version 4.
 - The name is stored on the shared row, so one person's private name shows on another's phone.
 - Importing the same school link on two devices gives two server calendars. For most systems the
   classes have the same ids in both; for feeds with random ids they do not
@@ -49,12 +49,14 @@ on request.
 | --- | --- |
 | A signed-in student | The subscription ends on all their devices. The shared calendar is not touched |
 | Anyone without an account, in any app version | Gone from that device. The old route answers as before and leaves the shared calendar |
-| The daily job for calendars nobody opened for 365 days (it came with #706 and has never run in production) | Deletes them, except those linked to an account |
+| The daily job for calendars nobody opened for 365 days (it came with #706) | Deletes them, except those linked to an account |
 | Support, on a written request about a personal link | Deletes the calendar, after a check that the person holds it |
 
 Deleting an account removes its links. The calendars then follow the ordinary rules.
 
-This change to deletion ships **before or together with #706** in production.
+This change to deletion is in production **before the first account can start**. Until then each calendar has one owner,
+because every import creates a copy of its own, and the immediate deletion of #706 harms nobody except a student whose
+old and new phone hold the same copy.
 
 An account holds up to 30 calendars. The web's limit of 12 rises to the same number.
 
@@ -83,3 +85,5 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D05-calendars.md` body sha256 `28856d777878`
+- D05, amendment (the change to deletion comes after version 4 and before accounts): approved by human (owner), 2026-12-23;
+  T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."

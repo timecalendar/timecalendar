@@ -14,10 +14,13 @@ Production runs the server of 2026-12-11 (`c7e9d910`). The app on `main` needs a
 | Removing a calendar "deletes them from our servers" (`mobile/store/data-safety.md`) | `POST /v1/calendars/delete`, since #706 | No such route |
 | Turning notifications off "deletes the token from both server and device" | `POST /notification-subscription/unsubscribe`, since #706 | No such route |
 
-So the server is promoted before v4.0 is submitted. With #706 as it is, anybody who holds a calendar can then delete it
-for everyone, and the daily job that deletes calendars unused for 365 days runs for the first time. T03 corrects both,
-along with the sentence of the Data safety form and of the privacy policy. The rule is the one of the
-[cloud sync decision on calendars](../cloud-sync/decisions/).
+So the server is promoted before v4.0 is submitted. From then on, removing a calendar deletes our copy at once, as both
+texts say. That is right while each calendar has one owner: every import creates a copy of its own, and nothing shares it.
+[Cloud sync](../cloud-sync/README.md) changes the rule before several devices use one copy.
+
+The promotion also starts the daily job that deletes calendars nobody opened for 365 days, which the privacy policy
+announces. Each refresh from the phone, the website or the Flutter app counts as an opening. Setting `DATA_RETENTION_CRON`
+to an empty value switches the whole job off.
 
 ## The native parts
 
@@ -43,3 +46,5 @@ version, without any identifier.
 - Design: approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "approve"; evidence `design.md` body sha256
   `f0b96b5b9ebd`
+- Amendment (the ticket about removing a calendar belongs to Cloud sync): approved by human (owner), 2026-12-23;
+  T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."

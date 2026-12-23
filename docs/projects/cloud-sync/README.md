@@ -22,10 +22,10 @@ This project starts when version 4 is out. What has to happen before that launch
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D12
-- Roadmap: `approved`, 4 epics and 48 tickets
+- Roadmap: `approved`, 4 epics and 49 tickets
 - Readiness: `not-implementable`. The plan is complete. What is missing is the setup of [roadmap.md](roadmap.md),
   which needs the owner
-- Can start as soon as version 4 is out: T01 to T07, T11 and T13
+- Can start as soon as version 4 is out: T01 to T07, T11, T13 and T49
 
 ## Approval log
 
@@ -97,6 +97,8 @@ This project starts when version 4 is out. What has to happen before that launch
 - Roadmap, with 4 epics and 48 tickets that start after version 4: approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "approve"; evidence `roadmap.md` body sha256
   `2313dddcfa08`, files of `epics/` in order of path sha256 `6109d8889d90`
+- D05, product, design and roadmap, amendment (T49, removing a calendar leaves it on the other devices, comes after version 4
+  and before accounts): approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
 
 ## Owner constraints
 

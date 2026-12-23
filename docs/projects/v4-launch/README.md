@@ -18,7 +18,7 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`
-- Roadmap: `approved`, 2 epics and 5 tickets
+- Roadmap: `approved`, 2 epics and 4 tickets
 - Readiness: `implementable`. There is no setup to do first
 
 ## What goes before the launch, and what goes after
@@ -30,10 +30,9 @@ would be unsafe or untrue without it.
 | --- | --- | --- |
 | Each request names the app and its version ([T01](epics/E01-ready-for-accounts/T01-client-version.md)) | **Before** | Phones that stop updating without it can never be counted |
 | Secure storage and the sign-in address ([T02](epics/E01-ready-for-accounts/T02-native-parts.md)) | **Before** | Native parts need a store build, and v4.0 is one |
-| Removing a calendar leaves it to the others ([T03](epics/E02-safe-launch/T03-shared-calendar-removal.md)) | **Before, blocks the launch** | v4 needs a newer production server, and that server lets one student delete a calendar shared by others |
-| An imported link cannot reach our own network ([T04](epics/E02-safe-launch/T04-safe-import.md)) | Before, does not block | The hole is open today. It leaves with the same server promotion |
-| The nightly phone tests pass ([T05](epics/E02-safe-launch/T05-device-tests-green.md)) | Before, does not block | They cover import and personal events, on the app about to ship |
-| Everything else: tasks that follow their class, website parity, accounts, sync | After | [Cloud sync](../cloud-sync/roadmap.md). Part of it moves student data, which v4.0 must not risk |
+| An imported link cannot reach our own network ([T03](epics/E02-safe-launch/T03-safe-import.md)) | Before, does not block | The hole is open today. It leaves with the same server promotion |
+| The nightly phone tests pass ([T04](epics/E02-safe-launch/T04-device-tests-green.md)) | Before, does not block | They cover import and personal events, on the app about to ship |
+| Everything else: a calendar removed on one device stays on the others, tasks that follow their class, website parity, accounts, sync | After | [Cloud sync](../cloud-sync/roadmap.md). Part of it moves student data, which v4.0 must not risk |
 
 The launch itself (screenshots, store pages, candidate, staged release) stays described in
 [mobile/RELEASES.md](../../../mobile/RELEASES.md), section "v4 cutover".
@@ -54,10 +53,12 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   T3 Code thread "Local vs. Cloud Sync": "approve"; evidence `roadmap.md` body sha256
   `27a77ad73960`,
   files of `epics/` in order of path sha256 `f378c55a8db2`
+- Product, design and roadmap, amendment (the ticket about removing a calendar belongs to Cloud sync, which leaves 2 epics
+  and 4 tickets): approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
 
 ## Residual risks and caveats
 
-- T05 has low confidence. The tests have been red since 2026-11-17, and one probable cause is known, for Android only.
-- The number of production calendars that nobody opened for a year is unknown. T03 stops the first deletion when there
-  are too many.
+- T04 has low confidence. The tests have been red since 2026-11-17, and one probable cause is known, for Android only.
+- The number of production calendars that nobody opened for a year is unknown. The owner counts them before the server
+  promotion, because the first run of the daily cleaning job deletes them.
 - The native parts were checked on the generated configuration, not on a built app.
