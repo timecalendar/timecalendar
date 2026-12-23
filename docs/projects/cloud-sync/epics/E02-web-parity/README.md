@@ -3,7 +3,7 @@ kind: epic
 id: E02
 status: planned
 traces-to: [P07, P08, D06, D08, D09]
-depends-on: [E01]
+depends-on: []
 ---
 
 # E02: The website does what the phone does
@@ -14,6 +14,9 @@ A student who uses only the website, without an account, can hide a class, add a
 tasks, and finds them again at the next visit in the same browser.
 
 The owner could postpone this need without touching the phone, or ship it and never build accounts.
+
+**Needs from [E01](../E01-reliable-calendar/README.md):** T03, T04 and T08, not the whole epic. Their server and website
+parts are enough. The phone half of T04 and T08 can wait for version 4.
 
 ## Demonstration
 
