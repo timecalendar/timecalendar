@@ -25,8 +25,8 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
 - Phase: delivery. Plan revision: `9aeadaf5`
-- E01: T01 is merged (#718), its product QA waits for the epic. T02 is written
-  (#720), its checks are green and its widget check is being repeated
+- E01: T01 (#718) and T02 (#720) are merged. The integrated QA waits for the repair of the links that open a stopped
+  Android app, in progress in a pull request of its own
 - E02: T03 is merged (#719) and passes its QA on preprod. Its import step on
   iPhone runs together with T04, which is in progress
 - Repairs outside the four tickets, needed to merge or to pass the QA, all merged: the dependency audit (#717), an
@@ -34,7 +34,8 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
   Android widget that stayed on its loading icon in release builds (#723)
 - Blockers: none
 - Last verified commit of `main`: `e9930289`
-- Next action: finish the widget check of T02, review and merge it, review T04 when it arrives
+- Next action: review the link repair and T04 when they arrive, then run the integrated QA of both epics
+- Asked to the owner: one look at the preprod metrics of T01, when they want
 
 ## What goes before the launch, and what goes after
 
@@ -89,6 +90,14 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   accepts, a new design of the dialog. It must not hold the launch
 - Delivery blocker, a calendar test that fails at random on `main`: approve by the same advisor task, 2026-12-23. #721
   changes the test only
+- Delivery repair, a link that opens the Android app is lost when Android has stopped the app: approve_with_edits by advisor
+  (Claude Opus 5.6 xhigh, task `v4-launch-1-advisor-links-1`, round 1), 2026-12-23; mandate: "auto until the end"; evidence
+  `e9930289`. Covered as repair work, because the approved QA of E01 opens the app from a widget and a notification, and
+  because sign-in will come back to the app by such a link. Our own launch plugin keeps the new link, in a pull request of
+  its own, after T02. Not covered: patches of dependencies, manifest changes, iOS. After two failed rounds, E01 closes with
+  this fault named, and the owner is told
+- Reading the preprod metrics: approve_with_edits by the same advisor task, 2026-12-23. They are in the production cluster,
+  which the mandate does not cover. The export is proven on a local server, and the owner is asked to look at preprod
 
 ## Residual risks and caveats
 
