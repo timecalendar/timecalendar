@@ -82,11 +82,11 @@ describe("design components", () => {
   it("renders badges and event chips with their labels", () => {
     renderWithTheme(
       <>
-        <StatusBadge tone="success" label="Synchronisé" />
+        <StatusBadge tone="success" label="À jour" />
         <EventColorChip label="Physique" color="#4CAF50" />
       </>,
     )
-    expect(screen.getByText("Synchronisé")).toBeVisible()
+    expect(screen.getByText("À jour")).toBeVisible()
     expect(screen.getByText("Physique")).toBeVisible()
   })
 

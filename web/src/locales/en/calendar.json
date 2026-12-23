@@ -2,7 +2,7 @@
   "addCalendar": {
     "title": "Add a calendar",
     "added": "“{name}” added",
-    "limitReached": "You have reached the limit of {max} synced calendars. Remove one from the sidebar to add a new one.",
+    "limitReached": "You have reached the limit of {max} calendars. Remove one from the sidebar to add a new one.",
     "tabsLabel": "Calendar source",
     "tabs": {
       "school": "School",
@@ -92,17 +92,17 @@
     "next": "Next period",
     "nextTooltip": "Next period (→)",
     "menu": "Menu",
-    "menuSyncFailed": "Menu (sync failed)",
-    "sync": "Sync",
-    "syncFailed": "Sync failed",
+    "menuSyncFailed": "Menu (refresh failed)",
+    "sync": "Refresh",
+    "syncFailed": "Couldn’t refresh",
     "print": "Print",
     "shortcuts": "Keyboard shortcuts"
   },
   "syncStatus": {
-    "fetching": "Syncing…",
-    "error": "Sync failed — click to try again",
-    "syncedAt": "Synced at {time}",
-    "idle": "Sync"
+    "fetching": "Refreshing…",
+    "error": "Couldn’t refresh. Click to try again.",
+    "syncedAt": "Refreshed at {time}",
+    "idle": "Refresh"
   },
   "eventTypes": {
     "cm": "Lecture",
