@@ -2,11 +2,8 @@ import { useEffect, useRef } from "react"
 import { create, type StateCreator } from "zustand"
 import { persist } from "zustand/middleware"
 import { createStore } from "zustand/vanilla"
-import type { ExamOverrides } from "../business/examDetection"
-import type {
-  SubjectExamRule,
-  SubjectRuleInput,
-} from "../business/subjectOverrides"
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -43,19 +40,17 @@ export type WorkspaceActions = {
     syncedAt: string,
   ) => void
   setPreferences: (patch: Partial<WorkspacePreferences>) => void
-  saveSubjectRule: (
-    input: SubjectRuleInput & { examRule?: SubjectExamRule },
-  ) => void
-  resetSubjectRule: (rawTitleOrKey: string) => void
+  saveSubjectRule: (input: subjects.SaveSubjectInput) => void
+  resetSubjectRule: (key: SubjectKey) => void
   resetAllSubjectRules: () => void
   restoreSubjectRulesSnapshot: (snapshot: SubjectRulesSnapshot) => void
   markExamByUid: (uid: string) => void
   dismissExamByUid: (uid: string) => void
   clearExamByUid: (uid: string) => void
-  markExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
-  dismissExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
-  clearExamBySubject: (rawTitleOrKey: string, uidToClear?: string) => void
-  restoreExamOverrides: (snapshot: ExamOverrides) => void
+  markExamBySubject: (key: SubjectKey, uidToClear?: string) => void
+  dismissExamBySubject: (key: SubjectKey, uidToClear?: string) => void
+  clearExamBySubject: (key: SubjectKey, uidToClear?: string) => void
+  restoreExamOverrides: (snapshot: ExamOverridesSet) => void
   setEventExamStatus: (
     event: Parameters<typeof subjects.setEventExamStatus>[1],
     isExam: boolean,

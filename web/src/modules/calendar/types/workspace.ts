@@ -1,4 +1,4 @@
-import type { ExamOverrides } from "../business/examDetection"
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
 import type { SubjectRule } from "../business/subjectOverrides"
 import type {
   CalendarEventData,
@@ -25,7 +25,7 @@ export type WorkspaceState = {
   /** Local-first subject rules keyed by `normalizeSubjectKey(rawTitle)`. */
   subjects: Record<string, SubjectRule>
   /** Local-first tri-state exam overrides (occurrence and subject scope). */
-  examOverrides: ExamOverrides
+  examOverrides: ExamOverridesSet
 }
 
 export type NewCalendarInput = {
@@ -38,5 +38,5 @@ export type NewCalendarInput = {
 
 export type SubjectRulesSnapshot = {
   subjects: Record<string, SubjectRule>
-  examOverrides: ExamOverrides
+  examOverrides: ExamOverridesSet
 }

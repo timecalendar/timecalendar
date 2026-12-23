@@ -1,8 +1,9 @@
 # TimeCalendar
 
 One pnpm workspace: `web/` (TanStack Start web app), `design/` (its design
-system), `server/` (NestJS API), `mobile/` (Expo app), `openapi/` (generated API
-clients) and `app/` (legacy Flutter app).
+system), `client-core/` (the rules web and mobile share), `server/` (NestJS API),
+`mobile/` (Expo app), `openapi/` (generated API clients) and `app/` (legacy
+Flutter app).
 
 ## Running the dev environment
 
@@ -34,6 +35,9 @@ Firebase secrets from the main checkout and installs the git hooks); see
   `web/node_modules/@lyrolab/frontend-shared/GUIDELINES.md` before changing them.
 - `server/` builds on `@lyrolab/nest-shared` (database, Redis, BullMQ queues,
   health): see `server/node_modules/@lyrolab/nest-shared/README.md`.
+- `client-core/` holds exam detection, subject keys and limits. `web/` uses it;
+  `mobile/` still has its own copy, compared by its tests. Read
+  `client-core/README.md` before changing a rule on either side.
 - `web/` reaches the API through `@timecalendar/api-client`
   (`openapi/javascript`), generated from the server's OpenAPI document.
 
@@ -43,10 +47,10 @@ Run from the repository root:
 
 | Command               | What it runs                                                 |
 | --------------------- | ------------------------------------------------------------ |
-| `pnpm typecheck`      | TypeScript over server, design and web                       |
-| `pnpm lint:check`     | oxlint over server, design and web                           |
-| `pnpm format:check`   | oxfmt over server, design and web                            |
-| `pnpm test`           | server, design and web test suites                           |
+| `pnpm typecheck`      | TypeScript over server, design, client-core and web          |
+| `pnpm lint:check`     | oxlint over server, design, client-core and web              |
+| `pnpm format:check`   | oxfmt over server, design, client-core and web               |
+| `pnpm test`           | server, design, client-core and web test suites              |
 | `pnpm web:test`       | web unit tests (Vitest)                                      |
 | `pnpm storybook`      | Storybook for web and design on port 6006                    |
 | `pnpm test-storybook` | Storybook interaction tests (needs `pnpm storybook` running) |

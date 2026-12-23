@@ -1,3 +1,4 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
@@ -7,9 +8,6 @@ import { MAX_CALENDARS } from "../store/workspaceReducers"
 // browser: they are checked again on the server before reaching the API.
 
 const SCHOOL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
-
-/** Maximum calendar name length accepted by `PATCH /v1/calendars/:token`. */
-export const CALENDAR_NAME_MAX_LENGTH = 100
 
 const schoolId = z.string().regex(SCHOOL_ID_RE)
 
@@ -47,10 +45,10 @@ export const renameCalendarInput = z.object({
 
 export const createCalendarInput = z.object({
   url: icalUrl,
-  name: optionalText(120),
+  name: optionalText(CALENDAR_NAME_MAX_LENGTH),
   schoolId: schoolId.optional(),
   schoolName: optionalText(200),
-  gradeName: optionalText(120),
+  gradeName: optionalText(CALENDAR_NAME_MAX_LENGTH),
 })
 
 export const findSchoolGroupsInput = z.object({ schoolId })

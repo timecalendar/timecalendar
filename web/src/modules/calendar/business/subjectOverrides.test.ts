@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { EMPTY_EXAM_OVERRIDES } from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { createWorkspaceStore } from "../store/calendarStore"
 import { parseWorkspace } from "../store/workspacePersistence"
 import { WORKSPACE_STORAGE_KEY } from "../store/workspaceReducers"
 import type { WorkspaceEvent } from "../types"
-import { EMPTY_EXAM_OVERRIDES } from "./examDetection"
-import { buildSubjectRule, normalizeSubjectKey } from "./subjectOverrides"
+import { buildSubjectRule } from "./subjectOverrides"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,
@@ -44,6 +45,94 @@ function memoryStorage() {
     },
   }
 }
+
+describe("a workspace with two subjects an invisible character apart", () => {
+  // The key of the first title, normalised again, is the key of the second.
+  const FIRST = "E\u200B\u0301conomie"
+  const SECOND = "Économie"
+  const firstKey = normalizeSubjectKey(FIRST)
+  const secondKey = normalizeSubjectKey(SECOND)
+  // As the website stored it before it used the shared rules.
+  const saved = {
+    calendars: [],
+    preferences: { view: "week", sidebarOpen: true },
+    eventCache: {},
+    subjects: {
+      "e\u0301conomie": { rawTitle: FIRST, emoji: "📊", note: "Amphi A" },
+      économie: { rawTitle: SECOND, customColor: "#2E7D32" },
+    },
+    examOverrides: {
+      forcedUids: [],
+      dismissedUids: [],
+      forcedSubjects: ["e\u0301conomie"],
+      dismissedSubjects: ["économie"],
+    },
+  }
+  const events = [
+    makeEvent({ uid: "first", title: FIRST }),
+    makeEvent({ uid: "second", title: SECOND, type: "exam" }),
+  ]
+  const open = () => {
+    const storage = memoryStorage()
+    storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(saved))
+    const store = createWorkspaceStore(storage)
+    const stored = (): unknown =>
+      JSON.parse(storage.getItem(WORKSPACE_STORAGE_KEY) ?? "null")
+    return { store, stored, actions: store.getState().actions }
+  }
+  const listed = (store: ReturnType<typeof open>["store"]) => {
+    const { subjects, examOverrides } = store.getState()
+    return new Map(
+      collectDistinctSubjects(events, subjects, examOverrides).map(
+        (subject) => [subject.key, subject],
+      ),
+    )
+  }
+
+  it("keeps each one's style and exam mark across reloads", () => {
+    expect([firstKey, secondKey]).toEqual(Object.keys(saved.subjects))
+    const { store, stored, actions } = open()
+    actions.setPreferences({ sidebarOpen: true })
+    expect(stored()).toEqual(saved)
+
+    const { subjects, examOverrides } = store.getState()
+    const shown = applyWorkspaceOverrides(events, subjects, examOverrides)
+    expect(shown).toMatchObject([
+      { type: "exam", subjectNote: "Amphi A", title: `📊 ${FIRST}` },
+      { type: "class", color: "#2E7D32", title: SECOND },
+    ])
+    expect(listed(store).get(firstKey)?.examRule).toBe("forced")
+    expect(listed(store).get(secondKey)?.examRule).toBe("dismissed")
+  })
+
+  it("saves the first one again under its own key", () => {
+    const { store, stored, actions } = open()
+    const subject = listed(store).get(firstKey)
+    if (!subject) throw new Error("The subject is not listed")
+    actions.saveSubjectRule({
+      key: subject.key,
+      rawTitle: subject.rawTitle,
+      emoji: "📊",
+      note: "Amphi A",
+      examRule: "forced",
+    })
+    expect(stored()).toEqual(saved)
+    actions.setEventExamStatus(events[0]!, true, "subject")
+    expect(stored()).toEqual(saved)
+  })
+
+  it("resets the first one alone", () => {
+    const { store, actions } = open()
+    actions.resetSubjectRule(firstKey)
+    expect(store.getState().subjects).toEqual({
+      économie: saved.subjects.économie,
+    })
+    expect(store.getState().examOverrides).toMatchObject({
+      forcedSubjects: [],
+      dismissedSubjects: ["économie"],
+    })
+  })
+})
 
 describe("web subjectOverrides & store persistence", () => {
   it("normalizes subject keys consistently across cosmetic feed drift", () => {
@@ -153,7 +242,9 @@ describe("web subjectOverrides & store persistence", () => {
       isCustomized: false,
     })
 
-    store.getState().actions.resetSubjectRule("INF3042_TD_G2")
+    store
+      .getState()
+      .actions.resetSubjectRule(normalizeSubjectKey("INF3042_TD_G2"))
     expect(store.getState().subjects).toEqual({})
     expect(store.getState().examOverrides.forcedSubjects).toEqual([])
   })

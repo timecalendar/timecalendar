@@ -1,3 +1,4 @@
+import { isExamType } from "@timecalendar/client-core/exams"
 import {
   EVENT_TYPES,
   type CalendarEventData,
@@ -77,10 +78,12 @@ const parseTags = (value: unknown): CalendarEventTag[] =>
         .slice(0, MAX_LIST)
     : []
 
-const parseType = (value: unknown): CalendarEventType =>
-  EVENT_TYPES.includes(value as CalendarEventType)
+const parseType = (value: unknown): CalendarEventType => {
+  if (typeof value === "string" && isExamType(value)) return "exam"
+  return EVENT_TYPES.includes(value as CalendarEventType)
     ? (value as CalendarEventType)
     : "class"
+}
 
 /** One untrusted event, or null when it lacks a uid, a title or a valid range. */
 export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
@@ -112,6 +115,12 @@ export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   }
 }
 
+/**
+ * Longest calendar name this browser keeps. Above the limit for a new name
+ * (`CALENDAR_NAME_MAX_LENGTH`), so names saved before it applied stay whole.
+ */
+export const STORED_CALENDAR_NAME_MAX_LENGTH = 120
+
 function parseCalendarInfo(raw: unknown): SyncedCalendarInfo | null {
   if (!isRecord(raw)) return null
   const id = text(raw.id, 100)
@@ -120,7 +129,7 @@ function parseCalendarInfo(raw: unknown): SyncedCalendarInfo | null {
   return {
     id,
     token,
-    name: text(raw.name, 120) ?? "",
+    name: text(raw.name, STORED_CALENDAR_NAME_MAX_LENGTH) ?? "",
     schoolId: text(raw.schoolId, 100),
     schoolName: text(raw.schoolName, 200),
     lastUpdatedAt: parseInstant(raw.lastUpdatedAt),

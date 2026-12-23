@@ -1,14 +1,17 @@
+import {
+  type ExamOverridesSet,
+  getSubjectExamOverride,
+  resolveExamStatus,
+  toExamOverridesLookup,
+} from "@timecalendar/client-core/exams"
+import {
+  normalizeSubjectKey,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceReducers"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
 import {
-  getSubjectExamRule,
-  resolveExamStatus,
-  toExamOverridesLookup,
-  type ExamOverrides,
-} from "./examDetection"
-import {
   formatSubjectDisplayTitle,
-  normalizeSubjectKey,
   type DistinctSubject,
   type SubjectRule,
 } from "./subjectOverrides"
@@ -23,7 +26,7 @@ import {
 export function applyWorkspaceOverrides(
   events: readonly WorkspaceEvent[],
   subjects: Readonly<Record<string, SubjectRule>>,
-  examOverrides: ExamOverrides,
+  examOverrides: ExamOverridesSet,
 ): WorkspaceEvent[] {
   const lookup = toExamOverridesLookup(examOverrides)
   return events.map((event) => {
@@ -66,10 +69,10 @@ export function applyWorkspaceOverrides(
 export function collectDistinctSubjects(
   rawEvents: readonly WorkspaceEvent[],
   subjects: Readonly<Record<string, SubjectRule>>,
-  examOverrides: ExamOverrides,
+  examOverrides: ExamOverridesSet,
 ): DistinctSubject[] {
   const byKey = new Map<
-    string,
+    SubjectKey,
     { rawTitle: string; feedColor: string; occurrences: number }
   >()
   for (const event of rawEvents) {
@@ -87,7 +90,8 @@ export function collectDistinctSubjects(
       })
     }
   }
-  for (const [key, rule] of Object.entries(subjects)) {
+  for (const [storedKey, rule] of Object.entries(subjects)) {
+    const key = storedKey as SubjectKey
     if (!byKey.has(key)) {
       byKey.set(key, {
         rawTitle: rule.rawTitle,
@@ -100,7 +104,7 @@ export function collectDistinctSubjects(
   return [...byKey.entries()]
     .map(([key, info]): DistinctSubject => {
       const rule = subjects[key]
-      const examRule = getSubjectExamRule(examOverrides, key)
+      const examRule = getSubjectExamOverride(examOverrides, key)
       return {
         key,
         rawTitle: info.rawTitle,
