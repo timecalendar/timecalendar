@@ -26,15 +26,15 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
 - Phase: delivery. Plan revision: `9aeadaf5`
 - E01: T01 is merged (#718), its product QA waits for the epic. T02 is written
-  (#720) and holds the widget repair; its widget check is being repeated
-- E02: T03 is in its second security review (#719). T04 is in progress
-- Repairs outside the four tickets, needed to merge or to pass the QA: the dependency audit (#717, merged), an unstable
-  calendar test (#721, merged), the Android widget that stayed on its loading icon in release builds (#723, merged), the
-  import of a link without a school on the website (#722, approved, waits for its checks)
+  (#720), its checks are green and its widget check is being repeated
+- E02: T03 is merged (#719) and passes its QA on preprod. Its import step on
+  iPhone runs together with T04, which is in progress
+- Repairs outside the four tickets, needed to merge or to pass the QA, all merged: the dependency audit (#717), an
+  unstable calendar test (#721), the import of a link without a school on the website (#722, passes on preprod), the
+  Android widget that stayed on its loading icon in release builds (#723)
 - Blockers: none
-- Last verified commit of `main`: `0e5a1a57`
-- Next action: merge the website repair and try it on preprod, then review and merge T02 and T03, review T04 when it
-  arrives
+- Last verified commit of `main`: `e9930289`
+- Next action: finish the widget check of T02, review and merge it, review T04 when it arrives
 
 ## What goes before the launch, and what goes after
 
