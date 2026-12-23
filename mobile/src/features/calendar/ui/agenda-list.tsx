@@ -255,6 +255,25 @@ export function AgendaList({
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
+  // Ends every automatic scroll, queued ones included: the opening is over,
+  // the user took over, or asked for another day.
+  const [stopAutoScroll] = useState(() => () => {
+    openingHoldKeyRef.current = null
+    pendingScrollKeyRef.current = null
+    if (retryFrameRef.current !== null)
+      cancelAnimationFrame(retryFrameRef.current)
+    retryFrameRef.current = null
+  })
+
+  // The user scrolls, touches a day, refreshes or asks for more days: the list
+  // is theirs, and an opening scroll still to come is dropped too. An empty
+  // list the read has settled on (`waiting`) keeps it for the first days.
+  const [takeOver] = useState(() => (waiting: boolean) => {
+    stopAutoScroll()
+    if (waiting) return
+    scrolled.current = true
+    setOpeningScrollDone(true)
+  })
   // Stable for the list's lifetime: VirtualizedList reads the viewability
   // callback once, so it only records which day sections are on screen.
   const [onViewableItemsChanged] = useState(
@@ -278,8 +297,7 @@ export function AgendaList({
           openingTargetKeyRef.current = null
           setOpeningScrollDone(true)
         }
-        if (keys[0] === openingHoldKeyRef.current)
-          openingHoldKeyRef.current = null
+        if (keys[0] === openingHoldKeyRef.current) stopAutoScroll()
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -331,16 +349,6 @@ export function AgendaList({
     )
   })
 
-  // Ends every automatic scroll, queued ones included: the user took over, or
-  // asked for another day.
-  const [stopAutoScroll] = useState(() => () => {
-    openingHoldKeyRef.current = null
-    pendingScrollKeyRef.current = null
-    if (retryFrameRef.current !== null)
-      cancelAnimationFrame(retryFrameRef.current)
-    retryFrameRef.current = null
-  })
-
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -349,9 +357,11 @@ export function AgendaList({
   // Only once: later reads and "Show earlier days" must not yank the user back.
   // A read that settles empty does not latch: the scroll waits for sections.
   const hasSections = sections.length > 0
+  const waitingForDays = ready && !hasSections
   useEffect(() => {
     if (!ready || scrolled.current || !hasSections) return
     const frame = requestAnimationFrame(() => {
+      if (scrolled.current) return
       scrolled.current = true
       // The first section is already where the list opens.
       if (targetSection > 0 && targetSectionKey !== undefined) {
@@ -391,19 +401,20 @@ export function AgendaList({
       if (key === null) return clearInterval(check)
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
-      if (phoneRangeRef.current >= content - view - 1) return
+      if (phoneRangeRef.current >= Math.max(0, content - view) - 1) return
       scrollRetries.current = 0
       scrollToDay(key)
     }, OPENING_CHECK_MS)
     const end = setTimeout(() => {
-      openingHoldKeyRef.current = null
+      // While the hold lasts, a queued scroll is always its own.
+      if (openingHoldKeyRef.current !== null) stopAutoScroll()
       clearInterval(check)
     }, OPENING_HOLD_MS)
     return () => {
       clearInterval(check)
       clearTimeout(end)
     }
-  }, [openingTargetKey, scrollToDay])
+  }, [openingTargetKey, scrollToDay, stopAutoScroll])
 
   // Scrolls to `key` on the next frame, unless the user takes over before it.
   // Only the latest request is kept.
@@ -484,7 +495,7 @@ export function AgendaList({
         refreshControl &&
         cloneElement(refreshControl, {
           onRefresh: () => {
-            stopAutoScroll()
+            takeOver(waitingForDays)
             refreshControl.props.onRefresh?.()
           },
         })
@@ -521,14 +532,20 @@ export function AgendaList({
         holdOpeningScroll()
       }}
       onScroll={({ nativeEvent }) => {
-        phoneRangeRef.current =
-          nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height
+        const { contentSize, layoutMeasurement } = nativeEvent
+        phoneRangeRef.current = Math.max(
+          0,
+          contentSize.height - layoutMeasurement.height,
+        )
       }}
-      // A user scroll ends the opening scroll: wherever they go is theirs.
+      // The list never moves under a finger. A touch comes before the drag, and
+      // before Android's refresh container takes the gesture.
+      onTouchStart={() => {
+        if (hasSections) takeOver(false)
+      }}
       onScrollBeginDrag={() => {
-        stopAutoScroll()
+        takeOver(waitingForDays)
         earlierArmed.current = true
-        if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
       onScrollToIndexFailed={(info) => {
         const key = pendingScrollKeyRef.current
@@ -548,7 +565,7 @@ export function AgendaList({
           label={t("calendar.agenda.showEarlier")}
           testID="agenda-show-earlier"
           onPress={() => {
-            stopAutoScroll()
+            takeOver(waitingForDays)
             onShowEarlier()
           }}
         />
@@ -560,7 +577,7 @@ export function AgendaList({
           label={t("calendar.agenda.showLater")}
           testID="agenda-show-later"
           onPress={() => {
-            stopAutoScroll()
+            takeOver(waitingForDays)
             onShowLater()
           }}
         />

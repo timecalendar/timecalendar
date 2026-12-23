@@ -135,22 +135,23 @@ function ImportCard({
   return (
     <Animated.View
       testID="calendar-import-prompt"
-      // No entering animation at all under reduced motion, or before the
+      // No animation at all under reduced motion, or before the
       // setting is known: on Android the card could then stay at opacity 0,
       // which looks like software-mansion/react-native-reanimated#12021. The
       // Add button is hidden meanwhile, so nothing would be left to tap.
       // `Never`: the setting is followed here, while Reanimated keeps the
-      // value it read when the app started.
+      // value it read when the app started. The exit follows a change made
+      // while the card is on screen.
       {...(animate
         ? {
             entering: FadeInDown.duration(Motion.base).reduceMotion(
               ReduceMotion.Never,
             ),
+            exiting: FadeOutDown.duration(Motion.fast).reduceMotion(
+              ReduceMotion.Never,
+            ),
           }
         : null)}
-      exiting={FadeOutDown.duration(Motion.fast).reduceMotion(
-        ReduceMotion.System,
-      )}
       style={styles.slot}
     >
       <GlassSurface

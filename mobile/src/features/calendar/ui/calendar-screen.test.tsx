@@ -2139,7 +2139,7 @@ describe("CalendarScreen floating import prompt", () => {
     }
   })
 
-  it("follows the reduced motion setting for its entering animation", async () => {
+  it("follows the reduced motion setting for its animations", async () => {
     const entering = () =>
       screen.getByTestId("calendar-import-prompt").props.entering
     let change: (enabled: boolean) => void = () => undefined
@@ -2164,6 +2164,16 @@ describe("CalendarScreen floating import prompt", () => {
       expect(await showCard(true)).toBeUndefined()
       expect(await showCard(false)).toBeDefined()
       expect(await showCard(true)).toBeUndefined()
+
+      // The exit also follows a change made while the card is on screen.
+      const exiting = () =>
+        screen.getByTestId("calendar-import-prompt").props.exiting
+      mockUseUserCalendars.mockReturnValue([])
+      await view.rerender(<CalendarScreen />)
+      await act(async () => change(false))
+      expect(exiting()).toBeDefined()
+      await act(async () => change(true))
+      expect(exiting()).toBeUndefined()
     } finally {
       if (original !== undefined) listen.mockImplementation(original)
     }
