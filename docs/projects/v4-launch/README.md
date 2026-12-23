@@ -33,7 +33,7 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
   unstable calendar test (#721), the import of a link without a school on the website (#722, passes on preprod), the
   Android widget that stayed on its loading icon in release builds (#723)
 - Blockers: none
-- Last verified commit of `main`: `e9930289`
+- Last verified commit of `main`: `de01c2ed`
 - Next action: review the link repair and T04 when they arrive, then run the integrated QA of both epics
 - Asked to the owner: one look at the preprod metrics of T01, when they want
 
