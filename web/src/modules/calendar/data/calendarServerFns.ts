@@ -75,12 +75,10 @@ export const createCalendarFn = createServerFn({ method: "POST" })
         url: data.url,
         name: data.name ?? data.gradeName,
         customData: null,
-        // The backend accepts either a school id or a free school name.
+        // The backend needs a school id or a school name. An empty name means no school.
         ...(data.schoolId
           ? { schoolId: data.schoolId }
-          : data.schoolName
-            ? { schoolName: data.schoolName }
-            : {}),
+          : { schoolName: data.schoolName ?? "" }),
       })
       .then(({ data: response }) => response as unknown)
       .catch((error: unknown) => {

@@ -102,7 +102,9 @@ describe("AddCalendarDialog — iCal link", () => {
     expect(createdBody).toMatchObject({
       url: "https://ent.example.com/cal.ics",
       name: "Mon L3",
+      schoolName: "",
     })
+    expect(createdBody).not.toHaveProperty("schoolId")
     const { calendars, eventCache } = useWorkspaceStore.getState()
     expect(calendars).toHaveLength(1)
     expect(calendars[0]).toMatchObject({

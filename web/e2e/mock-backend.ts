@@ -171,6 +171,12 @@ const server = createServer((req, res) => {
         res.end(JSON.stringify({ message: "Invalid url" }))
         return
       }
+      // Like the real server: a school id or a school name, even an empty one.
+      if (parsed.schoolId === undefined && parsed.schoolName === undefined) {
+        res.statusCode = 400
+        res.end(JSON.stringify({ message: "Missing school id or name" }))
+        return
+      }
       const requestedName =
         typeof parsed.name === "string" ? parsed.name : undefined
       const token = resolveOrCreateTokenForUrl(url, requestedName)
