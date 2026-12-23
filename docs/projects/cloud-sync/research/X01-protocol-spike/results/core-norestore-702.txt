@@ -1,0 +1,1 @@
+core: no failure after 1641 scripts, 40364 actions, stopped at the time limit

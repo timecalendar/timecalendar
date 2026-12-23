@@ -1,0 +1,114 @@
+---
+kind: decision
+id: D04
+status: approved
+traces-to: [P01, P02, P03, P05]
+---
+
+# D04: Joining asks one question, only when it would add something
+
+## Context and evidence
+
+A device that signs in may already hold a timetable and months of typed data. It may be the
+student's second phone, a sibling's tablet, or the right phone with the wrong account.
+
+- The usual second device already has the same school timetable, imported by hand
+  ([R06](../research/R06-edge-cases.md)).
+- **The same school timetable does not prove the same person.** Two siblings or two classmates have
+  the same one. Three of the four designs would have sent one student's notes into another's account
+  ([A04](../research/A04-attack-independent.md), attack 1).
+- Simulated students could not answer "which version do you want to keep?". They could answer "is
+  this yours?" ([A03](../research/A03-attack-by-student-first.md)).
+- The owner decided that signing out on a phone asks: keep the data on the phone, or remove it.
+
+## Choice
+
+### Before joining
+
+Signing in creates nothing on our server. The app reads the account, puts it in a **separate staging
+table**, and compares. **Nothing the student typed leaves the device, and nothing in the account
+changes, until this step is settled.** To recognise a school timetable imported twice, the app sends
+the tokens of its calendars, which the server issued. The answer names the matching calendars of
+this account only. Nothing is stored.
+
+| Situation | Result |
+| --- | --- |
+| The account exists, and the device holds nothing it lacks | Joins without a question |
+| The device was using this same account | Resumes without a question |
+| The device holds a calendar, or anything typed, that the account lacks | **One sheet:** [Ajouter], [Ne pas ajouter], [Annuler], with the method, the address, and names and counts on both sides |
+| The account does not exist yet, whether the device holds something or not | The same sheet. It says the account is empty and asks whether another method was used before |
+| The data comes from another account | The same sheet, with a title that says so |
+
+A field that has another value on the device is a difference, not something the account lacks. It opens no sheet, and the
+last screen says it.
+
+The account row is created by an explicit call when the student confirms, never by signing in and
+never by a sync. [Annuler] ends the session and leaves both sides unchanged. A sign-in never
+confirmed is erased from Keycloak after 30 days.
+
+### What joining does
+
+Everything below happens in **one local transaction**. A crash leaves the device as it was before.
+
+- Same record id on both sides: one record.
+- Same school timetable: one calendar ([D05](D05-calendars.md)). Subject settings and marks on a
+  class meet through their natural keys ([D06](D06-class-identity.md)).
+- Personal events meet only when title, start, end and place are all equal, and their descriptions are equal or one
+  is empty. Everything else stays separate. Tasks are never combined: a duplicate can be deleted, a wrong fusion
+  cannot be undone.
+- When both sides have a value for the same field, **the account's value is kept**. Fields the account
+  has never set are filled from the device. The student is told how many values differed and can
+  compare them.
+- A field the account has cleared on purpose stays cleared.
+- Tasks that existed only on the device go after the account's tasks, in their own order.
+
+### The copy set aside
+
+Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the
+device's data on that device, for 30 days**. It is saved in the same transaction, in tables that sync never reads.
+It is never sent to our server and never merged by itself. It can be part of the system backup of the student's own
+phone. The app erases it at the first start after 30 days, also
+on a phone restored from a backup. The sign-out screen offers to put it back. Putting it back happens after signing
+out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
+question again. It never changes the account.
+
+### Leaving
+
+| Action | On this device | In the account and elsewhere |
+| --- | --- | --- |
+| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back | Nothing changes |
+| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
+| Sign out on the web | Always removes, with the same warning | Nothing changes |
+| Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
+
+**Every request names its account,** and the server refuses it when the session belongs to another person. An old
+browser tab of one student can therefore never write into the account of the next. Work that started before a sign-out
+carries the number of its session and is ignored if it finishes later: a late answer, a widget refresh or a push
+registration cannot write into the next session.
+
+## Options considered
+
+| Option | Why not |
+| --- | --- |
+| Always merge silently | Puts a sibling's or a classmate's notes into an account, where they cannot be sorted out again |
+| Silent when the school timetable is the same | The same error, on the most common shared tablet |
+| Always ask | Adds a question for an empty phone, where nothing can go wrong |
+| Ask which side to keep | A choice between two losses, before the student has seen either |
+| Undo a merge in the account | Another device may already have edited the merged data. A local copy is honest and simple |
+| Combine tasks with the same text | "Réviser" may exist twice on purpose |
+| Two states only, forgetting edits after a sign-out | A student who signs out for a term, then returns, would see months of edits replaced by old values |
+
+## Tradeoffs and consequences
+
+- A returning student may see an item reappear that they deleted while signed out. This is safer than
+  a phone cleaned before being handed over that empties the account at the next sign-in.
+- An event typed separately on two devices with a different place stays twice. The student deletes one.
+- The copy needs free space for 30 days, about the size of the local database. When there is no
+  room, joining stops with a message and nothing changes.
+
+## Approval
+
+- D04: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
+  2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
+  evidence `D04-joining-and-leaving.md` body sha256 `7093648a3b90`

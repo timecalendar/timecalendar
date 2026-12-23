@@ -1,0 +1,20 @@
+
+## names admin-only and optional (what we want)
+Google, email, no name: straight back in the app
+Google, email and name: straight back in the app
+  what Keycloak stored for that user: {"username":"n2@example.test","firstName":"Lea","lastName":"Martin"}
+Apple, no email: 200 "TimeCalendar Mettre à jour les informations de compte * Champs obligatoires Courriel &#42;" fields=["email"]
+  student types an address: 200 "TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse typed@example.test. Vous n'avez pas reçu de co" fields=[]
+  mail: Vérification du courriel
+  link, same browser: straight back in the app
+  token email: {"email":"typed@example.test"}
+
+## second visit of the same social user: any page?
+Google again: straight back in the app
+
+## firstName and lastName removed from the user profile altogether
+Google, email and name: straight back in the app
+  what Keycloak stored: {"firstName":null,"lastName":null}
+
+## names required (today's app-realm module default)
+Google, email, no name: 200 "TimeCalendar Mettre à jour les informations de compte * Champs obligatoires Courriel &#42; Prénom &#42; Nom &#42;" fields=["email","firstName","lastName"]

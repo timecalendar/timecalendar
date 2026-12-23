@@ -1,0 +1,8 @@
+### V3: last write by client clock, per field
+V3: first failure after 6 scripts, 0.5s: P4: checklistItem/00000000-0000-4000-8000-000000000009.isChecked ends as false, although device 0 had replaced it with true
+V3: FAILED after 6 scripts, 19 shrinks, 8.7s (seed 21, path 5:1:2:5:4:5:5:5:5:5:5:8:8:10:10:10:10:5:5:4)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [subject]
+  clock d=0 minutes=-1
+  edit d=0 kind=0 n=0 field=0
+=> P4: subject/algebra.customTitle ends as "customTitle-1", although device 0 had replaced it with "customTitle-2"
+

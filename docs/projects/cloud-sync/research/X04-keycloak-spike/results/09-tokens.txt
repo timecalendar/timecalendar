@@ -1,0 +1,41 @@
+
+## claims, mobile access token
+: {"iss":"http://localhost:38180/realms/tc-tokens","sub":"bc879970-cc90-43e0-acd7-70e998e39531","aud":["app","account"],"azp":"timecalendar-mobile","typ":"Bearer","email":"tok@example.test","email_verified":true,"auth_time":1797994641,"acr":"1","preferred_username":"(absent)","name":"(absent)","given_name":"(absent)","sid":"7h3noxSDQMrJqctDcQTaWNWH","scope":"openid offline_access email"}
+all claim names: ["exp","iat","auth_time","jti","iss","aud","sub","typ","azp","sid","acr","realm_access","resource_access","scope","email_verified","email"]
+
+## claims, mobile ID token
+: {"iss":"http://localhost:38180/realms/tc-tokens","sub":"bc879970-cc90-43e0-acd7-70e998e39531","aud":"timecalendar-mobile","azp":"timecalendar-mobile","typ":"ID","email":"tok@example.test","email_verified":true,"auth_time":1797994641,"acr":"1","preferred_username":"(absent)","name":"(absent)","given_name":"(absent)","sid":"7h3noxSDQMrJqctDcQTaWNWH","scope":"(absent)"}
+all claim names: ["exp","iat","auth_time","jti","iss","aud","sub","typ","azp","nonce","sid","at_hash","acr","email_verified","email"]
+
+## claims, web access token and web ID token
+access: {"aud":["app","account"],"azp":"app","typ":"Bearer"}
+id: {"aud":"app","azp":"app","typ":"ID"}
+
+## after a refresh
+auth_time kept in the access token: true
+ID token returned by the refresh: true
+
+## real JwtAuthGuard, issuer and audience 'app' (what R05 asks for)
+mobile access (typ=Bearer, azp=timecalendar-mobile, aud=["app","account"]): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+mobile ID (typ=ID, azp=timecalendar-mobile, aud="timecalendar-mobile"): refused, 401
+mobile refresh (typ=Offline, azp=timecalendar-mobile, aud="http://localhost:38180/realms/tc-tokens"): refused, 401
+web access (typ=Bearer, azp=app, aud=["app","account"]): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+web ID (typ=ID, azp=app, aud="app"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+other client access, no audience mapper (typ=Bearer, azp=other-client, aud=undefined): refused, 401
+other client ID (typ=ID, azp=other-client, aud="other-client"): refused, 401
+other client access, with audience mapper (typ=Bearer, azp=other-client-aud, aud="app"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+service account access, with audience mapper (typ=Bearer, azp=some-service, aud="app"): ACCEPTED (user.id=d936b0ab, email=-, name=-)
+other realm access (typ=Bearer, azp=timecalendar-mobile, aud=["app","account"]): refused, 401
+
+## real JwtAuthGuard, issuer only, no audience
+mobile access (typ=Bearer, azp=timecalendar-mobile, aud=["app","account"]): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+mobile ID (typ=ID, azp=timecalendar-mobile, aud="timecalendar-mobile"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+mobile refresh (typ=Offline, azp=timecalendar-mobile, aud="http://localhost:38180/realms/tc-tokens"): refused, 401
+web access (typ=Bearer, azp=app, aud=["app","account"]): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+web ID (typ=ID, azp=app, aud="app"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+other client access, no audience mapper (typ=Bearer, azp=other-client, aud=undefined): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+other client ID (typ=ID, azp=other-client, aud="other-client"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+other client access, with audience mapper (typ=Bearer, azp=other-client-aud, aud="app"): ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)
+service account access, with audience mapper (typ=Bearer, azp=some-service, aud="app"): ACCEPTED (user.id=d936b0ab, email=-, name=-)
+other realm access (typ=Bearer, azp=timecalendar-mobile, aud=["app","account"]): refused, 401
+mobile access token AFTER the user was deleted in Keycloak: ACCEPTED (user.id=bc879970, email=tok@example.test, name=-)

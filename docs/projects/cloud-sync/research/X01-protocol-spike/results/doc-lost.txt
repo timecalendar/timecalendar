@@ -1,0 +1,2 @@
+document: first failure after 630 scripts, 41.7s: P7: device 1 set checklistItem/00000000-0000-4000-8000-000000000001.isChecked to false, not sent yet, but now shows true
+document: failed, shrinking cut short after 712 scripts, 9514 actions, stopped at the time limit

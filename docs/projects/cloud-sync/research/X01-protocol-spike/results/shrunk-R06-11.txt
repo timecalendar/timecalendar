@@ -1,0 +1,5 @@
+### R06-11: undo restores the task under its old id
+R06-11: first failure after 334 scripts, 36.5s: P2: checklistItem/00000000-0000-4000-8000-000000000013 is gone from account 1, and nobody deleted it
+
+(stopped at the time limit)R06-11: failed, shrinking cut short after 496 scripts, 10241 actions, stopped at the time limit
+

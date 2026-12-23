@@ -1,0 +1,85 @@
+---
+kind: decision
+id: D05
+status: approved
+traces-to: [P01, P02, P08]
+---
+
+# D05: The account holds subscriptions, and removing one never deletes a shared calendar
+
+## Context and evidence
+
+A calendar on the server is anonymous. Whoever knows its token can read, rename and delete it, and
+several people can hold the same one. The phone uses the server's id as its own key.
+
+- `POST /v1/calendars/delete` needs only the token and deletes the row at once, for everybody
+  ([V01](../research/V01-coordinator-checks.md)). It arrived with pull request #706, which is on
+  main and **not in production**.
+- The name is stored on the shared row, so one person's private name shows on another's phone.
+- Importing the same school link on two devices gives two server calendars. For most systems the
+  classes have the same ids in both; for feeds with random ids they do not
+  ([X02](../research/X02-event-identity.md), section 6).
+- The same link read with another school's rules gives other titles.
+
+## Choice
+
+**The account stores a subscription: the student's own name, visibility and colour for a calendar,
+plus a link to the server calendar.**
+
+- The subscription has its own id, created on the device. It is the record's key. The server calendar
+  behind it can be replaced without changing the subscription.
+- The link is a row in `account_calendar` with a foreign key to `calendar`. It is created only by
+  showing a valid token for that calendar: the change that creates a subscription carries it as `link`, also when a
+  device repairs a subscription after a restore. The token is never stored in a record. If the server no longer has
+  that calendar, the change is refused, and the calendar stays on this device with the sentence for a calendar that
+  no longer exists.
+- **The student's name for a calendar belongs to the subscription.** Signed in, a rename works offline and follows
+  the student. Without an account a rename still changes the shared name, as today.
+- **Same calendar, one subscription.** Two subscriptions of one account are the same when the cleaned
+  address, the school and the import settings are all equal. The older one stays, and receives the name or colour it
+  never had. The server answers with its id, and the device moves its local rows to it in one transaction. The
+  server remembers the merged id as long as the account lives, like a deletion, so a phone that repeats its request
+  a year later cannot bring a removed calendar back. Accounts are never compared with each other.
+- **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
+
+**Removing a calendar never deletes it for others.** The server cannot know who else holds it, so it never deletes one
+on request.
+
+| Who removes | Effect |
+| --- | --- |
+| A signed-in student | The subscription ends on all their devices. The shared calendar is not touched |
+| Anyone without an account, in any app version | Gone from that device. The old route answers as before and leaves the shared calendar |
+| The daily job for calendars nobody opened for 365 days (it came with #706 and has never run in production) | Deletes them, except those linked to an account |
+| Support, on a written request about a personal link | Deletes the calendar, after a check that the person holds it |
+
+Deleting an account removes its links. The calendars then follow the ordinary rules.
+
+This change to deletion ships **before or together with #706** in production.
+
+An account holds up to 30 calendars. The web's limit of 12 rises to the same number.
+
+## Options considered
+
+| Option | Why not |
+| --- | --- |
+| Use the server's calendar id as the record key | Simplest today. Every later need to replace a link (new school year, new address) would break the student's data |
+| Keep the name on the shared calendar | A private name shows on other people's phones |
+| Delete the shared calendar when no account links to it | People without an account hold calendars too, and the server cannot know them |
+| Set the last access date back to make the existing job delete sooner | No new column, but it also stops background refresh for somebody still using the calendar |
+| Delete it some months after a request, unless somebody opens it | Still takes the calendar from a person who was away, which [P08](../product.md) forbids. One more column and one more rule |
+| One shared calendar per school link for everybody | Many links are personal, and it would merge strangers' data |
+
+## Tradeoffs and consequences
+
+- A calendar stays on our server for up to a year after its last use, even when everybody removed it. The privacy
+  policy, which promises an immediate deletion since #706, says so instead.
+- When a phone moves to the calendar the account already had, its classes are the same or nearly the
+  same. Marks and tasks find their class again through [D06](D06-class-identity.md).
+- The meaning of the old delete route changes for installed apps, in the safe direction only.
+- Existing holders of a token can still read a calendar. Signing in does not make tokens private.
+
+## Approval
+
+- D05: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
+  2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
+  evidence `D05-calendars.md` body sha256 `28856d777878`

@@ -1,0 +1,17 @@
+
+## lifetime
+Keycloak default: expire dans 5 minutes
+
+## a mail scanner opens the link first, then the student
+scanner sees: 200 "TimeCalendar Validation de ladresse de courriel Confirmez la validité de l'adresse de courriel scan@example.test. » Cliquez ici pour continuer" fields=[]
+verified by the scanner's visit: false
+student, same browser as the sign-up: 200 "TimeCalendar Mise à jour du mot de passe Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettr" fields=["password-new","password-confirm","logout-sessions","login"]
+verified: true
+link opened a second time: 200 "TimeCalendar Adresse de courriel vérifiée Votre adresse de courriel a déjà été vérifiée." fields=[]
+
+## expired link (lifetime set to 2 seconds for the test)
+same browser: 200 "TimeCalendar Connectez-vous à votre compte Action expirée. Merci de recommencer. Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec G" fields=["username","password","rememberMe","login"]
+other browser: 400 "TimeCalendar Nous sommes désolés... Action expirée." fields=[]
+
+## lifetime raised for this mail only
+verification mail says: expire dans 1 jour

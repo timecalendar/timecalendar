@@ -1,0 +1,11 @@
+core | a cleared note stays cleared after Keep and return | ok
+core | lost answer, Keep, newer edit elsewhere, return (no restore) | ok
+core | two pushes at once, one slow to commit, a third phone reads | ok
+core | accepted, then a server restore before the next pull | ok
+core | the same request twice at the same moment | ok
+core | a phone moves a task while another phone moves another one | ok
+core | one phone moves the start of an event, another moves its end | ok
+core | a task deleted while signed out comes back at sign-in | ok
+core | a write is accepted, its answer is lost, another phone edits the same field | ok
+core | an event is deleted while another phone adds a task to it | ok
+core | an app update brings a field the old app skipped | ok

@@ -1,0 +1,1 @@
+X-6 | an app update brings a field the old app skipped | FAILS P1: after settling, subject/algebra is {"customTitle":"customTitle-1","rawTitle":"ALGEBRA"} on device 1 and {"customTitle":"customTitle-1","emoji":"emoji-3","rawTitle":"ALGEBRA"} on the server

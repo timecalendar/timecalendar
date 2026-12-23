@@ -1,0 +1,14 @@
+load average during the runs: 27 to 31 (other work on the machine), so times are pessimistic
+load average: 28.84 29.74 24.34
+image on disk: 474MB; compressed layers: 265MB
+first start (start-dev, builds itself): 84.8s
+memory after start: 603MiB / 640MiB
+restart of the same container: 30.3s
+one-time image build: 45.2s
+first start, prebuilt image, 256 MB heap: 36.9s
+memory: 467.8MiB / 512MiB
+done
+25 realms created one by one: first 2931ms, median 1177ms, slowest 2931ms
+delete one realm: 3116ms
+issuer of realm 7: http://localhost:38181/realms/tc-wt-7
+memory with 24 realms: 619.4MiB / 640MiB

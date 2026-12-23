@@ -1,0 +1,31 @@
+
+## a. email account first, then Google with the same address
+1: 200 "TimeCalendar Ce compte existe déjà L'utilisateur avec email a@example.test existe déjà. Que souhaitez-vous faire ? Vérifiez le profil Ajouter au compte existant" fields=["submitAction","submitAction"]
+2 after 'link': 200 "TimeCalendar Associer avec Google Vous devez vérifier votre adresse de courriel pour lier votre compte avec Google. Un courriel avec des instructions pour associer le compte a@example.test sur Google avec votre compte TimeCalendar vous a été envoyé. Vous n'avez pas reçu le courriel ? Cliquez ici pour renvoyer le courriel. Si vou" fields=[]
+mail sent: Association avec Google
+links on that page: ["Cliquez ici","Cliquez ici","Essayer une autre méthode"]
+3a mail link in the same browser: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+linked providers: ["google"]
+sub unchanged: true
+
+## a2. same, proved with the password instead of the mail
+another way offered: true
+choices: 200 "TimeCalendar Sélectionnez une méthode de connexion Vérification du courriel Lier votre compte en validant votre courriel. Nom d'utilisateur et mot de passe Lier votre compte en vous connectant." fields=[]
+options: 2
+chose 'password': 200 "TimeCalendar Connectez-vous à votre compte Authentifiez-vous afin de lier votre compte avec Google Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion Essayer une autre méthode ou Se connecter avec Apple" fields=["username","password","rememberMe","login"]
+password proof: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+linked providers: ["google"]
+
+## b. Google first, then registration with the same address
+google sign-in: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+registration fields: ["email"]
+submit: 200 "TimeCalendar S'enregistrer * Champs obligatoires Courriel &#42; Ce courriel est déjà associé à un compte existant. « Retour à la connexion" fields=["email"]
+page language and wording when the address exists: TimeCalendar S'enregistrer * Champs obligatoires Courriel &#42; Ce courriel est déjà associé à un compte existant. « Retour à la connexion
+password login on a Google-only account: 200 "TimeCalendar Connectez-vous à votre compte Courriel Nom d'utilisateur ou mot de passe invalide. Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+'forgot password' gives it a password: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+accounts with this address: 1
+
+## c. Google, then Apple with a relay address
+google: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+apple: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+second account created: true

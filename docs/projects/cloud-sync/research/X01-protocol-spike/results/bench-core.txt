@@ -1,0 +1,10 @@
+core | first upload, full phone | 12 requests | up 218 kB (gzip 64 kB) | down 244 kB (gzip 61 kB) | median 571.2 ms, of which phone 177.4 ms | p95 1051.0 ms
+core | first download, new phone | 3 requests | up 372 B (gzip 369 B) | down 191 kB (gzip 42 kB) | median 103.3 ms, of which phone 60.1 ms | p95 193.3 ms
+core | nothing changed | 1 requests | up 136 B (gzip 131 B) | down 96 B (gzip 106 B) | median 1.6 ms, of which phone 0.3 ms | p95 13.3 ms
+core | one task ticked | 2 requests | up 400 B (gzip 346 B) | down 478 B (gzip 398 B) | median 22.0 ms, of which phone 1.1 ms | p95 388.1 ms
+core | other phone receives it | 1 requests | up 136 B (gzip 131 B) | down 322 B (gzip 252 B) | median 1.4 ms, of which phone 0.5 ms | p95 9.6 ms
+core | sync_account: 1 rows, 1 kB table + 1 kB indexes per student
+core | sync_command: 866 rows, 123 kB table + 44 kB indexes per student
+core | sync_record: 865 rows, 235 kB table + 127 kB indexes per student
+core | 500 students pushing at once, one edit per push, 10 connections, one Node process: 327 pushes/s, p50 1244 ms, p95 2395 ms
+core | 500 students pushing at once, 100 new tasks per push, 10 connections, one Node process: 179 pushes/s, p50 1800 ms, p95 4473 ms

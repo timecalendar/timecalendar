@@ -1,0 +1,13 @@
+
+## iPhone case: the link opens in another browser
+registration fields: ["email","password","password-confirm"]
+Safari: 200 "TimeCalendar Validation de ladresse de courriel Confirmez la validité de l'adresse de courriel iphone@example.test. » Cliquez ici pour continuer" fields=[]
+Safari after confirming: 200 "TimeCalendar Adresse de courriel vérifiée Votre adresse de courriel a été vérifiée." fields=[]
+links in Safari: []
+app reopens sign-in, one password entry: back in the app
+
+## pre-registration attack with this switch on: attacker chose a password, victim signs in with Google
+victim after the linking mail: 200 "TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse victim@example.t" fields=[]
+victim after the verification mail: back in the app
+ATTACKER signs in with the password they chose: back in the app
+attacker holds tokens for the victim's account: true

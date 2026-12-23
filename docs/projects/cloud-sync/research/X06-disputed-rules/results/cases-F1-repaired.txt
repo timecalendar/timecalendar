@@ -1,0 +1,79 @@
+F1-repaired | copy 1: unsent edit in the backup; the old phone sends it and edits again | ok
+F1-repaired | copy 2: batch frozen, request lost, then backup; the old phone goes on | ok
+F1-repaired | copy 3: batch frozen, ANSWER lost, then backup; the old phone goes on | ok
+F1-repaired | copy 4: an unsent new item in the backup; the old phone sends it and edits it | ok
+F1-repaired | copy 5: frozen batch in the backup; the LAPTOP edits the field since | ok
+F1-repaired | copy 6: the old phone is lost; the backup holds the only copy of an edit | ok
+F1-repaired | copy 7: as 6, and the laptop changed ANOTHER field of the record since | ok
+F1-repaired | copy 8: as 6, and the laptop had changed the SAME field before that edit | ok
+F1-repaired | copy 9: as 3, and the keychain marker came along, so nobody notices | ok
+F1-repaired | copy 10: as 9, and the server forgot the ids (90 days) | ok
+F1-repaired | copy 11: as 3, and the server forgot the ids (90 days) | ok
+F1-repaired | copy 12: an unsent delete in the backup; the old phone sent it and undid it | ok
+F1-repaired | copy 13: both phones live on and edit different fields | ok
+F1-repaired | rollback 1: an edit made with the bundle that has no sync | FAILS P1: after settling, subject/algebra is {"customTitle":"customTitle-2","rawTitle":"ALGEBRA"} on device 0 and {"customTitle":"customTitle-1","rawTitle":"ALGEBRA"} on the server
+F1-repaired | rollback 2: a new item made with it | ok
+F1-repaired | rollback 3: a delete made with it | ok | personalEvent/05 was deleted by the student and is live
+F1-repaired | rollback 4: a batch was frozen before, the same field is edited with it | ok
+F1-repaired | rollback 5: an unsent edit, then the field is edited with it | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+F1-repaired | downgrade 1: another device fills a field the old version does not know | ok
+F1-repaired | downgrade 2: an unsent edit of that field, then the old version | ok
+F1-repaired | downgrade 3: the phone had the field, another device changes it meanwhile | ok
+F1-repaired | wipe 1: the tables are emptied by accident | ok
+F1-repaired | wipe 2: and there was an unsent edit | ok
+F1-repaired | keep 1: edits on both sides while signed out | ok
+F1-repaired | keep 2: the same field on both sides while signed out | ok
+F1-repaired | keep 3: a new item, and a task deleted, while signed out | ok
+F1-repaired | keep 4: a frozen batch, then sign out, edit, sign in | ok
+F1-repaired | accounts 1: keep, then another account with 'add', then the first again | ok
+F1-repaired | accounts 2: an unsent delete for one account, then the other | ok | personalEvent/05 was deleted by the student and is live
+F1-repaired | accounts 3: 'remove' on return to another account | ok
+F1-repaired | restore 1: the server forgets an accepted edit | ok
+F1-repaired | restore 2: the server forgets an accepted delete | ok | personalEvent/05 was deleted by the student and is live
+F1-repaired | restore 3: the server forgets a new item, and an unsent edit waits on it | ok
+F1-repaired | restore 4: accepted, answer lost, restore | ok
+F1-repaired | restore 5: after the restore one phone edits first, the other still has the newer copy | ok
+F1-repaired | restore 6: a phone that was offline since before the snapshot has an unsent edit | ok
+F1-repaired | change and change back while another device changed it | ok
+F1-repaired | change and change back, first half already sent | ok
+F1-repaired | a field cleared on one phone, another field changed on the other | ok
+F1-repaired | a field cleared offline while the other phone changed it before | ok
+F1-repaired | a field cleared, answer lost, then filled again | ok
+F1-repaired | form 1: opened before a sync, saved after it, writes ALL fields (the app today) | ok | personalEvent/05.title ends as "title-1", but "title-4" was typed last, on device 1
+F1-repaired | form 2: as form 1, writes only what differs from the opening | ok
+F1-repaired | form 3: writes only what changed, and the same field changed elsewhere | ok
+F1-repaired | restore twice 1: the same backup, one phone sees both | ok
+F1-repaired | restore twice 2: the same backup, one phone sleeps through the first | ok
+F1-repaired | restore twice 3: new items after each restore, then the phone that slept | ok
+F1-repaired | form 4: writes ALL fields, and the edit of the other phone is not here yet | ok
+F1-repaired | copy 14: as 1, the old phone's clock was a day ahead, the new phone's is right | ok
+F1-repaired | copy 15: as 1, the old phone's clock was a day behind, the new phone's is right | ok
+F1-repaired | copy 16: as 14, but the newer value was typed on the laptop | ok
+F1-repaired | a01 seed 944: edit, delete, sign out with keep before sending | FAILS P4: personalEvent/00000000-0000-4000-8000-000000000005.description ends as null, although device 1 had replaced it with "description-5" | personalEvent/05.description ends as null, but "description-5" was typed last, on device 1; personalEvent/05 was deleted by the student and is live
+F1-repaired | a01 seed 952: the same on one phone | FAILS P4: personalEvent/00000000-0000-4000-8000-000000000005.description ends as null, although device 0 had replaced it with "description-5" | personalEvent/05 was deleted by the student and is live
+F1-repaired | a01 seed 953: a good title, then a title that is too long, both unsent | ok
+F1-repaired | clock 7: sent, a second edit before any download, then the clock is put forward a day | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+F1-repaired | clock 8: the answer is lost, a second edit, then the clock is put forward a day | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+F1-repaired | restore 8: two phones repair at the same time, the one with the older copy sends last | ok
+F1-repaired | restore 9: an old unsent edit from before the restore, a newer one from after it | ok
+F1-repaired | copy 17: an unsent new item in the backup, the copy downloads everything before it sends | ok
+F1-repaired | restore 11: accepted but not pulled yet, the other phone saw it and replaced it after the restore | ok
+F1-repaired | restore 10: a new item is lost, two phones repair at the same time, the older copy is sent last | ok
+F1-repaired | downgrade 4: an unsent delete, then a full download comes first | ok | personalEvent/05.title: "title-4" is lost without a word, typed after the delete
+F1-repaired | tasks 1: an event is deleted on a phone that has not seen the newest task | ok | checklistItem/07.content: "content-4" is lost without a word, typed after the delete
+F1-repaired | clock 1: sent, then the clock is put back a day, then a second edit before any download | ok
+F1-repaired | clock 2: sent and downloaded, then the clock is put back a day, then a second edit | ok
+F1-repaired | clock 3: two edits offline, the clock is put back a day in between | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+F1-repaired | clock 4: the answer is lost, the clock is put back a day, then a second edit | ok
+F1-repaired | clock 5: offline edit, then the clock is put FORWARD a day, while a newer edit came from elsewhere | ok
+F1-repaired | clock 6: offline edit, then the clock is put BACK a day, while a newer edit came from elsewhere | ok | subject/algebra.customTitle ends as "customTitle-2", but "customTitle-3" was typed last, on device 1
+F1-repaired | slow request: a second edit of the same field while the first is on its way | ok
+F1-repaired | slow request, and its answer is lost | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+F1-repaired | slow request here, a later edit elsewhere arrives first | ok | subject/algebra.customTitle ends as "customTitle-2", but "customTitle-3" was typed last, on device 1
+F1-repaired | copy made between creating an item and editing it, nothing sent yet | ok
+F1-repaired | a01 clone 1: copy with an unsent edit, the original types a newer value and sends, then the copy sends | ok
+F1-repaired | a01 clone 2: copy with an unsent new event, the original deletes it, then the copy sends | ok
+F1-repaired | a01 clone 3: ticked and unticked offline while the other phone ticked | ok
+F1-repaired | a01 C02-2: restored phone holds an unsent description, the laptop changed only the colour | ok
+F1-repaired | a01 C02-4: keep, an emoji on a new subject, sign in, merge brings a colour, killed, colour changed on the laptop | ok
+F1-repaired | a refused text, then a good one | ok

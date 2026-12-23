@@ -1,0 +1,25 @@
+### F3:repaired:win:1: 3 of 3 seeds clean, 1200 clean scripts
+### F3:arrival:win:1: 2 of 3 seeds clean, 800 clean scripts
+F3:arrival:win:1: first failure after 117 scripts, 6.9s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 0 had replaced it with true
+F3:arrival:win:1: FAILED after 117 scripts, 25 shrinks, 50.6s (seed 73, path 116:15:13:16:19:22:22:27:25:28:25:25:30:32:31:5:25:0:24:26:27:29:29:31:24:24)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [calendar,subject]
+  edit d=1 kind=0 n=0 field=7
+  crash d=1 after=0
+  sync d=1 fates=[]
+  sync d=0 fates=[]
+  restore 
+  edit d=0 kind=0 n=0 field=3
+  replay n=0
+=> P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 0 had replaced it with true
+### F1:arrival:win:1: 2 of 3 seeds clean, 800 clean scripts
+F1:arrival:win:1: first failure after 117 scripts, 7.1s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 0 had replaced it with true
+F1:arrival:win:1: FAILED after 117 scripts, 25 shrinks, 51.5s (seed 73, path 116:15:13:16:19:22:22:27:28:25:25:25:30:32:31:5:25:0:24:26:27:29:29:31:24:24)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [calendar,subject]
+  edit d=1 kind=0 n=0 field=7
+  crash d=1 after=0
+  sync d=1 fates=[]
+  sync d=0 fates=[]
+  restore 
+  edit d=0 kind=0 n=0 field=3
+  replay n=0
+=> P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 0 had replaced it with true

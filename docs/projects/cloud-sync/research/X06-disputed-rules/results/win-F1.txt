@@ -1,0 +1,73 @@
+F1 | steady | arrival | 71 histories | 243 contested | 53 not last typed (21.8%) in 37 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | typed | 71 histories | 243 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | repaired | 71 histories | 243 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | noBase | 71 histories | 240 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | typedMono | 71 histories | 233 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | typedBoth | 71 histories | 229 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | hlc | 71 histories | 226 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | steady | rawClock | 71 histories | 226 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | arrival | 74 histories | 242 contested | 52 not last typed (21.5%) in 39 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | typed | 74 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | repaired | 74 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | noBase | 74 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | typedMono | 74 histories | 234 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | typedBoth | 74 histories | 230 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | hlc | 74 histories | 230 contested | 7 not last typed (3.0%) in 7 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | minutes | rawClock | 74 histories | 228 contested | 7 not last typed (3.1%) in 7 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | arrival | 74 histories | 242 contested | 52 not last typed (21.5%) in 39 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | typed | 74 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | repaired | 74 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | noBase | 74 histories | 238 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | typedMono | 74 histories | 238 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | typedBoth | 74 histories | 234 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | hlc | 74 histories | 230 contested | 32 not last typed (13.9%) in 26 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | days | rawClock | 74 histories | 228 contested | 39 not last typed (17.1%) in 32 histories | diverged 0 | replaced value came back 10 | other 0 seed 1003 P4: personalEvent/00000000-0000-4000-8000-000000000006.description ends as "description-13", although device 1 had replaced it with null
+F1 | changedMinutes | arrival | 73 histories | 251 contested | 54 not last typed (21.5%) in 42 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | typed | 73 histories | 251 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | repaired | 73 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | noBase | 73 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | typedMono | 73 histories | 239 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | typedBoth | 73 histories | 239 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | hlc | 73 histories | 237 contested | 7 not last typed (3.0%) in 6 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedMinutes | rawClock | 73 histories | 237 contested | 7 not last typed (3.0%) in 6 histories | diverged 0 | replaced value came back 1 | other 0 seed 1026 P4: subject/algebra.customTitle ends as "customTitle-1", although device 0 had replaced it with "customTitle-5"
+F1 | changedDays | arrival | 73 histories | 251 contested | 54 not last typed (21.5%) in 42 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | typed | 73 histories | 251 contested | 2 not last typed (0.8%) in 1 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | repaired | 73 histories | 251 contested | 4 not last typed (1.6%) in 3 histories | diverged 0 | replaced value came back 3 | other 0 seed 1024 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-10", although device 0 had replaced it with "title-11"
+F1 | changedDays | noBase | 73 histories | 247 contested | 4 not last typed (1.6%) in 3 histories | diverged 0 | replaced value came back 3 | other 0 seed 1024 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-10", although device 0 had replaced it with "title-11"
+F1 | changedDays | typedMono | 73 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | typedBoth | 73 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | hlc | 73 histories | 239 contested | 38 not last typed (15.9%) in 27 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | rawClock | 73 histories | 237 contested | 51 not last typed (21.5%) in 39 histories | diverged 0 | replaced value came back 18 | other 0 seed 1006 P4: subject/algebra.note ends as "note-5", although device 0 had replaced it with null
+F1 | reboot | arrival | 75 histories | 246 contested | 53 not last typed (21.5%) in 40 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | typed | 75 histories | 246 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | repaired | 75 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | noBase | 75 histories | 242 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | typedMono | 75 histories | 238 contested | 15 not last typed (6.3%) in 13 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | typedBoth | 75 histories | 234 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | hlc | 75 histories | 230 contested | 7 not last typed (3.0%) in 7 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | reboot | rawClock | 75 histories | 230 contested | 7 not last typed (3.0%) in 7 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | arrival | 60 histories | 210 contested | 39 not last typed (18.6%) in 30 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | typed | 60 histories | 210 contested | 24 not last typed (11.4%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | repaired | 60 histories | 210 contested | 24 not last typed (11.4%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | noBase | 60 histories | 206 contested | 34 not last typed (16.5%) in 29 histories | diverged 0 | replaced value came back 13 | other 0 seed 1002 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-16", although device 0 had replaced it with "title-18"
+F1 | slowNet | typedMono | 60 histories | 206 contested | 24 not last typed (11.7%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | typedBoth | 60 histories | 198 contested | 23 not last typed (11.6%) in 22 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | hlc | 60 histories | 198 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | slowNet | rawClock | 60 histories | 194 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | arrival | 62 histories | 220 contested | 38 not last typed (17.3%) in 32 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | typed | 62 histories | 220 contested | 3 not last typed (1.4%) in 3 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | repaired | 62 histories | 220 contested | 3 not last typed (1.4%) in 3 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | noBase | 62 histories | 220 contested | 30 not last typed (13.6%) in 24 histories | diverged 0 | replaced value came back 25 | other 0 seed 1004 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-18", although device 1 had replaced it with "title-19"
+F1 | typingWhileSending | typedMono | 62 histories | 220 contested | 3 not last typed (1.4%) in 3 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | typedBoth | 62 histories | 216 contested | 3 not last typed (1.4%) in 3 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | hlc | 62 histories | 207 contested | 6 not last typed (2.9%) in 6 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | typingWhileSending | rawClock | 62 histories | 206 contested | 7 not last typed (3.4%) in 7 histories | diverged 0 | replaced value came back 1 | other 0 seed 1051 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-21", although device 1 had replaced it with "title-24"
+F1 | restore | arrival | 67 histories | 151 contested | 28 not last typed (18.5%) in 22 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | typed | 67 histories | 151 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | repaired | 67 histories | 151 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | noBase | 67 histories | 149 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | typedMono | 67 histories | 146 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | typedBoth | 67 histories | 146 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | hlc | 67 histories | 146 contested | 7 not last typed (4.8%) in 7 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | restore | rawClock | 67 histories | 146 contested | 8 not last typed (5.5%) in 8 histories | diverged 0 | replaced value came back 1 | other 0 seed 1059 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-2", although device 1 had replaced it with "title-5"
+./win.sh 85 150 1000 F1   309.86s user 189.81s system 586% cpu 1:25.24 total

@@ -1,0 +1,3 @@
+### R06-lit-fill: R06 2.3 as written: local fills every empty cloud field, also one that was cleared
+(stopped at the time limit)R06-lit-fill: no failure after 1197 scripts, 18079 actions, stopped at the time limit
+

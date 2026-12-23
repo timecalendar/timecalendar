@@ -1,0 +1,30 @@
+### F1:arrival:win:1: 3 of 4 seeds clean, 900 clean scripts
+F1:arrival:win:1: first failure after 4 scripts, 0.4s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 1 had replaced it with true
+F1:arrival:win:1: FAILED after 4 scripts, 24 shrinks, 41.3s (seed 43, path 3:1:5:8:4:9:13:1:16:16:17:18:2:17:25:26:25:31:31:13:20:20:20:20:20)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [checklistItem]
+  backup d=3
+  edit d=3 kind=0 n=0 field=1
+  slow d=1 e=3 minutes=0 kind=0 n=0 field=3 fate=ok
+  fromBackup d=3 lost=true
+  edit d=0 kind=0 n=0 field=0
+=> P4: checklistItem/00000000-0000-4000-8000-000000000005.isChecked ends as true, although device 1 had replaced it with false
+### F3:arrival:win:1: 3 of 4 seeds clean, 900 clean scripts
+F3:arrival:win:1: first failure after 4 scripts, 0.4s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 1 had replaced it with true
+F3:arrival:win:1: FAILED after 4 scripts, 24 shrinks, 39.7s (seed 43, path 3:1:5:8:4:9:13:1:16:16:17:18:2:17:25:26:25:31:31:13:20:20:20:20:20)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [checklistItem]
+  backup d=3
+  edit d=3 kind=0 n=0 field=1
+  slow d=1 e=3 minutes=0 kind=0 n=0 field=3 fate=ok
+  fromBackup d=3 lost=true
+  edit d=0 kind=0 n=0 field=0
+=> P4: checklistItem/00000000-0000-4000-8000-000000000005.isChecked ends as true, although device 1 had replaced it with false
+### F2:repaired: 3 of 4 seeds clean, 900 clean scripts
+F2:repaired: first failure after 4 scripts, 0.5s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 1 had replaced it with true
+F2:repaired: FAILED after 4 scripts, 24 shrinks, 51.0s (seed 43, path 3:1:5:8:4:9:13:1:16:16:17:18:2:17:25:26:25:31:31:13:20:20:20:20:20)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [checklistItem]
+  backup d=3
+  edit d=3 kind=0 n=0 field=1
+  slow d=1 e=3 minutes=0 kind=0 n=0 field=3 fate=ok
+  fromBackup d=3 lost=true
+  edit d=0 kind=0 n=0 field=0
+=> P4: checklistItem/00000000-0000-4000-8000-000000000005.isChecked ends as true, although device 1 had replaced it with false

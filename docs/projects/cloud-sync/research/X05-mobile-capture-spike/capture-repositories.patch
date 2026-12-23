@@ -1,0 +1,2319 @@
+diff --git a/mobile/src/app/_layout.tsx b/mobile/src/app/_layout.tsx
+index dbe3cddf..a3c0b61c 100644
+--- a/mobile/src/app/_layout.tsx
++++ b/mobile/src/app/_layout.tsx
+@@ -38,6 +38,7 @@ import {
+   useClassRemindersSync,
+ } from "@/features/class-reminders"
+ import { EnvironmentRuntimeGate } from "@/features/environment"
++import { runHiddenEventsBackfill } from "@/features/hidden-events/data"
+ import {
+   BootstrapGate,
+   createBootstrapStage,
+@@ -84,6 +85,12 @@ startQueryManagers()
+ 
+ const initializeSchema = createBootstrapStage(runMigrations)
+ 
++// Blob-to-rows moves run after the legacy import, which still writes the blobs.
++const importLocalData = createBootstrapStage(async () => {
++  await runLegacyMigration()
++  runHiddenEventsBackfill()
++})
++
+ // Sync needs QueryClient context and must mount after durable migration settles.
+ function StartupSync() {
+   useStartupSync()
+@@ -191,7 +198,7 @@ export default function RootLayout() {
+     <NativeRoot>
+       <BootstrapGate initialize={initializeSchema}>
+         <EnvironmentRuntimeGate>
+-          <BootstrapGate initialize={runLegacyMigration}>
++          <BootstrapGate initialize={importLocalData}>
+             {/* The sync persister (ADR 013 / D8) restores the schools/groups query
+           cache synchronously — no async restore gate / isRestoring handling; the
+           existing splash already gates first paint and the cache is restored by
+diff --git a/mobile/src/db/index.ts b/mobile/src/db/index.ts
+index 8f3a4fa5..d2a78443 100644
+--- a/mobile/src/db/index.ts
++++ b/mobile/src/db/index.ts
+@@ -9,6 +9,7 @@ import {
+   lt,
+   notInArray,
+   or,
++  type SQL,
+   sql,
+ } from "drizzle-orm"
+ import { drizzle } from "drizzle-orm/expo-sqlite"
+@@ -20,12 +21,17 @@ import { resetBackendDatabaseWith } from "./reset"
+ import {
+   activityLogs,
+   activityState,
++  blobBackfills,
+   calendarEvents,
+   checklistItems,
++  eventRules,
+   personalEvents,
+   subjectOverrides,
++  syncState,
++  syncUnsent,
+   userCalendars,
+ } from "./schema"
++import { withStatements } from "./sync/statements"
+ import { subscribeToTableChanges } from "./table-changes"
+ 
+ // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
+@@ -48,6 +54,10 @@ const expoDb = openDatabaseSync("timecalendar.db", {
+ expoDb.execSync("PRAGMA busy_timeout = 5000;")
+ 
+ export const db = drizzle(expoDb)
++/** Many repeated writes in one go (a sync page); see ./sync/statements. */
++export const withPreparedStatements = (
++  task: Parameters<typeof withStatements>[1],
++): void => withStatements(expoDb, task)
+ export const legacyMigrationRepository = createMigrationRepository(expoDb)
+ 
+ /* istanbul ignore next -- native singleton wiring; reset.ts owns the tested transaction */
+@@ -55,6 +65,10 @@ export function resetBackendDatabase(): void {
+   resetBackendDatabaseWith(
+     db,
+     {
++      syncState,
++      syncUnsent,
++      eventRules,
++      blobBackfills,
+       checklistItems,
+       activityLogs,
+       activityState,
+@@ -93,6 +107,7 @@ export {
+   lt,
+   notInArray,
+   or,
++  type SQL,
+   sql,
+   subscribeToTableChanges,
+   useLiveQuery,
+@@ -103,16 +118,32 @@ export {
+ export {
+   activityLogs,
+   activityState,
++  blobBackfills,
+   calendarEvents,
+   checklistItems,
++  eventRules,
+   personalEvents,
+   subjectOverrides,
++  syncState,
++  syncUnsent,
+   userCalendars,
+ } from "./schema"
+ 
++export { captured } from "./sync/capture"
++export {
++  DELETED,
++  isSyncKind,
++  SYNC_ENTITIES,
++  syncEntities,
++  type SyncEntity,
++  type SyncKind,
++  WHOLE_RECORD,
++} from "./sync/entities"
++
+ // The seam's single uid generator for device-local record identities (D2/D7/ADR
+ // 024 folded into one) — feature code makes ids through @/db, never expo-crypto.
+ export { newId } from "./id"
++export type { Statements } from "./sync/statements"
+ 
+ // The four pure row↔domain mapper primitives (TEXT-ISO dates + null↔undefined
+ // passthroughs) the feature data mappers share — see mappers.ts.
+diff --git a/mobile/src/db/migrations/0008_sync_capture.sql b/mobile/src/db/migrations/0008_sync_capture.sql
+new file mode 100644
+index 00000000..afe14a98
+--- /dev/null
++++ b/mobile/src/db/migrations/0008_sync_capture.sql
+@@ -0,0 +1,27 @@
++CREATE TABLE `blob_backfills` (
++	`key` text PRIMARY KEY NOT NULL,
++	`source` text NOT NULL
++);
++--> statement-breakpoint
++CREATE TABLE `event_rules` (
++	`kind` text NOT NULL,
++	`scope` text NOT NULL,
++	`key` text NOT NULL,
++	`value` text NOT NULL,
++	PRIMARY KEY(`kind`, `scope`, `key`)
++);
++--> statement-breakpoint
++CREATE TABLE `sync_state` (
++	`id` integer PRIMARY KEY NOT NULL,
++	`account_id` text NOT NULL,
++	`cursor` text
++);
++--> statement-breakpoint
++CREATE TABLE `sync_unsent` (
++	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
++	`kind` text NOT NULL,
++	`record_id` text NOT NULL,
++	`field` text NOT NULL
++);
++--> statement-breakpoint
++CREATE UNIQUE INDEX `sync_unsent_key_idx` ON `sync_unsent` (`kind`,`record_id`,`field`);
+diff --git a/mobile/src/db/migrations/meta/_journal.json b/mobile/src/db/migrations/meta/_journal.json
+index 2f86f4bf..3b836957 100644
+--- a/mobile/src/db/migrations/meta/_journal.json
++++ b/mobile/src/db/migrations/meta/_journal.json
+@@ -57,6 +57,13 @@
+       "when": 1796947034281,
+       "tag": "0007_aromatic_donald_blake",
+       "breakpoints": true
++    },
++    {
++      "idx": 8,
++      "version": "6",
++      "when": 1798000000000,
++      "tag": "0008_sync_capture",
++      "breakpoints": true
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/mobile/src/db/migrations/migrations.js b/mobile/src/db/migrations/migrations.js
+index 9839a059..308db3ee 100644
+--- a/mobile/src/db/migrations/migrations.js
++++ b/mobile/src/db/migrations/migrations.js
+@@ -8,6 +8,7 @@ import m0004 from "./0004_chubby_shard.sql"
+ import m0005 from "./0005_misty_calypso.sql"
+ import m0006 from "./0006_groovy_terror.sql"
+ import m0007 from "./0007_aromatic_donald_blake.sql"
++import m0008 from "./0008_sync_capture.sql"
+ import journal from "./meta/_journal.json"
+ 
+ export default {
+@@ -21,5 +22,6 @@ export default {
+     m0005,
+     m0006,
+     m0007,
++    m0008,
+   },
+ }
+diff --git a/mobile/src/db/reset.test.ts b/mobile/src/db/reset.test.ts
+index 92117c2a..342df633 100644
+--- a/mobile/src/db/reset.test.ts
++++ b/mobile/src/db/reset.test.ts
+@@ -4,6 +4,10 @@ import { resetBackendDatabaseWith } from "./reset"
+ 
+ const mockFake = createFakeDb({
+   tables: {
++    syncState: { columns: ["id"] },
++    syncUnsent: { columns: ["id"] },
++    eventRules: { columns: ["key"], pk: "key" },
++    blobBackfills: { columns: ["key"], pk: "key" },
+     checklistItems: { columns: ["uuid"], pk: "uuid" },
+     activityLogs: { columns: ["id"] },
+     activityState: { columns: ["id"] },
+@@ -15,6 +19,10 @@ const mockFake = createFakeDb({
+ })
+ 
+ const tables = {
++  syncState: mockFake.module.syncState,
++  syncUnsent: mockFake.module.syncUnsent,
++  eventRules: mockFake.module.eventRules,
++  blobBackfills: mockFake.module.blobBackfills,
+   checklistItems: mockFake.module.checklistItems,
+   activityLogs: mockFake.module.activityLogs,
+   activityState: mockFake.module.activityState,
+@@ -26,6 +34,10 @@ const tables = {
+ 
+ beforeEach(() => {
+   mockFake.reset()
++  mockFake.seed("syncState", [{ id: 1 }])
++  mockFake.seed("syncUnsent", [{ id: 1 }])
++  mockFake.seed("eventRules", [{ key: "uid" }])
++  mockFake.seed("blobBackfills", [{ key: "blob" }])
+   mockFake.seed("checklistItems", [{ uuid: "item" }])
+   mockFake.seed("activityLogs", [{ id: "log" }])
+   mockFake.seed("activityState", [{ id: 1 }])
+@@ -58,6 +70,11 @@ it("wipes every backend-owned table in one synchronous transaction", () => {
+   const callback = mockFake.spies.transaction.mock.calls[0]?.[0] as Function
+   expect(callback.constructor.name).not.toBe("AsyncFunction")
+   expect(mockFake.spies.delete.mock.calls.map(([table]) => table)).toEqual([
++    // First, so the capture triggers are off before any row is deleted.
++    tables.syncState,
++    tables.syncUnsent,
++    tables.eventRules,
++    tables.blobBackfills,
+     tables.checklistItems,
+     tables.activityLogs,
+     tables.activityState,
+@@ -83,7 +100,7 @@ it("leaves every seeded backend-owned table empty, Activity included", async ()
+ it("filters every DELETE so SQLite cannot truncate past the update hook", () => {
+   runReset()
+ 
+-  expect(mockFake.spies.where).toHaveBeenCalledTimes(7)
++  expect(mockFake.spies.where).toHaveBeenCalledTimes(11)
+   for (const [condition] of mockFake.spies.where.mock.calls)
+     expect(condition).toEqual({ op: "alwaysTrue" })
+ })
+@@ -91,7 +108,7 @@ it("filters every DELETE so SQLite cannot truncate past the update hook", () =>
+ it("deletes child/cache tables before identity and local event tables", () => {
+   runReset()
+ 
+-  expect(mockFake.spies.delete).toHaveBeenCalledTimes(7)
++  expect(mockFake.spies.delete).toHaveBeenCalledTimes(11)
+   const orders = mockFake.spies.delete.mock.invocationCallOrder
+   for (let i = 1; i < orders.length; i += 1) {
+     expect(orders[i - 1]).toBeLessThan(orders[i]!)
+diff --git a/mobile/src/db/reset.ts b/mobile/src/db/reset.ts
+index e074d494..72f58342 100644
+--- a/mobile/src/db/reset.ts
++++ b/mobile/src/db/reset.ts
+@@ -7,6 +7,10 @@ export interface BackendResetTransaction {
+ }
+ 
+ export interface BackendResetTables {
++  syncState: unknown
++  syncUnsent: unknown
++  eventRules: unknown
++  blobBackfills: unknown
+   checklistItems: unknown
+   activityLogs: unknown
+   activityState: unknown
+@@ -28,6 +32,9 @@ export interface BackendResetTables {
+ // subject_overrides is local user data keyed by the course titles of THIS
+ // environment's calendars, so it leaves with them (like personal_events).
+ //
++// `sync_state` MUST stay first: without its row the capture triggers do nothing,
++// so this wipe can never be sent to the server as "the student deleted all".
++//
+ // `everyRow` is `sql\`1 = 1\``: a WHERE-less DELETE takes SQLite's truncate
+ // optimization, which skips sqlite3_update_hook, so live queries and the table
+ // change listeners would keep showing the wiped rows.
+@@ -38,6 +45,10 @@ export function resetBackendDatabaseWith(
+ ): void {
+   database.transaction((tx) => {
+     for (const table of [
++      tables.syncState,
++      tables.syncUnsent,
++      tables.eventRules,
++      tables.blobBackfills,
+       tables.checklistItems,
+       tables.activityLogs,
+       tables.activityState,
+diff --git a/mobile/src/db/schema.ts b/mobile/src/db/schema.ts
+index d5c8a352..c0b16e10 100644
+--- a/mobile/src/db/schema.ts
++++ b/mobile/src/db/schema.ts
+@@ -3,8 +3,10 @@ import {
+   check,
+   index,
+   integer,
++  primaryKey,
+   sqliteTable,
+   text,
++  uniqueIndex,
+ } from "drizzle-orm/sqlite-core"
+ 
+ export const legacyMigrationRun = sqliteTable(
+@@ -355,3 +357,56 @@ export const subjectOverrides = sqliteTable("subject_overrides", {
+   note: text("note"),
+   updatedAt: text("updated_at").notNull(),
+ })
++
++// Cloud sync, device side. One row (id = 1) exists only while an account is
++// connected: no row means "never signed in or signed out", and then nothing is
++// captured at all.
++//  - `cursor` is the server position of the last applied page. It is saved in the
++//    same transaction as the page.
++export const syncState = sqliteTable("sync_state", {
++  id: integer("id").primaryKey(),
++  accountId: text("account_id").notNull(),
++  cursor: text("cursor"),
++})
++
++// What the server does not know yet: names of changed fields, never values. The
++// values are read from the domain row when a request is built, so 40 keystrokes
++// in one checklist item stay one entry.
++//  - `field` is a field name of the sync map, "*" (whole record) or "-" (deleted).
++//  - `id` only grows (AUTOINCREMENT). Editing a field again replaces its entry
++//    with a newer id, so acknowledging a request by id can never drop an edit
++//    made while that request was in flight.
++//  - A normal rowid table on purpose: SQLite's update hook ignores WITHOUT ROWID
++//    tables, and a "3 changes waiting" line needs that hook.
++export const syncUnsent = sqliteTable(
++  "sync_unsent",
++  {
++    id: integer("id").primaryKey({ autoIncrement: true }),
++    kind: text("kind").notNull(),
++    recordId: text("record_id").notNull(),
++    field: text("field").notNull(),
++  },
++  (t) => [uniqueIndex("sync_unsent_key_idx").on(t.kind, t.recordId, t.field)],
++)
++
++// Choices about synced events that have no row of their own: hidden events today
++// (exam overrides fit the same shape). One row per (kind, scope, key).
++//  - `value` is never deleted, only changed back ("hidden" -> "shown"), so "I
++//    un-hid it" is a fact a second device can receive.
++export const eventRules = sqliteTable(
++  "event_rules",
++  {
++    kind: text("kind").notNull(),
++    scope: text("scope").notNull(),
++    key: text("key").notNull(),
++    value: text("value").notNull(),
++  },
++  (t) => [primaryKey({ columns: [t.kind, t.scope, t.key] })],
++)
++
++// The MMKV value each blob-to-rows move last read, saved in the same transaction
++// as the rows it produced.
++export const blobBackfills = sqliteTable("blob_backfills", {
++  key: text("key").primaryKey(),
++  source: text("source").notNull(),
++})
+diff --git a/mobile/src/db/sync/capture.ts b/mobile/src/db/sync/capture.ts
+new file mode 100644
+index 00000000..df7c65d2
+--- /dev/null
++++ b/mobile/src/db/sync/capture.ts
+@@ -0,0 +1,61 @@
++import { sql } from "drizzle-orm"
++import type { drizzle } from "drizzle-orm/expo-sqlite"
++
++import {
++  DELETED,
++  SYNC_ENTITIES,
++  type SyncEntity,
++  type SyncKind,
++  WHOLE_RECORD,
++} from "./entities"
++
++type Database = ReturnType<typeof drizzle>
++type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
++type Row = Record<string, string | number | null>
++
++/**
++ * Runs `write` and records what it changed in the given records. EVERY
++ * repository function that writes a synced table must go through this, in the
++ * same transaction, and must name every record it can touch.
++ */
++export function captured(
++  tx: Transaction,
++  kind: SyncKind,
++  ids: readonly string[],
++  write: () => void,
++): void {
++  if (!tx.get(sql`SELECT 1 AS found FROM sync_state`)) return write()
++  const entity: SyncEntity = SYNC_ENTITIES[kind]
++  const readAll = () =>
++    new Map(
++      ids.map((id) => [
++        id,
++        tx.get<Row | undefined>(
++          sql`SELECT * FROM ${sql.raw(entity.table)} WHERE ${sql.raw(entity.recordId(""))} = ${id}`,
++        ),
++      ]),
++    )
++  const mark = (id: string, field: string) => {
++    const others =
++      field === WHOLE_RECORD || field === DELETED
++        ? sql``
++        : sql` AND field = ${field}`
++    tx.run(
++      sql`DELETE FROM sync_unsent WHERE kind = ${kind} AND record_id = ${id}${others}`,
++    )
++    tx.run(
++      sql`INSERT INTO sync_unsent (kind, record_id, field) VALUES (${kind}, ${id}, ${field})`,
++    )
++  }
++  const before = readAll()
++  write()
++  for (const [id, now] of readAll()) {
++    const old = before.get(id)
++    if (!old && now) mark(id, WHOLE_RECORD)
++    else if (old && !now) mark(id, DELETED)
++    else if (old && now)
++      for (const [field, columns] of Object.entries(entity.fields))
++        if (columns.some((column) => old[column] !== now[column]))
++          mark(id, field)
++  }
++}
+diff --git a/mobile/src/db/sync/entities.ts b/mobile/src/db/sync/entities.ts
+new file mode 100644
+index 00000000..62c39164
+--- /dev/null
++++ b/mobile/src/db/sync/entities.ts
+@@ -0,0 +1,77 @@
++// The map of what is synced: the single place that names tables, columns and
++// record ids for capture, seeding, reading and applying. Plain data, so the
++// triggers are generated from the same source the request builder reads.
++//
++// A "field" is the unit of last-write-wins. Columns that only make sense
++// together (start and end) are one field.
++
++// Legacy imports can leave ids whitespace-padded; the domain id is the trimmed
++// one (event-checklists/data/owner-uid.ts uses the same characters).
++const PADDING = "' ' || char(9) || char(10) || char(13)"
++const trimmed = (column: string) => (row: string) =>
++  `trim(${row}"${column}", ${PADDING})`
++
++export interface SyncEntity {
++  table: string
++  /** SQL for the record id; `row` is "", "NEW." or "OLD.". */
++  recordId: (row: string) => string
++  /** Stored ids may be padded, so an id lookup may need the slow expression. */
++  paddedIds?: boolean
++  /** The columns that hold the id of a record received from the server. */
++  idColumns: (recordId: string) => Record<string, string>
++  fields: Record<string, readonly string[]>
++  /** Columns the server does not know but SQLite requires on insert. */
++  localDefaults?: () => Record<string, string | number>
++}
++
++export const SYNC_ENTITIES = {
++  personal_event: {
++    table: "personal_events",
++    recordId: trimmed("uid"),
++    paddedIds: true,
++    idColumns: (uid) => ({ uid }),
++    fields: {
++      title: ["title"],
++      color: ["color"],
++      time: ["starts_at", "ends_at"],
++      location: ["location"],
++      description: ["description"],
++    },
++    localDefaults: () => ({ exported_at: new Date().toISOString() }),
++  },
++  checklist_item: {
++    table: "checklist_items",
++    recordId: (row) => `${row}"uuid"`,
++    idColumns: (uuid) => ({ uuid }),
++    fields: {
++      event: ["event_uid"],
++      content: ["content"],
++      checked: ["is_checked"],
++      order: ["order"],
++    },
++  },
++  event_rule: {
++    table: "event_rules",
++    recordId: (row) =>
++      `${row}"kind" || ':' || ${row}"scope" || ':' || ${row}"key"`,
++    idColumns: (id) => {
++      const [kind = "", scope = "", ...key] = id.split(":")
++      return { kind, scope, key: key.join(":") }
++    },
++    fields: { value: ["value"] },
++  },
++} as const satisfies Record<string, SyncEntity>
++
++export type SyncKind = keyof typeof SYNC_ENTITIES
++
++export const syncEntities = Object.entries(SYNC_ENTITIES) as [
++  SyncKind,
++  SyncEntity,
++][]
++
++export const isSyncKind = (kind: string): kind is SyncKind =>
++  Object.hasOwn(SYNC_ENTITIES, kind)
++
++/** Special `sync_unsent.field` values. */
++export const WHOLE_RECORD = "*"
++export const DELETED = "-"
+diff --git a/mobile/src/db/sync/statements.ts b/mobile/src/db/sync/statements.ts
+new file mode 100644
+index 00000000..d9dc528d
+--- /dev/null
++++ b/mobile/src/db/sync/statements.ts
+@@ -0,0 +1,34 @@
++import type { SQLiteDatabase, SQLiteStatement } from "expo-sqlite"
++
++type Value = string | number | null
++
++export interface Statements {
++  run(text: string, values: readonly Value[]): void
++  first<Row>(text: string, values: readonly Value[]): Row | null
++}
++
++/**
++ * Reuses one prepared statement per SQL text while `task` runs. A sync page runs
++ * the same three statements hundreds of times: building each one with drizzle
++ * took most of the time, and its driver never finalizes what it prepares.
++ */
++export function withStatements(
++  database: SQLiteDatabase,
++  task: (statements: Statements) => void,
++): void {
++  const prepared = new Map<string, SQLiteStatement>()
++  const execute = <Row>(text: string, values: readonly Value[]) => {
++    const statement = prepared.get(text) ?? database.prepareSync(text)
++    prepared.set(text, statement)
++    return statement.executeSync<Row>([...values])
++  }
++  try {
++    task({
++      run: (text, values) => void execute(text, values),
++      first: <Row>(text: string, values: readonly Value[]) =>
++        execute<Row>(text, values).getFirstSync(),
++    })
++  } finally {
++    for (const statement of prepared.values()) statement.finalizeSync()
++  }
++}
+diff --git a/mobile/src/features/event-checklists/data/repository.ts b/mobile/src/features/event-checklists/data/repository.ts
+index e8d8ebeb..11b82cf9 100644
+--- a/mobile/src/features/event-checklists/data/repository.ts
++++ b/mobile/src/features/event-checklists/data/repository.ts
+@@ -1,4 +1,4 @@
+-import { asc, checklistItems, db, eq } from "@/db"
++import { asc, captured, checklistItems, db, eq } from "@/db"
+ 
+ import { trimmedChecklistEventUid } from "./owner-uid"
+ import {
+@@ -35,16 +35,25 @@ export async function findByEvent(eventUid: string): Promise<ChecklistItem[]> {
+ // dates (the newId() / now stamping is the actions hook's job, not the
+ // repository's — mirroring the importer-bypass posture of the other tables).
+ export async function add(item: ChecklistItem): Promise<void> {
+-  await db.insert(checklistItems).values(checklistItemToRow(item))
++  db.transaction((tx) =>
++    captured(tx, "checklist_item", [item.uuid], () =>
++      tx.insert(checklistItems).values(checklistItemToRow(item)).run(),
++    ),
++  )
+ }
+ 
+ // Update the one content column + stamp updatedAt (Flutter `editItem` → `update`
+ // stamps updatedAt = now).
+ export async function setContent(uuid: string, content: string): Promise<void> {
+-  await db
+-    .update(checklistItems)
+-    .set({ content, updatedAt: new Date().toISOString() })
+-    .where(eq(checklistItems.uuid, uuid))
++  db.transaction((tx) =>
++    captured(tx, "checklist_item", [uuid], () =>
++      tx
++        .update(checklistItems)
++        .set({ content, updatedAt: new Date().toISOString() })
++        .where(eq(checklistItems.uuid, uuid))
++        .run(),
++    ),
++  )
+ }
+ 
+ // Update the one isChecked column + stamp updatedAt.
+@@ -52,10 +61,15 @@ export async function setChecked(
+   uuid: string,
+   isChecked: boolean,
+ ): Promise<void> {
+-  await db
+-    .update(checklistItems)
+-    .set({ isChecked, updatedAt: new Date().toISOString() })
+-    .where(eq(checklistItems.uuid, uuid))
++  db.transaction((tx) =>
++    captured(tx, "checklist_item", [uuid], () =>
++      tx
++        .update(checklistItems)
++        .set({ isChecked, updatedAt: new Date().toISOString() })
++        .where(eq(checklistItems.uuid, uuid))
++        .run(),
++    ),
++  )
+ }
+ 
+ // Re-number every item's `order` 1-based in the given (new) order and write them
+@@ -66,18 +80,25 @@ export async function setChecked(
+ // never leaves duplicate/gap orders. Stamps updatedAt on each touched row.
+ export async function reorder(items: ChecklistItem[]): Promise<void> {
+   const now = new Date().toISOString()
+-  db.transaction((tx) => {
+-    for (const [index, item] of items.entries()) {
+-      tx.update(checklistItems)
+-        .set({ order: index + 1, updatedAt: now })
+-        .where(eq(checklistItems.uuid, item.uuid))
+-        .run()
+-    }
+-  })
++  const uuids = items.map((item) => item.uuid)
++  db.transaction((tx) =>
++    captured(tx, "checklist_item", uuids, () => {
++      for (const [index, uuid] of uuids.entries()) {
++        tx.update(checklistItems)
++          .set({ order: index + 1, updatedAt: now })
++          .where(eq(checklistItems.uuid, uuid))
++          .run()
++      }
++    }),
++  )
+ }
+ 
+ // HARD delete (ADR 024 / decision 3 — Flutter `_store.delete(finder:
+ // Filter.byKey(uuid))`). The actions hook re-numbers the remainder after.
+ export async function remove(uuid: string): Promise<void> {
+-  await db.delete(checklistItems).where(eq(checklistItems.uuid, uuid))
++  db.transaction((tx) =>
++    captured(tx, "checklist_item", [uuid], () =>
++      tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run(),
++    ),
++  )
+ }
+diff --git a/mobile/src/features/hidden-events/data/backfill.sqlite.test.ts b/mobile/src/features/hidden-events/data/backfill.sqlite.test.ts
+new file mode 100644
+index 00000000..d35eefb2
+--- /dev/null
++++ b/mobile/src/features/hidden-events/data/backfill.sqlite.test.ts
+@@ -0,0 +1,89 @@
++/** @jest-environment ./jest/node-environment.js */
++import { blobBackfills, db, eventRules, resetBackendDatabase } from "@/db"
++import { runMigrations } from "@/db/migrate"
++import { remove, setString, STORAGE_KEYS } from "@/storage"
++import { sqlite } from "@/test-support/expo-sqlite-node"
++
++import { backfillHiddenEvents, runHiddenEventsBackfill } from "./backfill"
++import { getHiddenEvents, hideByUid, unhideName, unhideUid } from "./store"
++
++jest.mock("expo-sqlite", () =>
++  jest.requireActual("@/test-support/expo-sqlite-node"),
++)
++jest.mock("drizzle-orm/expo-sqlite", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite"),
++)
++jest.mock("drizzle-orm/expo-sqlite/migrator", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite/migrator"),
++)
++
++const blob = (uids: string[], names: string[]) =>
++  setString(
++    STORAGE_KEYS.hiddenEvents,
++    JSON.stringify({ uidHiddenEvents: uids, namedHiddenEvents: names }),
++  )
++const set = (uids: string[], names: string[]) => ({
++  uidHiddenEvents: uids,
++  namedHiddenEvents: names,
++})
++beforeAll(runMigrations)
++beforeEach(() => {
++  resetBackendDatabase()
++  remove(STORAGE_KEYS.hiddenEvents)
++})
++
++describe("hidden events blob to rows", () => {
++  it("copies the blob once and never hides again what was un-hidden", () => {
++    blob(["u1", "u2"], ["Maths"])
++    backfillHiddenEvents()
++    expect(getHiddenEvents()).toEqual(set(["u1", "u2"], ["Maths"]))
++    unhideUid("u1")
++    unhideName("Maths")
++    hideByUid("u3")
++    backfillHiddenEvents()
++    backfillHiddenEvents()
++    expect(getHiddenEvents()).toEqual(set(["u2", "u3"], []))
++  })
++
++  it("leaves nothing when killed at any write, and completes at the next launch", () => {
++    blob(["u1", "u2"], ["Maths"])
++    // A failing trigger on the n-th write stands in for the process dying there:
++    // SQLite discards the open transaction in both cases.
++    for (const [table, when] of [
++      ["event_rules", "NEW.key = 'u1'"],
++      ["event_rules", "NEW.key = 'Maths'"],
++      ["blob_backfills", "1"],
++    ]) {
++      sqlite.exec(
++        `CREATE TEMP TRIGGER die BEFORE INSERT ON main.${table} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'killed'); END`,
++      )
++      expect(() => backfillHiddenEvents()).toThrow()
++      expect(() => runHiddenEventsBackfill()).not.toThrow()
++      sqlite.exec("DROP TRIGGER temp.die")
++      expect(db.select().from(eventRules).all()).toEqual([])
++      expect(db.select().from(blobBackfills).all()).toEqual([])
++    }
++    backfillHiddenEvents()
++    expect(getHiddenEvents()).toEqual(set(["u1", "u2"], ["Maths"]))
++  })
++
++  it("does not read a corrupt or missing blob as 'nothing is hidden'", () => {
++    blob(["u1"], ["Maths"])
++    backfillHiddenEvents()
++    setString(STORAGE_KEYS.hiddenEvents, "{oops")
++    backfillHiddenEvents()
++    remove(STORAGE_KEYS.hiddenEvents)
++    backfillHiddenEvents()
++    expect(getHiddenEvents()).toEqual(set(["u1"], ["Maths"]))
++  })
++
++  it("merges what an older bundle wrote after an OTA rollback", () => {
++    blob(["u1", "u2"], [])
++    backfillHiddenEvents()
++    hideByUid("u3")
++    // Rolled back: the old code still sees u1 and u2, un-hides u1, hides Maths.
++    blob(["u2"], ["Maths"])
++    backfillHiddenEvents()
++    expect(getHiddenEvents()).toEqual(set(["u2", "u3"], ["Maths"]))
++  })
++})
+diff --git a/mobile/src/features/hidden-events/data/backfill.ts b/mobile/src/features/hidden-events/data/backfill.ts
+new file mode 100644
+index 00000000..3a62552e
+--- /dev/null
++++ b/mobile/src/features/hidden-events/data/backfill.ts
+@@ -0,0 +1,72 @@
++import { blobBackfills, db, eq } from "@/db"
++import { recordUnknownError } from "@/firebase"
++import { getString, isStringArray } from "@/storage"
++
++import { type HiddenScope, writeHiddenRule } from "./store"
++import { HIDDEN_EVENTS_KEYS } from "./types"
++
++const LISTS = [
++  ["uid", "uidHiddenEvents"],
++  ["name", "namedHiddenEvents"],
++] as const
++
++/** `undefined` for a list that cannot be read: unknown is not "empty". */
++function readList(source: string | undefined, name: string) {
++  if (source === undefined) return undefined
++  try {
++    const list = (JSON.parse(source) as Record<string, unknown> | null)?.[name]
++    return isStringArray(list) ? list : undefined
++  } catch {
++    return undefined
++  }
++}
++
++/**
++ * Copies the MMKV hidden set into `event_rules`, at every launch after the
++ * legacy import and before any screen.
++ *
++ * The rows and the blob they came from are saved in one transaction, so a kill at
++ * any point leaves either nothing or everything. The blob itself is never
++ * written or removed: an older bundle brought back by an OTA rollback keeps
++ * working, and what the student changes there is the difference between the saved
++ * source and the blob found at the next launch. Only that difference is applied.
++ */
++export function backfillHiddenEvents(): void {
++  const source = getString(HIDDEN_EVENTS_KEYS.set)
++  if (source === undefined) return
++  db.transaction((tx) => {
++    const key = HIDDEN_EVENTS_KEYS.set
++    const previous = tx
++      .select()
++      .from(blobBackfills)
++      .where(eq(blobBackfills.key, key))
++      .get()?.source
++    if (previous === source) return
++    for (const [scope, name] of LISTS) {
++      const now = readList(source, name)
++      if (now === undefined) continue
++      const before = readList(previous, name) ?? []
++      const change = (values: string[], other: string[], hidden: boolean) => {
++        const known = new Set(other)
++        for (const value of values)
++          if (!known.has(value))
++            writeHiddenRule(tx, scope satisfies HiddenScope, value, hidden)
++      }
++      change(now, before, true)
++      change(before, now, false)
++    }
++    tx.insert(blobBackfills)
++      .values({ key, source })
++      .onConflictDoUpdate({ target: blobBackfills.key, set: { source } })
++      .run()
++  })
++}
++
++/** At launch: a failure must not block the app, the next launch retries. */
++export function runHiddenEventsBackfill(): void {
++  try {
++    backfillHiddenEvents()
++  } catch (error) {
++    recordUnknownError(error, "hidden-events/backfill")
++  }
++}
+diff --git a/mobile/src/features/hidden-events/data/hooks.test.ts b/mobile/src/features/hidden-events/data/hooks.test.ts
+index 518e0140..81fc3739 100644
+--- a/mobile/src/features/hidden-events/data/hooks.test.ts
++++ b/mobile/src/features/hidden-events/data/hooks.test.ts
+@@ -1,14 +1,12 @@
+ import { act, renderHook } from "@testing-library/react-native"
+ 
+ import { recordUnknownError } from "@/firebase"
+-import { remove } from "@/storage"
+ 
+-import { useHiddenEvents, useHideActions } from "./hooks"
++import { useHideActions } from "./hooks"
+ import { hideByName, hideByUid, unhideName, unhideUid } from "./store"
+-import { HIDDEN_EVENTS_KEYS } from "./types"
+ 
+-// useHiddenEvents reads through the REAL @/storage seam (the in-memory MMKV mock),
+-// so the reactive read reflects a prior write. useHideActions wraps the store
++// useHiddenEvents is covered against real SQLite in features/sync
++// (apply-page.reactive.sqlite.test.tsx). useHideActions wraps the store
+ // mutators with the observability + failure-state handling (D5): the store is
+ // mocked here (so a throwing write is controllable — Babel ESM bindings aren't
+ // spyOn-replaceable) to prove a thrown write records through @/firebase and flips
+@@ -38,18 +36,6 @@ beforeEach(() => {
+   mockRecordUnknownError.mockReset()
+ })
+ 
+-describe("useHiddenEvents", () => {
+-  // useHiddenEvents reads @/storage directly, NOT ./store — unaffected by the
+-  // ./store mock above. Drive it through the real seam.
+-  it("reflects a prior hide reactively", async () => {
+-    const actualStore = jest.requireActual<typeof import("./store")>("./store")
+-    remove(HIDDEN_EVENTS_KEYS.set)
+-    actualStore.hideByUid("uid-1")
+-    const { result } = await renderHook(() => useHiddenEvents())
+-    expect(result.current.uidHiddenEvents).toContain("uid-1")
+-  })
+-})
+-
+ describe("useHideActions", () => {
+   it("drives the store mutators", async () => {
+     const { result } = await renderHook(() => useHideActions())
+diff --git a/mobile/src/features/hidden-events/data/hooks.ts b/mobile/src/features/hidden-events/data/hooks.ts
+index 58e5b0f9..04a45a10 100644
+--- a/mobile/src/features/hidden-events/data/hooks.ts
++++ b/mobile/src/features/hidden-events/data/hooks.ts
+@@ -1,21 +1,25 @@
+-import { useCallback } from "react"
++import { useCallback, useSyncExternalStore } from "react"
+ 
+ import { useRecordedAction } from "@/hooks/use-recorded-action"
+-import { useParsedStoredString } from "@/storage"
+ 
+-import { hideByName, hideByUid, unhideName, unhideUid } from "./store"
+ import {
+-  HIDDEN_EVENTS_KEYS,
+-  type HiddenEventsSet,
+-  parseHiddenEvents,
+-} from "./types"
++  getHiddenEvents,
++  hideByName,
++  hideByUid,
++  subscribeHiddenEvents,
++  unhideName,
++  unhideUid,
++} from "./store"
++import type { HiddenEventsSet } from "./types"
+ 
+-// Reactive hidden-set read over the seam's reactive parsed read (so the calendar
+-// views and the management screen re-render when the set changes), mirroring
+-// useSelectedSchool. Reads through the reactive seam read + the total parser;
+-// writes stay on the imperative store (one write path — see store.ts).
++// Reactive hidden-set read (so the calendar views and the management screen
++// re-render when the set changes). Synchronous, including on the first render.
+ export function useHiddenEvents(): HiddenEventsSet {
+-  return useParsedStoredString(HIDDEN_EVENTS_KEYS.set, parseHiddenEvents)
++  return useSyncExternalStore(
++    subscribeHiddenEvents,
++    getHiddenEvents,
++    getHiddenEvents,
++  )
+ }
+ 
+ export interface HideActions {
+diff --git a/mobile/src/features/hidden-events/data/index.ts b/mobile/src/features/hidden-events/data/index.ts
+index 5bc822cf..be9f16b6 100644
+--- a/mobile/src/features/hidden-events/data/index.ts
++++ b/mobile/src/features/hidden-events/data/index.ts
+@@ -2,6 +2,7 @@
+ // total parser, the four-mutator write path) + the reactive read + the
+ // observability-wrapped hide actions. data/ is the only place touching @/storage
+ // (B-1, ADR 023).
++export { runHiddenEventsBackfill } from "./backfill"
+ export { type HideActions, useHiddenEvents, useHideActions } from "./hooks"
+ export {
+   getHiddenEvents,
+diff --git a/mobile/src/features/hidden-events/data/store.test.ts b/mobile/src/features/hidden-events/data/store.test.ts
+index ef740043..29334bf8 100644
+--- a/mobile/src/features/hidden-events/data/store.test.ts
++++ b/mobile/src/features/hidden-events/data/store.test.ts
+@@ -1,4 +1,6 @@
+-import { getString, remove, setString } from "@/storage"
++/** @jest-environment ./jest/node-environment.js */
++import { resetBackendDatabase } from "@/db"
++import { runMigrations } from "@/db/migrate"
+ 
+ import {
+   getHiddenEvents,
+@@ -7,15 +9,22 @@ import {
+   unhideName,
+   unhideUid,
+ } from "./store"
+-import { HIDDEN_EVENTS_KEYS } from "./types"
+ 
+-// Round-trips the hidden set through the REAL @/storage seam (the MMKV in-memory
+-// mock from setup-storage), so write/read-back is exercised against the genuine
+-// backend — the irreplaceable-data write rigor of the user_calendars /
+-// calendar_events ships. Asserts: each mutator (append / dedup no-op / remove /
+-// remove-absent no-op), the verbatim importer-fidelity blob shape, totality.
++// Round-trips the hidden set through real SQLite rows: each mutator (append,
++// dedup no-op, remove, remove-absent no-op). The move from the old blob is
++// covered by backfill.sqlite.test.ts, capture by features/sync.
++jest.mock("expo-sqlite", () =>
++  jest.requireActual("@/test-support/expo-sqlite-node"),
++)
++jest.mock("drizzle-orm/expo-sqlite", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite"),
++)
++jest.mock("drizzle-orm/expo-sqlite/migrator", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite/migrator"),
++)
+ 
+-beforeEach(() => remove(HIDDEN_EVENTS_KEYS.set))
++beforeAll(runMigrations)
++beforeEach(() => resetBackendDatabase())
+ 
+ describe("hidden-events store", () => {
+   it("reads the empty set when nothing is hidden", () => {
+@@ -76,25 +85,4 @@ describe("hidden-events store", () => {
+       namedHiddenEvents: [],
+     })
+   })
+-
+-  it("persists the verbatim { uidHiddenEvents, namedHiddenEvents } blob (importer fidelity)", () => {
+-    hideByUid("uid-1")
+-    hideByName("Algorithms")
+-    const raw = getString(HIDDEN_EVENTS_KEYS.set)
+-    expect(raw).toBeDefined()
+-    // The stored value is the exact Flutter toMap() shape — an importer can write
+-    // the recovered record as this key's value with no transformation.
+-    expect(JSON.parse(raw as string)).toEqual({
+-      uidHiddenEvents: ["uid-1"],
+-      namedHiddenEvents: ["Algorithms"],
+-    })
+-  })
+-
+-  it("reads back the empty set from a corrupt blob (total, never throws)", () => {
+-    setString(HIDDEN_EVENTS_KEYS.set, "{not json")
+-    expect(getHiddenEvents()).toEqual({
+-      uidHiddenEvents: [],
+-      namedHiddenEvents: [],
+-    })
+-  })
+ })
+diff --git a/mobile/src/features/hidden-events/data/store.ts b/mobile/src/features/hidden-events/data/store.ts
+index 978c4866..abd91326 100644
+--- a/mobile/src/features/hidden-events/data/store.ts
++++ b/mobile/src/features/hidden-events/data/store.ts
+@@ -1,68 +1,118 @@
+-import { getString, setString } from "@/storage"
+-
+ import {
+-  encodeHiddenEvents,
+-  HIDDEN_EVENTS_KEYS,
+-  type HiddenEventsSet,
+-  parseHiddenEvents,
+-} from "./types"
++  and,
++  asc,
++  captured,
++  db,
++  eq,
++  eventRules,
++  sql,
++  subscribeToTableChanges,
++} from "@/db"
+ 
+-// Imperative get/set for the hidden-events set over the @/storage seam (D2),
+-// mirroring school-selection/store/store.ts: pure, total reads + one write path.
+-// The reactive read lives in hooks.ts. This is the ONLY place touching @/storage
+-// for this feature (B-1).
++import { emptyHiddenEvents, type HiddenEventsSet } from "./types"
+ 
+-// The current hidden set. Total: an unset/corrupt store reads as the empty set.
+-export function getHiddenEvents(): HiddenEventsSet {
+-  return parseHiddenEvents(getString(HIDDEN_EVENTS_KEYS.set))
++// The hidden set as `event_rules` rows, one per uid or title, behind the same
++// synchronous API the MMKV blob had. The rows are read once and kept in memory:
++// screens, widgets and class reminders need the set on their FIRST render (an
++// empty first frame would flash hidden classes and could schedule reminders for
++// them), which the asynchronous useLiveQuery cannot give.
++//
++// Un-hiding writes "shown" instead of deleting the row, so it is a change like
++// any other for sync, and re-running the blob import can never hide it again.
++
++const KIND = "hidden"
++const HIDDEN = "hidden"
++const SHOWN = "shown"
++export type HiddenScope = "uid" | "name"
++
++let cached: HiddenEventsSet | undefined
++const listeners = new Set<() => void>()
++
++function read(): HiddenEventsSet {
++  const rows = db
++    .select()
++    .from(eventRules)
++    .where(and(eq(eventRules.kind, KIND), eq(eventRules.value, HIDDEN)))
++    .orderBy(asc(sql`rowid`))
++    .all()
++  const set = emptyHiddenEvents()
++  for (const { scope, key } of rows)
++    if (scope === "uid") set.uidHiddenEvents.push(key)
++    else if (scope === "name") set.namedHiddenEvents.push(key)
++  return set
+ }
+ 
+-// Read → produce the next set → write the whole encoded blob (drop+replace of the
+-// single record, Flutter parity). A setString failure throws — the failure surface
+-// the UI hook catches and records (D5).
+-function writeHiddenEvents(next: HiddenEventsSet): void {
+-  setString(HIDDEN_EVENTS_KEYS.set, encodeHiddenEvents(next))
++const sameList = (left: string[], right: string[]) =>
++  left.length === right.length && left.every((value, i) => value === right[i])
++
++/** Keeps the previous object when nothing changed, so nothing re-renders. */
++function load(): HiddenEventsSet {
++  const next = read()
++  if (
++    !cached ||
++    !sameList(cached.uidHiddenEvents, next.uidHiddenEvents) ||
++    !sameList(cached.namedHiddenEvents, next.namedHiddenEvents)
++  )
++    cached = next
++  return cached
+ }
+ 
+-// Append-if-absent (dedup — hiding an already-hidden value is a no-op; a Set is
+-// the correct RN model and the filter is membership, so dupes are invisible — we
+-// dedup on write to keep the blob clean).
+-function addUnique(list: string[], value: string): string[] {
+-  return list.includes(value) ? list : [...list, value]
++function refresh(): void {
++  const previous = cached
++  if (load() !== previous) for (const listener of listeners) listener()
+ }
+ 
+-// Hide a synced event by its uid (this instance). No-op if already hidden.
+-export function hideByUid(uid: string): void {
+-  const current = getHiddenEvents()
+-  writeHiddenEvents({
+-    ...current,
+-    uidHiddenEvents: addUnique(current.uidHiddenEvents, uid),
+-  })
++let stopWatching: (() => void) | undefined
++
++export function subscribeHiddenEvents(listener: () => void): () => void {
++  listeners.add(listener)
++  // Rows also change without this module: a sync page, an environment reset.
++  if (!stopWatching) {
++    stopWatching = subscribeToTableChanges([eventRules], refresh)
++    refresh()
++  }
++  return () => {
++    listeners.delete(listener)
++    if (listeners.size > 0) return
++    stopWatching?.()
++    stopWatching = undefined
++  }
+ }
+ 
+-// Hide all events sharing a title (a recurring class). No-op if already hidden.
+-export function hideByName(name: string): void {
+-  const current = getHiddenEvents()
+-  writeHiddenEvents({
+-    ...current,
+-    namedHiddenEvents: addUnique(current.namedHiddenEvents, name),
+-  })
++export function getHiddenEvents(): HiddenEventsSet {
++  // Without a subscriber nobody keeps the cache fresh, so read the rows.
++  return stopWatching && cached ? cached : load()
+ }
+ 
+-// Un-hide a uid. No-op if absent.
+-export function unhideUid(uid: string): void {
+-  const current = getHiddenEvents()
+-  writeHiddenEvents({
+-    ...current,
+-    uidHiddenEvents: current.uidHiddenEvents.filter((v) => v !== uid),
+-  })
++type Writer = Parameters<Parameters<typeof db.transaction>[0]>[0]
++
++export function writeHiddenRule(
++  writer: Writer,
++  scope: HiddenScope,
++  key: string,
++  hidden: boolean,
++): void {
++  const value = hidden ? HIDDEN : SHOWN
++  captured(writer, "event_rule", [`${KIND}:${scope}:${key}`], () =>
++    writer
++      .insert(eventRules)
++      .values({ kind: KIND, scope, key, value })
++      .onConflictDoUpdate({
++        target: [eventRules.kind, eventRules.scope, eventRules.key],
++        set: { value },
++      })
++      .run(),
++  )
+ }
+ 
+-// Un-hide a name. No-op if absent.
+-export function unhideName(name: string): void {
+-  const current = getHiddenEvents()
+-  writeHiddenEvents({
+-    ...current,
+-    namedHiddenEvents: current.namedHiddenEvents.filter((v) => v !== name),
+-  })
++function setHidden(scope: HiddenScope, key: string, hidden: boolean): void {
++  db.transaction((tx) => writeHiddenRule(tx, scope, key, hidden))
++  refresh()
+ }
++
++// Hide a synced event by its uid (this instance). No-op if already hidden.
++export const hideByUid = (uid: string) => setHidden("uid", uid, true)
++// Hide all events sharing a title (a recurring class). No-op if already hidden.
++export const hideByName = (name: string) => setHidden("name", name, true)
++export const unhideUid = (uid: string) => setHidden("uid", uid, false)
++export const unhideName = (name: string) => setHidden("name", name, false)
+diff --git a/mobile/src/features/personal-events/data/repository.ts b/mobile/src/features/personal-events/data/repository.ts
+index 412dd21d..f2d5308e 100644
+--- a/mobile/src/features/personal-events/data/repository.ts
++++ b/mobile/src/features/personal-events/data/repository.ts
+@@ -1,5 +1,6 @@
+ import {
+   and,
++  captured,
+   checklistItems,
+   db,
+   eq,
+@@ -65,25 +66,33 @@ export async function upsert(event: PersonalEvent): Promise<void> {
+     .where(eq(trimmedChecklistEventUid(), uid))
+   const rekeyItems = ownedItems.some((item) => item.eventUid !== uid)
+   if (legacyUids.length === 0 && !rekeyItems) {
+-    await db
+-      .insert(personalEvents)
+-      .values(row)
+-      .onConflictDoUpdate({ target: personalEvents.uid, set: row })
++    db.transaction((tx) =>
++      captured(tx, "personal_event", [uid], () =>
++        tx
++          .insert(personalEvents)
++          .values(row)
++          .onConflictDoUpdate({ target: personalEvents.uid, set: row })
++          .run(),
++      ),
++    )
+     return
+   }
+-  db.transaction((tx) => {
+-    for (const stored of legacyUids)
+-      tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
+-    if (rekeyItems)
+-      tx.update(checklistItems)
+-        .set({ eventUid: uid })
+-        .where(eq(trimmedChecklistEventUid(), uid))
++  db.transaction((tx) =>
++    captured(tx, "personal_event", [uid], () => {
++      for (const stored of legacyUids)
++        tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
++      // The trimmed owner uid does not change, so there is nothing to capture.
++      if (rekeyItems)
++        tx.update(checklistItems)
++          .set({ eventUid: uid })
++          .where(eq(trimmedChecklistEventUid(), uid))
++          .run()
++      tx.insert(personalEvents)
++        .values(row)
++        .onConflictDoUpdate({ target: personalEvents.uid, set: row })
+         .run()
+-    tx.insert(personalEvents)
+-      .values(row)
+-      .onConflictDoUpdate({ target: personalEvents.uid, set: row })
+-      .run()
+-  })
++    }),
++  )
+ }
+ 
+ // A personal event's uid never comes back once deleted (unlike a synced uid a
+@@ -102,11 +111,25 @@ export async function remove(uid: string): Promise<void> {
+   db.transaction((tx) => {
+     // Every item whose owner uid trims to this event's, however it is padded
+     // (the event row may already be stored trimmed).
+-    tx.delete(checklistItems)
++    const items = tx
++      .select({ uuid: checklistItems.uuid })
++      .from(checklistItems)
+       .where(eq(trimmedChecklistEventUid(), trimmed))
+-      .run()
+-    for (const stored of storedUids)
+-      tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
++      .all()
++    captured(
++      tx,
++      "checklist_item",
++      items.map((item) => item.uuid),
++      () =>
++        tx
++          .delete(checklistItems)
++          .where(eq(trimmedChecklistEventUid(), trimmed))
++          .run(),
++    )
++    captured(tx, "personal_event", [trimmed], () => {
++      for (const stored of storedUids)
++        tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
++    })
+   })
+ }
+ 
+diff --git a/mobile/src/features/sync/data/account.ts b/mobile/src/features/sync/data/account.ts
+new file mode 100644
+index 00000000..36ae259e
+--- /dev/null
++++ b/mobile/src/features/sync/data/account.ts
+@@ -0,0 +1,48 @@
++import {
++  db,
++  sql,
++  syncEntities,
++  syncState,
++  syncUnsent,
++  WHOLE_RECORD,
++} from "@/db"
++
++/**
++ * Connects an account and queues everything already on this phone. Used for the
++ * first sign-in (years of data) and for a change of account: the previous
++ * account's queue and cursor never leak into the new one.
++ */
++export function connectAccount(accountId: string): void {
++  db.transaction((tx) => {
++    tx.delete(syncUnsent)
++      .where(sql`1 = 1`)
++      .run()
++    tx.delete(syncState)
++      .where(sql`1 = 1`)
++      .run()
++    tx.insert(syncState).values({ id: 1, accountId }).run()
++    for (const [kind, { table, recordId }] of syncEntities)
++      // DISTINCT: a legacy padded id and its trimmed twin are one record.
++      tx.run(
++        sql.raw(
++          `INSERT INTO sync_unsent (kind, record_id, field) SELECT DISTINCT '${kind}', ${recordId("")}, '${WHOLE_RECORD}' FROM ${table}`,
++        ),
++      )
++  })
++}
++
++/** Sign-out. The data stays; `remove` also wipes the synced rows locally. */
++export function disconnectAccount({ remove }: { remove: boolean }): void {
++  db.transaction((tx) => {
++    // First: without the state row the triggers are off.
++    tx.delete(syncState)
++      .where(sql`1 = 1`)
++      .run()
++    tx.delete(syncUnsent)
++      .where(sql`1 = 1`)
++      .run()
++    if (!remove) return
++    for (const [, { table }] of syncEntities)
++      tx.run(sql.raw(`DELETE FROM ${table} WHERE 1 = 1`))
++  })
++}
+diff --git a/mobile/src/features/sync/data/apply-page.reactive.sqlite.test.tsx b/mobile/src/features/sync/data/apply-page.reactive.sqlite.test.tsx
+new file mode 100644
+index 00000000..2b8dc059
+--- /dev/null
++++ b/mobile/src/features/sync/data/apply-page.reactive.sqlite.test.tsx
+@@ -0,0 +1,219 @@
++/** @jest-environment ./jest/node-environment.js */
++import { act, renderHook } from "@testing-library/react-native"
++import { useEffect } from "react"
++
++import {
++  db,
++  eventRules,
++  resetBackendDatabase,
++  useLiveQuery,
++  userCalendars,
++} from "@/db"
++import { runMigrations } from "@/db/migrate"
++import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
++import { useCalendarEventsSnapshot } from "@/features/calendar/data"
++import { useClassRemindersSync } from "@/features/class-reminders/data"
++import { updateClassReminderPrefs } from "@/features/class-reminders/data/prefs"
++import { hideByUid, useHiddenEvents } from "@/features/hidden-events/data"
++import { usePersonalEvents } from "@/features/personal-events/data"
++import { useWidgetSnapshotSync } from "@/features/widgets/data"
++import {
++  changes,
++  statements,
++  watchChanges,
++} from "@/test-support/expo-sqlite-node"
++
++import { connectAccount } from "./account"
++import { applyPage, type ServerRecord } from "./apply-page"
++
++jest.mock("expo-sqlite", () =>
++  jest.requireActual("@/test-support/expo-sqlite-node"),
++)
++jest.mock("drizzle-orm/expo-sqlite", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite"),
++)
++jest.mock("drizzle-orm/expo-sqlite/migrator", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite/migrator"),
++)
++jest.mock("@/features/notifications/data", () => ({
++  useNotificationPermissionStatus: () => "granted",
++}))
++const mockList = jest.fn((): Promise<string[]> => Promise.resolve([]))
++jest.mock("@/features/class-reminders/data/native", () => ({
++  ...jest.requireActual("@/features/class-reminders/data/native"),
++  cancelClassReminder: jest.fn(() => Promise.resolve()),
++  ensureClassReminderChannel: jest.fn(() => Promise.resolve()),
++  installClassReminderPresentation: jest.fn(),
++  listScheduledClassReminderIds: () => mockList(),
++  scheduleClassReminder: jest.fn(() => Promise.resolve()),
++}))
++jest.mock("@/features/widgets/data/native-bridge", () => ({
++  setSnapshot: jest.fn(),
++}))
++
++const DAY = 86_400_000
++const from = new Date(Date.now() - DAY)
++const to = new Date(Date.now() + 14 * DAY)
++
++const page = (title: string): ServerRecord[] => {
++  const at = (i: number) => new Date(Date.now() + (i + 1) * 3_600_000)
++  return Array.from({ length: 200 }, (_, i) => {
++    if (i % 4 === 3)
++      return {
++        kind: "event_rule",
++        id: `hidden:uid:h${i}`,
++        fields: { value: ["hidden"] },
++      }
++    return {
++      kind: "personal_event",
++      id: `r${i}`,
++      fields: {
++        title: [`${title} ${i}`],
++        color: ["#445566"],
++        time: [at(i).toISOString(), at(i + 1).toISOString()],
++        location: [null],
++        description: [null],
++      },
++    }
++  })
++}
++// Fixed once: a re-delivered page must be byte-identical.
++const firstPage = page("one")
++
++const onRender = jest.fn()
++const onPartialFrame = jest.fn()
++const onCalendarsRead = jest.fn()
++const publishes = jest.fn(() => Promise.resolve())
++
++function useScreen() {
++  onRender()
++  const personal = usePersonalEvents()
++  const snapshot = useCalendarEventsSnapshot({ from, to })
++  const hidden = useHiddenEvents()
++  // A frame that shows some of the page but not all of it would be a flicker.
++  const seen = [personal.length === 150, hidden.uidHiddenEvents.length === 50]
++  if (seen[0] !== seen[1]) onPartialFrame()
++  return { personal, snapshot, hidden }
++}
++// Notification registration runs again when this read runs again. (It depends on
++// the identity of the calendars array, which only the React Compiler keeps
++// stable between reads, and Jest does not run the compiler.)
++function useRegistrationInput() {
++  const { revision } = useUserCalendarsSnapshot()
++  useEffect(() => onCalendarsRead(revision), [revision])
++}
++function useApp() {
++  const screen = useScreen()
++  useRegistrationInput()
++  useWidgetSnapshotSync({ sink: { setSnapshot: publishes } })
++  useClassRemindersSync()
++  return screen
++}
++
++// Not inside act(): act holds every render back and would hide the real count.
++const settle = async (ms: number) => {
++  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false })
++  await new Promise((resolve) => setTimeout(resolve, ms))
++  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
++}
++const reset = () => {
++  onRender.mockClear()
++  onPartialFrame.mockClear()
++  onCalendarsRead.mockClear()
++  changes.emitted.length = 0
++  statements.count = 0
++  publishes.mockClear()
++  mockList.mockClear()
++}
++
++beforeAll(async () => {
++  await runMigrations()
++  watchChanges()
++  updateClassReminderPrefs({ enabled: true, firstClass: true })
++})
++
++it("has the hidden set on the first render, which a live query has not", async () => {
++  hideByUid("u1")
++  const frames: number[][] = []
++  const { result, unmount } = await renderHook(() => {
++    const live = useLiveQuery(db.select().from(eventRules)).data.length
++    const hidden = useHiddenEvents().uidHiddenEvents
++    frames.push([hidden.length, live])
++    return hidden
++  })
++  expect(frames[0]).toEqual([1, 0])
++  await act(async () => hideByUid("u2"))
++  expect(result.current).toEqual(["u1", "u2"])
++  await unmount()
++})
++
++it.each(["burst", "tasks"] as const)(
++  "shows a page of 200 records at once (%s delivery)",
++  async (delivery) => {
++    changes.delivery = delivery
++    resetBackendDatabase()
++    db.insert(userCalendars)
++      .values({
++        id: "cal",
++        token: "t",
++        name: "n",
++        lastUpdatedAt: "2026-01-01T00:00:00.000Z",
++        createdAt: "2026-01-01T00:00:00.000Z",
++      })
++      .run()
++    connectAccount("a")
++    const report = (label: string, extra = "") =>
++      process.stdout.write(
++        `PAGE ${delivery} ${label}: ${JSON.stringify({
++          events: changes.emitted.length,
++          reads: statements.count,
++          renders: onRender.mock.calls.length,
++          partialFrames: onPartialFrame.mock.calls.length,
++          calendarReads: onCalendarsRead.mock.calls.length,
++          widgetPublishes: publishes.mock.calls.length,
++          reminderApplies: mockList.mock.calls.length,
++        })} ${extra}\n`,
++      )
++
++    const { result, unmount } = await renderHook(useApp)
++    await settle(1_000)
++    reset()
++
++    const started = performance.now()
++    applyPage(firstPage, "c1")
++    const applied = performance.now() - started
++    statements.count = 0
++    await settle(1_000)
++    expect(result.current.personal).toHaveLength(150)
++    expect(result.current.hidden.uidHiddenEvents).toHaveLength(50)
++    report("new page", `apply ${applied.toFixed(1)} ms`)
++    expect(publishes.mock.calls.length).toBeLessThanOrEqual(1)
++    expect(mockList.mock.calls.length).toBeLessThanOrEqual(1)
++    expect(onCalendarsRead).not.toHaveBeenCalled()
++    expect(onPartialFrame).not.toHaveBeenCalled()
++    expect(onRender.mock.calls.length).toBeLessThanOrEqual(4)
++
++    reset()
++    applyPage(firstPage, "c1")
++    await settle(1_000)
++    report("same page again")
++    expect(onRender).not.toHaveBeenCalled()
++
++    // For comparison: the same work, one record per transaction with a pause
++    // between, as calling the repositories in a loop would do.
++    applyPage(
++      firstPage.map((record) => ({ ...record, deleted: true })),
++      "c2",
++    )
++    await settle(1_000)
++    reset()
++    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false })
++    for (const record of firstPage) {
++      applyPage([record], "c3")
++      await new Promise((resolve) => setTimeout(resolve, 4))
++    }
++    await settle(1_000)
++    report("record by record")
++    await unmount()
++  },
++)
+diff --git a/mobile/src/features/sync/data/apply-page.ts b/mobile/src/features/sync/data/apply-page.ts
+new file mode 100644
+index 00000000..58c2abab
+--- /dev/null
++++ b/mobile/src/features/sync/data/apply-page.ts
+@@ -0,0 +1,107 @@
++import {
++  db,
++  DELETED,
++  isSyncKind,
++  type Statements,
++  SYNC_ENTITIES,
++  type SyncEntity,
++  syncState,
++  syncUnsent,
++  WHOLE_RECORD,
++  withPreparedStatements,
++} from "@/db"
++
++import { recordMatcher } from "./record-matcher"
++
++export type Value = string | number | null
++
++export interface ServerRecord {
++  kind: string
++  id: string
++  deleted?: boolean
++  /** Column values per field, in the order of the entity map. */
++  fields: Record<string, readonly Value[]>
++}
++
++type Matcher = ReturnType<typeof recordMatcher>
++type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
++
++/**
++ * Writes one page of server records and its cursor in ONE synchronous
++ * transaction: all of it or none of it, one burst of change events, and nothing
++ * captured. A field the student changed and has not sent yet keeps its local
++ * value. A record that already matches is not written, so it causes no event.
++ */
++export function applyPage(records: readonly ServerRecord[], cursor: string) {
++  db.transaction((tx) => {
++    const unsent = unsentFields(tx)
++    withPreparedStatements((statements) => {
++      const matchers = new Map<string, Matcher>()
++      for (const record of records) {
++        // A newer server may send kinds this build does not know: ignore them.
++        if (!isSyncKind(record.kind)) continue
++        const entity = SYNC_ENTITIES[record.kind]
++        const matcher =
++          matchers.get(record.kind) ?? recordMatcher(statements, entity)
++        matchers.set(record.kind, matcher)
++        const own = unsent.get(`${record.kind}/${record.id}`) ?? NOTHING
++        applyRecord(statements, record, entity, matcher, own)
++      }
++    })
++    tx.update(syncState).set({ cursor }).run()
++  })
++}
++
++const NOTHING: ReadonlySet<string> = new Set()
++
++function unsentFields(tx: Transaction): Map<string, Set<string>> {
++  const fields = new Map<string, Set<string>>()
++  for (const { kind, recordId, field } of tx.select().from(syncUnsent).all()) {
++    const key = `${kind}/${recordId}`
++    fields.set(key, (fields.get(key) ?? new Set()).add(field))
++  }
++  return fields
++}
++
++function applyRecord(
++  statements: Statements,
++  record: ServerRecord,
++  { table, fields, idColumns, localDefaults }: SyncEntity,
++  matcher: Matcher,
++  unsent: ReadonlySet<string>,
++): void {
++  if (unsent.has(WHOLE_RECORD) || unsent.has(DELETED)) return
++  const { where } = matcher
++  const id = matcher.values(record.id)
++  // A delete wins over edits that were not sent yet. What is left of them in the
++  // queue is then sent as a delete, which the server already has.
++  if (record.deleted) {
++    statements.run(`DELETE FROM ${table} WHERE ${where}`, id)
++    return
++  }
++  const row: Record<string, Value> = {}
++  for (const [field, columns] of Object.entries(fields)) {
++    const received = record.fields[field]
++    if (received && !unsent.has(field))
++      columns.forEach((name, i) => (row[name] = received[i] ?? null))
++  }
++  const names = Object.keys(row)
++  if (names.length === 0) return
++  const quoted = names.map((name) => `"${name}"`)
++  if (statements.first(`SELECT 1 FROM ${table} WHERE ${where}`, id)) {
++    const values = Object.values(row)
++    const set = quoted.map((name) => `${name} = ?`).join(", ")
++    const differs = quoted.map((name) => `${name} IS NOT ?`).join(" OR ")
++    statements.run(
++      `UPDATE ${table} SET ${set} WHERE ${where} AND (${differs})`,
++      [...values, ...id, ...values],
++    )
++    return
++  }
++  const full = { ...localDefaults?.(), ...idColumns(record.id), ...row }
++  const columns = Object.keys(full).map((name) => `"${name}"`)
++  statements.run(
++    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
++    Object.values(full),
++  )
++}
+diff --git a/mobile/src/features/sync/data/capture.sqlite.test.ts b/mobile/src/features/sync/data/capture.sqlite.test.ts
+new file mode 100644
+index 00000000..b0dc622e
+--- /dev/null
++++ b/mobile/src/features/sync/data/capture.sqlite.test.ts
+@@ -0,0 +1,416 @@
++/** @jest-environment ./jest/node-environment.js */
++import {
++  checklistItems,
++  db,
++  personalEvents,
++  resetBackendDatabase,
++  sql,
++  syncState,
++  syncUnsent,
++} from "@/db"
++import { runMigrations } from "@/db/migrate"
++import {
++  add as addItem,
++  remove as removeItem,
++  reorder,
++  setChecked,
++  setContent,
++} from "@/features/event-checklists/data/repository"
++import {
++  getHiddenEvents,
++  hideByName,
++  hideByUid,
++  unhideName,
++  unhideUid,
++} from "@/features/hidden-events/data/store"
++import {
++  remove as removeEvent,
++  upsert,
++} from "@/features/personal-events/data/repository"
++import { sqlite } from "@/test-support/expo-sqlite-node"
++
++import { connectAccount, disconnectAccount } from "./account"
++import { applyPage } from "./apply-page"
++import { acknowledge, readUnsent } from "./unsent"
++
++jest.mock("expo-sqlite", () =>
++  jest.requireActual("@/test-support/expo-sqlite-node"),
++)
++jest.mock("drizzle-orm/expo-sqlite", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite"),
++)
++jest.mock("drizzle-orm/expo-sqlite/migrator", () =>
++  jest.requireActual("drizzle-orm/expo-sqlite/migrator"),
++)
++
++const event = {
++  uid: "e1",
++  title: "Dentist",
++  color: "#112233",
++  startsAt: new Date("2026-12-24T09:00:00Z"),
++  endsAt: new Date("2026-12-24T10:00:00Z"),
++  exportedAt: new Date("2026-12-23T09:00:00Z"),
++  location: undefined,
++  description: undefined,
++}
++const item = {
++  uuid: "c1",
++  eventUid: "e1",
++  content: "bring card",
++  isChecked: false,
++  order: 1,
++  createdAt: undefined,
++  updatedAt: undefined,
++  deletedAt: undefined,
++}
++
++const unsent = () =>
++  db
++    .select()
++    .from(syncUnsent)
++    .all()
++    .map((row) => `${row.kind} ${row.recordId} ${row.field}`)
++const sendAll = () => acknowledge(readUnsent(1000).ids)
++
++beforeAll(runMigrations)
++beforeEach(() => resetBackendDatabase())
++
++describe("capture", () => {
++  it("records nothing while no account was ever connected", async () => {
++    await upsert(event)
++    await addItem(item)
++    hideByUid("u1")
++    await removeEvent("e1")
++    expect(unsent()).toEqual([])
++  })
++
++  it("records a new record once, whatever is edited before it is sent", async () => {
++    connectAccount("a")
++    await upsert(event)
++    await upsert({ ...event, title: "Dentist 2" })
++    const { records } = readUnsent(100)
++    expect(records).toHaveLength(1)
++    expect(records[0]).toMatchObject({
++      id: "e1",
++      fields: { title: ["Dentist 2"], location: [null] },
++    })
++  })
++
++  it("records only the fields that changed, although the upsert sets every column", async () => {
++    await upsert(event)
++    connectAccount("a")
++    sendAll()
++    await upsert({ ...event, location: "Room 4" })
++    expect(unsent()).toEqual(["personal_event e1 location"])
++    sendAll()
++    await upsert({ ...event, location: "Room 4", exportedAt: new Date() })
++    expect(unsent()).toEqual([])
++    await upsert({
++      ...event,
++      location: "Room 4",
++      endsAt: new Date("2026-12-24T11:00:00Z"),
++    })
++    expect(unsent()).toEqual(["personal_event e1 time"])
++  })
++
++  it("keeps one entry for many keystrokes", async () => {
++    await addItem(item)
++    connectAccount("a")
++    sendAll()
++    for (let i = 0; i < 40; i++) await setContent("c1", "x".repeat(i + 1))
++    expect(unsent()).toEqual(["checklist_item c1 content"])
++    expect(readUnsent(100).records[0]!.fields.content).toEqual(["x".repeat(40)])
++  })
++
++  it("records a reorder only for the items that moved", async () => {
++    const items = ["c1", "c2", "c3"].map((uuid, i) => ({
++      ...item,
++      uuid,
++      order: i + 1,
++    }))
++    for (const one of items) await addItem(one)
++    connectAccount("a")
++    sendAll()
++    await reorder([items[0]!, items[2]!, items[1]!])
++    expect(unsent().sort()).toEqual([
++      "checklist_item c2 order",
++      "checklist_item c3 order",
++    ])
++  })
++
++  it("does not lose an edit made while a request is in flight", async () => {
++    await addItem(item)
++    connectAccount("a")
++    sendAll()
++    await setChecked("c1", true)
++    const inFlight = readUnsent(100)
++    await setChecked("c1", false)
++    acknowledge(inFlight.ids)
++    expect(unsent()).toEqual(["checklist_item c1 checked"])
++    expect(readUnsent(100).records[0]!.fields.checked).toEqual([0])
++  })
++
++  it("keeps entries of a kind this build does not know", async () => {
++    connectAccount("a")
++    db.insert(syncUnsent)
++      .values({ kind: "from_the_future", recordId: "x", field: "*" })
++      .run()
++    await upsert(event)
++    expect(readUnsent(1).records).toMatchObject([{ id: "e1" }])
++    sendAll()
++    expect(unsent()).toEqual(["from_the_future x *"])
++  })
++
++  it("records a delete, its checklist cascade, and an undo", async () => {
++    await upsert(event)
++    await addItem(item)
++    connectAccount("a")
++    sendAll()
++    await removeEvent("e1")
++    expect(unsent().sort()).toEqual([
++      "checklist_item c1 -",
++      "personal_event e1 -",
++    ])
++    await upsert(event)
++    expect(unsent().sort()).toEqual([
++      "checklist_item c1 -",
++      "personal_event e1 *",
++    ])
++    await removeItem("c1")
++  })
++
++  it("re-keys a legacy padded event without telling the server it was deleted", async () => {
++    sqlite.exec(
++      "INSERT INTO personal_events (uid,title,color,starts_at,ends_at,exported_at) VALUES ('  e1 ','Old','#000000','2026-01-01T00:00:00.000Z','2026-01-01T01:00:00.000Z','2026-01-01T00:00:00.000Z')",
++    )
++    await addItem({ ...item, eventUid: "  e1 " })
++    connectAccount("a")
++    expect(unsent()).toContain("personal_event e1 *")
++    sendAll()
++    await upsert(event)
++    expect(unsent().join()).toMatch("personal_event e1")
++    expect(unsent()).not.toContain("personal_event e1 -")
++    expect(db.select().from(personalEvents).all()).toHaveLength(1)
++  })
++
++  it("records hide and un-hide as values", () => {
++    hideByName("Maths: TD")
++    connectAccount("a")
++    sendAll()
++    unhideName("Maths: TD")
++    hideByUid("u1")
++    hideByUid("u1")
++    expect(readUnsent(100).records).toEqual([
++      {
++        kind: "event_rule",
++        id: "hidden:name:Maths: TD",
++        fields: { value: ["shown"] },
++      },
++      {
++        kind: "event_rule",
++        id: "hidden:uid:u1",
++        fields: { value: ["hidden"] },
++      },
++    ])
++    unhideUid("u1")
++    expect(getHiddenEvents()).toEqual({
++      uidHiddenEvents: [],
++      namedHiddenEvents: [],
++    })
++  })
++
++  it("rolls the entry back with the edit", () => {
++    connectAccount("a")
++    expect(() =>
++      db.transaction((tx) => {
++        tx.insert(checklistItems)
++          .values(item as never)
++          .run()
++        throw new Error("killed")
++      }),
++    ).toThrow("killed")
++    expect(unsent()).toEqual([])
++  })
++
++  it("never turns an environment reset into deletes", async () => {
++    connectAccount("a")
++    await upsert(event)
++    resetBackendDatabase()
++    expect(unsent()).toEqual([])
++    expect(db.select().from(personalEvents).all()).toEqual([])
++  })
++
++  it("queues existing data on first sign-in, and again for another account", async () => {
++    await upsert(event)
++    await addItem(item)
++    hideByUid("u1")
++    connectAccount("a")
++    const everything = unsent()
++    expect(everything.sort()).toEqual([
++      "checklist_item c1 *",
++      "event_rule hidden:uid:u1 *",
++      "personal_event e1 *",
++    ])
++    sendAll()
++    applyPage([], "cursor-of-a")
++    connectAccount("b")
++    expect(unsent().sort()).toEqual(everything)
++    expect(db.select().from(syncState).get()).toMatchObject({
++      accountId: "b",
++      cursor: null,
++    })
++  })
++
++  it("signs out with and without keeping the data", async () => {
++    await upsert(event)
++    connectAccount("a")
++    disconnectAccount({ remove: false })
++    await upsert({ ...event, title: "after" })
++    expect(unsent()).toEqual([])
++    expect(db.select().from(personalEvents).all()).toHaveLength(1)
++    connectAccount("a")
++    disconnectAccount({ remove: true })
++    expect(unsent()).toEqual([])
++    expect(db.select().from(personalEvents).all()).toEqual([])
++  })
++})
++
++describe("applyPage", () => {
++  const remote = (id: string, title: string) => ({
++    kind: "personal_event",
++    id,
++    fields: {
++      title: [title],
++      color: ["#445566"],
++      time: ["2026-12-25T09:00:00.000Z", "2026-12-25T10:00:00.000Z"],
++      location: [null],
++      description: [null],
++    },
++  })
++
++  it("writes records and cursor without capturing them", () => {
++    connectAccount("a")
++    applyPage(
++      [
++        remote("r1", "From web"),
++        {
++          kind: "event_rule",
++          id: "hidden:uid:u9",
++          fields: { value: ["hidden"] },
++        },
++        { kind: "from_the_future", id: "x", fields: {} },
++      ],
++      "c1",
++    )
++    expect(unsent()).toEqual([])
++    expect(getHiddenEvents().uidHiddenEvents).toEqual(["u9"])
++    expect(db.select().from(syncState).get()).toEqual({
++      id: 1,
++      accountId: "a",
++      cursor: "c1",
++    })
++    applyPage([{ ...remote("r1", ""), deleted: true, fields: {} }], "c2")
++    expect(db.select().from(personalEvents).all()).toEqual([])
++    expect(unsent()).toEqual([])
++  })
++
++  it("keeps a local unsent field and takes the others", async () => {
++    await upsert(event)
++    connectAccount("a")
++    sendAll()
++    await upsert({ ...event, title: "Mine" })
++    applyPage([remote("e1", "Theirs")], "c1")
++    expect(db.select().from(personalEvents).get()).toMatchObject({
++      title: "Mine",
++      color: "#445566",
++    })
++    expect(unsent()).toEqual(["personal_event e1 title"])
++  })
++
++  it("lets a delete win over an edit that was not sent yet", async () => {
++    await upsert(event)
++    connectAccount("a")
++    sendAll()
++    await upsert({ ...event, title: "Mine" })
++    applyPage([{ ...remote("e1", ""), deleted: true, fields: {} }], "c1")
++    expect(db.select().from(personalEvents).all()).toEqual([])
++    expect(readUnsent(10).records).toEqual([
++      { kind: "personal_event", id: "e1", fields: {}, deleted: true },
++    ])
++  })
++
++  it("leaves nothing behind when it dies half-way, and still captures after", async () => {
++    connectAccount("a")
++    expect(() =>
++      applyPage(
++        [
++          remote("r1", "ok"),
++          { ...remote("r2", "bad"), fields: { title: ["no other column"] } },
++        ],
++        "c1",
++      ),
++    ).toThrow()
++    expect(db.select().from(personalEvents).all()).toEqual([])
++    expect(db.select().from(syncState).get()).toMatchObject({
++      cursor: null,
++    })
++    await upsert(event)
++    expect(unsent()).toEqual(["personal_event e1 *"])
++  })
++})
++
++it("queues years of data in one short transaction", () => {
++  sqlite.exec(`
++    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
++    INSERT INTO personal_events (uid,title,color,starts_at,ends_at,exported_at)
++      SELECT 'p' || i, 'Event ' || i, '#000000', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z', '2026-01-01T00:00:00.000Z' FROM n;
++    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
++    INSERT INTO checklist_items (uuid,event_uid,content,is_checked,"order")
++      SELECT 'c' || i, 'p' || (i % 1000), 'Item ' || i, 0, 1 FROM n;
++    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
++    INSERT INTO event_rules SELECT 'hidden', 'uid', 'u' || i, 'hidden' FROM n;`)
++  const started = performance.now()
++  connectAccount("a")
++  const seeded = performance.now()
++  const batch = readUnsent(200)
++  const read = performance.now()
++  expect(db.get(sql`SELECT count(*) AS n FROM sync_unsent`)).toEqual({
++    n: 6300,
++  })
++  expect(batch.records).toHaveLength(200)
++  acknowledge(
++    db
++      .select()
++      .from(syncUnsent)
++      .all()
++      .map((row) => row.id)
++      .slice(0, 30000),
++  )
++  const pages = Array.from({ length: 10 }, (_, p) =>
++    Array.from({ length: 200 }, (_, i) => ({
++      kind: "personal_event",
++      // Half new, half updates of existing rows.
++      id: i % 2 ? `p${p * 100 + i}` : `new-${p}-${i}`,
++      fields: {
++        title: [`T${p}`],
++        color: ["#445566"],
++        time: ["2026-12-25T09:00:00.000Z", "2026-12-25T10:00:00.000Z"],
++        location: [null],
++        description: [null],
++      },
++    })),
++  )
++  const times = pages
++    .map((page, index) => {
++      const at = performance.now()
++      applyPage(page, `c${index}`)
++      return performance.now() - at
++    })
++    .sort((left, right) => left - right)
++  process.stdout.write(
++    `APPLY 10 pages of 200: median ${times[5]!.toFixed(1)} ms, worst ${times[9]!.toFixed(1)} ms\n`,
++  )
++  process.stdout.write(
++    `SEED 6300 records ${(seeded - started).toFixed(1)} ms, read batch of 200 ${(read - seeded).toFixed(1)} ms\n`,
++  )
++})
+diff --git a/mobile/src/features/sync/data/record-matcher.ts b/mobile/src/features/sync/data/record-matcher.ts
+new file mode 100644
+index 00000000..f34837eb
+--- /dev/null
++++ b/mobile/src/features/sync/data/record-matcher.ts
+@@ -0,0 +1,26 @@
++import type { Statements, SyncEntity } from "@/db"
++
++/**
++ * How to find one record's row. By primary key, except while the table still
++ * holds a legacy padded id: matching on the trimmed expression cannot use the
++ * index, and doing that for every record made a batch of 200 take 0.4 s.
++ */
++export function recordMatcher(
++  statements: Statements,
++  { table, recordId, idColumns, paddedIds }: SyncEntity,
++): { where: string; values: (id: string) => string[] } {
++  const expression = recordId("")
++  if (
++    paddedIds &&
++    statements.first(
++      `SELECT 1 FROM ${table} WHERE ${expression} <> uid LIMIT 1`,
++      [],
++    )
++  )
++    return { where: `${expression} = ?`, values: (id) => [id] }
++  const names = Object.keys(idColumns(""))
++  return {
++    where: names.map((name) => `"${name}" = ?`).join(" AND "),
++    values: (id) => Object.values(idColumns(id)),
++  }
++}
+diff --git a/mobile/src/features/sync/data/unsent.ts b/mobile/src/features/sync/data/unsent.ts
+new file mode 100644
+index 00000000..f3c4641e
+--- /dev/null
++++ b/mobile/src/features/sync/data/unsent.ts
+@@ -0,0 +1,81 @@
++import {
++  asc,
++  db,
++  DELETED,
++  inArray,
++  isSyncKind,
++  type Statements,
++  SYNC_ENTITIES,
++  type SyncEntity,
++  syncUnsent,
++  WHOLE_RECORD,
++  withPreparedStatements,
++} from "@/db"
++
++import type { ServerRecord, Value } from "./apply-page"
++import { recordMatcher } from "./record-matcher"
++
++export interface UnsentBatch {
++  /** Pass to `acknowledge` once the server has accepted `records`. */
++  ids: number[]
++  records: ServerRecord[]
++}
++
++/**
++ * The oldest unsent changes with their CURRENT values, grouped by record. Kinds
++ * this build does not know (left by a newer bundle that was rolled back) are not
++ * read, so they are not acknowledged either and wait for the next update.
++ */
++export function readUnsent(limit: number): UnsentBatch {
++  const entries = db
++    .select()
++    .from(syncUnsent)
++    .where(inArray(syncUnsent.kind, Object.keys(SYNC_ENTITIES)))
++    .orderBy(asc(syncUnsent.id))
++    .limit(limit)
++    .all()
++  const records = new Map<string, ServerRecord>()
++  withPreparedStatements((statements) => fill(entries, records, statements))
++  return {
++    ids: entries.map((entry) => entry.id),
++    records: [...records.values()],
++  }
++}
++
++function fill(
++  entries: readonly (typeof syncUnsent.$inferSelect)[],
++  records: Map<string, ServerRecord>,
++  statements: Statements,
++): void {
++  const matchers = new Map<string, ReturnType<typeof recordMatcher>>()
++  for (const { kind, recordId, field } of entries) {
++    if (!isSyncKind(kind)) continue
++    const entity: SyncEntity = SYNC_ENTITIES[kind]
++    const key = `${kind}/${recordId}`
++    const record = records.get(key) ?? { kind, id: recordId, fields: {} }
++    records.set(key, record)
++    const matcher = matchers.get(kind) ?? recordMatcher(statements, entity)
++    matchers.set(kind, matcher)
++    const row = statements.first<Record<string, Value>>(
++      `SELECT * FROM ${entity.table} WHERE ${matcher.where}`,
++      matcher.values(recordId),
++    )
++    if (field === DELETED || !row) {
++      record.deleted = true
++      continue
++    }
++    const names = field === WHOLE_RECORD ? Object.keys(entity.fields) : [field]
++    for (const name of names)
++      record.fields[name] = (entity.fields[name] ?? []).map(
++        (column) => row[column] ?? null,
++      )
++  }
++}
++
++/** Edits made since the batch was read have newer ids and stay queued. */
++export function acknowledge(ids: readonly number[]): void {
++  if (ids.length === 0) return
++  db.delete(syncUnsent)
++    .where(inArray(syncUnsent.id, [...ids]))
++    .run()
++}
+diff --git a/mobile/src/test-support/expo-sqlite-node.ts b/mobile/src/test-support/expo-sqlite-node.ts
+new file mode 100644
+index 00000000..2b0e6d68
+--- /dev/null
++++ b/mobile/src/test-support/expo-sqlite-node.ts
+@@ -0,0 +1,118 @@
++import { DatabaseSync, type SQLInputValue } from "node:sqlite"
++
++/**
++ * The part of expo-sqlite the app uses, over node:sqlite, so a suite can run the
++ * REAL drizzle driver, migrator, repositories and live queries. Use with:
++ *
++ *   jest.mock("expo-sqlite", () => jest.requireActual("@/test-support/expo-sqlite-node"))
++ *   jest.mock("drizzle-orm/expo-sqlite", () => jest.requireActual("drizzle-orm/expo-sqlite"))
++ *   jest.mock("drizzle-orm/expo-sqlite/migrator", () => jest.requireActual("drizzle-orm/expo-sqlite/migrator"))
++ *
++ * node:sqlite has no update hook. `watchChanges` stands in for it with TEMP
++ * triggers that report each changed row, delivered after the running JS task as
++ * the native module does. Like the real hook it fires per row, inside the
++ * statement, also for writes that are rolled back later; unlike the real hook it
++ * would also fire for a WHERE-less DELETE.
++ */
++type ChangeListener = (event: { tableName: string }) => void
++
++const listeners = new Set<ChangeListener>()
++export const sqlite = new DatabaseSync(process.env.SPIKE_DB ?? ":memory:")
++
++export const changes = {
++  emitted: [] as string[],
++  /** "burst": all events in one task. "tasks": one task per event. */
++  delivery: "tasks" as "burst" | "tasks",
++}
++
++const deliver = (tableName: string) => {
++  for (const listener of [...listeners]) listener({ tableName })
++}
++let burst: string[] | undefined
++
++sqlite.function("emit_change", (tableName) => {
++  const name = String(tableName)
++  changes.emitted.push(name)
++  if (changes.delivery === "tasks") setImmediate(() => deliver(name))
++  else if (burst) burst.push(name)
++  else {
++    burst = [name]
++    setImmediate(() => {
++      const names = burst ?? []
++      burst = undefined
++      names.forEach(deliver)
++    })
++  }
++  return null
++})
++
++/** Call after the migrations have created the tables. */
++export function watchChanges(): void {
++  const tables = sqlite
++    .prepare(
++      "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_\\_%' ESCAPE '\\'",
++    )
++    .all() as { name: string }[]
++  for (const { name } of tables)
++    for (const event of ["INSERT", "UPDATE", "DELETE"])
++      sqlite.exec(
++        `CREATE TEMP TRIGGER IF NOT EXISTS watch_${name}_${event} AFTER ${event} ON main."${name}" BEGIN SELECT emit_change('${name}'); END`,
++      )
++}
++
++export function addDatabaseChangeListener(listener: ChangeListener) {
++  listeners.add(listener)
++  return { remove: () => void listeners.delete(listener) }
++}
++
++export const statements = { count: 0 }
++
++export function openDatabaseSync() {
++  const all = (query: string, params: SQLInputValue[]) =>
++    sqlite.prepare(query).all(...params)
++  return {
++    execSync: (query: string) => sqlite.exec(query),
++    runSync: (query: string, ...params: SQLInputValue[]) =>
++      sqlite.prepare(query).run(...params),
++    getAllSync: (query: string, ...params: SQLInputValue[]) =>
++      all(query, params),
++    getFirstSync: (query: string, ...params: SQLInputValue[]) =>
++      all(query, params)[0] ?? null,
++    withTransactionSync(task: () => void) {
++      sqlite.exec("BEGIN")
++      try {
++        task()
++        sqlite.exec("COMMIT")
++      } catch (error) {
++        sqlite.exec("ROLLBACK")
++        throw error
++      }
++    },
++    prepareSync(query: string) {
++      statements.count++
++      const statement = sqlite.prepare(query)
++      return {
++        finalizeSync() {},
++        executeSync(params: SQLInputValue[]) {
++          // One execution per call, as expo-sqlite: rows are stepped lazily.
++          const reads = statement.columns().length > 0
++          const rows = reads ? statement.all(...params) : []
++          const result = reads
++            ? { changes: 0, lastInsertRowid: 0 }
++            : statement.run(...params)
++          return {
++            changes: result.changes,
++            lastInsertRowId: result.lastInsertRowid,
++            getAllSync: () => rows,
++            getFirstSync: () => rows[0] ?? null,
++          }
++        },
++        executeForRawResultSync(params: SQLInputValue[]) {
++          statement.setReturnArrays(true)
++          const rows = statement.all(...params)
++          return { getAllSync: () => rows, getFirstSync: () => rows[0] ?? null }
++        },
++      }
++    },
++  }
++}

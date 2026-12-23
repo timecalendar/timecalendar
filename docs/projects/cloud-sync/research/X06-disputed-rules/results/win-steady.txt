@@ -1,0 +1,2 @@
+F3 1400 histories, 4262 contested, 0 not last typed, 0 diverged, 0 came back
+F2 1400 histories, 4262 contested, 0 not last typed, 0 diverged, 0 came back

@@ -1,0 +1,11 @@
+### R06-lit-restore: R06 2.3 as written: after a server restore the cloud value wins
+R06-lit-restore: first failure after 12 scripts, 0.9s: P4: personalEvent/00000000-0000-4000-8000-000000000004.time ends as {"endsAt":"2026-09-21T19:43:20.000Z","startsAt":"2026-09-21T18:13:20.000Z"}, although device
+R06-lit-restore: FAILED after 12 scripts, 23 shrinks, 20.7s (seed 61, path 11:1:2:1:4:4:8:8:8:1:9:1:4:6:7:7:7:12:12:14:1:11:11:11)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [subject]
+  edit d=0 kind=0 n=0 field=0
+  sync d=0 fates=[]
+  sync d=3 fates=[]
+  restore 
+  sync d=0 fates=[]
+=> P4: subject/algebra.customTitle ends as "customTitle-1", although device 0 had replaced it with "customTitle-2"
+

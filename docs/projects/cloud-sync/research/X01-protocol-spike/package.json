@@ -1,0 +1,10 @@
+{
+  "name": "x01-protocol-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fast-check": "4.11.1",
+    "fractional-indexing": "4.0.0",
+    "pg": "8.23.1"
+  }
+}

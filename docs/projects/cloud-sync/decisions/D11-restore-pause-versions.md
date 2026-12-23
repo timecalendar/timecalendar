@@ -1,0 +1,126 @@
+---
+kind: decision
+id: D11
+status: approved
+traces-to: [P02, P03, P06, P09]
+---
+
+# D11: Every device can heal the server, and sync can be paused without touching the app
+
+## Context and evidence
+
+- After a database restore, phones hold newer data than the server. A normal cursor would hide the
+  difference for ever ([R10](../research/R10-gap-hunt.md), section 1.1).
+- A device that repairs only missing items, and not single fields, loses a note it still holds as soon as another
+  device touches that event ([V02](../research/V02-design-review-gpt.md), finding 1, [V03](../research/V03-design-review-gemini.md), finding 2).
+- Restoring the same backup twice with a numbered generation gives the same number twice. A model
+  showed a device missing changes for that reason ([A04](../research/A04-attack-independent.md),
+  attack 5).
+- Installed versions live for years. The Flutter app does not send its version. v4.0 does.
+- An over-the-air update reaches every build whose native parts are the same. The app version is not
+  part of that comparison, so v4.0 and the first version with accounts could share updates, and v4.0
+  could gain a sign-in that Apple never reviewed. `fingerprint.config.js` separates them on
+  purpose, [measured on this project](../../v4-launch/research/N01-native-parts.md).
+- The provider restores by copying the whole cluster, shared by about 20 databases. Ours must then be
+  extracted from the copy. No such restore was ever rehearsed, and no copy exists outside the provider
+  ([R08](../research/R08-privacy-security-ops.md), section 5).
+
+## Choice
+
+**Restore.** Each account has an `epoch`, a random id, and the list of its restores. After any restore, before
+opening to students, one command gives every account a new epoch, and adds one line to the list: the former epoch,
+and the counter at that moment. The list comes with every download that starts from zero, the first sign-in included,
+and each device keeps the last one it received. When it meets another epoch, the device:
+
+1. compares both lists and finds the **common point**, the last version that it and the server both went through. With
+   a single restore, this is the counter of the backup, or the device's own position if that is lower. The list
+   makes it right for a device that missed several restores. If the two lists have no epoch in common, the common
+   point is zero: missing items and fields are filled, and nothing is replaced;
+2. downloads everything beside its own data;
+3. **if it had gone further than the common point,** sends back what the server lost: each missing item, and each
+   field whose value differs, cleared fields included. A field with a waiting or refused row is left to that row. These are repairs ([D02](D02-conflict-rules.md)) with `seen`
+   set to the common point, so the server refuses them on any field written since;
+4. takes the server's value for everything else. A device that had not gone past the common point does only this.
+
+Changes still waiting on the device keep their id and their time. When their `seen` is above the common point, it
+becomes the common point, because
+versions above it no longer mean the same thing.
+
+A device learns about a restore at its next request, even when it has nothing to send. A student sees nothing. If a
+device presents a counter higher than the server's, with the same epoch, the server
+treats it as a forgotten restore and starts a new epoch.
+
+**A daily encrypted dump of this database alone,** stored outside the cluster, makes a restore possible
+without the provider's copy. A restore never overwrites the running database: it fills a new one, which
+replaces the old. It is rehearsed before anybody outside the team signs in.
+
+**Pause.** Three switches in the existing `feature_flag` table, effective within a minute:
+
+| Switch | Off means |
+| --- | --- |
+| Sync | The server answers `503 SYNC_PAUSED`. Edits wait on the devices |
+| Sign-in offered, one value for the phones and one for the website | The account entry disappears there for people who are signed out |
+| New accounts | Existing accounts work. Nobody can start one |
+
+Signing out, deleting the account and reading the timetable work in every case.
+
+**Unknown answers mean "try later".** No answer except an explicit "deleted" or `invalid_grant` ever
+changes the state of a device. Retries wait longer each time, with a random part.
+
+**Versions.** Each request names the app, its version, platform and channel. Two rules:
+
+- **Formats only grow.** New optional fields, new kinds. A device keeps and ignores what it does not
+  know, and leaves waiting edits of an unknown kind alone.
+- **Too old means no sync, never no app.** The server can require a minimum version for sync. The app
+  then says "update to resume".
+
+After an update that brings a new field or kind, the app downloads the whole account once.
+
+**Public configuration.** `GET /v1/client-configuration` gives the switches and the minimum version. The
+app keeps the last answer. Without an answer it does not offer sign-in.
+
+**The version that brings accounts is a store build with its own update channel.**
+`fingerprint.config.js` separates it from v4.0. **Its first public build contains the queue of
+[D03](D03-device-memory.md),** so an update withdrawn in this channel never leaves an app that forgets edits. CI
+checks it. The app also checks its own native version before offering sign-in. `expo-secure-store`, the second
+address scheme and the version header are in v4.0 ([Before version 4](../../v4-launch/README.md)). `expo-secure-store`
+is set with `configureAndroidBackup: false`, because the app has its own backup rules.
+
+**Phone migrations only add** tables and columns. The old blocks of text are never written again and
+never deleted, so an older version still starts.
+
+## Options considered
+
+| Option | Why not |
+| --- | --- |
+| The provider's recovery only | Still loses the last minutes, which only devices hold, and disappears with the provider account |
+| A number that grows at each restore | Two restores of one backup give the same number |
+| Block old versions | A student loses the timetable because of a feature they may not use |
+| Ship sign-in by over-the-air update | Apple's rules forbid adding features that way, and v4.0 was reviewed as having no account |
+| Flipt for the switches | Installed, not enabled in production. The table works today |
+
+## Tradeoffs and consequences
+
+- An edit made only on the web in memory, after the backup and before the loss, cannot be healed. No
+  device holds it.
+- The list of restores and the repair field by field were not in the prototypes. The simulator proves them first,
+  with one device that missed two restores.
+- After a restore, when two devices hold different later versions of the same field, the first one to
+  sync decides. An item deleted after the backup can come back ([D02](D02-conflict-rules.md)).
+- Once the separation is merged, urgent corrections for v4.0 need a store build. It is merged as late
+  as possible.
+- The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
+  restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
+  device can replace a value written since the restore.
+
+## Approval
+
+- D11: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
+  2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
+  evidence `D11-restore-pause-versions.md` body sha256 `8446fad9bd96`
+- D11, amendment (sign-in switch has one value for the phones and one for the website): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-gate-roadmap-r1, round 1), 2026-12-23, verdict `approve_with_edits`, edit applied;
+  mandate: "auto until the roadmap is approved"; evidence `D11-restore-pause-versions.md` body sha256 `c398a239cb93`
+- D11, amendment (v4.0 carries the version header, secure storage and the sign-in address): approved by human (Samuel Prak), 2026-12-23;
+  T3 Code thread "Local vs. Cloud Sync":
+  "yes it can carry three small additions"; evidence `D11-restore-pause-versions.md` body sha256 `cb762a949137`

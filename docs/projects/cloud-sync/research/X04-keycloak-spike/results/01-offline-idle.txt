@@ -1,0 +1,42 @@
+
+## A realm 8s, client unset
+sign-in: refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 5s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 10s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 15s: 200 OK, refresh_expires_in=8, exp-iat=8
+offline sessions listed by admin after 11s idle: 0
+refresh after 11s idle: 400 {"error":"invalid_grant","error_description":"Token is not active"}
+offline sessions listed after the failed refresh: 0
+realm raised to 3600s afterwards, same token: 400 {"error":"invalid_grant","error_description":"Token is not active"}
+
+## B realm 8s, client 3600s
+sign-in: refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 5s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 10s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 15s: 200 OK, refresh_expires_in=8, exp-iat=8
+offline sessions listed by admin after 11s idle: 0
+refresh after 11s idle: 400 {"error":"invalid_grant","error_description":"Token is not active"}
+offline sessions listed after the failed refresh: 0
+realm raised to 3600s afterwards, same token: 400 {"error":"invalid_grant","error_description":"Token is not active"}
+
+## C realm 3600s, client 8s
+sign-in: refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 5s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 10s: 200 OK, refresh_expires_in=8, exp-iat=8
+refresh after 5s idle, total 15s: 200 OK, refresh_expires_in=8, exp-iat=8
+offline sessions listed by admin after 11s idle: 0
+refresh after 11s idle: 400 {"error":"invalid_grant","error_description":"Token is not active"}
+offline sessions listed after the failed refresh: 0
+
+## D realm 3600s, client unset (control)
+sign-in: refresh_expires_in=3600, exp-iat=3600
+refresh after 5s idle, total 5s: 200 OK, refresh_expires_in=3600, exp-iat=3600
+refresh after 5s idle, total 10s: 200 OK, refresh_expires_in=3600, exp-iat=3600
+refresh after 5s idle, total 15s: 200 OK, refresh_expires_in=3600, exp-iat=3600
+offline sessions listed by admin after 11s idle: 1
+refresh after 11s idle: 200 OK
+offline sessions listed after the failed refresh: 1
+
+## E token issued under a short realm value, realm raised BEFORE expiry
+refreshed inside its 8s: 200 OK, new refresh_expires_in=3600
+other session, first refresh after 11s: 400 {"error":"invalid_grant","error_description":"Token is not active"}

@@ -1,0 +1,8 @@
+### X-5: return after Keep resumes from the old cursor
+X-5: first failure after 51 scripts, 3.6s: P8: device 1 still had work after 80 requests
+X-5: FAILED after 51 scripts, 9 shrinks, 10.2s (seed 61, path 50:1:1:1:3:2:1:4:7:5)
+2 devices, 1 account(s), all signed in to account 0, 0 shared record(s), kinds [subject]
+  signOut d=3 mode=keep
+  signIn d=1 account=0 choice=add
+=> P8: device 1 still had work after 80 requests
+

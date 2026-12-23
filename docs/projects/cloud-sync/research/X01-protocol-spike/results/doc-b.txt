@@ -1,0 +1,10 @@
+document: first failure after 116 scripts, 6.0s: P4: calendar/https://ade.example/group-a.ics.name ends as "name-6", although device 0 had replaced it with "name-9"
+document: FAILED after 116 scripts, 26 shrinks, 26.8s (seed 4, path 115:1:4:4:6:5:5:8:2:1:7:7:10:9:10:10:12:16:16:19:22:22:22:22:2:14:14)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [checklistItem]
+  edit d=0 kind=0 n=0 field=0
+  sync d=0 fates=[]
+  sync d=3 fates=[]
+  restore 
+  edit d=0 kind=0 n=0 field=0
+  add d=0 kind=0 n=0
+=> P4: checklistItem/00000000-0000-4000-8000-000000000001.content ends as "content-2", although device 0 had replaced it with "content-3"

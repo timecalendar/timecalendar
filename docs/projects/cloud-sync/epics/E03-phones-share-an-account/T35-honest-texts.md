@@ -1,0 +1,48 @@
+---
+kind: ticket
+id: T35
+epic: E03
+status: planned
+traces-to: [P03, P09, D10, D12]
+depends-on: [T32, T34]
+size: M
+confidence: high
+---
+
+# T35: [timecalendar] What we publish is what the app does
+
+## Outcome
+
+The privacy policy, the store pages, the review notes and the texts in the app and on the website say the truth for students with and without an account.
+
+## Scope
+
+- The ten statements listed in [R08](../../research/R08-privacy-security-ops.md) section 1.2, and the changes of section 3, in French and English.
+- The policy separates "without an account" from "with an account", with every retention period of [D10](../../decisions/D10-privacy-deletion-retention.md).
+- Files for the Apple label, the Google Play form and the review notes, and their test.
+- Support page: three answers, for lost notes, sign-in trouble and deletion.
+- The present texts stay visible until a date is written in one constant. The texts are merged with that date empty. Setting it is a pull request of one line, after delivery.
+
+**Depends on:** it describes the screens and the address of T32 and T34.
+
+## Definition of done
+
+- Each retention period in the policy equals the constant in the code. A test compares them.
+
+## Acceptance and verification
+
+- `mobile/store/store.test.ts` extended.
+- A table in the pull request: each sentence, and the test or the ticket that makes it true.
+
+## Product QA
+
+QA: none. Texts only, read by the reviewer and approved by the owner after delivery.
+
+## Likely work sites and reading
+
+- `web/src/locales/*/privacyPolicy.json`, `web/src/app/support/`
+- `mobile/store/app-privacy.md`, `data-safety.md`, `review-notes.md`
+
+## Size and confidence drivers
+
+Long, not difficult.

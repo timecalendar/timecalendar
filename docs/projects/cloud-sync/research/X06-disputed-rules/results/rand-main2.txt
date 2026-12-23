@@ -1,0 +1,3 @@
+### F1:arrival:win:1: 3 of 3 seeds clean, 900 clean scripts
+### F3:arrival:win:1: 3 of 3 seeds clean, 900 clean scripts
+### F2:repaired: 3 of 3 seeds clean, 900 clean scripts

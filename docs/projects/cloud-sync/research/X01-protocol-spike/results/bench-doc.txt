@@ -1,0 +1,7 @@
+document | first upload, full phone | 2 requests | up 159 kB (gzip 36 kB) | down 147 B (gzip 179 B) | median 58.3 ms, of which phone 43.2 ms | p95 106.3 ms
+document | first download, new phone | 1 requests | up 88 B (gzip 99 B) | down 159 kB (gzip 36 kB) | median 38.4 ms, of which phone 31.1 ms | p95 68.6 ms
+document | nothing changed | 1 requests | up 122 B (gzip 121 B) | down 69 B (gzip 87 B) | median 12.5 ms, of which phone 10.2 ms | p95 24.2 ms
+document | one task ticked | 2 requests | up 159 kB (gzip 36 kB) | down 138 B (gzip 174 B) | median 33.5 ms, of which phone 21.4 ms | p95 52.5 ms
+document | other phone receives it | 1 requests | up 122 B (gzip 121 B) | down 159 kB (gzip 36 kB) | median 45.7 ms, of which phone 42.6 ms | p95 67.5 ms
+document | sync_document: 1 rows, 72 kB table + 1 kB indexes per student
+document | 30 students pushing at once, one edit per push, 10 connections, one Node process: 298 pushes/s, p50 88 ms, p95 177 ms

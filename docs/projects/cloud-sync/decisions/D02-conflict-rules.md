@@ -1,0 +1,135 @@
+---
+kind: decision
+id: D02
+status: approved
+traces-to: [P01, P02]
+---
+
+# D02: The change made last wins, field by field, and a deletion wins over a change
+
+## Context and evidence
+
+Two devices of one student can change the same thing while one of them is offline. No screen may ask the student
+to choose between versions ([product.md](../product.md), stop conditions). The rule must therefore be one that a
+student would find normal, and it must hold when requests are lost, when a phone is copied to a new one, and when
+the server is restored from a backup.
+
+The candidates ran in one simulator, with one judge and a real Postgres ([X06](../research/X06-disputed-rules.md)).
+A result is "wrong" when all devices agree on a value that was not the last one typed.
+
+| Situation | Last to arrive wins | Last typed wins, as below |
+| --- | --- | --- |
+| Clocks steady, right or wrong | About 21% wrong | 0 of 8,524 fields |
+| Clock changed by days while offline | About 19% | About 2% |
+| Normal mobile network, two changes close in time | About 18% | 0 to 0.4% |
+| Two changes seconds apart, on a very slow network | About 19% | 8 to 13% |
+| After a restore of the server | An accepted change can be lost | Kept |
+
+These histories were built to collide. The percentages compare the rules. They do not predict real life.
+
+"Last to arrive" also failed three hand-written scripts that the rule below passes: an old value came back after a
+restore, and twice from a copied phone.
+
+## Choice
+
+**The unit is one field of one item.** Two devices that change the title and the place of an event both keep
+their change. The start and the end of an event are one field, `time`, so that an event never ends before it
+starts.
+
+**For one field, the change made last wins.** Each change carries three facts, from the first version that syncs:
+
+- `id`: a random id, made when the student edits. The server applies it once.
+- `at`: the time shown by the device when the student edited. The request adds `sentAt`, the time shown when it is
+  sent. The server uses only the difference, the age of the change, so a clock that is wrong but steady has no
+  effect.
+- `seen`: the account counter the device had reached at that moment, or the version of its own last accepted change to
+  that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
+  version. A device that had seen a value, or had written it itself, always replaces it, whatever the clocks say.
+
+```ts
+// typed: when the change was made, in server time. A repair has no time, so it only fills.
+const typed = change.at === null ? 0 : Math.min(now, now - (request.sentAt - change.at))
+const newerHere = stored !== undefined && stored.version > change.seen
+if (newerHere && (change.at === null || stored.typed > typed)) return "older"
+save({ value, typed: Math.max(typed, (stored?.typed ?? -1) + 1), version: ++account.version })
+```
+
+- **Unknown to the device and typed later:** the stored value stays. The answer says `older` and carries the
+  current item, so the device shows it at once.
+- **A repair** is what a device sends again by itself after a restore or a first sign-in. Nobody typed it, so it
+  never replaces something written since.
+
+**A deletion wins over a change,** whichever came first. A deleted id never comes back by a sync, and a deletion
+leaves a marker even for an item the server never knew. **The text it throws away is offered back:**
+
+| What happened | Who offers it back |
+| --- | --- |
+| A device sends a change to an item already deleted | That device, which holds the text |
+| A device deletes an item whose text was changed elsewhere since it last looked | Every device that held the item. The deletion they download carries the last text, for 30 days |
+
+So the device where the text was typed offers it, whichever way it happened. After 30 days only the first row of the
+table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
+new ids computed from the old ones. Two devices that both restore therefore write the same item, and a device that
+receives it closes its own line.
+
+**Other rules**
+
+- **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
+- **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
+- **Undo is a new change.** It restores only what the action changed. Undoing a deletion already sent creates a new
+  item.
+- **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
+  brought back ([D11](D11-restore-pause-versions.md)).
+- **"Reset all subjects"** resets the subjects known on the device at that moment.
+- **Order of tasks:** each task has its own position, a short text that always leaves room between two others.
+  Equal positions are ordered by id. When a run of them is too long or equal, the device spreads it, as a change
+  without a time.
+
+### What can be lost, exhaustively
+
+1. The same field of the same item is changed on two devices before they sync: the earlier change is replaced
+   without a message.
+2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, or when
+   the two changes are so close that the delay of the network is longer than the gap between them.
+3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
+   restore command was forgotten, a value written since the restore can also be replaced.
+4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
+5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
+   told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
+6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
+
+An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
+or deleted after the backup that the server was restored from.
+
+The simulator accepts these cases and no other. A new one stops the work ([product.md](../product.md)).
+
+## Options considered
+
+| Option | Why not |
+| --- | --- |
+| The last change to arrive wins | Simplest, no clock at all. An offline phone that wakes up replaces what the student typed yesterday on the laptop. Loses an accepted change after a restore |
+| Compare times only, without `seen` | A value the student had already replaced came back in a third of the runs that typed while sending |
+| Hybrid logical clocks | The textbook answer when no server orders the changes. We have a server. A clock wrong by days gave 14% wrong results, because it trusts the device's date |
+| A clock of the phone that never jumps | 0 wrong when the date is changed, but it restarts with the phone and needs the ordinary clock as well. Can be added later as a new field |
+| Ask the student | Students could not answer in the simulated sessions, and the product forbids it |
+| Keep both versions as two items | Right for files. For a timetable it doubles an exam |
+| Merge the texts (CRDT) | Two half sentences mixed into one note. Made for several people typing together |
+| The whole item instead of the field | A colour chosen on the phone would erase a note written on the laptop |
+| A change brings a deleted item back | An event the student removed reappears on every device, and has to be removed again |
+
+## Tradeoffs and consequences
+
+- The server keeps, for each field, a version and a time. About 30 more bytes per field.
+- The rule can be changed on the server alone, back to arrival order for example, because every device sends the
+  same facts. A test switched it halfway through 1,200 histories.
+- Forms must save only the fields the student changed. **Today's form of personal events writes them all, and would
+  defeat any rule.** It is corrected before sync exists.
+- A device that lies about its clock can only harm its own account.
+- The discarded text sent to every device was not in the prototypes. It is proven in the simulator before the
+  server is written.
+
+## Approval
+
+- D02: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
+  2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
+  evidence `D02-conflict-rules.md` body sha256 `b4a5074b3572`

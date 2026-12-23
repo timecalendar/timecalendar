@@ -1,0 +1,54 @@
+
+## refreshTokenMaxReuse = 0
+### lost response: keep retrying with the same token T0
+T0 x2: 200 | 400 invalid_grant "Maximum allowed refresh token reuse exceeded"
+then the newest token received: 400 invalid_grant "Session doesn't have required client"
+### app killed before saving: T0 -> (T1 lost), restart, T0 -> T1b saved, then normal life
+400 invalid_grant "Maximum allowed refresh token reuse exceeded"
+### two parallel refreshes, then the app keeps one of the two answers
+keep first answered, 6/6: 200 + 400 invalid_grant "Maximum allowed refresh token reuse exceeded" => next refresh: 400 invalid_grant "Session doesn't have required client"
+keep second answered, 6/6: 200 + 400 invalid_grant "Maximum allowed refresh token reuse exceeded" => next refresh: (kept answer was the error)
+### both answers of a retry are used: T0 -> T1, T0 -> T1b, then T1b, then T1
+second use of T0 already refused: 400 invalid_grant "Maximum allowed refresh token reuse exceeded"
+### old token after a newer one was used: T0 -> T1 -> T2, then T0, then T2
+T0 again: 400 invalid_grant "Stale token"; T2: 400 invalid_grant "Session doesn't have required client"
+### does a replay on one phone hurt the other phone of the same user?
+phone A replay: 400 invalid_grant "Stale token"; phone B: 200
+### access token of a session killed by replay, at the userinfo endpoint
+userinfo before the replay 200, after 401; the JWT itself still has 300s left
+
+## refreshTokenMaxReuse = 1
+### lost response: keep retrying with the same token T0
+T0 x3: 200 | 200 | 400 invalid_grant "Maximum allowed refresh token reuse exceeded"
+then the newest token received: 400 invalid_grant "Session doesn't have required client"
+### app killed before saving: T0 -> (T1 lost), restart, T0 -> T1b saved, then normal life
+200 | 200 | 200 | 200
+### two parallel refreshes, then the app keeps one of the two answers
+keep first answered, 6/6: 200 + 200 => next refresh: 400 invalid_grant "Stale token"
+keep second answered, 6/6: 200 + 200 => next refresh: 200
+### both answers of a retry are used: T0 -> T1, T0 -> T1b, then T1b, then T1
+T1b: 200; T1: 400 invalid_grant "Stale token"
+### old token after a newer one was used: T0 -> T1 -> T2, then T0, then T2
+T0 again: 400 invalid_grant "Stale token"; T2: 400 invalid_grant "Session doesn't have required client"
+### does a replay on one phone hurt the other phone of the same user?
+phone A replay: 400 invalid_grant "Stale token"; phone B: 200
+### access token of a session killed by replay, at the userinfo endpoint
+userinfo before the replay 200, after 401; the JWT itself still has 300s left
+
+## refreshTokenMaxReuse = 2
+### lost response: keep retrying with the same token T0
+T0 x4: 200 | 200 | 200 | 400 invalid_grant "Maximum allowed refresh token reuse exceeded"
+then the newest token received: 400 invalid_grant "Session doesn't have required client"
+### app killed before saving: T0 -> (T1 lost), restart, T0 -> T1b saved, then normal life
+200 | 200 | 200 | 200
+### two parallel refreshes, then the app keeps one of the two answers
+keep first answered, 6/6: 200 + 200 => next refresh: 400 invalid_grant "Stale token"
+keep second answered, 6/6: 200 + 200 => next refresh: 200
+### both answers of a retry are used: T0 -> T1, T0 -> T1b, then T1b, then T1
+T1b: 200; T1: 400 invalid_grant "Stale token"
+### old token after a newer one was used: T0 -> T1 -> T2, then T0, then T2
+T0 again: 400 invalid_grant "Stale token"; T2: 400 invalid_grant "Session doesn't have required client"
+### does a replay on one phone hurt the other phone of the same user?
+phone A replay: 400 invalid_grant "Stale token"; phone B: 200
+### access token of a session killed by replay, at the userinfo endpoint
+userinfo before the replay 200, after 401; the JWT itself still has 300s left
