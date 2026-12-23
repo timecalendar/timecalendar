@@ -24,6 +24,15 @@ on a cold start that lands on `/` with zero calendars, so a fresh `clearState`
 install never hijacks a deep-linked journey. A new journey that cold-starts on
 `/` with no calendar must expect Welcome first.
 
+Two app behaviours shape the selectors:
+
+- The Agenda announces its first event still to come as "Up next, <title>, …".
+  Android also exposes the bare title as a child node, iOS only this one label.
+  Every event selector accepts the prefix, the negative ones included: without it
+  they would pass on iOS whether the event is there or not.
+- With no calendar, the import prompt takes the place of the Android Add button
+  until it is dismissed (#677), so the personal-event journey dismisses it first.
+
 This pack is a release-health smoke signal, not the complete release acceptance
 suite. Phase 10 release candidates still receive broader human exploratory
 acceptance for parity areas such as notifications, assistant behavior,

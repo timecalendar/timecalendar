@@ -90,11 +90,11 @@ appId: fr.samuelprak.timecalendar.dev
       - tapOn:
           id: "calendar-empty-refresh"
 - extendedWaitUntil:
-    visible: "E2E Imported Lecture(,.*)?"
+    visible: "(Up next, )?E2E Imported Lecture(,.*)?"
     timeout: 60000
-- tapOn: "E2E Imported Lecture(,.*)?"
+- tapOn: "(Up next, )?E2E Imported Lecture(,.*)?"
 - extendedWaitUntil:
-    visible: "E2E Imported Lecture(,.*)?"
+    visible: "(Up next, )?E2E Imported Lecture(,.*)?"
     timeout: 60000
 - assertVisible: "Room E2E Import"
 - assertVisible: "Server-backed import fixture."
