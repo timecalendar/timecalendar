@@ -29,6 +29,7 @@ import {
   agendaKeyExtractor,
   AgendaList,
   type AgendaListHandle,
+  OPENING_HOLD_MS,
   OPENING_SCROLL_SETTLE_MS,
 } from "./agenda-list"
 
@@ -563,6 +564,79 @@ describe("AgendaList scrolling", () => {
     )
     await grow(view)
     expect(scrollToLocation).not.toHaveBeenCalled()
+  })
+
+  describe("when the phone scrolls before it has the list's new height", () => {
+    const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
+    const list = () => screen.getByTestId("agenda-section-list")
+    const wait = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms)
+      })
+    // The phone's report after a scroll, with the height it has by then.
+    const report = (y: number, contentHeight: number) =>
+      fireEvent.scroll(list(), {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 400, height: contentHeight },
+          layoutMeasurement: { width: 400, height: 730 },
+        },
+      })
+
+    // The app knows the final sizes before it scrolls: no size event follows.
+    async function open() {
+      const view = await render(agenda(events))
+      await fireEvent(list(), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 730 } },
+      })
+      await fireEvent(list(), "contentSizeChange", 400, 1113)
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      scrollToLocation.mockClear()
+      return view
+    }
+
+    it("repeats the opening scroll until the phone reports the full range", async () => {
+      const view = await open()
+      // Stopped at the end of the old list, 812 high.
+      await report(82, 812)
+      await showSections(view, [0])
+      await wait(200)
+      expect(sectionIndices()).toEqual([1])
+      await wait(200)
+      expect(sectionIndices()).toEqual([1, 1])
+
+      // The whole range is there: as far as the list goes, today first or not.
+      await report(383, 1113)
+      await showSections(view, [0, 1])
+      await wait(2000)
+      expect(sectionIndices()).toEqual([1, 1])
+    })
+
+    it("repeats without any scroll event, until the opening is over", async () => {
+      await open()
+      await wait(200)
+      expect(sectionIndices()).toEqual([1])
+      await wait(OPENING_HOLD_MS)
+      const repeats = scrollToLocation.mock.calls.length
+      expect(repeats).toBeGreaterThan(1)
+      await wait(60_000)
+      expect(scrollToLocation).toHaveBeenCalledTimes(repeats)
+    })
+
+    it.each([
+      ["the user drags", () => fireEvent(list(), "scrollBeginDrag")],
+      [
+        "the focus day is first",
+        (view: Awaited<ReturnType<typeof render>>) => showSections(view, [1]),
+      ],
+    ])("repeats nothing once %s", async (_, end) => {
+      const view = await open()
+      await report(82, 812)
+      await end(view)
+      await wait(OPENING_HOLD_MS)
+      expect(scrollToLocation).not.toHaveBeenCalled()
+    })
   })
 
   it("waits for sections when the read settles on an empty list", async () => {

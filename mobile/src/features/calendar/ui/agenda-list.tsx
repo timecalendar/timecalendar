@@ -84,6 +84,8 @@ export const OPENING_SCROLL_SETTLE_MS = 1000
 // with an earlier day above the focus day: that day is never the first one on
 // screen, and without a limit a much later refresh would move the list.
 export const OPENING_HOLD_MS = 5000
+// How often the opening scroll is checked against what the phone could scroll.
+const OPENING_CHECK_MS = 200
 
 /**
  * Scrolls to `sectionIndex` when it is a section the list still has. It aims at
@@ -246,6 +248,10 @@ export function AgendaList({
   // so the scroll is repeated as the list grows until that day is the first
   // one on screen, the user goes elsewhere, or OPENING_HOLD_MS elapses.
   const openingHoldKeyRef = useRef<string | null>(null)
+  // The list's size as the app knows it, and how far the phone could scroll at
+  // its last scroll event: 0 until one, since a list that cannot move sends none.
+  const listSizeRef = useRef({ content: 0, view: 0 })
+  const phoneRangeRef = useRef(0)
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
@@ -373,14 +379,31 @@ export function AgendaList({
     return () => clearTimeout(fallback)
   }, [openingScrollDone, openingTargetKey])
 
-  // The opening is over after a while, wherever it landed.
+  // Android runs a scroll before the layout changes of the same batch, so the
+  // opening scroll can stop at the end of the old, shorter list, and no event
+  // tells when the new height is in place. It is repeated until the phone
+  // reports the scroll range the app knows. The opening is over after a while,
+  // wherever it landed.
   useEffect(() => {
     if (openingTargetKey === null) return
+    const check = setInterval(() => {
+      const key = openingHoldKeyRef.current
+      if (key === null) return clearInterval(check)
+      const { content, view } = listSizeRef.current
+      if (view === 0 || retryFrameRef.current !== null) return
+      if (phoneRangeRef.current >= content - view - 1) return
+      scrollRetries.current = 0
+      scrollToDay(key)
+    }, OPENING_CHECK_MS)
     const end = setTimeout(() => {
       openingHoldKeyRef.current = null
+      clearInterval(check)
     }, OPENING_HOLD_MS)
-    return () => clearTimeout(end)
-  }, [openingTargetKey])
+    return () => {
+      clearInterval(check)
+      clearTimeout(end)
+    }
+  }, [openingTargetKey, scrollToDay])
 
   // Scrolls to `key` on the next frame, unless the user takes over before it.
   // Only the latest request is kept.
@@ -489,8 +512,18 @@ export function AgendaList({
       onViewableItemsChanged={onViewableItemsChanged}
       // Both raise how far the list can scroll: more rendered rows, or a
       // shorter list once the tab bar takes its space.
-      onContentSizeChange={holdOpeningScroll}
-      onLayout={holdOpeningScroll}
+      onContentSizeChange={(_width, height) => {
+        listSizeRef.current.content = height
+        holdOpeningScroll()
+      }}
+      onLayout={({ nativeEvent }) => {
+        listSizeRef.current.view = nativeEvent.layout.height
+        holdOpeningScroll()
+      }}
+      onScroll={({ nativeEvent }) => {
+        phoneRangeRef.current =
+          nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height
+      }}
       // A user scroll ends the opening scroll: wherever they go is theirs.
       onScrollBeginDrag={() => {
         stopAutoScroll()
