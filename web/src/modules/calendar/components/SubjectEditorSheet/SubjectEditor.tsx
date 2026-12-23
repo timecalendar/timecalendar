@@ -6,6 +6,7 @@ import {
   SUBJECT_PALETTE,
   type DistinctSubject,
 } from "../../business/subjectOverrides"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SubjectChanges } from "../../store/workspaceEdits"
 import {
@@ -42,6 +43,7 @@ export function SubjectEditor({
   onClose: () => void
 }) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const feedColor =
     normalizeHexColor(subject.feedColor) ?? SUBJECT_PALETTE[4].hex
 
@@ -61,14 +63,14 @@ export function SubjectEditor({
       ...changesOf(shown, values, feedColor),
     })
     if (!saved) return
-    toast.success(t("subjects.editor.saved"))
+    toast.success(savedMessage(t("subjects.editor.saved")))
     onClose()
   }
 
   const reset = async () => {
     const saved = await workspaceActions.resetSubject(subject.key)
     if (!saved) return
-    toast(t("subjects.editor.reset"), {
+    toast(savedMessage(t("subjects.editor.reset")), {
       action: {
         label: t("subjects.editor.undo"),
         onClick: () => void saved.undo(),

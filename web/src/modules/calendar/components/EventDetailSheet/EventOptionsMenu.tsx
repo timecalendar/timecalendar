@@ -11,6 +11,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { ExamScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
@@ -38,6 +39,7 @@ export function EventOptionsMenu({
   onCustomizeSubject,
 }: EventOptionsMenuProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   // Frozen while the dialog is open so its title survives the status change.
   const [prompt, setPrompt] = useState({ open: false, makeExam: true })
@@ -65,7 +67,7 @@ export function EventOptionsMenu({
       : all
         ? t("examMenu.toast.allRemoved")
         : t("examMenu.toast.removed")
-    toast.success(message, {
+    toast.success(savedMessage(message), {
       action: {
         label: t("examMenu.toast.undo"),
         onClick: () => void saved.undo(),

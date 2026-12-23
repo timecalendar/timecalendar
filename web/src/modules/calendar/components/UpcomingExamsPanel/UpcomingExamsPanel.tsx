@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { ExamScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
@@ -28,6 +29,7 @@ export function UpcomingExamsPanel({
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(
     () => collectUpcomingExams(events, now),
@@ -47,7 +49,11 @@ export function UpcomingExamsPanel({
     const saved = await workspaceActions.setEventExamStatus(event, false, scope)
     if (!saved) return
     toast(
-      scope === "subject" ? t("examMenu.toast.allRemoved") : t("exams.removed"),
+      savedMessage(
+        scope === "subject"
+          ? t("examMenu.toast.allRemoved")
+          : t("exams.removed"),
+      ),
       { action: { label: t("exams.undo"), onClick: () => void saved.undo() } },
     )
   }
@@ -68,7 +74,7 @@ export function UpcomingExamsPanel({
       event.examResolution?.source === "dismissed-subject"
         ? await workspaceActions.markExamByUid(event.uid)
         : await workspaceActions.clearExamByUid(event.uid)
-    if (saved) toast.success(t("exams.restoredOccurrence"))
+    if (saved) toast.success(savedMessage(t("exams.restoredOccurrence")))
   }
 
   return (

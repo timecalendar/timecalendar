@@ -339,6 +339,22 @@ describe("CalendarList: visibility and menu", () => {
     await waitFor(() => expect(options).toHaveFocus())
   })
 
+  it("does not claim that a removal is saved when it only lasts for the visit", async () => {
+    const success = vi.spyOn(toast, "success")
+    await addCalendar()
+    useWorkspaceStore.setState({ storage: "blocked" })
+    const { user } = renderList()
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    await user.click(screen.getByRole("menuitem", { name: "Supprimer" }))
+    const sheet = await screen.findByRole("dialog")
+    await user.click(within(sheet).getByRole("button", { name: "Supprimer" }))
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "Modification gardée jusqu’à la fermeture de la page.",
+      ),
+    )
+  })
+
   it("does not expose a share link action in the calendar menu", async () => {
     await addCalendar()
     const { user } = renderList()

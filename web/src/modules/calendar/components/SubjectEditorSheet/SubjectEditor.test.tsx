@@ -1,5 +1,6 @@
-import { screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { renderWithProviders } from "@/test/render"
@@ -35,6 +36,11 @@ const renderEditor = () => {
   return { onClose, user: userEvent.setup() }
 }
 
+const renameTo = (value: string) => {
+  const name = screen.getByRole("textbox", { name: "Nom affiché" })
+  fireEvent.change(name, { target: { value } })
+  return name
+}
 const save = () => screen.getByRole("button", { name: "Enregistrer" })
 
 beforeEach(async () => {
@@ -50,8 +56,7 @@ describe("SubjectEditor", () => {
       saveSubject({ rawTitle: TITLE, emoji: "💻", note: "Amphi B" }),
     )
 
-    const name = screen.getByRole("textbox", { name: "Nom affiché" })
-    await user.type(name, "Algo")
+    renameTo("Algo")
     await user.click(save())
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -63,6 +68,20 @@ describe("SubjectEditor", () => {
     })
   })
 
+  it.each([
+    ["saved", "Matière enregistrée"],
+    ["blocked", "Modification gardée jusqu’à la fermeture de la page."],
+    ["full", "Modification gardée jusqu’à la fermeture de la page."],
+  ] as const)("says what became of the edit: %s", async (storage, message) => {
+    const success = vi.spyOn(toast, "success")
+    await workspaceActions.saveSubject({ rawTitle: TITLE, note: "Amphi A" })
+    useWorkspaceStore.setState({ storage })
+    const { user } = renderEditor()
+    renameTo("Algo")
+    await user.click(save())
+    await waitFor(() => expect(success).toHaveBeenCalledWith(message))
+  })
+
   it("stays open when the browser cannot save", async () => {
     vi.spyOn(console, "error").mockReturnValue()
     const full = createMemoryBackend()
@@ -70,8 +89,7 @@ describe("SubjectEditor", () => {
     full.transaction = () =>
       Promise.reject(new DOMException("full", "QuotaExceededError"))
     const { user, onClose } = renderEditor()
-    const name = screen.getByRole("textbox", { name: "Nom affiché" })
-    await user.type(name, "Algo")
+    const name = renameTo("Algo")
     await user.click(save())
 
     await waitFor(() =>

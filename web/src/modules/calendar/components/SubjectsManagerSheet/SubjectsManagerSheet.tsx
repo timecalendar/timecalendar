@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import { SubjectRowUI } from "./SubjectRowUI"
 
@@ -27,6 +28,7 @@ export function SubjectsManagerSheet({
   onClose,
 }: SubjectsManagerSheetProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [query, setQuery] = useState("")
   const customizedCount = subjects.filter((s) => s.isCustomized).length
 
@@ -43,7 +45,7 @@ export function SubjectsManagerSheet({
   const resetAll = async () => {
     const saved = await workspaceActions.resetAllSubjects()
     if (!saved) return
-    toast(t("subjects.manager.resetDone"), {
+    toast(savedMessage(t("subjects.manager.resetDone")), {
       action: {
         label: t("subjects.manager.undo"),
         onClick: () => void saved.undo(),

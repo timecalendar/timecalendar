@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
@@ -29,6 +30,7 @@ type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
 export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [lastRemoveName, setLastRemoveName] = useState("")
@@ -47,13 +49,13 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
     if (pending?.type !== "remove") return
     const { id, name } = pending.calendar
     if (await workspaceActions.removeCalendar(id))
-      toast.success(t("calendarList.removed", { name }))
+      toast.success(savedMessage(t("calendarList.removed", { name })))
   }
 
   const saveName = async (id: string, name: string) => {
     setPending(null)
     if (await workspaceActions.renameCalendar(id, name))
-      toast.success(t("calendarList.renamed", { name }))
+      toast.success(savedMessage(t("calendarList.renamed", { name })))
   }
 
   return (
