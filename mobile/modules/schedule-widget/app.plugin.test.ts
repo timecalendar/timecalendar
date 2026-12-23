@@ -283,4 +283,14 @@ describe("schedule-widget app.plugin", () => {
     expect(gradle).toContain("androidx.glance:glance-material3:")
     expect(gradle).toContain("org.jetbrains.kotlin.plugin.compose")
   })
+
+  it("keeps the WorkManager constructor Glance needs in minified builds", () => {
+    const android = join(__dirname, "android")
+    expect(readFileSync(join(android, "build.gradle"), "utf8")).toMatch(
+      /^\s*consumerProguardFiles 'consumer-rules\.pro'$/m,
+    )
+    expect(
+      readFileSync(join(android, "consumer-rules.pro"), "utf8").split("\n"),
+    ).toContain("-keep class * extends androidx.work.InputMerger { <init>(); }")
+  })
 })

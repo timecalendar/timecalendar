@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 11, 2026",
+    "updated": "Last updated: December 23, 2026",
     "switchLanguage": "Lire en français"
   },
   "summary": {
@@ -49,7 +49,7 @@
     },
     "logs": {
       "title": "Server logs",
-      "body": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs kept for a limited time, for security and troubleshooting."
+      "body": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs kept for a limited time, for security and troubleshooting. We also count requests by app version and platform (iPhone, Android or website), without any identifier."
     }
   },
   "diagnostics": {

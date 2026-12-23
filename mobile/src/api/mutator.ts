@@ -1,5 +1,6 @@
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
 
+import { CLIENT_HEADER, readClientHeader } from "./client-header"
 import { getApiBaseUrl } from "./config"
 
 export class ApiError<TBody = unknown> extends Error {
@@ -152,6 +153,7 @@ const request = async (
         Accept: "application/json",
         ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...options.headers,
+        [CLIENT_HEADER]: readClientHeader(),
       },
     })
     responseStatus = response.status

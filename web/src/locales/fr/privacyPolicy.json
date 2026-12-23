@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Politique de confidentialité",
-    "updated": "Dernière mise à jour : 11 décembre 2026",
+    "updated": "Dernière mise à jour : 23 décembre 2026",
     "switchLanguage": "Read in English"
   },
   "summary": {
@@ -49,7 +49,7 @@
     },
     "logs": {
       "title": "Journaux des serveurs",
-      "body": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques conservés pour une durée limitée, à des fins de sécurité et de diagnostic."
+      "body": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques conservés pour une durée limitée, à des fins de sécurité et de diagnostic. Nous comptons aussi les requêtes par version de l’application et par plateforme (iPhone, Android ou site web), sans aucun identifiant."
     }
   },
   "diagnostics": {

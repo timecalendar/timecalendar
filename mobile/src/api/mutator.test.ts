@@ -1,6 +1,7 @@
 import { PRODUCTION_API_URL } from "@/config/backend-environment"
 import * as backendRuntime from "@/config/backend-runtime"
 
+import { readClientHeader } from "./client-header"
 import {
   ApiError,
   cancelInFlightApiRequests,
@@ -67,6 +68,27 @@ it("never logs private report payloads or echoed calendar IDs", async () => {
   } finally {
     log.mockRestore()
   }
+})
+
+// Oxlint lets only the mutator call `fetch`, so this covers every API request.
+it.each([
+  ["customFetch", customFetch],
+  ["customFetchResponse", customFetchResponse],
+])("%s names the app and its version in each request", async (_name, send) => {
+  fetchMock.mockImplementation(async () => jsonResponse(200, {}))
+
+  await send("/schools", {})
+  await send("/events", {
+    method: "POST",
+    body: "{}",
+    headers: { "If-None-Match": "v1", "TimeCalendar-Client": "replaced" },
+  })
+
+  const sent = fetchMock.mock.calls.map(
+    ([, init]) => init.headers["TimeCalendar-Client"],
+  )
+  expect(sent).toEqual([readClientHeader(), readClientHeader()])
+  expect(sent[0]).toMatch(/^TimeCalendar\/\S+ \((ios|android)/)
 })
 
 describe("customFetchResponse", () => {
