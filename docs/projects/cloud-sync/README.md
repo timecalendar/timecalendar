@@ -4,7 +4,7 @@ id: cloud-sync
 profile: full
 status: shaping
 decision: go
-autonomy: off
+autonomy: end
 ---
 
 # Cloud sync
@@ -15,8 +15,8 @@ A student can sign in to TimeCalendar with Google, Apple or an email and passwor
 from then on finds the same timetable, with every personal edit, on each of their devices.
 The app keeps working in full without an account and without a network.
 
-This project starts when version 4 is out. What has to happen before that launch is in
-[Before version 4](../v4-launch/README.md).
+This project starts when version 4 is out, except for the eight tickets of [Delivery](#delivery), which the owner
+asked to start on 2026-12-23. What has to happen before that launch is in [Before version 4](../v4-launch/README.md).
 
 ## State
 
@@ -25,7 +25,38 @@ This project starts when version 4 is out. What has to happen before that launch
 - Roadmap: `approved`, 4 epics and 49 tickets
 - Readiness: `not-implementable`. The plan is complete. What is missing is the setup of [roadmap.md](roadmap.md),
   which needs the owner
-- Can start as soon as version 4 is out: T01 to T07, T11, T13 and T49
+- In delivery, before version 4: T03, T04, T08 and T11 to T15. See [Delivery](#delivery)
+- Can start as soon as version 4 is out: T01, T02, T05, T06, T07 and T49
+- Not authorised by the delivery mandate: the 41 other tickets
+
+## Delivery
+
+| | |
+| --- | --- |
+| Run | `web-parity-1`, generation 1, on T3 Code, thread "Web parity: deliver the 8 tickets" |
+| Mandate | `auto until the end` for T03, T04, T08, T11, T12, T13, T14 and T15 only. See the approval log |
+| Phase | Delivery |
+| Plan revision | `de01c2ed`, with the changes of the pull request that adds this block |
+| Backend receipt | [delivery-receipt.md](delivery-receipt.md) |
+| Active epic | E02. E01 stays open: its other tickets are not part of this run |
+| Blockers | None |
+| Last verified `main` | `de01c2ed` |
+| Last action | Mandate recorded, T03 and T04 dispatched |
+| Next action | Review and merge T03 and T04, then dispatch T08 and T11 |
+
+**Until version 4 is in the stores, nothing that ships in the phone app changes.** Releases are built from `main`, so:
+
+- `client-core/` is created from the phone's rules and the website uses it. The phone keeps its own copy.
+- One table of examples runs against both copies, so that a difference fails a test. The test that reads the phone's
+  files lives in `client-core/`: a push to `main` that changes any file under `mobile/` other than Markdown, a test
+  included, starts the mobile update workflow, which publishes to the preview app while automatic preview updates are on.
+- Each pull request shows that no file of the phone app changed and that the native fingerprints are the same.
+- The phone half of T04, T08, T13 and T14 is written in each ticket under "Remaining step: the phone". It waits for the
+  owner to say that version 4 is out. Such a ticket has the status `in-progress` until then.
+
+This safeguard comes from the thread that dispatched the work. The owner was told and may change it.
+
+**Every merge can be promoted.** No unfinished screen is visible after any single merge.
 
 ## Approval log
 
@@ -99,6 +130,13 @@ This project starts when version 4 is out. What has to happen before that launch
   `2313dddcfa08`, files of `epics/` in order of path sha256 `6109d8889d90`
 - D05, product, design and roadmap, amendment (T49, removing a calendar leaves it on the other devices, comes after version 4
   and before accounts): approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- Delivery mandate for eight tickets (T03, T04, T08, T11 to T15): given by human (owner), 2026-12-23, stage `end`, on T3
+  Code; thread "Local vs. Cloud Sync". First, about the four tickets of [Before version 4](../v4-launch/README.md): "ok you
+  remember the 4 tickets? can you dispatch them in a new orchestrator thread opus 5.6 high that will dispatch itself sub
+  agents to dispatch the tickets? auto until the end". Then, the same day: "also what tickets are about web parity? can we
+  dispatch them now also?". The dispatching thread reads "also" as the same mode, `auto until the end`, for the web parity
+  tickets and the three they depend on. It covers merges to `main` and what they start by themselves. It does not cover
+  production deploys, store builds, spending, secrets, external publication, mailboxes or production data
 
 ## Owner constraints
 
