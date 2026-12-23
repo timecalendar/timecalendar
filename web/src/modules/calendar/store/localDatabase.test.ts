@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto"
+import { forceCloseDatabase } from "fake-indexeddb"
 import { Dexie } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE_NAME, openLocalDatabase } from "./localDatabase"
@@ -28,6 +29,22 @@ const rowsOf = (tab: WorkspaceBackend) =>
 const addCalendar = (tab: WorkspaceBackend) =>
   writeWorkspace(tab, (tx) => tx.add("calendars", calendar))
 
+/** The connections that Dexie opened, last one last. */
+const connections: IDBDatabase[] = []
+const watchConnections = () => {
+  const open = indexedDB.open.bind(indexedDB)
+  return vi.spyOn(indexedDB, "open").mockImplementation((...args) => {
+    const request = open(...args)
+    request.addEventListener("success", () => connections.push(request.result))
+    return request
+  })
+}
+/** The browser closes the connection by itself. */
+const loseConnection = () =>
+  forceCloseDatabase(
+    connections.at(-1) as unknown as Parameters<typeof forceCloseDatabase>[0],
+  )
+
 /** What the next version of the website does to the database. */
 const upgrade = () =>
   new Promise<void>((resolve, reject) => {
@@ -42,6 +59,8 @@ const upgrade = () =>
 
 beforeEach(() => localStorage.clear())
 afterEach(async () => {
+  vi.restoreAllMocks()
+  connections.length = 0
   for (const tab of tabs.splice(0)) tab.close()
   await Dexie.delete(DATABASE_NAME)
 })
@@ -113,6 +132,38 @@ describe("openLocalDatabase", () => {
   })
 })
 
+describe("a connection closed by the browser", () => {
+  it("is opened again, and the page goes on", async () => {
+    watchConnections()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    loseConnection()
+    await addCalendar(tab)
+    expect(await rowsOf(tab)).toEqual([calendar])
+    expect(onOutdated).not.toHaveBeenCalled()
+  })
+
+  // Cleared site data: the browser is still deleting when the page opens again.
+  it("is opened again at the next edit when the first try fails", async () => {
+    const open = watchConnections()
+    const tab = await openTab()
+    const tries = open.mock.calls.length
+    open.mockImplementationOnce(() => {
+      throw new DOMException("Deleting", "AbortError")
+    })
+    loseConnection()
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(tries + 1))
+    await addCalendar(tab)
+    expect(await rowsOf(tab)).toEqual([calendar])
+  })
+
+  it("is not opened again once the page left the database", async () => {
+    const tab = await openTab()
+    tab.close()
+    await expect(addCalendar(tab)).rejects.toThrow()
+  })
+})
+
 describe("a page older than the database", () => {
   it("lets the update pass, is told so, and can no longer write", async () => {
     const onOutdated = vi.fn()
@@ -121,6 +172,34 @@ describe("a page older than the database", () => {
     await upgrade()
     expect(onOutdated).toHaveBeenCalledOnce()
     await expect(addCalendar(tab)).rejects.toThrow()
+  })
+
+  it("is told so, and cannot write, after the browser closed its connection", async () => {
+    watchConnections()
+    const onOutdated = vi.fn()
+    const tab = await openTab(onOutdated)
+    await addCalendar(tab)
+    vi.restoreAllMocks()
+    // Closed first: it does not see the update that comes next.
+    loseConnection()
+    await upgrade()
+    await expect(
+      writeWorkspace(tab, (tx) => tx.set("calendars", "c1", { name: "M1" })),
+    ).rejects.toMatchObject({ name: "OutdatedPageError" })
+    expect(onOutdated).toHaveBeenCalled()
+    const later = await openTab()
+    const onRows = vi.fn()
+    later.watch("calendars", onRows, fail)
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
+  })
+
+  it("cannot write either when it opens after the update", async () => {
+    await openTab().then((tab) => tab.close())
+    await upgrade()
+    const tab = await openTab()
+    await expect(addCalendar(tab)).rejects.toMatchObject({
+      name: "OutdatedPageError",
+    })
   })
 
   it("is told so when it opens after the update, and still reads", async () => {

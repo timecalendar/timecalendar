@@ -1,4 +1,5 @@
 import { Dexie, liveQuery, type Table, type Transaction } from "dexie"
+import { OutdatedPageError } from "./storeErrors"
 import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
 import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
 
@@ -58,6 +59,8 @@ const tableAccess = (transaction: Transaction): TableAccess => {
   }
 }
 
+const isNewer = (database: IDBDatabase) => database.version > NATIVE_VERSION
+
 /**
  * Opens the browser's database; rejects when the browser refuses. `onOutdated`
  * is called once this page's code is older than the database, or when another
@@ -67,30 +70,57 @@ export async function openLocalDatabase(
   onOutdated: () => void,
 ): Promise<WorkspaceBackend> {
   const db = createDatabase()
-  const closeForGood = () => {
-    // Without this option Dexie opens the new database again by itself, and
-    // writes rows of the old shape into it.
+  let left = false
+  const leave = () => {
+    left = true
+    // Without this option Dexie opens the new database again by itself.
     db.close({ disableAutoOpen: true })
-    onOutdated()
   }
   db.on("versionchange", () => {
-    closeForGood()
+    leave()
+    onOutdated()
     return false
   })
+  // Dexie does open it again when the browser closes the connection (cleared
+  // site data, a lost connection). Meanwhile this page misses `versionchange`,
+  // so every opening checks the version.
+  db.on(
+    "ready",
+    () => {
+      const connection = db.backendDB()
+      if (isNewer(connection)) onOutdated()
+      connection.addEventListener("close", () => {
+        // Dexie has to notice the close first.
+        queueMicrotask(() => {
+          db.open().catch(() => undefined)
+        })
+      })
+    },
+    true,
+  )
   await db.open()
-  if (db.backendDB().version > NATIVE_VERSION) onOutdated()
 
   return {
-    transaction: (work) =>
-      db.transaction("rw", TABLES as string[], (transaction) =>
-        work(tableAccess(transaction)),
-      ),
+    transaction: async (work) => {
+      // Dexie never tries again after an opening that failed, for example while
+      // the browser was still deleting the site data.
+      if (!left) await db.open()
+      return db.transaction("rw", TABLES as string[], (transaction) => {
+        // The connection of the transaction itself: nothing can have replaced
+        // it since the check. Rows of the old shape never reach a newer schema.
+        if (isNewer(transaction.idbtrans.db)) {
+          onOutdated()
+          throw new OutdatedPageError()
+        }
+        return work(tableAccess(transaction))
+      })
+    },
     watch: (name, onRows, onError) => {
       const subscription = liveQuery(() =>
         (db.table(name) as RowTable<typeof name>).toArray(),
       ).subscribe({ next: onRows, error: onError })
       return () => subscription.unsubscribe()
     },
-    close: () => db.close({ disableAutoOpen: true }),
+    close: leave,
   }
 }
