@@ -1,0 +1,2 @@
+import init from "@sqlite.org/sqlite-wasm"
+self.onmessage = async () => { try { const s: any = await (init as any)({ locateFile: () => "/sqlite3.wasm" }); const pool = await s.installOpfsSAHPoolVfs({ name: "tc" }); const db = new pool.OpfsSAHPoolDb("/tc.sqlite"); db.exec("create table if not exists t(a); insert into t values(1)"); self.postMessage("ok rows=" + db.selectValue("select count(*) from t")) } catch (e: any) { self.postMessage("FAILED " + e.name + ": " + String(e.message).slice(0, 160)) } }

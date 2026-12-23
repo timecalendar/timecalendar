@@ -1,0 +1,36 @@
+R01-R6 | R01's rule: a CLEAN record missing from a full pull is deleted, unsent ones are kept | first failure after 12 scripts, 1.3s: P2: subject/chemistry is gone from account 0, and nobody deleted it
+R06-3 | a record missing from a full pull is deleted locally | first failure after 12 scripts, 1.2s: P2: subject/chemistry is gone from account 0, and nobody deleted it
+R06-1 | latest row wins instead of latest field | first failure after 2 scripts, 0.4s: P4: subject/algebra.note ends as "note-5", although device 0 had replaced it with null
+R06-2 | cursor saved before the data | first failure after 49 scripts, 4.7s: P1: after settling, calendar/00000000-0000-4000-8000-000000000001 is {"createdAt":"2026-09-01T08:00:00.000Z","name":"name-1","token":"token-3f64610c-2","visible
+R06-5 | server key is the record id alone | first failure after 3 scripts, 1.3s: P1: after settling, exam/uid:ade-1 is {"choice":"forced"} on device 0 and undefined on the server
+R06-7a | cursor from a Postgres sequence, no account lock | first failure after 12 scripts, 2.0s: P4: personalEvent/00000000-0000-4000-8000-000000000004.time ends as {"endsAt":"2026-09-21T19:43:20.000Z","startsAt":"2026-09-21T18:13:20.000Z"}, although device
+V5b | cursor from updated_at = now(), no account lock | first failure after 12 scripts, 2.6s: P4: personalEvent/00000000-0000-4000-8000-000000000004.time ends as {"endsAt":"2026-09-21T19:43:20.000Z","startsAt":"2026-09-21T18:13:20.000Z"}, although device
+V3b | last write by client clock, whole record (what an updatedAt column gives) | first failure after 2 scripts, 0.2s: P4: subject/algebra.note ends as "note-5", although device 0 had replaced it with null
+V3 | last write by client clock, per field | first failure after 109 scripts, 19.1s: P4: calendar/https://ade.example/group-a.ics.visible ends as true, although device 0 had replaced it with false
+X-16 | an accepted command is forgotten before a pull has passed it (R06 as written; bug found in this prototype) | first failure after 535 scripts, 71.8s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+R06-10 | a pull creates new commands | first failure after 9 scripts, 2.3s: P8: device 0 still had work after 80 requests
+R06-4 | server does not remember command UUIDs | 
+(stopped at the time limit)R06-4: no failure after 533 scripts, 13270 actions, stopped at the time limit
+
+R06-6 | a move renumbers every item | first failure after 535 scripts, 70.1s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+R06-8 | start and end merge separately | first failure after 487 scripts, 61.2s: P4: personalEvent/00000000-0000-4000-8000-000000000005 ends before it starts: {"endsAt":"2026-09-21T23:25:20.000Z","startsAt":"2026-09-22T00:32:20.000Z"}
+R06-lit-restore | R06 2.3 as written: after a server restore the cloud value wins | first failure after 12 scripts, 0.5s: P4: personalEvent/00000000-0000-4000-8000-000000000004.time ends as {"endsAt":"2026-09-21T19:43:20.000Z","startsAt":"2026-09-21T18:13:20.000Z"}, although device
+R06-9 | deletes made while signed out are sent | first failure after 467 scripts, 54.5s: P2: personalEvent/00000000-0000-4000-8000-000000000004 is gone from account 0, and nobody deleted it
+R06-11 | undo restores the task under its old id | first failure after 334 scripts, 32.7s: P2: checklistItem/00000000-0000-4000-8000-000000000013 is gone from account 1, and nobody deleted it
+X-15 | a repeated command returns its result but not the current record (R06 as written) | first failure after 219 scripts, 16.2s: P1: after settling, calendar/00000000-0000-4000-8000-000000000001 is {"createdAt":"2026-09-01T08:00:00.000Z","name":"name-1","token":"token-8e47ace2-2","visible
+X-0 | a full merge gives unsent creates a new UUID (bug found in this prototype) | first failure after 535 scripts, 49.2s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+R06-lit-fill | R06 2.3 as written: local fills every empty cloud field, also one that was cleared | first failure after 535 scripts, 48.3s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+X-4 | epoch not changed after a restore | first failure after 12 scripts, 0.6s: P4: personalEvent/00000000-0000-4000-8000-000000000004.time ends as {"endsAt":"2026-09-21T19:43:20.000Z","startsAt":"2026-09-21T18:13:20.000Z"}, although device
+X-3 | a repeated command answers a plain ok instead of its first result | first failure after 195 scripts, 11.5s: P7: device 0 set personalEvent/00000000-0000-4000-8000-000000000004.title to "long-6-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+X-5 | return after Keep resumes from the old cursor | first failure after 51 scripts, 3.1s: P8: device 1 still had work after 80 requests
+X-7 | a pull overwrites unsent changes | first failure after 12 scripts, 2.1s: P7: device 0 set calendar/00000000-0000-4000-8000-000000000001.visible to false, not sent yet, but now shows true
+X-1 | no account row lock | first failure after 535 scripts, 40.6s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+X-8 | a pull brings back a record whose delete is unsent | first failure after 44 scripts, 3.1s: P7: device 0 deleted calendar/00000000-0000-4000-8000-000000000001, and a download brought it back before the delete was sent
+X-10 | saving sends unchanged fields too (R06 C17) | first failure after 97 scripts, 8.5s: P4: exam/uid:ade-2.choice ends as "dismissed", although device 0 had replaced it with "auto"
+X-12 | a new UUID for every retry | first failure after 16 scripts, 1.1s: killed
+X-2 | command UUIDs checked before the lock is taken | first failure after 535 scripts, 45.2s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+X-14 | a refused command blocks the queue | first failure after 1 scripts, 0.6s: P8: device 0 still had work after 80 requests
+X-11 | edits made while signed out are not queued | first failure after 355 scripts, 25.9s: P7: device 1 set calendar/00000000-0000-4000-8000-000000000001.name to "name-11", not sent yet, but now shows "name-9"
+X-6 | no full pull after an app upgrade | first failure after 535 scripts, 42.8s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+X-9 | server does not delete the tasks of a deleted event | first failure after 535 scripts, 39.5s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"
+X-13 | a late task for a deleted event is accepted | first failure after 535 scripts, 38.2s: P4: subject/chemistry.customTitle ends as "customTitle-4", although device 1 had replaced it with "customTitle-5"

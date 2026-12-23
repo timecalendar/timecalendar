@@ -1,0 +1,18 @@
+Postgres sequence
+  B commits while A is still open
+  laptop, first pull : sees [B]
+  laptop, second pull: sees []
+  laptop, third pull : sees []
+  => A IS NEVER SEEN
+updated_at = now()
+  B commits while A is still open
+  laptop, first pull : sees [B]
+  laptop, second pull: sees []
+  laptop, third pull : sees []
+  => A IS NEVER SEEN
+per-account counter
+  B waits for A
+  laptop, first pull : sees []
+  laptop, second pull: sees [A,B]
+  laptop, third pull : sees []
+  => nothing lost

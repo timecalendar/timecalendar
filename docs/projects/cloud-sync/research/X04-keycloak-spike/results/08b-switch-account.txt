@@ -1,0 +1,17 @@
+
+## max_age=0, then the 'restart login' icon
+first page: fields=["password","login"] "TimeCalendar Connectez-vous à votre compte Courriel Redémarrer la connexion Merci de vous authentifier à nouveau pour continuer Mot de passe Mot de passe oublié ? Connexion"
+after 'restart login': fields=["username","password","rememberMe","login"] "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrem"
+
+## end the browser session first, with the ID token the app got through that same session
+logout: no page: fr.samuelprak.timecalendar://oauth/callback
+next sign-in: fields=["username","password","rememberMe","login"] "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrem"
+app offline session afterwards: 200 OK
+web session afterwards: 400 {"error":"invalid_grant","error_description":"Session not active"}
+
+## same, but the app's own sign-in happened in another session (or the app never signed in)
+logout with the app's ID token (user B) while the browser is user A: fields=["confirmLogout"] "TimeCalendar Déconnexion Êtes-vous sûr de vouloir vous déconnecter ?"
+next sign-in: no page: fr.samuelprak.timecalendar://oauth/callback
+logout with client_id only: fields=["confirmLogout"] "TimeCalendar Déconnexion Êtes-vous sûr de vouloir vous déconnecter ?"
+after confirming: no page: fr.samuelprak.timecalendar://oauth/callback
+next sign-in: fields=["username","password","rememberMe","login"] "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrem"

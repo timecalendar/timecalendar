@@ -1,0 +1,35 @@
+
+## fullscope
+access token aud / resource_access: {"aud":["app","account"],"ra":{"account":{"roles":["manage-account","manage-account-links","view-profile"]}}}
+first page: 200 "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+after signing in again: 200 "TimeCalendar Lien Apple Voulez-vous lier votre compte avec Apple ? Continuer Annuler" fields=["continue","cancel-aia"]
+after confirming: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=idp_link&kc_action_status=success&code=..
+linked: ["apple"]
+phone refresh afterwards: 200 OK
+
+## nofull-norole
+access token aud / resource_access: {"aud":"app"}
+first page: 200 "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+after signing in again: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=ab465a87-d05e-42b8-89ce-3480b33cc201&kc_action_status=error&code=..
+linked: []
+phone refresh afterwards: 200 OK
+
+## nofull-role
+access token aud / resource_access: {"aud":["app","account"],"ra":{"account":{"roles":["manage-account-links"]}}}
+first page: 200 "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+after signing in again: 200 "TimeCalendar Lien Apple Voulez-vous lier votre compte avec Apple ? Continuer Annuler" fields=["continue","cancel-aia"]
+after confirming: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=idp_link&kc_action_status=success&code=..
+linked: ["apple"]
+phone refresh afterwards: 200 OK
+
+## user-lacks-role
+access token aud / resource_access: {"aud":"app"}
+first page: 200 "TimeCalendar Connectez-vous à votre compte Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+after signing in again: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=aafff1ac-fb19-4c9a-bed5-816047f2dfc6&kc_action_status=error&code=..
+linked: []
+phone refresh afterwards: 200 OK
+
+## Apple identity already used by another TimeCalendar account
+second account through Apple: back in the app: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&code=..
+link attempt: 400 "TimeCalendar Nous sommes désolés... L'identité fédérée retournée par Apple est déjà liée à un autre utilisateur." fields=[]
+linked: []

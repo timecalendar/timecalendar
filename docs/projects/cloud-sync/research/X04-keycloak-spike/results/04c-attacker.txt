@@ -1,0 +1,25 @@
+Keycloak 26.8.4 asks only for the email at registration when verifyEmail is on; the password comes after the link
+attacker registers: 200 "TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse victim@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? Cliquez ici pour renvoyer le" fields=[]
+account state: {"emailVerified":false,"requiredActions":["VERIFY_EMAIL","UPDATE_PASSWORD"]}
+mail the victim receives: Vérification du courriel | Quelqu'un vient de créer un compte TimeCalendar avec cette adresse de courriel. Si vous êtes à l'origine de cette requête, veuillez cliquer sur le lien ci-dessous afin de vérifier votre adresse de courriel http://localho
+victim with Google: 200 "TimeCalendar Ce compte existe déjà L'utilisateur avec email victim@example.test existe déjà. Que souhaitez-vous faire ? Vérifiez le profil Ajouter au compte existant" fields=["submitAction","submitAction"]
+victim chooses to link: 200 "TimeCalendar Associer avec Google Vous devez vérifier votre adresse de courriel pour lier votre compte avec Google. Un courriel avec des instructions pour associer le compte victim@example.test sur Google avec votre compte TimeCalendar vous a été envoyé. Vous n'avez pas reçu le courriel ? Cliquez ici pour renvoyer le courriel. S" fields=[]
+second mail: Association avec Google
+victim opens the link: 200 "TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse victim@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? Cliquez ici pour renvoyer le" fields=[]
+third mail, sent on its own: Vérification du courriel
+victim opens the third mail: 200 "TimeCalendar Mise à jour du mot de passe Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettre" fields=["password-new","password-confirm","logout-sessions","login"]
+victim sets a password although they use Google: back in the app: fr.samuelprak.timecalendar://oauth/callback
+account state: {"emailVerified":true,"requiredActions":[],"linked":["google"],"credentials":["password"]}
+victim is signed in as: true
+ATTACKER signs in with their own password: 200 "TimeCalendar Connectez-vous à votre compte Courriel Nom d'utilisateur ou mot de passe invalide. Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+
+## variant: the victim clicks the attacker's verification mail (in another browser) while the attacker's tab stays open
+victim opens the link: 200 "TimeCalendar Validation de ladresse de courriel Confirmez la validité de l'adresse de courriel victim2@example.test. » Cliquez ici pour continuer" fields=[]
+victim confirms: 200 "TimeCalendar Mise à jour du mot de passe Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettre" fields=["password-new","password-confirm","logout-sessions","login"]
+account state: {"emailVerified":true,"requiredActions":["UPDATE_PASSWORD"]}
+attacker reloads the old tab: 200 "TimeCalendar Connectez-vous à votre compte Le délai pour la tentative de connexion est expiré. Le processus de connexion va reprendre du début. Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+attacker signs in again: 200 "TimeCalendar Connectez-vous à votre compte Courriel Nom d'utilisateur ou mot de passe invalide. Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement" fields=["username","password","rememberMe","login"]
+
+## provider says email_verified=false while trustEmail is on
+google, claim false: 200 "TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse unverified-google@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? Cliquez ici pour " fields=[]
+apple, claim absent: back in the app: fr.samuelprak.timecalendar://oauth/callback

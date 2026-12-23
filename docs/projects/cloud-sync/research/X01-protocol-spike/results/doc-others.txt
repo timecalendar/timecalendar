@@ -1,0 +1,10 @@
+document: first failure after 79 scripts, 4.0s: P3: personalEvent/00000000-0000-4000-8000-000000000003 was deleted on the server and is live again
+document: FAILED after 79 scripts, 25 shrinks, 37.7s (seed 21, path 78:2:4:5:6:8:8:0:8:2:2:6:7:15:15:17:19:19:20:19:19:19:19:19:19:19)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [checklistItem,subject]
+  delete d=0 kind=0 n=0
+  clone d=3
+  add d=2 kind=0 n=0
+  sync d=2 fates=[]
+  restore 
+  edit d=0 kind=0 n=0 field=0
+=> P3: checklistItem/00000000-0000-4000-8000-000000000001 was deleted on the server and is live again

@@ -1,0 +1,11 @@
+document | a cleared note stays cleared after Keep and return | ok
+document | lost answer, Keep, newer edit elsewhere, return (no restore) | ok
+document | two pushes at once, one slow to commit, a third phone reads | ok
+document | accepted, then a server restore before the next pull | ok
+document | the same request twice at the same moment | ok
+document | a phone moves a task while another phone moves another one | ok
+document | one phone moves the start of an event, another moves its end | ok
+document | a task deleted while signed out comes back at sign-in | ok
+document | a write is accepted, its answer is lost, another phone edits the same field | FAILS P4: subject/algebra.customTitle ends as "customTitle-2", although device 0 had replaced it with "customTitle-3"
+document | an event is deleted while another phone adds a task to it | ok
+document | an app update brings a field the old app skipped | ok

@@ -1,0 +1,9 @@
+mobile refresh_expires_in: 31536000
+web offline refresh_expires_in: 2592000
+mobile refresh: 200 OK
+roles in the mobile access token: {"account":{"roles":["manage-account-links"]}}
+link Apple: success
+sign in with that Apple id reaches the same account: true
+max_age=0 with a live session, links: ["Mot de passe oublié ?","Se connecter avec Apple"]
+deletion client deletes the user: 204
+export bytes: 90212

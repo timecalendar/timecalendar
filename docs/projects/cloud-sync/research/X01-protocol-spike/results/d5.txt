@@ -1,0 +1,9 @@
+document: first failure after 213 scripts, 15.8s: P4: calendar/https://ade.example/group-a.ics.visible ends as false, although device 2 had replaced it with true
+document: FAILED after 213 scripts, 22 shrinks, 25.1s (seed 5, path 212:1:1:2:2:4:5:5:10:9:10:11:2:13:15:12:1:15:15:15:12:12:12)
+2 devices, 1 account(s), all signed in to account 0, 0 shared record(s), kinds [subject]
+  add d=0 kind=0 n=0
+  clone d=0
+  edit d=2 kind=0 n=0 field=0
+  sync d=2 fates=[]
+  delete d=0 kind=0 n=0
+=> P4: subject/algebra.customTitle ends as "customTitle-1", although device 2 had replaced it with "customTitle-2"

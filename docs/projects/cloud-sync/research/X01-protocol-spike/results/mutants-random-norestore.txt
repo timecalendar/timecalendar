@@ -1,0 +1,19 @@
+R06-4 | server does not remember command UUIDs | first failure after 28 scripts, 9.7s: P4: checklistItem/00000000-0000-4000-8000-000000000004.content ends as "content-3", although device 0 had replaced it with "content-4"
+X-1 | no account row lock | 
+(stopped at the time limit)X-1: no failure after 708 scripts, 16911 actions, stopped at the time limit
+
+X-2 | command UUIDs checked before the lock is taken | 
+(stopped at the time limit)X-2: no failure after 680 scripts, 16236 actions, stopped at the time limit
+
+X-6 | no full pull after an app upgrade | 
+(stopped at the time limit)X-6: no failure after 687 scripts, 16403 actions, stopped at the time limit
+
+X-9 | server does not delete the tasks of a deleted event | 
+(stopped at the time limit)X-9: no failure after 672 scripts, 16017 actions, stopped at the time limit
+
+X-13 | a late task for a deleted event is accepted | 
+(stopped at the time limit)X-13: no failure after 689 scripts, 16440 actions, stopped at the time limit
+
+R06-lit-fill | R06 2.3 as written: local fills every empty cloud field, also one that was cleared | 
+(stopped at the time limit)R06-lit-fill: no failure after 678 scripts, 16186 actions, stopped at the time limit
+

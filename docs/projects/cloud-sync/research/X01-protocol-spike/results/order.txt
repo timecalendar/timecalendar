@@ -1,0 +1,1 @@
+P10 ok: same set of records in both orders, 60 pairs. In 7 of them some field values differ, because the first phone to join wins a tie.

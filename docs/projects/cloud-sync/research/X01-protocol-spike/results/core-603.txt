@@ -1,0 +1,2 @@
+core: first failure after 1533 scripts, 158.6s: P4: subject/history.emoji ends as "emoji-3", although device 0 had replaced it with null
+core: failed, shrinking cut short after 2067 scripts, 52628 actions, stopped at the time limit

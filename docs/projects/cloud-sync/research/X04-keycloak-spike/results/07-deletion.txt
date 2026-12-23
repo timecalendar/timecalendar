@@ -1,0 +1,19 @@
+
+## which rights the deletion client needs
+without scope kc-admin-api: GET user: 401
+with scope kc-admin-api: GET user: 200
+
+## delete a user with a live offline session
+before: {"refreshWorks":"200 OK"}
+userinfo before: 200 
+DELETE user: 204
+DELETE again: 404
+refresh afterwards: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+userinfo afterwards: 401 Bearer realm="tc-delete", error="invalid_token", error_description="user_session_not_found"
+introspection afterwards: {"active":false}
+seconds the access token still passes a signature and expiry check: 299
+
+## sign up again with the same Google identity
+new subject: true
+accounts with this address: 1
+old refresh token after re-signup: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}

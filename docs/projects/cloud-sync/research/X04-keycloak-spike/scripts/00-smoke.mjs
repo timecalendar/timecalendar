@@ -1,0 +1,13 @@
+import { createRealm, createUser, App, Browser, claims, brief, nextSocialUser, socialLog } from "./lib.mjs"
+const realm = await createRealm("tc-smoke")
+await createUser(realm, "smoke@example.test")
+const app = new App(realm), b = new Browser()
+const t = await app.exchange(await app.passwordLogin(b, "smoke@example.test"))
+console.log(Object.keys(t), t.refresh_expires_in, claims(t.refresh_token))
+console.log("refresh", brief(await app.refresh(t.refresh_token)))
+await nextSocialUser({ sub: "g-1", email: "social@example.test", email_verified: true })
+const b2 = new Browser()
+const p = await b2.go(app.authUrl())
+console.log(p.links.map((l) => [l.id, l.text]), p.visibleFields, p.text.slice(0, 200))
+const p2 = await b2.go(new URL(p.link("broker/google"), p.url).href)
+console.log(p2.url.slice(0, 80), p2.text.slice(0, 300), await socialLog())

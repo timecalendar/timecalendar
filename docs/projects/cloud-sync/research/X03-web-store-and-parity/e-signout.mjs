@@ -1,0 +1,5 @@
+import { serve, launch, open } from "./lib.mjs"; const n = process.argv[2]; const s = await serve(); const b = await launch(n)
+for (const guard of [false, true]) { const c = await b.newContext(); const a = await open(c, s.url + "/sync.html?tab=A"), z = await open(c, s.url + "/sync.html?tab=B"); await a.evaluate(() => edit("ev/1", { title: "secret" })); await z.evaluate((g) => { if (g) db.on("versionchange", () => { db.close({ disableAutoOpen: true }); return false }); watch() }, guard); await z.waitForTimeout(200)
+  const del = await a.evaluate(() => { const t = performance.now(); return Dexie.delete("tc-acc1").then(() => `deleted in ${(performance.now() - t).toFixed(0)}ms`) }); await z.waitForTimeout(200)
+  const w = await z.evaluate(() => edit("ev/2", { title: "written after sign-out" }).then(() => "write SUCCEEDED", (e) => "write refused " + e.name)); const left = await a.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)); console.log(n, `E guard=${guard}: ${del}; other tab: ${w}; databases left: ${JSON.stringify(left)}`); await c.close() }
+await b.close(); s.close()

@@ -1,0 +1,40 @@
+
+## live browser session, password user
+nothing: no page, straight back
+   auth_time: old
+prompt=login: fields=["password","login"] providers=[] "TimeCalendar Connectez-vous à votre compte Courriel Redémarrer la connexion Merci de vous authentifier à nouveau pour continuer Mot de passe Mot de passe oublié ? Connexion"
+   after typing the password, auth_time: new
+max_age=0: fields=["password","login"] providers=[] "TimeCalendar Connectez-vous à votre compte Courriel Redémarrer la connexion Merci de vous authentifier à nouveau pour continuer Mot de passe Mot de passe oublié ? Connexion"
+   after typing the password, auth_time: new
+prompt=select_account: no page, straight back
+   auth_time: old
+prompt=login + kc_idp_hint=apple: fields=[] providers=[] "TimeCalendar Nous sommes désolés... Vous êtes déjà authentifié avec un autre utilisateur 'pw&#64;example.test' dans cette session. Merci de d'abord vous déconnecter."
+
+## live browser session, Apple-only user
+nothing: no page, straight back
+   auth_time: old
+prompt=login: fields=["password","login"] providers=["Se connecter avec Apple"] "TimeCalendar Connectez-vous à votre compte Courriel Redémarrer la connexion Merci de vous authentifier à nouveau pour continuer Mot de passe Mot de passe oublié ? Connexion ou Se connecter avec Apple"
+max_age=0: fields=["password","login"] providers=["Se connecter avec Apple"] "TimeCalendar Connectez-vous à votre compte Courriel Redémarrer la connexion Merci de vous authentifier à nouveau pour continuer Mot de passe Mot de passe oublié ? Connexion ou Se connecter avec Apple"
+prompt=select_account: no page, straight back
+   auth_time: old
+prompt=login + kc_idp_hint=apple: no page, straight back
+   auth_time: new
+   sent to the provider: {"prompt":"login","max_age":null,"login_hint":null}
+
+## what each provider receives (fresh browser, click the button)
+prompt=login -> mock apple (no prompt configured): {"prompt":"login","max_age":null,"login_hint":null,"ui_locales":null}
+prompt=login -> mock google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"ui_locales":null}
+prompt=login -> built-in Google (no prompt configured): {"prompt":"login","max_age":null,"login_hint":null,"scope":"openid email"}
+prompt=login -> built-in Google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"scope":"openid email"}
+max_age=0 -> mock apple (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"ui_locales":null}
+max_age=0 -> mock google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"ui_locales":null}
+max_age=0 -> built-in Google (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"scope":"openid email"}
+max_age=0 -> built-in Google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"scope":"openid email"}
+nothing -> mock apple (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"ui_locales":null}
+nothing -> mock google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"ui_locales":null}
+nothing -> built-in Google (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"scope":"openid email"}
+nothing -> built-in Google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"scope":"openid email"}
+login_hint + ui_locales=fr -> mock apple (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"ui_locales":null}
+login_hint + ui_locales=fr -> mock google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"ui_locales":null}
+login_hint + ui_locales=fr -> built-in Google (no prompt configured): {"prompt":null,"max_age":null,"login_hint":null,"scope":"openid email"}
+login_hint + ui_locales=fr -> built-in Google (prompt=select_account configured): {"prompt":"select_account","max_age":null,"login_hint":null,"scope":"openid email"}

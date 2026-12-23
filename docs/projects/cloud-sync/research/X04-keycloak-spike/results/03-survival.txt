@@ -1,0 +1,56 @@
+
+## forgot password on a computer, "sign out other sessions" not ticked
+fields on the new password page: ["password-new","password-confirm","logout-sessions","login"]
+box ticked by default: false
+computer ends on: http://localhost:39999/auth/callback
+phone refresh: 200 OK
+
+## forgot password on a computer, "sign out other sessions" ticked
+fields on the new password page: ["password-new","password-confirm","logout-sessions","login"]
+box ticked by default: false
+computer ends on: http://localhost:39999/auth/callback
+phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+
+## change password in the app (kc_action=UPDATE_PASSWORD), "sign out other sessions" not ticked
+first page in the same browser: ["username","password","rememberMe","login"]
+page fields: ["password-new","password-confirm","logout-sessions","login","cancel-aia"]
+ends on: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=UPDATE_PASSWORD&kc_action_status=success&code=..
+code in that callback exchanged for new tokens, then refreshed: 200 OK
+same phone refresh: 200 OK
+other phone refresh: 200 OK
+
+## change password in the app (kc_action=UPDATE_PASSWORD), "sign out other sessions" ticked
+first page in the same browser: ["username","password","rememberMe","login"]
+page fields: ["password-new","password-confirm","logout-sessions","login","cancel-aia"]
+ends on: fr.samuelprak.timecalendar://oauth/callback?state=..&session_state=..&iss=..&kc_action=UPDATE_PASSWORD&kc_action_status=success&code=..
+code in that callback exchanged for new tokens, then refreshed: 200 OK
+same phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+other phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+
+## normal logout from the browser (RP-initiated, id_token_hint)
+logout ends on: fr.samuelprak.timecalendar://oauth/callback
+browser session gone, next sign-in shows: ["username","password","rememberMe","login"]
+phone refresh: 200 OK
+
+## logout endpoint called with the refresh token
+logout: 204
+phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+
+## revocation endpoint called with the refresh token
+revoke: 200
+phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+
+## user disabled, no refresh while disabled, then enabled
+phone refresh: 200 OK
+
+## user disabled, phone refreshes while disabled, then enabled
+while disabled: 400 {"error":"invalid_grant","error_description":"User disabled"}
+after enabling: 200 OK
+
+## admin 'logout user' (what nest-shared logoutUser calls)
+phone refresh: 400 {"error":"invalid_grant","error_description":"Offline user session not found"}
+offline sessions still listed: 0
+sign in again, refresh: 200 OK
+
+## email changed by the admin
+phone refresh: 200 OK

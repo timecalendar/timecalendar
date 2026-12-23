@@ -1,0 +1,16 @@
+
+## scope "openid email"
+online sessions after the login page, before the code exchange: 1
+online sessions after the code exchange: 1
+cookies left: ["AUTH_SESSION_ID","KC_AUTH_SESSION_HASH","KEYCLOAK_IDENTITY","KEYCLOAK_SESSION"]
+next sign-in in the same browser: goes straight back to the app (single sign-on)
+
+## scope "openid email offline_access"
+online sessions after the login page, before the code exchange: 1
+online sessions after the code exchange: 0
+cookies left: ["AUTH_SESSION_ID","KC_AUTH_SESSION_HASH","KEYCLOAK_IDENTITY","KEYCLOAK_SESSION"]
+next sign-in in the same browser: login page, fields ["username","password","rememberMe","login"]
+
+## web session first (no offline_access), then the app signs in with offline_access
+app sign-in: no page, straight back to the app
+online sessions after: 1

@@ -1,0 +1,5 @@
+restart until the realm answers: 31s
+phone refresh (offline session): 200 OK
+phone that lost its last answer, same token after the restart: 200 OK
+web refresh (normal session): 200 OK
+browser single sign-on: still signed in

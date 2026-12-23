@@ -1,0 +1,14 @@
+### R06-6: a move renumbers every item
+(stopped at the time limit)R06-6: no failure after 561 scripts, 13629 actions, stopped at the time limit
+
+### V5b: cursor from updated_at = now(), no account lock
+(stopped at the time limit)V5b: no failure after 578 scripts, 14017 actions, stopped at the time limit
+
+### R06-7a: cursor from a Postgres sequence, no account lock
+(stopped at the time limit)R06-7a: no failure after 561 scripts, 13629 actions, stopped at the time limit
+
+### X-10: saving sends unchanged fields too (R06 C17)
+X-10: first failure after 338 scripts, 28.7s: P4: exam/uid:ade-2.choice ends as "forced", although device 1 had replaced it with "dismissed"
+
+(stopped at the time limit)X-10: failed, shrinking cut short after 540 scripts, 10097 actions, stopped at the time limit
+

@@ -1,0 +1,1 @@
+const w = new Worker("/opfs.worker.js", { type: "module" }); (window as any).start = () => new Promise((r) => { w.onmessage = (e) => r(e.data); w.onerror = (e) => r("worker error " + e.message); w.postMessage(0); setTimeout(() => r("timeout"), 8000) }); (window as any).ready = true

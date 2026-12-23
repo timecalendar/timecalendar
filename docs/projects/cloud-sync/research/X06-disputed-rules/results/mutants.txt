@@ -1,0 +1,56 @@
+without a bug: {"F1":["copy 10","copy 11","rollback 1","rollback 5"],"F2":["copy 14","copy 16"],"F3":["copy 10","copy 11","rollback 1"],"F3T":["rollback 1"]}
+F1/overwrites | a pull overwrites an unsent field | hand-written: 7 (downgrade 3; keep 1; keep 2) | seed 1: P7 after 13, seed 2: P7 after 29
+F3T/noIds | the server does not remember ids | hand-written: 4 (copy 14; copy 16; slow request) | seed 1: P4 after 117, seed 2: P4 after 152
+F1/newId | a new id at every try | hand-written: 15 (copy 1; copy 2; copy 3) | seed 1: P4 after 127, seed 2: not found in 325
+F1/noIds | the server does not remember ids | hand-written: 15 (copy 1; copy 2; copy 3) | seed 1: P4 after 127, seed 2: not found in 324
+F1/oldEpoch | the epoch stays the same after a restore | hand-written: 7 (restore 1; restore 5; restore 6) | seed 1: P1 after 266, seed 2: P1 after 59
+F3T/noProof | the server does not use the replaced ids as proof | hand-written: 2 (slow request; slow request, and its answer is lost) | seed 1: not found in 400, seed 2: P4 after 152
+F3T/also | a new edit forgets the id it replaced | hand-written: 2 (slow request; slow request, and its answer is lost) | seed 1: not found in 400, seed 2: P4 after 152
+F3T/noRepair | nobody repairs after a restore | hand-written: 2 (restore 1; restore twice 1) | seed 1: not found in 400, seed 2: not found in 379
+F3T/zero | A02 5.1 as written: 0 against 0 lets the older copy win | hand-written: none | seed 1: not found in 400, seed 2: not found in 380
+F3T/noAccepted | `base` ignores what the server took since the last pull | hand-written: none | seed 1: not found in 400, seed 2: not found in 385
+F1/absent | a record missing from a full download is deleted here | hand-written: 3 (rollback 2; restore 3; restore twice 3) | seed 1: P2 after 54, seed 2: P2 after 12
+F3T/noCap | `base` is not capped at the restore point | hand-written: none | seed 1: not found in 400, seed 2: not found in 391
+F1/forgets | an accepted row is deleted at once, not after a pull | hand-written: 1 (X01 accepted, then a server restore before the next pull) | seed 1: not found in 393, seed 2: not found in 378
+F1/undelete | a pull brings back a record whose delete is unsent | hand-written: none | seed 1: P7 after 37, seed 2: P7 after 144
+F3/overwrites | a pull overwrites an unsent field | hand-written: 10 (downgrade 3; keep 1; keep 2) | seed 1: P7 after 13, seed 2: P7 after 29
+F3/oldEpoch | the epoch stays the same after a restore | hand-written: 7 (restore 1; restore 5; restore 6) | seed 1: P1 after 48, seed 2: P1 after 59
+F1/noFull | no full download when the app version differs | hand-written: 2 (downgrade 1; X01 an app update brings a field the old app skipped) | seed 1: P1 after 273, seed 2: not found in 400
+F3/undelete | a pull brings back a record whose delete is unsent | hand-written: none | seed 1: P7 after 54, seed 2: P7 after 144
+F3/noIds | the server does not remember ids | hand-written: 14 (copy 1; copy 2; copy 3) | seed 1: P4 after 127, seed 2: not found in 400
+F1/allFields | saving sends unchanged fields too | hand-written: 1 (form 4) | seed 1: not found in 400, seed 2: not found in 400
+F3/newId | a new id at every try | hand-written: 14 (copy 1; copy 2; copy 3) | seed 1: P4 after 127, seed 2: not found in 400
+F1/noRepair | nobody repairs after a restore | hand-written: 2 (restore 1; restore twice 1) | seed 1: not found in 400, seed 2: not found in 400
+F3/absent | a record missing from a full download is deleted here | hand-written: 3 (rollback 2; restore 3; restore twice 3) | seed 1: P2 after 54, seed 2: P2 after 12
+F1/tasks | deleting an event leaves its tasks on the server | hand-written: none | seed 1: not found in 400, seed 2: not found in 400
+F3/noFull | no full download when the app version differs | hand-written: 2 (downgrade 1; X01 an app update brings a field the old app skipped) | seed 1: P1 after 273, seed 2: not found in 400
+F3/forgets | an accepted row is deleted at once, not after a pull | hand-written: 1 (X01 accepted, then a server restore before the next pull) | seed 1: not found in 400, seed 2: not found in 400
+F1/createId | a full merge gives an unsent creation a new id | hand-written: none | seed 1: not found in 400, seed 2: not found in 393
+F3/allFields | saving sends unchanged fields too | hand-written: 1 (form 4) | seed 1: not found in 400, seed 2: not found in 301
+F3/noRepair | nobody repairs after a restore | hand-written: 2 (restore 1; restore twice 1) | seed 1: not found in 400, seed 2: not found in 299
+F3/sameRow | a second edit reuses the row and id of the first | hand-written: 1 (a01 C02-4) | seed 1: P7 after 69, seed 2: P7 after 141
+F2/overwrites | a pull overwrites an unsent field | hand-written: 17 (copy 13; rollback 4; downgrade 2) | seed 1: P7 after 13, seed 2: P7 after 29
+F3/createId | a full merge gives an unsent creation a new id | hand-written: none | seed 1: not found in 297, seed 2: not found in 400
+F3/tasks | deleting an event leaves its tasks on the server | hand-written: none | seed 1: not found in 307, seed 2: not found in 400
+F3/also | a new edit forgets the id it replaced | hand-written: 1 (a01 clone 1) | seed 1: not found in 292, seed 2: not found in 400
+F3/alsoServer | the server ignores the replaced ids | hand-written: 1 (a01 clone 1) | seed 1: not found in 283, seed 2: not found in 400
+F3/alsoDelete | a delete forgets the ids it replaced | hand-written: none | seed 1: not found in 291, seed 2: not found in 400
+F3/creation | a creation reads all fields when sending, not a fixed list | hand-written: none | seed 1: not found in 289, seed 2: not found in 400
+F3/asNull | a value that cannot be read is sent as null | hand-written: 2 (downgrade 2; wipe 2) | seed 1: not found in 270, seed 2: not found in 400
+F3/marker | a delete of an unknown record leaves no marker | hand-written: none | seed 1: not found in 332, seed 2: not found in 370
+F2/deletes | deletes are caught by a trigger | hand-written: 1 (wipe 1) | seed 1: P2 after 62, seed 2: P2 after 3
+F2/noCount | the count is not compared | hand-written: 3 (rollback 3; wipe 1; wipe 2) | seed 1: P1 after 62, seed 2: P1 after 20
+F2/oldEpoch | the epoch stays the same after a restore | hand-written: 7 (restore 1; restore 5; restore 6) | seed 1: P1 after 48, seed 2: P1 after 196
+F2/noIds | the server does not remember batches | hand-written: 1 (slow request, and its answer is lost) | seed 1: P4 after 117, seed 2: not found in 222
+F2/newId | a new batch id at every try | hand-written: 1 (slow request, and its answer is lost) | seed 1: not found in 266, seed 2: not found in 220
+F2/byName | an answer deletes rows by name, not by `sent` | hand-written: 5 (copy 13; keep 4; clock 4) | seed 1: P4 after 24, seed 2: P4 after 133
+F2/noRaise | `base` of a waiting edit is not raised after an answer | hand-written: 2 (slow request; slow request, and its answer is lost) | seed 1: not found in 218, seed 2: P4 after 152
+F2/absent | a record missing from a full download is deleted here | hand-written: 2 (restore 3; restore twice 3) | seed 1: P2 after 54, seed 2: P2 after 12
+F2/undelete | a pull brings back a record whose delete is unsent | hand-written: none | seed 1: P7 after 54, seed 2: P7 after 144
+F2/firstTime | a new record keeps the time it was created at | hand-written: 1 (copy made between creating an item and editing it, nothing sent yet) | seed 1: not found in 221, seed 2: not found in 278
+F2/zero | A02 5.1 as written: 0 against 0 lets the older copy win | hand-written: none | seed 1: not found in 222, seed 2: not found in 281
+F2/noCap | `base` is not capped at the restore point | hand-written: none | seed 1: not found in 220, seed 2: not found in 294
+F2/noFull | no full download when the app version differs | hand-written: 2 (downgrade 1; X01 an app update brings a field the old app skipped) | seed 1: not found in 223, seed 2: not found in 299
+F2/echo | triggers stay on while server data is written | hand-written: none | seed 1: P4 after 62, seed 2: P4 after 224
+F2/noRepair | nobody repairs after a restore | hand-written: 3 (restore 1; restore twice 1; X01 accepted, then a server restore before the next pull) | seed 1: not found in 291, seed 2: P4 after 196
+finished

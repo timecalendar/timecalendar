@@ -1,0 +1,6 @@
+reload before the link was used: TimeCalendar Vérification du courriel Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à 
+mails sent after 3 reloads: 1
+reload after the student finished in Safari: TimeCalendar Connectez-vous à votre compte Le délai pour la tentative de connexion est expiré. Le processus de connexion va reprendre du début. Courriel Mot de passe Se souvenir de moi Mot de passe ou
+email prefilled: false
+password typed in the same sheet: back in the app
+the app's original request still works (state, PKCE): true

@@ -1,0 +1,8 @@
+### R06-1: latest row wins instead of latest field
+R06-1: first failure after 15 scripts, 1.1s: P4: personalEvent/00000000-0000-4000-8000-000000000001.title ends as "title-1", although device 1 had replaced it with "title-9"
+R06-1: FAILED after 15 scripts, 13 shrinks, 4.4s (seed 21, path 14:2:4:6:6:4:0:3:5:5:5:2:4:4)
+2 devices, 1 account(s), all signed in to account 0, 1 shared record(s), kinds [personalEvent]
+  edit d=1 kind=0 n=0 field=0
+  edit d=0 kind=0 n=0 field=1
+=> P4: personalEvent/00000000-0000-4000-8000-000000000001.color ends as "#000002", although device 0 had replaced it with "#000005"
+

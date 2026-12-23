@@ -1,0 +1,49 @@
+F3 | steady | arrival | 60 histories | 182 contested | 31 not last typed (17.0%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | steady | typed | 60 histories | 182 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | steady | repaired | 60 histories | 182 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | steady | noBase | 60 histories | 182 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | days | arrival | 60 histories | 179 contested | 36 not last typed (20.1%) in 26 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | days | typed | 60 histories | 179 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | days | repaired | 60 histories | 179 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | days | noBase | 60 histories | 179 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | arrival | 60 histories | 189 contested | 31 not last typed (16.4%) in 25 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | typed | 60 histories | 189 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | repaired | 60 histories | 189 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | noBase | 60 histories | 189 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | slowNet | arrival | 60 histories | 194 contested | 36 not last typed (18.6%) in 28 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | slowNet | typed | 60 histories | 194 contested | 26 not last typed (13.4%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | slowNet | repaired | 60 histories | 194 contested | 26 not last typed (13.4%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | slowNet | noBase | 60 histories | 194 contested | 32 not last typed (16.5%) in 28 histories | diverged 0 | replaced value came back 8 | other 0 seed 3001 P4: subject/algebra.note ends as "note-13", although device 1 had replaced it with null
+F3 | typingWhileSending | arrival | 60 histories | 197 contested | 27 not last typed (13.7%) in 22 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | typingWhileSending | typed | 60 histories | 197 contested | 3 not last typed (1.5%) in 2 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | typingWhileSending | repaired | 60 histories | 197 contested | 3 not last typed (1.5%) in 2 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | typingWhileSending | noBase | 60 histories | 197 contested | 27 not last typed (13.7%) in 20 histories | diverged 0 | replaced value came back 20 | other 0 seed 3003 P4: subject/algebra.note ends as "note-15", although device 1 had replaced it with null
+F3 | restore | arrival | 60 histories | 119 contested | 20 not last typed (16.8%) in 17 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | restore | typed | 60 histories | 119 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | restore | repaired | 60 histories | 119 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | restore | noBase | 60 histories | 119 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 1 | other 0 seed 3028 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-2", although device 0 had replaced it with "title-11"
+F2 | steady | arrival | 60 histories | 182 contested | 31 not last typed (17.0%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | steady | typed | 60 histories | 182 contested | 31 not last typed (17.0%) in 23 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | steady | repaired | 60 histories | 182 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | steady | noBase | 60 histories | 182 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | days | arrival | 60 histories | 179 contested | 36 not last typed (20.1%) in 26 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | days | typed | 60 histories | 179 contested | 36 not last typed (20.1%) in 26 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | days | repaired | 60 histories | 179 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | days | noBase | 60 histories | 179 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | arrival | 60 histories | 189 contested | 31 not last typed (16.4%) in 25 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | typed | 60 histories | 189 contested | 31 not last typed (16.4%) in 25 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | repaired | 60 histories | 189 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | noBase | 60 histories | 189 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | slowNet | arrival | 60 histories | 194 contested | 36 not last typed (18.6%) in 28 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | slowNet | typed | 60 histories | 194 contested | 36 not last typed (18.6%) in 28 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | slowNet | repaired | 60 histories | 194 contested | 16 not last typed (8.2%) in 15 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | slowNet | noBase | 60 histories | 194 contested | 23 not last typed (11.9%) in 19 histories | diverged 0 | replaced value came back 5 | other 0 seed 3022 P4: subject/algebra.note ends as "note-5", although device 1 had replaced it with null
+F2 | typingWhileSending | arrival | 60 histories | 197 contested | 26 not last typed (13.2%) in 21 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | typingWhileSending | typed | 60 histories | 197 contested | 26 not last typed (13.2%) in 21 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | typingWhileSending | repaired | 60 histories | 197 contested | 3 not last typed (1.5%) in 3 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | typingWhileSending | noBase | 60 histories | 197 contested | 26 not last typed (13.2%) in 25 histories | diverged 0 | replaced value came back 19 | other 0 seed 3003 P4: subject/algebra.note ends as "note-15", although device 1 had replaced it with null
+F2 | restore | arrival | 60 histories | 119 contested | 26 not last typed (21.8%) in 20 histories | diverged 0 | replaced value came back 6 | other 0 seed 3001 P4: personalEvent/00000000-0000-4000-8000-000000000007.title ends as "title-5", although device 1 had replaced it with "title-19"
+F2 | restore | typed | 60 histories | 119 contested | 26 not last typed (21.8%) in 20 histories | diverged 0 | replaced value came back 6 | other 0 seed 3001 P4: personalEvent/00000000-0000-4000-8000-000000000007.title ends as "title-5", although device 1 had replaced it with "title-19"
+F2 | restore | repaired | 60 histories | 119 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | restore | noBase | 60 histories | 119 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 1 | other 0 seed 3028 P4: personalEvent/00000000-0000-4000-8000-000000000005.title ends as "title-2", although device 0 had replaced it with "title-11"
+./win.sh 75 60 3000 "F3 F2"  arrival,typed,repaired,noBase  173.67s user 89.14s system 577% cpu 45.511 total

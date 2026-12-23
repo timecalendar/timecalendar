@@ -1,0 +1,34 @@
+
+## different browser (iPhone sheet, link opens in Safari)
+sheet waits on: TIMECALENDAR Vérification du courriel Anglais (English) Français Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse iphone@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? C
+Safari shows: TIMECALENDAR Validation de ladresse de courriel Anglais (English) Français Confirmez la validité de l'adresse de courriel iphone@example.test. » Cliquez ici pour continuer
+Safari after confirming: TIMECALENDAR Mise à jour du mot de passe Anglais (English) Français Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettre
+buttons and links left in Safari: ["Soumettre"]
+account state: {"emailVerified":true,"requiredActions":["UPDATE_PASSWORD"],"credentials":0}
+sheet after 7s, untouched: TIMECALENDAR Vérification du courriel Anglais (English) Français Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse iphone@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? C
+sheet went back to the app by itself: false
+student taps 'resend' in the sheet: TIMECALENDAR Connectez-vous à votre compte Anglais (English) Français Le délai pour la tentative de connexion est expiré. Le processus de connexion va reprendre du début. Courriel Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistremen
+app reopens sign-in with login_hint, email field: iphone@example.test
+student has no password yet; typing one: TIMECALENDAR Connectez-vous à votre compte Anglais (English) Français Courriel Nom d'utilisateur ou mot de passe invalide. Mot de passe Se souvenir de moi Mot de passe oublié ? Connexion ou Se connecter avec Apple Se connecter avec Google Nouvel utilisateur ? Enregistrement
+
+## same browser, other tab (Android, link opens in the default browser that owns the sheet)
+new tab shows: TIMECALENDAR Mise à jour du mot de passe Anglais (English) Français Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettre
+first tab meanwhile: TIMECALENDAR Vérification du courriel Anglais (English) Français Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse android@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? 
+after choosing a password, back to the app from the new tab: true
+first tab at the end: TIMECALENDAR Vérification du courriel Anglais (English) Français Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse android@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? 
+account state: {"emailVerified":true,"requiredActions":[],"credentials":1}
+
+## different browser, student finishes in Safari by choosing a password there
+Safari at the end: TIMECALENDAR Compte mis à jour Anglais (English) Français Votre compte a été mis à jour.
+Safari sent the student to the app: false
+links in Safari: []
+sheet at the end: TIMECALENDAR Vérification du courriel Anglais (English) Français Vous devez vérifier votre adresse de courriel pour activer votre compte. Un courriel avec des instructions pour vérifier votre adresse de courriel a été envoyé à votre adresse iphone2@example.test. Vous n'avez pas reçu de code de vérification dans votre courriel ? 
+account state: {"emailVerified":true,"requiredActions":[],"credentials":1}
+app reopens sign-in, one password entry: back in the app: true
+
+## mitigation: iPhone case, then 'forgot password' from the app
+reset page prefilled: iphone@example.test
+mail: Réinitialiser le mot de passe
+link in Safari shows: TIMECALENDAR Mise à jour du mot de passe Anglais (English) Français Vous devez changer votre mot de passe pour activer votre compte. Nouveau mot de passe Confirmation du mot de passe Se déconnecter des autres appareils Soumettre
+Safari after the password: TIMECALENDAR Compte mis à jour Anglais (English) Français Votre compte a été mis à jour. | sent to the app: false
+account state: {"emailVerified":true,"requiredActions":[],"credentials":1}

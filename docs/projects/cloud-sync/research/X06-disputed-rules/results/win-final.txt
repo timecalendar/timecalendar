@@ -1,0 +1,27 @@
+F3 | changedDays | arrival | 187 histories | 591 contested | 113 not last typed (19.1%) in 90 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | repaired | 187 histories | 585 contested | 11 not last typed (1.9%) in 9 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedDays | typed | 187 histories | 581 contested | 11 not last typed (1.9%) in 9 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedMinutes | arrival | 185 histories | 589 contested | 113 not last typed (19.2%) in 90 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedMinutes | repaired | 185 histories | 581 contested | 1 not last typed (0.2%) in 1 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | changedMinutes | typed | 185 histories | 575 contested | 1 not last typed (0.2%) in 1 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | mobileNet | arrival | 171 histories | 555 contested | 102 not last typed (18.4%) in 78 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | mobileNet | repaired | 171 histories | 555 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | mobileNet | typed | 171 histories | 544 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | arrival | 153 histories | 476 contested | 91 not last typed (19.1%) in 74 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | repaired | 153 histories | 473 contested | 11 not last typed (2.3%) in 9 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedDays | typed | 153 histories | 471 contested | 89 not last typed (18.9%) in 72 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedMinutes | arrival | 151 histories | 476 contested | 91 not last typed (19.1%) in 74 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedMinutes | repaired | 151 histories | 468 contested | 1 not last typed (0.2%) in 1 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | changedMinutes | typed | 151 histories | 464 contested | 87 not last typed (18.8%) in 70 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | mobileNet | arrival | 139 histories | 449 contested | 84 not last typed (18.7%) in 63 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | mobileNet | repaired | 139 histories | 446 contested | 2 not last typed (0.4%) in 2 histories | diverged 0 | replaced value came back 0 | other 0 
+F2 | mobileNet | typed | 139 histories | 440 contested | 80 not last typed (18.2%) in 60 histories | diverged 0 | replaced value came back 0 | other 0 
+F3 | switch-steady | arrival | 300 histories | 890 contested | 0 not last typed (0.0%) in 0 histories, 0 typed after the switch | diverged 0 | replaced value came back 0 | other 0 
+F3 | switch-steady | arrival | 300 histories | 900 contested | 2 not last typed (0.2%) in 2 histories, 0 typed after the switch | diverged 0 | replaced value came back 0 | other 0 
+F3 | switch-changedDays | arrival | 300 histories | 900 contested | 15 not last typed (1.7%) in 14 histories, 8 typed after the switch | diverged 0 | replaced value came back 0 | other 0 
+F3 | switch-changedDays | arrival | 300 histories | 897 contested | 19 not last typed (2.1%) in 19 histories, 14 typed after the switch | diverged 0 | replaced value came back 0 | other 0 
+F3 | steady | repaired | 300 histories | 890 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | hlc | 131 histories | 413 contested | 52 not last typed (12.6%) in 49 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | typedMono | 131 histories | 405 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | typedBoth | 131 histories | 402 contested | 0 not last typed (0.0%) in 0 histories | diverged 0 | replaced value came back 0 | other 0 
+F1 | changedDays | noBase | 131 histories | 399 contested | 14 not last typed (3.5%) in 12 histories | diverged 0 | replaced value came back 6 | other 0 seed 20001 P4: personalEvent/00000000-0000-4000-8000-000000000006.title ends as "title-13", although device 0 had replaced it with "title-14"

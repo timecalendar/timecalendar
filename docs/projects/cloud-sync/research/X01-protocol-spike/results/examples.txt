@@ -1,0 +1,255 @@
+
+## first push
+POST /v1/sync/push
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "commands": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000001",
+   "kind": "calendar",
+   "key": "ca000000-0000-4000-8000-000000000001",
+   "set": {
+    "token": "tok-A",
+    "name": "Info L3",
+    "visible": true,
+    "createdAt": "2026-09-01T08:00:00.000Z"
+   }
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000002",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "set": {
+    "title": "Dentist",
+    "color": "#3355FF",
+    "time": {
+     "startsAt": "2026-10-05T12:00:00.000Z",
+     "endsAt": "2026-10-05T13:00:00.000Z"
+    }
+   }
+  }
+ ]
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "version": 2,
+ "results": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000001",
+   "status": "ok"
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000002",
+   "status": "ok"
+  }
+ ],
+ "records": []
+}
+
+## second phone: same feed, an edit, and a title that is too long
+POST /v1/sync/push
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "commands": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000003",
+   "kind": "calendar",
+   "key": "ca000000-0000-4000-8000-000000000002",
+   "set": {
+    "token": "tok-B",
+    "name": "My group",
+    "visible": true,
+    "createdAt": "2026-09-02T08:00:00.000Z"
+   }
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000004",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "set": {
+    "title": "Dentist, bring card"
+   }
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000005",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "set": {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  }
+ ]
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "version": 3,
+ "results": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000003",
+   "status": "merged",
+   "into": "ca000000-0000-4000-8000-000000000001"
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000004",
+   "status": "ok"
+  },
+  {
+   "id": "c0000000-0000-4000-8000-000000000005",
+   "status": "refused",
+   "code": "invalid:title"
+  }
+ ],
+ "records": []
+}
+
+## first phone never got its answer and repeats
+POST /v1/sync/push
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "commands": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000002",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "set": {
+    "title": "Dentist",
+    "color": "#3355FF",
+    "time": {
+     "startsAt": "2026-10-05T12:00:00.000Z",
+     "endsAt": "2026-10-05T13:00:00.000Z"
+    }
+   }
+  }
+ ]
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "version": 3,
+ "results": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000002",
+   "status": "ok"
+  }
+ ],
+ "records": [
+  {
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "version": 3,
+   "data": {
+    "time": {
+     "endsAt": "2026-10-05T13:00:00.000Z",
+     "startsAt": "2026-10-05T12:00:00.000Z"
+    },
+    "color": "#3355FF",
+    "title": "Dentist, bring card"
+   }
+  }
+ ]
+}
+
+## pull
+POST /v1/sync/pull
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "cursor": 2,
+ "limit": 500
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "records": [
+  {
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "version": 3,
+   "data": {
+    "time": {
+     "endsAt": "2026-10-05T13:00:00.000Z",
+     "startsAt": "2026-10-05T12:00:00.000Z"
+    },
+    "color": "#3355FF",
+    "title": "Dentist, bring card"
+   }
+  }
+ ],
+ "cursor": 3,
+ "more": false
+}
+
+## delete
+POST /v1/sync/push
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "commands": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000006",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "delete": true
+  }
+ ]
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "version": 4,
+ "results": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000006",
+   "status": "ok"
+  }
+ ],
+ "records": []
+}
+
+## edit of a deleted event
+POST /v1/sync/push
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "commands": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000007",
+   "kind": "personalEvent",
+   "key": "e1000000-0000-4000-8000-000000000001",
+   "set": {
+    "title": "Dentist 2"
+   }
+  }
+ ]
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "version": 4,
+ "results": [
+  {
+   "id": "c0000000-0000-4000-8000-000000000007",
+   "status": "gone"
+  }
+ ],
+ "records": []
+}
+
+## pull with the epoch from before a restore
+POST /v1/sync/pull
+{
+ "epoch": "00000000-0000-4000-8000-000000000000",
+ "cursor": 9,
+ "limit": 500
+}
+->
+{
+ "epoch": "5b0c7f7e-0000-4000-8000-0000000000e1",
+ "base": 0,
+ "reset": true
+}
