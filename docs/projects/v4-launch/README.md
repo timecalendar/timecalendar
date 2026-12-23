@@ -18,7 +18,7 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`
-- Roadmap: `approved`, 2 epics and 4 tickets
+- Roadmap: `approved`, 2 epics and 4 tickets. One ticket of Cloud sync, T05, is delivered with them
 - Readiness: `implementable`. There is no setup to do first
 
 ## Delivery status
@@ -34,7 +34,9 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
   Android widget that stayed on its loading icon in release builds (#723)
 - Blockers: none
 - Last verified commit of `main`: `de01c2ed`
-- Next action: review the link repair and T04 when they arrive, then run the integrated QA of both epics
+- T05 of Cloud sync: in progress, the website first, then the phone
+- Order of the last merges: T05 and the link repair first, then T04, so that its three runs cover the final phone app
+- Next action: review those three when they arrive, then run the integrated QA of both epics, T05 included
 - Asked to the owner: one look at the preprod metrics of T01, when they want
 
 ## What goes before the launch, and what goes after
@@ -48,6 +50,7 @@ would be unsafe or untrue without it.
 | Secure storage and the sign-in address ([T02](epics/E01-ready-for-accounts/T02-native-parts.md)) | **Before** | Native parts need a store build, and v4.0 is one |
 | An imported link cannot reach our own network ([T03](epics/E02-safe-launch/T03-safe-import.md)) | Before, does not block | The hole is open today. It leaves with the same server promotion |
 | The nightly phone tests pass ([T04](epics/E02-safe-launch/T04-device-tests-green.md)) | Before, does not block | They cover import and personal events, on the app about to ship |
+| Opening the app again shows an up-to-date timetable ([T05 of Cloud sync](../cloud-sync/epics/E01-reliable-calendar/T05-fresh-timetable.md)) | **Before** | The owner wants it in 4.0.0. Today, after one success, a return to the app never refreshes. It moves no student data |
 | Everything else: a calendar removed on one device stays on the others, tasks that follow their class, website parity, accounts, sync | After | [Cloud sync](../cloud-sync/roadmap.md). Part of it moves student data, which v4.0 must not risk |
 
 The launch itself (screenshots, store pages, candidate, staged release) stays described in
@@ -98,10 +101,15 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   this fault named, and the owner is told
 - Reading the preprod metrics: approve_with_edits by the same advisor task, 2026-12-23. They are in the production cluster,
   which the mandate does not cover. The export is proven on a local server, and the owner is asked to look at preprod
+- T05 of Cloud sync joins this delivery, with the same mandate: approved by human (owner), 2026-12-23; T3 Code thread
+  "Local vs. Cloud Sync": "yes add T05 to 4.0.0", the answer to the proposal to take only that ticket of the epic. It must
+  be merged before the 4.0.0 candidate is tagged. No other ticket of that epic is authorised for the phone
 
 ## Residual risks and caveats
 
-- T04 has low confidence. The tests have been red since 2026-11-17, and one probable cause is known, for Android only.
+- T04 has low confidence. The tests have been red since 2026-11-17. The three journeys pass on Android since #724, which
+  is in review. The iPhone runs often wait for a free machine and are cancelled before they start.
 - The daily cleaning job deletes the production calendars that nobody opened for a year. It works oldest first with a
   nightly maximum, so the first cleaning takes about four nights. The owner has seen the count.
-- The native parts were checked on the generated configuration, not on a built app.
+- The native parts were checked in release builds on an Android emulator. On iPhone, only the generated configuration was
+  checked: the check of the v4 candidate covers a real one.

@@ -1,7 +1,7 @@
 ---
 kind: epic
 id: E02
-status: planned
+status: in-progress
 traces-to: [P02]
 depends-on: []
 ---
