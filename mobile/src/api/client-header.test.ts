@@ -47,3 +47,11 @@ it("leaves out what a development build does not have", () => {
 
   expect(readClientHeader()).toBe("TimeCalendar/unknown (android)")
 })
+
+it("leaves out what a header cannot hold", () => {
+  jest.replaceProperty(Platform, "OS", "ios")
+  Object.assign(mockApplication, { version: "4.0.0\nx", build: "5 7" })
+  Object.assign(mockUpdates, { isEnabled: true, channel: "bêta" })
+
+  expect(readClientHeader()).toBe("TimeCalendar/unknown (ios)")
+})

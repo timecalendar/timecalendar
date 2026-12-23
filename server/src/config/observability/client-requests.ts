@@ -14,6 +14,7 @@ const OTHER = "other"
 // `TimeCalendar/<version> (<platform>; <key>=<value>; ...)`
 const HEADER_PATTERN = /^TimeCalendar\/([^\s()]+)(?: \(([^()]*)\))?$/
 const VERSION_PATTERN = /^\d{1,3}(?:\.\d{1,3}){1,2}$/
+const RELEASE_LINE_PATTERN = /^\d\.\d(?=\.|$)/
 const PLATFORMS = ["ios", "android", "web"] as const
 
 type Platform = (typeof PLATFORMS)[number] | typeof UNKNOWN
@@ -42,17 +43,17 @@ export const parseClient = (header: string | undefined): Client => {
   }
 }
 
-const isHealthProbe = (path: string) =>
-  path === "/health" || path.startsWith("/health/")
+const isHealthProbe = (path: string) => /^\/health(?:\/|$)/i.test(path)
 
 /**
  * Counts each request by platform and version, except health probes. Browser
  * preflights carry no client header: mount it after CORS, which answers them.
  *
  * The labels hold no identifier, and their number is bounded even when a caller
- * invents versions: past MAX_SERIES pairs, a new version counts as `other`
- * until the process restarts. That leaves at most MAX_SERIES + 2 per platform
- * for `unknown` and `other`.
+ * invents versions. Past MAX_SERIES pairs, a new version counts by release line
+ * (`4.0.x`) until the process restarts, so a real phone that calls after such a
+ * flood is still counted. There are 100 lines, from `0.0.x` to `9.9.x`, and
+ * anything above is `other`: MAX_SERIES + 102 per platform at most.
  */
 export const countClientRequests = () => {
   const counter = meter.createCounter("client_requests_total", {
@@ -65,7 +66,10 @@ export const countClientRequests = () => {
     if (version === UNKNOWN) return version
     const pair = `${platform} ${version}`
     if (!knownPairs.has(pair)) {
-      if (knownPairs.size >= MAX_SERIES) return OTHER
+      if (knownPairs.size >= MAX_SERIES) {
+        const line = RELEASE_LINE_PATTERN.exec(version)?.[0]
+        return line ? `${line}.x` : OTHER
+      }
       knownPairs.add(pair)
     }
     return version
@@ -73,11 +77,15 @@ export const countClientRequests = () => {
 
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!isHealthProbe(req.path)) {
-      const client = parseClient(req.get(CLIENT_HEADER))
-      counter.add(1, {
-        platform: client.platform,
-        version: boundedVersion(client),
-      })
+      try {
+        const client = parseClient(req.get(CLIENT_HEADER))
+        counter.add(1, {
+          platform: client.platform,
+          version: boundedVersion(client),
+        })
+      } catch {
+        // A request matters more than its count.
+      }
     }
     next()
   }

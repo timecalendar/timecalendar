@@ -82,8 +82,9 @@ it("keeps a bounded number of series when a caller invents values", () => {
   const series = new Set(
     add.mock.calls.map(([, labels]) => JSON.stringify(labels)),
   )
-  // 100 pairs, then `other` or `unknown` for each of the four platforms.
-  expect(series.size).toBeLessThanOrEqual(100 + 2 * platforms.length)
+  // 100 pairs, then 100 release lines, `other` or `unknown` for each of the four
+  // platforms.
+  expect(series.size).toBeLessThanOrEqual(100 + 102 * platforms.length)
   expect(series).toContain('{"platform":"web","version":"other"}')
   for (const [, labels] of add.mock.calls) {
     expect(Object.keys(labels)).toEqual(["platform", "version"])
@@ -93,6 +94,13 @@ it("keeps a bounded number of series when a caller invents values", () => {
   // A version seen before the flood keeps its own series.
   send(real)
   expect(add).toHaveBeenLastCalledWith(1, { platform: "ios", version: "4.0.0" })
+
+  // A real version first seen after it still counts, by release line.
+  send("TimeCalendar/4.2.1 (android; build=80; channel=production)")
+  expect(add).toHaveBeenLastCalledWith(1, {
+    platform: "android",
+    version: "4.2.x",
+  })
 })
 
 @Controller()
@@ -147,9 +155,20 @@ describe("client requests over HTTP", () => {
     expect(add.mock.calls).toEqual(Array(4).fill([1, UNKNOWN]))
   })
 
+  it("answers a request that cannot be counted", async () => {
+    add.mockImplementationOnce(() => {
+      throw new Error("no metrics")
+    })
+
+    await get("TimeCalendar/4.0.0 (ios)").expect(200)
+
+    expect(add).toHaveBeenCalledTimes(1)
+  })
+
   it("does not count health probes", async () => {
     await get(undefined, "/health").expect(200)
     await get(undefined, "/health/live").expect(200)
+    await get(undefined, "/HEALTH/LIVE").expect(200)
 
     expect(add).not.toHaveBeenCalled()
   })
