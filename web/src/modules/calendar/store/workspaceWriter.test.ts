@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
+import type { CalendarRow } from "./workspaceRows"
+import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
+
+const calendar: CalendarRow = {
+  id: "c1",
+  token: "token-one",
+  name: "L3",
+  color: "#E91E63",
+  visible: true,
+  position: 0,
+}
+
+let backend: WorkspaceBackend
+const write = <R>(work: WorkspaceWork<R>) => writeWorkspace(backend, work)
+const read = <R>(work: WorkspaceWork<R>) => write(work).then((w) => w.value)
+const savedCalendar = () => read((tx) => tx.get("calendars", "c1"))
+const savedSubject = () => read((tx) => tx.get("subjects", "algo"))
+
+beforeEach(async () => {
+  backend = createMemoryBackend()
+  await write((tx) => tx.add("calendars", calendar))
+})
+
+describe("writeWorkspace", () => {
+  it("keeps edits of two tabs on different fields of one item", async () => {
+    await Promise.all([
+      write((tx) => tx.set("calendars", "c1", { name: "M1" })),
+      write((tx) => tx.set("calendars", "c1", { color: "#3B82F6" })),
+    ])
+    expect(await savedCalendar()).toEqual({
+      ...calendar,
+      name: "M1",
+      color: "#3B82F6",
+    })
+  })
+
+  it("saves nothing when the work fails", async () => {
+    await expect(
+      write(async (tx) => {
+        await tx.set("calendars", "c1", { name: "M1" })
+        throw new Error("no")
+      }),
+    ).rejects.toThrow("no")
+    expect(await savedCalendar()).toEqual(calendar)
+  })
+
+  it("does not bring back an item that another tab removed", async () => {
+    await write((tx) => tx.remove("calendars", "c1"))
+    const { changes } = await write((tx) =>
+      tx.set("calendars", "c1", { name: "M1" }),
+    )
+    expect(changes).toEqual([])
+    expect(await savedCalendar()).toBeUndefined()
+  })
+
+  it("never replaces an item whose key is taken", async () => {
+    await write((tx) => tx.add("calendars", { ...calendar, name: "Autre" }))
+    expect(await savedCalendar()).toEqual(calendar)
+  })
+})
+
+describe("undoWork", () => {
+  it("takes back one edit and keeps what another tab did since", async () => {
+    const { changes } = await write((tx) =>
+      tx.set("calendars", "c1", { name: "M1", color: "#3B82F6" }),
+    )
+    await write((tx) =>
+      tx.set("calendars", "c1", { color: "#10B981", visible: false }),
+    )
+    await write(undoWork(changes))
+    expect(await savedCalendar()).toEqual({
+      ...calendar,
+      color: "#10B981",
+      visible: false,
+    })
+  })
+
+  it("puts a removed item back, unless its place is taken", async () => {
+    const { changes } = await write((tx) => tx.remove("calendars", "c1"))
+    await write(undoWork(changes))
+    expect(await savedCalendar()).toEqual(calendar)
+    await write(undoWork(changes))
+    expect(await savedCalendar()).toEqual(calendar)
+  })
+
+  it("empties a subject that the edit made, field by field", async () => {
+    const { changes } = await write((tx) =>
+      tx.set("subjects", "algo", { note: "PC", exam: true }, { key: "algo" }),
+    )
+    await write((tx) => tx.set("subjects", "algo", { emoji: "💻" }))
+    await write(undoWork(changes))
+    expect(await savedSubject()).toEqual({
+      key: "algo",
+      note: null,
+      exam: null,
+      emoji: "💻",
+    })
+  })
+})

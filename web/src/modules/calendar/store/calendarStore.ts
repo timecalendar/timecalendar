@@ -1,172 +1,347 @@
 import { useEffect, useRef } from "react"
-import { create, type StateCreator } from "zustand"
-import { persist } from "zustand/middleware"
-import { createStore } from "zustand/vanilla"
-import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import { create } from "zustand"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type {
   NewCalendarInput,
   SavedCalendar,
-  SubjectRulesSnapshot,
   SyncedCalendar,
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import * as subjects from "./subjectReducers"
 import {
-  browserStorage,
-  createWorkspaceStorage,
-  requestPersistentStorage,
-  type StorageLike,
-} from "./workspacePersistence"
-import * as calendars from "./workspaceReducers"
-import { EMPTY_WORKSPACE, WORKSPACE_STORAGE_KEY } from "./workspaceReducers"
+  importLegacyBlock,
+  LEGACY_IMPORT_KEY,
+  withImportLock,
+} from "./legacyImport"
+import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
+import { openLocalDatabase } from "./localDatabase"
+import {
+  PREFERENCES_STORAGE_KEY,
+  readPreferences,
+  savePreferences,
+} from "./preferences"
+import { requestPersistentStorage } from "./persistentStorage"
+import {
+  failureOf,
+  OutdatedPageError,
+  reportStoreError,
+  type SaveFailure,
+} from "./storeErrors"
+import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
+import { EMPTY_WORKSPACE } from "./workspaceDefaults"
+import * as edits from "./workspaceEdits"
+import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
+import {
+  mergeTimetables,
+  toExamOverrides,
+  toSavedCalendars,
+  toSubjectRules,
+} from "./workspaceView"
+import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
 
-// The student's workspace lives in this browser only: saved calendars, view
-// preferences, local subject rules and the last events of every calendar, so
-// the page paints from the cache at once while a sync refreshes it in the
-// background. The pure reducers live next door; this store applies them and
-// persists the result under `WORKSPACE_STORAGE_KEY`.
+// The student's workspace lives in this browser only. The rows are in the
+// browser's database; this store is the copy the screens read. Nothing writes
+// to the copy: an edit goes to the database, and every tab then reads it back.
+// So a screen never shows an edit that was not saved.
 
-export type WorkspaceActions = {
-  /** Adds (or shows again) a calendar; throws when the workspace is full. */
-  addCalendar: (input: NewCalendarInput) => SavedCalendar
-  renameCalendar: (id: string, name: string) => void
-  toggleCalendar: (id: string) => void
-  recolorCalendar: (id: string, color: string) => void
-  removeCalendar: (id: string) => void
-  applySyncResults: (
-    results: readonly SyncedCalendar[],
-    syncedAt: string,
-  ) => void
-  setPreferences: (patch: Partial<WorkspacePreferences>) => void
-  saveSubjectRule: (input: subjects.SaveSubjectInput) => void
-  resetSubjectRule: (key: SubjectKey) => void
-  resetAllSubjectRules: () => void
-  restoreSubjectRulesSnapshot: (snapshot: SubjectRulesSnapshot) => void
-  markExamByUid: (uid: string) => void
-  dismissExamByUid: (uid: string) => void
-  clearExamByUid: (uid: string) => void
-  markExamBySubject: (key: SubjectKey, uidToClear?: string) => void
-  dismissExamBySubject: (key: SubjectKey, uidToClear?: string) => void
-  clearExamBySubject: (key: SubjectKey, uidToClear?: string) => void
-  restoreExamOverrides: (snapshot: ExamOverridesSet) => void
-  setEventExamStatus: (
-    event: Parameters<typeof subjects.setEventExamStatus>[1],
-    isExam: boolean,
-    scope: subjects.ExamScope,
-  ) => void
+/** Where edits are kept: for good, or for this visit only and why. */
+export type StorageMode = "saved" | "blocked" | "full"
+
+export type WorkspaceStore = WorkspaceState & {
+  /** Until "ready", an empty workspace only means that it was not read yet. */
+  status: "loading" | "ready"
+  storage: StorageMode
+  /** This page's code is older than the database: it can no longer save. */
+  outdated: boolean
+  /** The last edit that was not saved; a new object each time. */
+  failure: { reason: SaveFailure } | null
 }
 
-export type WorkspaceStore = WorkspaceState & { actions: WorkspaceActions }
+const INITIAL: WorkspaceStore = {
+  ...EMPTY_WORKSPACE,
+  status: "loading",
+  storage: "saved",
+  outdated: false,
+  failure: null,
+}
 
-/** The persisted part of the store: the workspace without its actions. */
-export const selectWorkspaceState = (
-  store: WorkspaceState,
-): WorkspaceState => ({
-  calendars: store.calendars,
-  preferences: store.preferences,
-  eventCache: store.eventCache,
-  subjects: store.subjects,
-  examOverrides: store.examOverrides,
-})
+/** Select narrowly: `useWorkspaceStore((state) => state.calendars)`. */
+export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
-const initializer: StateCreator<WorkspaceStore> = (set, get) => {
-  // Reducers return the state they were given when nothing changes, and
-  // Zustand skips such an update.
-  const apply = (reducer: (state: WorkspaceState) => WorkspaceState) =>
-    set((store) => reducer(store))
+const { setState, getState } = useWorkspaceStore
 
-  return {
-    ...EMPTY_WORKSPACE,
-    actions: {
-      addCalendar: (input) => {
-        const result = calendars.addCalendar(get(), input)
-        set(result.state)
-        return result.calendar
-      },
-      renameCalendar: (id, name) =>
-        apply((state) => calendars.renameCalendar(state, id, name)),
-      toggleCalendar: (id) =>
-        apply((state) => calendars.toggleCalendar(state, id)),
-      recolorCalendar: (id, color) =>
-        apply((state) => calendars.recolorCalendar(state, id, color)),
-      removeCalendar: (id) =>
-        apply((state) => calendars.removeCalendar(state, id)),
-      applySyncResults: (results, syncedAt) =>
-        apply((state) => calendars.applySyncResults(state, results, syncedAt)),
-      setPreferences: (patch) =>
-        apply((state) => calendars.setPreferences(state, patch)),
-      saveSubjectRule: (input) =>
-        apply((state) => subjects.saveSubjectRule(state, input)),
-      resetSubjectRule: (key) =>
-        apply((state) => subjects.resetSubjectRule(state, key)),
-      resetAllSubjectRules: () => apply(subjects.resetAllSubjectRules),
-      restoreSubjectRulesSnapshot: (snapshot) =>
-        apply((state) => subjects.restoreSubjectRulesSnapshot(state, snapshot)),
-      markExamByUid: (uid) =>
-        apply((state) => subjects.markExamByUid(state, uid)),
-      dismissExamByUid: (uid) =>
-        apply((state) => subjects.dismissExamByUid(state, uid)),
-      clearExamByUid: (uid) =>
-        apply((state) => subjects.clearExamByUid(state, uid)),
-      markExamBySubject: (key, uid) =>
-        apply((state) => subjects.markExamBySubject(state, key, uid)),
-      dismissExamBySubject: (key, uid) =>
-        apply((state) => subjects.dismissExamBySubject(state, key, uid)),
-      clearExamBySubject: (key, uid) =>
-        apply((state) => subjects.clearExamBySubject(state, key, uid)),
-      restoreExamOverrides: (snapshot) =>
-        apply((state) => subjects.restoreExamOverrides(state, snapshot)),
-      setEventExamStatus: (event, isExam, scope) =>
-        apply((state) =>
-          subjects.setEventExamStatus(state, event, isExam, scope),
+type OpenWorkspace = { backend: WorkspaceBackend; close: () => void }
+
+let opened: Promise<OpenWorkspace> | null = null
+
+/** Fills the store from the rows and follows every change; resolves once read. */
+function mirror(backend: WorkspaceBackend) {
+  const rows: Partial<{ [T in WorkspaceTable]: WorkspaceRows[T][] }> = {}
+  const stops: (() => void)[] = []
+  const loaded = new Promise<void>((resolve, reject) => {
+    const show = (changed: WorkspaceTable | null) => {
+      const { calendars, subjects, classMarks, timetables } = rows
+      if (!calendars || !subjects || !classMarks || !timetables) return
+      const first = getState().status === "loading"
+      const all = first || changed === null
+      setState((state) => {
+        const next: Partial<WorkspaceStore> = { status: "ready" }
+        if (all || changed === "calendars")
+          next.calendars = toSavedCalendars(calendars)
+        if (all || changed === "subjects")
+          next.subjects = toSubjectRules(subjects)
+        if (all || changed === "subjects" || changed === "classMarks")
+          next.examOverrides = toExamOverrides(subjects, classMarks)
+        if (all || changed === "timetables")
+          next.eventCache = mergeTimetables(
+            timetables,
+            state.eventCache,
+            next.calendars ?? state.calendars,
+          )
+        return next
+      })
+      if (first) resolve()
+    }
+    const watch = <T extends WorkspaceTable>(table: T) =>
+      stops.push(
+        backend.watch(
+          table,
+          (next) => {
+            Object.assign(rows, { [table]: next })
+            show(table)
+          },
+          (error) => {
+            reject(error)
+            // The first read has its own answer to a failure, and an outdated
+            // page is expected to stop reading.
+            const { outdated, status } = getState()
+            if (status === "ready" && !outdated)
+              reportStoreError(`read ${table}`, error)
+          },
         ),
-    },
+      )
+    watch("calendars")
+    watch("subjects")
+    watch("classMarks")
+    watch("timetables")
+  })
+  return { loaded, stop: () => stops.forEach((stop) => stop()) }
+}
+
+/** The write of every edit, refresh and import; refused on an outdated page. */
+async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
+  if (getState().outdated) throw new OutdatedPageError()
+  try {
+    return await writeWorkspace(backend, work)
+  } catch (error) {
+    // The page can become outdated in the middle of a write.
+    throw getState().outdated ? new OutdatedPageError() : error
   }
 }
 
-const persistOptions = (storage: StorageLike | null) => ({
-  name: WORKSPACE_STORAGE_KEY,
-  storage: createWorkspaceStorage(storage),
-  partialize: selectWorkspaceState,
-})
+const importInto = (backend: WorkspaceBackend, withTimetables = true) =>
+  withImportLock(() => write(backend, importLegacyBlock({ withTimetables })))
+
+/** The first import; without the timetables when they do not fit. */
+const importEverything = (backend: WorkspaceBackend) =>
+  importInto(backend).catch((error: unknown) => {
+    if (failureOf(error) !== "full") throw error
+    return importInto(backend, false)
+  })
+
+async function openBackend(): Promise<WorkspaceBackend> {
+  let backend: WorkspaceBackend | null = null
+  try {
+    backend = await openLocalDatabase(() => setState({ outdated: true }))
+    if (getState().outdated) return backend
+    const imported = await backend.transaction((tables) =>
+      tables.get("meta", LEGACY_IMPORT_KEY),
+    )
+    if (!imported) await importEverything(backend)
+    return backend
+  } catch (error) {
+    backend?.close()
+    return openInMemory(error)
+  }
+}
 
 /**
- * A standalone workspace store persisted to `storage` (tests, and code that
- * must read what the storage really holds).
+ * Rows for this visit only. The student still finds their calendars: the old
+ * block is only read, so it is imported for good at a visit that can save.
  */
-export const createWorkspaceStore = (
-  storage: StorageLike | null = browserStorage(),
-) =>
-  createStore<WorkspaceStore>()(persist(initializer, persistOptions(storage)))
+async function openInMemory(error: unknown): Promise<WorkspaceBackend> {
+  reportStoreError("open", error)
+  setState({ storage: failureOf(error) === "full" ? "full" : "blocked" })
+  const memory = createMemoryBackend()
+  await writeWorkspace(memory, importLegacyBlock())
+  return memory
+}
 
-export type WorkspaceStoreApi = ReturnType<typeof createWorkspaceStore>
+function followOtherTabs(backend: WorkspaceBackend) {
+  const importChanges = () =>
+    void importInto(backend).catch((error: unknown) => {
+      if (failureOf(error) !== "outdated") reportStoreError("import", error)
+    })
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LEGACY_STORAGE_KEY) importChanges()
+    if (event.key === PREFERENCES_STORAGE_KEY)
+      setState({ preferences: readPreferences() })
+  }
+  window.addEventListener("storage", onStorage)
+  // What an old tab saved while no page of this version was open.
+  importChanges()
+  return () => window.removeEventListener("storage", onStorage)
+}
 
 /**
- * The page's workspace store, persisted to `localStorage`. On the server, or
- * with a blocked storage, it lives in memory only. Select narrowly:
- * `useWorkspaceStore((state) => state.calendars)`.
+ * Opens the workspace, once per page: imports what the old block holds, fills
+ * the store and follows the other tabs. Tests give their own `backend`.
  */
-export const useWorkspaceStore = create<WorkspaceStore>()(
-  persist(initializer, persistOptions(browserStorage())),
-)
+export function openWorkspace(
+  open: () => Promise<WorkspaceBackend> = openBackend,
+): Promise<OpenWorkspace> {
+  opened ??= (async () => {
+    setState({ preferences: readPreferences() })
+    let backend = await open()
+    let view = mirror(backend)
+    try {
+      await view.loaded
+    } catch (error) {
+      view.stop()
+      backend.close()
+      backend = await openInMemory(error)
+      view = mirror(backend)
+      await view.loaded
+    }
+    const unfollow = followOtherTabs(backend)
+    return {
+      backend,
+      close: () => {
+        unfollow()
+        view.stop()
+        backend.close()
+      },
+    }
+  })()
+  return opened
+}
+
+/** Closes the workspace and empties the store (tests). */
+export async function closeWorkspace() {
+  const workspace = await opened?.catch(() => null)
+  workspace?.close()
+  opened = null
+  setState(INITIAL, true)
+}
+
+/** An edit that is saved, and how to take that edit alone back. */
+export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
+
+/**
+ * Saves a student's edit. Every write of the screens goes through here.
+ * Resolves to null when it could not be saved: the student is then told, and
+ * the screens keep showing what is really saved.
+ */
+export async function saveEdit<R>(
+  work: WorkspaceWork<R>,
+): Promise<SavedEdit<R> | null> {
+  const { backend } = await openWorkspace()
+  try {
+    const { value, changes } = await write(backend, work).catch(
+      async (error: unknown) => {
+        if (failureOf(error) !== "full") throw error
+        // A student's edit is worth more than what the server can send again.
+        await write(backend, edits.forgetTimetables)
+        return write(backend, work)
+      },
+    )
+    return {
+      value,
+      undo: async () => {
+        await saveEdit(undoWork(changes))
+      },
+    }
+  } catch (error) {
+    if (error instanceof edits.CalendarLimitError) throw error
+    const reason = failureOf(error)
+    if (reason !== "outdated") reportStoreError("edit", error)
+    setState({ failure: { reason } })
+    return null
+  }
+}
+
+/** Saves a refresh. Even when that fails, this page shows its timetables. */
+async function applySyncResults(
+  results: readonly SyncedCalendar[],
+  syncedAt: string,
+) {
+  const { backend } = await openWorkspace()
+  const save = (keepTimetables: boolean) =>
+    write(
+      backend,
+      edits.applySyncResults(results, syncedAt, { keepTimetables }),
+    )
+  try {
+    await save(true).catch((error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      hold(results, syncedAt)
+      return save(false)
+    })
+  } catch (error) {
+    hold(results, syncedAt)
+    if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
+  }
+}
+
+const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
+  setState(({ eventCache, calendars }) => ({
+    eventCache: mergeTimetables(
+      results.map(({ calendar, events }) => ({
+        token: calendar.token,
+        events,
+        syncedAt,
+      })),
+      eventCache,
+      calendars,
+    ),
+  }))
 
 /** The workspace actions; a stable object, safe in effect dependencies. */
-export const useWorkspaceActions = () =>
-  useWorkspaceStore((state) => state.actions)
+export const workspaceActions = {
+  /** Adds (or shows again) a calendar; rejects when the workspace is full. */
+  addCalendar: (
+    input: NewCalendarInput,
+    synced?: { result: SyncedCalendar; syncedAt: string },
+  ): Promise<SavedEdit<SavedCalendar> | null> =>
+    saveEdit(edits.addCalendar(input, synced)),
+  renameCalendar: (id: string, name: string) =>
+    saveEdit(edits.renameCalendar(id, name)),
+  toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),
+  recolorCalendar: (id: string, color: string) =>
+    saveEdit(edits.recolorCalendar(id, color)),
+  removeCalendar: (id: string) => saveEdit(edits.removeCalendar(id)),
+  applySyncResults,
+  setPreferences: (patch: Partial<WorkspacePreferences>) => {
+    const preferences = { ...getState().preferences, ...patch }
+    setState({ preferences })
+    savePreferences(preferences)
+  },
+  saveSubject: (input: edits.SaveSubjectInput) =>
+    saveEdit(edits.saveSubject(input)),
+  resetSubject: (key: SubjectKey) => saveEdit(edits.resetSubject(key)),
+  resetAllSubjects: () => saveEdit(edits.resetAllSubjects),
+  markExamByUid: (uid: string) => saveEdit(edits.markExamByUid(uid)),
+  clearExamByUid: (uid: string) => saveEdit(edits.clearExamByUid(uid)),
+  setEventExamStatus: (...args: Parameters<typeof edits.setEventExamStatus>) =>
+    saveEdit(edits.setEventExamStatus(...args)),
+}
 
-/** Reloads the workspace when another tab (or page) changes the storage. */
-export function useWorkspaceTabSync() {
+/** Opens the workspace with the page; false until it is read. */
+export function useOpenWorkspace(): boolean {
   useEffect(() => {
-    void useWorkspaceStore.persist.rehydrate()
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === WORKSPACE_STORAGE_KEY)
-        void useWorkspaceStore.persist.rehydrate()
-    }
-    window.addEventListener("storage", onStorage)
-    return () => window.removeEventListener("storage", onStorage)
+    void openWorkspace()
   }, [])
+  return useWorkspaceStore((state) => state.status === "ready")
 }
 
 /** Requests persistent browser storage once when the workspace mounts. */
