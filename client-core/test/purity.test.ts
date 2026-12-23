@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from "node:fs"
+import { dirname, join, normalize } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import manifest from "../package.json"
@@ -32,6 +33,16 @@ const UNICODE_CLASS = /\\p\{/iu
 const withoutComments = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, "")
 
+/** The imports of `code`, a file at `path`, that reach outside `src/`. */
+const importsLeavingSource = (path: string, code: string) =>
+  [...code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/gu)]
+    .map(([, name = ""]) => name)
+    .filter(
+      (name) =>
+        !name.startsWith(".") ||
+        !normalize(join(dirname(path), name)).startsWith("src/"),
+    )
+
 describe("client-core stays pure", () => {
   it("depends on nothing but its tools", () => {
     expect(manifest).not.toHaveProperty("dependencies")
@@ -52,11 +63,24 @@ describe("client-core stays pure", () => {
 
   it.each(sources)("$path imports only its own files", ({ path, code }) => {
     expect(path).toMatch(/\.ts$/u)
-    const imported = [
-      ...code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/gu),
-    ].map((match) => match[1])
-    expect(imported.filter((name) => !name?.startsWith("."))).toEqual([])
+    expect(importsLeavingSource(path, code)).toEqual([])
     expect(code).not.toMatch(/^\s*\/\/\/\s*<reference/mu)
+  })
+
+  it("notices an import that leaves the source files", () => {
+    const code = `
+      import { key } from "../subjects"
+      import React from "react"
+      import { store } from "../../../web/src/store"
+      export * from "../../src-of-another-package"
+      const table = import("../../examples/rules.json")
+    `
+    expect(importsLeavingSource("src/exams/index.ts", code)).toEqual([
+      "react",
+      "../../../web/src/store",
+      "../../src-of-another-package",
+      "../../examples/rules.json",
+    ])
   })
 
   it.each(sources)("$path names no browser or Node global", ({ code }) => {
