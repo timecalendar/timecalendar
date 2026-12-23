@@ -1,5 +1,4 @@
 import { isExamType } from "@timecalendar/client-core/exams"
-import { keepClassId } from "../../business/classId"
 import { MAX_TITLE_LENGTH } from "../../business/longTitles"
 import {
   EVENT_TYPES,
@@ -101,7 +100,7 @@ export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   if (Date.parse(end) < Date.parse(start)) return null
   const fields = isRecord(raw.fields) ? raw.fields : {}
   return {
-    uid: keepClassId(uid),
+    uid,
     title:
       title.length > MAX_TITLE_LENGTH ? text(title, MAX_TITLE_LENGTH)! : title,
     start,

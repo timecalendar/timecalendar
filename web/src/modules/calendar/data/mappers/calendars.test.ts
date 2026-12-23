@@ -129,14 +129,9 @@ describe("parseCalendarEvent", () => {
   })
 
   // A cut id must stay above the limit: under it, it would name another class.
-  it("keeps an id of 512 bytes whole, and a longer one unusable", () => {
-    const bytes = (uid: string) =>
-      new TextEncoder().encode(parseCalendarEvent(rawEvent({ uid }))?.uid)
-        .length
-    expect(bytes("é".repeat(256))).toBe(512)
-    expect(bytes("x".repeat(512))).toBe(512)
-    expect(bytes("x".repeat(513))).toBeGreaterThan(512)
-    expect(bytes("x".repeat(9000))).toBeLessThan(600)
+  it("keeps an id of any length", () => {
+    const uid = "é".repeat(5000)
+    expect(parseCalendarEvent(rawEvent({ uid }))?.uid).toBe(uid)
   })
 })
 
