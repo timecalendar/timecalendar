@@ -34,14 +34,21 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   `tx.set(table, key, fields)` rather than replacing a row. It resolves to
   `{ value, undo }`, or to `null` when nothing was saved: the student was then
   told, and the screen must not say that it was. `undo` takes that edit alone
-  back.
+  back. Use `useSavedMessage()` for the message of an edit that worked: without
+  storage, it is kept only until the page is closed.
 - A field that is absent was never set; `null` means that the student cleared
   it. An exam mark is `"forced"` or `"dismissed"`, as in
   `@timecalendar/client-core/classes`.
 - A later version of the database may add tables, and never remove one: a tab
   of the previous version can still be open.
 - `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It
-  is read at each start and never written.
+  is never written. At each start, before the page is ready, it is compared with
+  what the last import read (`legacyImport.ts`): only a value that is there and
+  valid counts as an edit, and an item that is missing never counts as deleted.
+- The version before cut titles and class ids at 300 characters. Rows use whole
+  ones, and `cutItems.ts` gives a cut one to the only whole one that it fits.
+- A class mark is keyed by `getIdOnlyMarkKey` of
+  `@timecalendar/client-core/classes`, with the id of the class next to it.
 
 ## Getting started
 
