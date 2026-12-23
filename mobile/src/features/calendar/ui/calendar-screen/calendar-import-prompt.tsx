@@ -5,12 +5,12 @@ import Animated, {
   FadeInDown,
   FadeOutDown,
   ReduceMotion,
-  useReducedMotion,
 } from "react-native-reanimated"
 
 import { GlassSurface, TabBarOverlay } from "@/components/chrome"
 import { Button, haptics, Icon, ThemedText } from "@/design"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import {
   IconSize,
   MinTouchTarget,
@@ -55,8 +55,12 @@ export function CalendarImportPrompt({
   onImport: () => void
   floatingAction: ReactNode
 }) {
+  // Read here and not in the card, whose animation is decided as it mounts:
+  // by then the setting is usually known, and followed if it changed.
+  const animate = useReducedMotion() === false
   return active ? (
     <DismissibleImportPrompt
+      animate={animate}
       onImport={onImport}
       floatingAction={floatingAction}
     />
@@ -66,9 +70,11 @@ export function CalendarImportPrompt({
 }
 
 function DismissibleImportPrompt({
+  animate,
   onImport,
   floatingAction,
 }: {
+  animate: boolean
   onImport: () => void
   floatingAction: ReactNode
 }) {
@@ -81,7 +87,11 @@ function DismissibleImportPrompt({
     <>
       <TabBarOverlay testID="calendar-import-prompt-lane">
         {dismissed ? null : (
-          <ImportCard onImport={onImport} onDismiss={dismiss} />
+          <ImportCard
+            animate={animate}
+            onImport={onImport}
+            onDismiss={dismiss}
+          />
         )}
       </TabBarOverlay>
       {dismissed ? floatingAction : null}
@@ -90,9 +100,11 @@ function DismissibleImportPrompt({
 }
 
 function ImportCard({
+  animate,
   onImport,
   onDismiss,
 }: {
+  animate: boolean
   onImport: () => void
   onDismiss: () => void
 }) {
@@ -101,7 +113,6 @@ function ImportCard({
   // At accessibility text sizes the copy needs the card's width, so the
   // action moves under it instead of squeezing it to a word per line.
   const largeText = useIsAccessibilityTextSize()
-  const reduceMotion = useReducedMotion()
   const ios = Platform.OS === "ios"
   const title = t("calendar.importPrompt.title")
   const caption = t("calendar.importPrompt.caption")
@@ -124,13 +135,19 @@ function ImportCard({
   return (
     <Animated.View
       testID="calendar-import-prompt"
-      // No entering animation at all under reduced motion: Reanimated mounts
-      // the card at opacity 0 and, on Android, can then lose the single frame
-      // that shows it (software-mansion/react-native-reanimated#12021). The
+      // No entering animation at all under reduced motion, or before the
+      // setting is known: on Android the card could then stay at opacity 0,
+      // which looks like software-mansion/react-native-reanimated#12021. The
       // Add button is hidden meanwhile, so nothing would be left to tap.
-      {...(reduceMotion
-        ? null
-        : { entering: FadeInDown.duration(Motion.base) })}
+      // `Never`: the setting is followed here, while Reanimated keeps the
+      // value it read when the app started.
+      {...(animate
+        ? {
+            entering: FadeInDown.duration(Motion.base).reduceMotion(
+              ReduceMotion.Never,
+            ),
+          }
+        : null)}
       exiting={FadeOutDown.duration(Motion.fast).reduceMotion(
         ReduceMotion.System,
       )}

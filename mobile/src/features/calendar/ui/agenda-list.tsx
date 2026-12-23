@@ -1,5 +1,6 @@
 import { router } from "expo-router"
 import {
+  cloneElement,
   type ReactElement,
   type Ref,
   useEffect,
@@ -78,6 +79,11 @@ const MAX_SCROLL_RETRIES = 4
 // How long the opening scroll may take to land before Today is offered
 // anyway (a scroll that never reports its target section as visible).
 export const OPENING_SCROLL_SETTLE_MS = 1000
+
+// How long the opening scroll may be repeated. A short list stops at its end
+// with an earlier day above the focus day: that day is never the first one on
+// screen, and without a limit a much later refresh would move the list.
+export const OPENING_HOLD_MS = 5000
 
 /**
  * Scrolls to `sectionIndex` when it is a section the list still has. It aims at
@@ -209,9 +215,10 @@ export function AgendaList({
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
-  // The section the latest scroll asked for: a failed measurement retries it,
-  // not the opening target.
-  const pendingScrollSectionRef = useRef(-1)
+  // The day the latest scroll asked for: a failed measurement retries it, not
+  // the opening target. A day and not an index, which would point to another
+  // day once days are added or removed above it.
+  const pendingScrollKeyRef = useRef<string | null>(null)
   // The current section keys, read by deferred scrolls (a retry frame) that
   // may run after the sections changed.
   const sectionKeysRef = useRef<readonly string[]>([])
@@ -237,7 +244,7 @@ export function AgendaList({
   // The day the opening scroll must put at the top. A native scroll stops at
   // the end of the rows rendered so far, and the list renders the rest later,
   // so the scroll is repeated as the list grows until that day is the first
-  // one on screen, or until the user goes elsewhere.
+  // one on screen, the user goes elsewhere, or OPENING_HOLD_MS elapses.
   const openingHoldKeyRef = useRef<string | null>(null)
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
@@ -308,6 +315,26 @@ export function AgendaList({
     [],
   )
 
+  // Scrolls to the day `key` wherever its section is now, if it still has one.
+  const [scrollToDay] = useState(() => (key: string) => {
+    pendingScrollKeyRef.current = key
+    scrollToSection(
+      listRef.current,
+      sectionKeysRef.current.indexOf(key),
+      sectionKeysRef.current.length,
+    )
+  })
+
+  // Ends every automatic scroll, queued ones included: the user took over, or
+  // asked for another day.
+  const [stopAutoScroll] = useState(() => () => {
+    openingHoldKeyRef.current = null
+    pendingScrollKeyRef.current = null
+    if (retryFrameRef.current !== null)
+      cancelAnimationFrame(retryFrameRef.current)
+    retryFrameRef.current = null
+  })
+
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -323,12 +350,7 @@ export function AgendaList({
       // The first section is already where the list opens.
       if (targetSection > 0 && targetSectionKey !== undefined) {
         scrollRetries.current = 0
-        pendingScrollSectionRef.current = targetSection
-        scrollToSection(
-          listRef.current,
-          targetSection,
-          sectionKeysRef.current.length,
-        )
+        scrollToDay(targetSectionKey)
         openingHoldKeyRef.current = targetSectionKey
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
@@ -339,7 +361,7 @@ export function AgendaList({
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, hasSections, targetSection, targetSectionKey])
+  }, [ready, hasSections, targetSection, targetSectionKey, scrollToDay])
 
   // The fallback when the target day never reports itself on screen.
   useEffect(() => {
@@ -351,38 +373,42 @@ export function AgendaList({
     return () => clearTimeout(fallback)
   }, [openingScrollDone, openingTargetKey])
 
-  // Repeats the opening scroll once the new size is laid out.
-  const holdOpeningScroll = () => {
-    if (openingHoldKeyRef.current === null) return
+  // The opening is over after a while, wherever it landed.
+  useEffect(() => {
+    if (openingTargetKey === null) return
+    const end = setTimeout(() => {
+      openingHoldKeyRef.current = null
+    }, OPENING_HOLD_MS)
+    return () => clearTimeout(end)
+  }, [openingTargetKey])
+
+  // Scrolls to `key` on the next frame, unless the user takes over before it.
+  // Only the latest request is kept.
+  const queueScroll = (key: string) => {
     if (retryFrameRef.current !== null)
       cancelAnimationFrame(retryFrameRef.current)
     retryFrameRef.current = requestAnimationFrame(() => {
       retryFrameRef.current = null
-      const key = openingHoldKeyRef.current
-      if (key === null) return
-      const sectionIndex = sectionKeysRef.current.indexOf(key)
-      scrollRetries.current = 0
-      pendingScrollSectionRef.current = sectionIndex
-      scrollToSection(
-        listRef.current,
-        sectionIndex,
-        sectionKeysRef.current.length,
-      )
+      scrollToDay(key)
     })
   }
-  const releaseOpeningScroll = () => {
-    openingHoldKeyRef.current = null
+
+  // Repeats the opening scroll once the new size is laid out.
+  const holdOpeningScroll = () => {
+    if (openingHoldKeyRef.current === null) return
+    scrollRetries.current = 0
+    queueScroll(openingHoldKeyRef.current)
   }
 
-  const requestScroll = (sectionIndex: number) => {
-    releaseOpeningScroll()
+  const requestScroll = (key: string | undefined) => {
+    stopAutoScroll()
+    if (key === undefined) return
     scrollRetries.current = 0
-    pendingScrollSectionRef.current = sectionIndex
-    scrollToSection(listRef.current, sectionIndex, sections.length)
+    scrollToDay(key)
   }
   useImperativeHandle(ref, () => ({
-    scrollToToday: () => requestScroll(todaySection),
-    scrollToFocus: () => requestScroll(targetSection),
+    scrollToToday: () => requestScroll(sections[todaySection]?.key),
+    scrollToFocus: () => requestScroll(targetSectionKey),
   }))
 
   const todaySectionKey = sections[todaySection]?.key
@@ -429,7 +455,17 @@ export function AgendaList({
       maintainVisibleContentPosition={
         sections.length > 0 ? { minIndexForVisible: 0 } : undefined
       }
-      refreshControl={refreshControl}
+      // A pull to refresh is the user's too. On Android the refresh container
+      // takes that gesture, so the list never reports a drag.
+      refreshControl={
+        refreshControl &&
+        cloneElement(refreshControl, {
+          onRefresh: () => {
+            stopAutoScroll()
+            refreshControl.props.onRefresh?.()
+          },
+        })
+      }
       // Scrolling near the end reads the next stretch of days, as Calendar's
       // list does; the "Show more days" footer stays as the accessible trigger.
       onEndReachedThreshold={0.5}
@@ -457,29 +493,20 @@ export function AgendaList({
       onLayout={holdOpeningScroll}
       // A user scroll ends the opening scroll: wherever they go is theirs.
       onScrollBeginDrag={() => {
-        releaseOpeningScroll()
+        stopAutoScroll()
         earlierArmed.current = true
         if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
       onScrollToIndexFailed={(info) => {
-        if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
+        const key = pendingScrollKeyRef.current
+        if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES) return
         scrollRetries.current += 1
         listRef.current?.getScrollResponder()?.scrollTo({
           y: info.averageItemLength * info.index,
           animated: false,
         })
-        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement,
-        // and only the latest one is kept.
-        if (retryFrameRef.current !== null)
-          cancelAnimationFrame(retryFrameRef.current)
-        retryFrameRef.current = requestAnimationFrame(() => {
-          retryFrameRef.current = null
-          scrollToSection(
-            listRef.current,
-            pendingScrollSectionRef.current,
-            sectionKeysRef.current.length,
-          )
-        })
+        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
+        queueScroll(key)
       }}
       ListHeaderComponent={
         <Button
@@ -488,7 +515,7 @@ export function AgendaList({
           label={t("calendar.agenda.showEarlier")}
           testID="agenda-show-earlier"
           onPress={() => {
-            releaseOpeningScroll()
+            stopAutoScroll()
             onShowEarlier()
           }}
         />
@@ -500,7 +527,7 @@ export function AgendaList({
           label={t("calendar.agenda.showLater")}
           testID="agenda-show-later"
           onPress={() => {
-            releaseOpeningScroll()
+            stopAutoScroll()
             onShowLater()
           }}
         />

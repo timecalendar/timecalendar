@@ -2139,20 +2139,33 @@ describe("CalendarScreen floating import prompt", () => {
     }
   })
 
-  it("mounts without an entering animation under reduced motion", async () => {
-    const reducedMotion = jest.mocked(Reanimated.useReducedMotion)
+  it("follows the reduced motion setting for its entering animation", async () => {
     const entering = () =>
       screen.getByTestId("calendar-import-prompt").props.entering
-    const view = await render(<CalendarScreen />)
-    expect(entering()).toBeDefined()
-    await view.unmount()
-
-    reducedMotion.mockReturnValue(true)
+    let change: (enabled: boolean) => void = () => undefined
+    const listen = jest.mocked(AccessibilityInfo.addEventListener)
+    const original = listen.getMockImplementation()
+    listen.mockImplementation(((name: string, listener: typeof change) => {
+      if (name === "reduceMotionChanged") change = listener
+      return { remove: jest.fn() }
+    }) as never)
     try {
-      await render(<CalendarScreen />)
-      expect(entering()).toBeUndefined()
+      mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+      const view = await render(<CalendarScreen />)
+      const showCard = async (enabled: boolean) => {
+        await act(async () => change(enabled))
+        mockUseUserCalendars.mockReturnValue([])
+        await view.rerender(<CalendarScreen />)
+        const animation = entering()
+        mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+        await view.rerender(<CalendarScreen />)
+        return animation
+      }
+      expect(await showCard(true)).toBeUndefined()
+      expect(await showCard(false)).toBeDefined()
+      expect(await showCard(true)).toBeUndefined()
     } finally {
-      reducedMotion.mockReturnValue(false)
+      if (original !== undefined) listen.mockImplementation(original)
     }
   })
 
