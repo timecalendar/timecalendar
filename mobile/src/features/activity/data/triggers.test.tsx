@@ -371,28 +371,98 @@ describe("a notification around a return to the app", () => {
 
   afterEach(() => clock.mockRestore())
 
-  it("shares one request between a tap and the return, and its success counts", async () => {
-    await launch()
-    clock.mockReturnValue(START + 60 * MINUTE)
-    await act(async () => {
-      comeBack()
-      const tap = mockOnNotificationTap.mock.calls[0]![0] as (
-        message: RemoteMessage,
-      ) => void
-      tap(changePush)
-    })
-    await flush()
-    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+  const tap = () => {
+    const handler = mockOnNotificationTap.mock.calls[0]![0] as (
+      message: RemoteMessage,
+    ) => void
+    handler(changePush)
+  }
 
+  /** The success at minute 60 counts: nothing at 74, one request at 75. */
+  async function expectNextRefreshAfter15Minutes(): Promise<void> {
+    const sent = requestsTo(SYNC_URL).length
     clock.mockReturnValue(START + 74 * MINUTE)
     await act(async () => comeBack())
     await flush()
-    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+    expect(requestsTo(SYNC_URL)).toHaveLength(sent)
 
     clock.mockReturnValue(START + 75 * MINUTE)
     await act(async () => comeBack())
     await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(sent + 1)
+  }
+
+  it("sends one request when the tap comes before the return's own refresh", async () => {
+    await launch()
+    clock.mockReturnValue(START + 60 * MINUTE)
+    await act(async () => {
+      comeBack()
+      tap()
+    })
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+    await expectNextRefreshAfter15Minutes()
+  })
+
+  it("sends two when the return's refresh already runs: it may miss the change", async () => {
+    await launch()
+    const returnAnswer = deferred<unknown>()
+    syncResponder = () => returnAnswer.promise
+    clock.mockReturnValue(START + 60 * MINUTE)
+    await act(async () => comeBack())
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+
+    syncResponder = () => Promise.resolve(syncResponse)
+    await act(async () => {
+      tap()
+      returnAnswer.resolve(syncResponse)
+    })
+    await flush()
+    await flush()
     expect(requestsTo(SYNC_URL)).toHaveLength(3)
+    await expectNextRefreshAfter15Minutes()
+  })
+
+  it("sends one request when a tap launches the app", async () => {
+    // The launch refresh began after the tap, so it already holds the change.
+    const answer = deferred<unknown>()
+    syncResponder = () => answer.promise
+    mockGetInitialTap.mockResolvedValue(changePush)
+    await launch()
+    await act(async () => answer.resolve(syncResponse))
+    await flush()
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(1)
+  })
+
+  it("asks again when the tapped change is newer than the running refresh", async () => {
+    syncResponder = () => Promise.resolve(timetable("Algorithms"))
+    await launch()
+
+    // The return's request: the server has read the timetable, not answered.
+    const oldAnswer = deferred<unknown>()
+    syncResponder = () => oldAnswer.promise
+    clock.mockReturnValue(START + 60 * MINUTE)
+    await act(async () => comeBack())
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+
+    // The student leaves, the class changes, and they tap its notification.
+    syncResponder = () => Promise.resolve(timetable("Algorithms, room moved"))
+    clock.mockReturnValue(START + 61 * MINUTE)
+    await act(async () => {
+      comeBack()
+      tap()
+    })
+    await act(async () => oldAnswer.resolve(timetable("Algorithms")))
+    await flush()
+    await flush()
+
+    expect(requestsTo(SYNC_URL)).toHaveLength(3)
+    expect(
+      (await storedEvents()).map((row) => (row as { title: string }).title),
+    ).toEqual(["Algorithms, room moved"])
   })
 
   it("asks again for a change pushed while an older answer is on its way", async () => {

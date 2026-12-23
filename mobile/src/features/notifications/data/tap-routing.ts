@@ -132,11 +132,26 @@ export function useNotificationTapRouting(): void {
   }, [])
 
   useEffect(() => {
-    // A tap (background or cold-start): refetch, then navigate per the route.
-    function routeTap(message: TapMessage): void {
-      // Unconditional, exactly as before. Narrowing it to the relevance test
-      // would be a routing-behavior change, which is out of scope.
+    // The timetable changed while the app was alive. A running refresh may have
+    // read it before the change, so it is not enough: another one follows it.
+    const syncAfterChange = () => sync({ freshAfterCurrent: true })
+
+    // A tap while the app is alive. Any notification refetches; only a change
+    // needs more than the running refresh.
+    function handleTap(message: TapMessage): void {
+      void (isCalendarChangeMessage(message) ? syncAfterChange() : sync())
+      routeTap(message)
+    }
+
+    // The tap that launched the app joins the launch refresh, which began after
+    // it and so already holds its change.
+    function handleLaunchTap(message: TapMessage): void {
       void sync()
+      routeTap(message)
+    }
+
+    // What every tap does beside the refetch: navigate per the route.
+    function routeTap(message: TapMessage): void {
       // Beside the sync, never chained onto it (ADR 049 / D4), and gated on the
       // ACTION rather than on the parse below.
       if (isCalendarChangeMessage(message)) {
@@ -156,14 +171,11 @@ export function useNotificationTapRouting(): void {
 
     const unsubscribeForeground = onForegroundMessage((message) => {
       if (!isCalendarChangeMessage(message)) return
-      // A running refresh may have read the timetable before this change, so it
-      // is not enough: another one follows it. A tap needs none, its push came
-      // before the return that started the running refresh.
-      void sync({ freshAfterCurrent: true })
+      void syncAfterChange()
       void refreshNewestPage({ force: true })
     })
 
-    const unsubscribeTap = onNotificationTap(routeTap)
+    const unsubscribeTap = onNotificationTap(handleTap)
 
     if (!coldStartHandled.current) {
       coldStartHandled.current = true
@@ -171,7 +183,7 @@ export function useNotificationTapRouting(): void {
       // read settling after unmount must not navigate.
       void getInitialTap()
         .then((message) => {
-          if (message != null && mountedRef.current) routeTap(message)
+          if (message != null && mountedRef.current) handleLaunchTap(message)
         })
         .catch(() => {})
     }

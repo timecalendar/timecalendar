@@ -237,6 +237,7 @@ describe("useNotificationTapRouting", () => {
       foregroundHandler()(message("calendar_digest"))
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).toHaveBeenCalledWith({ freshAfterCurrent: true })
     expect(push).not.toHaveBeenCalled()
   })
 
@@ -256,6 +257,7 @@ describe("useNotificationTapRouting", () => {
       )
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).toHaveBeenCalledWith({ freshAfterCurrent: true })
     expect(push).toHaveBeenCalledWith("/event-details/u-9")
   })
 
@@ -297,6 +299,7 @@ describe("useNotificationTapRouting", () => {
       )
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).toHaveBeenCalledWith({ freshAfterCurrent: true })
     expect(push).toHaveBeenCalledWith("/calendar")
   })
 
@@ -306,6 +309,7 @@ describe("useNotificationTapRouting", () => {
       tapHandler()(message("calendar_digest"))
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).toHaveBeenCalledWith({ freshAfterCurrent: true })
     expect(push).toHaveBeenCalledWith("/calendar")
   })
 
@@ -315,6 +319,8 @@ describe("useNotificationTapRouting", () => {
       tapHandler()(message("other"))
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    // Joins a running refresh.
+    expect(sync).toHaveBeenCalledWith()
     expect(push).not.toHaveBeenCalled()
   })
 
@@ -324,6 +330,8 @@ describe("useNotificationTapRouting", () => {
     )
     await mount()
     expect(sync).toHaveBeenCalledTimes(1)
+    // Joins a running refresh.
+    expect(sync).toHaveBeenCalledWith()
     expect(push).toHaveBeenCalledWith("/event-details/u-cold")
   })
 
