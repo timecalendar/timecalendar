@@ -8,6 +8,12 @@ const { withMainActivity } = require("expo/config-plugins")
 // screen. The intent is swapped for a plain launcher intent before
 // super.onCreate, except for the expo-development-client URL (the dev launcher
 // needs it on every recreation) and share intents.
+//
+// The opposite case: Android stopped the process but kept the task. It recreates
+// the activity with the old launch intent, then hands the tapped link or
+// notification to onNewIntent. In release builds expo-updates delays the load,
+// so nothing listens yet and the tap would be lost. The new intent then becomes
+// the activity's intent, which JS reads when it starts.
 const PLUGIN = "withAndroidFreshLaunchIntent"
 const EXTRA_CONSUMED = "fr.samuelprak.timecalendar.LAUNCH_INTENT_CONSUMED"
 const STATE_CONSUMED = "fr.samuelprak.timecalendar.STATE_LAUNCH_INTENT_CONSUMED"
@@ -46,6 +52,22 @@ const LAUNCH_INTENT_METHODS = `
         .putExtra("${EXTRA_CONSUMED}", true),
     )
   }
+
+  override fun onNewIntent(intent: Intent) {
+    keepNewIntentUntilReactStarts(intent)
+    super.onNewIntent(intent)
+  }
+
+  private fun keepNewIntentUntilReactStarts(newIntent: Intent) {
+    // A running app receives the intent as an event. Keeping it as well would
+    // replay it on a later reload.
+    if (reactActivityDelegate.reactHost?.currentReactContext != null) return
+    if (newIntent.data?.host == "expo-development-client") return
+    setIntent(newIntent)
+    // JS reads this intent once: neither it nor the launch intent it replaces may
+    // come back when the activity is recreated.
+    launchIntentConsumed = true
+  }
 `
 
 const ON_CREATE_ANCHOR = "override fun onCreate(savedInstanceState: Bundle?) {"
@@ -80,6 +102,11 @@ function transformMainActivity(contents) {
       )
     }
     return contents
+  }
+  if (/\bfun\s+onNewIntent\s*\(/.test(contents)) {
+    throw new Error(
+      `${PLUGIN}: MainActivity already has an onNewIntent; merge it with this plugin's own before running expo prebuild.`,
+    )
   }
   let next = addImport(contents, "import android.content.Intent")
   next = insertAfter(
