@@ -96,7 +96,7 @@ No code enforces this; keep it true.
 2. Set the EU Digital Services Act trader status in both consoles.
 3. Create the Play internal tester list and attach it to the `internal` track.
 4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`.
-5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity.
+5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, and tap one.
 6. Verify Crashlytics, Analytics and the migration report on that build; rehearse a production OTA publish and rollback.
 7. Send that exact build to App Review; promote that same Play release from `internal` to production. Start a small staged rollout, watch, widen.
 
