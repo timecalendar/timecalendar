@@ -65,7 +65,7 @@ function openTimetable(
     const { uid = "", start = "", calendarId } = feed[rank] ?? {}
     return events.find(
       (event) =>
-        event.uid === uid.trim() &&
+        event.uid === uid &&
         event.start === new Date(start).toISOString() &&
         event.calendarId === calendarId,
     )
