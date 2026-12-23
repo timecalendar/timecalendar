@@ -79,14 +79,20 @@ const MAX_SCROLL_RETRIES = 4
 // anyway (a scroll that never reports its target section as visible).
 export const OPENING_SCROLL_SETTLE_MS = 1000
 
-/** Scrolls to `sectionIndex` when it is a section the list still has. */
+/**
+ * Scrolls to `sectionIndex` when it is a section the list still has. It aims at
+ * the section's first event (item 1), not at its header (item 0): the list
+ * records every sticky header at offset 0, because it measures the header
+ * inside its sticky wrapper. For an event, the list leaves room for the sticky
+ * header, so the header still lands at the top.
+ */
 function scrollToSection(
   list: SectionList<CalendarEvent, AgendaSection> | null,
   sectionIndex: number,
   sectionCount: number,
 ) {
   if (sectionIndex < 0 || sectionIndex >= sectionCount) return
-  list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
+  list?.scrollToLocation({ sectionIndex, itemIndex: 1, animated: false })
 }
 
 /**
@@ -206,9 +212,9 @@ export function AgendaList({
   // The section the latest scroll asked for: a failed measurement retries it,
   // not the opening target.
   const pendingScrollSectionRef = useRef(-1)
-  // The current section count, read by deferred scrolls (a retry frame) that
-  // may run after the sections shrank.
-  const sectionsLengthRef = useRef(0)
+  // The current section keys, read by deferred scrolls (a retry frame) that
+  // may run after the sections changed.
+  const sectionKeysRef = useRef<readonly string[]>([])
   const retryFrameRef = useRef<number | null>(null)
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
@@ -228,6 +234,11 @@ export function AgendaList({
   const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
   // The same key for the viewability callback, which is created once.
   const openingTargetKeyRef = useRef<string | null>(null)
+  // The day the opening scroll must put at the top. A native scroll stops at
+  // the end of the rows rendered so far, and the list renders the rest later,
+  // so the scroll is repeated as the list grows until that day is the first
+  // one on screen, or until the user goes elsewhere.
+  const openingHoldKeyRef = useRef<string | null>(null)
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
@@ -254,6 +265,8 @@ export function AgendaList({
           openingTargetKeyRef.current = null
           setOpeningScrollDone(true)
         }
+        if (keys[0] === openingHoldKeyRef.current)
+          openingHoldKeyRef.current = null
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -285,7 +298,7 @@ export function AgendaList({
 
   const targetSectionKey = sections[targetSection]?.key
   useEffect(() => {
-    sectionsLengthRef.current = sections.length
+    sectionKeysRef.current = sections.map((section) => section.key)
   })
   useEffect(
     () => () => {
@@ -314,8 +327,9 @@ export function AgendaList({
         scrollToSection(
           listRef.current,
           targetSection,
-          sectionsLengthRef.current,
+          sectionKeysRef.current.length,
         )
+        openingHoldKeyRef.current = targetSectionKey
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
         openingTargetKeyRef.current = targetSectionKey
@@ -337,7 +351,31 @@ export function AgendaList({
     return () => clearTimeout(fallback)
   }, [openingScrollDone, openingTargetKey])
 
+  // Repeats the opening scroll once the new size is laid out.
+  const holdOpeningScroll = () => {
+    if (openingHoldKeyRef.current === null) return
+    if (retryFrameRef.current !== null)
+      cancelAnimationFrame(retryFrameRef.current)
+    retryFrameRef.current = requestAnimationFrame(() => {
+      retryFrameRef.current = null
+      const key = openingHoldKeyRef.current
+      if (key === null) return
+      const sectionIndex = sectionKeysRef.current.indexOf(key)
+      scrollRetries.current = 0
+      pendingScrollSectionRef.current = sectionIndex
+      scrollToSection(
+        listRef.current,
+        sectionIndex,
+        sectionKeysRef.current.length,
+      )
+    })
+  }
+  const releaseOpeningScroll = () => {
+    openingHoldKeyRef.current = null
+  }
+
   const requestScroll = (sectionIndex: number) => {
+    releaseOpeningScroll()
     scrollRetries.current = 0
     pendingScrollSectionRef.current = sectionIndex
     scrollToSection(listRef.current, sectionIndex, sections.length)
@@ -413,8 +451,13 @@ export function AgendaList({
         onShowEarlier()
       }}
       onViewableItemsChanged={onViewableItemsChanged}
+      // Both raise how far the list can scroll: more rendered rows, or a
+      // shorter list once the tab bar takes its space.
+      onContentSizeChange={holdOpeningScroll}
+      onLayout={holdOpeningScroll}
       // A user scroll ends the opening scroll: wherever they go is theirs.
       onScrollBeginDrag={() => {
+        releaseOpeningScroll()
         earlierArmed.current = true
         if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
@@ -434,7 +477,7 @@ export function AgendaList({
           scrollToSection(
             listRef.current,
             pendingScrollSectionRef.current,
-            sectionsLengthRef.current,
+            sectionKeysRef.current.length,
           )
         })
       }}
@@ -444,7 +487,10 @@ export function AgendaList({
           size="small"
           label={t("calendar.agenda.showEarlier")}
           testID="agenda-show-earlier"
-          onPress={onShowEarlier}
+          onPress={() => {
+            releaseOpeningScroll()
+            onShowEarlier()
+          }}
         />
       }
       ListFooterComponent={
@@ -453,7 +499,10 @@ export function AgendaList({
           size="small"
           label={t("calendar.agenda.showLater")}
           testID="agenda-show-later"
-          onPress={onShowLater}
+          onPress={() => {
+            releaseOpeningScroll()
+            onShowLater()
+          }}
         />
       }
       renderSectionHeader={({ section }) => (

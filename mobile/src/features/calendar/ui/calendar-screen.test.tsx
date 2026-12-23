@@ -1806,7 +1806,7 @@ describe("CalendarScreen retained Agenda", () => {
 
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 1,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
     } finally {
@@ -1874,7 +1874,7 @@ describe("CalendarScreen retained Agenda", () => {
       await fireEvent.press(screen.getByTestId("calendar-today"))
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 0,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
       expect(screen.queryByTestId("calendar-today")).toBeNull()

@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react-native"
 import { router } from "expo-router"
 import { createRef } from "react"
-import { Alert, SectionList, StyleSheet } from "react-native"
+import { Alert, SectionList, StyleSheet, VirtualizedList } from "react-native"
 
 import { haptics } from "@/design"
 import type {
@@ -334,6 +334,78 @@ describe("AgendaList row menu on android", () => {
   })
 })
 
+// Runs React Native's own scrollToLocation on cells measured as on a device: a
+// sticky header's cell sits inside a wrapper, so it always reports y = 0.
+describe("AgendaList scroll position", () => {
+  const HEADER = 40
+  const ROW = 80
+  const DAY = HEADER + ROW
+
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  const agenda = (ready: boolean, ref: React.Ref<AgendaListHandle>) => (
+    <AgendaList
+      ref={ref}
+      events={["2026-06-14", "2026-06-15", "2026-06-16"].map((day) =>
+        event(day, "synced", {
+          startsAt: new Date(`${day}T07:00:00Z`),
+          endsAt: new Date(`${day}T08:00:00Z`),
+        }),
+      )}
+      ready={ready}
+      window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
+      focusKey="2026-06-16"
+      todayKey="2026-06-16"
+      now={new Date("2026-06-16T06:00:00Z")}
+      checklistProgress={new Map()}
+      locale="en"
+      displayZone={ZONE}
+      onPressEvent={jest.fn()}
+      onShowEarlier={jest.fn()}
+      onShowLater={jest.fn()}
+    />
+  )
+
+  // Each one-event day is three cells: its header, its event, an empty footer.
+  async function measureCells() {
+    const cells = screen
+      .getByTestId("agenda-section-list")
+      .queryAll((node) => node.props.onFocusCapture && node.props.onLayout)
+    expect(cells).toHaveLength(9)
+    for (const [index, cell] of cells.entries()) {
+      const day = Math.floor(index / 3) * DAY
+      const layout = [
+        { y: 0, height: HEADER },
+        { y: day + HEADER, height: ROW },
+        { y: day + DAY, height: 0 },
+      ][index % 3]
+      await fireEvent(cell, "layout", {
+        nativeEvent: { layout: { x: 0, width: 400, ...layout } },
+      })
+    }
+  }
+
+  it("puts the focus day's header at the top on opening and on request", async () => {
+    const scrollToOffset = jest
+      .spyOn(VirtualizedList.prototype, "scrollToOffset")
+      .mockImplementation(() => undefined)
+    const ref = createRef<AgendaListHandle>()
+    const view = await render(agenda(false, ref))
+    await measureCells()
+
+    await view.rerender(agenda(true, ref))
+    await act(async () => jest.runOnlyPendingTimers())
+    const today = { animated: false, offset: 2 * DAY }
+    expect(scrollToOffset.mock.calls).toEqual([[today]])
+
+    await act(async () => ref.current?.scrollToToday())
+    await act(async () => ref.current?.scrollToFocus())
+    expect(scrollToOffset.mock.calls).toEqual([[today], [today], [today]])
+    scrollToOffset.mockRestore()
+  })
+})
+
 describe("AgendaList scrolling", () => {
   let scrollToLocation: jest.SpyInstance
 
@@ -390,6 +462,54 @@ describe("AgendaList scrolling", () => {
     scrollToLocation.mock.calls.map(
       ([params]: [{ sectionIndex: number }]) => params.sectionIndex,
     )
+
+  it("repeats the opening scroll as the list grows until the focus day is first on screen", async () => {
+    const view = await render(
+      agenda([at("a", "2026-06-10"), at("b", "2026-06-16")]),
+    )
+    await flushFrames()
+    expect(sectionIndices()).toEqual([1])
+
+    const list = view.getByTestId("agenda-section-list")
+    const grow = async () => {
+      await fireEvent(list, "contentSizeChange", 400, 900)
+      await flushFrames()
+    }
+    // The focus day is on screen, but still under an earlier day.
+    await showSections(view, [0, 1])
+    await grow()
+    expect(sectionIndices()).toEqual([1, 1])
+    // The tab bar takes its space: the list can scroll further.
+    await fireEvent(list, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 700 } },
+    })
+    await flushFrames()
+    expect(sectionIndices()).toEqual([1, 1, 1])
+
+    await showSections(view, [1])
+    await grow()
+    expect(sectionIndices()).toEqual([1, 1, 1])
+  })
+
+  it.each([
+    ["a drag", "agenda-section-list", "scrollBeginDrag"],
+    ["Show earlier days", "agenda-show-earlier", "press"],
+    ["Show more days", "agenda-show-later", "press"],
+  ])("stops repeating the opening scroll after %s", async (_, id, action) => {
+    const view = await render(
+      agenda([at("a", "2026-06-10"), at("b", "2026-06-16")]),
+    )
+    await flushFrames()
+    await fireEvent(view.getByTestId(id), action)
+    await fireEvent(
+      view.getByTestId("agenda-section-list"),
+      "contentSizeChange",
+      400,
+      900,
+    )
+    await flushFrames()
+    expect(sectionIndices()).toEqual([1])
+  })
 
   it("waits for sections when the read settles on an empty list", async () => {
     const view = await render(agenda([]))
