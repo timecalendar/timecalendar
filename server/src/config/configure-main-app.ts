@@ -5,6 +5,7 @@ import { useContainer } from "class-validator"
 import compression from "compression"
 import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
+import { countClientRequests } from "config/observability/client-requests"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
 
 const configureMainApp = (
@@ -29,7 +30,11 @@ const configureMainApp = (
   )
   app.use(compression({ level: 1 }))
   app.use(helmet({ contentSecurityPolicy: false }))
-  app.enableCors({ origin: "*" })
+  // The only place that sets CORS. No allowedHeaders: the answer then allows
+  // whichever headers the browser asks for, TimeCalendar-Client included.
+  // Browsers keep it for two hours.
+  app.enableCors({ origin: "*", maxAge: 7200 })
+  app.use(countClientRequests())
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
   // row). Replaces the custom ErrorsInterceptor; same status, richer message
   // (includes the entity name when extractable).
