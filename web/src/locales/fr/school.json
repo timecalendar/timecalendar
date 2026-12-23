@@ -67,7 +67,7 @@
       },
       "upToDate": {
         "title": "Toujours à jour",
-        "description": "Vos cours, TD et TP sont automatiquement synchronisés, même en cas de changement."
+        "description": "Vos cours, TD et TP restent automatiquement à jour, même en cas de changement."
       },
       "personal": {
         "title": "Ajoutez vos événements personnels",
@@ -125,7 +125,7 @@
       },
       "offline": {
         "question": "L'application fonctionne-t-elle hors ligne ?",
-        "answer": "Oui, une fois vos cours synchronisés, vous pouvez consulter votre emploi du temps même sans connexion internet."
+        "answer": "Oui, une fois vos cours chargés, vous pouvez consulter votre emploi du temps même sans connexion internet."
       }
     },
     "more": {

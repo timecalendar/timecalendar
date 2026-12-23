@@ -34,7 +34,7 @@ const ToastDemo = () => (
     </Button>
     <Button
       variant="outlined"
-      onClick={() => toast.info("Synchronisé il y a une minute")}
+      onClick={() => toast.info("Actualisé il y a une minute")}
     >
       Info
     </Button>
@@ -59,7 +59,7 @@ export const Shown: Story = {
     for (const name of ["Default", "Success", "Error", "Warning", "Info"])
       await userEvent.click(canvas.getByRole("button", { name }))
     await waitFor(() =>
-      expect(canvas.getByText("Synchronisé il y a une minute")).toBeVisible(),
+      expect(canvas.getByText("Actualisé il y a une minute")).toBeVisible(),
     )
   },
 }

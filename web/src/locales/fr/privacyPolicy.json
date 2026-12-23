@@ -12,7 +12,7 @@
       "noAccount": "Aucun compte : l’application ne vous demande ni nom, ni prénom, ni mot de passe.",
       "noAds": "Aucune publicité, aucun suivi publicitaire, aucune revente de données.",
       "onDevice": "Vos événements personnels, checklists, événements masqués et préférences restent sur votre appareil.",
-      "serverMinimum": "Nos serveurs ne reçoivent que ce qui est nécessaire pour synchroniser vos calendriers et vous envoyer des notifications."
+      "serverMinimum": "Nos serveurs ne reçoivent que ce qui est nécessaire pour actualiser vos calendriers et vous envoyer des notifications."
     },
     "scope": "Cette politique s’applique à l’application TimeCalendar (iPhone, iPad et Android) et au site timecalendar.app."
   },
@@ -32,7 +32,7 @@
     "id": "donnees-serveur",
     "title": "Données traitées par nos serveurs",
     "calendars": {
-      "title": "Calendriers synchronisés",
+      "title": "Vos calendriers",
       "body": "Quand vous choisissez votre établissement et vos groupes, ou que vous importez un lien iCal (collé ou scanné depuis un QR code), ce lien est envoyé à nos serveurs. Ils le conservent avec un identifiant de calendrier (token) pour récupérer régulièrement l’emploi du temps, détecter les changements et vous les transmettre. Un lien iCal peut contenir un identifiant personnel attribué par votre établissement : nous ne l’utilisons que pour lire ce calendrier."
     },
     "notifications": {
@@ -58,7 +58,7 @@
     "items": {
       "crashlytics": "<strong>Firebase Crashlytics</strong> reçoit un rapport quand l’application plante ou rencontre une erreur : modèle de l’appareil, version du système et de l’application, trace de l’erreur et contexte technique. Ces rapports servent uniquement à corriger les bugs."
     },
-    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires. L’application n’embarque aucun SDK tiers de mesure d’audience ; nos serveurs calculent uniquement des statistiques agrégées d’activité à partir des synchronisations de calendriers à l’aide de sels éphémères renouvelés, sans stocker d’identifiant personnel ni d’identifiant d’appareil."
+    "notLinked": "Aucune de ces données n’est liée à votre identité, et aucune n’est utilisée pour vous suivre à des fins publicitaires. L’application n’embarque aucun SDK tiers de mesure d’audience ; nos serveurs calculent uniquement des statistiques agrégées d’activité à partir des demandes d’actualisation des calendriers à l’aide de sels éphémères renouvelés, sans stocker d’identifiant personnel ni d’identifiant d’appareil."
   },
   "camera": {
     "id": "camera",
@@ -82,7 +82,7 @@
     "id": "bases-legales",
     "title": "Finalités et bases légales",
     "items": {
-      "sync": "Synchroniser vos calendriers et vous envoyer des notifications : exécution du service que vous demandez. Les notifications ne sont envoyées qu’avec votre autorisation.",
+      "sync": "Actualiser vos calendriers et vous envoyer des notifications : exécution du service que vous demandez. Les notifications ne sont envoyées qu’avec votre autorisation.",
       "messages": "Répondre à vos messages : votre demande, via le formulaire de contact.",
       "diagnostics": "Diagnostics et rapport de migration : intérêt légitime à faire fonctionner et corriger l’application."
     }
@@ -92,7 +92,7 @@
     "title": "Durées de conservation",
     "items": {
       "local": "Données locales : jusqu’à ce que vous les supprimiez ou désinstalliez l’application.",
-      "identifiers": "Calendriers, journaux de changements et jetons de notification : supprimer un calendrier dans l’application le supprime de nos serveurs ; les calendriers inactifs et les journaux de changements sont supprimés automatiquement après 1 an. Les diagnostics d’échec de synchronisation et les jetons de notification inactifs sont supprimés après 90 jours ; les jetons invalides sont supprimés immédiatement. Les rapports de migration vers la version 4 sont supprimés après 180 jours.",
+      "identifiers": "Calendriers, journaux de changements et jetons de notification : supprimer un calendrier dans l’application le supprime de nos serveurs ; les calendriers inactifs et les journaux de changements sont supprimés automatiquement après 1 an. Les diagnostics d’échec d’actualisation et les jetons de notification inactifs sont supprimés après 90 jours ; les jetons invalides sont supprimés immédiatement. Les rapports de migration vers la version 4 sont supprimés après 180 jours.",
       "messages": "Messages envoyés par le formulaire de contact : le temps nécessaire pour traiter votre demande.",
       "crashReports": "Rapports de plantage : 90 jours, durée fixée par Firebase Crashlytics."
     }

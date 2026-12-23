@@ -1,0 +1,286 @@
+import { onlineManager } from "@tanstack/react-query"
+import { act, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { delay, http, HttpResponse } from "msw"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { server } from "@/test/msw"
+import { renderWithProviders } from "@/test/render"
+import type { TimetableNavigation } from "../../business/useTimetableNavigation"
+import {
+  createWorkspaceStore,
+  useWorkspaceStore,
+  useWorkspaceTabSync,
+} from "../../store/calendarStore"
+import {
+  EMPTY_WORKSPACE,
+  WORKSPACE_STORAGE_KEY,
+} from "../../store/workspaceReducers"
+import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
+import type { SyncedCalendar } from "../../types"
+import { WorkspaceToolbar } from "./WorkspaceToolbar"
+
+vi.mock(
+  "@tanstack/react-start",
+  () => import("@/modules/calendar/testing/serverFnStub"),
+)
+
+const START = Date.parse("2026-12-14T07:00:00.000Z")
+const TOKEN = "token-one"
+
+const navigation = {
+  title: "Décembre 2026",
+  previous: vi.fn(),
+  next: vi.fn(),
+  today: vi.fn(),
+} as unknown as TimetableNavigation
+
+/** The tokens of every request the server received. */
+let requests: string[][] = []
+let serverDown = false
+let responseDelay = 0
+let visibility: DocumentVisibilityState = "visible"
+
+const synced = (token: string): SyncedCalendar => ({
+  calendar: {
+    id: `srv-${token}`,
+    token,
+    name: token,
+    schoolId: null,
+    schoolName: null,
+    lastUpdatedAt: null,
+  },
+  events: [],
+})
+
+function Page() {
+  useWorkspaceTabSync()
+  return (
+    <WorkspaceToolbar
+      hasCalendars
+      mobile={false}
+      view="week"
+      sidebarOpen
+      navigation={navigation}
+      onToggleSidebar={vi.fn()}
+      onChangeView={vi.fn()}
+      onShowShortcuts={vi.fn()}
+      onSearch={vi.fn()}
+    />
+  )
+}
+
+const store = () => useWorkspaceStore.getState()
+const setMinute = (minute: number) => vi.setSystemTime(START + minute * 60_000)
+
+const setVisibility = (state: DocumentVisibilityState) => {
+  visibility = state
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+}
+
+/** Leaves the tab, then shows it again at `minute` and lets requests start. */
+const returnAt = async (minute: number) => {
+  await act(async () => {
+    setVisibility("hidden")
+    setMinute(minute)
+    setVisibility("visible")
+    await delay(50)
+  })
+}
+
+const settled = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Actualisation…" }),
+    ).not.toBeInTheDocument(),
+  )
+
+const findFailure = () =>
+  // React Query tries a failing request a second time after one second.
+  screen.findByRole(
+    "button",
+    { name: "Échec de l’actualisation. Cliquez pour réessayer." },
+    { timeout: 4000 },
+  )
+
+/** Opens the page; its first load sends one request. */
+const openPage = async () => {
+  renderWithProviders(<Page />, { route: "/" })
+  await screen.findByRole("banner")
+  if (store().calendars.length > 0) {
+    await waitFor(() => expect(requests).toHaveLength(1))
+  }
+  await settled()
+}
+
+const importSecondCalendar = () =>
+  act(() => {
+    store().actions.addCalendar({ token: "token-two", name: "TD" })
+    store().actions.applySyncResults(
+      [synced("token-two")],
+      new Date().toISOString(),
+    )
+  })
+
+beforeEach(() => {
+  // Only the date is false: a request keeps its real timers, and React Query's
+  // 15-minute timer never fires.
+  vi.useFakeTimers({ toFake: ["Date"], now: START })
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  )
+  localStorage.clear()
+  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+  pointApiAtTestServer()
+  requests = []
+  serverDown = false
+  responseDelay = 0
+  visibility = "visible"
+  server.use(
+    http.post(`${TEST_API_URL}/calendars/sync`, async ({ request }) => {
+      const { tokens } = (await request.json()) as { tokens: string[] }
+      requests.push(tokens)
+      await delay(responseDelay)
+      if (serverDown) return new HttpResponse(null, { status: 503 })
+      return HttpResponse.json(tokens.map(synced))
+    }),
+  )
+  store().actions.addCalendar({ token: TOKEN, name: "L3" })
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("WorkspaceToolbar: coming back to the tab", () => {
+  it("sends nothing after 14 minutes and one request after 15", async () => {
+    await openPage()
+    await returnAt(14)
+    expect(requests).toHaveLength(1)
+    await returnAt(15)
+    expect(requests).toHaveLength(2)
+    expect(
+      await screen.findByRole("button", { name: /^Actualisé à / }),
+    ).toBeVisible()
+  })
+
+  it("retries a failure 5 minutes later, and keeps the timetable", async () => {
+    await openPage()
+    serverDown = true
+    await returnAt(15)
+    expect(await findFailure()).toBeVisible()
+    expect(requests).toHaveLength(3)
+    expect(store().calendars).toHaveLength(1)
+    expect(store().eventCache[TOKEN]).toBeDefined()
+
+    serverDown = false
+    await returnAt(19)
+    expect(requests).toHaveLength(3)
+    await returnAt(20)
+    expect(requests).toHaveLength(4)
+  })
+
+  it("counts a manual refresh", async () => {
+    await openPage()
+    setMinute(14)
+    await userEvent.click(screen.getByRole("button", { name: /^Actualisé à / }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await settled()
+    await returnAt(28)
+    expect(requests).toHaveLength(2)
+    await returnAt(29)
+    expect(requests).toHaveLength(3)
+  })
+
+  it("counts an import, which refreshes every calendar", async () => {
+    await openPage()
+    setMinute(20)
+    importSecondCalendar()
+    await waitFor(() =>
+      expect(requests).toEqual([[TOKEN], [TOKEN, "token-two"]]),
+    )
+    await settled()
+    await returnAt(21)
+    expect(requests).toHaveLength(2)
+  })
+
+  it("does not take the import of one calendar for a success of the others", async () => {
+    await openPage()
+    serverDown = true
+    setMinute(20)
+    importSecondCalendar()
+    await findFailure()
+    const sent = requests.length
+    serverDown = false
+    await returnAt(25)
+    expect(requests).toHaveLength(sent + 1)
+  })
+
+  it("does not send a second request while one is running", async () => {
+    await openPage()
+    responseDelay = 200
+    await returnAt(15)
+    await returnAt(16)
+    expect(requests).toHaveLength(2)
+    await settled()
+    expect(requests).toHaveLength(2)
+  })
+
+  it("counts a success of another tab", async () => {
+    await openPage()
+    setMinute(16)
+    act(() => {
+      setVisibility("hidden")
+      createWorkspaceStore(localStorage)
+        .getState()
+        .actions.applySyncResults([synced(TOKEN)], new Date().toISOString())
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: WORKSPACE_STORAGE_KEY }),
+      )
+    })
+    await returnAt(17)
+    expect(requests).toHaveLength(1)
+    await returnAt(31)
+    expect(requests).toHaveLength(2)
+  })
+
+  it("asks again when the page is opened again", async () => {
+    store().actions.applySyncResults([synced(TOKEN)], new Date().toISOString())
+    setMinute(1)
+    await openPage()
+    expect(requests).toHaveLength(1)
+  })
+
+  it("sends nothing without a calendar", async () => {
+    useWorkspaceStore.setState(EMPTY_WORKSPACE)
+    await openPage()
+    await returnAt(60)
+    expect(requests).toHaveLength(0)
+  })
+
+  it("waits for the network when the student comes back offline", async () => {
+    await openPage()
+    onlineManager.setOnline(false)
+    await returnAt(15)
+    await returnAt(17)
+    expect(requests).toHaveLength(1)
+    // No error: the saved timetable and its time stay.
+    expect(screen.getByRole("button", { name: /^Actualisé à / })).toBeVisible()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await settled()
+    expect(requests).toHaveLength(2)
+  })
+
+  it("sends nothing when the network comes back to a fresh timetable", async () => {
+    await openPage()
+    setMinute(14)
+    await act(async () => {
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+      await delay(50)
+    })
+    expect(requests).toHaveLength(1)
+  })
+})

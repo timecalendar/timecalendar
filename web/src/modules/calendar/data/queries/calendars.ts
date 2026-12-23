@@ -25,12 +25,40 @@ export const calendarKeys = {
   schoolGroups: (schoolId: string) => ["school-groups", schoolId] as const,
 }
 
+type SyncQueryData = {
+  results: SyncedCalendar[]
+  syncedAt: string
+}
+
+/** What this tab's requests for the current calendars gave so far. */
+export type CalendarSyncHistory = {
+  allSyncedAt: string | undefined
+  /** Milliseconds since the epoch; 0 when no request failed. */
+  failedAt: number
+}
+
+/** Decide, at the time of the event, whether it sends a request. */
+export type CalendarRefreshRules = {
+  onReturn: (history: CalendarSyncHistory) => boolean
+  onReconnect: (history: CalendarSyncHistory) => boolean
+}
+
+const syncHistory = (query: {
+  state: { data?: SyncQueryData; errorUpdatedAt: number }
+}): CalendarSyncHistory => ({
+  allSyncedAt: query.state.data?.syncedAt,
+  failedAt: query.state.errorUpdatedAt,
+})
+
 /**
  * The saved calendars' latest events, refreshed in the background. The page
  * paints from the workspace cache meanwhile, so this never suspends; a failed
  * sync keeps the cache and shows a discreet status instead of a toast.
  */
-export function useCalendarSyncQuery(tokens: readonly string[]) {
+export function useCalendarSyncQuery(
+  tokens: readonly string[],
+  refreshRules: CalendarRefreshRules,
+) {
   const queryClient = useQueryClient()
   const activeKey = calendarKeys.sync(tokens)
   const activeKeySignature = JSON.stringify(activeKey)
@@ -52,7 +80,7 @@ export function useCalendarSyncQuery(tokens: readonly string[]) {
 
   return useQuery({
     queryKey: activeKey,
-    queryFn: async () => {
+    queryFn: async (): Promise<SyncQueryData> => {
       const syncedAt = new Date().toISOString()
       const results = await syncCalendarsFn({ data: { tokens: [...tokens] } })
       return { results, syncedAt }
@@ -60,7 +88,12 @@ export function useCalendarSyncQuery(tokens: readonly string[]) {
     enabled: tokens.length > 0,
     staleTime: FIVE_MINUTES,
     refetchInterval: 3 * FIVE_MINUTES,
-    refetchOnWindowFocus: true,
+    // "always" skips React Query's own staleness check, which only knows the
+    // requests of this tab. A request already running is never doubled.
+    refetchOnWindowFocus: (query) =>
+      refreshRules.onReturn(syncHistory(query)) ? "always" : false,
+    refetchOnReconnect: (query) =>
+      refreshRules.onReconnect(syncHistory(query)) ? "always" : false,
     retry: 1,
     meta: { silentError: true },
   })
@@ -121,11 +154,6 @@ export function useImportSchoolGroupsMutation() {
 export type RenameCalendarInput = {
   token: string
   name: string
-}
-
-type SyncQueryData = {
-  results: SyncedCalendar[]
-  syncedAt: string
 }
 
 /** Renames a calendar on the backend and keeps cached sync metadata in step. */
