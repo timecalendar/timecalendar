@@ -38,7 +38,7 @@ OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-update
 **GitHub Actions: Mobile release** (`workflow_dispatch`). Inputs: `profile` (`preview` | `production`), `platform` (`all` | `ios` | `android`), `ref`, `submit` (default `false`), `artifact_run_id`, `ios_runner` (else `vars.MOBILE_IOS_RUNNER`, else `xcode-27`). Runs are serialized.
 
 1. Dispatch with `submit: false`: builds, signs, writes the manifest, keeps one artifact per platform for 7 days.
-2. Verify those artifacts on physical devices.
+2. Verify those artifacts on physical devices. For Android, also read the manifest of the production artifact: `bundletool dump manifest --bundle <file>.aab --xpath /manifest/application/@android:gwpAsanMode` must print `never` or `0`; an empty line means the attribute is missing.
 3. Dispatch with `submit: true`, `artifact_run_id: <build run id>`, same `profile` and `platform`: uploads the exact artifacts.
 
 `submit: true` alone builds and uploads in one run.
