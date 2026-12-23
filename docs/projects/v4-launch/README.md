@@ -33,7 +33,7 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
   (in progress)
 - Blockers: the Android home screen widget stays on its loading icon in release builds, already before this project. Its
   repair is in progress, in a pull request of its own, merged before T02
-- Last verified commit of `main`: `4b1a756b`
+- Last verified commit of `main`: `e30962ed`
 - Next action: review and merge the widget repair, bring T02 up to date, review T03 and T04 as they arrive
 
 ## What goes before the launch, and what goes after
