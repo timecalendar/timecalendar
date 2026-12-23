@@ -43,10 +43,11 @@ export type LegacyItem<Values> = {
   /** Its fields that are there and valid. */
   values: Values
   /**
-   * Nothing is damaged in it: a field that is not there was cleared. Otherwise
-   * a missing field proves nothing.
+   * The fields that are there and not valid, or not there and always saved.
+   * Without any, a field that is not there was cleared. Otherwise a missing
+   * field proves nothing.
    */
-  whole: boolean
+  damaged: string[]
 }
 
 type CalendarFields = Partial<
@@ -73,13 +74,14 @@ function readItem<Values extends object>(
   required: readonly (keyof Values)[],
 ): LegacyItem<Values> {
   const values: Partial<Values> = {}
-  let whole = true
+  const damaged: string[] = []
   for (const name of Object.keys(fields) as (keyof Values)[]) {
     const [held, value] = fields[name]
     if (value !== undefined) values[name] = value
-    else if (held !== undefined || required.includes(name)) whole = false
+    else if (held !== undefined || required.includes(name))
+      damaged.push(name as string)
   }
-  return { values: values as Values, whole }
+  return { values: values as Values, damaged }
 }
 
 function parseCalendar(raw: unknown): LegacyCalendar | null {
@@ -89,7 +91,7 @@ function parseCalendar(raw: unknown): LegacyCalendar | null {
   if (!id || !token) return null
   if (!isValidCalendarToken(token)) return null
   const { name, color, visible, schoolId, schoolName } = raw
-  const { values, whole } = readItem<CalendarFields>(
+  const { values, damaged } = readItem<CalendarFields>(
     {
       name: [name, optionalString(name, STORED_CALENDAR_NAME_MAX_LENGTH)],
       color: [color, sanitizeHexColor(color, "") || undefined],
@@ -103,7 +105,7 @@ function parseCalendar(raw: unknown): LegacyCalendar | null {
   return {
     token,
     values: { id, ...values },
-    whole,
+    damaged,
     ...(lastSyncedAt ? { lastSyncedAt } : {}),
   }
 }
@@ -172,18 +174,18 @@ function parseSubject(raw: unknown, key: string): LegacySubject | null {
     emoji: text(raw.emoji),
     note: text(raw.note),
   })
-  // The old version removed a subject with nothing left in it.
-  if (!rule) return null
-  return readItem<SubjectFields>(
+  const subject = readItem<SubjectFields>(
     {
       rawTitle: [raw.rawTitle, rawTitle],
-      title: [raw.customTitle, rule.customTitle],
-      color: [raw.customColor, rule.customColor],
-      emoji: [raw.emoji, rule.emoji],
-      note: [raw.note, rule.note],
+      title: [raw.customTitle, rule?.customTitle],
+      color: [raw.customColor, rule?.customColor],
+      emoji: [raw.emoji, rule?.emoji],
+      note: [raw.note, rule?.note],
     },
     ["rawTitle"],
   )
+  // The old version removed a subject with nothing left in it.
+  return rule || subject.damaged.length > 0 ? subject : null
 }
 
 // Keys come back as they were stored: normalising one again can give the key of

@@ -159,7 +159,7 @@ export async function writeWorkspace<R>(
       )
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes))
-      if (!comparison) await rememberEdits(unrecorded, changes)
+      await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await draft.all("calendars")
       if (!withTimetables)
         for (const { token } of calendars)

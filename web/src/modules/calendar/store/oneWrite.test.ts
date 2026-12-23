@@ -170,6 +170,40 @@ describe("a block that cannot be read", () => {
     await visit()
     expect(note()).toBe("last")
   })
+
+  it("does not replace them either when it comes back in pieces", async () => {
+    const block = (note: unknown) =>
+      JSON.stringify({
+        calendars: [calendar],
+        subjects: { algo: { rawTitle: "Algo", emoji: "📚", note } },
+      })
+    leave(block("first"))
+    await visit()
+    leave("{oops")
+    await saveNote("here")
+    // The same field is damaged, then readable again.
+    for (const note of [17, "rollback"]) {
+      leave(block(note))
+      await visit()
+      expect(state().subjects.algo?.note).toBe("here")
+    }
+    // Compared since: a later edit of the old version comes in.
+    leave(block("later"))
+    await visit()
+    expect(state().subjects.algo?.note).toBe("later")
+  })
+
+  it("keeps the edit of a field that was damaged from the start", async () => {
+    const block = (color: string) =>
+      JSON.stringify({ calendars: [{ ...calendar, color }], subjects: {} })
+    leave(block("red"))
+    await visit()
+    const [{ id }] = state().calendars as [{ id: string }]
+    await workspaceActions.recolorCalendar(id, "#84CC16")
+    leave(block("#F59E0B"))
+    await visit()
+    expect(state().calendars[0]?.color).toBe("#84CC16")
+  })
 })
 
 describe("a full storage", () => {

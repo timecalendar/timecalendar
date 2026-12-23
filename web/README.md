@@ -48,6 +48,7 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   counts as an edit, and an item that is missing never counts as deleted.
 - A block that cannot be read is not an absent block: nothing is recorded as
   imported, and an edit made meanwhile stays when the block can be read again.
+  The same goes for one field that is damaged.
 - A write reads first, then sends all its changes at once: a page that closes
   saves all of it or nothing. When the storage is full, the whole write is tried
   again without the timetables, which the server can send again.
