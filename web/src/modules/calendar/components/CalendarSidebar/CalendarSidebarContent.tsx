@@ -11,6 +11,7 @@ import { CalendarList } from "../CalendarList/CalendarList"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
 import { findNextCourse } from "../../business/nextCourse"
 import { NextCourseCardUI } from "../NextCourseCardUI"
+import { StorageStatus } from "../StorageStatus"
 import { UpcomingExamsPanel } from "../UpcomingExamsPanel/UpcomingExamsPanel"
 import { SIDEBAR_WIDTH } from "./sidebarWidth"
 
@@ -110,7 +111,7 @@ export function CalendarSidebarContent({
           borderColor: "divider",
         }}
       >
-        {t("storage.browserOnly")}
+        <StorageStatus />
       </Typography>
     </Box>
   )

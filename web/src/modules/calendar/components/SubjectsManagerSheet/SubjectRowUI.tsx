@@ -5,6 +5,7 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { StatusBadge } from "@timecalendar/design/components"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
+import { cutTitle } from "../../business/longTitles"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 
 const ellipsis = {
@@ -22,6 +23,7 @@ export function SubjectRowUI({
   onSelect: () => void
 }) {
   const { t } = useTranslation("calendar")
+  const rawTitle = cutTitle(subject.rawTitle)
   const sessions = t("subjects.row.sessions", { count: subject.occurrences })
   return (
     <ButtonBase
@@ -70,11 +72,8 @@ export function SubjectRowUI({
           variant="caption"
           sx={{ ...ellipsis, color: "text.secondary", display: "block" }}
         >
-          {subject.displayTitle !== subject.rawTitle
-            ? t("subjects.row.renamed", {
-                rawTitle: subject.rawTitle,
-                sessions,
-              })
+          {subject.displayTitle !== rawTitle
+            ? t("subjects.row.renamed", { rawTitle, sessions })
             : sessions}
         </Typography>
       </Box>

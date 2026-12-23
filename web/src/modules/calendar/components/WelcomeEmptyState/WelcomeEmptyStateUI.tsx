@@ -4,6 +4,7 @@ import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { AddCalendarTab } from "../../types"
 import { ActionCardUI } from "./ActionCardUI"
@@ -11,10 +12,14 @@ import { WelcomePreviewUI } from "./WelcomePreviewUI"
 
 export type WelcomeEmptyStateUIProps = {
   onAdd: (tab: AddCalendarTab) => void
+  storageStatus: ReactNode
 }
 
 /** The first visit: how to bring a timetable in. */
-export function WelcomeEmptyStateUI({ onAdd }: WelcomeEmptyStateUIProps) {
+export function WelcomeEmptyStateUI({
+  onAdd,
+  storageStatus,
+}: WelcomeEmptyStateUIProps) {
   const { t } = useTranslation("calendar")
   return (
     <Box sx={{ height: "100%", overflowY: "auto" }}>
@@ -75,7 +80,7 @@ export function WelcomeEmptyStateUI({ onAdd }: WelcomeEmptyStateUIProps) {
               sx={{ fontSize: 18, mt: 0.25, flexShrink: 0 }}
             />
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              {t("storage.browserOnly")}
+              {storageStatus}
             </Typography>
           </Stack>
         </Stack>

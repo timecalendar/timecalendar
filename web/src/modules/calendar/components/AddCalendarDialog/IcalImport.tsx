@@ -1,7 +1,7 @@
 import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
 import { useCreateCalendarMutation } from "../../data/queries/calendars"
-import { useWorkspaceActions } from "../../store/calendarStore"
-import type { FormHelpers, SchoolOption } from "../../types"
+import { workspaceActions } from "../../store/calendarStore"
+import type { CreatedCalendar, FormHelpers, SchoolOption } from "../../types"
 import { importErrorMessage, type CalendarAddedHandler } from "./addCalendarTab"
 import { IcalForm, type IcalFormFields, type IcalFormValues } from "./IcalForm"
 import { useTranslation } from "react-i18next"
@@ -15,7 +15,6 @@ export function IcalImport({
   school?: SchoolOption
 }) {
   const { t } = useTranslation("calendar")
-  const actions = useWorkspaceActions()
   const mutation = useCreateCalendarMutation()
 
   const submit = (
@@ -23,27 +22,28 @@ export function IcalImport({
     { setError }: FormHelpers<IcalFormFields>,
   ) => {
     const name = values.name || undefined
+    const save = async (created: CreatedCalendar) => {
+      try {
+        const saved = await saveSyncedCalendar(
+          workspaceActions,
+          created.token,
+          created.synced,
+          {
+            name,
+            color: values.color,
+            schoolId: school?.id,
+            schoolName: school?.name,
+          },
+        )
+        if (saved) onDone(saved.calendar, saved.result)
+      } catch (error) {
+        setError("root", { message: importErrorMessage(error, t) })
+      }
+    }
     mutation.mutate(
       { url: values.url, name, ...(school ? { schoolId: school.id } : {}) },
       {
-        onSuccess: (created) => {
-          try {
-            const saved = saveSyncedCalendar(
-              actions,
-              created.token,
-              created.synced,
-              {
-                name,
-                color: values.color,
-                schoolId: school?.id,
-                schoolName: school?.name,
-              },
-            )
-            onDone(saved.calendar, saved.result)
-          } catch (error) {
-            setError("root", { message: importErrorMessage(error, t) })
-          }
-        },
+        onSuccess: (created) => void save(created),
         onError: (error) =>
           setError("root", { message: importErrorMessage(error, t) }),
       },

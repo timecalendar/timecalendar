@@ -58,6 +58,7 @@
     "options": "Options de {name}",
     "menu": {
       "rename": "Renommer",
+      "color": "Couleur",
       "remove": "Supprimer"
     },
     "removeSheet": {
@@ -74,6 +75,10 @@
       "nameRequired": "Donnez un nom à ce calendrier.",
       "nameMax": "100 caractères au maximum.",
       "errorFallback": "Impossible de renommer ce calendrier pour le moment. Réessayez plus tard."
+    },
+    "colorSheet": {
+      "title": "Couleur de « {name} »",
+      "done": "Terminé"
     }
   },
   "sidebar": {
@@ -330,7 +335,18 @@
     }
   },
   "storage": {
-    "browserOnly": "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
+    "browserOnly": "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications.",
+    "blocked": "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture.",
+    "full": "Le stockage de ce navigateur est plein. Vos modifications disparaîtront à la fermeture.",
+    "outdated": "Cette page n’est plus à jour. Rechargez-la pour continuer à modifier votre emploi du temps.",
+    "reload": "Recharger",
+    "dismiss": "Fermer",
+    "notSaved": {
+      "full": "Le stockage de ce navigateur est plein. Votre modification n’a pas été enregistrée.",
+      "failed": "Votre modification n’a pas été enregistrée. Réessayez.",
+      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page."
+    },
+    "loading": "Ouverture de votre emploi du temps"
   },
   "welcome": {
     "title": "Ajoutez votre emploi du temps",

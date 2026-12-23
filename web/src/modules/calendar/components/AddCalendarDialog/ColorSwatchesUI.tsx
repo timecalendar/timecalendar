@@ -1,9 +1,10 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { visuallyHidden } from "@mui/utils"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
-import { CALENDAR_COLORS } from "../../store/workspaceReducers"
+import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 
 export type CalendarColor = (typeof CALENDAR_COLORS)[number]
 
@@ -11,15 +12,23 @@ export type CalendarColor = (typeof CALENDAR_COLORS)[number]
 export function ColorSwatchesUI({
   value,
   onChange,
+  hideLabel = false,
 }: {
   value: string
   onChange: (color: CalendarColor) => void
+  /** Keeps the label for screen readers only, under a title that says it. */
+  hideLabel?: boolean
 }) {
   const { t } = useTranslation("calendar")
   const labelId = useId()
   return (
     <Box>
-      <Typography id={labelId} variant="label" component="p" sx={{ mb: 1.5 }}>
+      <Typography
+        id={labelId}
+        variant="label"
+        component="p"
+        sx={hideLabel ? visuallyHidden : { mb: 1.5 }}
+      >
         {t("addCalendar.color.label")}
       </Typography>
       <Stack

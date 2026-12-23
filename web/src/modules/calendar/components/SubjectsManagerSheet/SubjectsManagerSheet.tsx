@@ -9,10 +9,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import type { DistinctSubject } from "../../business/subjectOverrides"
-import {
-  useWorkspaceActions,
-  useWorkspaceStore,
-} from "../../store/calendarStore"
+import { workspaceActions } from "../../store/calendarStore"
 import { SubjectRowUI } from "./SubjectRowUI"
 
 export type SubjectsManagerSheetProps = {
@@ -30,7 +27,6 @@ export function SubjectsManagerSheet({
   onClose,
 }: SubjectsManagerSheetProps) {
   const { t } = useTranslation("calendar")
-  const actions = useWorkspaceActions()
   const [query, setQuery] = useState("")
   const customizedCount = subjects.filter((s) => s.isCustomized).length
 
@@ -44,17 +40,13 @@ export function SubjectsManagerSheet({
     )
   }, [subjects, query])
 
-  const resetAll = () => {
-    const { subjects: rules, examOverrides } = useWorkspaceStore.getState()
-    actions.resetAllSubjectRules()
+  const resetAll = async () => {
+    const saved = await workspaceActions.resetAllSubjects()
+    if (!saved) return
     toast(t("subjects.manager.resetDone"), {
       action: {
         label: t("subjects.manager.undo"),
-        onClick: () =>
-          actions.restoreSubjectRulesSnapshot({
-            subjects: rules,
-            examOverrides,
-          }),
+        onClick: () => void saved.undo(),
       },
     })
   }
@@ -72,7 +64,7 @@ export function SubjectsManagerSheet({
             color="error"
             size="small"
             startIcon={<RestartAltRounded />}
-            onClick={resetAll}
+            onClick={() => void resetAll()}
           >
             {t("subjects.manager.resetAll")}
           </AppButton>

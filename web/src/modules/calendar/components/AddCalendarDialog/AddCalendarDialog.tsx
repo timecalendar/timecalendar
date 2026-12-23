@@ -10,7 +10,7 @@ import { useWorkspaceStore } from "../../store/calendarStore"
 import {
   isCalendarLimitReached,
   MAX_CALENDARS,
-} from "../../store/workspaceReducers"
+} from "../../store/workspaceDefaults"
 import type { AddCalendarTab } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalImport } from "./IcalImport"
