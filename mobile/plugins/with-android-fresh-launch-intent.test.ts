@@ -39,11 +39,13 @@ describe("withAndroidFreshLaunchIntent", () => {
     })
 
     it("only skips a running app and the dev launcher, so an intent without an address is kept", () => {
-      const lines = keep?.split("\n").map((line) => line.trim())
+      const lines = keep?.split("\n").map((line: string) => line.trim())
       const kept = lines?.indexOf("setIntent(newIntent)") ?? -1
 
       expect(kept).toBeGreaterThan(-1)
-      expect(lines?.slice(0, kept).filter((l) => !l.startsWith("//"))).toEqual([
+      expect(
+        lines?.slice(0, kept).filter((l: string) => !l.startsWith("//")),
+      ).toEqual([
         "if (reactActivityDelegate.reactHost?.currentReactContext != null) return",
         'if (newIntent.data?.host == "expo-development-client") return',
       ])
