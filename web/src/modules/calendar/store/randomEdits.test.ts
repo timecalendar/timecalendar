@@ -408,14 +408,12 @@ const tellTabs = () =>
   window.dispatchEvent(new StorageEvent("storage", { key: LEGACY_STORAGE_KEY }))
 const pause = () => new Promise((resolve) => setTimeout(resolve, 5))
 
-/** Damages the block for a moment, as a whole or in two fields. */
-async function damage(block: ReturnType<typeof newBlock>, isWhole: boolean) {
+/** Damages the block, as a whole or in two fields. */
+function damage(block: ReturnType<typeof newBlock>, isWhole: boolean) {
   const broken = structuredClone(block)
   broken.subjects.algo!.note = 17
   broken.calendars[0]!.color = "red"
   writeBlock(isWhole ? "{oops" : JSON.stringify(broken))
-  tellTabs()
-  await pause()
 }
 
 /** The tabs get the timetables at the same time, and must show them. */
@@ -444,13 +442,27 @@ async function refresh(
     })
 }
 
-async function run(seed: number) {
-  const random = randomOf(seed)
-  const { chance, pick } = random
-  const old = newBlock()
-  const saveOld = () => writeBlock(JSON.stringify(old))
-  saveOld()
+/** The old version sometimes saved just before the block was damaged. */
+function editUnseen(
+  { chance, pick }: Random,
+  old: ReturnType<typeof newBlock>,
+  step: number,
+) {
+  if (chance(0.5)) return null
+  const note = `Old ${step}`
+  const color = pick(["#10B981", "#F59E0B", "#8B5CF6"])
+  old.subjects.algo!.note = note
+  old.calendars[0]!.color = color
+  return { note, color }
+}
 
+type Undo = { run: () => Promise<void>; from: Values; to: Values }
+const firstOf = (values: Record<string, unknown[]>): Values =>
+  Object.fromEntries(
+    Object.entries(values).map(([field, [value]]) => [field, value]),
+  )
+
+function makeTabs() {
   const tabs: (Tab | null)[] = [null, null]
   const openTab = async (index: number) => {
     vi.resetModules()
@@ -462,6 +474,46 @@ async function run(seed: number) {
     await tabs[index]?.closeWorkspace()
     tabs[index] = null
   }
+  return { tabs, openTab, closeTab }
+}
+
+/** The next visit and the open tabs show one of the values allowed. */
+async function checkStep(
+  tabs: (Tab | null)[],
+  allowed: Record<string, unknown[]>,
+  log: string,
+) {
+  const { shown } = await nextVisit()
+  for (const [field, values] of Object.entries(allowed)) {
+    if (values.length === 0) continue
+    expect(values, `${log}: ${field}`).toContainEqual(shown[field])
+  }
+  for (const tab of tabs) {
+    if (tab?.useWorkspaceStore.getState().storage !== "saved") continue
+    await vi.waitFor(async () => {
+      const { saved } = await nextVisit()
+      expect(screenOf(tab), `${log}: screen`).toEqual(saved)
+    })
+  }
+  return shown
+}
+
+async function run(seed: number) {
+  const random = randomOf(seed)
+  const { chance, pick } = random
+  const old = newBlock()
+  /**
+   * What the old version saved and nothing here had imported when the block was
+   * damaged: it comes back with the block, unless it was edited here since.
+   */
+  let hidden: Record<string, unknown[]> = {}
+  let isDamaged = chance(0.3)
+  if (isDamaged) {
+    damage(old, false)
+    hidden["c1.color"] = [old.calendars[0]!.color]
+  } else writeBlock(JSON.stringify(old))
+
+  const { tabs, openTab, closeTab } = makeTabs()
   await Promise.all([openTab(0), openTab(1)])
 
   let { saved: truth } = await nextVisit()
@@ -470,16 +522,22 @@ async function run(seed: number) {
   for (const id of CALENDARS) serverNames[id] = `Name ${id}`
   const counts = { edits: 0, refused: 0, old: 0, broken: 0 }
 
-  let undo: { run: () => Promise<void>; before: Values; after: Values } | null =
-    null
+  let undo: Undo | null = null
 
   for (let step = 1; step <= STEPS; step += 1) {
-    const { shown, rows } = await nextVisit()
+    const { saved: before, shown, rows } = await nextVisit()
     const [meta] = rows.get("meta") as { value: LastImport }[]
     /** Nothing tells whether the block changed before an edit made here. */
     const isUnsure = !meta || (meta.value.edited?.length ?? 0) > 0
     const allowed: Record<string, unknown[]> = {}
     for (const [field, value] of Object.entries(truth)) allowed[field] = [value]
+    /** The old version saves its whole block, which repairs it. */
+    const saveOld = () => {
+      writeBlock(JSON.stringify(old))
+      Object.assign(allowed, hidden)
+      hidden = {}
+      isDamaged = false
+    }
 
     const way = chance(0.3) ? pick(WAYS) : "none"
     if (way !== "none") counts.broken += 1
@@ -496,16 +554,33 @@ async function run(seed: number) {
         const isRemoved = field.startsWith("c2.") && !truth["c2.exists"]
         // A value it had at the last import does not look like an edit.
         const isBack = (importedOf(meta?.value)[field] ?? null) === value
-        if (!isRemoved)
-          allowed[field] = isUnsure || isBack ? [value, truth[field]] : [value]
+        if (isRemoved) continue
+        const others = [truth[field], before[field], ...(hidden[field] ?? [])]
+        hidden[field] = isUnsure || isBack ? [value, ...others] : [value]
       }
       saveOld()
       tellTabs()
     } else if (action === "damage") {
-      // Never the last word: the old version saves its whole block again.
-      await damage(old, chance(0.5))
-      saveOld()
-      tellTabs()
+      if (isDamaged) {
+        saveOld()
+        tellTabs()
+      } else {
+        const unseen = editUnseen(random, old, step)
+        damage(old, chance(0.5))
+        tellTabs()
+        isDamaged = true
+        const { shown: left } = await nextVisit()
+        for (const [field, value] of Object.entries(truth)) {
+          if (Object.is(left[field], value)) continue
+          hidden[field] = [value]
+          allowed[field] = [value, before[field]]
+        }
+        if (unseen) {
+          const others = isUnsure ? [truth["algo.note"]] : []
+          hidden["algo.note"] = [unseen.note, ...others]
+          hidden["c1.color"] = [unseen.color, truth["c1.color"]]
+        }
+      }
     } else if (action === "visit") {
       const index = pick([0, 1])
       await closeTab(index)
@@ -528,11 +603,13 @@ async function run(seed: number) {
         : [`Old ${step}`, ...(isUnsure ? [truth["algo.note"]] : [])]
     } else if (action === "undo") {
       if (undo) {
-        const { before, after } = undo
+        const { from, to } = undo
         await undo.run()
-        for (const [field, value] of Object.entries(after))
-          if (JSON.stringify(truth[field]) === JSON.stringify(value))
-            allowed[field] = [before[field], truth[field]]
+        for (const [field, value] of Object.entries(from)) {
+          if (![truth[field], before[field]].includes(value)) continue
+          allowed[field] = [to[field], truth[field]]
+          if (hidden[field]) hidden[field].push(...allowed[field])
+        }
         undo = null
       }
     } else {
@@ -548,8 +625,11 @@ async function run(seed: number) {
       if (action === "refresh") {
         await refresh(working, serverNames, step, `seed ${seed}, ${log}`)
         for (const id of CALENDARS)
-          if (truth[`${id}.exists`])
-            allowed[`${id}.name`] = [truth[`${id}.name`], serverNames[id]]
+          if (truth[`${id}.exists`]) {
+            const name = `${id}.name`
+            allowed[name] = [truth[name], serverNames[id]]
+            if (hidden[name]) hidden[name].push(...allowed[name])
+          }
       } else {
         const edits = working.map((tab) =>
           editNew(random, tab, serverNames, step),
@@ -562,17 +642,18 @@ async function run(seed: number) {
         counts.refused += edits.length - saved.length
         const expected = expectedAfter(saved, shown)
         Object.assign(allowed, expected)
+        for (const [field, values] of Object.entries(expected)) {
+          // Choosing the value that is already there changes nothing.
+          const isSame = values.includes(truth[field])
+          if (isSame) hidden[field]?.push(...values)
+          else delete hidden[field]
+        }
         const [result] = results
         if (result && edits.length === 1 && !saved[0]!.isWhole)
           undo = {
             run: result.undo,
-            before: shown,
-            after: Object.fromEntries(
-              Object.entries(expected).map(([field, [value]]) => [
-                field,
-                value,
-              ]),
-            ),
+            to: shown,
+            from: firstOf(expected),
           }
       }
     }
@@ -584,21 +665,7 @@ async function run(seed: number) {
     vi.spyOn(console, "error").mockReturnValue()
     for (const index of [0, 1]) if (!tabs[index]) await openTab(index)
 
-    const next = await nextVisit()
-    for (const [field, values] of Object.entries(allowed)) {
-      if (values.length === 0) continue
-      expect(values, `seed ${seed}, ${log}: ${field}`).toContainEqual(
-        next.shown[field],
-      )
-    }
-    truth = next.shown
-    for (const tab of tabs) {
-      if (tab?.useWorkspaceStore.getState().storage !== "saved") continue
-      await vi.waitFor(async () => {
-        const { saved: now } = await nextVisit()
-        expect(screenOf(tab), `seed ${seed}, ${log}: screen`).toEqual(now)
-      })
-    }
+    truth = await checkStep(tabs, allowed, `seed ${seed}, ${log}`)
   }
   await Promise.all([closeTab(0), closeTab(1)])
   return counts
