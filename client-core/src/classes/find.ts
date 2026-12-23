@@ -1,0 +1,81 @@
+import type { SavedClass } from "./copy"
+import { readClassId, readInstant } from "./identity"
+import {
+  atPlace,
+  type ClassEntry,
+  contentOf,
+  identityOf,
+  type Timetable,
+  type TimetableClass,
+} from "./timetable"
+
+/**
+ * The rule that found a class, the closest first:
+ * 1. same id, title and start;
+ * 2. same title and start, and the only one in the same place;
+ * 3. same title and start, the only one, and it had no twin;
+ * 4. same id, with the same title or the same start, moved by 120 days or less.
+ */
+export type ClassRule = 1 | 2 | 3 | 4
+
+export type ClassMatch<T extends TimetableClass = TimetableClass> = {
+  rule: ClassRule
+  /** One class: more than one event when several calendars show it. */
+  events: readonly [T, ...T[]]
+}
+
+const MAX_MOVE_IN_DAYS = 120
+
+/** UTC days, so that a clock change on the way does not count as a day. */
+const daysBetween = (a: number, b: number) =>
+  Math.abs(Math.floor(a / 86_400) - Math.floor(b / 86_400))
+
+export function locate<T extends TimetableClass>(
+  saved: SavedClass | null | undefined,
+  timetable: Timetable<T>,
+): { rule: ClassRule; entry: ClassEntry<T> } | null {
+  const start = readInstant(saved?.start)
+  if (!saved || start === null) return null
+  const uid = readClassId(saved.uid)
+  const titleKey = saved.titleKey || timetable.keyOf(saved.title)
+
+  const unchanged = timetable.entries.get(identityOf(uid, titleKey, start))
+  if (uid && unchanged) return { rule: 1, entry: unchanged }
+
+  // An id, and a course name, mean something in one calendar. The others are
+  // searched only once that calendar is gone.
+  const shelf = timetable.shelfOf(saved.calendarId)
+
+  if (titleKey) {
+    const content = contentOf(titleKey, start)
+    const place = timetable.keyOf(saved.location)
+    const inPlace = shelf.byPlace.get(atPlace(content, place))
+    if (inPlace) return { rule: 2, entry: inPlace }
+    const same = shelf.byContent.get(content)
+    if (same !== undefined && saved.hadTwin === false)
+      return same && { rule: 3, entry: same }
+  }
+
+  const followed: ClassEntry<T>[] = []
+  for (const entry of shelf.byId.get(uid) ?? []) {
+    if (
+      ((titleKey && entry.titleKey === titleKey) || entry.start === start) &&
+      daysBetween(entry.start, start) <= MAX_MOVE_IN_DAYS
+    )
+      followed.push(entry)
+  }
+  const [entry, another] = followed
+  return entry && !another ? { rule: 4, entry } : null
+}
+
+/**
+ * The class of today's timetable that a saved copy names, or null when it cannot
+ * be found: a wrong class is worse than none.
+ */
+export function findClass<T extends TimetableClass>(
+  saved: SavedClass | null | undefined,
+  timetable: Timetable<T>,
+): ClassMatch<T> | null {
+  const found = locate(saved, timetable)
+  return found && { rule: found.rule, events: found.entry.events }
+}
