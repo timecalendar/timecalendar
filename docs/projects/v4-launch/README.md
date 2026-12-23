@@ -32,7 +32,7 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
   calendar test (#721, merged), the Android widget that stayed on its loading icon in release builds (#723, merged), the
   import of a link without a school on the website (#722, approved, waits for its checks)
 - Blockers: none
-- Last verified commit of `main`: `e30962ed`
+- Last verified commit of `main`: `0e5a1a57`
 - Next action: merge the website repair and try it on preprod, then review and merge T02 and T03, review T04 when it
   arrives
 
