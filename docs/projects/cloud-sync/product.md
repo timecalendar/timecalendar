@@ -369,7 +369,8 @@ Sign-ups are counted and never targeted, because a target would push towards pro
 `go`, in this order:
 
 1. **Better for everyone:** what the phone and the server need whether or not accounts ever ship
-   (P08), and the web parity (P07). The website and server parts start as soon as version 4 is out.
+   (P08), and the web parity (P07). The website and server parts start as soon as version 4 is out, except
+   for the tickets that the [README](README.md) names, which start earlier.
    The parts that move data on the phone wait until it is stable.
 2. **Accounts and sync,** opened to the team, then to volunteers, then to everyone in steps,
    between February and June, once version 4 is public and stable.
