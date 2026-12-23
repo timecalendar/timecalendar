@@ -292,3 +292,42 @@ describe("cold launch", () => {
     expect(requestsTo(ACTIVITY_URL)).toHaveLength(0)
   })
 })
+
+describe("a notification tap that brings the app back", () => {
+  it("shares one calendar request with the return, and its success counts", async () => {
+    const clock = jest.spyOn(Date, "now")
+    const start = Date.parse("2026-06-16T12:00:00.000Z")
+    clock.mockReturnValue(start)
+    await renderHook(
+      () => {
+        useStartupSync()
+        useNotificationTapRouting()
+      },
+      { wrapper },
+    )
+    await flush()
+    const launched = requestsTo(SYNC_URL).length
+
+    const comeBack = () => {
+      for (const listener of appStateListeners) listener("background")
+      for (const listener of appStateListeners) listener("active")
+    }
+    clock.mockReturnValue(start + 60 * 60_000)
+    await act(async () => {
+      comeBack()
+      const tap = mockOnNotificationTap.mock.calls[0]![0] as (
+        message: RemoteMessage,
+      ) => void
+      tap({ data: {} } as unknown as RemoteMessage)
+      await new Promise((resolve) => setImmediate(resolve))
+    })
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(launched + 1)
+
+    clock.mockReturnValue(start + 74 * 60_000)
+    await act(async () => comeBack())
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(launched + 1)
+    clock.mockRestore()
+  })
+})

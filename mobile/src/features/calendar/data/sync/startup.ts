@@ -1,18 +1,7 @@
 import { useEffect, useRef } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 
-import { type CalendarSyncOutcome, useSyncCalendars } from "./sync"
-
-/** The minimum gap between two passive foreground retries. */
-export const FOREGROUND_RETRY_COOLDOWN_MS = 5 * 60 * 1000
-
-function needsRetry(outcome: CalendarSyncOutcome | undefined): boolean {
-  if (outcome === undefined) return false
-  return (
-    outcome.status === "failed" ||
-    (outcome.status === "events-ready" && outcome.metadata === "stale")
-  )
-}
+import { isPassiveRefreshDue, useSyncCalendars } from "./sync"
 
 // The startup sync trigger (design D5): a fire-and-forget sync kicked once at app
 // start, mirroring `void runMigrations()` / `import "@/i18n"`. Because the sync is
@@ -22,12 +11,12 @@ function needsRetry(outcome: CalendarSyncOutcome | undefined): boolean {
 // user-initiated pull-to-refresh on the calendar screen. The ref guards against a
 // double-fire under React strict-mode / re-render.
 //
-// A launch that ended offline (or with stale calendar metadata) is retried
-// PASSIVELY when the app returns from the background, at most once per
-// FOREGROUND_RETRY_COOLDOWN_MS. Only a `background → active` transition counts
-// (the `useActivityForegroundRefresh` idiom): iOS raises `inactive → active` for
-// a control-centre swipe, which is not a return to the app. Once a pass
-// succeeds, foreground returns stop syncing.
+// A return from the background refreshes the timetable again once it is 15
+// minutes old, or 5 minutes after a failure (`freshness.ts` holds the rule and
+// `sync.ts` records every refresh, whoever started it). It is just as silent.
+// Only a `background → active` transition counts (the
+// `useActivityForegroundRefresh` idiom): iOS raises `inactive → active` for a
+// control-centre swipe, which is not a return to the app.
 export function useStartupSync(): void {
   const { sync } = useSyncCalendars()
   // The latest `sync`, read from the AppState listener without re-subscribing.
@@ -37,29 +26,19 @@ export function useStartupSync(): void {
     syncRef.current = sync
   }, [sync])
   const fired = useRef(false)
-  const lastOutcome = useRef<CalendarSyncOutcome | undefined>(undefined)
-  const lastAttemptAt = useRef(0)
-  const inFlight = useRef(false)
 
   useEffect(() => {
-    const run = (): void => {
-      inFlight.current = true
-      lastAttemptAt.current = Date.now()
-      syncRef.current().then(
-        (outcome) => {
-          lastOutcome.current = outcome
-          inFlight.current = false
-        },
-        () => {
-          lastOutcome.current = { status: "failed", reason: "remote-read" }
-          inFlight.current = false
-        },
-      )
+    const refresh = async (): Promise<void> => {
+      await syncRef.current()
     }
+    const refreshWhenDue = async (): Promise<void> => {
+      if (await isPassiveRefreshDue()) await refresh()
+    }
+    const ignoreFailure = (): void => undefined
 
     if (!fired.current) {
       fired.current = true
-      run()
+      refresh().catch(ignoreFailure)
     }
 
     let backgrounded = false
@@ -72,11 +51,7 @@ export function useStartupSync(): void {
         }
         if (next !== "active" || !backgrounded) return
         backgrounded = false
-        if (inFlight.current || !needsRetry(lastOutcome.current)) return
-        if (Date.now() - lastAttemptAt.current < FOREGROUND_RETRY_COOLDOWN_MS) {
-          return
-        }
-        run()
+        refreshWhenDue().catch(ignoreFailure)
       },
     )
     return () => subscription.remove()

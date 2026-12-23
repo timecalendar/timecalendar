@@ -9,6 +9,12 @@ import {
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
 
+import {
+  isRefreshDue,
+  recordRefreshFailure,
+  recordRefreshSuccess,
+  resetRefreshHistoryForTests,
+} from "./freshness"
 import { commitSync } from "./repository"
 import { tryDtoToRow } from "./types"
 
@@ -70,6 +76,25 @@ function coordinateSync(
 export function resetCalendarSyncCoordinatorForTests(): void {
   activePass = null
   queuedFreshPass = null
+  resetRefreshHistoryForTests()
+}
+
+/**
+ * Whether a return to the app should start a refresh: the timetable is old
+ * enough, at least one calendar is held, and no refresh is running or queued.
+ */
+export async function isPassiveRefreshDue(): Promise<boolean> {
+  const calendars = await findAllUserCalendars()
+  // Read after the await: a notification tap can start a refresh meanwhile.
+  if (activePass !== null || queuedFreshPass !== null) return false
+  return isRefreshDue(calendars.map((calendar) => calendar.id))
+}
+
+function failed(
+  reason: Extract<CalendarSyncOutcome, { status: "failed" }>["reason"],
+): CalendarSyncOutcome {
+  recordRefreshFailure()
+  return { status: "failed", reason }
 }
 
 export function useSyncCalendars(): UseSyncCalendars {
@@ -92,7 +117,7 @@ export function useSyncCalendars(): UseSyncCalendars {
       // is a broken answer (captive portal, proxy, server fault): replacing the
       // table with it would wipe the offline timetable, so keep last-good rows.
       if (!Array.isArray(result) || result.length === 0)
-        return { status: "failed", reason: "remote-read" }
+        return failed("remote-read")
 
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
@@ -113,7 +138,7 @@ export function useSyncCalendars(): UseSyncCalendars {
         await commitSync(rows)
       } catch (error) {
         recordUnknownError(error, "calendar/sync")
-        return { status: "failed", reason: "event-write" }
+        return failed("event-write")
       }
 
       // Event readiness is established by the committed replace. Activity is an
@@ -132,14 +157,17 @@ export function useSyncCalendars(): UseSyncCalendars {
         if (renamed.length > 0) await updateUserCalendarNames(renamed)
       } catch (error) {
         recordUnknownError(error, "calendar/sync-names")
+        // The events are stored but a new name is not: retried like a failure.
+        recordRefreshFailure()
         return { status: "events-ready", metadata: "stale" }
       }
 
+      recordRefreshSuccess(calendars.map((calendar) => calendar.id))
       return { status: "events-ready", metadata: "current" }
     } catch {
       // Token reads and remote fetches are recoverable. They never enter the
       // transactional replacement, so last-good offline rows remain intact.
-      return { status: "failed", reason: "remote-read" }
+      return failed("remote-read")
     }
   }
 

@@ -1,0 +1,448 @@
+// The passive refreshes, over the REAL sync and the real generated mutation: the
+// only fakes are the clock, AppState, the stored calendars and the request
+// itself, so every count below is a count of `POST /calendars/sync`.
+import { act, renderHook } from "@testing-library/react-native"
+import { StrictMode } from "react"
+import { AppState, type AppStateStatus } from "react-native"
+
+import { customFetch } from "@/api/mutator"
+import {
+  findAll as findAllUserCalendars,
+  updateNames as updateUserCalendarNames,
+} from "@/features/calendar-sources/data/user-calendars"
+import { createTestQueryClient } from "@/test-support/query-client"
+
+import { FOREGROUND_RETRY_COOLDOWN_MS, REFRESH_AFTER_MS } from "./freshness"
+import * as repository from "./repository"
+import { useStartupSync } from "./startup"
+import { resetCalendarSyncCoordinatorForTests, useSyncCalendars } from "./sync"
+
+jest.mock("@/api/mutator")
+jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
+jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  findAll: jest.fn(),
+  updateNames: jest.fn(),
+}))
+jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
+
+const mockFetch = customFetch as jest.Mock
+const mockFindAll = findAllUserCalendars as jest.Mock
+const mockUpdateNames = updateUserCalendarNames as jest.Mock
+const mockCommit = jest.spyOn(repository, "commitSync")
+
+const MINUTE = 60_000
+const START = Date.parse("2026-12-14T07:00:00.000Z")
+
+const queryHarness = createTestQueryClient()
+const wrapper = queryHarness.wrapper
+
+let now = START
+let held: string[] = []
+/** The calendars the server still knows; all the held ones by default. */
+let known: (id: string) => boolean = () => true
+let appStateListener: ((state: AppStateStatus) => void) | undefined
+const removeSubscription = jest.fn()
+
+const requests = () => mockFetch.mock.calls.length
+const requestedTokens = (index: number): string[] =>
+  (
+    JSON.parse(mockFetch.mock.calls[index]![1].body as string) as {
+      tokens: string[]
+    }
+  ).tokens
+
+const answer = (_url: string, init: { body: string }) => {
+  const { tokens } = JSON.parse(init.body) as { tokens: string[] }
+  return Promise.resolve(
+    tokens
+      .filter(known)
+      .map((id) => ({ calendar: { id, token: id, name: id }, events: [] })),
+  )
+}
+const offline = () => Promise.reject(new Error("offline"))
+
+const flush = () =>
+  act(async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+
+const atMinute = (minute: number): void => {
+  now = START + minute * MINUTE
+}
+
+async function comeBack(from: AppStateStatus = "background"): Promise<void> {
+  await act(async () => {
+    appStateListener?.(from)
+    appStateListener?.("active")
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+}
+
+/** The app opened at minute 0, its launch refresh settled. */
+async function launch() {
+  const view = await renderHook(() => useStartupSync(), { wrapper })
+  await flush()
+  return view
+}
+
+/** Another screen that refreshes on request: Calendar, Home or the import. */
+async function screen() {
+  const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+  return result
+}
+
+beforeEach(() => {
+  resetCalendarSyncCoordinatorForTests()
+  now = START
+  held = ["calendar-1"]
+  known = () => true
+  jest.spyOn(Date, "now").mockImplementation(() => now)
+  mockFetch.mockReset().mockImplementation(answer)
+  mockFindAll
+    .mockReset()
+    .mockImplementation(() =>
+      Promise.resolve(held.map((id) => ({ id, token: id, name: id }))),
+    )
+  mockUpdateNames.mockReset().mockResolvedValue(undefined)
+  mockCommit.mockReset().mockResolvedValue({ written: 0 })
+  appStateListener = undefined
+  removeSubscription.mockClear()
+  jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((_type, listener) => {
+      appStateListener = listener as (state: AppStateStatus) => void
+      return { remove: removeSubscription } as never
+    })
+})
+
+afterEach(() => {
+  queryHarness.clear()
+  jest.mocked(Date.now).mockRestore()
+})
+
+describe("the launch", () => {
+  it("refreshes exactly once", async () => {
+    const { rerender } = await launch()
+    await rerender({})
+    await flush()
+    expect(requests()).toBe(1)
+  })
+
+  it("refreshes once under StrictMode's mount → unmount → mount replay", async () => {
+    const Providers = wrapper
+    await renderHook(() => useStartupSync(), {
+      wrapper: ({ children }) => (
+        <StrictMode>
+          <Providers>{children}</Providers>
+        </StrictMode>
+      ),
+    })
+    await flush()
+    expect(requests()).toBe(1)
+  })
+
+  it("always refreshes, however recent the last success", async () => {
+    const first = await launch()
+    await first.unmount()
+    atMinute(1)
+    await launch()
+    expect(requests()).toBe(2)
+  })
+
+  it("removes the AppState subscription on unmount", async () => {
+    const { unmount } = await launch()
+    await unmount()
+    expect(removeSubscription).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("a return to the app", () => {
+  it("sends nothing after 14 minutes and one request after 15", async () => {
+    await launch()
+
+    atMinute(14)
+    await comeBack()
+    now = START + REFRESH_AFTER_MS - 1
+    await comeBack()
+    expect(requests()).toBe(1)
+
+    atMinute(15)
+    await comeBack()
+    expect(requests()).toBe(2)
+
+    // That refresh starts a new period.
+    atMinute(29)
+    await comeBack()
+    expect(requests()).toBe(2)
+    atMinute(30)
+    await comeBack()
+    expect(requests()).toBe(3)
+  })
+
+  it("ignores inactive → active (the iPhone control centre)", async () => {
+    await launch()
+    atMinute(60)
+    await comeBack("inactive")
+    expect(requests()).toBe(1)
+  })
+
+  it("counts background → inactive → active as one return", async () => {
+    await launch()
+    atMinute(60)
+    await act(async () => {
+      for (const state of ["inactive", "background", "inactive", "active"]) {
+        appStateListener?.(state as AppStateStatus)
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    })
+    expect(requests()).toBe(2)
+  })
+
+  it("retries 5 minutes after a failure, then waits 15 again", async () => {
+    mockFetch.mockImplementation(offline)
+    await launch()
+
+    now = START + FOREGROUND_RETRY_COOLDOWN_MS - 1
+    await comeBack()
+    expect(requests()).toBe(1)
+
+    // Still offline: one request, then 5 more minutes of silence.
+    atMinute(5)
+    await comeBack()
+    atMinute(9)
+    await comeBack()
+    expect(requests()).toBe(2)
+
+    mockFetch.mockImplementation(answer)
+    atMinute(10)
+    await comeBack()
+    expect(requests()).toBe(3)
+
+    atMinute(24)
+    await comeBack()
+    expect(requests()).toBe(3)
+    atMinute(25)
+    await comeBack()
+    expect(requests()).toBe(4)
+  })
+
+  it("keeps the saved timetable and shows nothing when offline", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    mockCommit.mockClear()
+    mockFetch.mockImplementation(offline)
+
+    atMinute(15)
+    await comeBack()
+
+    expect(requests()).toBe(2)
+    expect(mockCommit).not.toHaveBeenCalled()
+    expect(calendarScreen.current.isError).toBe(false)
+    expect(calendarScreen.current.isSyncing).toBe(false)
+  })
+
+  it("retries after 5 minutes when the events were stored but not the names", async () => {
+    mockFetch.mockImplementation(async () => [
+      { calendar: { id: "calendar-1", token: "t", name: "New" }, events: [] },
+    ])
+    mockUpdateNames.mockRejectedValue(new Error("disk full"))
+    await launch()
+    atMinute(4)
+    await comeBack()
+    expect(requests()).toBe(1)
+    atMinute(5)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+
+  it("starts nothing while a refresh is running", async () => {
+    await launch()
+    let finish!: () => void
+    mockFetch.mockImplementationOnce(
+      (url: string, init: { body: string }) =>
+        new Promise((resolve) => {
+          finish = () => resolve(answer(url, init))
+        }),
+    )
+    atMinute(15)
+    await comeBack()
+    expect(requests()).toBe(2)
+
+    atMinute(40)
+    await comeBack()
+    expect(requests()).toBe(2)
+
+    await act(async () => finish())
+    await flush()
+    // Its success counts from the moment it ended.
+    atMinute(54)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+
+  it("sends nothing without a calendar", async () => {
+    held = []
+    await launch()
+    atMinute(60)
+    await comeBack()
+    expect(requests()).toBe(0)
+  })
+
+  it("survives a calendar read that fails", async () => {
+    await launch()
+    mockFindAll.mockRejectedValueOnce(new Error("database closed"))
+    atMinute(15)
+    await comeBack()
+    expect(requests()).toBe(1)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+
+  it("ignores a failure dated in the future", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    // The clock is two hours ahead when a refresh fails, then it is put right.
+    mockFetch.mockImplementationOnce(offline)
+    atMinute(120)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    atMinute(14)
+    await comeBack()
+    expect(requests()).toBe(2)
+    atMinute(15)
+    await comeBack()
+    expect(requests()).toBe(3)
+  })
+
+  it("ignores a success dated in the future", async () => {
+    await launch()
+    atMinute(-120)
+    await comeBack()
+    expect(requests()).toBe(2)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+})
+
+describe("every success counts", () => {
+  it("a pull to refresh on a screen", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    atMinute(10)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    expect(requests()).toBe(2)
+
+    atMinute(24)
+    await comeBack()
+    expect(requests()).toBe(2)
+    atMinute(25)
+    await comeBack()
+    expect(requests()).toBe(3)
+  })
+
+  it("a failed pull to refresh also starts the 5 minutes", async () => {
+    await launch()
+    const calendarScreen = await screen()
+    mockFetch.mockImplementationOnce(offline)
+    atMinute(14)
+    await act(async () => {
+      await calendarScreen.current.sync()
+    })
+    atMinute(18)
+    await comeBack()
+    expect(requests()).toBe(2)
+    atMinute(19)
+    await comeBack()
+    expect(requests()).toBe(3)
+  })
+
+  it("an import, which asks for the older calendars too", async () => {
+    await launch()
+    const importScreen = await screen()
+    atMinute(10)
+    held = ["calendar-1", "calendar-2"]
+    await act(async () => {
+      await importScreen.current.sync({ freshAfterCurrent: true })
+    })
+    // The older calendar is fresh because this request holds it as well.
+    expect(requestedTokens(1)).toEqual(["calendar-1", "calendar-2"])
+
+    atMinute(24)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+})
+
+describe("one calendar never speaks for the others", () => {
+  it("refreshes for a calendar no request has asked for yet", async () => {
+    await launch()
+    held = ["calendar-1", "calendar-2"]
+    atMinute(1)
+    await comeBack()
+    expect(requests()).toBe(2)
+    expect(requestedTokens(1)).toEqual(["calendar-1", "calendar-2"])
+  })
+
+  it("does not ask at each return for a calendar the server no longer has", async () => {
+    held = ["calendar-1", "gone"]
+    known = (id) => id !== "gone"
+    await launch()
+    atMinute(1)
+    await comeBack()
+    atMinute(14)
+    await comeBack()
+    expect(requests()).toBe(1)
+  })
+
+  it("waits 5 minutes between returns when the only calendar is gone", async () => {
+    // The server answers an empty list, which the sync treats as a failure.
+    known = () => false
+    await launch()
+    atMinute(4)
+    await comeBack()
+    expect(requests()).toBe(1)
+    atMinute(5)
+    await comeBack()
+    atMinute(6)
+    await comeBack()
+    expect(requests()).toBe(2)
+  })
+})
+
+it("sends 13 requests during a day of 20 visits", async () => {
+  // The app stays in memory all day; the same visits as the website's test.
+  const visits = [
+    ["07:00", 1],
+    ["07:08", 0],
+    ["07:15", 1],
+    ["07:50", 1],
+    ["08:00", 0],
+    ["09:55", 1],
+    ["10:03", 0],
+    ["10:12", 1],
+    ["12:00", 1],
+    ["12:40", 1],
+    ["13:25", 1],
+    ["13:32", 0],
+    ["13:39", 0],
+    ["15:30", 1],
+    ["15:42", 0],
+    ["17:45", 1],
+    ["18:00", 1],
+    ["20:30", 1],
+    ["20:38", 0],
+    ["22:00", 1],
+  ] as const
+  const perVisit: [string, number][] = []
+  for (const [clock] of visits) {
+    now = Date.parse(`2026-12-14T${clock}:00.000Z`)
+    const before = requests()
+    await (perVisit.length === 0 ? launch() : comeBack())
+    perVisit.push([clock, requests() - before])
+  }
+  expect(perVisit).toEqual(visits)
+  expect(requests()).toBe(13)
+})
