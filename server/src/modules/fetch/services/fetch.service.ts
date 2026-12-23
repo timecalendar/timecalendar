@@ -5,6 +5,7 @@ import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetchContext } from "modules/fetch/models/fetch-context"
 import genericStrategy from "modules/fetch/strategies/generic-strategy"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
+import { recordLinkRefusal } from "modules/shared/http/link-refusal"
 
 @Injectable()
 export class FetchService {
@@ -62,7 +63,10 @@ export class FetchService {
   ) {
     const { url } = calendarSource
 
-    if (!classifyCalendarSource(url).accepted) {
+    const classification = classifyCalendarSource(url)
+    if (!classification.accepted) {
+      if (classification.reason === "unsupported-scheme")
+        recordLinkRefusal("unsupported_scheme")
       throw new BadRequestException("Unsupported calendar URL")
     }
 
