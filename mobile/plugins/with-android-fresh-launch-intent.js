@@ -12,11 +12,12 @@ const { withMainActivity } = require("expo/config-plugins")
 // The opposite case: Android stopped the process but kept the task. It recreates
 // the activity with the old launch intent, then hands the tapped link or
 // notification to onNewIntent, before the activity resumes. In release builds
-// expo-updates delays the load, so ReactActivityDelegateWrapper ignores that call,
-// even when a push message already started React without a screen. The new intent
-// then becomes the activity's intent, which JS reads when its screen starts. Once
-// the app is left, it goes back to a plain launcher intent, because an update
-// reloads JS in the same activity and would read it again.
+// expo-updates delays the load, and ReactActivityDelegateWrapper ignores that call
+// until the load ends: this can be after the activity resumed, and it is the same
+// when a push message already started React without a screen. The new intent then
+// becomes the activity's intent, which JS reads when its screen starts. Once the
+// app is left, it goes back to a plain launcher intent, because an update reloads
+// JS in the same activity and would read it again.
 const PLUGIN = "withAndroidFreshLaunchIntent"
 const EXTRA_CONSUMED = "fr.samuelprak.timecalendar.LAUNCH_INTENT_CONSUMED"
 const STATE_CONSUMED = "fr.samuelprak.timecalendar.STATE_LAUNCH_INTENT_CONSUMED"
@@ -81,8 +82,13 @@ const LAUNCH_INTENT_METHODS = `
 
   private fun keepNewIntentUntilReactStarts(newIntent: Intent) {
     // A running app receives the intent as an event, so it must not be kept as
-    // well. An activity that never resumed does not, even with React running.
-    if (hasResumed && reactActivityDelegate.reactHost?.currentReactContext != null) return
+    // well. Expo sets reactDelegate when its delayed load ends, and drops the
+    // events before that, even in a resumed activity with React running.
+    val receivesEvents =
+      hasResumed &&
+        reactDelegate != null &&
+        reactActivityDelegate.reactHost?.currentReactContext != null
+    if (receivesEvents) return
     if (newIntent.data?.host == "expo-development-client") return
     setIntent(newIntent)
     // JS reads this intent once: neither it nor the launch intent it replaces may

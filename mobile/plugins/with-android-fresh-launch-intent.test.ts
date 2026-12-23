@@ -44,9 +44,9 @@ describe("withAndroidFreshLaunchIntent", () => {
 
       expect(kept).toBeGreaterThan(-1)
       expect(
-        lines?.slice(0, kept).filter((l: string) => !l.startsWith("//")),
+        lines?.slice(0, kept).filter((l: string) => l.includes("return")),
       ).toEqual([
-        "if (hasResumed && reactActivityDelegate.reactHost?.currentReactContext != null) return",
+        "if (receivesEvents) return",
         'if (newIntent.data?.host == "expo-development-client") return',
       ])
     })
@@ -57,7 +57,21 @@ describe("withAndroidFreshLaunchIntent", () => {
       )
     })
 
-    it("counts as running only after onResume, where Expo starts to deliver intents", () => {
+    it("skips a running app only when it resumed, Expo finished loading and React runs", () => {
+      const condition = keep
+        ?.split("val receivesEvents =")[1]
+        ?.split("if (receivesEvents) return")[0]
+        ?.split("&&")
+        .map((part: string) => part.trim())
+
+      expect(condition).toEqual([
+        "hasResumed",
+        "reactDelegate != null",
+        "reactActivityDelegate.reactHost?.currentReactContext != null",
+      ])
+    })
+
+    it("counts as resumed only after onResume", () => {
       expect(next.match(/hasResumed = /g)).toHaveLength(2)
       expect(next).toContain("private var hasResumed = false")
       expect(body("override fun onResume()")).toBe(
