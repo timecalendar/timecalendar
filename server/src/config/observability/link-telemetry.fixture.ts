@@ -80,7 +80,11 @@ async function run() {
     {} as never,
   )
 
-  const results = []
+  const results: {
+    url: string
+    outcome?: string
+    spans: ReturnType<typeof serialize>
+  }[] = []
   for (const url of [
     `http://accepted.example:${port}/direct.ics`,
     `http://accepted.example:${port}/redirect.ics`,
@@ -122,8 +126,9 @@ async function run() {
   const counters = Object.fromEntries(
     metricExporter
       .getMetrics()
-      .at(-1)!
-      .scopeMetrics.flatMap((scope) => scope.metrics)
+      .slice(-1)
+      .flatMap(({ scopeMetrics }) => scopeMetrics)
+      .flatMap((scope) => scope.metrics)
       .filter(({ descriptor }) =>
         [
           "calendar_sync_fetch_outcome_total",

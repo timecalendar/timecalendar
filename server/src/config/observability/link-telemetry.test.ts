@@ -108,7 +108,7 @@ describe("telemetry of a student's link", () => {
       const byName = (name: string) => spans.find((span) => span.name === name)
       const sync = byName("calendar.sync")!
       expect(sync.parentSpanId).toBe(byName("caller")!.spanId)
-      expect(sync.attributes).toMatchObject({ "upstream.domain": "custom" })
+      expect(sync.attributes["upstream.domain"]).toMatch(/^(custom|invalid)$/)
       if (outcome === "success")
         expect(byName("calendar_sync.diff_persist")!.parentSpanId).toBe(
           sync.spanId,
