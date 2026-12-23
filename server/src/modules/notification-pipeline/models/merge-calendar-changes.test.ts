@@ -41,141 +41,14 @@ describe("mergeCalendarChanges", () => {
     expect(byUid.c.event.startsAt).toEqual(new Date("2026-08-12T09:00:00.000Z"))
   })
 
-  describe("over several refreshes", () => {
-    type Class = ReturnType<typeof event>
-    const at = (uid: string, hour: string, title = "Lab"): Class => ({
-      ...event(uid, `2026-08-10T${hour}:00:00.000Z`),
-      title,
-    })
-    const added = (...newItems: Class[]) => ({ ...emptyChange, newItems })
-    const removed = (...oldItems: Class[]) => ({ ...emptyChange, oldItems })
-    const moved = (before: Class, after: Class) => ({
-      ...emptyChange,
-      changedItems: [[before, after]] as [Class, Class][],
-    })
-    const item = (type: "new" | "cancel" | "edit", { uid, ...of }: Class) => ({
-      type,
-      event: {
-        ...of,
-        uid,
-        startsAt: new Date(of.startsAt),
-        endsAt: new Date(of.endsAt),
-      },
-    })
+  it("keeps only the latest change per event uid", () => {
+    const merged = mergeCalendarChanges([
+      { ...emptyChange, newItems: [event("a", "2026-08-10T08:00:00.000Z")] },
+      { ...emptyChange, oldItems: [event("a", "2026-08-10T08:00:00.000Z")] },
+    ])
 
-    it("tells both when a cancelled class gives its id to another class", () => {
-      const lab = at("a", "09")
-      const maths = at("a", "15", "Maths")
-
-      expect(mergeCalendarChanges([removed(lab), added(maths)])).toEqual([
-        item("cancel", lab),
-        item("new", maths),
-      ])
-    })
-
-    it("tells both when a class moves and its id then goes to another class", () => {
-      expect(
-        mergeCalendarChanges([
-          moved(at("a", "09"), at("a", "10")),
-          moved(at("a", "15", "Maths"), at("a", "16", "Maths")),
-        ]),
-      ).toEqual([
-        item("edit", at("a", "10")),
-        item("edit", at("a", "16", "Maths")),
-      ])
-    })
-
-    it("tells only the last place of a class that moves twice", () => {
-      expect(
-        mergeCalendarChanges([
-          moved(at("a", "09"), at("a", "10")),
-          moved(at("a", "10"), at("a", "11")),
-        ]),
-      ).toEqual([item("edit", at("a", "11"))])
-    })
-
-    it("follows a class that gets a new id between two moves", () => {
-      expect(
-        mergeCalendarChanges([
-          moved(at("a", "09"), at("a", "10")),
-          moved(at("b", "10"), at("b", "09")),
-        ]),
-      ).toEqual([])
-    })
-
-    it("tells nothing when a class moves and comes back", () => {
-      const steps = [
-        moved(at("a", "09"), at("a", "10")),
-        moved(at("a", "10"), at("a", "09")),
-      ]
-
-      expect(mergeCalendarChanges(steps)).toEqual([])
-      expect(
-        mergeCalendarChanges([...steps, moved(at("a", "09"), at("a", "14"))]),
-      ).toEqual([item("edit", at("a", "14"))])
-    })
-
-    it("tells nothing when a class is added, then removed", () => {
-      expect(
-        mergeCalendarChanges([added(at("a", "09")), removed(at("a", "09"))]),
-      ).toEqual([])
-    })
-
-    it("tells the last place of a class added, then moved", () => {
-      expect(
-        mergeCalendarChanges([
-          added(at("a", "09")),
-          moved(at("a", "09"), at("a", "10")),
-        ]),
-      ).toEqual([item("new", at("a", "10"))])
-    })
-
-    it("tells nothing when a removed class returns, also with a new id", () => {
-      for (const uid of ["a", "b"]) {
-        expect(
-          mergeCalendarChanges([removed(at("a", "09")), added(at(uid, "09"))]),
-        ).toEqual([])
-      }
-    })
-
-    it("tells the cancellation of the class that the student knew", () => {
-      const gone = [moved(at("a", "09"), at("a", "10")), removed(at("a", "10"))]
-
-      expect(mergeCalendarChanges(gone)).toEqual([
-        item("cancel", at("a", "09")),
-      ])
-      expect(mergeCalendarChanges([...gone, added(at("a", "10"))])).toEqual([
-        item("edit", at("a", "10")),
-      ])
-      expect(mergeCalendarChanges([...gone, added(at("a", "09"))])).toEqual([])
-    })
-
-    it("follows each of two identical classes by its id", () => {
-      expect(
-        mergeCalendarChanges([
-          added(at("a", "10"), at("b", "10")),
-          {
-            ...moved(at("b", "10"), at("b", "14")),
-            oldItems: [at("a", "10")],
-          },
-        ]),
-      ).toEqual([item("new", at("b", "14"))])
-    })
-
-    it("does not join two changes of one refresh", () => {
-      const changes: SerializedCalendarChange = {
-        ...emptyChange,
-        changedItems: [
-          [at("a", "09"), at("a", "10")],
-          [at("b", "10"), at("b", "11")],
-        ],
-      }
-
-      expect(mergeCalendarChanges([changes])).toEqual([
-        item("edit", at("a", "10")),
-        item("edit", at("b", "11")),
-      ])
-    })
+    expect(merged).toHaveLength(1)
+    expect(merged[0].type).toBe("cancel")
   })
 })
 

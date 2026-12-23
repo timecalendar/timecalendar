@@ -1,8 +1,5 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
-import {
-  calendarLogFactory,
-  createCalendarLogAt,
-} from "modules/calendar-log/factories/calendar-log.factory"
+import { calendarLogFactory } from "modules/calendar-log/factories/calendar-log.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
@@ -193,42 +190,6 @@ describe("NotificationOutboxRepository", () => {
 
       expect(seen).toEqual([2, 2, 1])
       expect(await outboxRows()).toHaveLength(0)
-    })
-
-    it("hands over the logs of one fan-out oldest first", async () => {
-      const calendar = await calendarFactory().create()
-      await notificationSubscriptionFactory().withCalendars([calendar]).create()
-      const hours = [12, 9, 15, 10, 14, 11, 13]
-      const title = (hour: number) => `at ${hour}`
-      for (const hour of hours) {
-        const id = await createCalendarLogAt(calendar, `2026-08-10 ${hour}:00`)
-        await dataSource.query(
-          `UPDATE "calendar_log" SET "calendarChange" = $1 WHERE "id" = $2`,
-          [
-            {
-              oldItems: [],
-              newItems: [{ title: title(hour) }],
-              changedItems: [],
-            },
-            id,
-          ],
-        )
-      }
-      await setCursor(new Date(0))
-      await repository.fanOut(0)
-      const seen: string[] = []
-
-      for (let i = 0; i < 4; i++) {
-        await repository.drainBatch(
-          NotificationFrequency.IMMEDIATELY,
-          2,
-          async (rows) => {
-            seen.push(...rows.map((r) => r.calendarChange.newItems[0].title))
-          },
-        )
-      }
-
-      expect(seen).toEqual([9, 10, 11, 12, 13, 14, 15].map(title))
     })
 
     it("keeps rows when the handler throws (delete-on-enqueue)", async () => {

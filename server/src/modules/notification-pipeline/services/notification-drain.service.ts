@@ -3,7 +3,6 @@ import { now } from "modules/shared/dates/now"
 import {
   filterByDaysAhead,
   mergeCalendarChanges,
-  SerializedCalendarChange,
 } from "modules/notification-pipeline/models/merge-calendar-changes"
 import {
   DrainedOutboxRow,
@@ -46,13 +45,9 @@ export class NotificationDrainService {
       const { isActive, token, locale, timezone, nbDaysAhead } = group[0]
       if (!isActive || !token) continue
 
-      const byCalendar = new Map<string, SerializedCalendarChange[]>()
-      for (const { calendarId, calendarChange } of group) {
-        const changes = byCalendar.get(calendarId) ?? []
-        changes.push(calendarChange)
-        byCalendar.set(calendarId, changes)
-      }
-      const merged = [...byCalendar.values()].flatMap(mergeCalendarChanges)
+      const merged = mergeCalendarChanges(
+        group.map((row) => row.calendarChange),
+      )
       const changes = filterByDaysAhead(merged, nbDaysAhead, now())
 
       const calendarIds = Array.from(
