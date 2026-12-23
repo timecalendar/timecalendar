@@ -732,6 +732,12 @@ describe.each([
     })
 
     it("keeps our own Android backup rules beside secure storage", () => {
+      // Our rules win today even without this option, so the manifest alone would
+      // not show that it is gone.
+      expect(resolveConfig(environment).plugins).toContainEqual([
+        "expo-secure-store",
+        expect.objectContaining({ configureAndroidBackup: false }),
+      ])
       expect(
         generated.android.manifest.manifest.application[0]!.$,
       ).toMatchObject({
@@ -743,10 +749,21 @@ describe.each([
     })
 
     it("asks for no biometrics", () => {
-      const requested = generated.android.manifest.manifest["uses-permission"]
-        .filter((permission) => permission.$["tools:node"] !== "remove")
-        .map((permission) => permission.$["android:name"])
+      const permissions = generated.android.manifest.manifest["uses-permission"]
+      const names = (nodes: XmlNode[]) =>
+        nodes.map((permission) => permission.$["android:name"])
+      const isRemoved = (permission: XmlNode) =>
+        permission.$["tools:node"] === "remove"
+      const requested = names(permissions.filter((node) => !isRemoved(node)))
 
+      // Secure storage brings both, and Gradle merges them after this step: only
+      // these marks keep them out of the app.
+      expect(names(permissions.filter(isRemoved))).toEqual(
+        expect.arrayContaining([
+          "android.permission.USE_BIOMETRIC",
+          "android.permission.USE_FINGERPRINT",
+        ]),
+      )
       expect(requested).toEqual([
         "android.permission.INTERNET",
         "android.permission.VIBRATE",
