@@ -46,6 +46,10 @@ afterEach(async () => {
   await Dexie.delete(DATABASE_NAME)
 })
 
+const fail = (error: Error) => {
+  throw error
+}
+
 describe("openLocalDatabase", () => {
   it("keeps every edit of two tabs, and what is saved after they close", async () => {
     const [a, b] = [await openTab(), await openTab()]
@@ -71,7 +75,7 @@ describe("openLocalDatabase", () => {
   it("tells a tab what another one saved", async () => {
     const [a, b] = [await openTab(), await openTab()]
     const onRows = vi.fn()
-    const stop = b.watch("calendars", onRows, expect.unreachable)
+    const stop = b.watch("calendars", onRows, fail)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([]))
     await addCalendar(a)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
@@ -128,7 +132,7 @@ describe("a page older than the database", () => {
     const tab = await openTab(onOutdated)
     expect(onOutdated).toHaveBeenCalledOnce()
     const onRows = vi.fn()
-    tab.watch("calendars", onRows, expect.unreachable)
+    tab.watch("calendars", onRows, fail)
     await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
   })
 })

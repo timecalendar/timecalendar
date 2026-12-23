@@ -52,23 +52,20 @@ export type TimetableRow = {
 /** One value of the store's own bookkeeping. */
 export type MetaRow = { key: string; value: unknown }
 
-/** The tables of what the student did: every change to them is recorded. */
-export type ItemRows = {
+/** What each table holds. */
+export type WorkspaceRows = {
   calendars: CalendarRow
   subjects: SubjectRow
   classMarks: ClassMarkRow
-}
-
-/** The tables of what can be computed or fetched again. */
-export type SupportRows = {
   timetables: TimetableRow
   meta: MetaRow
 }
-
-export type WorkspaceRows = ItemRows & SupportRows
-export type ItemTable = keyof ItemRows
-export type SupportTable = keyof SupportRows
 export type WorkspaceTable = keyof WorkspaceRows
+
+/** The tables of what can be computed or fetched again. */
+export type SupportTable = "timetables" | "meta"
+/** The tables of what the student did: every change to them is recorded. */
+export type ItemTable = Exclude<WorkspaceTable, SupportTable>
 
 export const TABLE_KEYS = {
   calendars: "id",

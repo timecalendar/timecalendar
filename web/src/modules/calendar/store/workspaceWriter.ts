@@ -1,10 +1,9 @@
 import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
 import {
   TABLE_KEYS,
-  type ItemRows,
   type ItemTable,
-  type SupportRows,
   type SupportTable,
+  type WorkspaceRows,
 } from "./workspaceRows"
 
 // The only way to write to the store. A change names the fields it changes, so
@@ -25,7 +24,7 @@ export type ItemChange = { table: ItemTable; key: string } & (
 /** What a write can do. Everything it does is saved, or nothing is. */
 export type WorkspaceTransaction = Pick<TableAccess, "get" | "all"> & {
   /** Adds an item; does nothing when its key is taken. */
-  add: <T extends ItemTable>(table: T, row: ItemRows[T]) => Promise<void>
+  add: <T extends ItemTable>(table: T, row: WorkspaceRows[T]) => Promise<void>
   /**
    * Changes fields of an item: `null` clears one. A missing item is made from
    * `created`, or left missing without it: another tab removed it. An undo
@@ -34,13 +33,16 @@ export type WorkspaceTransaction = Pick<TableAccess, "get" | "all"> & {
   set: <T extends ItemTable>(
     table: T,
     key: string,
-    fields: Partial<ItemRows[T]>,
-    created?: ItemRows[T],
+    fields: Partial<WorkspaceRows[T]>,
+    created?: WorkspaceRows[T],
   ) => Promise<void>
   /** Removes an item. */
   remove: (table: ItemTable, key: string) => Promise<void>
   /** Saves what can be fetched or computed again: never part of an undo. */
-  keep: <T extends SupportTable>(table: T, row: SupportRows[T]) => Promise<void>
+  keep: <T extends SupportTable>(
+    table: T,
+    row: WorkspaceRows[T],
+  ) => Promise<void>
   forget: (table: SupportTable, key: string) => Promise<void>
 }
 
@@ -63,7 +65,12 @@ const recordInto = (
     get: tables.get,
     all: tables.all,
     add,
-    set: async (table, key, fields, created) => {
+    set: async <T extends ItemTable>(
+      table: T,
+      key: string,
+      fields: Partial<WorkspaceRows[T]>,
+      created?: WorkspaceRows[T],
+    ) => {
       const row: Fields | undefined = await tables.get(table, key)
       if (!row) {
         if (!created) return
@@ -74,11 +81,12 @@ const recordInto = (
         return
       }
       const before: Fields = {}
-      const after: Fields = {}
-      for (const [name, value] of Object.entries(fields)) {
-        if (same(row[name], value)) continue
+      const after: Partial<WorkspaceRows[T]> = {}
+      for (const name of Object.keys(fields) as (keyof typeof fields &
+        string)[]) {
+        if (same(row[name], fields[name])) continue
         before[name] = row[name] ?? null
-        after[name] = value
+        after[name] = fields[name]
       }
       if (Object.keys(after).length === 0) return
       await tables.update(table, key, after)
@@ -118,7 +126,7 @@ export const undoWork =
       const { table, key } = change
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
-        await tx.add(table, change.row as ItemRows[typeof table])
+        await tx.add(table, change.row as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
         if (same(row, change.row)) await tx.remove(table, key)
       } else if (row) {
