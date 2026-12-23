@@ -46,7 +46,7 @@ describe("withAndroidFreshLaunchIntent", () => {
       expect(
         lines?.slice(0, kept).filter((l: string) => !l.startsWith("//")),
       ).toEqual([
-        "if (reactActivityDelegate.reactHost?.currentReactContext != null) return",
+        "if (hasResumed && reactActivityDelegate.reactHost?.currentReactContext != null) return",
         'if (newIntent.data?.host == "expo-development-client") return',
       ])
     })
@@ -57,15 +57,35 @@ describe("withAndroidFreshLaunchIntent", () => {
       )
     })
 
-    it("fails clearly when the template already has an onNewIntent", () => {
-      const withOnNewIntent = template.replace(
-        "class MainActivity : ReactActivity() {",
-        "class MainActivity : ReactActivity() {\n  public override fun onNewIntent(intent: Intent?) {}\n",
-      )
-      expect(() => transformMainActivity(withOnNewIntent)).toThrow(
-        /withAndroidFreshLaunchIntent: MainActivity already has an onNewIntent/,
+    it("counts as running only after onResume, where Expo starts to deliver intents", () => {
+      expect(next.match(/hasResumed = /g)).toHaveLength(2)
+      expect(next).toContain("private var hasResumed = false")
+      expect(body("override fun onResume()")).toBe(
+        "    super.onResume()\n    hasResumed = true",
       )
     })
+
+    it("puts a plain launcher intent back when the app is left, so that a reload does not replay the link", () => {
+      expect(body("override fun onStop()")).toMatch(
+        /^ {4}super\.onStop\(\)\n[^]*if \(launchIntentConsumed && reactActivityDelegate\.reactHost\?\.currentReactContext != null\) \{\n {6}setPlainLauncherIntent\(\)\n {4}\}$/,
+      )
+      expect(body("private fun setPlainLauncherIntent()")).toMatch(
+        /setIntent\(\n {6}Intent\(Intent\.ACTION_MAIN\)/,
+      )
+    })
+
+    it.each(["onNewIntent(intent: Intent?)", "onResume()", "onStop()"])(
+      "fails clearly when the template already has its own %s",
+      (signature) => {
+        const withOwnMethod = template.replace(
+          "class MainActivity : ReactActivity() {",
+          `class MainActivity : ReactActivity() {\n  public override fun ${signature} {}\n`,
+        )
+        expect(() => transformMainActivity(withOwnMethod)).toThrow(
+          `withAndroidFreshLaunchIntent: MainActivity already has its own ${signature.split("(")[0]};`,
+        )
+      },
+    )
   })
 
   it("is idempotent", () => {
