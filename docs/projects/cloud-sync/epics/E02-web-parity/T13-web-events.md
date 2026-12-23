@@ -39,6 +39,7 @@ A student adds, changes and removes a personal event on the website, with undo, 
 Waits for the owner to say that version 4 is out. The ticket is complete only after it.
 
 - `mobile/src/features/personal-events/form/` uses the package and its copy of the rules is deleted.
+- The phone runs the table of form examples in its own tests.
 
 ## Product QA
 

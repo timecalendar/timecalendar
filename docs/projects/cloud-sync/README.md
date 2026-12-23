@@ -48,8 +48,8 @@ asked to start on 2026-12-23. What has to happen before that launch is in [Befor
 
 - `client-core/` is created from the phone's rules and the website uses it. The phone keeps its own copy.
 - One table of examples runs against both copies, so that a difference fails a test. The test that reads the phone's
-  files lives in `client-core/`, because any file changed under `mobile/`, a test included, publishes an update of the
-  preview app.
+  files lives in `client-core/`: a push to `main` that changes any file under `mobile/` other than Markdown, a test
+  included, starts the mobile update workflow, which publishes to the preview app while automatic preview updates are on.
 - Each pull request shows that no file of the phone app changed and that the native fingerprints are the same.
 - The phone half of T04, T08, T13 and T14 is written in each ticket under "Remaining step: the phone". It waits for the
   owner to say that version 4 is out. Such a ticket has the status `in-progress` until then.

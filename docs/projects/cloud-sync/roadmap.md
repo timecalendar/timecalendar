@@ -25,7 +25,7 @@ of three numbers. The fourth brings the website into the account.
 
 | Epic | Need, and why it is separate | Tickets | Starts when |
 | --- | --- | --- | --- |
-| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10, T49 | Version 4 is out. T09 and T10 wait until it is stable |
+| [E01](epics/E01-reliable-calendar/README.md) | A calendar that does not lose tasks. Worth doing without accounts | T01 to T10, T49 | Version 4 is out, except T03, T04 and T08, which start now within the delivery mandate. T09 and T10 wait until it is stable |
 | [E02](epics/E02-web-parity/README.md) | The website does what the phone does, in one browser. Can be postponed without touching the phone | T11 to T15 | After T04, and T03 with T08 for T12 |
 | [E03](epics/E03-phones-share-an-account/README.md) | An account that joins phones and tablets. Can be refused after E01 | T16 to T43 | After the check below |
 | [E04](epics/E04-browser-joins/README.md) | The website joins the account. Accounts can open on phones without it | T44 to T48 | After E02 and the phone sync of E03 |
