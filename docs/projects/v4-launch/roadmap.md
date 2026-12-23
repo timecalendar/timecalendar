@@ -23,15 +23,18 @@ Two epics, four tickets, about four pull requests. No ticket depends on another,
 
 The owner does these, in this order:
 
-1. **Count the calendars nobody opened for 365 days,** with one read-only query on production. The daily job deletes them
-   the first night after the promotion. If the number is a surprise, set `DATA_RETENTION_CRON` to an empty value in the
-   platform repository first, which switches the job off. The same query counts the calendars whose classes
-   have random or missing ids, which [Cloud sync](../cloud-sync/roadmap.md) needs. 10 minutes.
-2. **Promote the server and the website** to a version that contains #706 and T01, with
-   `platform/docs/runbooks/timecalendar-production-promotion.md`. The privacy policy goes live with it.
+1. **Count the calendars nobody opened for 365 days,** with one read-only query on production. Done, and the owner has
+   seen the count. The daily job deletes them oldest first, with a nightly maximum, from 2026-12-24 at
+   03:00 UTC. Setting `DATA_RETENTION_CRON` to an empty value in the platform repository switches
+   the job off. [Cloud sync](../cloud-sync/roadmap.md) also needs the number of calendars whose classes have random or
+   missing ids.
+2. **Promote the server and the website** to a version that contains T01 and T03, with
+   `platform/docs/runbooks/timecalendar-production-promotion.md`. The new sentence of the privacy policy goes live with it.
+   Production runs `9aeadaf5` since 2026-12-23, which contains #706 but not T01 and T03.
 3. **Launch v4.0** with the "v4 cutover" section of [mobile/RELEASES.md](../../../mobile/RELEASES.md).
 
-[Cloud sync](../cloud-sync/README.md) starts after that.
+[Cloud sync](../cloud-sync/README.md) starts after that, except for the tickets that its README names. One of them, T05, ships
+in 4.0.0 and is delivered here.
 
 ## Approval
 
