@@ -3,6 +3,7 @@ import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
+import { refuseWhenOutdated } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"
 
@@ -71,6 +72,7 @@ export function RenameCalendarSheet({
           error={error}
           onSubmit={({ name }) => {
             if (submitting.current || mutation.isPending) return
+            if (refuseWhenOutdated()) return
             submitting.current = true
             mutation.mutate(
               { token: calendar.token, name },

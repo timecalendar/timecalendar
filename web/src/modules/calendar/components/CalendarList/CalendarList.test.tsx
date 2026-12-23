@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { toast } from "sonner"
@@ -304,6 +304,43 @@ describe("CalendarList — rename errors", () => {
       ).not.toBeInTheDocument(),
     )
     expect(patchCount).toBe(1)
+  })
+})
+
+describe("CalendarList: renaming on a page that cannot save", () => {
+  it.each([
+    ["blocked", { storage: "blocked" as const }, 1],
+    ["out of date", { outdated: true }, 0],
+  ])("says what the server knows when it is %s", async (_, page, sent) => {
+    const success = vi.spyOn(toast, "success")
+    const patched = vi.fn()
+    server.use(
+      http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
+        patched()
+        return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
+      }),
+    )
+    await addCalendar()
+    const { user } = renderList()
+    const field = await openRenameSheet(user)
+    // It can happen while the name is typed.
+    act(() => useWorkspaceStore.setState(page))
+    await user.clear(field)
+    await user.type(field, "M1")
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+    await waitFor(() =>
+      expect(
+        success.mock.calls.length +
+          Number(useWorkspaceStore.getState().failure !== null),
+      ).toBe(1),
+    )
+    expect(patched).toHaveBeenCalledTimes(sent)
+    expect(success.mock.calls).toEqual(
+      sent ? [["Calendrier renommé en « M1 »"]] : [],
+    )
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe(
+      sent ? "M1" : "L3 Info",
+    )
   })
 })
 

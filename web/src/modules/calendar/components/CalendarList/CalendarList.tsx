@@ -55,7 +55,8 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const saveName = async (id: string, name: string) => {
     setPending(null)
     if (await workspaceActions.renameCalendar(id, name))
-      toast.success(savedMessage(t("calendarList.renamed", { name })))
+      // The server has the new name too: it lasts, whatever this browser can do.
+      toast.success(t("calendarList.renamed", { name }))
   }
 
   return (
