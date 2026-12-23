@@ -248,6 +248,9 @@ describe("useOwnedCalendarCoordinator", () => {
 
     it("releases a drag's claim when a zoom command cancels its pending end", async () => {
       const { result } = await renderMeasured()
+      // Hold the frame that ends the drag: on a slow machine a real one could
+      // run before the zoom command.
+      jest.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(1)
       await act(async () => {
         result.current.onScrollBeginDrag()
         result.current.onScrollEndDrag(scrollEvent(200))
