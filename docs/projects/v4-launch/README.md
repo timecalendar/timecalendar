@@ -26,9 +26,11 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
 - Phase: delivery. Plan revision: `9aeadaf5`
 - Active: E01 (T01, T02) and E02 (T03, T04). Pull requests: none yet
-- Blockers: none
+- Blockers: the dependency audit fails on `main` (`domutils`, GHSA-42h4-gpjh-8xhf), so pull requests that run the website
+  checks are red. The question is with the advisor
 - Last verified commit of `main`: none yet
-- Next action: dispatch T04, then T01, T02 and T03
+- Last action: the four tickets are dispatched, one worker each
+- Next action: apply the advisor's verdict, then review each pull request
 
 ## What goes before the launch, and what goes after
 
