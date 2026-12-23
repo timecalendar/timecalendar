@@ -527,6 +527,9 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+      with:
+        # This job holds packages: write and runs scripts from the checkout.
+        persist-credentials: false
 
     # A commit that leaves server/ untouched is a full layer-cache hit, which
     # reuses the cached image config and its `created` time. Preprod's
@@ -550,9 +553,9 @@ jobs:
         file: ./server/Dockerfile
         tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
         cache-from: type=gha
-        # Only main writes the layer cache: the export takes about a minute, a
-        # pull request's entries are invisible to other branches, and they
-        # evict main's from the repository's 10 GB cache.
+        # Only main writes the layer cache: the export takes about a minute, and
+        # a pull request's entries, which no other branch can read, crowd the
+        # repository's 10 GB cache.
         cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
         load: true
 
@@ -658,9 +661,9 @@ jobs:
           ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
           ${{ env.IMAGE_NAME }}:${{ github.sha }}
         cache-from: type=gha
-        # Only main writes the layer cache: the export takes about a minute, a
-        # pull request's entries are invisible to other branches, and they
-        # evict main's from the repository's 10 GB cache.
+        # Only main writes the layer cache: the export takes about a minute, and
+        # a pull request's entries, which no other branch can read, crowd the
+        # repository's 10 GB cache.
         cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
         push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 

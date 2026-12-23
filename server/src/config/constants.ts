@@ -1,5 +1,6 @@
 import { developmentEnvVariables } from "config/environments/development"
 import { testEnvVariables } from "config/environments/test"
+import { join } from "path"
 
 type Environment = "development" | "test" | "production"
 
@@ -32,6 +33,11 @@ for (const [key, value] of Object.entries(env)) {
 export const APP_STAGE = env.APP_STAGE ?? "development"
 export const PORT = +(env.PORT ?? 80)
 export const CLIENT_URL = env.CLIENT_URL ?? ""
+
+/** Where the export-guide module keeps the catalogues it published. */
+export const EXPORT_GUIDE_CATALOGUES_PATH =
+  env.EXPORT_GUIDE_CATALOGUES_PATH ??
+  join(process.cwd(), "export-guide-catalogues")
 
 export const QUEUE_CONCURRENCY = +(env.QUEUE_CONCURRENCY ?? 100)
 export const SYNC_QUEUE_CONCURRENCY = +(env.SYNC_QUEUE_CONCURRENCY ?? 10)
