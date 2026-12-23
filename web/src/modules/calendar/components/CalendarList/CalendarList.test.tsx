@@ -329,8 +329,9 @@ describe("CalendarList: visibility and menu", () => {
     })
     const colors = within(sheet).getByRole("radiogroup", { name: "Couleur" })
     const second = within(colors).getByRole("radio", { name: "Couleur 2" })
-    second.focus()
-    await user.keyboard("{Enter}")
+    within(colors).getByRole("radio", { name: "Couleur 1" }).focus()
+    await user.keyboard("{ArrowRight}")
+    expect(second).toHaveFocus()
 
     await waitFor(() => expect(second).toBeChecked())
     expect(useWorkspaceStore.getState().calendars[0]?.color).toBe("#3B82F6")

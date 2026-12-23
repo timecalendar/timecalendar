@@ -2,11 +2,18 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { visuallyHidden } from "@mui/utils"
-import { useId } from "react"
+import { useId, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 
 export type CalendarColor = (typeof CALENDAR_COLORS)[number]
+
+const ARROW_STEPS: Partial<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+}
 
 /** A radio group of the calendar palette. */
 export function ColorSwatchesUI({
@@ -21,6 +28,18 @@ export function ColorSwatchesUI({
 }) {
   const { t } = useTranslation("calendar")
   const labelId = useId()
+
+  const moveWithArrows = (event: KeyboardEvent<HTMLElement>, index: number) => {
+    const step = ARROW_STEPS[event.key]
+    if (!step) return
+    event.preventDefault()
+    const count = CALENDAR_COLORS.length
+    const next = (index + step + count) % count
+    const swatches = event.currentTarget.parentElement?.children
+    ;(swatches?.item(next) as HTMLElement | null)?.focus()
+    onChange(CALENDAR_COLORS[next]!)
+  }
+
   return (
     <Box>
       <Typography
@@ -46,6 +65,9 @@ export function ColorSwatchesUI({
             aria-checked={value === color}
             aria-label={t("addCalendar.color.option", { index: index + 1 })}
             onClick={() => onChange(color)}
+            onKeyDown={(event: KeyboardEvent<HTMLElement>) =>
+              moveWithArrows(event, index)
+            }
             sx={(theme) => ({
               width: 28,
               height: 28,
