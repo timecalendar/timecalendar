@@ -113,6 +113,8 @@ App identity is resolved dynamically in `app.config.ts`:
 | unset / `production` | TimeCalendar       | `fr.samuelprak.timecalendar`     | `timecalendar`     |
 | `development`        | TimeCalendar (Dev) | `fr.samuelprak.timecalendar.dev` | `timecalendar-dev` |
 
+On both systems the app also answers to links that begin with its own identifier, for example `fr.samuelprak.timecalendar.dev://calendar`. The scheme of the table stays the first address: the widgets read it from the configuration.
+
 The `ios` / `android` / `start` package scripts set `APP_VARIANT=development`, so local builds install side by side with the store (Flutter) app on a real device. The production identity is reserved for store builds (`mobile/RELEASES.md` / `@lyrolab/mobile-shared` + Fastlane) — it ultimately ships as an _update_ to the existing Flutter app.
 
 **Caveat — switching variants requires a prebuild.** Native projects are generated with the identity that was active at prebuild time. If you build with a different `APP_VARIANT` than the last prebuild, regenerate first:

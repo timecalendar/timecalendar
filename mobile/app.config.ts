@@ -241,6 +241,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: appId,
+      // The app also answers to links that begin with its own identifier, on top
+      // of the `scheme` above. Android only: Expo already adds the bundle
+      // identifier on iOS, and a list in `scheme` would write it there twice.
+      scheme: appId,
       googleServicesFile: googleServicesAndroid,
       // Explicitly pin Android Auto Backup and device-to-device transfer so
       // local-only SQLite + MMKV student data survives Android phone replacement.
@@ -324,6 +328,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // useFrameworks "static" set below — no new expo-build-properties (D8).
       // MMKV v4 autolinks with no plugin entry.
       "expo-sqlite",
+      // Secure storage for a later sign-in: no code uses it yet, but a native part
+      // has to be in the store build. ./plugins/with-android-backup.js keeps the
+      // backup rules (its allowlist leaves secure storage out), and no Face ID
+      // text is declared because nothing asks for biometrics.
+      [
+        "expo-secure-store",
+        { configureAndroidBackup: false, faceIDPermission: false },
+      ],
       // Camera + barcode scanning (the QR scanner, src/features/calendar-sources).
       // The native module autolinks under CNG; this plugin entry exists only to
       // inject the iOS NSCameraUsageDescription (a missing camera usage string is
