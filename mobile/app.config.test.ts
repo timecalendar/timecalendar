@@ -1,6 +1,9 @@
+import plist from "@expo/plist"
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import { execFile } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { promisify } from "node:util"
 
 import configure, {
   BLOCKED_ANDROID_PERMISSIONS,
@@ -614,3 +617,145 @@ describe("Store compliance configuration", () => {
     expect(workflow).not.toContain("SCHEDULE_WIDGET_IOS")
   })
 })
+
+type XmlNode = { $: Record<string, string> }
+
+type GeneratedConfig = {
+  ios: {
+    infoPlist: {
+      CFBundleURLTypes: { CFBundleURLSchemes: string[] }[]
+    } & Record<string, unknown>
+  }
+  android: {
+    manifest: {
+      manifest: {
+        "uses-permission": XmlNode[]
+        application: (XmlNode & {
+          activity: { "intent-filter": { data?: XmlNode[] }[] }[]
+        })[]
+      }
+    }
+    strings: { resources: { string: (XmlNode & { _: string })[] } }
+  }
+}
+
+// What prebuild would write, with every plugin applied (Expo's own included),
+// which the plain config object does not show.
+const generateConfig = async (
+  environment: ConfigEnvironment,
+): Promise<GeneratedConfig> => {
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      require.resolve("expo/bin/cli"),
+      "config",
+      "--type",
+      "introspect",
+      "--json",
+    ],
+    {
+      cwd: __dirname,
+      env: { ...originalEnvironment, ...environment },
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  )
+  return JSON.parse(stdout)._internal.modResults
+}
+
+describe.each([
+  {
+    variant: "production",
+    environment: { APP_VARIANT: "production", OTA_CHANNEL: "production" },
+    scheme: "timecalendar",
+    identifier: "fr.samuelprak.timecalendar",
+    // Expo adds the Google address of the production Firebase file. The file of
+    // the two other variants has none.
+    googleSchemes: [
+      plist.parse(
+        fs.readFileSync(
+          path.join(__dirname, "firebase/GoogleService-Info.plist"),
+          "utf8",
+        ),
+      ).REVERSED_CLIENT_ID,
+    ],
+  },
+  {
+    variant: "development",
+    environment: { APP_VARIANT: "development" },
+    scheme: "timecalendar-dev",
+    identifier: "fr.samuelprak.timecalendar.dev",
+    googleSchemes: [],
+  },
+  {
+    variant: "perf",
+    environment: { APP_VARIANT: "perf" },
+    scheme: "timecalendar-perf",
+    identifier: "fr.samuelprak.timecalendar.perf",
+    googleSchemes: [],
+  },
+])(
+  "Generated native configuration ($variant)",
+  ({ environment, scheme, identifier, googleSchemes }) => {
+    let generated: GeneratedConfig
+
+    beforeAll(async () => {
+      generated = await generateConfig(environment)
+    }, 120_000)
+
+    // `exp+timecalendar` comes from expo-dev-client.
+    it("answers to its scheme, then its identifier, on both systems", () => {
+      const iosSchemes = generated.ios.infoPlist.CFBundleURLTypes.flatMap(
+        (type) => type.CFBundleURLSchemes,
+      )
+      const androidSchemes =
+        generated.android.manifest.manifest.application[0]!.activity.flatMap(
+          (activity) => activity["intent-filter"],
+        )
+          .flatMap((filter) => filter.data ?? [])
+          .map((data) => data.$["android:scheme"])
+
+      expect(iosSchemes).toEqual([
+        scheme,
+        identifier,
+        ...googleSchemes,
+        "exp+timecalendar",
+      ])
+      expect(androidSchemes).toEqual([scheme, identifier, "exp+timecalendar"])
+    })
+
+    it("keeps the widgets on the first address", () => {
+      const widgetScheme = generated.android.strings.resources.string.find(
+        (item) => item.$.name === "schedule_widget_url_scheme",
+      )
+
+      expect(widgetScheme?._).toBe(scheme)
+    })
+
+    it("keeps our own Android backup rules beside secure storage", () => {
+      expect(
+        generated.android.manifest.manifest.application[0]!.$,
+      ).toMatchObject({
+        "android:allowBackup": "true",
+        "android:fullBackupContent": "@xml/timecalendar_backup_rules",
+        "android:dataExtractionRules":
+          "@xml/timecalendar_data_extraction_rules",
+      })
+    })
+
+    it("asks for no biometrics", () => {
+      const requested = generated.android.manifest.manifest["uses-permission"]
+        .filter((permission) => permission.$["tools:node"] !== "remove")
+        .map((permission) => permission.$["android:name"])
+
+      expect(requested).toEqual([
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.CAMERA",
+      ])
+      expect(generated.ios.infoPlist).not.toHaveProperty(
+        "NSFaceIDUsageDescription",
+      )
+    })
+  },
+)
