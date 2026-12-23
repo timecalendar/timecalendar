@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { Calendar } from "modules/calendar/models/calendar.entity"
-import { DataSource, Like } from "typeorm"
+import { DataSource, In } from "typeorm"
 
 @Injectable()
 export class TestFeedRepository {
@@ -10,10 +10,10 @@ export class TestFeedRepository {
    * A calendar is fetched at most once every 30 minutes. Without this, the next
    * refresh would keep the previous version of the feed.
    */
-  async makeDue(feedPath: string): Promise<number> {
+  async makeDue(feedUrls: string[]): Promise<number> {
     const { affected } = await this.dataSource
       .getRepository(Calendar)
-      .update({ url: Like(`%${feedPath}`) }, { syncPlannedAt: new Date() })
+      .update({ url: In(feedUrls) }, { syncPlannedAt: new Date() })
     return affected ?? 0
   }
 }

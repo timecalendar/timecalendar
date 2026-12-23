@@ -13,7 +13,7 @@ Take a feed name of your own (`a-z`, `0-9` and `-`), so that you do not disturb
 another tester. `$API` is the backend address that `pnpm worker up` prints.
 
 1. Import this address once, in the web or phone app. The server fetches it, so
-   use the server's own `127.0.0.1` address, even from an emulator.
+   use the server's own `127.0.0.1` address and port, even from an emulator.
 
    ```text
    $API/__e2e/ical/feeds/alice.ics
@@ -53,5 +53,7 @@ repeated each week, two "Anglais TD" at the same time in two rooms, and an exam.
 - The dates follow the current week. On Monday at 00:00 UTC the oldest week
   leaves and a new one enters, which the app reports as new classes. The version
   then changes the class of the new "next week".
+- The server keeps 100 choices. One more, and the feed whose choice is the
+  oldest goes back to `first`.
 - The choice is kept in memory. After a server restart every feed is back to
   `first`, also when the server restarts because you edited its code.

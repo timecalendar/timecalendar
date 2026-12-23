@@ -6,6 +6,7 @@ import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
 import { CalendarChangeGet } from "modules/calendar-log/models/dto/calendar-change-get.dto"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import { parseIcal } from "modules/fetch/parsers/parse-ical"
+import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import createTestApp from "test-utils/create-test-app"
 import {
   buildTestFeed,
@@ -14,6 +15,8 @@ import {
 } from "./test-feed"
 import { TEST_FEED_PATH } from "./test-feed.controller"
 import { TestFeedModule, testFeedModules } from "./test-feed.module"
+import { TestFeedRepository } from "./test-feed.repository"
+import { MAX_CHANGED_FEEDS, TestFeedService } from "./test-feed.service"
 
 describe("test feed", () => {
   describe("timetable", () => {
@@ -99,6 +102,43 @@ describe("test feed", () => {
       ["development", true],
     ])("in the whole server started with NODE_ENV=%s", (environment, there) => {
       expect(serverHasTestFeedIn(environment)).toBe(there)
+    })
+  })
+
+  describe("memory", () => {
+    const createService = () =>
+      new TestFeedService({
+        makeDue: () => Promise.resolve(0),
+      } as unknown as TestFeedRepository)
+    const sizeOf = (service: TestFeedService) => service["states"].size
+    const classesOf = (service: TestFeedService, name: string) =>
+      parseIcal(service.build(name)).length
+
+    it("keeps nothing for a feed read, or back to its first version", async () => {
+      const service = createService()
+
+      service.build("alice")
+      await service.select("alice", "first", [])
+      expect(sizeOf(service)).toBe(0)
+
+      await service.select("alice", "cancelled", [])
+      expect(sizeOf(service)).toBe(1)
+      await service.select("alice", "first", [])
+      expect(sizeOf(service)).toBe(0)
+    })
+
+    it("forgets the oldest choice after the last allowed name", async () => {
+      const service = createService()
+      const select = (name: string) => service.select(name, "cancelled", [])
+
+      for (let i = 0; i < MAX_CHANGED_FEEDS; i++) await select(`feed-${i}`)
+      await select("feed-0")
+      await select("one-more")
+
+      expect(sizeOf(service)).toBe(MAX_CHANGED_FEEDS)
+      expect(classesOf(service, "feed-0")).toBe(35)
+      expect(classesOf(service, "one-more")).toBe(35)
+      expect(classesOf(service, "feed-1")).toBe(36)
     })
   })
 
@@ -224,6 +264,24 @@ describe("test feed", () => {
       expect(await activityOf(bob)).toEqual([])
       const feed = await request(app).get(`/${TEST_FEED_PATH}/bob-2.ics`)
       expect(parseIcal(feed.text)).toHaveLength(36)
+    })
+
+    it("counts only the calendars that import this feed from this server", async () => {
+      const { port } = app.getHttpServer().address() as AddressInfo
+      const url = `http://127.0.0.1:${port}/${TEST_FEED_PATH}/carol.ics`
+      const others = [
+        url.replace("127.0.0.1", "school.example"),
+        url.replace(`:${port}`, `:${port + 1}`),
+        url.replace("__e2e", "a-e2e"),
+        `https://school.example/?next=${url}`,
+      ]
+      for (const other of [url, ...others]) {
+        await calendarFactory().create({ url: other })
+      }
+
+      const { body } = await select("carol", "moved")
+
+      expect(body.calendarsToRefresh).toBe(1)
     })
 
     it("refuses an unknown version and a bad name", async () => {

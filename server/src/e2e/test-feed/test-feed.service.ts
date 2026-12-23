@@ -8,8 +8,12 @@ import {
 } from "./test-feed"
 import { TestFeedRepository } from "./test-feed.repository"
 
+/** Many times more than testers at work at once. */
+export const MAX_CHANGED_FEEDS = 100
+
 @Injectable()
 export class TestFeedService {
+  /** Only the feeds that left the first version, oldest choice first. */
   private readonly states = new Map<string, TestFeedState>()
 
   constructor(private readonly repository: TestFeedRepository) {}
@@ -22,10 +26,16 @@ export class TestFeedService {
   select(
     name: string,
     version: TestFeedVersion,
-    feedPath: string,
+    feedUrls: string[],
   ): Promise<number> {
-    this.states.set(name, selectTestFeedVersion(this.stateOf(name), version))
-    return this.repository.makeDue(feedPath)
+    const state = selectTestFeedVersion(this.stateOf(name), version)
+    this.states.delete(name)
+    if (state !== FIRST_TEST_FEED_STATE) {
+      this.states.set(name, state)
+      const [oldest] = this.states.keys()
+      if (this.states.size > MAX_CHANGED_FEEDS) this.states.delete(oldest)
+    }
+    return this.repository.makeDue(feedUrls)
   }
 
   private stateOf(name: string): TestFeedState {

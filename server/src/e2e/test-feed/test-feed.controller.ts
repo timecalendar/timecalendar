@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   Param,
   ParseEnumPipe,
   PipeTransform,
@@ -13,6 +14,21 @@ import { TEST_FEED_VERSIONS, TestFeedVersion } from "./test-feed"
 import { TestFeedService } from "./test-feed.service"
 
 export const TEST_FEED_PATH = "__e2e/ical/feeds"
+
+// The addresses from which this server can import from itself.
+const LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+
+/**
+ * The port is the one the tester calls, not the one the server listens on:
+ * `pnpm worker up` puts a proxy between the two.
+ */
+const feedUrls = (calledHost: string, name: string) => {
+  const url = new URL(`http://${calledHost}/${TEST_FEED_PATH}/${name}.ics`)
+  return LOCAL_HOSTS.map((host) => {
+    url.hostname = host
+    return url.href
+  })
+}
 
 class FeedNamePipe implements PipeTransform<string, string> {
   transform(name: string): string {
@@ -37,6 +53,7 @@ export class TestFeedController {
 
   @Put(":name/version/:version")
   async selectVersion(
+    @Headers("host") host: string,
     @Param("name", FeedNamePipe) name: string,
     @Param("version", new ParseEnumPipe(TEST_FEED_VERSIONS))
     version: TestFeedVersion,
@@ -44,7 +61,7 @@ export class TestFeedController {
     const calendarsToRefresh = await this.service.select(
       name,
       version,
-      `/${TEST_FEED_PATH}/${name}.ics`,
+      feedUrls(host, name),
     )
     return { name, version, calendarsToRefresh }
   }
