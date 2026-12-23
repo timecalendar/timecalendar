@@ -16,7 +16,8 @@ import { isPassiveRefreshDue, useSyncCalendars } from "./sync"
 // `sync.ts` records every refresh, whoever started it). It is just as silent.
 // Only a `background → active` transition counts (the
 // `useActivityForegroundRefresh` idiom): iOS raises `inactive → active` for a
-// control-centre swipe, which is not a return to the app.
+// control-centre swipe, which is not a return to the app. An app iOS started in
+// the background for a notification has its first opening counted as a return.
 export function useStartupSync(): void {
   const { sync } = useSyncCalendars()
   // The latest `sync`, read from the AppState listener without re-subscribing.
@@ -28,11 +29,21 @@ export function useStartupSync(): void {
   const fired = useRef(false)
 
   useEffect(() => {
+    let mounted = true
+    let backgrounded = AppState.currentState === "background"
+
     const refresh = async (): Promise<void> => {
       await syncRef.current()
     }
     const refreshWhenDue = async (): Promise<void> => {
-      if (await isPassiveRefreshDue()) await refresh()
+      const isDue = await isPassiveRefreshDue()
+      if (!mounted) return
+      if (AppState.currentState !== "active") {
+        // The student left during the check: the next `active` checks again.
+        backgrounded = true
+        return
+      }
+      if (isDue) await refresh()
     }
     const ignoreFailure = (): void => undefined
 
@@ -41,7 +52,6 @@ export function useStartupSync(): void {
       refresh().catch(ignoreFailure)
     }
 
-    let backgrounded = false
     const subscription = AppState.addEventListener(
       "change",
       (next: AppStateStatus) => {
@@ -54,6 +64,9 @@ export function useStartupSync(): void {
         refreshWhenDue().catch(ignoreFailure)
       },
     )
-    return () => subscription.remove()
+    return () => {
+      mounted = false
+      subscription.remove()
+    }
   }, [])
 }

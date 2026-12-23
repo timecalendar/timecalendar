@@ -156,7 +156,10 @@ export function useNotificationTapRouting(): void {
 
     const unsubscribeForeground = onForegroundMessage((message) => {
       if (!isCalendarChangeMessage(message)) return
-      void sync()
+      // A running refresh may have read the timetable before this change, so it
+      // is not enough: another one follows it. A tap needs none, its push came
+      // before the return that started the running refresh.
+      void sync({ freshAfterCurrent: true })
       void refreshNewestPage({ force: true })
     })
 

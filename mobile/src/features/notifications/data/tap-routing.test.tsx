@@ -227,6 +227,7 @@ describe("useNotificationTapRouting", () => {
       )
     })
     expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).toHaveBeenCalledWith({ freshAfterCurrent: true })
     expect(push).not.toHaveBeenCalled()
   })
 

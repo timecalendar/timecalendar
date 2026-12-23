@@ -38,8 +38,17 @@ const mockFake = createFakeDb({
     },
     activityState: { columns: ["id"] },
     calendarEvents: { columns: ["uid"], pk: "uid" },
+    userCalendars: { columns: ["id"] },
   },
 })
+
+const storedEvents = (): Promise<unknown[]> => {
+  const { db, calendarEvents } = mockFake.module as {
+    db: { select: () => { from: (table: unknown) => Promise<unknown[]> } }
+    calendarEvents: unknown
+  }
+  return db.select().from(calendarEvents)
+}
 
 jest.mock("@/db", () => ({
   ...jest.requireActual<object>("@/db"),
@@ -293,11 +302,56 @@ describe("cold launch", () => {
   })
 })
 
-describe("a notification tap that brings the app back", () => {
-  it("shares one calendar request with the return, and its success counts", async () => {
-    const clock = jest.spyOn(Date, "now")
-    const start = Date.parse("2026-06-16T12:00:00.000Z")
-    clock.mockReturnValue(start)
+describe("a notification around a return to the app", () => {
+  const MINUTE = 60_000
+  const START = Date.parse("2026-06-16T12:00:00.000Z")
+  let clock: jest.SpyInstance
+
+  /** A real calendar change push, as the server sends it. */
+  const changePush = {
+    data: {
+      action: "calendar_changed",
+      payload: JSON.stringify({ type: "edit", event: { uid: "ev-1" } }),
+    },
+  } as unknown as RemoteMessage
+
+  const timetable = (title: string) => [
+    {
+      calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
+      events: [
+        {
+          uid: "ev-1",
+          title,
+          type: "cm",
+          color: "#1E88E5",
+          groupColor: "#0D47A1",
+          startsAt: "2026-06-17T09:00:00.000Z",
+          endsAt: "2026-06-17T10:30:00.000Z",
+          location: "Room A1",
+          allDay: false,
+          description: null,
+          teachers: [],
+          tags: [],
+          fields: null,
+          exportedAt: "2026-06-16T08:00:00.000Z",
+        },
+      ],
+    },
+  ]
+
+  const comeBack = () => {
+    for (const state of ["background", "active"] as const) {
+      AppState.currentState = state
+      for (const listener of appStateListeners) listener(state)
+    }
+  }
+
+  /** The app opened at minute 0, its launch refresh settled. */
+  async function launch(): Promise<void> {
+    const router = { push: jest.fn() }
+    ;(
+      jest.requireMock("expo-router") as { useRouter: jest.Mock }
+    ).useRouter.mockReturnValue(router)
     await renderHook(
       () => {
         useStartupSync()
@@ -306,28 +360,68 @@ describe("a notification tap that brings the app back", () => {
       { wrapper },
     )
     await flush()
-    const launched = requestsTo(SYNC_URL).length
+    expect(requestsTo(SYNC_URL)).toHaveLength(1)
+  }
 
-    const comeBack = () => {
-      for (const listener of appStateListeners) listener("background")
-      for (const listener of appStateListeners) listener("active")
-    }
-    clock.mockReturnValue(start + 60 * 60_000)
+  beforeEach(() => {
+    clock = jest.spyOn(Date, "now").mockReturnValue(START)
+    AppState.currentState = "active"
+    mockFake.seed("userCalendars", [{ id: "cal-1" }])
+  })
+
+  afterEach(() => clock.mockRestore())
+
+  it("shares one request between a tap and the return, and its success counts", async () => {
+    await launch()
+    clock.mockReturnValue(START + 60 * MINUTE)
     await act(async () => {
       comeBack()
       const tap = mockOnNotificationTap.mock.calls[0]![0] as (
         message: RemoteMessage,
       ) => void
-      tap({ data: {} } as unknown as RemoteMessage)
-      await new Promise((resolve) => setImmediate(resolve))
+      tap(changePush)
     })
     await flush()
-    expect(requestsTo(SYNC_URL)).toHaveLength(launched + 1)
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
 
-    clock.mockReturnValue(start + 74 * 60_000)
+    clock.mockReturnValue(START + 74 * MINUTE)
     await act(async () => comeBack())
     await flush()
-    expect(requestsTo(SYNC_URL)).toHaveLength(launched + 1)
-    clock.mockRestore()
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+
+    clock.mockReturnValue(START + 75 * MINUTE)
+    await act(async () => comeBack())
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(3)
+  })
+
+  it("asks again for a change pushed while an older answer is on its way", async () => {
+    syncResponder = () => Promise.resolve(timetable("Algorithms"))
+    await launch()
+
+    // The return's request: the server has read the timetable, not answered.
+    const oldAnswer = deferred<unknown>()
+    syncResponder = () => oldAnswer.promise
+    clock.mockReturnValue(START + 60 * MINUTE)
+    await act(async () => comeBack())
+    await flush()
+    expect(requestsTo(SYNC_URL)).toHaveLength(2)
+
+    // The class changes on the server and its push arrives first.
+    syncResponder = () => Promise.resolve(timetable("Algorithms, room moved"))
+    await act(async () => {
+      const receive = mockOnForegroundMessage.mock.calls[0]![0] as (
+        message: RemoteMessage,
+      ) => void
+      receive(changePush)
+    })
+    await act(async () => oldAnswer.resolve(timetable("Algorithms")))
+    await flush()
+    await flush()
+
+    expect(requestsTo(SYNC_URL)).toHaveLength(3)
+    expect(
+      (await storedEvents()).map((row) => (row as { title: string }).title),
+    ).toEqual(["Algorithms, room moved"])
   })
 })

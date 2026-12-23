@@ -61,6 +61,12 @@ const answer = (_url: string, init: { body: string }) => {
 }
 const offline = () => Promise.reject(new Error("offline"))
 
+/** The phone moves the app to `state`, as React Native reports it. */
+const moveTo = (state: AppStateStatus): void => {
+  AppState.currentState = state
+  appStateListener?.(state)
+}
+
 const flush = () =>
   act(async () => {
     await new Promise((resolve) => setImmediate(resolve))
@@ -72,8 +78,8 @@ const atMinute = (minute: number): void => {
 
 async function comeBack(from: AppStateStatus = "background"): Promise<void> {
   await act(async () => {
-    appStateListener?.(from)
-    appStateListener?.("active")
+    moveTo(from)
+    moveTo("active")
     await new Promise((resolve) => setImmediate(resolve))
   })
 }
@@ -106,6 +112,7 @@ beforeEach(() => {
   mockUpdateNames.mockReset().mockResolvedValue(undefined)
   mockCommit.mockReset().mockResolvedValue({ written: 0 })
   appStateListener = undefined
+  AppState.currentState = "active"
   removeSubscription.mockClear()
   jest
     .spyOn(AppState, "addEventListener")
@@ -146,6 +153,29 @@ describe("the launch", () => {
     await first.unmount()
     atMinute(1)
     await launch()
+    expect(requests()).toBe(2)
+  })
+
+  it("sends one request when Android reports background until the first frame", async () => {
+    AppState.currentState = "background"
+    await renderHook(() => useStartupSync(), { wrapper })
+    await act(async () => moveTo("active"))
+    await flush()
+    expect(requests()).toBe(1)
+  })
+
+  it("in the background for a notification, then opened hours later, refreshes", async () => {
+    AppState.currentState = "background"
+    await launch()
+    expect(requests()).toBe(1)
+
+    // iOS goes through inactive, and never reports background again.
+    atMinute(180)
+    await act(async () => {
+      moveTo("inactive")
+      moveTo("active")
+    })
+    await flush()
     expect(requests()).toBe(2)
   })
 
@@ -191,7 +221,7 @@ describe("a return to the app", () => {
     atMinute(60)
     await act(async () => {
       for (const state of ["inactive", "background", "inactive", "active"]) {
-        appStateListener?.(state as AppStateStatus)
+        moveTo(state as AppStateStatus)
       }
       await new Promise((resolve) => setImmediate(resolve))
     })
@@ -278,6 +308,70 @@ describe("a return to the app", () => {
     atMinute(54)
     await comeBack()
     expect(requests()).toBe(2)
+  })
+
+  describe("that ends during the check", () => {
+    const startReturn = async (): Promise<() => void> => {
+      let finishRead!: () => void
+      mockFindAll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRead = () =>
+              resolve(held.map((id) => ({ id, token: id, name: id })))
+          }),
+      )
+      await comeBack()
+      return finishRead
+    }
+
+    it.each(["background", "inactive"] as const)(
+      "sends nothing when the app is %s, and the next return checks again",
+      async (state) => {
+        await launch()
+        atMinute(15)
+        const finishRead = await startReturn()
+        await act(async () => {
+          moveTo(state)
+          finishRead()
+        })
+        await flush()
+        expect(requests()).toBe(1)
+
+        await act(async () => moveTo("active"))
+        await flush()
+        expect(requests()).toBe(2)
+      },
+    )
+
+    it("sends nothing once unmounted", async () => {
+      const { unmount } = await launch()
+      atMinute(15)
+      const finishRead = await startReturn()
+      await unmount()
+      await act(async () => finishRead())
+      await flush()
+      expect(requests()).toBe(1)
+    })
+  })
+
+  it("sends nothing after the last calendar is removed, then a new one works", async () => {
+    await launch()
+    held = []
+    atMinute(60)
+    await comeBack()
+    expect(requests()).toBe(1)
+
+    held = ["calendar-2"]
+    atMinute(61)
+    await comeBack()
+    expect(requests()).toBe(2)
+    expect(requestedTokens(1)).toEqual(["calendar-2"])
+    atMinute(75)
+    await comeBack()
+    expect(requests()).toBe(2)
+    atMinute(76)
+    await comeBack()
+    expect(requests()).toBe(3)
   })
 
   it("sends nothing without a calendar", async () => {
@@ -394,6 +488,9 @@ describe("every success counts", () => {
     atMinute(24)
     await comeBack()
     expect(requests()).toBe(2)
+    atMinute(25)
+    await comeBack()
+    expect(requests()).toBe(3)
   })
 })
 
