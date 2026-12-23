@@ -32,6 +32,11 @@ overrides:
   "@nestjs/core>@nestjs/platform-express": "-"
   "@nestjs/core>@nestjs/websockets": "-"
   "@nestjs/websockets>@nestjs/platform-socket.io": "-"
+  # The Storybook test runner formats HTML snapshots with htmlparser2 3, whose domutils 1
+  # has a high advisory without a patched release in range (GHSA-42h4-gpjh-8xhf). The
+  # formatter only uses the parser, which never loads domutils. Remove this entry when
+  # `pnpm --filter @timecalendar/web why htmlparser2` no longer lists version 3.
+  "htmlparser2@3>domutils": "-"
 
 # Every package below either ships prebuilt binaries via optional dependencies
 # (sharp, msgpackr-extract, @swc/core), or its script only prints a banner, sends telemetry,
