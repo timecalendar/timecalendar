@@ -34,13 +34,26 @@ const CASCADE_FOREIGN_KEYS: ForeignKeySpec[] = [
   },
 ]
 
+type ExistingForeignKey = {
+  conname: string
+  confdeltype: string
+  convalidated: boolean
+}
+
+const PG_DELETE_ACTION = { CASCADE: "c", "NO ACTION": "a" } as const
+
+/**
+ * Resumable: validating `calendar_log` takes minutes in production, longer than
+ * the startup probe allows, so a restarted boot must pick up where the previous
+ * one stopped instead of dropping and revalidating every key again.
+ */
 const replaceForeignKeySafely = async (
   queryRunner: QueryRunner,
   spec: ForeignKeySpec,
   onDelete: "CASCADE" | "NO ACTION",
 ): Promise<void> => {
   const existing = (await queryRunner.query(
-    `SELECT c.conname
+    `SELECT c.conname, c.confdeltype, c.convalidated
      FROM pg_constraint c
      JOIN pg_class rel ON rel.oid = c.conrelid
      JOIN pg_namespace ns ON ns.oid = rel.relnamespace
@@ -52,29 +65,37 @@ const replaceForeignKeySafely = async (
        AND ref.relname = $2
        AND att.attname = $3`,
     [spec.table, spec.referencedTable, spec.column],
-  )) as { conname: string }[]
+  )) as ExistingForeignKey[]
 
-  // Short transaction with bounded lock_timeout: metadata-only swap using
-  // NOT VALID avoids holding ACCESS EXCLUSIVE during table scans.
-  await queryRunner.startTransaction()
-  try {
-    await queryRunner.query(`SET LOCAL lock_timeout = '5s'`)
-    for (const { conname } of existing) {
+  const alreadyReplaced =
+    existing.length === 1 &&
+    existing[0].conname === spec.constraintName &&
+    existing[0].confdeltype === PG_DELETE_ACTION[onDelete]
+  if (alreadyReplaced && existing[0].convalidated) return
+
+  if (!alreadyReplaced) {
+    // Short transaction with bounded lock_timeout: metadata-only swap using
+    // NOT VALID avoids holding ACCESS EXCLUSIVE during table scans.
+    await queryRunner.startTransaction()
+    try {
+      await queryRunner.query(`SET LOCAL lock_timeout = '5s'`)
+      for (const { conname } of existing) {
+        await queryRunner.query(
+          `ALTER TABLE "${spec.table}" DROP CONSTRAINT "${conname}"`,
+        )
+      }
       await queryRunner.query(
-        `ALTER TABLE "${spec.table}" DROP CONSTRAINT "${conname}"`,
+        `ALTER TABLE "${spec.table}"
+         ADD CONSTRAINT "${spec.constraintName}"
+         FOREIGN KEY ("${spec.column}")
+         REFERENCES "${spec.referencedTable}"("id")
+         ON DELETE ${onDelete} ON UPDATE NO ACTION NOT VALID`,
       )
+      await queryRunner.commitTransaction()
+    } catch (error) {
+      await queryRunner.rollbackTransaction()
+      throw error
     }
-    await queryRunner.query(
-      `ALTER TABLE "${spec.table}"
-       ADD CONSTRAINT "${spec.constraintName}"
-       FOREIGN KEY ("${spec.column}")
-       REFERENCES "${spec.referencedTable}"("id")
-       ON DELETE ${onDelete} ON UPDATE NO ACTION NOT VALID`,
-    )
-    await queryRunner.commitTransaction()
-  } catch (error) {
-    await queryRunner.rollbackTransaction()
-    throw error
   }
 
   // VALIDATE CONSTRAINT takes SHARE UPDATE EXCLUSIVE, allowing concurrent

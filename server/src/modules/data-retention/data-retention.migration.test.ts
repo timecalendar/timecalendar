@@ -107,4 +107,67 @@ describe("Data retention migrations (1794000000000 & 1794000000001)", () => {
       await runner.release()
     }
   })
+
+  const getForeignKeyOid = async (table: string, constraintName: string) => {
+    const [row] = await dataSource.query<{ oid: string }[]>(
+      `SELECT oid::text FROM pg_constraint
+       WHERE conrelid = to_regclass($1) AND conname = $2`,
+      [`"${table}"`, constraintName],
+    )
+    return row.oid
+  }
+
+  it("leaves foreign keys that already cascade untouched when it runs again", async () => {
+    const constraintName = "FK_de4563304d05267a24390d9127b"
+    const runner = dataSource.createQueryRunner()
+    await runner.connect()
+
+    try {
+      const before = await getForeignKeyOid("calendar_log", constraintName)
+
+      await new AddCascadeDeletesForRetention1794000000000().up(runner)
+
+      expect(await getForeignKeyOid("calendar_log", constraintName)).toBe(
+        before,
+      )
+    } finally {
+      await runner.release()
+    }
+  })
+
+  it("only validates a cascade foreign key left unvalidated by an interrupted run", async () => {
+    const constraintName = "FK_de4563304d05267a24390d9127b"
+    const fkMigration = new AddCascadeDeletesForRetention1794000000000()
+    const runner = dataSource.createQueryRunner()
+    await runner.connect()
+
+    try {
+      await runner.query(
+        `ALTER TABLE "calendar_log" DROP CONSTRAINT "${constraintName}"`,
+      )
+      await runner.query(
+        `ALTER TABLE "calendar_log" ADD CONSTRAINT "${constraintName}"
+         FOREIGN KEY ("calendarId") REFERENCES "calendar"("id")
+         ON DELETE CASCADE ON UPDATE NO ACTION NOT VALID`,
+      )
+      const interrupted = await getForeignKeyOid("calendar_log", constraintName)
+      expect(await getForeignKeyMeta("calendar_log", "calendarId")).toEqual({
+        confdeltype: "c",
+        convalidated: false,
+      })
+
+      await fkMigration.up(runner)
+
+      expect(await getForeignKeyMeta("calendar_log", "calendarId")).toEqual({
+        confdeltype: "c",
+        convalidated: true,
+      })
+      expect(await getForeignKeyOid("calendar_log", constraintName)).toBe(
+        interrupted,
+      )
+    } finally {
+      await fkMigration.up(runner)
+      await runner.release()
+    }
+  })
 })
