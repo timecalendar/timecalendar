@@ -1,11 +1,14 @@
 import { differenceInCalendarDays } from "date-fns"
 import type { TFunction } from "i18next"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { eventInterval } from "../../business/dateHelpers"
-import { subjectKeyOf } from "../../business/subjectIdentity"
 import type { WorkspaceEvent } from "../../types"
 
 const UPCOMING_EXAM_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_SIDEBAR_EXAMS = 5
+
+export const subjectKeyOf = (event: WorkspaceEvent) =>
+  normalizeSubjectKey(event.originalTitle ?? event.title)
 
 /** "Auj.", "Dem." or `J-<days>` until `start`. */
 export function countdownLabel(

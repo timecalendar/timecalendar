@@ -75,21 +75,6 @@ describe("EventDetailSheet", () => {
     expect(onCustomizeSubject).toHaveBeenCalledTimes(2)
   })
 
-  it("cuts a very long title and a very long tag", () => {
-    const title = `${"Droit ".repeat(50)}Jury`
-    const shown = `${title.slice(0, 299)}…`
-    renderSheet(
-      storyEvent({
-        title: shown,
-        originalTitle: title,
-        tags: [{ name: "G".repeat(70), color: "#0EA5E9" }],
-      }),
-    )
-    expect(screen.getAllByText(shown)).toHaveLength(1)
-    expect(screen.queryByText(title)).toBeNull()
-    expect(screen.getByText(`${"G".repeat(59)}…`)).toBeInTheDocument()
-  })
-
   it("hides a blank subject note", () => {
     renderSheet(storyEvent({ subjectNote: "   " }))
     expect(screen.queryByText("Note de matière")).toBeNull()

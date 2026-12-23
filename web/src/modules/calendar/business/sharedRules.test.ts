@@ -99,6 +99,20 @@ describe("the calendar follows the shared rules", () => {
     expect(rule?.customColor ?? null).toBe(color)
   })
 
+  // Known difference with the phone, which reads the whole title: the parser
+  // cuts a title at 300 characters, before its exam words and its key are read.
+  it("classifies a title on its first 300 characters", () => {
+    const long = "Droit ".repeat(50)
+    expect(typeOf(`${long}Jury`)).toBe("class")
+    expect(typeOf(`Jury ${long}`)).toBe("exam")
+    const subjects = collectDistinctSubjects(
+      [feedEvent({ title: `${long}Jury` }), feedEvent({ title: `${long}TD` })],
+      {},
+      EMPTY_WORKSPACE.examOverrides,
+    )
+    expect(subjects.map((subject) => subject.occurrences)).toEqual([2])
+  })
+
   // The website has no personal event, and its parser drops untitled ones.
   it.each(
     rules.examStatuses.filter(

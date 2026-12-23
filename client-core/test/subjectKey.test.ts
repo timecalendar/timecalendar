@@ -2,7 +2,6 @@ import { expect, it } from "vitest"
 import {
   emptyExamOverrides,
   getSubjectExamOverride,
-  resolveExamStatus,
   withClearedExamSubject,
   withDismissedExamSubject,
   withForcedExamSubject,
@@ -31,14 +30,4 @@ it("marks a subject under its key, never under the key of that key", () => {
     forcedSubjects: [],
     dismissedSubjects: [sibling],
   })
-})
-
-it("resolves an event under the key its subject is saved under", () => {
-  const event = { title: "Algorithmique avancée", tags: [] }
-  const subjectKey = normalizeSubjectKey("Algo…")
-  const marks = withForcedExamSubject(emptyExamOverrides(), subjectKey)
-  expect(resolveExamStatus(event, marks).source).toBe("none")
-  expect(resolveExamStatus({ ...event, subjectKey }, marks).source).toBe(
-    "manual-subject",
-  )
 })

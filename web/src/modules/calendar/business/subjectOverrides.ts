@@ -12,10 +12,9 @@ import {
   normalizeSubjectKey,
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
-import { ellipsize } from "./cutText"
 
-// Local-first subject customization (zero backend): saved under the subject's
-// key (subjectIdentity.ts) so custom names, OKLCH-resolved colors, emojis and notes survive
+// Local-first subject customization (zero backend): keyed by normalized raw
+// feed title so custom names, OKLCH-resolved colors, emojis and notes survive
 // every ADE / Celcat / Hyperplanning sync.
 
 export type SubjectRule = {
@@ -102,18 +101,12 @@ export function buildSubjectRule(input: SubjectRuleInput): SubjectRule | null {
   return hasCustomization ? rule : null
 }
 
-const FEED_TITLE_DISPLAY_LENGTH = 300
-
-/** A feed title as it is shown: cut when very long. */
-export const displayFeedTitle = (rawTitle: string) =>
-  ellipsize(rawTitle, FEED_TITLE_DISPLAY_LENGTH)
-
 /** Composes the display title (optional emoji prefix + custom or feed title). */
 export function formatSubjectDisplayTitle(
   rawTitle: string,
   rule?: SubjectRule,
 ): string {
-  const base = rule?.customTitle ?? displayFeedTitle(rawTitle)
+  const base = rule?.customTitle ?? rawTitle
   return rule?.emoji ? `${rule.emoji} ${base}` : base
 }
 

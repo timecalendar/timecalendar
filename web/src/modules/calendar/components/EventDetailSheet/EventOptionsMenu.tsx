@@ -11,7 +11,6 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
-import { subjectKeyOf } from "../../business/subjectIdentity"
 import {
   useWorkspaceActions,
   useWorkspaceStore,
@@ -52,7 +51,8 @@ export function EventOptionsMenu({
     makeExam ? t("examMenu.mark") : t("examMenu.notAnExam")
 
   const makeExamNow = !(resolution?.isExam ?? false)
-  const asksScope = occurrenceCount > 1 && subjectKeyOf(event) !== ""
+  const rawTitle = event.originalTitle ?? event.title
+  const asksScope = occurrenceCount > 1 && rawTitle.trim() !== ""
 
   const apply = (makeExam: boolean, scope: ExamScope) => {
     const snapshot = examOverrides

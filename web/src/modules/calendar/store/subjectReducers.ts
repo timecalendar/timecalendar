@@ -10,8 +10,10 @@ import {
   withForcedExamSubject,
   withForcedExamUid,
 } from "@timecalendar/client-core/exams"
-import type { SubjectKey } from "@timecalendar/client-core/subjects"
-import { feedTitleOf, subjectKeyIn } from "../business/subjectIdentity"
+import {
+  normalizeSubjectKey,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import {
   buildSubjectRule,
   type SubjectRuleInput,
@@ -97,7 +99,7 @@ export function setEventExamStatus(
   isExam: boolean,
   scope: ExamScope,
 ): WorkspaceState {
-  const key = subjectKeyIn(state, feedTitleOf(event))
+  const key = normalizeSubjectKey(event.originalTitle ?? event.title)
   if (scope === "subject" && key) {
     // An explicit rule: sibling sessions may not share this one's detection.
     return setSubjectExamRule(
@@ -134,7 +136,7 @@ export function saveSubjectRule(
   state: WorkspaceState,
   input: SaveSubjectInput,
 ): WorkspaceState {
-  const key = input.key ?? subjectKeyIn(state, input.rawTitle)
+  const key = input.key ?? normalizeSubjectKey(input.rawTitle)
   if (!key) return state
   const rule = buildSubjectRule(input)
   const subjects = { ...state.subjects }

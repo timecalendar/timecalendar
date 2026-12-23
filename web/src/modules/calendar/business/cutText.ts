@@ -11,7 +11,3 @@ export function cutText(text: string, maxLength: number): string {
   }
   return text.slice(0, end)
 }
-
-/** `text` as shown in a limited space: cut with an ellipsis when too long. */
-export const ellipsize = (text: string, maxLength: number) =>
-  text.length <= maxLength ? text : `${cutText(text, maxLength - 1)}…`
