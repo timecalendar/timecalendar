@@ -1,0 +1,19 @@
+{
+  "raw": "{\"calendars\":[],\"preferences\":{\"view\":\"agenda\",\"sidebarOpen\":false},\"eventCache\":{},\"subjects\":{},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [],
+    "preferences": {
+      "view": "agenda",
+      "sidebarOpen": false
+    },
+    "eventCache": {},
+    "subjects": {},
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": []
+}

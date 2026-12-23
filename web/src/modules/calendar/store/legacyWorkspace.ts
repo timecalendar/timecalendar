@@ -1,4 +1,3 @@
-import type { PersistStorage, StorageValue } from "zustand/middleware"
 import {
   EMPTY_EXAM_OVERRIDES,
   type ExamOverridesSet,
@@ -23,19 +22,21 @@ import {
   type WorkspacePreferences,
   type WorkspaceState,
 } from "../types"
+import { readBrowserText } from "./browserText"
 import {
   CALENDAR_COLORS,
   DEFAULT_CALENDAR_NAME,
   DEFAULT_PREFERENCES,
   EMPTY_WORKSPACE,
-  MAX_CALENDARS,
-} from "./workspaceReducers"
+} from "./workspaceDefaults"
 
-// The workspace lives in this browser only. What localStorage holds is
-// user-editable, so every entry is validated on the way back; a missing,
-// blocked or corrupted entry yields an empty workspace. The stored JSON keeps
-// the shape it always had (no Zustand envelope), so existing workspaces load
-// as they are.
+// The one block of `localStorage` that held the whole workspace before the
+// browser's database. It is only ever read: a tab still running the old code
+// writes it, and a return to the old version shows it again. What it holds is
+// user-editable, so every entry is validated; a missing, blocked or corrupted
+// block yields an empty workspace.
+
+export const LEGACY_STORAGE_KEY = "tc_web_workspace_v1"
 
 type UnknownRecord = Record<string, unknown>
 const isRecord = (value: unknown): value is UnknownRecord =>
@@ -144,16 +145,13 @@ const parseJson = (raw: string): unknown => {
   }
 }
 
-/** Saved calendars without duplicate tokens, at most `MAX_CALENDARS`. */
+/** Saved calendars without duplicate tokens. */
 function parseCalendars(raw: unknown): SavedCalendar[] {
   const seenTokens = new Set<string>()
-  let remoteCount = 0
   return (Array.isArray(raw) ? raw : [])
     .map(parseSavedCalendar)
     .filter((calendar): calendar is SavedCalendar => {
       if (!calendar || seenTokens.has(calendar.token)) return false
-      if (remoteCount >= MAX_CALENDARS) return false
-      remoteCount += 1
       seenTokens.add(calendar.token)
       return true
     })
@@ -191,8 +189,17 @@ function parseEventCache(
   return eventCache
 }
 
-/** The workspace stored under `WORKSPACE_STORAGE_KEY`; empty when unreadable. */
-export function parseWorkspace(raw: string | null): WorkspaceState {
+/** The view preferences in a stored text; the defaults when unreadable. */
+export function parseStoredPreferences(
+  raw: string | null,
+  property?: "preferences",
+): WorkspacePreferences {
+  const data = raw ? parseJson(raw) : null
+  return parsePreferences(property && isRecord(data) ? data[property] : data)
+}
+
+/** The workspace of an old block; empty when it cannot be read. */
+export function parseLegacyWorkspace(raw: string | null): WorkspaceState {
   const data = raw ? parseJson(raw) : null
   if (!isRecord(data)) return EMPTY_WORKSPACE
   const calendars = parseCalendars(data.calendars)
@@ -205,82 +212,5 @@ export function parseWorkspace(raw: string | null): WorkspaceState {
   }
 }
 
-export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">
-
-/** `localStorage`, or null when there is none (server) or it is blocked. */
-export const browserStorage = (): StorageLike | null => {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage
-  } catch {
-    // Storage blocked (privacy settings, sandboxed frame).
-    return null
-  }
-}
-
-/**
- * Best-effort request for persistent browser storage so the browser is less
- * likely to evict local workspace data. Silent no-op if unavailable or denied.
- */
-export function requestPersistentStorage(): void {
-  try {
-    if (typeof navigator === "undefined") return
-    const storage = navigator.storage
-    if (typeof storage?.persist !== "function") return
-    void Promise.resolve(storage.persist()).catch(() => undefined)
-  } catch {
-    // StorageManager unavailable or blocked (sandboxed frame, privacy mode).
-  }
-}
-
-/** The workspace `storage` currently holds; empty when it cannot be read. */
-export function readStoredWorkspace(
-  storage: StorageLike | null,
-  key: string,
-): WorkspaceState {
-  try {
-    return parseWorkspace(storage?.getItem(key) ?? null)
-  } catch {
-    return EMPTY_WORKSPACE
-  }
-}
-
-function writeWorkspace(
-  storage: StorageLike,
-  key: string,
-  state: WorkspaceState,
-) {
-  try {
-    storage.setItem(key, JSON.stringify(state))
-  } catch {
-    // Over quota: keep the calendars and preferences, drop the event cache.
-    try {
-      storage.setItem(key, JSON.stringify({ ...state, eventCache: {} }))
-    } catch {
-      // Storage unavailable: the workspace lives in memory for this visit.
-    }
-  }
-}
-
-/**
- * The persist middleware's storage: reads and writes the bare workspace JSON
- * (the format saved before the Zustand store), validates it on every read,
- * and never throws, whether the storage is missing, blocked or full.
- */
-export const createWorkspaceStorage = (
-  storage: StorageLike | null,
-): PersistStorage<WorkspaceState> => ({
-  getItem: (key): StorageValue<WorkspaceState> => ({
-    state: readStoredWorkspace(storage, key),
-    version: 0,
-  }),
-  setItem: (key, value) => {
-    if (storage) writeWorkspace(storage, key, value.state)
-  },
-  removeItem: (key) => {
-    try {
-      storage?.removeItem(key)
-    } catch {
-      // Storage unavailable: nothing to remove.
-    }
-  },
-})
+/** The old block as it is now; null when there is none, or it is blocked. */
+export const readLegacyBlock = () => readBrowserText(LEGACY_STORAGE_KEY)
