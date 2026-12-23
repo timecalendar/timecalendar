@@ -102,6 +102,21 @@ describe("CalendarSyncController", () => {
       expect(calendar.name).toBe("My Calendar")
     })
 
+    it("creates a calendar without a school when the school name is empty", async () => {
+      await request(app)
+        .post("/calendars")
+        .send({
+          url: "https://www.google.com/calendar/ical/",
+          schoolName: "",
+          name: "My Calendar",
+        })
+        .expect(201)
+
+      const [calendar] = await dataSource.getRepository(Calendar).find()
+      expect(calendar.schoolId).toBeNull()
+      expect(calendar.schoolName).toBe("")
+    })
+
     it("creates a calendar without a name and stores an empty one", async () => {
       await request(app)
         .post("/calendars")
