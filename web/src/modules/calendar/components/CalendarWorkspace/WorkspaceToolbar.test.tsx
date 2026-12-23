@@ -273,14 +273,20 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
     expect(requests).toHaveLength(2)
   })
 
-  it("sends nothing when the network comes back to a fresh timetable", async () => {
-    await openPage()
-    setMinute(14)
-    await act(async () => {
-      onlineManager.setOnline(false)
-      onlineManager.setOnline(true)
-      await delay(50)
-    })
-    expect(requests).toHaveLength(1)
-  })
+  it.each([
+    [4, 1],
+    [6, 2],
+  ])(
+    "network back %i minutes after a success: %i request(s) in all",
+    async (minute, expected) => {
+      await openPage()
+      setMinute(minute)
+      await act(async () => {
+        onlineManager.setOnline(false)
+        onlineManager.setOnline(true)
+        await delay(50)
+      })
+      expect(requests).toHaveLength(expected)
+    },
+  )
 })

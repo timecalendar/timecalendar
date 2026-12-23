@@ -37,12 +37,6 @@ export type CalendarSyncHistory = {
   failedAt: number
 }
 
-/** Decide, at the time of the event, whether it sends a request. */
-export type CalendarRefreshRules = {
-  onReturn: (history: CalendarSyncHistory) => boolean
-  onReconnect: (history: CalendarSyncHistory) => boolean
-}
-
 const syncHistory = (query: {
   state: { data?: SyncQueryData; errorUpdatedAt: number }
 }): CalendarSyncHistory => ({
@@ -57,7 +51,7 @@ const syncHistory = (query: {
  */
 export function useCalendarSyncQuery(
   tokens: readonly string[],
-  refreshRules: CalendarRefreshRules,
+  refreshesOnReturn: (history: CalendarSyncHistory) => boolean,
 ) {
   const queryClient = useQueryClient()
   const activeKey = calendarKeys.sync(tokens)
@@ -91,9 +85,7 @@ export function useCalendarSyncQuery(
     // "always" skips React Query's own staleness check, which only knows the
     // requests of this tab. A request already running is never doubled.
     refetchOnWindowFocus: (query) =>
-      refreshRules.onReturn(syncHistory(query)) ? "always" : false,
-    refetchOnReconnect: (query) =>
-      refreshRules.onReconnect(syncHistory(query)) ? "always" : false,
+      refreshesOnReturn(syncHistory(query)) ? "always" : false,
     retry: 1,
     meta: { silentError: true },
   })

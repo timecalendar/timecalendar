@@ -1,25 +1,18 @@
 import { useEffect, useMemo } from "react"
 import {
-  type CalendarRefreshRules,
+  type CalendarSyncHistory,
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
 import { useWorkspaceActions, useWorkspaceStore } from "../store/calendarStore"
-import { isRefreshDue, isRefreshDueOnReconnect } from "./calendarFreshness"
+import { isRefreshDue } from "./calendarFreshness"
 
 // The store is read when the event happens, so a success that another tab just
 // wrote counts too.
-const REFRESH_RULES: CalendarRefreshRules = {
-  onReturn: (history) =>
-    isRefreshDue({
-      ...history,
-      calendars: useWorkspaceStore.getState().calendars,
-    }),
-  onReconnect: (history) =>
-    isRefreshDueOnReconnect({
-      ...history,
-      calendars: useWorkspaceStore.getState().calendars,
-    }),
-}
+const refreshesOnReturn = (history: CalendarSyncHistory) =>
+  isRefreshDue({
+    ...history,
+    calendars: useWorkspaceStore.getState().calendars,
+  })
 
 /**
  * Refreshes every saved calendar in the background and writes the
@@ -35,7 +28,7 @@ export function useCalendarSync() {
     [calendars],
   )
 
-  const query = useCalendarSyncQuery(tokens, REFRESH_RULES)
+  const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
     if (query.data) applySyncResults(query.data.results, query.data.syncedAt)

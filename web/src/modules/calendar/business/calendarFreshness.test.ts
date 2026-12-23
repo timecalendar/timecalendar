@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  isRefreshDue,
-  isRefreshDueOnReconnect,
-  type RefreshHistory,
-} from "./calendarFreshness"
+import { isRefreshDue, type RefreshHistory } from "./calendarFreshness"
 
 const NOW = Date.parse("2026-12-14T10:00:00.000Z")
 const MINUTE = 60_000
@@ -41,19 +37,9 @@ describe("isRefreshDue", () => {
       history([1, 60], { failed: 5 }),
       true,
     ],
-    ["a date in the future", history([-60]), true],
+    ["a success in the future", history([-60]), true],
+    ["a failure in the future", history([60], { failed: -60 }), true],
   ])("%s", (_name, given, expected) => {
     expect(isRefreshDue(given, NOW)).toBe(expected)
-  })
-})
-
-describe("isRefreshDueOnReconnect", () => {
-  it.each([
-    ["a success 14 minutes ago", history([14]), false],
-    ["a success 15 minutes ago", history([15]), true],
-    ["a failure just now", history([60], { failed: 0 }), true],
-    ["no calendar", history([]), false],
-  ])("%s", (_name, given, expected) => {
-    expect(isRefreshDueOnReconnect(given, NOW)).toBe(expected)
   })
 })
