@@ -4,7 +4,7 @@ id: v4-launch
 profile: tech
 status: implementable
 decision: go
-autonomy: off
+autonomy: end
 ---
 
 # Before version 4
@@ -20,6 +20,15 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 - Technical design: `approved`
 - Roadmap: `approved`, 2 epics and 4 tickets
 - Readiness: `implementable`. There is no setup to do first
+
+## Delivery status
+
+- Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
+- Phase: delivery. Plan revision: `9aeadaf5`
+- Active: E01 (T01, T02) and E02 (T03, T04). Pull requests: none yet
+- Blockers: none
+- Last verified commit of `main`: none yet
+- Next action: dispatch T04, then T01, T02 and T03
 
 ## What goes before the launch, and what goes after
 
@@ -55,10 +64,13 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   files of `epics/` in order of path sha256 `f378c55a8db2`
 - Product, design and roadmap, amendment (the ticket about removing a calendar belongs to Cloud sync, which leaves 2 epics
   and 4 tickets): approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- Mandate for delivery: `auto until the end`, on T3 Code, given by human (owner), 2026-12-23; T3 Code thread "Local vs.
+  Cloud Sync": "ok you remember the 4 tickets? can you dispatch them in a new orchestrator thread opus 5.6 high that will
+  dispatch itself sub agents to dispatch the tickets? auto until the end"
 
 ## Residual risks and caveats
 
 - T04 has low confidence. The tests have been red since 2026-11-17, and one probable cause is known, for Android only.
-- The number of production calendars that nobody opened for a year is unknown. The owner counts them before the server
-  promotion, because the first run of the daily cleaning job deletes them.
+- The daily cleaning job deletes the production calendars that nobody opened for a year. It works oldest first with a
+  nightly maximum, so the first cleaning takes about four nights. The owner has seen the count.
 - The native parts were checked on the generated configuration, not on a built app.

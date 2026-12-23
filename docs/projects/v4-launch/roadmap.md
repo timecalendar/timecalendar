@@ -23,10 +23,11 @@ Two epics, four tickets, about four pull requests. No ticket depends on another,
 
 The owner does these, in this order:
 
-1. **Count the calendars nobody opened for 365 days,** with one read-only query on production. The daily job deletes them
-   the first night after the promotion. If the number is a surprise, set `DATA_RETENTION_CRON` to an empty value in the
-   platform repository first, which switches the job off. The same query counts the calendars whose classes
-   have random or missing ids, which [Cloud sync](../cloud-sync/roadmap.md) needs. 10 minutes.
+1. **Count the calendars nobody opened for 365 days,** with one read-only query on production. Done, and the owner has
+   seen the count. After the promotion the daily job deletes them oldest first, with a nightly maximum, so the first
+   cleaning takes about four nights. Setting `DATA_RETENTION_CRON` to an empty value in the platform repository switches
+   the job off. [Cloud sync](../cloud-sync/roadmap.md) also needs the number of calendars whose classes have random or
+   missing ids.
 2. **Promote the server and the website** to a version that contains #706 and T01, with
    `platform/docs/runbooks/timecalendar-production-promotion.md`. The privacy policy goes live with it.
 3. **Launch v4.0** with the "v4 cutover" section of [mobile/RELEASES.md](../../../mobile/RELEASES.md).
