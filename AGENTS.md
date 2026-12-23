@@ -35,9 +35,9 @@ Firebase secrets from the main checkout and installs the git hooks); see
   `web/node_modules/@lyrolab/frontend-shared/GUIDELINES.md` before changing them.
 - `server/` builds on `@lyrolab/nest-shared` (database, Redis, BullMQ queues,
   health): see `server/node_modules/@lyrolab/nest-shared/README.md`.
-- `client-core/` holds exam detection, subject keys and limits. `web/` uses it;
-  `mobile/` still has its own copy, compared by its tests. Read
-  `client-core/README.md` before changing a rule on either side.
+- `client-core/` holds exam detection, subject keys, limits and the function that
+  finds a class again. `web/` uses it; `mobile/` still has its own copy, compared
+  by its tests. Read `client-core/README.md` before changing a rule on either side.
 - `web/` reaches the API through `@timecalendar/api-client`
   (`openapi/javascript`), generated from the server's OpenAPI document.
 

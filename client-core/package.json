@@ -2,13 +2,15 @@
   "name": "@timecalendar/client-core",
   "version": "0.1.0",
   "private": true,
-  "description": "The rules the website and the phone app share: subject keys, text cleaning, exam detection and limits.",
+  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection and limits.",
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./classes": "./src/classes/index.ts",
     "./subjects": "./src/subjects/index.ts",
     "./exams": "./src/exams/index.ts",
     "./limits": "./src/limits/index.ts",
+    "./examples/classes.json": "./examples/classes.json",
     "./examples/rules.json": "./examples/rules.json"
   },
   "scripts": {
@@ -18,7 +20,9 @@
     "lint:check": "oxlint",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit -p test",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "replay": "node test/tools/run.mjs replay",
+    "speed": "node test/tools/run.mjs speed"
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts}": [
