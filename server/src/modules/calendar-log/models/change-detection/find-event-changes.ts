@@ -16,8 +16,37 @@ export interface EventForChangeDetection {
   endsAt: Date
 }
 
-const contentKey = (event: EventForChangeDetection) =>
-  eventComparisonKey(event, true)
+/** An event with its content (title, location, start, end) as a key. */
+type Entry<T> = { event: T; content: string }
+
+/** Identical classes share one key, which is much faster to compare and count. */
+const createEntriesOf = () => {
+  const keys = new Map<string, string>()
+  return <T extends EventForChangeDetection>(events: T[]): Entry<T>[] =>
+    events.map((event) => {
+      const key = eventComparisonKey(event, true)
+      const known = keys.get(key)
+      if (known === undefined) keys.set(key, key)
+      return { event, content: known ?? key }
+    })
+}
+
+const byUid = <T extends EventForChangeDetection>({ event }: Entry<T>) =>
+  event.uid
+const byContent = <T>({ content }: Entry<T>) => content
+const byUidAndContent = <T extends EventForChangeDetection>({
+  event: { uid },
+  content,
+}: Entry<T>) => `${uid.length}:${uid}|${content}`
+
+const countBy = <V>(values: V[], keyOf: (value: V) => string) => {
+  const counts = new Map<string, number>()
+  for (const value of values) {
+    const key = keyOf(value)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return counts
+}
 
 const groupBy = <V>(values: V[], keyOf: (value: V) => string) => {
   const groups = new Map<string, V[]>()
@@ -30,26 +59,43 @@ const groupBy = <V>(values: V[], keyOf: (value: V) => string) => {
   return groups
 }
 
-/** Removes from both files the classes that kept their uid and their content. */
-const withoutUntouched = <T extends EventForChangeDetection>(
+/**
+ * Takes out the events that are the next one of their uid in the other file.
+ * Most events are, so that the rest of the work is on a few of them.
+ */
+const withoutUnchanged = <T extends EventForChangeDetection>(
   oldEvents: T[],
   newEvents: T[],
-) => {
+): [T[], T[]] => {
   const newByUid = groupBy(newEvents, ({ uid }) => uid)
+  const nextOfUid = new Map<string, number>()
+  const unchanged = new Set<T>()
   const oldRest = oldEvents.filter((event) => {
-    const sameUid = newByUid.get(event.uid) ?? []
-    const index = sameUid.findIndex((other) => eventContentEquals(event, other))
-    if (index === -1) return true
-    sameUid.splice(index, 1)
+    const next = nextOfUid.get(event.uid) ?? 0
+    const other = newByUid.get(event.uid)?.[next]
+    if (!other || !eventContentEquals(event, other)) return true
+    nextOfUid.set(event.uid, next + 1)
+    unchanged.add(other)
     return false
   })
-  const newRest = new Set([...newByUid.values()].flat())
-  return { oldRest, newRest: newEvents.filter((event) => newRest.has(event)) }
+  return [oldRest, newEvents.filter((event) => !unchanged.has(event))]
 }
 
-type Candidate<T> = { event: T; content: string }
+/** What is left when each of `others` takes away one with its uid and content. */
+const subtract = <T extends EventForChangeDetection>(
+  entries: Entry<T>[],
+  others: Entry<T>[],
+) => {
+  const counts = countBy(others, byUidAndContent)
+  return entries.filter((entry) => {
+    const key = byUidAndContent(entry)
+    const count = counts.get(key) ?? 0
+    if (count > 0) counts.set(key, count - 1)
+    return count === 0
+  })
+}
 
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+const compare = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
 /**
  * The classes that one file has more times than the other. When it has three
@@ -58,28 +104,27 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
  */
 class Surplus<T extends EventForChangeDetection> {
   /** Sorted, so that the order of the file never decides between twins. */
-  readonly candidates: Candidate<T>[] = []
-  private readonly left = new Map<string, number>()
+  readonly candidates: Entry<T>[]
+  private readonly left: Map<string, number>
 
-  constructor(events: T[], otherEvents: T[]) {
-    const others = groupBy<T>(otherEvents, contentKey)
-    for (const [content, twins] of groupBy<T>(events, contentKey)) {
-      const surplus = twins.length - (others.get(content)?.length ?? 0)
-      if (surplus <= 0) continue
-      this.left.set(content, surplus)
-      for (const event of twins) this.candidates.push({ event, content })
+  constructor(entries: Entry<T>[], others: Entry<T>[]) {
+    this.left = countBy(entries, byContent)
+    for (const { content } of others) {
+      this.left.set(content, (this.left.get(content) ?? 0) - 1)
     }
-    this.candidates.sort(
-      (a, b) =>
-        compare(a.event.uid, b.event.uid) || compare(a.content, b.content),
-    )
+    this.candidates = entries
+      .filter((entry) => this.canTake(entry))
+      .sort(
+        (a, b) =>
+          compare(a.event.uid, b.event.uid) || compare(a.content, b.content),
+      )
   }
 
-  canTake({ content }: Candidate<T>): boolean {
+  canTake({ content }: Entry<T>): boolean {
     return (this.left.get(content) ?? 0) > 0
   }
 
-  take({ content }: Candidate<T>) {
+  take({ content }: Entry<T>) {
     this.left.set(content, (this.left.get(content) ?? 0) - 1)
   }
 
@@ -101,10 +146,9 @@ const pairByUid = <T extends EventForChangeDetection>(
   added: Surplus<T>,
 ): Map<T, T> => {
   const pairs = new Map<T, T>()
-  const uidOf = ({ event }: Candidate<T>) => event.uid
-  const addedByUid = groupBy(added.candidates, uidOf)
+  const addedByUid = groupBy(added.candidates, byUid)
 
-  for (const [uid, befores] of groupBy(removed.candidates, uidOf)) {
+  for (const [uid, befores] of groupBy(removed.candidates, byUid)) {
     const afters = addedByUid.get(uid) ?? []
     let next = 0
     for (const before of befores) {
@@ -135,10 +179,13 @@ export const findEventChanges = <T extends EventForChangeDetection>(
   oldArray: T[],
   newArray: T[],
 ): CalendarChange<T> => {
-  const { oldRest, newRest } = withoutUntouched(oldArray, newArray)
-  if (oldRest.length === 0 && newRest.length === 0) {
-    return { oldItems: [], newItems: [], changedItems: [] }
-  }
+  const [oldEvents, newEvents] = withoutUnchanged(oldArray, newArray)
+  const entriesOf = createEntriesOf()
+  const oldEntries = entriesOf(oldEvents)
+  const newEntries = entriesOf(newEvents)
+  // Classes that share a uid can be in another order in the new file.
+  const oldRest = subtract(oldEntries, newEntries)
+  const newRest = subtract(newEntries, oldEntries)
 
   const removed = new Surplus(oldRest, newRest)
   const added = new Surplus(newRest, oldRest)
@@ -150,16 +197,21 @@ export const findEventChanges = <T extends EventForChangeDetection>(
   const refMs = referenceDate.getTime()
   const isUpcoming = (event: T) => event.startsAt.getTime() >= refMs
   const changedItems: [T, T][] = []
-  for (const before of oldRest) {
+  for (const { event: before } of oldRest) {
     const after = pairs.get(before)
     if (after && (isUpcoming(before) || isUpcoming(after))) {
       changedItems.push([before, after])
     }
   }
+  // In the order of the file.
+  const upcomingOf = (rest: Entry<T>[], events: Set<T>) =>
+    rest
+      .map(({ event }) => event)
+      .filter((event) => events.has(event) && isUpcoming(event))
 
   return {
-    oldItems: oldRest.filter((event) => gone.has(event) && isUpcoming(event)),
-    newItems: newRest.filter((event) => fresh.has(event) && isUpcoming(event)),
+    oldItems: upcomingOf(oldRest, gone),
+    newItems: upcomingOf(newRest, fresh),
     changedItems,
   }
 }
