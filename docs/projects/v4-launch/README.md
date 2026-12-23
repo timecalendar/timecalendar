@@ -25,12 +25,12 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
 - Phase: delivery. Plan revision: `9aeadaf5`
-- Active: E01 (T01, T02) and E02 (T03, T04). Pull requests: #717 (audit fix)
-- Blockers: the dependency audit fails on `main` (`domutils`, GHSA-42h4-gpjh-8xhf), so pull requests that run the website
-  checks are red. The fix is #717, to merge before T01 and T02
-- Last verified commit of `main`: none yet
-- Last action: the four tickets are dispatched, one worker each
-- Next action: merge #717 when it is reviewed and green, then review each pull request
+- E01: T01 is merged (#718), its product QA waits for the epic. T02 is in progress
+- E02: T03 and T04 are in progress
+- Also merged: #717, which repairs the dependency audit on `main`
+- Blockers: none
+- Last verified commit of `main`: `4b1a756b`
+- Next action: review the pull requests of T02, T03 and T04 as they arrive
 
 ## What goes before the launch, and what goes after
 
