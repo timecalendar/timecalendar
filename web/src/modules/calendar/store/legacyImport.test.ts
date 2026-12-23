@@ -215,6 +215,30 @@ describe("an old tab still open after the update", () => {
     })
   })
 
+  it("stores a mark as the shared rules name it, and null once it is cleared", async () => {
+    await oldTabSaves({
+      ...block,
+      examOverrides: {
+        forcedUids: ["ev-1"],
+        dismissedUids: ["ev-2"],
+        forcedSubjects: ["algo"],
+        dismissedSubjects: ["réseaux"],
+      },
+    })
+    await workspaceActions.clearExamByUid("ev-1")
+    const [marks, subjects] = await backend.transaction((tables) =>
+      Promise.all([tables.all("classMarks"), tables.all("subjects")]),
+    )
+    expect(Object.fromEntries(marks.map((m) => [m.uid, m.exam]))).toEqual({
+      "ev-1": null,
+      "ev-2": "dismissed",
+    })
+    expect(Object.fromEntries(subjects.map((s) => [s.key, s.exam]))).toEqual({
+      algo: "forced",
+      réseaux: "dismissed",
+    })
+  })
+
   it("does not undo a newer edit when it saves something else", async () => {
     await workspaceActions.renameCalendar("id-1", "Nouveau")
     await workspaceActions.saveSubject({

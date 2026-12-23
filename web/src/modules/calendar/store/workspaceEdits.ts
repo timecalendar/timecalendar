@@ -1,3 +1,4 @@
+import type { ExamMark } from "@timecalendar/client-core/classes"
 import {
   type ExamResolution,
   type SubjectExamOverride,
@@ -157,16 +158,13 @@ export const forgetTimetables: WorkspaceWork<void> = async (tx) => {
     await tx.forget("timetables", token)
 }
 
-const EXAM_VALUES = {
-  forced: true,
-  dismissed: false,
-  auto: null,
-} as const satisfies Record<SubjectExamOverride, boolean | null>
+const examMark = (isExam: boolean): ExamMark =>
+  isExam ? "forced" : "dismissed"
 
 const setExamOfClass = (
   tx: WorkspaceTransaction,
   classId: string,
-  exam: boolean | null,
+  exam: ExamMark | null,
 ) => {
   const uid = markedClassId(classId)
   const key = classMarkKey(uid)
@@ -191,7 +189,7 @@ export type SaveSubjectInput = SubjectChanges & {
 }
 
 export const saveSubject =
-  ({ rawTitle, key: savedKey, ...changes }: SaveSubjectInput) =>
+  ({ rawTitle, key: savedKey, examRule, ...changes }: SaveSubjectInput) =>
   async (tx: WorkspaceTransaction): Promise<void> => {
     const key = savedKey ?? normalizeSubjectKey(rawTitle)
     if (!key) return
@@ -201,7 +199,7 @@ export const saveSubject =
       ...("customColor" in changes ? { color: rule?.customColor ?? null } : {}),
       ...("emoji" in changes ? { emoji: rule?.emoji ?? null } : {}),
       ...("note" in changes ? { note: rule?.note ?? null } : {}),
-      ...(changes.examRule ? { exam: EXAM_VALUES[changes.examRule] } : {}),
+      ...(examRule ? { exam: examRule === "auto" ? null : examRule } : {}),
     }
     await tx.set("subjects", key, fields, { key, rawTitle: rawTitle.trim() })
   }
@@ -252,20 +250,26 @@ export const setEventExamStatus =
     const key = normalizeSubjectKey(rawTitle)
     if (scope === "subject" && key) {
       // An explicit mark: sibling sessions may not share this one's detection.
-      await tx.set("subjects", key, { exam: isExam }, { key, rawTitle })
+      await tx.set(
+        "subjects",
+        key,
+        { exam: examMark(isExam) },
+        { key, rawTitle },
+      )
       await setExamOfClass(tx, event.uid, null)
       return
     }
     const subject = key ? await tx.get("subjects", key) : undefined
+    const wanted = examMark(isExam)
     const otherwise =
-      subject?.exam ?? event.examResolution?.autoDetected ?? false
-    await setExamOfClass(tx, event.uid, otherwise === isExam ? null : isExam)
+      subject?.exam ?? examMark(event.examResolution?.autoDetected ?? false)
+    await setExamOfClass(tx, event.uid, otherwise === wanted ? null : wanted)
   }
 
 export const markExamByUid =
   (uid: string): WorkspaceWork<void> =>
   (tx) =>
-    setExamOfClass(tx, uid, true)
+    setExamOfClass(tx, uid, "forced")
 
 export const clearExamByUid =
   (uid: string): WorkspaceWork<void> =>

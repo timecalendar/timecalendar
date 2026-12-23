@@ -1,3 +1,4 @@
+import type { ExamMark } from "@timecalendar/client-core/classes"
 import type { WorkspaceState } from "../types"
 import { parseLegacyWorkspace, readLegacyBlock } from "./legacyWorkspace"
 import { MAX_CALENDARS } from "./workspaceDefaults"
@@ -28,15 +29,15 @@ type LegacySubject = Omit<SubjectRow, "cutKey">
 type LegacyItems = {
   calendars: Record<string, LegacyCalendar>
   subjects: Record<string, LegacySubject>
-  marks: Record<string, boolean>
+  marks: Record<string, ExamMark>
 }
 
 const NOTHING: LegacyItems = { calendars: {}, subjects: {}, marks: {} }
 
 const examsOf = (forced: readonly string[], dismissed: readonly string[]) => [
-  ...dismissed.map((key) => [key, false] as const),
+  ...dismissed.map((key) => [key, "dismissed"] as const),
   // The old code gives priority to the forced list.
-  ...forced.map((key) => [key, true] as const),
+  ...forced.map((key) => [key, "forced"] as const),
 ]
 
 function toItems({ calendars, subjects, examOverrides }: WorkspaceState) {

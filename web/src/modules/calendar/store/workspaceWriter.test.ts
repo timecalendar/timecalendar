@@ -87,7 +87,12 @@ describe("undoWork", () => {
 
   it("empties a subject that the edit made, field by field", async () => {
     const { changes } = await write((tx) =>
-      tx.set("subjects", "algo", { note: "PC", exam: true }, { key: "algo" }),
+      tx.set(
+        "subjects",
+        "algo",
+        { note: "PC", exam: "forced" },
+        { key: "algo" },
+      ),
     )
     await write((tx) => tx.set("subjects", "algo", { emoji: "💻" }))
     await write(undoWork(changes))

@@ -1,3 +1,4 @@
+import type { ExamMark } from "@timecalendar/client-core/classes"
 import type { CalendarEventData } from "../types"
 
 // The rows of the browser's own database: one row per item. In an item, a
@@ -26,8 +27,8 @@ export type SubjectRow = {
   color?: string | null
   emoji?: string | null
   note?: string | null
-  /** Every class of the subject is an exam, or none is. */
-  exam?: boolean | null
+  /** On every class of the subject. */
+  exam?: ExamMark | null
   /** The key this subject had while long titles were cut (`cutSubjects.ts`). */
   cutKey?: string
 }
@@ -36,7 +37,7 @@ export type ClassMarkRow = {
   key: string
   /** The class's id in the school's file, in its `markedClassId` form. */
   uid: string
-  exam?: boolean | null
+  exam?: ExamMark | null
 }
 
 /**

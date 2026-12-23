@@ -36,7 +36,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   told, and the screen must not say that it was. `undo` takes that edit alone
   back.
 - A field that is absent was never set; `null` means that the student cleared
-  it.
+  it. An exam mark is `"forced"` or `"dismissed"`, as in
+  `@timecalendar/client-core/classes`.
 - A later version of the database may add tables, and never remove one: a tab
   of the previous version can still be open.
 - `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It

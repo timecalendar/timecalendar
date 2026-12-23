@@ -43,10 +43,12 @@ export const toExamOverrides = (
   subjects: readonly SubjectRow[],
   marks: readonly ClassMarkRow[],
 ): ExamOverridesSet => ({
-  forcedUids: marks.filter((m) => m.exam === true).map((m) => m.uid),
-  dismissedUids: marks.filter((m) => m.exam === false).map((m) => m.uid),
-  forcedSubjects: subjects.filter((s) => s.exam === true).map((s) => s.key),
-  dismissedSubjects: subjects.filter((s) => s.exam === false).map((s) => s.key),
+  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid),
+  dismissedUids: marks.filter((m) => m.exam === "dismissed").map((m) => m.uid),
+  forcedSubjects: subjects.filter((s) => s.exam === "forced").map((s) => s.key),
+  dismissedSubjects: subjects
+    .filter((s) => s.exam === "dismissed")
+    .map((s) => s.key),
 })
 
 export type EventCache = WorkspaceState["eventCache"]
