@@ -2139,6 +2139,23 @@ describe("CalendarScreen floating import prompt", () => {
     }
   })
 
+  it("mounts without an entering animation under reduced motion", async () => {
+    const reducedMotion = jest.mocked(Reanimated.useReducedMotion)
+    const entering = () =>
+      screen.getByTestId("calendar-import-prompt").props.entering
+    const view = await render(<CalendarScreen />)
+    expect(entering()).toBeDefined()
+    await view.unmount()
+
+    reducedMotion.mockReturnValue(true)
+    try {
+      await render(<CalendarScreen />)
+      expect(entering()).toBeUndefined()
+    } finally {
+      reducedMotion.mockReturnValue(false)
+    }
+  })
+
   it("docks alone on Android, hiding the Add FAB until dismissed", async () => {
     const original = Platform.OS
     Platform.OS = "android"

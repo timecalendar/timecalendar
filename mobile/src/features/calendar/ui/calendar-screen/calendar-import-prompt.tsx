@@ -5,6 +5,7 @@ import Animated, {
   FadeInDown,
   FadeOutDown,
   ReduceMotion,
+  useReducedMotion,
 } from "react-native-reanimated"
 
 import { GlassSurface, TabBarOverlay } from "@/components/chrome"
@@ -100,6 +101,7 @@ function ImportCard({
   // At accessibility text sizes the copy needs the card's width, so the
   // action moves under it instead of squeezing it to a word per line.
   const largeText = useIsAccessibilityTextSize()
+  const reduceMotion = useReducedMotion()
   const ios = Platform.OS === "ios"
   const title = t("calendar.importPrompt.title")
   const caption = t("calendar.importPrompt.caption")
@@ -122,9 +124,13 @@ function ImportCard({
   return (
     <Animated.View
       testID="calendar-import-prompt"
-      entering={FadeInDown.duration(Motion.base).reduceMotion(
-        ReduceMotion.System,
-      )}
+      // No entering animation at all under reduced motion: Reanimated mounts
+      // the card at opacity 0 and, on Android, can then lose the single frame
+      // that shows it (software-mansion/react-native-reanimated#12021). The
+      // Add button is hidden meanwhile, so nothing would be left to tap.
+      {...(reduceMotion
+        ? null
+        : { entering: FadeInDown.duration(Motion.base) })}
       exiting={FadeOutDown.duration(Motion.fast).reduceMotion(
         ReduceMotion.System,
       )}
