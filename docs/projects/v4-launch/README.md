@@ -27,8 +27,10 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 - Phase: delivery. Plan revision: `9aeadaf5`
 - E01: T01 is merged (#718), its product QA waits for the epic. T02 is written
   (#720) and waits for the repair of the Android widget
-- E02: T03 and T04 are in progress
-- Also merged: #717, which repairs the dependency audit on `main`
+- E02: T03 is in review (#719). T04 is in progress
+- Repairs outside the four tickets, needed to merge or to pass the QA: the dependency audit (#717, merged), an unstable
+  calendar test (#721, merged), the Android widget (in progress), the import of a link without a school on the website
+  (in progress)
 - Blockers: the Android home screen widget stays on its loading icon in release builds, already before this project. Its
   repair is in progress, in a pull request of its own, merged before T02
 - Last verified commit of `main`: `4b1a756b`
@@ -80,6 +82,13 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   covers it as repair work, because the approved QA of E01 and T02 opens the app from a widget. One keep rule in the widget
   module, its test and one line in the release checklist, in a pull request of its own, merged before T02. Not covered: an
   upgrade of WorkManager, a global change of the code shrinker, other widget work
+- Delivery repair, a link imported on the website without a school is always refused: approve_with_edits by advisor (Claude
+  Opus 5.6 xhigh, task `v4-launch-1-advisor-webimport-1`, round 1), 2026-12-23; mandate: "auto until the end"; evidence
+  `4b1a756b`. Covered as repair work, because the approved QA of E01 and E02 imports links on the website. The website sends
+  an empty school name, in a pull request of its own. Not covered: asking for a school name, changing what the server
+  accepts, a new design of the dialog. It must not hold the launch
+- Delivery blocker, a calendar test that fails at random on `main`: approve by the same advisor task, 2026-12-23. #721
+  changes the test only
 
 ## Residual risks and caveats
 

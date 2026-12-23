@@ -25,7 +25,7 @@ QA: required, on this epic, after both tickets are merged.
 | --- | --- |
 | Update from the previous preview build with calendars, tasks and personal events: everything is there | T02 |
 | Links from a widget and from a notification still open the right screen | T02, and the repair of the Android widget in release builds |
-| Import, refresh and removal of a calendar on the phone and on the website | T01 |
+| Import, refresh and removal of a calendar on the phone and on the website, there with a school and with a link alone | T01, and the repair of the import without a school |
 
 Run on an Android emulator and on the website. The iPhone part is the check of the candidate in
 [mobile/RELEASES.md](../../../../../mobile/RELEASES.md), "v4 cutover", step 5.
