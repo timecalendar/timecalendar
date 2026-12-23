@@ -57,9 +57,8 @@ it("asks again for a timetable that another tab could not save", async () => {
   await act(() =>
     writeWorkspace(
       backend,
-      edits.applySyncResults(answer("second"), new Date().toISOString(), {
-        keepTimetables: false,
-      }),
+      edits.applySyncResults(answer("second"), new Date().toISOString()),
+      { withTimetables: false },
     ),
   )
   const shown = () =>

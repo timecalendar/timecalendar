@@ -344,10 +344,11 @@ describe("CalendarWorkspacePage: opening and saving", () => {
       answer = resolve
     })
     const backend = createMemoryBackend()
+    const row = { ...calendars[0]!, position: 0 }
     void openWorkspace(async () => {
       await asked
       await backend.transaction((tables) =>
-        tables.put("calendars", { ...calendars[0]!, position: 0 }),
+        tables.save(new Map([["calendars", new Map([[row.id, row]])]])),
       )
       return backend
     })
