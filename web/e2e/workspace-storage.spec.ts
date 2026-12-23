@@ -21,6 +21,7 @@ type SavedCalendar = {
   name: string
   color: string
   visible: boolean
+  lastSyncedAt?: string
 }
 
 /** What the previous version wrote, and what it showed when reopened. */
@@ -87,18 +88,25 @@ const toggleAll = (page: Page, rounds: number) =>
     }
   }, rounds)
 
+/** Records every time the page welcomes a student who has no calendar. */
+const recordWelcomes = (page: Page) =>
+  page.addInitScript(() => {
+    const flashes: string[] = []
+    Object.assign(window, { flashes })
+    new MutationObserver(() => {
+      const title = document.querySelector("main h1, main h2")?.textContent
+      if (title?.startsWith("Ajoutez votre")) flashes.push(title)
+    }).observe(document, { childList: true, subtree: true })
+  })
+
+const welcomesOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as { flashes: string[] }).flashes)
+
 test.describe("the update from the previous version", () => {
   for (const file of readdirSync(RECORDINGS).sort()) {
     test(`finds everything of ${file}`, async ({ page }) => {
       const { raw, shown } = recording(file)
-      await page.addInitScript(() => {
-        const flashes: string[] = []
-        Object.assign(window, { flashes })
-        new MutationObserver(() => {
-          const title = document.querySelector("main h1, main h2")?.textContent
-          if (title?.startsWith("Ajoutez votre")) flashes.push(title)
-        }).observe(document, { childList: true, subtree: true })
-      })
+      await recordWelcomes(page)
       await leaveBlock(page, raw)
 
       // The first time, and again once it is imported.
@@ -110,10 +118,7 @@ test.describe("the update from the previous version", () => {
           await expect(toggles(page)).toHaveCount(shown.calendars.length)
           for (const { name, visible } of shown.calendars)
             await expect(toggleOf(page, name)).toBeChecked({ checked: visible })
-          const flashes = await page.evaluate(
-            () => (window as unknown as { flashes: string[] }).flashes,
-          )
-          expect(flashes, `the ${visit} visit`).toEqual([])
+          expect(await welcomesOf(page), `the ${visit} visit`).toEqual([])
         }
         const calendars = await readRows<SavedCalendar>(page, "calendars")
         for (const { id, token, name, color, visible } of shown.calendars)
@@ -138,6 +143,23 @@ test.describe("the update from the previous version", () => {
     await expect(toggles(page)).toHaveCount(1)
     await page.reload()
     await expect(toggles(page)).toHaveCount(1)
+  })
+
+  test("finds what the old version saved after a return to it", async ({
+    page,
+    context,
+  }) => {
+    await leaveBlock(page, JSON.stringify({ calendars: [] }))
+    await page.goto("/app")
+    await expect(welcome(page)).toBeVisible()
+    await page.close()
+
+    const later = await context.newPage()
+    await recordWelcomes(later)
+    await leaveBlock(later, TWELVE.raw)
+    await later.goto("/app")
+    await expect(toggles(later)).toHaveCount(12)
+    expect(await welcomesOf(later)).toEqual([])
   })
 
   test("brings in what an old tab still saves", async ({ page, context }) => {
@@ -171,19 +193,98 @@ async function importCalendar(page: Page) {
   await dialog.getByRole("button", { name: /Importer le calendrier/i }).click()
 }
 
+type Write = { id: string; before: boolean; after: boolean }
+
+/**
+ * Records every write of a calendar with what the database held just before,
+ * read in the same transaction. A toggle that writes the value already there
+ * was decided on an old one: the edit in between is lost.
+ */
+const recordWrites = (page: Page) =>
+  page.addInitScript(() => {
+    const writes: Write[] = []
+    Object.assign(window, { writes })
+    const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+      this: IDBObjectStore,
+      ...args: unknown[]
+    ) => IDBRequest<IDBValidKey>
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === "calendars") {
+        const row = args[0] as SavedCalendar
+        const read = this.get(row.id) as IDBRequest<SavedCalendar | undefined>
+        read.addEventListener("success", () => {
+          // A refresh writes the calendar too, with its own date.
+          if (read.result && read.result.lastSyncedAt === row.lastSyncedAt)
+            writes.push({
+              id: row.id,
+              before: read.result.visible,
+              after: row.visible,
+            })
+        })
+      }
+      return put.apply(this, args)
+    }
+  })
+
+const writesOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as { writes: Write[] }).writes)
+
+/** Keeps the `nth` write of a calendar unfinished for ever, and says so. */
+async function holdWrite(page: Page, nth: number) {
+  let onHeld = () => {}
+  const held = new Promise<void>((resolve) => (onHeld = resolve))
+  await page.exposeFunction("writeIsHeld", () => onHeld())
+  await page.addInitScript((target) => {
+    let count = 0
+    const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+      this: IDBObjectStore,
+      ...args: unknown[]
+    ) => IDBRequest<IDBValidKey>
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (this.name !== "calendars" || !("holds" in window)) return request
+      count += 1
+      if (count !== target) return request
+      // A transaction lives as long as it is asked something.
+      const again = () => {
+        this.get("nothing").addEventListener("success", again)
+      }
+      request.addEventListener("success", () => {
+        again()
+        ;(window as unknown as { writeIsHeld: () => void }).writeIsHeld()
+      })
+      return request
+    }
+  }, nth)
+  // In an object: awaiting this function must not wait for the write.
+  return { held }
+}
+
 test.describe("two tabs", () => {
   test("keep 84 edits made at the same time", async ({ page, context }) => {
     await leaveBlock(page, TWELVE.raw)
     const other = await context.newPage()
-    await Promise.all([page.goto("/app"), other.goto("/app")])
-    for (const tab of [page, other]) await expect(toggles(tab)).toHaveCount(12)
+    const tabs = [page, other]
+    for (const tab of tabs) await recordWrites(tab)
+    await Promise.all(tabs.map((tab) => tab.goto("/app")))
+    for (const tab of tabs) await expect(toggles(tab)).toHaveCount(12)
     const before = await readRows<SavedCalendar>(page, "calendars")
     expect(before).toHaveLength(12)
 
-    // Seven edits of each calendar: one lost would leave it as it was.
     await Promise.all([toggleAll(page, 3), toggleAll(other, 4)])
 
-    for (const tab of [page, other])
+    const allWrites = async () =>
+      (await Promise.all(tabs.map(writesOf)))
+        .flat()
+        .filter(({ id }) => before.some((calendar) => calendar.id === id))
+    await expect.poll(async () => (await allWrites()).length).toBe(84)
+    const lost = (await allWrites()).filter(
+      (write) => write.before === write.after,
+    )
+    expect(lost).toEqual([])
+
+    // Seven edits of each calendar.
+    for (const tab of tabs)
       for (const { name, visible } of before)
         await expect(toggleOf(tab, name)).toBeChecked({ checked: !visible })
     await page.reload()
@@ -191,39 +292,53 @@ test.describe("two tabs", () => {
       await expect(toggleOf(page, name)).toBeChecked({ checked: !visible })
   })
 
-  test("a tab closed in the middle of a write leaves whole items", async ({
-    page,
-    context,
-  }) => {
-    await leaveBlock(page, TWELVE.raw)
-    await page.goto("/app")
-    await expect(toggles(page)).toHaveCount(12)
-    for (const delay of [0, 5, 25]) {
+  for (const nth of [1, 7]) {
+    test(`a tab closed during its write number ${nth} loses that one only`, async ({
+      page,
+      context,
+    }) => {
+      await leaveBlock(page, TWELVE.raw)
+      await page.goto("/app")
+      await expect(toggles(page)).toHaveCount(12)
+      const byName = async () =>
+        Object.fromEntries(
+          (await readRows<SavedCalendar>(page, "calendars")).map((row) => [
+            row.name,
+            row,
+          ]),
+        )
+      const before = await byName()
+
       const closed = await context.newPage()
+      const { held } = await holdWrite(closed, nth)
       await closed.goto("/app")
       await expect(toggles(closed)).toHaveCount(12)
-      void toggleAll(closed, 5).catch(() => {})
-      await new Promise((resolve) => setTimeout(resolve, delay))
+      const order = await toggles(closed).evaluateAll((boxes) =>
+        boxes.map((box) =>
+          (box.getAttribute("aria-label") ?? "").replace("Afficher ", ""),
+        ),
+      )
+      await closed.evaluate(() => Object.assign(window, { holds: true }))
+      await toggleAll(closed, 1)
+      await held
       await closed.close()
-    }
 
-    await page.reload()
-    await expect(toggles(page)).toHaveCount(12)
-    const rows = await readRows<SavedCalendar>(page, "calendars")
-    expect(
-      rows
-        .map(({ id, token, name, color }) => ({ id, token, name, color }))
-        .sort((a, b) => a.id.localeCompare(b.id)),
-    ).toEqual(
-      TWELVE.shown.calendars
-        .map(({ id, token, name, color }) => ({ id, token, name, color }))
-        .sort((a, b) => a.id.localeCompare(b.id)),
-    )
-    const toggle = toggleOf(page, "Calendrier 5")
-    const checked = await toggle.isChecked()
-    await toggle.click()
-    await expect(toggle).toBeChecked({ checked: !checked })
-  })
+      // The calendars come one after the other: those before the held one.
+      const expected = { ...before }
+      for (const name of order.slice(0, nth - 1))
+        expected[name] = { ...before[name]!, visible: !before[name]!.visible }
+      expect(await byName()).toEqual(expected)
+
+      // The tab that stays can still save.
+      const toggle = toggleOf(page, "Calendrier 5")
+      const checked = await toggle.isChecked()
+      await toggle.click()
+      await expect(toggle).toBeChecked({ checked: !checked })
+      await page.reload()
+      await expect(toggles(page)).toHaveCount(12)
+      await expect(toggle).toBeChecked({ checked: !checked })
+    })
+  }
 
   test("a page older than the data stops saving and offers to reload", async ({
     page,
