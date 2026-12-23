@@ -15,8 +15,12 @@ vi.mock(
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
 
-const syncedCalendar = (token: string, name = "L3 Informatique") => ({
-  calendar: { id: `srv-${token}`, token, name, schoolName: "Université X" },
+const syncedCalendar = (
+  token: string,
+  name = "L3 Informatique",
+  schoolName = "Université X",
+) => ({
+  calendar: { id: `srv-${token}`, token, name, schoolName },
   events: [
     {
       uid: "algo",
@@ -79,7 +83,7 @@ describe("AddCalendarDialog — iCal link", () => {
         return HttpResponse.json({ token: "newtoken123" })
       }),
       http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("newtoken123", "Mon L3")]),
+        HttpResponse.json([syncedCalendar("newtoken123", "Mon L3", "")]),
       ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
@@ -112,6 +116,7 @@ describe("AddCalendarDialog — iCal link", () => {
       name: "Mon L3",
       color: "#3B82F6",
     })
+    expect(calendars[0]).not.toHaveProperty("schoolName")
     expect(eventCache.newtoken123?.events).toHaveLength(1)
   })
 

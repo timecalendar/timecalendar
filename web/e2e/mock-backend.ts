@@ -172,7 +172,10 @@ const server = createServer((req, res) => {
         return
       }
       // Like the real server: a school id or a school name, even an empty one.
-      if (parsed.schoolId === undefined && parsed.schoolName === undefined) {
+      if (
+        typeof parsed.schoolId !== "string" &&
+        typeof parsed.schoolName !== "string"
+      ) {
         res.statusCode = 400
         res.end(JSON.stringify({ message: "Missing school id or name" }))
         return
