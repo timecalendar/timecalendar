@@ -4,8 +4,13 @@ import { toast } from "sonner"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import { WorkspaceBannerUI } from "./WorkspaceBannerUI"
 
+export type WorkspaceNoticesProps = {
+  /** The first visit's screen has its own line about the storage. */
+  welcome: boolean
+}
+
 /** What the student must know when an edit is not, or cannot be, saved. */
-export function WorkspaceNotices() {
+export function WorkspaceNotices({ welcome }: WorkspaceNoticesProps) {
   const { t } = useTranslation("calendar")
   const storage = useWorkspaceStore((state) => state.storage)
   const outdated = useWorkspaceStore((state) => state.outdated)
@@ -23,7 +28,7 @@ export function WorkspaceNotices() {
         onReload={() => window.location.reload()}
       />
     )
-  if (storage === "saved" || dismissed) return null
+  if (storage === "saved" || welcome || dismissed) return null
   return (
     <WorkspaceBannerUI problem={storage} onDismiss={() => setDismissed(true)} />
   )

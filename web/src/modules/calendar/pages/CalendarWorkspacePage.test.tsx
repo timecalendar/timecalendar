@@ -362,20 +362,39 @@ describe("CalendarWorkspacePage: opening and saving", () => {
     expect(welcome()).not.toBeInTheDocument()
   })
 
-  it("says that the browser blocks storage", async () => {
+  const PROBLEMS = {
+    blocked:
+      "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture.",
+    full: "Le stockage de ce navigateur est plein. Vos modifications disparaîtront à la fermeture.",
+  }
+
+  it("says once, on the first visit, that the browser blocks storage", async () => {
     await closeWorkspace()
     // jsdom has no IndexedDB.
     vi.spyOn(console, "error").mockReturnValue()
     await renderPage()
-    const blocked =
-      "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture."
-    const banner = await screen.findByRole("alert")
-    expect(banner).toHaveTextContent(blocked)
-    await userEvent.click(within(banner).getByRole("button"))
+    expect(await screen.findByText(PROBLEMS.blocked)).toBeVisible()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-    // The line of the first visit still says it.
-    expect(screen.getByText(blocked)).toBeVisible()
   })
+
+  it.each(["blocked", "full"] as const)(
+    "says above the timetable that the storage is %s, until it is closed",
+    async (storage) => {
+      await saveCalendar()
+      server.use(
+        http.post(`${TEST_API_URL}/calendars/sync`, () =>
+          HttpResponse.json([]),
+        ),
+      )
+      await renderPage()
+      await findSidebar()
+      act(() => useWorkspaceStore.setState({ storage }))
+      const banner = await screen.findByRole("alert")
+      expect(banner).toHaveTextContent(PROBLEMS[storage])
+      await userEvent.click(within(banner).getByRole("button"))
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    },
+  )
 
   it("says each time that an edit was not saved", async () => {
     await renderWithProvidersAsync(

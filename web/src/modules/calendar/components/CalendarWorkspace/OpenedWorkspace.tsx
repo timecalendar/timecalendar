@@ -70,7 +70,7 @@ export function OpenedWorkspace() {
           onShowShortcuts={dialogs.openShortcuts}
           onSearch={dialogs.openSearch}
         />
-        <WorkspaceNotices />
+        <WorkspaceNotices welcome={!hasCalendars} />
         <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
           {hasCalendars && (
             <CalendarSidebar
