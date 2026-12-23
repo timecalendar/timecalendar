@@ -79,6 +79,8 @@ export class NotificationOutboxRepository {
   // tier (SKIP LOCKED makes overlapping runs safe), hand them to `handler`
   // (which enqueues pushes), then delete them. Handler failure rolls the
   // transaction back — rows survive until enqueue succeeded (design D2).
+  // One fan-out gives all its rows the same createdAt, so the logs decide the
+  // order in which the handler reads the changes of a calendar.
   async drainBatch(
     frequency: NotificationFrequency,
     batchSize: number,
@@ -94,7 +96,7 @@ export class NotificationOutboxRepository {
          JOIN "notification_subscription" ns ON ns."id" = scl."subscriptionId"
          LEFT JOIN "fcm_notification_channel" fc ON fc."notificationSubscriptionId" = ns."id"
          WHERE scl."frequency" = $1
-         ORDER BY scl."createdAt"
+         ORDER BY scl."createdAt", cl."createdAt", cl."id"
          LIMIT $2
          FOR UPDATE OF scl SKIP LOCKED`,
         [frequency, batchSize],

@@ -121,6 +121,29 @@ describe("NotificationDrainService", () => {
     expect(await outboxCount()).toBe(0)
   })
 
+  it("joins the changes of a class inside one calendar only", async () => {
+    const startsAt = soon()
+    const added = changeWithNewEvent("a", startsAt)
+    const removed = { ...added, newItems: [], oldItems: added.newItems }
+    const calendar = await calendarFactory().create()
+    const other = await calendarFactory().create()
+    const subscription = await notificationSubscriptionFactory()
+      .withCalendars([calendar, other])
+      .withFcmToken(`token_${nanoid()}`)
+      .create()
+
+    await createOutboxRow(subscription.id, calendar.id, added)
+    await createOutboxRow(subscription.id, calendar.id, removed)
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(add).not.toHaveBeenCalled()
+
+    await createOutboxRow(subscription.id, calendar.id, added)
+    await createOutboxRow(subscription.id, other.id, removed)
+    await service.drain(NotificationFrequency.IMMEDIATELY)
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(add.mock.calls[0][1].push.data.count).toBe("2")
+  })
+
   it("deletes rows without enqueuing when every change is filtered out", async () => {
     const calendar = await calendarFactory().create()
     const subscription = await createSubscription(calendar, { nbDaysAhead: 1 })
