@@ -65,10 +65,16 @@ const runLinkTelemetryProof = (port: number) =>
   })
 
 describe("telemetry of a student's link", () => {
-  const traceHeaders: Record<string, unknown> = {}
+  const requests: { host: string; traceparent: unknown }[] = []
+  const traceHeadersOf = (host: string) =>
+    requests
+      .filter((request) => request.host === host)
+      .map(({ traceparent }) => traceparent)
   const server = http.createServer((request, response) => {
-    traceHeaders[request.headers.host!.split(":")[0]] =
-      request.headers.traceparent
+    requests.push({
+      host: request.headers.host!.split(":")[0],
+      traceparent: request.headers.traceparent,
+    })
     if (request.url === "/redirect.ics")
       return response.writeHead(302, { location: "/direct.ics" }).end()
     response.end(buildE2eIcalFixture())
@@ -88,8 +94,9 @@ describe("telemetry of a student's link", () => {
     expect(proof.results.map(({ outcome }) => outcome)).toEqual([
       "success",
       "success",
-      // The connection fails.
-      "timeout",
+      // The connection to a closed port fails: most systems refuse it, some
+      // let it time out.
+      expect.stringMatching(/^(unknown|timeout)$/),
       "refused",
       "refused",
       "dns_permanent",
@@ -126,7 +133,7 @@ describe("telemetry of a student's link", () => {
     )
     expect(Object.fromEntries(outcomes)).toEqual({
       success: 2,
-      timeout: 1,
+      [proof.results[2].outcome]: 1,
       refused: 2,
       dns_permanent: 1,
     })
@@ -139,7 +146,12 @@ describe("telemetry of a student's link", () => {
     const scopes = proof.control.map(({ scope }) => scope)
     expect(scopes).toEqual(expect.arrayContaining([DNS, HTTP]))
     // The trace context goes with them, and never to the host of a link.
-    expect(traceHeaders["127.0.0.1"]).toEqual(expect.any(String))
-    expect(traceHeaders).toHaveProperty(["accepted.example"], undefined)
+    expect(traceHeadersOf("127.0.0.1")).toEqual([expect.any(String)])
+    // One direct link, then the two hops of the redirect.
+    expect(traceHeadersOf("accepted.example")).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
 })
