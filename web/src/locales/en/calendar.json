@@ -339,7 +339,7 @@
     "blocked": "This browser blocks storage. Your changes will disappear when you close it.",
     "full": "This browser’s storage is full. Your changes will disappear when you close it.",
     "outdated": "This page is out of date. Reload it to keep editing your timetable.",
-    "importFailed": "Some of your recent changes are not shown yet. Reload the page to try again.",
+    "notAllShown": "Some of your recent changes are not shown yet. Reload the page to try again.",
     "reload": "Reload",
     "dismiss": "Close",
     "keptUntilClose": "Change kept until you close the page.",

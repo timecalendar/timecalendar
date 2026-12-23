@@ -21,7 +21,7 @@ import type {
   SyncedCalendar,
   WorkspaceEvent,
 } from "../types"
-import { followCutItems } from "./cutItems"
+import { followCutItems, wholeItem } from "./cutItems"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
@@ -31,9 +31,8 @@ import {
   classMarkKey,
   type CalendarRow,
   type SubjectRow,
-  type TimetableRow,
 } from "./workspaceRows"
-import { toSavedCalendars } from "./workspaceView"
+import { isLater, toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
 // Every edit of the workspace, as work for the one write function. Each reads
@@ -61,23 +60,16 @@ export const nextPosition = (calendars: readonly CalendarRow[]) =>
  * becomes the default one, like on the phone.
  */
 export const applySyncResults =
-  (
-    results: readonly SyncedCalendar[],
-    syncedAt: string,
-    { keepTimetables = true } = {},
-  ): WorkspaceWork<void> =>
+  (results: readonly SyncedCalendar[], syncedAt: string): WorkspaceWork<void> =>
   async (tx) => {
     const calendars = await tx.all("calendars")
-    const received: Pick<TimetableRow, "token" | "events">[] = []
     for (const { calendar: synced, events } of results) {
       const calendar = calendars.find(({ token }) => token === synced.token)
       if (!calendar) continue
-      const { lastSyncedAt = "" } = calendar
-      if (syncedAt < lastSyncedAt) continue
-      received.push({ token: synced.token, events })
-      if (!keepTimetables) await tx.forget("timetables", synced.token)
-      else if (syncedAt !== lastSyncedAt)
-        await tx.keep("timetables", { token: synced.token, events, syncedAt })
+      if (calendar.lastSyncedAt && !isLater(syncedAt, calendar.lastSyncedAt))
+        continue
+      if (syncedAt !== calendar.lastSyncedAt)
+        tx.keep("timetables", { token: synced.token, events, syncedAt })
       await tx.set("calendars", calendar.id, {
         name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME,
         lastSyncedAt: syncedAt,
@@ -85,7 +77,7 @@ export const applySyncResults =
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
     }
-    await followCutItems(tx, received)
+    await followCutItems(tx)
   }
 
 /**
@@ -151,31 +143,24 @@ export const removeCalendar =
     const calendar = await tx.get("calendars", id)
     if (!calendar) return
     await tx.remove("calendars", id)
-    await tx.forget("timetables", calendar.token)
+    tx.forget("timetables", calendar.token)
   }
-
-/** Frees the space of what the server can send again. */
-export const forgetTimetables: WorkspaceWork<void> = async (tx) => {
-  for (const { token } of await tx.all("calendars"))
-    await tx.forget("timetables", token)
-}
 
 const examMark = (isExam: boolean): ExamMark =>
   isExam ? "forced" : "dismissed"
 
-const setExamOfClass = (
+const setExamOfClass = async (
   tx: WorkspaceTransaction,
-  classId: string,
+  uid: string,
   exam: ExamMark | null,
 ) => {
-  const key = classMarkKey(classId)
+  const mark = await wholeItem(tx, "classMarks", {
+    key: classMarkKey(uid),
+    uid,
+  })
   // There is nothing to clear on a class that was never marked.
-  return tx.set(
-    "classMarks",
-    key,
-    { exam },
-    exam === null ? undefined : { key, uid: classId },
-  )
+  const created = exam === null ? undefined : mark
+  await tx.set("classMarks", mark.key, { exam }, created)
 }
 
 /** The editable part of a subject; a missing field is left as it is. */
@@ -202,7 +187,9 @@ export const saveSubject =
       ...("note" in changes ? { note: rule?.note ?? null } : {}),
       ...(examRule ? { exam: examRule === "auto" ? null : examRule } : {}),
     }
-    await tx.set("subjects", key, fields, { key, rawTitle: rawTitle.trim() })
+    const subject = { key, rawTitle: rawTitle.trim() }
+    const whole = await wholeItem(tx, "subjects", subject)
+    await tx.set("subjects", whole.key, fields, whole)
   }
 
 const EMPTY_SUBJECT = {
@@ -223,7 +210,8 @@ const emptySubject = async (tx: WorkspaceTransaction, row: SubjectRow) => {
 export const resetSubject =
   (key: SubjectKey): WorkspaceWork<void> =>
   async (tx) => {
-    const row = await tx.get("subjects", key)
+    const whole = await wholeItem(tx, "subjects", { key })
+    const row = await tx.get("subjects", whole.key)
     if (row) await emptySubject(tx, row)
   }
 
@@ -249,18 +237,14 @@ export const setEventExamStatus =
   async (tx) => {
     const rawTitle = event.originalTitle ?? event.title
     const key = normalizeSubjectKey(rawTitle)
+    const whole = await wholeItem(tx, "subjects", { key, rawTitle })
     if (scope === "subject" && key) {
       // An explicit mark: sibling sessions may not share this one's detection.
-      await tx.set(
-        "subjects",
-        key,
-        { exam: examMark(isExam) },
-        { key, rawTitle },
-      )
+      await tx.set("subjects", whole.key, { exam: examMark(isExam) }, whole)
       await setExamOfClass(tx, event.uid, null)
       return
     }
-    const subject = key ? await tx.get("subjects", key) : undefined
+    const subject = await tx.get("subjects", whole.key)
     const wanted = examMark(isExam)
     const otherwise =
       subject?.exam ?? examMark(event.examResolution?.autoDetected ?? false)

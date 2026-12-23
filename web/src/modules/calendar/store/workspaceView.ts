@@ -58,11 +58,19 @@ export const toExamOverrides = (
     .map((s) => s.key),
 })
 
+/** The clock of the device moved back since: such a date proves nothing. */
+export const isInFuture = (date: string) => date > new Date().toISOString()
+
+/** Whether a refresh of `date` is as recent as one of `other`. */
+export const isLater = (date: string, other: string) =>
+  isInFuture(date) === isInFuture(other) ? date >= other : isInFuture(other)
+
 export type EventCache = WorkspaceState["eventCache"]
 
 /**
  * The timetables to show: the saved ones, and those this tab still holds. A
- * full storage drops the saved copy, which must not empty an open page.
+ * full storage drops the saved copy, which must not empty an open page. The
+ * latest one wins, and one dated in the future only wins over another.
  */
 export function mergeTimetables(
   rows: readonly TimetableRow[],
@@ -76,7 +84,7 @@ export function mergeTimetables(
   }
   for (const { token, events, syncedAt } of rows) {
     const entry = cache[token]
-    if (entry && entry.syncedAt >= syncedAt) continue
+    if (entry && isLater(entry.syncedAt, syncedAt)) continue
     cache[token] = { events, syncedAt }
   }
   return cache

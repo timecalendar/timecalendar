@@ -208,9 +208,11 @@ function parseExamOverrides(raw: unknown): ExamOverridesSet {
   }
 }
 
-const parseJson = (raw: string): unknown => {
+/** The object in a stored text; null when it is damaged. */
+const parseRecord = (raw: string | null | undefined): UnknownRecord | null => {
   try {
-    return JSON.parse(raw)
+    const data: unknown = JSON.parse(raw ?? "")
+    return isRecord(data) ? data : null
   } catch {
     return null
   }
@@ -228,8 +230,7 @@ function parseCalendars(raw: unknown): LegacyCalendar[] {
     })
 }
 
-function parsePreferences(raw: unknown): WorkspacePreferences {
-  const preferences = isRecord(raw) ? raw : {}
+function parsePreferences(preferences: UnknownRecord): WorkspacePreferences {
   const view = CALENDAR_VIEW_MODES.includes(
     preferences.view as CalendarViewMode,
   )
@@ -244,13 +245,15 @@ function parsePreferences(raw: unknown): WorkspacePreferences {
   }
 }
 
-/** The view preferences in a stored text; the defaults when unreadable. */
+/** The view preferences in a stored text; null when it is damaged. */
 export function parseStoredPreferences(
-  raw: string | null,
+  raw: string | null | undefined,
   property?: "preferences",
-): WorkspacePreferences {
-  const data = raw ? parseJson(raw) : null
-  return parsePreferences(property && isRecord(data) ? data[property] : data)
+): WorkspacePreferences | null {
+  const data = parseRecord(raw)
+  if (!data || !property) return data && parsePreferences(data)
+  const nested = data[property]
+  return parsePreferences(isRecord(nested) ? nested : {})
 }
 
 export type LegacyBlock = {
@@ -263,10 +266,10 @@ export type LegacyBlock = {
   syncedAtOf: (token: string) => string
 }
 
-/** What an old block says; nothing when it cannot be read. */
-export function parseLegacyBlock(raw: string): LegacyBlock {
-  const parsed = parseJson(raw)
-  const data = isRecord(parsed) ? parsed : {}
+/** What an old block says; null when it is damaged. */
+export function parseLegacyBlock(raw: string): LegacyBlock | null {
+  const data = parseRecord(raw)
+  if (!data) return null
   const cache = isRecord(data.eventCache) ? data.eventCache : {}
   const entryOf = (token: string) =>
     Object.hasOwn(cache, token) ? cache[token] : undefined
@@ -282,5 +285,5 @@ export function parseLegacyBlock(raw: string): LegacyBlock {
   }
 }
 
-/** The old block as it is now; null when there is none, or it is blocked. */
+/** The old block as it is now; null when there is none, undefined if blocked. */
 export const readLegacyBlock = () => readBrowserText(LEGACY_STORAGE_KEY)

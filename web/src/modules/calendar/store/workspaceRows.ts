@@ -84,10 +84,13 @@ export const TABLE_KEYS = {
   meta: "key",
 } as const satisfies Record<WorkspaceTable, string>
 
+export const keyOf = (table: WorkspaceTable, row: object) =>
+  (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
+
 /**
  * The key of a mark known by the id of its class alone, which is the one an
- * account gives it. An id that an account cannot use keeps a key of this
- * browser, so that the student does not lose the mark.
+ * account gives it. An id that an account cannot use, for example a longer one,
+ * keeps a key of this browser, so that the student does not lose the mark.
  */
 export const classMarkKey = (uid: string): string =>
   getIdOnlyMarkKey(uid) ?? `id:${uid.trim()}`

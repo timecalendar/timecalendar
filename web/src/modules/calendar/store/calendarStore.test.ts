@@ -21,11 +21,7 @@ import {
 } from "./calendarStore"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { requestPersistentStorage } from "./persistentStorage"
-import {
-  createMemoryBackend,
-  type TableAccess,
-  type WorkspaceBackend,
-} from "./workspaceBackend"
+import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
 import { writeWorkspace } from "./workspaceWriter"
 
 const state = () => useWorkspaceStore.getState()
@@ -37,22 +33,24 @@ const quotaError = () =>
 
 /** A browser without room for `isTooMuch`. */
 const fullStorage = (
-  isTooMuch: (tables: string) => boolean,
+  isTooMuch: (table: string) => boolean,
 ): WorkspaceBackend => {
   const backend = createMemoryBackend()
-  const refuse = (tables: TableAccess): TableAccess => ({
-    ...tables,
-    put: (table, row) =>
-      isTooMuch(table) ? Promise.reject(quotaError()) : tables.put(table, row),
-    update: (table, key, fields) =>
-      isTooMuch(table)
-        ? Promise.reject(quotaError())
-        : tables.update(table, key, fields),
-  })
   return {
     ...backend,
     transaction: (work) =>
-      backend.transaction((tables) => work(refuse(tables))),
+      backend.transaction((tables) =>
+        work({
+          ...tables,
+          save: (writes) =>
+            [...writes].some(
+              ([table, rows]) =>
+                isTooMuch(table) && [...rows.values()].some(Boolean),
+            )
+              ? Promise.reject(quotaError())
+              : tables.save(writes),
+        }),
+      ),
   }
 }
 
@@ -224,57 +222,44 @@ describe("the first comparison with the old block", () => {
   })
 })
 
-describe("a comparison that takes long", () => {
-  /** Another tab keeps every write waiting. */
-  const busy = (backend: WorkspaceBackend) => {
-    let free = () => {}
-    const waiting = new Promise<void>((resolve) => (free = resolve))
-    return {
-      free: () => free(),
-      backend: {
-        ...backend,
-        close: () => {},
-        transaction: ((work) =>
-          waiting.then(() =>
-            backend.transaction(work),
-          )) as WorkspaceBackend["transaction"],
-      },
-    }
-  }
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
-
-  it("shows the saved calendars after a few seconds, and compares later", async () => {
-    const backend = createMemoryBackend()
-    leave({ calendars: [calendar] })
-    await reopen(backend)
-    await closeWorkspace()
-    leave({ calendars: [{ ...calendar, name: "M1" }] })
-    const other = busy(backend)
-    const opening = openWorkspace(() => Promise.resolve(other.backend))
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(state().status).toBe("loading")
-    await vi.advanceTimersByTimeAsync(4000)
-    expect(state().status).toBe("ready")
-    expect(state().calendars[0]?.name).toBe("L3")
-    other.free()
+it("stays in loading while another tab keeps the import waiting", async () => {
+  leave({ calendars: [calendar] })
+  const backend = createMemoryBackend()
+  let free = () => {}
+  const waiting = new Promise<void>((resolve) => (free = resolve))
+  const opening = openWorkspace(() =>
+    Promise.resolve({
+      ...backend,
+      transaction: (work) => waiting.then(() => backend.transaction(work)),
+    }),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(state().status).toBe("loading")
+  const seen = await watchReady(async () => {
+    free()
     await opening
-    await vi.advanceTimersByTimeAsync(0)
-    expect(state().calendars[0]?.name).toBe("M1")
   })
+  expect(seen).not.toContain(0)
+  expect(state().calendars).toHaveLength(1)
+})
 
-  it("stays in loading while there is no calendar to show", async () => {
-    leave({ calendars: [calendar] })
-    const other = busy(createMemoryBackend())
-    const opening = openWorkspace(() => Promise.resolve(other.backend))
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(state().status).toBe("loading")
-    const seen = await watchReady(async () => {
-      other.free()
-      await opening
+describe("rows that cannot be read again", () => {
+  it("are told to the student until a read works", async () => {
+    const memory = createMemoryBackend()
+    let fail = () => {}
+    await openTestWorkspace({
+      ...memory,
+      watch: (table, onRows, onError) => {
+        if (table === "calendars") fail = () => onError(new Error("no"))
+        return memory.watch(table, onRows, onError)
+      },
     })
-    expect(seen).not.toContain(0)
-    expect(state().calendars).toHaveLength(1)
+    fail()
+    expect(state().readFailed).toBe(true)
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "PC" })
+    expect(state().readFailed).toBe(true)
+    await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
+    expect(state().readFailed).toBe(false)
   })
 })
 

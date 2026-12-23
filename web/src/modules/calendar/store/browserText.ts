@@ -1,13 +1,12 @@
 // `localStorage` for one small text, when there is one: it is missing on the
 // server, and reading it throws when the browser blocks it.
 
-export function readBrowserText(key: string): string | null {
+/** The text, null when there is none, or undefined when it cannot be read. */
+export function readBrowserText(key: string): string | null | undefined {
   try {
-    return typeof window === "undefined"
-      ? null
-      : window.localStorage.getItem(key)
+    return window.localStorage.getItem(key)
   } catch {
-    return null
+    return undefined
   }
 }
 

@@ -11,9 +11,9 @@ export type WorkspaceBannerUIProps =
   | {
       /**
        * A newer version is open in another tab and this one cannot save, or
-       * what the previous version saved could not all be brought in.
+       * something that is saved cannot be read.
        */
-      problem: "outdated" | "importFailed"
+      problem: "outdated" | "notAllShown"
       onReload: () => void
     }
 

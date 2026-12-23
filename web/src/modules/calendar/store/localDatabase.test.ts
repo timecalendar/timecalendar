@@ -3,9 +3,10 @@ import { forceCloseDatabase } from "fake-indexeddb"
 import { Dexie } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE_NAME, openLocalDatabase } from "./localDatabase"
-import { importLegacyBlock } from "./legacyImport"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
+import { failureOf } from "./storeErrors"
 import type { WorkspaceBackend } from "./workspaceBackend"
+import { resetAllSubjects } from "./workspaceEdits"
 import type { CalendarRow } from "./workspaceRows"
 import { undoWork, writeWorkspace } from "./workspaceWriter"
 
@@ -26,6 +27,7 @@ const openTab = async (onOutdated = vi.fn()) => {
 }
 const rowsOf = (tab: WorkspaceBackend) =>
   tab.transaction((tables) => tables.all("calendars"))
+const nothing = () => Promise.resolve()
 const addCalendar = (tab: WorkspaceBackend) =>
   writeWorkspace(tab, (tx) => tx.add("calendars", calendar))
 
@@ -125,10 +127,133 @@ describe("openLocalDatabase", () => {
       JSON.stringify({ calendars: [old] }),
     )
     const [a, b] = [await openTab(), await openTab()]
-    await Promise.all(
-      [a, b].map((tab) => writeWorkspace(tab, importLegacyBlock())),
-    )
+    await Promise.all([a, b].map((tab) => writeWorkspace(tab, nothing)))
     expect(await rowsOf(a)).toEqual([calendar])
+  })
+
+  it("says that the storage is full, whichever row does not fit", async () => {
+    const tab = await openTab()
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError")
+    })
+    const failure = await addCalendar(tab).then(() => null, failureOf)
+    expect(failure).toBe("full")
+  })
+})
+
+// A browser can save half of what a closing page was still asking for.
+describe("a page that closes during an edit of many subjects", () => {
+  const subjects = Array.from({ length: 141 }, (_, i) => `subject-${i}`)
+  const fill = (tab: WorkspaceBackend) =>
+    writeWorkspace(tab, async (tx) => {
+      for (const key of subjects)
+        await tx.set("subjects", key, { note: "PC" }, { key })
+    })
+  const notesOf = async (tab: WorkspaceBackend) =>
+    (await tab.transaction((tables) => tables.all("subjects"))).map(
+      ({ note }) => note,
+    )
+
+  it("asks for every write at once, after the last read", async () => {
+    const tab = await openTab()
+    await fill(tab)
+    let asked = 0
+    let askedAtFirstAnswer = 0
+    const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+      this: IDBObjectStore,
+      row: unknown,
+    ) => IDBRequest<IDBValidKey>
+    const spy = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementation(function (this: IDBObjectStore, row) {
+        const request = put.call(this, row)
+        asked += 1
+        request.addEventListener(
+          "success",
+          () => (askedAtFirstAnswer ||= asked),
+        )
+        return request
+      })
+    const getAll = vi.spyOn(IDBObjectStore.prototype, "getAll")
+    await writeWorkspace(tab, resetAllSubjects)
+    expect([askedAtFirstAnswer, asked]).toEqual([141, 141])
+    const reads = getAll.mock.invocationCallOrder
+    const writes = spy.mock.invocationCallOrder
+    expect(Math.max(...reads)).toBeLessThan(Math.min(...writes))
+  })
+
+  it("saves nothing of it", async () => {
+    const tab = await openTab()
+    await fill(tab)
+    const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+      this: IDBObjectStore,
+      row: unknown,
+    ) => IDBRequest<IDBValidKey>
+    const spy = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementation(function (this: IDBObjectStore, row) {
+        const request = put.call(this, row)
+        if (spy.mock.calls.length === 1)
+          request.addEventListener("success", () =>
+            window.dispatchEvent(new Event("pagehide")),
+          )
+        return request
+      })
+    await expect(writeWorkspace(tab, resetAllSubjects)).rejects.toThrow()
+    spy.mockRestore()
+    expect(new Set(await notesOf(tab))).toEqual(new Set(["PC"]))
+    // Nothing is left behind for the next edit.
+    await writeWorkspace(tab, resetAllSubjects)
+    window.dispatchEvent(new Event("pagehide"))
+    expect(new Set(await notesOf(tab))).toEqual(new Set([null]))
+  })
+})
+
+describe("a read that the browser aborts", () => {
+  /** The next `times` reads of the calendars, outside of any write. */
+  const abortReads = (times: number) => {
+    const getAll = Reflect.get(IDBObjectStore.prototype, "getAll") as (
+      this: IDBObjectStore,
+    ) => IDBRequest<unknown[]>
+    let left = times
+    vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(function (
+      this: IDBObjectStore,
+    ) {
+      const request = getAll.call(this)
+      if (this.transaction.mode === "readonly" && left > 0) {
+        left -= 1
+        this.transaction.abort()
+      }
+      return request
+    })
+  }
+
+  it("is tried again", async () => {
+    const tab = await openTab()
+    const onRows = vi.fn()
+    const onError = vi.fn()
+    tab.watch("calendars", onRows, onError)
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([]))
+    abortReads(2)
+    await addCalendar(tab)
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([calendar]))
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it("is reported when it never works, until the next change", async () => {
+    const tab = await openTab()
+    const onRows = vi.fn()
+    const onError = vi.fn()
+    tab.watch("calendars", onRows, onError)
+    await vi.waitFor(() => expect(onRows).toHaveBeenLastCalledWith([]))
+    abortReads(Infinity)
+    await addCalendar(tab)
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    vi.restoreAllMocks()
+    await writeWorkspace(tab, (tx) => tx.set("calendars", "c1", { name: "M1" }))
+    await vi.waitFor(() =>
+      expect(onRows).toHaveBeenLastCalledWith([{ ...calendar, name: "M1" }]),
+    )
   })
 })
 

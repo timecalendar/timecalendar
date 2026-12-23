@@ -8,9 +8,16 @@ export class OutdatedPageError extends Error {
 
 const namesOf = (error: unknown): string[] => {
   if (typeof error !== "object" || error === null) return []
-  const { name, inner } = error as { name?: unknown; inner?: unknown }
-  // Dexie wraps the browser's own error.
-  return [...(typeof name === "string" ? [name] : []), ...namesOf(inner)]
+  // Dexie wraps the browser's own errors.
+  const { name, inner, failures } = error as {
+    name?: unknown
+    inner?: unknown
+    failures?: unknown[]
+  }
+  return [
+    ...(typeof name === "string" ? [name] : []),
+    ...namesOf(inner ?? failures?.[0]),
+  ]
 }
 
 export const failureOf = (error: unknown): SaveFailure => {

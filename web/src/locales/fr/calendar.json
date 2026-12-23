@@ -339,7 +339,7 @@
     "blocked": "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture.",
     "full": "Le stockage de ce navigateur est plein. Vos modifications disparaîtront à la fermeture.",
     "outdated": "Cette page n’est plus à jour. Rechargez-la pour continuer à modifier votre emploi du temps.",
-    "importFailed": "Certains de vos changements récents ne sont pas encore affichés. Rechargez la page pour réessayer.",
+    "notAllShown": "Certains de vos changements récents ne sont pas encore affichés. Rechargez la page pour réessayer.",
     "reload": "Recharger",
     "dismiss": "Fermer",
     "keptUntilClose": "Modification gardée jusqu’à la fermeture de la page.",

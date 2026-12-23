@@ -15,6 +15,7 @@ export function WorkspaceNotices({ withoutStorage }: WorkspaceNoticesProps) {
   const storage = useWorkspaceStore((state) => state.storage)
   const outdated = useWorkspaceStore((state) => state.outdated)
   const importFailed = useWorkspaceStore((state) => state.importFailed)
+  const readFailed = useWorkspaceStore((state) => state.readFailed)
   const failure = useWorkspaceStore((state) => state.failure)
   const [dismissed, setDismissed] = useState(false)
 
@@ -22,10 +23,10 @@ export function WorkspaceNotices({ withoutStorage }: WorkspaceNoticesProps) {
     if (failure) toast.error(t(`storage.notSaved.${failure.reason}`))
   }, [failure, t])
 
-  if (outdated || importFailed)
+  if (outdated || importFailed || readFailed)
     return (
       <WorkspaceBannerUI
-        problem={outdated ? "outdated" : "importFailed"}
+        problem={outdated ? "outdated" : "notAllShown"}
         onReload={() => window.location.reload()}
       />
     )

@@ -1,4 +1,10 @@
-import { Dexie, liveQuery, type Table, type Transaction } from "dexie"
+import {
+  Dexie,
+  liveQuery,
+  type PromiseExtended,
+  type Table,
+  type Transaction,
+} from "dexie"
 import { OutdatedPageError } from "./storeErrors"
 import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
 import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
@@ -45,19 +51,26 @@ const tableAccess = (transaction: Transaction): TableAccess => {
   const table = <T extends WorkspaceTable>(name: T) =>
     transaction.table(name) as RowTable<T>
   return {
-    get: async (name, key) => table(name).get(key),
     all: async (name) => table(name).toArray(),
-    put: async (name, row) => {
-      await table(name).put(row)
-    },
-    update: async (name, key, fields) => {
-      await table(name).update(key, fields as object)
-    },
-    remove: async (name, key) => {
-      await table(name).delete(key)
+    save: async (writes) => {
+      const requests = [...writes].flatMap(([name, rows]) => {
+        const kept = [...rows.values()].filter((row) => row !== null)
+        const removed = [...rows].flatMap(([key, row]) => (row ? [] : [key]))
+        return [
+          table(name).bulkPut(kept as WorkspaceRows[typeof name][]),
+          table(name).bulkDelete(removed),
+        ]
+      })
+      await Promise.all(requests)
     },
   }
 }
+
+const READ_ATTEMPTS = 4
+const pause = (milliseconds: number) =>
+  new Dexie.Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds)
+  })
 
 const isNewer = (database: IDBDatabase) => database.version > NATIVE_VERSION
 
@@ -105,7 +118,11 @@ export async function openLocalDatabase(
       // Dexie never tries again after an opening that failed, for example while
       // the browser was still deleting the site data.
       if (!left) await db.open()
-      return db.transaction("rw", TABLES as string[], (transaction) => {
+      let abort = () => {}
+      const run = db.transaction("rw", TABLES as string[], (transaction) => {
+        // A browser can save half of what a closing page was writing.
+        abort = () => transaction.abort()
+        window.addEventListener("pagehide", abort)
         // The connection of the transaction itself: nothing can have replaced
         // it since the check. Rows of the old shape never reach a newer schema.
         if (isNewer(transaction.idbtrans.db)) {
@@ -114,10 +131,26 @@ export async function openLocalDatabase(
         }
         return work(tableAccess(transaction))
       })
+      return run.finally(() => window.removeEventListener("pagehide", abort))
     },
     watch: (name, onRows, onError) => {
-      const subscription = liveQuery(() =>
-        (db.table(name) as RowTable<typeof name>).toArray(),
+      const read = (attempts: number): PromiseExtended<unknown[]> =>
+        db
+          .table(name)
+          .toArray()
+          .catch((error: unknown) => {
+            if (left) throw error
+            // Dexie says nothing of a read that was aborted: the screens would
+            // keep showing what was there before.
+            if (attempts === 1)
+              throw Object.assign(new Error("Not read"), { inner: error })
+            return pause(100)
+              .then(() => (left ? undefined : db.open()))
+              .catch(() => undefined)
+              .then(() => read(attempts - 1))
+          })
+      const subscription = liveQuery(
+        () => read(READ_ATTEMPTS) as PromiseExtended<never[]>,
       ).subscribe({ next: onRows, error: onError })
       return () => subscription.unsubscribe()
     },
