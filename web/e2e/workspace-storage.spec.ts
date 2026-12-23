@@ -1,0 +1,312 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { expect, test, type Page } from "@playwright/test"
+
+// What a student saved survives: the update from the version that kept one
+// block in localStorage, two tabs, and a browser that cannot save.
+
+const BLOCK = "tc_web_workspace_v1"
+const DATABASE = "tc-local"
+const RECORDINGS = new URL(
+  "../src/modules/calendar/store/fixtures/v1/",
+  import.meta.url,
+)
+
+type SavedCalendar = {
+  id: string
+  token: string
+  name: string
+  color: string
+  visible: boolean
+}
+
+/** What the previous version wrote, and what it showed when reopened. */
+type Recording = {
+  raw: string
+  shown: { calendars: SavedCalendar[]; subjects: Record<string, unknown> }
+}
+
+const recording = (name: string) =>
+  JSON.parse(readFileSync(new URL(name, RECORDINGS), "utf8")) as Recording
+
+const TWELVE = recording("04-twelve-calendars.json")
+
+const welcome = (page: Page) =>
+  page.getByRole("heading", { name: /Ajoutez votre emploi du temps/i })
+
+const toggleOf = (page: Page, name: string) =>
+  page.getByRole("checkbox", { name: `Afficher ${name}`, exact: true })
+
+const toggles = (page: Page) =>
+  page.getByRole("checkbox", { name: /^Afficher / })
+
+/** Leaves the previous version's block in the browser, app closed. */
+async function leaveBlock(page: Page, raw: string) {
+  await page.goto("/robots.txt")
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [
+    BLOCK,
+    raw,
+  ] as const)
+}
+
+const readBlock = (page: Page) =>
+  page.evaluate((key) => localStorage.getItem(key), BLOCK)
+
+const readRows = <T>(page: Page, table: string) =>
+  page.evaluate(
+    ([database, name]) =>
+      new Promise<unknown[]>((resolve, reject) => {
+        const request = indexedDB.open(database)
+        request.onerror = () => reject(request.error!)
+        request.onsuccess = () => {
+          const rows = request.result
+            .transaction(name)
+            .objectStore(name)
+            .getAll()
+          rows.onsuccess = () => {
+            request.result.close()
+            resolve(rows.result as unknown[])
+          }
+        }
+      }),
+    [DATABASE, table] as const,
+  ) as Promise<T[]>
+
+/** Clicks every calendar's checkbox, `rounds` times, as fast as it can. */
+const toggleAll = (page: Page, rounds: number) =>
+  page.evaluate(async (count) => {
+    for (let round = 0; round < count; round += 1) {
+      const boxes = document.querySelectorAll<HTMLInputElement>(
+        'input[type="checkbox"][aria-label^="Afficher "]',
+      )
+      for (const box of boxes) box.click()
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+  }, rounds)
+
+test.describe("the update from the previous version", () => {
+  for (const file of readdirSync(RECORDINGS).sort()) {
+    test(`finds everything of ${file}`, async ({ page }) => {
+      const { raw, shown } = recording(file)
+      await page.addInitScript(() => {
+        const flashes: string[] = []
+        Object.assign(window, { flashes })
+        new MutationObserver(() => {
+          const title = document.querySelector("main h1, main h2")?.textContent
+          if (title?.startsWith("Ajoutez votre")) flashes.push(title)
+        }).observe(document, { childList: true, subtree: true })
+      })
+      await leaveBlock(page, raw)
+
+      // The first time, and again once it is imported.
+      for (const visit of ["first", "second"]) {
+        await page.goto("/app")
+        if (shown.calendars.length === 0) {
+          await expect(welcome(page)).toBeVisible()
+        } else {
+          await expect(toggles(page)).toHaveCount(shown.calendars.length)
+          for (const { name, visible } of shown.calendars)
+            await expect(toggleOf(page, name)).toBeChecked({ checked: visible })
+          const flashes = await page.evaluate(
+            () => (window as unknown as { flashes: string[] }).flashes,
+          )
+          expect(flashes, `the ${visit} visit`).toEqual([])
+        }
+        const calendars = await readRows<SavedCalendar>(page, "calendars")
+        for (const { id, token, name, color, visible } of shown.calendars)
+          expect(calendars).toContainEqual(
+            expect.objectContaining({ id, token, name, color, visible }),
+          )
+        const subjects = await readRows<{ key: string }>(page, "subjects")
+        expect(subjects.map(({ key }) => key)).toEqual(
+          expect.arrayContaining(Object.keys(shown.subjects)),
+        )
+        expect(await readBlock(page)).toBe(raw)
+      }
+    })
+  }
+
+  test("opens on a damaged block, and can save", async ({ page }) => {
+    const { raw } = recording("01-one-calendar.json")
+    await leaveBlock(page, raw.slice(0, raw.length / 2))
+    await page.goto("/app")
+    await expect(welcome(page)).toBeVisible()
+    await importCalendar(page)
+    await expect(toggles(page)).toHaveCount(1)
+    await page.reload()
+    await expect(toggles(page)).toHaveCount(1)
+  })
+
+  test("brings in what an old tab still saves", async ({ page, context }) => {
+    await leaveBlock(page, TWELVE.raw)
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(12)
+    await toggleOf(page, "Calendrier 2").click()
+
+    // An old tab writes its whole block again, with its own edit.
+    const oldTab = await context.newPage()
+    const block = JSON.parse(TWELVE.raw) as { calendars: SavedCalendar[] }
+    const first = block.calendars[0]!
+    const second = block.calendars[1]!
+    first.name = "Renommé ailleurs"
+    await leaveBlock(oldTab, JSON.stringify(block))
+
+    await expect(toggleOf(page, "Renommé ailleurs")).toBeVisible()
+    await expect(toggles(page)).toHaveCount(12)
+    await expect(toggleOf(page, "Calendrier 2")).toBeChecked({
+      checked: !second.visible,
+    })
+  })
+})
+
+async function importCalendar(page: Page) {
+  await page.getByRole("button", { name: /Importer un lien iCal/i }).click()
+  const dialog = page.getByRole("dialog", { name: /Ajouter un calendrier/i })
+  await dialog
+    .getByRole("textbox", { name: /Lien iCal/i })
+    .fill("https://ent.example.com/l3-info.ics")
+  await dialog.getByRole("button", { name: /Importer le calendrier/i }).click()
+}
+
+test.describe("two tabs", () => {
+  test("keep 84 edits made at the same time", async ({ page, context }) => {
+    await leaveBlock(page, TWELVE.raw)
+    const other = await context.newPage()
+    await Promise.all([page.goto("/app"), other.goto("/app")])
+    for (const tab of [page, other]) await expect(toggles(tab)).toHaveCount(12)
+    const before = await readRows<SavedCalendar>(page, "calendars")
+    expect(before).toHaveLength(12)
+
+    // Seven edits of each calendar: one lost would leave it as it was.
+    await Promise.all([toggleAll(page, 3), toggleAll(other, 4)])
+
+    for (const tab of [page, other])
+      for (const { name, visible } of before)
+        await expect(toggleOf(tab, name)).toBeChecked({ checked: !visible })
+    await page.reload()
+    for (const { name, visible } of before)
+      await expect(toggleOf(page, name)).toBeChecked({ checked: !visible })
+  })
+
+  test("a tab closed in the middle of a write leaves whole items", async ({
+    page,
+    context,
+  }) => {
+    await leaveBlock(page, TWELVE.raw)
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(12)
+    for (const delay of [0, 5, 25]) {
+      const closed = await context.newPage()
+      await closed.goto("/app")
+      await expect(toggles(closed)).toHaveCount(12)
+      void toggleAll(closed, 5).catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      await closed.close()
+    }
+
+    await page.reload()
+    await expect(toggles(page)).toHaveCount(12)
+    const rows = await readRows<SavedCalendar>(page, "calendars")
+    expect(
+      rows
+        .map(({ id, token, name, color }) => ({ id, token, name, color }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    ).toEqual(
+      TWELVE.shown.calendars
+        .map(({ id, token, name, color }) => ({ id, token, name, color }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    )
+    const toggle = toggleOf(page, "Calendrier 5")
+    const checked = await toggle.isChecked()
+    await toggle.click()
+    await expect(toggle).toBeChecked({ checked: !checked })
+  })
+
+  test("a page older than the data stops saving and offers to reload", async ({
+    page,
+    context,
+  }) => {
+    await leaveBlock(page, TWELVE.raw)
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(12)
+
+    const newer = await context.newPage()
+    await newer.goto("/robots.txt")
+    await newer.evaluate(
+      (database) =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open(database, 1000)
+          request.onupgradeneeded = () =>
+            request.result.createObjectStore("later", { keyPath: "id" })
+          request.onsuccess = () => {
+            request.result.close()
+            resolve()
+          }
+          request.onerror = () => reject(request.error!)
+        }),
+      DATABASE,
+    )
+
+    const banner = page.getByRole("alert").filter({ hasText: "plus à jour" })
+    await expect(banner).toBeVisible()
+    const toggle = toggleOf(page, "Calendrier 3")
+    const checked = await toggle.isChecked()
+    await toggle.click()
+    await expect(page.getByText(/n’a pas été enregistrée/)).toBeVisible()
+    await expect(toggle).toBeChecked({ checked })
+
+    await banner.getByRole("button", { name: "Recharger" }).click()
+    await expect(toggles(page)).toHaveCount(12)
+  })
+})
+
+test.describe("a browser that cannot save", () => {
+  test("says so when it has no database, and still shows the calendars", async ({
+    page,
+  }) => {
+    await leaveBlock(page, TWELVE.raw)
+    await page.addInitScript(() =>
+      Object.defineProperty(window, "indexedDB", {
+        get: () => {
+          throw new DOMException("denied", "SecurityError")
+        },
+      }),
+    )
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(12)
+    await expect(
+      page.getByRole("alert").filter({ hasText: "bloque l’enregistrement" }),
+    ).toBeVisible()
+    // Edits last for the visit.
+    const toggle = toggleOf(page, "Calendrier 3")
+    const checked = await toggle.isChecked()
+    await toggle.click()
+    await expect(toggle).toBeChecked({ checked: !checked })
+  })
+
+  test("does not show an edit that does not fit as saved", async ({ page }) => {
+    await leaveBlock(page, TWELVE.raw)
+    await page.addInitScript(() => {
+      const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+        this: IDBObjectStore,
+        ...args: unknown[]
+      ) => IDBRequest<IDBValidKey>
+      IDBObjectStore.prototype.put = function (...args) {
+        if ("storageFull" in window)
+          throw new DOMException("full", "QuotaExceededError")
+        return put.apply(this, args)
+      }
+    })
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(12)
+    await page.evaluate(() => Object.assign(window, { storageFull: true }))
+    const toggle = toggleOf(page, "Calendrier 3")
+    const checked = await toggle.isChecked()
+    await toggle.click()
+    await expect(
+      page.getByText(/stockage de ce navigateur est plein/),
+    ).toBeVisible()
+    await expect(toggle).toBeChecked({ checked })
+    await page.reload()
+    await expect(toggle).toBeChecked({ checked })
+  })
+})

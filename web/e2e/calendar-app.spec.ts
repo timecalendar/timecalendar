@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 
 const DEFAULT_ICAL_URL = "https://ent.example.com/l3-info.ics"
 const STORAGE_NOTICE =
-  "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
+  "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications."
 
 async function importIcalCalendar(page: Page, url = DEFAULT_ICAL_URL) {
   await page.getByRole("button", { name: /Importer un lien iCal/i }).click()
@@ -279,9 +279,14 @@ test.describe("Interactive student web calendar — rename", () => {
 
     await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
 
-    // Clearing localStorage and re-importing proves the rename persisted on the backend.
-    await page.evaluate(() => localStorage.clear())
-    await page.reload()
+    // Clearing the browser and re-importing proves the rename persisted on the backend.
+    await page.goto("/robots.txt")
+    await page.evaluate(async () => {
+      localStorage.clear()
+      for (const { name } of await indexedDB.databases())
+        if (name) indexedDB.deleteDatabase(name)
+    })
+    await page.goto("/app")
     await importIcalCalendar(page, renameUrl)
     await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
 
