@@ -280,11 +280,14 @@ test.describe("Interactive student web calendar — rename", () => {
     await expect(sidebar.getByText("Master 1 MIAGE")).toBeVisible()
 
     // Clearing the browser and re-importing proves the rename persisted on the backend.
-    await page.goto("/robots.txt")
     await page.evaluate(async () => {
       localStorage.clear()
       for (const { name } of await indexedDB.databases())
-        if (name) indexedDB.deleteDatabase(name)
+        await new Promise<void>((resolve, reject) => {
+          const request = indexedDB.deleteDatabase(name!)
+          request.onsuccess = () => resolve()
+          request.onerror = () => reject(new Error(`${name} is still there`))
+        })
     })
     await page.goto("/app")
     await importIcalCalendar(page, renameUrl)

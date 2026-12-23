@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { expect, test, type Page } from "@playwright/test"
+import { expect as baseExpect, test, type Page } from "@playwright/test"
 
 // What a student saved survives: the update from the version that kept one
 // block in localStorage, two tabs, and a browser that cannot save.
+
+// Three browsers share a CI machine: a slow page is not lost data.
+const expect = baseExpect.configure({ timeout: 20_000 })
+test.describe.configure({ timeout: 90_000 })
 
 const BLOCK = "tc_web_workspace_v1"
 const DATABASE = "tc-local"
