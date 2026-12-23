@@ -101,15 +101,16 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   this fault named, and the owner is told
 - Reading the preprod metrics: approve_with_edits by the same advisor task, 2026-12-23. They are in the production cluster,
   which the mandate does not cover. The export is proven on a local server, and the owner is asked to look at preprod
-- T05 of Cloud sync joins this delivery, with the same mandate: approved by human (owner), 2026-12-23; T3 Code thread
-  "Local vs. Cloud Sync": "yes add T05 to 4.0.0", the answer to the proposal to take only that ticket of the epic. It must
-  be merged before the 4.0.0 candidate is tagged. No other ticket of that epic is authorised for the phone
+- T05 of Cloud sync ships in 4.0.0: approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "yes add
+  T05 to 4.0.0", the answer to the proposal to take only that ticket of the epic. The agent of that thread passed it to
+  this run, to deliver it under the mandate for delivery above. It must be merged before the 4.0.0 candidate is tagged. No
+  other ticket of that epic is authorised for the phone
 
 ## Residual risks and caveats
 
 - T04 has low confidence. The tests have been red since 2026-11-17. The three journeys pass on Android since #724, which
   is in review. The iPhone runs often wait for a free machine and are cancelled before they start.
 - The daily cleaning job deletes the production calendars that nobody opened for a year. It works oldest first with a
-  nightly maximum, so the first cleaning takes about four nights. The owner has seen the count.
+  nightly maximum. The owner has seen the count.
 - The native parts were checked in release builds on an Android emulator. On iPhone, only the generated configuration was
   checked: the check of the v4 candidate covers a real one.

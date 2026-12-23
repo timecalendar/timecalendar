@@ -7,7 +7,8 @@ status: approved
 
 Four epics, 49 tickets. The project starts when version 4 is out: what comes before is in
 [Before version 4](../v4-launch/README.md). Eight tickets start earlier, at the owner's request: T03, T04, T08 and T11 to
-T15, without any change to the phone app until version 4 is out ([Delivery](README.md#delivery)). The first two epics need no account. The third starts only after a check
+T15, without any change to the phone app until version 4 is out ([Delivery](README.md#delivery)). T05 also starts earlier:
+it ships in 4.0.0, and it is the only ticket of this project that changes the phone app before then. The first two epics need no account. The third starts only after a check
 of three numbers. The fourth brings the website into the account.
 
 ## Sequencing principles
@@ -102,7 +103,8 @@ and applied before the tickets start.
 
 **Conditions**
 
-- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three additions.
+- [ ] [Before version 4](../v4-launch/README.md) is finished: v4.0 is in both stores with its three
+  original additions and T05.
   *Owner.* Used by every ticket, except T05, which ships in it, and T03, T04, T08 and T11 to T15, whose phone half waits
   for it.
 - [x] The share of production calendars whose classes have random or missing ids is counted, with one read-only

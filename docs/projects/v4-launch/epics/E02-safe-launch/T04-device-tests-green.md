@@ -32,7 +32,8 @@ The three existing journeys on a phone pass every night on iOS and Android, so t
 
 ## Product QA
 
-QA: none. Only tests change. If the app changes, the ticket becomes `QA: required` for the screen concerned.
+QA: required, on the Calendar screen: the Agenda view, and the view with no timetable. The tests found two faults of the app,
+which this ticket repairs.
 
 ## Likely work sites and reading
 
