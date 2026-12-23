@@ -1,4 +1,7 @@
-import type { ExamMark } from "@timecalendar/client-core/classes"
+import {
+  getIdOnlyMarkKey,
+  type ExamMark,
+} from "@timecalendar/client-core/classes"
 import type { CalendarEventData } from "../types"
 
 // The rows of the browser's own database: one row per item. In an item, a
@@ -14,8 +17,8 @@ export type CalendarRow = {
   visible: boolean
   /** The order in the list. */
   position: number
-  schoolId?: string
-  schoolName?: string
+  schoolId?: string | null
+  schoolName?: string | null
   lastSyncedAt?: string
 }
 
@@ -29,15 +32,20 @@ export type SubjectRow = {
   note?: string | null
   /** On every class of the subject. */
   exam?: ExamMark | null
-  /** The key this subject had while long titles were cut (`cutSubjects.ts`). */
+  /** The key this subject had while long titles were cut (`cutItems.ts`). */
   cutKey?: string
 }
 
 export type ClassMarkRow = {
   key: string
-  /** The class's id in the school's file, in its `markedClassId` form. */
+  /**
+   * The id of the class as the school gives it. In a mark that comes from the
+   * old block it may be trimmed, and cut at 300 characters.
+   */
   uid: string
   exam?: ExamMark | null
+  /** The key this mark had while long ids were cut (`cutItems.ts`). */
+  cutKey?: string
 }
 
 /**
@@ -77,7 +85,9 @@ export const TABLE_KEYS = {
 } as const satisfies Record<WorkspaceTable, string>
 
 /**
- * The key of a mark made before a mark keeps a copy of its class: the class's
- * id alone.
+ * The key of a mark known by the id of its class alone, which is the one an
+ * account gives it. An id that an account cannot use keeps a key of this
+ * browser, so that the student does not lose the mark.
  */
-export const classMarkKey = (uid: string) => `id:${uid}`
+export const classMarkKey = (uid: string): string =>
+  getIdOnlyMarkKey(uid) ?? `id:${uid.trim()}`

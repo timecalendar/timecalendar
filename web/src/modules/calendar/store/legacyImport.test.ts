@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import {
   applyWorkspaceOverrides,
@@ -229,6 +230,9 @@ describe("an old tab still open after the update", () => {
     const [marks, subjects] = await backend.transaction((tables) =>
       Promise.all([tables.all("classMarks"), tables.all("subjects")]),
     )
+    expect(marks.map(({ key, uid }) => [key, uid])).toEqual(
+      ["ev-1", "ev-2"].map((uid) => [getIdOnlyMarkKey(uid), uid]),
+    )
     expect(Object.fromEntries(marks.map((m) => [m.uid, m.exam]))).toEqual({
       "ev-1": null,
       "ev-2": "dismissed",
@@ -287,6 +291,231 @@ describe("an old tab still open after the update", () => {
     await workspaceActions.removeCalendar("id-1")
     await open()
     expect(state().calendars.at(-1)).toEqual(more)
+  })
+})
+
+describe("a damaged item of the old block", () => {
+  const marked = {
+    ...block,
+    subjects: {
+      algo: {
+        rawTitle: "Algo",
+        customTitle: "Algorithmique",
+        customColor: "#2E7D32",
+        emoji: "💻",
+        note: "Ancienne",
+      },
+    },
+    examOverrides: { forcedSubjects: ["algo"], forcedUids: ["ev-1"] },
+  }
+  const edited = {
+    rawTitle: "Algo",
+    customTitle: "Algorithmique",
+    customColor: "#2E7D32",
+    emoji: "💻",
+    note: "Nouvelle",
+  }
+
+  beforeEach(async () => {
+    localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(marked))
+    await open()
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "Nouvelle" })
+    await workspaceActions.recolorCalendar("id-1", "#10B981")
+  })
+
+  it.each([
+    ["no subject, with its exam still listed", {}],
+    ["a note that is not a text", { ...marked.subjects.algo, note: 123 }],
+    [
+      "a note that is not a text and no colour",
+      { rawTitle: "Algo", customTitle: "Algorithmique", note: 123 },
+    ],
+    ["a subject without its title", { emoji: "💻" }],
+    ["a subject with nothing else than its title", { rawTitle: "Algo" }],
+    ["a subject that is not one", "oops"],
+  ])("changes nothing: %s", async (_, subject) => {
+    await oldTabSaves({
+      ...marked,
+      subjects:
+        typeof subject === "object" && Object.keys(subject).length === 0
+          ? {}
+          : { algo: subject },
+    })
+    expect(state().subjects).toEqual({ algo: edited })
+    expect(state().examOverrides.forcedSubjects).toEqual(["algo"])
+  })
+
+  it.each([
+    ["only its id and token", {}],
+    ["bad values", { name: 3, color: "red", visible: "no" }],
+    ["one bad value", { ...calendar, name: "L3", color: "red" }],
+  ])("leaves a calendar as it is with %s", async (_, fields) => {
+    await workspaceActions.toggleCalendar("id-1")
+    await workspaceActions.renameCalendar("id-1", "Nouveau")
+    await oldTabSaves({
+      ...marked,
+      calendars: [{ id: "id-1", token: "token-one", ...fields }],
+    })
+    expect(state().calendars).toEqual([
+      { ...calendar, name: "Nouveau", visible: false, color: "#10B981" },
+    ])
+  })
+
+  it("does not take a repaired value for an edit", async () => {
+    await oldTabSaves({
+      ...marked,
+      calendars: [{ id: "id-1", token: "token-one" }],
+      subjects: { algo: { ...marked.subjects.algo, note: null } },
+    })
+    await oldTabSaves(marked)
+    expect(state().subjects).toEqual({ algo: edited })
+    expect(state().calendars).toEqual([{ ...calendar, color: "#10B981" }])
+  })
+
+  it("still takes a field that the old version cleared", async () => {
+    const { emoji: _, note: __, ...rest } = marked.subjects.algo
+    await oldTabSaves({ ...marked, subjects: { algo: rest } })
+    expect(state().subjects.algo).toEqual({
+      rawTitle: "Algo",
+      customTitle: "Algorithmique",
+      customColor: "#2E7D32",
+    })
+  })
+})
+
+describe("a school that the old version no longer has", () => {
+  it("is cleared, unless the calendar is damaged", async () => {
+    const withSchool = { ...calendar, schoolId: "s1", schoolName: "Lyon" }
+    await oldTabSaves({ ...block, calendars: [withSchool] })
+    await open()
+    await oldTabSaves({
+      ...block,
+      calendars: [{ id: "id-1", token: "token-one", name: "L3" }],
+    })
+    expect(state().calendars).toEqual([withSchool])
+    await oldTabSaves(block)
+    expect(state().calendars).toEqual([calendar])
+  })
+})
+
+describe("two calendars that share an id", () => {
+  const second = { ...calendar, token: "token-two", name: "TD" }
+
+  it("are both kept, and followed apart", async () => {
+    localStorage.setItem(
+      LEGACY_STORAGE_KEY,
+      JSON.stringify({ ...block, calendars: [calendar, second] }),
+    )
+    await open()
+    expect(state().calendars.map((c) => c.name)).toEqual(["L3", "TD"])
+    const [first, other] = state().calendars
+    expect(first?.id).toBe("id-1")
+    expect(other?.id).not.toBe("id-1")
+
+    await oldTabSaves({
+      ...block,
+      calendars: [calendar, { ...second, name: "TD 2" }],
+    })
+    expect(state().calendars.map((c) => c.name)).toEqual(["L3", "TD 2"])
+    expect(state().calendars[1]?.id).toBe(other?.id)
+
+    // Its id is still the one of the block: this is not a new calendar.
+    await workspaceActions.removeCalendar(other!.id)
+    await open()
+    expect(state().calendars.map((c) => c.name)).toEqual(["L3"])
+  })
+})
+
+describe("a refresh made by the old version", () => {
+  const cached = (syncedAt: string, uid: string, rest: object[] = []) => ({
+    ...block,
+    calendars: [{ ...calendar, lastSyncedAt: syncedAt }],
+    eventCache: {
+      "token-one": { syncedAt, events: [makeEventData({ uid }), ...rest] },
+    },
+  })
+  const uids = () => state().eventCache["token-one"]?.events.map((e) => e.uid)
+
+  beforeEach(async () => {
+    await oldTabSaves(cached("2026-12-11T10:00:00.000Z", "first"))
+    await open()
+  })
+
+  it("is taken when it is newer", async () => {
+    await oldTabSaves(cached("2026-12-12T10:00:00.000Z", "newer"))
+    await open()
+    expect(uids()).toEqual(["newer"])
+    expect(state().calendars[0]?.lastSyncedAt).toBe("2026-12-12T10:00:00.000Z")
+  })
+
+  it.each([
+    ["older", cached("2026-12-10T10:00:00.000Z", "x")],
+    ["from the future", cached("2999-12-12T10:00:00.000Z", "x")],
+    ["damaged", cached("2026-12-12T10:00:00.000Z", "x", [{ uid: "broken" }])],
+    [
+      "made of cut titles",
+      cached("2026-12-12T10:00:00.000Z", "x", [
+        makeEventData({ title: `${"t".repeat(299)}…` }),
+      ]),
+    ],
+  ])("is ignored when it is %s", async (_, old) => {
+    await oldTabSaves(old)
+    await open()
+    expect(uids()).toEqual(["first"])
+    expect(state().calendars[0]?.lastSyncedAt).toBe("2026-12-11T10:00:00.000Z")
+  })
+})
+
+describe("exam marks saved while long ids were cut", () => {
+  const start = "9".repeat(299)
+  const cut = `${start}…`
+  const [first, second] = [`${start}-a`, `${start}-b`]
+  const old = { ...block, examOverrides: { forcedUids: [cut] } }
+  const refresh = (uids: string[], minute = 0) =>
+    workspaceActions.applySyncResults(
+      [
+        makeSynced(
+          "token-one",
+          "L3",
+          uids.map((uid) => makeEventData({ uid })),
+        ),
+      ],
+      `2026-12-12T10:0${minute}:00.000Z`,
+    )
+  const types = () => events().map((event) => event.type)
+
+  it("follow the only class that matches", async () => {
+    await oldTabSaves(old)
+    await open()
+    await refresh([first])
+    expect(types()).toEqual(["exam"])
+    // It is now a mark of this class only.
+    await refresh([first, second], 1)
+    expect(types()).toEqual(["exam", "cm"])
+    // And it still receives what an old tab changes.
+    await oldTabSaves({ ...old, examOverrides: { dismissedUids: [cut] } })
+    expect(state().examOverrides).toMatchObject({
+      forcedUids: [],
+      dismissedUids: [first],
+    })
+  })
+
+  it("apply to none, and are kept, when two classes match", async () => {
+    await oldTabSaves(old)
+    await open()
+    await refresh([first, second])
+    expect(types()).toEqual(["cm", "cm"])
+    expect(state().examOverrides.forcedUids).toEqual([cut])
+    await refresh([second], 1)
+    expect(types()).toEqual(["exam"])
+  })
+
+  it("are found when they come from an old tab after the whole ids", async () => {
+    await oldTabSaves({ ...block, examOverrides: {} })
+    await open()
+    await refresh([first])
+    await oldTabSaves(old)
+    expect(types()).toEqual(["exam"])
   })
 })
 
@@ -358,6 +587,25 @@ describe("a subject saved under a cut title", () => {
     })
     expect(events()[0]).toMatchObject({ title: "Plus court" })
     expect(Object.keys(state().subjects)).toHaveLength(1)
+  })
+
+  it("does not bring back a field cleared since", async () => {
+    await workspaceActions.saveSubject({ rawTitle: first, customTitle: "Neuf" })
+    await workspaceActions.resetSubject(normalizeSubjectKey(first))
+    await refresh([first])
+    // The colour was never set under the whole title.
+    expect(state().subjects).toEqual({
+      [normalizeSubjectKey(first)]: { rawTitle: first, customColor: "#2E7D32" },
+    })
+  })
+
+  it("follows at once when it comes after the whole title", async () => {
+    await oldTabSaves({ ...saved, subjects: {}, examOverrides: {} })
+    await workspaceActions.resetAllSubjects()
+    await refresh([first])
+    const note = { rawTitle: cut, note: "PC" }
+    await oldTabSaves({ ...saved, subjects: { [cutKey]: note } })
+    expect(events()[0]).toMatchObject({ subjectNote: "PC" })
   })
 
   it("applies to nothing, and is kept, when two titles match", async () => {

@@ -15,7 +15,11 @@ export const toSavedCalendars = (
 ): SavedCalendar[] =>
   [...rows]
     .sort((a, b) => a.position - b.position)
-    .map(({ position: _, ...calendar }) => calendar)
+    .map(({ position: _, schoolId, schoolName, ...calendar }) => ({
+      ...calendar,
+      ...(schoolId ? { schoolId } : {}),
+      ...(schoolName ? { schoolName } : {}),
+    }))
 
 const toSubjectRule = (row: SubjectRow): SubjectRule | null => {
   const rule = {
@@ -43,8 +47,11 @@ export const toExamOverrides = (
   subjects: readonly SubjectRow[],
   marks: readonly ClassMarkRow[],
 ): ExamOverridesSet => ({
-  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid),
-  dismissedUids: marks.filter((m) => m.exam === "dismissed").map((m) => m.uid),
+  // Compared with ids that are trimmed too, whatever version saved the mark.
+  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid.trim()),
+  dismissedUids: marks
+    .filter((m) => m.exam === "dismissed")
+    .map((m) => m.uid.trim()),
   forcedSubjects: subjects.filter((s) => s.exam === "forced").map((s) => s.key),
   dismissedSubjects: subjects
     .filter((s) => s.exam === "dismissed")

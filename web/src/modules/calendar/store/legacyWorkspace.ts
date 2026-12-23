@@ -3,10 +3,9 @@ import {
   type ExamOverridesSet,
 } from "@timecalendar/client-core/exams"
 import { isValidCalendarToken } from "../business/calendarToken"
-import {
-  buildSubjectRule,
-  type SubjectRule,
-} from "../business/subjectOverrides"
+import { cutClassId } from "../business/classId"
+import { cutTitle } from "../business/longTitles"
+import { buildSubjectRule } from "../business/subjectOverrides"
 import {
   parseCalendarEvent,
   parseInstant,
@@ -15,26 +14,19 @@ import {
 } from "../data/mappers/calendars"
 import {
   CALENDAR_VIEW_MODES,
-  type CachedCalendarEvents,
   type CalendarEventData,
   type CalendarViewMode,
-  type SavedCalendar,
   type WorkspacePreferences,
-  type WorkspaceState,
 } from "../types"
 import { readBrowserText } from "./browserText"
-import {
-  CALENDAR_COLORS,
-  DEFAULT_CALENDAR_NAME,
-  DEFAULT_PREFERENCES,
-  EMPTY_WORKSPACE,
-} from "./workspaceDefaults"
+import { DEFAULT_PREFERENCES } from "./workspaceDefaults"
+import type { CalendarRow, SubjectRow } from "./workspaceRows"
 
 // The one block of `localStorage` that held the whole workspace before the
 // browser's database. It is only ever read: a tab still running the old code
 // writes it, and a return to the old version shows it again. What it holds is
-// user-editable, so every entry is validated; a missing, blocked or corrupted
-// block yields an empty workspace.
+// user-editable, so every entry is validated, and only what was really there and
+// valid is returned: a default would look like an edit of the student.
 
 export const LEGACY_STORAGE_KEY = "tc_web_workspace_v1"
 
@@ -46,32 +38,90 @@ const optionalString = (value: unknown, max = 200) =>
     ? value.trim().slice(0, max)
     : undefined
 
-function parseSavedCalendar(raw: unknown): SavedCalendar | null {
+/** What an item of the block says. */
+export type LegacyItem<Values> = {
+  /** Its fields that are there and valid. */
+  values: Values
+  /**
+   * Nothing is damaged in it: a field that is not there was cleared. Otherwise
+   * a missing field proves nothing.
+   */
+  whole: boolean
+}
+
+type CalendarFields = Partial<
+  Pick<CalendarRow, "name" | "color" | "visible" | "schoolId" | "schoolName">
+>
+type SubjectFields = Partial<
+  Pick<SubjectRow, "rawTitle" | "title" | "color" | "emoji" | "note">
+>
+
+export type LegacyCalendar = LegacyItem<CalendarFields & { id: string }> & {
+  token: string
+  lastSyncedAt?: string
+}
+export type LegacySubject = LegacyItem<SubjectFields>
+
+/** Reads an item from what each field holds and the valid value found there. */
+function readItem<Values extends object>(
+  fields: {
+    [Name in keyof Values]-?: readonly [
+      held: unknown,
+      value: Values[Name] | undefined,
+    ]
+  },
+  required: readonly (keyof Values)[],
+): LegacyItem<Values> {
+  const values: Partial<Values> = {}
+  let whole = true
+  for (const name of Object.keys(fields) as (keyof Values)[]) {
+    const [held, value] = fields[name]
+    if (value !== undefined) values[name] = value
+    else if (held !== undefined || required.includes(name)) whole = false
+  }
+  return { values: values as Values, whole }
+}
+
+function parseCalendar(raw: unknown): LegacyCalendar | null {
   if (!isRecord(raw)) return null
   const id = optionalString(raw.id, 100)
   const token = optionalString(raw.token, 128)
   if (!id || !token) return null
   if (!isValidCalendarToken(token)) return null
-  const schoolId = optionalString(raw.schoolId, 100)
-  const schoolName = optionalString(raw.schoolName)
+  const { name, color, visible, schoolId, schoolName } = raw
+  const { values, whole } = readItem<CalendarFields>(
+    {
+      name: [name, optionalString(name, STORED_CALENDAR_NAME_MAX_LENGTH)],
+      color: [color, sanitizeHexColor(color, "") || undefined],
+      visible: [visible, typeof visible === "boolean" ? visible : undefined],
+      schoolId: [schoolId, optionalString(schoolId, 100)],
+      schoolName: [schoolName, optionalString(schoolName)],
+    },
+    ["name", "color", "visible"],
+  )
   const lastSyncedAt = parseInstant(raw.lastSyncedAt)
   return {
-    id,
     token,
-    name:
-      optionalString(raw.name, STORED_CALENDAR_NAME_MAX_LENGTH) ??
-      DEFAULT_CALENDAR_NAME,
-    color: sanitizeHexColor(raw.color, CALENDAR_COLORS[0]),
-    visible: raw.visible !== false,
-    ...(schoolId ? { schoolId } : {}),
-    ...(schoolName ? { schoolName } : {}),
+    values: { id, ...values },
+    whole,
     ...(lastSyncedAt ? { lastSyncedAt } : {}),
   }
 }
 
+export type LegacyTimetable = {
+  syncedAt: string
+  events: CalendarEventData[]
+  /** Every event is valid, and none has a title or an id that was cut. */
+  whole: boolean
+}
+
+/** Whether `text` is what `cut` gives for a longer one. */
+const isCut = (text: string, cut: (longer: string) => string) =>
+  cut(`${text}+`) === text
+
 // Cached events went through the parser before they were stored, but the
 // storage is user-editable: they are validated again on the way back.
-function parseCachedEvents(raw: unknown): CachedCalendarEvents | null {
+function parseTimetable(raw: unknown): LegacyTimetable | null {
   if (!isRecord(raw) || !Array.isArray(raw.events)) return null
   const syncedAt = parseInstant(raw.syncedAt)
   if (!syncedAt) return null
@@ -87,7 +137,15 @@ function parseCachedEvents(raw: unknown): CachedCalendarEvents | null {
         : null,
     )
     .filter((event): event is CalendarEventData => event !== null)
-  return { events, syncedAt }
+  return {
+    syncedAt,
+    events,
+    whole:
+      events.length === raw.events.length &&
+      !events.some(
+        ({ title, uid }) => isCut(title, cutTitle) || isCut(uid, cutClassId),
+      ),
+  }
 }
 
 function parseStringList(raw: unknown): string[] {
@@ -102,29 +160,42 @@ function parseStringList(raw: unknown): string[] {
   ]
 }
 
+function parseSubject(raw: unknown, key: string): LegacySubject | null {
+  if (!isRecord(raw)) return null
+  const text = (value: unknown) =>
+    typeof value === "string" ? value : undefined
+  const rawTitle = text(raw.rawTitle)?.trim() || undefined
+  const rule = buildSubjectRule({
+    rawTitle: rawTitle ?? key,
+    customTitle: text(raw.customTitle),
+    customColor: text(raw.customColor),
+    emoji: text(raw.emoji),
+    note: text(raw.note),
+  })
+  // The old version removed a subject with nothing left in it.
+  if (!rule) return null
+  return readItem<SubjectFields>(
+    {
+      rawTitle: [raw.rawTitle, rawTitle],
+      title: [raw.customTitle, rule.customTitle],
+      color: [raw.customColor, rule.customColor],
+      emoji: [raw.emoji, rule.emoji],
+      note: [raw.note, rule.note],
+    },
+    ["rawTitle"],
+  )
+}
+
 // Keys come back as they were stored: normalising one again can give the key of
 // another subject.
-function parseSubjects(raw: unknown): Record<string, SubjectRule> {
+function parseSubjects(raw: unknown): Record<string, LegacySubject> {
   if (!isRecord(raw)) return {}
-  const subjects: Record<string, SubjectRule> = {}
-  for (const [key, value] of Object.entries(raw)) {
-    if (!key.trim() || !isRecord(value)) continue
-    const rawTitle =
-      typeof value.rawTitle === "string" && value.rawTitle.trim()
-        ? value.rawTitle.trim()
-        : key
-    const rule = buildSubjectRule({
-      rawTitle,
-      customTitle:
-        typeof value.customTitle === "string" ? value.customTitle : undefined,
-      customColor:
-        typeof value.customColor === "string" ? value.customColor : undefined,
-      emoji: typeof value.emoji === "string" ? value.emoji : undefined,
-      note: typeof value.note === "string" ? value.note : undefined,
-    })
-    if (rule) subjects[key] = rule
-  }
-  return subjects
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([key, value]) => {
+      const subject = key.trim() ? parseSubject(value, key) : null
+      return subject ? [[key, subject]] : []
+    }),
+  )
 }
 
 function parseExamOverrides(raw: unknown): ExamOverridesSet {
@@ -145,12 +216,12 @@ const parseJson = (raw: string): unknown => {
   }
 }
 
-/** Saved calendars without duplicate tokens. */
-function parseCalendars(raw: unknown): SavedCalendar[] {
+/** The calendars, without duplicate tokens. */
+function parseCalendars(raw: unknown): LegacyCalendar[] {
   const seenTokens = new Set<string>()
   return (Array.isArray(raw) ? raw : [])
-    .map(parseSavedCalendar)
-    .filter((calendar): calendar is SavedCalendar => {
+    .map(parseCalendar)
+    .filter((calendar): calendar is LegacyCalendar => {
       if (!calendar || seenTokens.has(calendar.token)) return false
       seenTokens.add(calendar.token)
       return true
@@ -173,22 +244,6 @@ function parsePreferences(raw: unknown): WorkspacePreferences {
   }
 }
 
-/** Cached events of the saved calendars only. */
-function parseEventCache(
-  raw: unknown,
-  calendars: readonly SavedCalendar[],
-): Record<string, CachedCalendarEvents> {
-  const tokens = new Set(calendars.map((calendar) => calendar.token))
-  const eventCache: Record<string, CachedCalendarEvents> = {}
-  if (!isRecord(raw)) return eventCache
-  for (const [token, entry] of Object.entries(raw)) {
-    if (!tokens.has(token)) continue
-    const parsed = parseCachedEvents(entry)
-    if (parsed) eventCache[token] = parsed
-  }
-  return eventCache
-}
-
 /** The view preferences in a stored text; the defaults when unreadable. */
 export function parseStoredPreferences(
   raw: string | null,
@@ -198,17 +253,32 @@ export function parseStoredPreferences(
   return parsePreferences(property && isRecord(data) ? data[property] : data)
 }
 
-/** The workspace of an old block; empty when it cannot be read. */
-export function parseLegacyWorkspace(raw: string | null): WorkspaceState {
-  const data = raw ? parseJson(raw) : null
-  if (!isRecord(data)) return EMPTY_WORKSPACE
-  const calendars = parseCalendars(data.calendars)
+export type LegacyBlock = {
+  calendars: LegacyCalendar[]
+  subjects: Record<string, LegacySubject>
+  examOverrides: ExamOverridesSet
+  /** Parsed when asked for: a timetable can hold thousands of events. */
+  timetableOf: (token: string) => LegacyTimetable | null
+  /** When that timetable was fetched; empty without a valid one. */
+  syncedAtOf: (token: string) => string
+}
+
+/** What an old block says; nothing when it cannot be read. */
+export function parseLegacyBlock(raw: string): LegacyBlock {
+  const parsed = parseJson(raw)
+  const data = isRecord(parsed) ? parsed : {}
+  const cache = isRecord(data.eventCache) ? data.eventCache : {}
+  const entryOf = (token: string) =>
+    Object.hasOwn(cache, token) ? cache[token] : undefined
   return {
-    calendars,
-    preferences: parsePreferences(data.preferences),
-    eventCache: parseEventCache(data.eventCache, calendars),
+    calendars: parseCalendars(data.calendars),
     subjects: parseSubjects(data.subjects),
     examOverrides: parseExamOverrides(data.examOverrides),
+    timetableOf: (token) => parseTimetable(entryOf(token)),
+    syncedAtOf: (token) => {
+      const entry = entryOf(token)
+      return (isRecord(entry) && parseInstant(entry.syncedAt)) || ""
+    },
   }
 }
 

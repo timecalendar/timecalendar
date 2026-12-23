@@ -7,7 +7,6 @@ import {
   normalizeSubjectKey,
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
-import { markedClassId } from "../business/classId"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -22,7 +21,7 @@ import type {
   SyncedCalendar,
   WorkspaceEvent,
 } from "../types"
-import { followCutSubjects } from "./cutSubjects"
+import { followCutItems } from "./cutItems"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
@@ -32,6 +31,7 @@ import {
   classMarkKey,
   type CalendarRow,
   type SubjectRow,
+  type TimetableRow,
 } from "./workspaceRows"
 import { toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
@@ -44,7 +44,7 @@ export class CalendarLimitError extends Error {
   override name = "CalendarLimitError"
 }
 
-const newId = () =>
+export const newId = () =>
   typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `cal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -68,11 +68,13 @@ export const applySyncResults =
   ): WorkspaceWork<void> =>
   async (tx) => {
     const calendars = await tx.all("calendars")
+    const received: Pick<TimetableRow, "token" | "events">[] = []
     for (const { calendar: synced, events } of results) {
       const calendar = calendars.find(({ token }) => token === synced.token)
       if (!calendar) continue
       const { lastSyncedAt = "" } = calendar
       if (syncedAt < lastSyncedAt) continue
+      received.push({ token: synced.token, events })
       if (!keepTimetables) await tx.forget("timetables", synced.token)
       else if (syncedAt !== lastSyncedAt)
         await tx.keep("timetables", { token: synced.token, events, syncedAt })
@@ -83,7 +85,7 @@ export const applySyncResults =
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
     }
-    await followCutSubjects(tx)
+    await followCutItems(tx, received)
   }
 
 /**
@@ -166,14 +168,13 @@ const setExamOfClass = (
   classId: string,
   exam: ExamMark | null,
 ) => {
-  const uid = markedClassId(classId)
-  const key = classMarkKey(uid)
+  const key = classMarkKey(classId)
   // There is nothing to clear on a class that was never marked.
   return tx.set(
     "classMarks",
     key,
     { exam },
-    exam === null ? undefined : { key, uid },
+    exam === null ? undefined : { key, uid: classId },
   )
 }
 

@@ -10,7 +10,6 @@ import {
 } from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
-import { markedClassId } from "./classId"
 import { cutTitle } from "./longTitles"
 import {
   formatSubjectDisplayTitle,
@@ -38,7 +37,7 @@ export function applyWorkspaceOverrides(
     const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
     const resolution = resolveExamStatus(
       {
-        uid: markedClassId(event.uid),
+        uid: event.uid.trim(),
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
         originalTitle: rawTitle,

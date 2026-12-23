@@ -12,15 +12,15 @@ const fits = (id: string) =>
 export const keepClassId = (id: string) =>
   [id, id.trim()].find(fits) ?? `${id.trim().slice(0, CLASS_ID_MAX_BYTES)}…`
 
-const MARKED_ID_MAX_LENGTH = 300
+const CUT_ID_MAX_LENGTH = 300
 
 /**
- * The form of an id under which exam marks are saved: ids used to be trimmed
- * and cut here, and the marks students already have must still match.
+ * An id as it was saved until ids were kept whole. It only serves to find the
+ * exam marks of then (`cutItems.ts`): several classes can share it.
  */
-export const markedClassId = (id: string) => {
+export const cutClassId = (id: string) => {
   const trimmed = id.trim()
-  return trimmed.length > MARKED_ID_MAX_LENGTH
-    ? `${trimmed.slice(0, MARKED_ID_MAX_LENGTH - 1)}…`
+  return trimmed.length > CUT_ID_MAX_LENGTH
+    ? `${trimmed.slice(0, CUT_ID_MAX_LENGTH - 1)}…`
     : trimmed
 }

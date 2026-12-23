@@ -79,10 +79,11 @@ describe("applyWorkspaceOverrides", () => {
       { ...EMPTY_EXAM_OVERRIDES, forcedUids },
     )[0]
 
-  it("finds the marks saved when ids were trimmed and cut at 300", () => {
+  it("finds the marks of ids that were trimmed, and only those", () => {
     expect(shown({ uid: " evt-1 " }, ["evt-1"])?.type).toBe("exam")
     const long = "x".repeat(400)
-    expect(shown({ uid: long }, [`${"x".repeat(299)}…`])?.type).toBe("exam")
+    expect(shown({ uid: long }, [long])?.type).toBe("exam")
+    expect(shown({ uid: long }, [`${"x".repeat(299)}…`])?.type).toBe("cm")
   })
 
   it("cuts a long title on screen only", () => {
