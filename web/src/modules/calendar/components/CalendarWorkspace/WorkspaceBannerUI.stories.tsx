@@ -18,6 +18,10 @@ export const Full: Story = {
   args: { problem: "full", onDismiss: fn() },
 }
 
+export const ImportFailed: Story = {
+  args: { problem: "importFailed", onReload: fn() },
+}
+
 export const Outdated: Story = {
   args: { problem: "outdated", onReload: fn() },
   play: async ({ args, canvas, userEvent }) => {

@@ -6,14 +6,15 @@ import { WorkspaceBannerUI } from "./WorkspaceBannerUI"
 
 export type WorkspaceNoticesProps = {
   /** The first visit's screen has its own line about the storage. */
-  welcome: boolean
+  withoutStorage?: boolean
 }
 
 /** What the student must know when an edit is not, or cannot be, saved. */
-export function WorkspaceNotices({ welcome }: WorkspaceNoticesProps) {
+export function WorkspaceNotices({ withoutStorage }: WorkspaceNoticesProps) {
   const { t } = useTranslation("calendar")
   const storage = useWorkspaceStore((state) => state.storage)
   const outdated = useWorkspaceStore((state) => state.outdated)
+  const importFailed = useWorkspaceStore((state) => state.importFailed)
   const failure = useWorkspaceStore((state) => state.failure)
   const [dismissed, setDismissed] = useState(false)
 
@@ -21,14 +22,14 @@ export function WorkspaceNotices({ welcome }: WorkspaceNoticesProps) {
     if (failure) toast.error(t(`storage.notSaved.${failure.reason}`))
   }, [failure, t])
 
-  if (outdated)
+  if (outdated || importFailed)
     return (
       <WorkspaceBannerUI
-        problem="outdated"
+        problem={outdated ? "outdated" : "importFailed"}
         onReload={() => window.location.reload()}
       />
     )
-  if (storage === "saved" || welcome || dismissed) return null
+  if (storage === "saved" || withoutStorage || dismissed) return null
   return (
     <WorkspaceBannerUI problem={storage} onDismiss={() => setDismissed(true)} />
   )

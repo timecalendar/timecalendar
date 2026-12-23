@@ -110,6 +110,174 @@ describe("openWorkspace", () => {
   })
 })
 
+const calendar = { id: "c1", token: "token-one", name: "L3" }
+const leave = (block: object) =>
+  localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(block))
+/** Opens the page once more; the rows outlive it. */
+const reopen = async (backend: WorkspaceBackend) => {
+  await closeWorkspace()
+  return openWorkspace(() => Promise.resolve({ ...backend, close: () => {} }))
+}
+/** Every state seen while `run` runs. */
+const watchReady = async (run: () => Promise<unknown>) => {
+  const seen: number[] = []
+  const stop = useWorkspaceStore.subscribe(({ status, calendars }) => {
+    if (status === "ready") seen.push(calendars.length)
+  })
+  await run()
+  stop()
+  return seen
+}
+
+describe("the first comparison with the old block", () => {
+  it("ends before the page is ready, after a return to the old version", async () => {
+    const backend = createMemoryBackend()
+    leave({ calendars: [] })
+    await reopen(backend)
+    leave({ calendars: [calendar] })
+    const seen = await watchReady(() => reopen(backend))
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).not.toContain(0)
+  })
+
+  it("brings the calendars in without their timetables when those do not fit", async () => {
+    const backend = fullStorage((table) => table === "timetables")
+    leave({ calendars: [] })
+    await reopen(backend)
+    leave({
+      calendars: [calendar],
+      subjects: { algo: { rawTitle: "Algo", note: "PC" } },
+      eventCache: {
+        "token-one": {
+          syncedAt: "2026-12-11T10:00:00.000Z",
+          events: [makeEventData()],
+        },
+      },
+    })
+    await reopen(backend)
+    expect(state().calendars).toHaveLength(1)
+    expect(state().subjects.algo?.note).toBe("PC")
+    expect(state()).toMatchObject({ storage: "saved", importFailed: false })
+  })
+
+  it("says so when it fails, and once a later one worked, no longer", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    leave({ calendars: [calendar] })
+    await reopen(backend)
+    expect(state().importFailed).toBe(false)
+    full = true
+    leave({
+      calendars: [calendar, { ...calendar, id: "c2", token: "token-two" }],
+    })
+    await reopen(backend)
+    expect(state()).toMatchObject({ status: "ready", importFailed: true })
+    expect(state().calendars).toHaveLength(1)
+    full = false
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: LEGACY_STORAGE_KEY }),
+    )
+    await vi.waitFor(() => expect(state().calendars).toHaveLength(2))
+    expect(state().importFailed).toBe(false)
+  })
+
+  it("shows the old calendars in memory when none can be saved", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    leave({ calendars: [] })
+    await reopen(backend)
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "Neuve" })
+    full = true
+    leave({ calendars: [calendar] })
+    const seen = await watchReady(() => reopen(backend))
+    expect(seen).not.toContain(0)
+    expect(state()).toMatchObject({ status: "ready", storage: "full" })
+    expect(state().calendars).toHaveLength(1)
+    // What is only in the database is shown too.
+    expect(state().subjects.algo?.note).toBe("Neuve")
+  })
+
+  it("never gives an empty workspace when the rows cannot be read", async () => {
+    const memory = createMemoryBackend()
+    await openWorkspace(() =>
+      Promise.resolve({
+        ...memory,
+        watch: (_table, _onRows, onError) => {
+          onError(new Error("no"))
+          return () => {}
+        },
+      }),
+    )
+    expect(state()).toMatchObject({ status: "loading", storage: "saved" })
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      "[calendar store] read: Error",
+    )
+  })
+
+  it("does not say that an outdated page has no calendar", async () => {
+    leave({ calendars: [calendar] })
+    await openWorkspace(() => {
+      useWorkspaceStore.setState({ outdated: true })
+      return Promise.resolve(createMemoryBackend())
+    })
+    expect(state()).toMatchObject({ status: "loading", outdated: true })
+  })
+})
+
+describe("a comparison that takes long", () => {
+  /** Another tab keeps every write waiting. */
+  const busy = (backend: WorkspaceBackend) => {
+    let free = () => {}
+    const waiting = new Promise<void>((resolve) => (free = resolve))
+    return {
+      free: () => free(),
+      backend: {
+        ...backend,
+        close: () => {},
+        transaction: ((work) =>
+          waiting.then(() =>
+            backend.transaction(work),
+          )) as WorkspaceBackend["transaction"],
+      },
+    }
+  }
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it("shows the saved calendars after a few seconds, and compares later", async () => {
+    const backend = createMemoryBackend()
+    leave({ calendars: [calendar] })
+    await reopen(backend)
+    await closeWorkspace()
+    leave({ calendars: [{ ...calendar, name: "M1" }] })
+    const other = busy(backend)
+    const opening = openWorkspace(() => Promise.resolve(other.backend))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(state().status).toBe("loading")
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(state().status).toBe("ready")
+    expect(state().calendars[0]?.name).toBe("L3")
+    other.free()
+    await opening
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state().calendars[0]?.name).toBe("M1")
+  })
+
+  it("stays in loading while there is no calendar to show", async () => {
+    leave({ calendars: [calendar] })
+    const other = busy(createMemoryBackend())
+    const opening = openWorkspace(() => Promise.resolve(other.backend))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(state().status).toBe("loading")
+    const seen = await watchReady(async () => {
+      other.free()
+      await opening
+    })
+    expect(seen).not.toContain(0)
+    expect(state().calendars).toHaveLength(1)
+  })
+})
+
 describe("saveEdit", () => {
   it("shows what another tab saves, and takes back its own edit only", async () => {
     const backend = await openTestWorkspace()

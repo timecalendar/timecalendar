@@ -8,11 +8,7 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import {
-  importLegacyBlock,
-  LEGACY_IMPORT_KEY,
-  withImportLock,
-} from "./legacyImport"
+import { importLegacyBlock, withImportLock } from "./legacyImport"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
@@ -30,7 +26,11 @@ import {
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
 import { EMPTY_WORKSPACE } from "./workspaceDefaults"
 import * as edits from "./workspaceEdits"
-import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
+import {
+  TABLE_KEYS,
+  type WorkspaceRows,
+  type WorkspaceTable,
+} from "./workspaceRows"
 import {
   mergeTimetables,
   toExamOverrides,
@@ -48,13 +48,15 @@ import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
 export type StorageMode = "saved" | "blocked" | "full"
 
 export type WorkspaceStore = WorkspaceState & {
-  /** Until "ready", an empty workspace only means that it was not read yet. */
+  /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
   storage: StorageMode
   /** This page's code is older than the database: it can no longer save. */
   outdated: boolean
   /** The last edit that was not saved; a new object each time. */
   failure: { reason: SaveFailure } | null
+  /** What the previous version of the page saved could not all be brought in. */
+  importFailed: boolean
 }
 
 const INITIAL: WorkspaceStore = {
@@ -63,6 +65,7 @@ const INITIAL: WorkspaceStore = {
   storage: "saved",
   outdated: false,
   failure: null,
+  importFailed: false,
 }
 
 /** Select narrowly: `useWorkspaceStore((state) => state.calendars)`. */
@@ -74,48 +77,50 @@ type OpenWorkspace = { backend: WorkspaceBackend; close: () => void }
 
 let opened: Promise<OpenWorkspace> | null = null
 
-/** Fills the store from the rows and follows every change; resolves once read. */
+/** Reads the rows and follows every change; `show` lets them into the store. */
 function mirror(backend: WorkspaceBackend) {
   const rows: Partial<{ [T in WorkspaceTable]: WorkspaceRows[T][] }> = {}
   const stops: (() => void)[] = []
-  const loaded = new Promise<void>((resolve, reject) => {
-    const show = (changed: WorkspaceTable | null) => {
-      const { calendars, subjects, classMarks, timetables } = rows
-      if (!calendars || !subjects || !classMarks || !timetables) return
-      const first = getState().status === "loading"
-      const all = first || changed === null
-      setState((state) => {
-        const next: Partial<WorkspaceStore> = { status: "ready" }
-        if (all || changed === "calendars")
-          next.calendars = toSavedCalendars(calendars)
-        if (all || changed === "subjects")
-          next.subjects = toSubjectRules(subjects)
-        if (all || changed === "subjects" || changed === "classMarks")
-          next.examOverrides = toExamOverrides(subjects, classMarks)
-        if (all || changed === "timetables")
-          next.eventCache = mergeTimetables(
-            timetables,
-            state.eventCache,
-            next.calendars ?? state.calendars,
-          )
-        return next
-      })
-      if (first) resolve()
-    }
+  let shown = false
+  const publish = (changed: WorkspaceTable | null) => {
+    const { calendars, subjects, classMarks, timetables } = rows
+    if (!calendars || !subjects || !classMarks || !timetables) return
+    const all = changed === null
+    setState((state) => {
+      const next: Partial<WorkspaceStore> = { status: "ready" }
+      if (all || changed === "calendars")
+        next.calendars = toSavedCalendars(calendars)
+      if (all || changed === "subjects")
+        next.subjects = toSubjectRules(subjects)
+      if (all || changed === "subjects" || changed === "classMarks")
+        next.examOverrides = toExamOverrides(subjects, classMarks)
+      if (all || changed === "timetables")
+        next.eventCache = mergeTimetables(
+          timetables,
+          state.eventCache,
+          next.calendars ?? state.calendars,
+        )
+      return next
+    })
+  }
+  /** Once everything is read: whether there is a calendar. */
+  const loaded = new Promise<boolean>((resolve, reject) => {
     const watch = <T extends WorkspaceTable>(table: T) =>
       stops.push(
         backend.watch(
           table,
           (next) => {
             Object.assign(rows, { [table]: next })
-            show(table)
+            if (shown) publish(table)
+            const { calendars, subjects, classMarks, timetables } = rows
+            if (calendars && subjects && classMarks && timetables)
+              resolve(calendars.length > 0)
           },
           (error) => {
             reject(error)
             // The first read has its own answer to a failure, and an outdated
             // page is expected to stop reading.
-            const { outdated, status } = getState()
-            if (status === "ready" && !outdated)
+            if (shown && !getState().outdated)
               reportStoreError(`read ${table}`, error)
           },
         ),
@@ -125,7 +130,16 @@ function mirror(backend: WorkspaceBackend) {
     watch("classMarks")
     watch("timetables")
   })
-  return { loaded, stop: () => stops.forEach((stop) => stop()) }
+  // Nobody waits for a view that another one replaced.
+  loaded.catch(() => undefined)
+  return {
+    loaded,
+    show: () => {
+      shown = true
+      publish(null)
+    },
+    stop: () => stops.forEach((stop) => stop()),
+  }
 }
 
 /** The write of every edit, refresh and import; refused on an outdated page. */
@@ -139,63 +153,79 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   }
 }
 
-const importInto = (backend: WorkspaceBackend, withTimetables = true) =>
-  withImportLock(() => write(backend, importLegacyBlock({ withTimetables })))
+/** Whether the old block brought something in, or why it could not. */
+type Comparison = { changed: boolean; error?: unknown }
 
-/** The first import; without the timetables when they do not fit. */
-const importEverything = (backend: WorkspaceBackend) =>
-  importInto(backend).catch((error: unknown) => {
-    if (failureOf(error) !== "full") throw error
-    return importInto(backend, false)
+/** Compares the old block with the last import; never rejects. */
+async function compareOldBlock(backend: WorkspaceBackend): Promise<Comparison> {
+  const compare = (withTimetables: boolean) =>
+    withImportLock(() => write(backend, importLegacyBlock({ withTimetables })))
+  try {
+    const { value: changed } = await compare(true).catch((error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      // The server can send the timetables again, and nothing else.
+      return compare(false)
+    })
+    return { changed }
+  } catch (error) {
+    if (failureOf(error) !== "outdated") reportStoreError("import", error)
+    return { changed: false, error }
+  }
+}
+
+/** An outdated page already asks to be reloaded, which imports again. */
+const tellImport = ({ error }: Comparison) =>
+  setState({
+    importFailed: error !== undefined && failureOf(error) !== "outdated",
   })
 
 async function openBackend(): Promise<WorkspaceBackend> {
-  let backend: WorkspaceBackend | null = null
   try {
-    backend = await openLocalDatabase(() => setState({ outdated: true }))
-    if (getState().outdated) return backend
-    const imported = await backend.transaction((tables) =>
-      tables.get("meta", LEGACY_IMPORT_KEY),
-    )
-    if (!imported) await importEverything(backend)
-    return backend
+    return await openLocalDatabase(() => setState({ outdated: true }))
   } catch (error) {
-    backend?.close()
-    return openInMemory(error)
+    reportStoreError("open", error)
+    setState({ storage: "blocked" })
+    return createMemoryBackend()
   }
 }
 
 /**
- * Rows for this visit only. The student still finds their calendars: the old
- * block is only read, so it is imported for good at a visit that can save.
+ * A copy of the workspace for this visit only, with what the old block holds.
+ * That block is only read, so it is imported for good at a visit that can save.
  */
-async function openInMemory(error: unknown): Promise<WorkspaceBackend> {
-  reportStoreError("open", error)
-  setState({ storage: failureOf(error) === "full" ? "full" : "blocked" })
+async function copyInMemory(saved: WorkspaceBackend) {
   const memory = createMemoryBackend()
+  for (const table of Object.keys(TABLE_KEYS) as WorkspaceTable[]) {
+    const rows = await saved.transaction((tables) => tables.all(table))
+    await memory.transaction(async (tables) => {
+      for (const row of rows) await tables.put(table, row)
+    })
+  }
   await writeWorkspace(memory, importLegacyBlock())
   return memory
 }
 
-function followOtherTabs(backend: WorkspaceBackend) {
-  const importChanges = () =>
-    void importInto(backend).catch((error: unknown) => {
-      if (failureOf(error) !== "outdated") reportStoreError("import", error)
-    })
+function followOtherTabs(backendNow: () => WorkspaceBackend) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === LEGACY_STORAGE_KEY) importChanges()
+    if (event.key === LEGACY_STORAGE_KEY)
+      void compareOldBlock(backendNow()).then(tellImport)
     if (event.key === PREFERENCES_STORAGE_KEY)
       setState({ preferences: readPreferences() })
   }
   window.addEventListener("storage", onStorage)
-  // What an old tab saved while no page of this version was open.
-  importChanges()
   return () => window.removeEventListener("storage", onStorage)
 }
+
+/** Another tab can keep the comparison waiting: not the student. */
+const COMPARISON_PATIENCE_MS = 3000
 
 /**
  * Opens the workspace, once per page: imports what the old block holds, fills
  * the store and follows the other tabs. Tests give their own `backend`.
+ *
+ * The page is ready once the old block was compared with the rows: before that,
+ * a student who comes back from the old version would see calendars missing. It
+ * stays in loading, never empty, when the calendars cannot be known.
  */
 export function openWorkspace(
   open: () => Promise<WorkspaceBackend> = openBackend,
@@ -203,17 +233,40 @@ export function openWorkspace(
   opened ??= (async () => {
     setState({ preferences: readPreferences() })
     let backend = await open()
+    const unfollow = followOtherTabs(() => backend)
+    // Read at once: most of the time the comparison finds nothing new.
     let view = mirror(backend)
+    const comparing = compareOldBlock(backend)
     try {
-      await view.loaded
+      const comparison = await Promise.race([
+        comparing,
+        patienceLost(view.loaded),
+      ])
+      if (comparison === "late") {
+        void comparing.then(tellImport)
+      } else {
+        if (comparison.changed) {
+          view.stop()
+          view = mirror(backend)
+        }
+        const { error } = comparison
+        const hasCalendars = await view.loaded
+        if (error !== undefined && !hasCalendars && !getState().outdated) {
+          const memory = await copyInMemory(backend)
+          view.stop()
+          backend.close()
+          setState({
+            storage: failureOf(error) === "full" ? "full" : "blocked",
+          })
+          backend = memory
+          view = mirror(backend)
+          await view.loaded
+        } else tellImport(comparison)
+      }
+      if (await isKnown(view.loaded)) view.show()
     } catch (error) {
-      view.stop()
-      backend.close()
-      backend = await openInMemory(error)
-      view = mirror(backend)
-      await view.loaded
+      reportStoreError("read", error)
     }
-    const unfollow = followOtherTabs(backend)
     return {
       backend,
       close: () => {
@@ -224,6 +277,17 @@ export function openWorkspace(
     }
   })()
   return opened
+}
+
+/** An outdated page could not import: it does not know that there is nothing. */
+const isKnown = async (hasCalendars: Promise<boolean>) =>
+  (await hasCalendars) || !getState().outdated
+
+/** "late" after a few seconds, only when there are calendars to show. */
+async function patienceLost(hasCalendars: Promise<boolean>): Promise<"late"> {
+  await new Promise((resolve) => setTimeout(resolve, COMPARISON_PATIENCE_MS))
+  if (await hasCalendars.catch(() => false)) return "late"
+  return new Promise(() => {})
 }
 
 /** Closes the workspace and empties the store (tests). */
@@ -336,7 +400,7 @@ export const workspaceActions = {
     saveEdit(edits.setEventExamStatus(...args)),
 }
 
-/** Opens the workspace with the page; false until it is read. */
+/** Opens the workspace with the page; false until it is ready. */
 export function useOpenWorkspace(): boolean {
   useEffect(() => {
     void openWorkspace()

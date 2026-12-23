@@ -339,14 +339,17 @@
     "blocked": "This browser blocks storage. Your changes will disappear when you close it.",
     "full": "This browser’s storage is full. Your changes will disappear when you close it.",
     "outdated": "This page is out of date. Reload it to keep editing your timetable.",
+    "importFailed": "Some of your recent changes are not shown yet. Reload the page to try again.",
     "reload": "Reload",
     "dismiss": "Close",
+    "keptUntilClose": "Change kept until you close the page.",
     "notSaved": {
       "full": "This browser’s storage is full. Your change was not saved.",
       "failed": "Your change was not saved. Try again.",
       "outdated": "Your change was not saved. Reload the page."
     },
-    "loading": "Opening your timetable"
+    "loading": "Opening your timetable",
+    "slowLoading": "This is taking longer than expected. Reload the page."
   },
   "welcome": {
     "title": "Add your timetable",

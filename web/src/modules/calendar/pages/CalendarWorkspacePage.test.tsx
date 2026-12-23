@@ -413,6 +413,19 @@ describe("CalendarWorkspacePage: opening and saving", () => {
     ).toBeVisible()
   })
 
+  it("says that changes of the old version could not be brought in", async () => {
+    await renderPage()
+    await screen.findByRole("heading", { name: /Ajoutez votre emploi/i })
+    act(() => useWorkspaceStore.setState({ importFailed: true }))
+    const banner = await screen.findByRole("alert")
+    expect(banner).toHaveTextContent(
+      "Certains de vos changements récents ne sont pas encore affichés.",
+    )
+    expect(
+      within(banner).getByRole("button", { name: "Recharger" }),
+    ).toBeVisible()
+  })
+
   it("offers to reload an outdated page, and never reloads by itself", async () => {
     await renderPage()
     await screen.findByRole("heading", { name: /Ajoutez votre emploi/i })

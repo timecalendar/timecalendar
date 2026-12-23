@@ -9,19 +9,22 @@ export type WorkspaceBannerUIProps =
       onDismiss: () => void
     }
   | {
-      /** A newer version is open in another tab: this one cannot save. */
-      problem: "outdated"
+      /**
+       * A newer version is open in another tab and this one cannot save, or
+       * what the previous version saved could not all be brought in.
+       */
+      problem: "outdated" | "importFailed"
       onReload: () => void
     }
 
-/** Says above the timetable why edits are not kept. */
+/** Says above the timetable why edits are not kept, or are missing. */
 export function WorkspaceBannerUI(props: WorkspaceBannerUIProps) {
   const { t } = useTranslation("calendar")
   return (
     <Alert
       severity="warning"
       sx={{ flexShrink: 0, borderRadius: 0 }}
-      {...(props.problem === "outdated"
+      {...("onReload" in props
         ? {
             action: (
               <Button color="inherit" size="small" onClick={props.onReload}>
