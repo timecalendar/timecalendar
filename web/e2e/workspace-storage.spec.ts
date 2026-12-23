@@ -214,12 +214,16 @@ const recordWrites = (page: Page) =>
         const read = this.get(row.id) as IDBRequest<SavedCalendar | undefined>
         read.addEventListener("success", () => {
           // A refresh writes the calendar too, with its own date.
-          if (read.result && read.result.lastSyncedAt === row.lastSyncedAt)
-            writes.push({
-              id: row.id,
-              before: read.result.visible,
-              after: row.visible,
-            })
+          const before = read.result
+          if (!before || before.lastSyncedAt !== row.lastSyncedAt) return
+          const write = {
+            id: row.id,
+            before: before.visible,
+            after: row.visible,
+          }
+          this.transaction.addEventListener("complete", () => {
+            writes.push(write)
+          })
         })
       }
       return put.apply(this, args)

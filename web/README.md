@@ -42,13 +42,22 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A later version of the database may add tables, and never remove one: a tab
   of the previous version can still be open.
 - `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It
-  is never written. At each start, before the page is ready, it is compared with
-  what the last import read (`legacyImport.ts`): only a value that is there and
-  valid counts as an edit, and an item that is missing never counts as deleted.
+  is never written. Every write, the one at the start included, first compares it
+  with what the last import read (`legacyImport.ts`), in the same transaction:
+  an edit is then newer than all it holds. Only a value that is there and valid
+  counts as an edit, and an item that is missing never counts as deleted.
+- A block that cannot be read is not an absent block: nothing is recorded as
+  imported, and an edit made meanwhile stays when the block can be read again.
+- A write reads first, then sends all its changes at once: a page that closes
+  saves all of it or nothing. When the storage is full, the whole write is tried
+  again without the timetables, which the server can send again.
 - The version before cut titles and class ids at 300 characters. Rows use whole
-  ones, and `cutItems.ts` gives a cut one to the only whole one that it fits.
+  ones, and `cutItems.ts` gives a cut one to the only whole one that it fits,
+  also when an edit comes from a screen that still shows the cut one.
 - A class mark is keyed by `getIdOnlyMarkKey` of
-  `@timecalendar/client-core/classes`, with the id of the class next to it.
+  `@timecalendar/client-core/classes`, with the id of the class next to it. An
+  id that an account cannot use, such as one above 512 bytes, has a key of this
+  browser only (`classMarkKey`).
 
 ## Getting started
 
