@@ -153,6 +153,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// A failed request waits for its real second try, which a busy machine slows.
+vi.setConfig({ testTimeout: 20_000 })
+
 describe("WorkspaceToolbar: coming back to the tab", () => {
   it("sends nothing after 14 minutes and one request after 15", async () => {
     await openPage()
@@ -191,6 +194,22 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
     expect(requests).toHaveLength(2)
     await returnAt(29)
     expect(requests).toHaveLength(3)
+  })
+
+  it("forgets a failure after a success, even when the clock went back", async () => {
+    await openPage()
+    serverDown = true
+    await returnAt(60)
+    await findFailure()
+    serverDown = false
+    const sent = requests.length
+    // The clock is put right: the success is dated one minute before the failure.
+    setMinute(59)
+    await userEvent.click(screen.getByRole("button", { name: /^Échec/ }))
+    await waitFor(() => expect(requests).toHaveLength(sent + 1))
+    await settled()
+    await returnAt(66)
+    expect(requests).toHaveLength(sent + 1)
   })
 
   it("counts an import, which refreshes every calendar", async () => {

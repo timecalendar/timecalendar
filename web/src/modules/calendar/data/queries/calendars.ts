@@ -33,15 +33,16 @@ type SyncQueryData = {
 /** What this tab's requests for the current calendars gave so far. */
 export type CalendarSyncHistory = {
   allSyncedAt: string | undefined
-  /** Milliseconds since the epoch; 0 when no request failed. */
+  /** Milliseconds since the epoch; 0 unless the latest request failed. */
   failedAt: number
 }
 
 const syncHistory = (query: {
-  state: { data?: SyncQueryData; errorUpdatedAt: number }
+  state: { data?: SyncQueryData; status: string; errorUpdatedAt: number }
 }): CalendarSyncHistory => ({
   allSyncedAt: query.state.data?.syncedAt,
-  failedAt: query.state.errorUpdatedAt,
+  // React Query keeps the time of an old failure after a success.
+  failedAt: query.state.status === "error" ? query.state.errorUpdatedAt : 0,
 })
 
 /**
