@@ -11,6 +11,7 @@ import {
   readDetails,
   readFields,
   readFieldStates,
+  readJsonObject,
   type RecordDetails,
   type RecordFields,
   type RecordKind,
@@ -68,7 +69,24 @@ type Change<K extends RecordKind> = {
    * typed it: an account receives it without a time, and an undo leaves it.
    */
   isRepair?: true | undefined
-} & Partial<OnServer<K>>
+} & Partial<OnServer<K>> &
+  (K extends "classMark"
+    ? { shown?: ShownMarks | undefined }
+    : { shown?: never })
+
+/**
+ * What the class showed before the edit, for each mark that the edit names:
+ * `hidden` and `exam` of its `MarkedClass` (`matchClassMarks`).
+ *
+ * The rule for T10: a change of a mark goes to every record of the class, in one
+ * call, and each edit carries the same `shown`. A record that had no value then goes
+ * back to what the class showed. Without it, it goes back to an emptied mark, which
+ * hides that of the other records. It cannot go back to "never set": an account may
+ * already have the edit.
+ */
+type ShownMarks = {
+  [K in "exam" | "hidden"]?: RecordFields["classMark"][K] | undefined
+}
 
 type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
 
@@ -169,15 +187,23 @@ interface AccountHooks {
 
 type Restored = Extract<StudentEdit, { do: "create" }>
 
+interface TaskList {
+  /** Its tasks before the call, and after it: filled at the end. */
+  before: readonly string[]
+  after: string[]
+  /** An undo finds it as the call it takes back left it. */
+  isUnchanged: boolean
+}
+
 interface Context {
   tx: Writer
   now: string
   byStudent: boolean
   hooks: AccountHooks
-  /** Events that came back under another id. */
-  restoredEvents: Map<string, string>
+  /** The ids of what came back, by kind and former id. */
+  restored: Map<string, string>
   /** Lists of tasks to number again, by the id of their class or event. */
-  lists: Set<string>
+  lists: Map<string, TaskList>
   /** Tasks to place in their list, with the place an undo gives. */
   moved: Map<string, number | undefined>
 }
@@ -215,6 +241,7 @@ function diff(
   kind: RecordKind,
   { row, states }: { row?: Row; states: Record<string, FieldState> },
   fields: Fields,
+  shown: Fields = {},
 ) {
   const { fields: columns, neverCleared } = KIND_TABLES[kind]
   const known = row ? fieldsOf(tx, kind, row) : {}
@@ -240,13 +267,21 @@ function diff(
       const stored = column.write(value)
       // As it will be read: one instant can be written in two ways.
       const next = column.read(stored, () => false)
-      if (canonicalJson(next) === canonicalJson(known[name])) continue
+      if (canonicalJson(next) === canonicalJson(known[name])) {
+        // Until now it was a guess, that a new event with this id would change.
+        // Kept here, and nothing to tell: the owner is the same.
+        if (name === "owner" && row && !readJsonObject(row.owner))
+          Object.assign(patch, stored)
+        continue
+      }
       if (name === "class" && known.class !== undefined) continue
       Object.assign(patch, stored)
       delete nextStates[name]
     }
-    // A task that was never ticked goes back to "not done".
-    before[name] = known[name] ?? (name === "done" ? false : null)
+    // A task that was never ticked goes back to "not done", and a mark that was
+    // never set to what the class showed.
+    const unset = name === "done" ? false : (shown[name] ?? null)
+    before[name] = name in known ? known[name] : unset
   }
 
   const changed = Object.keys(before).length > 0
@@ -303,6 +338,7 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
       unavailableSince: row?.unavailableSince ?? now,
     }),
     ...edit.details,
+    listAfter: undefined,
   })
 }
 
@@ -332,23 +368,32 @@ const withoutUndefined = (row: Row): Row =>
 
 type Save = Extract<StudentEdit, { do: "change" | "create" }>
 
+/** The present id of an item: this call can have brought it back under another. */
+function presentId(
+  { restored }: Context,
+  kind: RecordKind,
+  record: string,
+): string {
+  const id = idOf(kind, record)
+  return restored.get(`${kind} ${id}`) ?? id
+}
+
 /** The id of the item, and the fields, after an undo that needed new ids. */
 function resolveRestored(context: Context, edit: Save) {
-  const { tx, hooks, restoredEvents } = context
-  const fields: Fields = { ...edit.fields }
-  let id = idOf(edit.kind, edit.record)
+  const { tx, hooks, restored } = context
   if (edit.do === "create" && edit.isRestored) {
-    const asked = id
-    id = hooks.idOfRestored?.(edit, tx) ?? asked
-    if (edit.kind === "personalEvent") restoredEvents.set(asked, id)
+    const id = idOf(edit.kind, edit.record)
+    restored.set(`${edit.kind} ${id}`, hooks.idOfRestored?.(edit, tx) ?? id)
   }
+  const fields: Fields = { ...edit.fields }
   if (edit.kind === "task" && edit.fields.owner) {
     const { owner } = edit.fields
-    const event =
-      "personalEvent" in owner && restoredEvents.get(owner.personalEvent)
-    if (event) fields.owner = { personalEvent: event }
+    if ("personalEvent" in owner)
+      fields.owner = {
+        personalEvent: presentId(context, "personalEvent", owner.personalEvent),
+      }
   }
-  return { id, fields }
+  return { id: presentId(context, edit.kind, edit.record), fields }
 }
 
 function announce(
@@ -374,6 +419,7 @@ function save(context: Context, edit: Save): Outcome {
       .where(eq(userCalendars.id, edit.calendar.id))
       .get()
   const beside = besideFields(edit, row, now)
+  const shown = edit.do === "change" ? edit.shown : undefined
   const reduce = (
     action: ReducedEdit["do"],
     record: string,
@@ -394,12 +440,18 @@ function save(context: Context, edit: Save): Outcome {
       return { record: id, outcome: "missing" }
     const base = newRow(kind, id, now)
     const states = readFieldStates(kind, base)
-    const { changed, patch, before } = diff(context, kind, { states }, fields)
+    const { changed, patch, before } = diff(
+      context,
+      kind,
+      { states },
+      fields,
+      shown,
+    )
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
     if (changed) announce(context, reduce(edit.do, id, before), [])
     if (kind === "task") {
-      openList(context, (patch.eventUid as string).trim())
+      openList(context, (patch.eventUid as string).trim(), edit.details)
       moved.set(id, beside.order as number | undefined)
     }
     tx.insert(table)
@@ -424,6 +476,7 @@ function save(context: Context, edit: Save): Outcome {
     kind,
     { row, states },
     fields,
+    shown,
   )
   if (changed)
     announce(context, reduce("change", record, before), [{ kind, row }])
@@ -440,7 +493,7 @@ function save(context: Context, edit: Save): Outcome {
     ("position" in patch || nextList !== list || "order" in beside)
   if (isTaskMoved) {
     openList(context, list!)
-    openList(context, nextList!)
+    openList(context, nextList!, edit.details)
     moved.set(id, beside.order as number | undefined)
     // Its place, now that its list is numbered.
     row = findRows(tx, kind, id)[0]!
@@ -469,7 +522,7 @@ function save(context: Context, edit: Save): Outcome {
           edit,
           record,
           before,
-          isTaskMoved ? { order: row.order } : undefined,
+          isTaskMoved ? placeOf(context, row) : undefined,
         )
       : [],
   }
@@ -489,7 +542,8 @@ function undoChange(
       ([name, value]) => value !== null || !neverCleared.has(name),
     ),
   )
-  return Object.keys(fields).length > 0
+  // A position cannot be emptied, but a task that had none goes back to its place.
+  return Object.keys(fields).length > 0 || details
     ? [
         {
           do: "change",
@@ -502,8 +556,14 @@ function undoChange(
     : []
 }
 
+/** The place of a task, for the edit that brings it back there. */
+const placeOf = ({ lists }: Context, row: Row): RecordDetails["task"] => ({
+  order: row.order as number,
+  listAfter: lists.get((row.eventUid as string).trim())!.after,
+})
+
 const undoDelete = (
-  tx: Writer,
+  context: Context,
   kind: "personalEvent" | "task",
   record: string,
   row: Row,
@@ -512,8 +572,11 @@ const undoDelete = (
     do: "create",
     kind,
     record,
-    fields: fieldsOf(tx, kind, row),
-    details: readDetails(kind, row),
+    fields: fieldsOf(context.tx, kind, row),
+    details: {
+      ...readDetails(kind, row),
+      ...(kind === "task" && placeOf(context, row)),
+    },
     isRestored: true,
   }) as StudentEdit
 
@@ -522,7 +585,7 @@ function remove(
   { kind, record }: Extract<StudentEdit, { do: "delete" }>,
 ): Outcome {
   const { tx } = context
-  const id = idOf(kind, record)
+  const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
   let rows = findRows(tx, kind, id)
   if (rows.length === 0) return { record: id, outcome: "missing" }
@@ -537,15 +600,15 @@ function remove(
       return "personalEvent" in owner
     })
     undo.push(
-      undoDelete(tx, kind, id, rows[0]!),
-      ...tasks.map((task) => undoDelete(tx, "task", task.uuid, task)),
+      undoDelete(context, kind, id, rows[0]!),
+      ...tasks.map((task) => undoDelete(context, "task", task.uuid, task)),
     )
   }
   if (kind === "task") {
     const list = (rows[0]!.eventUid as string).trim()
     openList(context, list)
     rows = findRows(tx, kind, id)
-    undo.push(undoDelete(tx, kind, id, rows[0]!))
+    undo.push(undoDelete(context, kind, id, rows[0]!))
   }
   announce(context, { do: "delete", kind, record: id, fields: {} }, [
     { kind, row: rows[0]! },
@@ -629,27 +692,42 @@ function numberTasks(
         .run()
 }
 
-/** Before the first change of a list: from here `order` is a place in it. */
-function openList({ tx, lists }: Context, eventUid: string): void {
-  if (lists.has(eventUid)) return
-  lists.add(eventUid)
-  numberTasks(tx, listOf(tx, eventUid))
+/**
+ * Before the first change of a list: from here `order` is a place in it. An undo
+ * gives the `listAfter` of the call it takes back.
+ */
+function openList(
+  { tx, lists }: Context,
+  eventUid: string,
+  { listAfter }: Row = {},
+): void {
+  let list = lists.get(eventUid)
+  if (!list) {
+    const tasks = listOf(tx, eventUid)
+    numberTasks(tx, tasks)
+    const before = tasks.map(({ uuid }) => uuid)
+    list = { before, after: [], isUnchanged: false }
+    lists.set(eventUid, list)
+  }
+  if (canonicalJson(listAfter) === canonicalJson(list.before))
+    list.isUnchanged = true
 }
 
 /**
  * At the end of the call: keeps the integer `order`, which today's lists and an
  * older build sort on, in line with `position`.
  */
-function settleList({ tx, moved }: Context, eventUid: string): void {
+function settleList({ tx, lists, moved }: Context, eventUid: string): void {
+  const list = lists.get(eventUid)!
   const tasks = listOf(tx, eventUid)
-  numberTasks(
-    tx,
-    placeTasks(
-      tasks.filter(({ uuid }) => !moved.has(uuid)),
-      tasks.filter(({ uuid }) => moved.has(uuid)),
-      moved,
-    ),
+  const placed = placeTasks(
+    tasks.filter(({ uuid }) => !moved.has(uuid)),
+    tasks.filter(({ uuid }) => moved.has(uuid)),
+    moved,
+    list.isUnchanged,
   )
+  numberTasks(tx, placed)
+  list.after.push(...placed.map(({ uuid }) => uuid))
 }
 
 function write(context: Context, change: DeviceWrite): Outcome {
@@ -690,12 +768,12 @@ export function createRecordWriter(
         now: now.toISOString(),
         byStudent,
         hooks,
-        restoredEvents: new Map(),
-        lists: new Set(),
+        restored: new Map(),
+        lists: new Map(),
         moved: new Map(),
       }
       const outcomes = changes.map((change) => write(context, change))
-      for (const list of context.lists) settleList(context, list)
+      for (const list of context.lists.keys()) settleList(context, list)
       return {
         records: outcomes.map(({ record, outcome }) => ({ record, outcome })),
         // The last write is taken back first.

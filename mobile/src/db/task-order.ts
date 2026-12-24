@@ -23,12 +23,14 @@ const isSorted = (tasks: readonly PlacedTask[]): boolean =>
  * `rest` is in the order the student last saw. It can disagree with the positions:
  * an older version moves tasks and knows nothing of positions. So the list is never
  * sorted again. Each task goes where its position fits, and a task that an undo
- * brings back goes to its former place (`places`, from 1).
+ * brings back goes to its former place (`places`, from 1). That place is exact when
+ * nothing touched the list since. Else it is a guess, and the positions can win.
  */
 export function placeTasks<T extends PlacedTask>(
   rest: readonly T[],
   moved: readonly T[],
   places: ReadonlyMap<string, number | undefined>,
+  isListUnchanged = false,
 ): T[] {
   const back = moved
     .filter(({ uuid }) => places.get(uuid) !== undefined)
@@ -39,7 +41,8 @@ export function placeTasks<T extends PlacedTask>(
 
   // When both parts follow the positions and the whole does not, another device
   // changed the list since: the positions win.
-  const isPlaceKnown = isSorted(asSeen) || !isSorted(rest) || !isSorted(back)
+  const isPlaceKnown =
+    isListUnchanged || isSorted(asSeen) || !isSorted(rest) || !isSorted(back)
   const list = isPlaceKnown ? asSeen : [...rest]
   const others = moved
     .filter(({ uuid }) => !isPlaceKnown || places.get(uuid) === undefined)

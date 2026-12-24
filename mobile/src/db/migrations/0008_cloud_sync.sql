@@ -72,6 +72,7 @@ CREATE TABLE `sync_unknown` (
 ALTER TABLE `checklist_items` ADD `owner` text;--> statement-breakpoint
 ALTER TABLE `checklist_items` ADD `position` text;--> statement-breakpoint
 ALTER TABLE `checklist_items` ADD `field_states` text;--> statement-breakpoint
+ALTER TABLE `personal_events` ADD `exam` text;--> statement-breakpoint
 ALTER TABLE `personal_events` ADD `field_states` text;--> statement-breakpoint
 ALTER TABLE `subject_overrides` ADD `exam` text;--> statement-breakpoint
 ALTER TABLE `subject_overrides` ADD `hidden` integer;--> statement-breakpoint

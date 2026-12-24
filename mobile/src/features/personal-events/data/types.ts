@@ -17,7 +17,10 @@ import {
 // (toISOString()), the property D4's TEXT range query relies on.
 
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
-type PersonalEventRow = Omit<typeof personalEvents.$inferSelect, "fieldStates">
+type PersonalEventRow = Omit<
+  typeof personalEvents.$inferSelect,
+  "exam" | "fieldStates"
+>
 type PersonalEventInsert = typeof personalEvents.$inferInsert
 
 export interface PersonalEvent {

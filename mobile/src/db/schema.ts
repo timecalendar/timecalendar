@@ -76,6 +76,8 @@ export const legacyMigrationReportOutbox = sqliteTable(
 // This file imports drizzle-orm/sqlite-core (lint-banned outside src/db/**),
 // which is why the schema lives in the @/db seam dir.
 //  - Index `(starts_at, ends_at)` serves the calendar window's range scan.
+//  - `exam` ("forced" / "dismissed") is the mark the student put on this event. It
+//    belongs to no class, so it has no row in `class_marks`.
 export const personalEvents = sqliteTable(
   "personal_events",
   {
@@ -87,6 +89,7 @@ export const personalEvents = sqliteTable(
     exportedAt: text("exported_at").notNull(),
     location: text("location"),
     description: text("description"),
+    exam: text("exam"),
     fieldStates: text("field_states"),
   },
   (t) => [index("personal_events_range_idx").on(t.startsAt, t.endsAt)],

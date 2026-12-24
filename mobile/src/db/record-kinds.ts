@@ -74,6 +74,7 @@ export interface RecordFields {
     time: { startsAt: string; endsAt: string }
     location: string | null
     description: string | null
+    exam: ExamMark | null
   }
   task: {
     owner:
@@ -104,6 +105,8 @@ export interface RecordDetails {
   task: {
     /** Its place in its list, from 1, for a task that comes back. */
     order?: number
+    /** The ids of that list when the edit was done: unchanged, the place is exact. */
+    listAfter?: readonly string[]
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null
@@ -284,6 +287,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       time,
       location: column("location"),
       description: column("description"),
+      exam: column("exam"),
     },
     neverCleared: new Set(["title", "color", "time"]),
     details: ["exportedAt"],

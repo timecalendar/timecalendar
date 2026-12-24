@@ -38,6 +38,8 @@ const RECORDS = {
   subject_overrides: 490,
 }
 
+const AT = "2026-10-01T08:00:00.000Z"
+
 let folder: string
 let open: NodeExpoDatabase[] = []
 
@@ -66,7 +68,7 @@ function seed({ sqlite }: NodeExpoDatabase): void {
     for (let i = 0; i < count; i++)
       statement.run(...(row(i) as (string | number | null)[]))
   }
-  const at = "2026-10-01T08:00:00.000Z"
+  const at = AT
   sqlite.exec("BEGIN")
   insert(
     `INSERT INTO user_calendars (id, token, name, school_name, school_id, last_updated_at, created_at, visible)
@@ -205,6 +207,20 @@ it("keeps the content of 6,000 records, and says nothing new about them", async 
     if (!(table in columns)) expect([table, rows]).toEqual([table, []])
 })
 
+it("keeps every personal event, with an exam mark that nobody set", async () => {
+  const database = await start(thisVersion)
+  const marks = database.sqlite
+    .prepare("SELECT exam, count(*) AS n FROM personal_events GROUP BY exam")
+    .all()
+  expect(marks).toEqual([{ exam: null, n: RECORDS.personal_events }])
+  expect(recordsOf(database).readRecord("personalEvent", "pers-1")).toEqual({
+    title: "Révision 1 📚",
+    color: "#1E88E5",
+    time: { startsAt: AT, endsAt: AT },
+    location: "Salle 1",
+  })
+})
+
 it("does nothing the second time", async () => {
   const first = await start(thisVersion)
   const once = dump(first)
@@ -238,7 +254,7 @@ it("works with the previous version again, then with this one", async () => {
       do: "change",
       kind: "personalEvent",
       record: "pers-1",
-      fields: { location: null },
+      fields: { location: null, exam: "forced" },
     },
     {
       do: "change",
@@ -278,6 +294,7 @@ it("works with the previous version again, then with this one", async () => {
   expect(readRecord("personalEvent", "pers-1")).toMatchObject({
     title: "Edited",
     location: "Library",
+    exam: "forced",
   })
   expect(readRecord("personalEvent", "pers-new")).toEqual({
     title: "New",

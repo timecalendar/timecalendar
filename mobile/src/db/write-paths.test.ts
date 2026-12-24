@@ -64,6 +64,18 @@ it("finds no write that is not listed", () => {
   expect(writesFound().filter((path) => !listed.has(path))).toEqual([])
 })
 
-it.each(writePaths)("$file still has $function", ({ file, function: name }) => {
-  expect(read(file)).toMatch(new RegExp(String.raw`\b${name}\b`, "u"))
+const checkInventory = (
+  paths: readonly { file: string; function: string }[],
+) => {
+  // Not `it.each`: it refuses an empty list.
+  for (const { file, function: name } of paths)
+    it(`${file} still has ${name}`, () => {
+      expect(read(file)).toMatch(new RegExp(String.raw`\b${name}\b`, "u"))
+    })
+}
+
+checkInventory(writePaths)
+
+it("second review, 5: an empty inventory is accepted", () => {
+  expect(() => checkInventory([])).not.toThrow()
 })
