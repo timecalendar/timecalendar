@@ -20,3 +20,6 @@ Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` 
 
 **Next action:** when T51 returns, start its review with another model. When T50 returns, check its proofs, merge, tell the
 other threads, start its review, T19 and T42.
+
+**Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document. The second of the two to merge
+generates both clients again, and never merges the generated files by hand.
