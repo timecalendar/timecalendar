@@ -11,6 +11,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
+import { copyPresentClass } from "@/features/event-checklists/data/timetable"
 import { remove, upsert } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
@@ -48,6 +49,12 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 jest.mock("@/db", () => {
   const actual = jest.requireActual<Record<string, () => void>>("@/db")
   return { ...actual, writeStudentEdits: jest.fn(actual.writeStudentEdits) }
+})
+jest.mock("@/features/event-checklists/data/timetable", () => {
+  const actual = jest.requireActual<Record<string, () => void>>(
+    "@/features/event-checklists/data/timetable",
+  )
+  return { ...actual, copyPresentClass: jest.fn(actual.copyPresentClass) }
 })
 
 let database: NodeExpoDatabase
@@ -96,6 +103,14 @@ describe("a mark of a class", () => {
     expect(readMarkTable()).toHaveLength(1)
     expect(hidden()).toEqual(["C-1"])
     expect(exams()).toEqual(["C-1"])
+  })
+
+  it("makes one copy, whatever the student marked before", () => {
+    setClassExam("C-1", "forced")
+    jest.mocked(copyPresentClass).mockClear()
+    setClassExam("C-2", "forced")
+    expect(exams()).toEqual(["C-1", "C-2"])
+    expect(copyPresentClass).toHaveBeenCalledTimes(1)
   })
 
   it("removed, never comes back from an older record", async () => {
