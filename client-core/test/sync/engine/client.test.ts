@@ -69,6 +69,27 @@ describe("one sync", () => {
     expect(state.status).toBe("upToDate")
   })
 
+  it("sends the edits of a new item right behind its creation", async () => {
+    const other = task("Another task", "other")
+    const rows = [
+      row({ id: "other", kind: "task", record: "other", fields: ["text"] }),
+      row({ id: "creation", action: "create", fields: Object.keys(FIELDS) }),
+      row({ id: "between", kind: "task", record: "other", fields: ["done"] }),
+      row({ id: "title", fields: ["title"] }),
+      row({ id: "color", fields: ["color"] }),
+    ]
+    const device = await createDevice(joined({}, [event(), other], rows))
+    device.answer(page())
+    await device.client.syncNow()
+    expect(device.requests[0]?.changes.map(({ id }) => id)).toEqual([
+      "other",
+      "creation",
+      "title",
+      "color",
+      "between",
+    ])
+  })
+
   it("never downloads a value over the one that waits here", async () => {
     const waiting = row({ id: "edit" })
     const device = await createDevice(

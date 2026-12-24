@@ -91,7 +91,7 @@ When a device joins an account, the account's value is kept, and the student is 
   exists without a question.
 - When a deletion made on one device throws away text typed on another, every device that held the item, the one where
   it was typed included, offers it back
-  once. The offer lasts 30 days after the deletion.
+  once, with one rare case written in D02. The offer lasts 30 days after the deletion.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
   loss accepted above. When two devices then hold different values of one field, the first one to sync decides. An
   item deleted since the backup can come back.

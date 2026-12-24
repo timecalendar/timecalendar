@@ -579,7 +579,12 @@ class Exchange {
     let shown = new Map(page.map((stored) => [stored, stored]))
     const accompanying = new Set<string>()
     for (const change of changes) {
-      if (results.length > 0 && shown.size >= pageSize) break
+      // As the real server counts: a record of the page takes no more room.
+      const isOnPage = [...shown.keys()].some(
+        ({ kind, record }) => kind === change.kind && record === change.record,
+      )
+      const isFull = isOnPage ? shown.size > pageSize : shown.size >= pageSize
+      if (results.length > 0 && isFull) break
       const { result, isShown } = this.#apply(change)
       results.push(result)
       if (isShown) {

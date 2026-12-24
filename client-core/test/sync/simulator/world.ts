@@ -476,7 +476,6 @@ export class World {
           (one) =>
             isSettled.has(one.id) || (one.delete && isDeleted.has(keyOf(one))),
         ),
-        sync?.changes,
       )
       this.#trace(`      -> ${JSON.stringify(served)}`)
       await this.#step(device, process)
@@ -521,17 +520,12 @@ export class World {
   #observe(
     device: number | null = null,
     settled: readonly AnyChange[] = [],
-    changes: readonly AnyChange[] = [],
   ): void {
     const sent = this.judge.toSent(settled)
-    const waiting = this.judge.toSent(
-      changes.filter((one) => !settled.includes(one)),
-    )
     for (let account = 0; account < this.#script.accounts; account += 1)
       this.judge.served(account, this.#readAccount(account), {
         device,
         sent,
-        waiting,
       })
   }
 

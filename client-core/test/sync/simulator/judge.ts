@@ -45,8 +45,6 @@ export const EXCEPTIONS = {
     "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
   secondLink:
     "D02, 7: a calendar that the server lost was added again on two devices with two links, and the first to arrive stays",
-  sentAgain:
-    "D02, 2 (b): a creation carried the value of a later edit, and that edit goes again after its clock was changed: it replaces one that had seen it",
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
@@ -87,8 +85,6 @@ type Write = {
   isCompared: boolean
   /** A restore of the server took it: given back, it wins over nothing. */
   isTakenAway: boolean
-  /** The account has it by a creation, and its own row goes with another clock. */
-  isSentAgain: boolean
   /** When the account took it, each time that a device sent it as an edit. */
   acceptedAt: readonly number[]
   /** Why another value had won over it already, before a restore of the server. */
@@ -415,7 +411,6 @@ export class Judge {
           isIdForgotten: false,
           isCompared: false,
           isTakenAway: false,
-          isSentAgain: false,
           acceptedAt: [],
           hadLost: null,
           excuse: isRefused(value) ? "refused" : null,
@@ -501,10 +496,8 @@ export class Judge {
       if (
         waiting.has(`${write.key}.${fieldOf(write)}`) &&
         this.#valueIn(dump, write.what) === write.value
-      ) {
+      )
         write.isUncertain = true
-        write.isSentAgain = write.isSent && !write.isTakenAway
-      }
       // Given back by one device, and a copy of it may still send it.
       if (this.#isForgotten(write) || write.isTakenAway)
         write.isUncertain = true
@@ -712,12 +705,9 @@ export class Judge {
     {
       device,
       sent,
-      waiting,
     }: {
       device: number | null
       sent: Sent
-      /** The changes of the same request that have no answer. */
-      waiting: Sent
     },
   ): void {
     this.#see(dump)
@@ -754,7 +744,6 @@ export class Judge {
     for (const write of accepted) {
       write.isSent = true
       write.acceptedAt = [...write.acceptedAt, this.#now()]
-      write.isSentAgain = waiting.get(write.what) === write.value
     }
     for (const { writes, deletions } of this.#pending.values()) {
       // Also on a copy of the device.
@@ -844,7 +833,6 @@ export class Judge {
           isIdForgotten: false,
           isCompared: false,
           isTakenAway: false,
-          isSentAgain: false,
           acceptedAt: [],
           excuse: null,
         }
@@ -1390,19 +1378,17 @@ export class Judge {
       source.isIdForgotten &&
       (source.isClockChanged ||
         later.isClockChanged ||
-        // Sent first with the creation that goes again.
-        later.isSentAgain ||
         later.at - source.at <= this.slowest)
+    const isOfRemovedCopy = (later: Write) =>
+      this.#isOfRemovedCopy(account, later)
     const replacing = isByClock
       ? null
-      : this.#findReplacing(writes, source, counts)
-    if (
-      replacing &&
-      !(source.isSentAgain && source.isUncertain) &&
-      !isForgotten(replacing) &&
-      !isWrongOrder &&
-      !isBack
-    )
+      : this.#findReplacing(
+          writes,
+          source,
+          (write) => counts(write) && !isOfRemovedCopy(write),
+        )
+    if (replacing && !isForgotten(replacing) && !isWrongOrder && !isBack)
       return new Violation(
         "REPLACED",
         `${what} ends as ${final}, although device ${replacing.device} had replaced it with ${replacing.value}`,
@@ -1417,10 +1403,10 @@ export class Judge {
       // The item came back with its values, a calendar in place of another.
       else if (isBack || cameBack(later)) used.push("restoredItem")
       else if (isForgotten(later)) used.push("forgotten")
-      else if (source.isSentAgain && source.isUncertain) used.push("sentAgain")
       else if (later.isUncertain || source.isUncertain) used.push("clock")
       else if (later.at - source.at <= this.slowest) used.push("delay")
       else if (isWrongOrder) used.push("wrongOrder")
+      else if (isOfRemovedCopy(later)) used.push("duplicate")
       else
         return new Violation(
           "LAST",
@@ -1455,6 +1441,27 @@ export class Judge {
       if (later) return later
     }
     return null
+  }
+
+  /**
+   * The student typed this in one of two copies of a calendar, then removed that
+   * same copy with the value on its screen. The deletion of a merged calendar goes
+   * no further (`design.md`), so the other copy stays as it is. A value typed in
+   * the copy that stays is never excused.
+   */
+  #isOfRemovedCopy(account: number, { key, what, value, at }: Write): boolean {
+    const kept = this.#itemOf(key)
+    return (
+      kept !== key &&
+      this.#side(account).live.has(kept) &&
+      this.#deletions.some(
+        (one) =>
+          one.account === account &&
+          one.key === key &&
+          one.at > at &&
+          encode(one.shown[fieldOf({ what })]) === value,
+      )
+    )
   }
 
   /** Two consecutive restores came in the wrong order (D02, 3). */
