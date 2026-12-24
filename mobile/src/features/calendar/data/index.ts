@@ -70,26 +70,12 @@ export {
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
-export {
-  encodeExamOverrides,
-  EXAM_OVERRIDES_KEYS,
-  parseExamOverrides,
-} from "./exam-overrides"
+export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
   useExamOverrideActions,
-  useExamOverrides,
 } from "./exam-overrides-hooks"
-export {
-  clearExamBySubject,
-  clearExamByUid,
-  dismissExamBySubject,
-  dismissExamByUid,
-  getExamOverrides,
-  markExamBySubject,
-  markExamByUid,
-  restoreExamOverrides,
-} from "./exam-overrides-store"
+export { type MarkUndo, useExamOverrides } from "@/features/class-marks/data"
 export {
   type AppLocale,
   formatClockTime,

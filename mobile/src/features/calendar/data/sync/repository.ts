@@ -1,4 +1,8 @@
 import { calendarEvents, db, sql, userCalendars } from "@/db"
+import {
+  replaceMarkedClasses,
+  showMarksOfNewTimetable,
+} from "@/features/class-marks/data"
 import { replaceTimetable } from "@/features/event-checklists/data"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
@@ -40,6 +44,7 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
   db.transaction((tx) => {
     writeRows(tx, rows)
   })
+  showMarksOfNewTimetable()
 }
 
 export interface SyncCommit {
@@ -59,7 +64,7 @@ export interface SyncCommit {
 export async function commitSync(
   rows: readonly CalendarEventInsert[],
 ): Promise<SyncCommit> {
-  return db.transaction((tx) => {
+  const commit = db.transaction((tx) => {
     const active = new Set(
       tx
         .select({ id: userCalendars.id })
@@ -74,6 +79,9 @@ export async function commitSync(
       ),
     }
   })
+  // Before any screen reads the new classes: a hidden one never appears.
+  showMarksOfNewTimetable()
+  return commit
 }
 
 // Two calendars may carry the SAME iCal UID (two student groups sharing one
@@ -102,7 +110,9 @@ function writeRows(
   tx: Transaction,
   rows: readonly CalendarEventInsert[],
 ): number {
-  return replaceTimetable(tx, () => replaceRows(tx, dedupeByUid(rows)))
+  return replaceTimetable(tx, () =>
+    replaceMarkedClasses(tx, () => replaceRows(tx, dedupeByUid(rows))),
+  )
 }
 
 function replaceRows(
