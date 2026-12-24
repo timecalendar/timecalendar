@@ -7,7 +7,7 @@ import {
   drainPendingServerCalendarDeletes,
   recordPendingServerCalendarDelete,
 } from "./pending-deletes"
-import { getById, remove, setVisible } from "./repository"
+import { getById, hasOwnNames, remove, setVisible } from "./repository"
 
 export interface UserCalendarActions {
   // Each resolves `true` when the write persisted, `false` when it rejected (and
@@ -36,8 +36,9 @@ export function useUserCalendarActions(): UserCalendarActions {
       run("setVisible", () => setVisible(id, visible)),
     remove: (id: string) =>
       run("remove", async () => {
-        // The account tells the other devices, and nobody else loses the calendar.
-        if (isSignedIn(client.getState())) return remove(id)
+        // A calendar of the account. Signed in, the account tells the other devices.
+        // After a sign-out that kept the data, it only leaves this phone.
+        if (isSignedIn(client.getState()) || hasOwnNames()) return remove(id)
         const existing = await getById(id)
         if (existing?.token) {
           // Write-ahead before removing from SQLite so a crash between the two

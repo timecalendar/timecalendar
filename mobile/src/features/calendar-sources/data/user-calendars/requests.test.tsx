@@ -5,7 +5,7 @@ import { STATES } from "@timecalendar/client-core/sync/testing"
 import type { PropsWithChildren } from "react"
 
 import { customFetch } from "@/api/mutator"
-import { db, userCalendars } from "@/db"
+import { db, eq, sql, userCalendars } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -13,15 +13,17 @@ import {
 import { inAccount } from "@/test-support/in-account"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { readQueue, signIn } from "@/test-support/sync-memory"
 import { insertCalendars } from "@/test-support/task-database"
 
 import { useUserCalendarActions } from "./actions"
+import { useAddCalendar } from "./add-calendar"
 import {
   drainPendingServerCalendarDeletes,
   getPendingServerCalendarDeletes,
 } from "./pending-deletes"
 import { useRenameCalendar } from "./rename"
-import { findAll } from "./repository"
+import { findAll, updateNames } from "./repository"
 
 // What leaves the phone when a calendar is removed or renamed, without an account and
 // with one, on a real database. Only the request itself is replaced.
@@ -51,6 +53,9 @@ beforeAll(async () => {
 beforeEach(() => {
   clearAppDatabase(database)
   insertCalendars("cal-1", "cal-2")
+  db.update(userCalendars)
+    .set({ serverName: sql`'Shared ' || ${userCalendars.name}` })
+    .run()
   mockFetch.mockReset().mockResolvedValue({ name: "As the server says" })
 })
 
@@ -123,24 +128,110 @@ describe.each([
   })
 })
 
-describe.each(["upToDate", "offline", "sessionEnded"] as const)(
-  "in an account, %s",
-  (status) => {
-    it("removing a calendar sends nothing, now or later", async () => {
-      const calendars = await openCalendars(STATES[status])
-      await calendars.remove()
-      expect(await names()).toEqual(["cal-2"])
-      expect(getPendingServerCalendarDeletes()).toEqual([])
-      expect(requests()).toEqual([])
-    })
+// The data of this phone is that of an account, also after a sign-out that kept it.
+describe.each([
+  ["upToDate", { status: "on" }],
+  ["offline", { status: "on" }],
+  ["sessionEnded", { status: "on" }],
+  ["signedOut", { status: "kept" }],
+  ["accountDeleted", { status: "deleted" }],
+] as const)("with the data of an account, %s", (status, memory) => {
+  beforeEach(() => signIn(memory))
 
-    it("renaming a calendar sends nothing, and keeps the shared name", async () => {
-      const before = sharedNames()
-      const calendars = await openCalendars(STATES[status])
-      await calendars.rename()
-      expect(await names()).toEqual(["Mine", "cal-2"])
-      expect(sharedNames()).toEqual(before)
-      expect(requests()).toEqual([])
-    })
+  it("removing a calendar sends nothing, now or later", async () => {
+    const calendars = await openCalendars(STATES[status])
+    await calendars.remove()
+    expect(await names()).toEqual(["cal-2"])
+    expect(getPendingServerCalendarDeletes()).toEqual([])
+    expect(requests()).toEqual([])
+  })
+
+  it("renaming a calendar sends nothing, and keeps the shared name", async () => {
+    const calendars = await openCalendars(STATES[status])
+    await calendars.rename()
+    expect(await names()).toEqual(["Mine", "cal-2"])
+    expect(sharedNames()).toEqual(["Shared cal-1", "Shared cal-2"])
+    expect(requests()).toEqual([])
+  })
+})
+
+it("asks whose name it is at the rename, not when the page opens", async () => {
+  const calendars = await openCalendars(STATES.signedOut)
+  await signIn({ status: "kept" })
+  await calendars.rename()
+  expect(await names()).toEqual(["Mine", "cal-2"])
+  expect(requests()).toEqual([])
+})
+
+it.each([
+  ["on", STATES.upToDate, [expect.stringMatching(/^delete calendar /)]],
+  ["kept", STATES.signedOut, []],
+] as const)(
+  "a removal reaches the account only while signed in: %s",
+  async (status, state, waiting) => {
+    await signIn({ status })
+    const calendars = await openCalendars(state)
+    await calendars.remove()
+    expect(await readQueue()).toEqual(waiting)
   },
 )
+
+describe.each([
+  ["signed in", STATES.offline, "on"],
+  ["signed out, with the data kept", STATES.signedOut, "kept"],
+] as const)("the student's own name, %s", (_, state, status) => {
+  beforeEach(async () => {
+    await signIn({ status })
+    const calendars = await openCalendars(state)
+    await calendars.rename()
+  })
+
+  it("stays when a refresh brings the server's, and still waits to be sent", async () => {
+    const waiting = await readQueue()
+    expect(waiting).toEqual([expect.stringMatching(/^set calendar \S+ name$/)])
+    await updateNames([{ id: "cal-1", name: "New shared name" }])
+    expect(await names()).toEqual(["Mine", "cal-2"])
+    expect(sharedNames()[0]).toBe("New shared name")
+    expect(await readQueue()).toEqual(waiting)
+  })
+
+  it("is not in what is sent to add a missing calendar again", async () => {
+    db.update(userCalendars)
+      .set({ unavailableSince: "2026-12-24T09:00:00.000Z" })
+      .where(eq(userCalendars.id, "cal-1"))
+      .run()
+    const [missing] = await findAll()
+    mockFetch
+      .mockResolvedValueOnce({ token: "token-new" })
+      .mockResolvedValueOnce({
+        id: "cal-new",
+        token: "token-new",
+        name: "Shared cal-1",
+        schoolName: "School",
+        lastUpdatedAt: "2026-12-24T09:00:00.000Z",
+        createdAt: "2026-12-24T09:00:00.000Z",
+      })
+    const { result } = await renderHook(
+      () => useAddCalendar(missing!.subscriptionId),
+      { wrapper: queries.wrapper },
+    )
+    await act(() =>
+      result.current.addCalendarFromUrl("https://example.com/cal.ics", {
+        name: "Typed in the import",
+        schoolId: "school-1",
+      }),
+    )
+    expect(requests()).toEqual([
+      "POST /calendars",
+      "GET /calendars/by-token/token-new",
+    ])
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject({
+      name: "Shared cal-1",
+    })
+    expect(JSON.stringify(mockFetch.mock.calls)).not.toContain("Mine")
+    expect((await findAll()).map(({ id, name }) => [id, name])).toContainEqual([
+      "cal-new",
+      "Mine",
+    ])
+  })
+})

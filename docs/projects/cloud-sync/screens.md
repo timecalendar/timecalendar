@@ -172,7 +172,7 @@ The screen always shows the method and address, then one of these lines.
 | Offline | Hors ligne. Vos modifications partiront à la prochaine connexion. | Offline. Your changes will be sent when you are back online. |
 | Our problem, or paused by us | La synchronisation n'a pas abouti. Vos modifications restent sur ce téléphone. Nouvel essai automatique. | Sync did not go through. Your changes stay on this phone. It will try again on its own. |
 | App too old | Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent sur ce téléphone. | Update TimeCalendar to resume syncing. Your changes stay on this phone. |
-| The account lost the data of this device | Votre compte n’a plus les données de ce téléphone. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre. [Reprendre la synchronisation] | Your account no longer has the data from this phone. It is still here. Resume syncing to put it back. [Resume syncing] |
+| The account lost the data of this device | Votre compte n’a plus les données de ce téléphone. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre. [Reprendre la synchronisation] Title on the website: Votre compte n’a plus vos données | Your account no longer has the data from this phone. It is still here. Resume syncing to put it back. [Resume syncing] Title on the website: Your account no longer has your data |
 | Item too long | 1 élément est trop long pour être synchronisé. [Voir] On the item: Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs. | 1 item is too long to sync. [View] On the item: Too long to sync. Shorten it to find it elsewhere. |
 
 **Session ended.** With "App too old", the only states that also show on Home.
