@@ -29,7 +29,6 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcRegisterEmail: "Your email address",
       tcRegisterHint:
         "A personal one is better: a school address may be closed.",
-      tcRegisterAge: "You are 15 or older, or a parent agrees.",
       tcSendLink: "Send me the link",
       tcPrivacyPolicy: "Privacy policy",
       tcPrivacyPolicyUrl: "https://timecalendar.app/privacy-policy/en",
@@ -427,7 +426,6 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcRegisterEmail: "Votre adresse e-mail",
       tcRegisterHint:
         "Une adresse personnelle est préférable : celle d’une école peut être fermée.",
-      tcRegisterAge: "Vous avez 15 ans ou plus, ou un parent est d’accord.",
       tcSendLink: "Recevoir le lien",
       tcPrivacyPolicy: "Politique de confidentialité",
       tcPrivacyPolicyUrl: "https://timecalendar.app/privacy-policy",

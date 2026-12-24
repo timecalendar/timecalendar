@@ -88,7 +88,7 @@ the TimeCalendar theme.
 | Step | FR | EN |
 | --- | --- | --- |
 | Sign in | Adresse e-mail, mot de passe, [Se connecter], [Première fois ? Créer un compte], [Mot de passe oublié ?] | Email address, password, [Sign in], [First time? Create an account], [Forgot password?] |
-| Create | Votre adresse e-mail. Une adresse personnelle est préférable : celle d'une école peut être fermée. Vous avez 15 ans ou plus, ou un parent est d'accord. [Recevoir le lien] | Your email address. A personal one is better: a school address may be closed. You are 15 or older, or a parent agrees. [Send me the link] |
+| Create | Votre adresse e-mail. Une adresse personnelle est préférable : celle d'une école peut être fermée. [Recevoir le lien] | Your email address. A personal one is better: a school address may be closed. [Send me the link] |
 | Wait | **Ouvrez le mail envoyé à {adresse}.** Choisissez votre mot de passe, puis revenez ici. [C'est fait] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Open the email sent to {address}.** Choose your password, then come back here. [Done] Nothing yet? Check your spam folder. [Send again] [Change address] |
 | In the browser, after the link | Confirmez votre adresse : {adresse} [Continuer], then: Choisissez un mot de passe pour TimeCalendar. [Enregistrer] | Confirm your address: {address} [Continue], then: Choose a password for TimeCalendar. [Save] |
 | End, in the browser | **C'est prêt.** Retournez dans TimeCalendar et entrez ce mot de passe. | **All set.** Go back to TimeCalendar and enter this password. |

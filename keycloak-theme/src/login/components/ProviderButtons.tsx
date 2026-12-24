@@ -61,13 +61,15 @@ export const ProviderButtons = ({ providers, i18n }: ProviderButtonsProps) => {
                 fullWidth
                 startIcon={Logo && <Logo />}
                 sx={(theme) => ({
-                  // Apple: a title of 43 % of the height. Both the same.
-                  fontSize: "1.25rem",
+                  // 44 px is the height that Apple recommends. Its title is 43 % of
+                  // that in the system font; ours looks bigger at the same size.
+                  minHeight: 44,
+                  py: 0,
+                  fontSize: "1.0625rem",
                   fontWeight: 500,
                   letterSpacing: "-0.01em",
                   // The file of Apple brings its own margins.
                   ...(alias === "apple" && {
-                    py: 0,
                     "& .MuiButton-startIcon": { mr: 0, my: "-1px" },
                   }),
                   ...colorsOf(alias, "light"),

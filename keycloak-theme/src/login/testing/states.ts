@@ -132,7 +132,7 @@ export const states = {
     pageId: "login-update-password.ftl",
     context: { hasPassword: true, isAppInitiatedAction: true },
     fieldErrors: {
-      password: [["invalidPasswordMinLengthMessage", "12"]],
+      password: [["invalidPasswordMinLengthMessage", "8"]],
       "password-confirm": [["notMatchPasswordMessage"]],
     },
   },
