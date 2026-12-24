@@ -51,7 +51,7 @@
     },
     "contactForm": {
       "title": "Contact form",
-      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link and the school name may be attached to help us fix it. We keep these messages in a feedback tracking tool."
+      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link, the school and the programme are sent too. We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. This tool does not receive the full calendar link, only the name of the site it points to. It has an AI analyse the text of the message and the attached information, to group similar requests. Your email address is not given to the AI, unless you write it in the message. Please do not write health or other sensitive details there."
     },
     "migration": {
       "title": "Version 4 migration report",
@@ -106,11 +106,15 @@
   "hosting": {
     "id": "hosting",
     "title": "Hosting and service providers",
-    "intro": "We do not sell or share your data. It is processed on our behalf by the following providers:",
+    "intro": "We do not sell your data. These providers receive all or part of it, for the following reasons:",
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong>: hosting of our servers and database in the European Union (Frankfurt data center, Germany). <external>Privacy policy</external>",
       "cloudflare": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website and our servers, and delivery of app updates. <external>Privacy policy</external>",
       "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery, only with your permission) and Crashlytics (crash reports). <external>Privacy and security in Firebase</external>",
+      "feedbackTool": "<strong>Publisher of our feedback tracking tool</strong> (a separate company that belongs to the publisher of TimeCalendar): storage of contact form messages in the European Union (Frankfurt, Germany). Write to us to know its name.",
+      "openRouter": "<strong>OpenRouter</strong> (United States): passes the text of these messages to the AI models the tool uses. <external>Privacy policy</external>",
+      "anthropic": "<strong>Anthropic</strong>: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). <external>Privacy policy</external>",
+      "openAi": "<strong>OpenAI</strong>: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. <external>Privacy policy</external>",
       "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>",
       "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. <external>Privacy policy</external>",
       "amazon": "<strong>Amazon Web Services (SES)</strong>: sending the emails about your account, from the European Union (Frankfurt, Germany). <external>Privacy policy</external>",
@@ -118,15 +122,15 @@
       "appleSignIn": "<strong>Apple</strong>: sign-in, only if you choose “Continue with Apple”. <external>Privacy policy</external>"
     },
     "appleHref": "https://www.apple.com/legal/privacy/",
-    "transfers": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework).",
-    "transfersWithAccount": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework)."
+    "transfers": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework). The messages you send with the contact form may also be processed in the United States by OpenRouter and by the companies that run the AI models. OpenRouter’s public terms provide for standard contractual clauses.",
+    "transfersWithAccount": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework). The messages you send with the contact form may also be processed in the United States by OpenRouter and by the companies that run the AI models. OpenRouter’s public terms provide for standard contractual clauses."
   },
   "legalBases": {
     "id": "legal-bases",
     "title": "Purposes and legal bases",
     "items": {
       "sync": "Refreshing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
-      "messages": "Answering your messages: your request, through the contact form.",
+      "messages": "Answering your messages: your request, through the contact form. Grouping similar requests with an AI: our legitimate interest in handling feedback and improving the app.",
       "diagnostics": "Diagnostics and the migration report: legitimate interest in running and fixing the app.",
       "account": "Keeping your data in an account and syncing it between your devices: performing the service you ask for when you create the account."
     }
@@ -140,10 +144,10 @@
     },
     "items": {
       "local": "On-device data: until you delete it or uninstall the app.",
-      "identifiers": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device. Our copy is deleted automatically after 1 year without use, or on request. Change logs are deleted after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
-      "messages": "Messages sent through the contact form: as long as needed to handle your request.",
+      "identifiers": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device. Our copy is deleted automatically after 1 year without use, or on request. Change logs are deleted after 1 year. Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
+      "messages": "Messages sent through the contact form: until they are handled and used to improve the app, or until you ask us to delete them. AI providers may keep a temporary copy under their own rules.",
       "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics.",
-      "identifiersWithAccount": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. Our copy is deleted automatically after 1 year without use, or on request. While a calendar is in an account, this copy is kept. Change logs are deleted after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. The hash of a token you turned off is kept for 1 day. Version 4 migration reports are deleted after 180 days.",
+      "identifiersWithAccount": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. Our copy is deleted automatically after 1 year without use, or on request. While a calendar is in an account, this copy is kept. Change logs are deleted after 1 year. Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. The hash of a token you turned off is kept for 1 day. Version 4 migration reports are deleted after 180 days.",
       "logs": "Server logs: 15 days.",
       "account": "Account and content: until you delete the account, or 24 months after its last use. In that case we write to you 30 days before.",
       "deletedItems": "Text of a deleted item: 30 days, so that a mistake can be repaired. Its identifier, without text, stays while the account exists.",

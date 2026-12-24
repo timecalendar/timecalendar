@@ -4,7 +4,7 @@ From the day `ACCOUNT_TEXTS_DATE` is set (`README.md`). Two answers of `../ratin
 
 ## Age assurance
 
-No. The sign-up page says "15 or older, or a parent agrees". It asks for no date of birth and checks no age.
+No. The privacy policy says that an account needs 15 years or more, or a parent's agreement. The sign-up page asks for no date of birth and checks no age.
 
 ## Account deletion
 

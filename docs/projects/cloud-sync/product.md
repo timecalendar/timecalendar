@@ -328,7 +328,7 @@ the work is useful without an account, and the freeze rule below limits what fol
 | 4.0.0 changes much at once: a new app, new storage and accounts | Everything about accounts is switched off by default, two weeks with the team, two with volunteers, then a staged release |
 | A shared Keycloak serves other Lyro Lab apps. A change for us can hurt them | A realm of our own, one careful change at a time, the outage case of P06. |
 | One person operates it | Few alerts, written procedures, no service to run beyond our API |
-| A student under 15 signs up | No date of birth asked, a plain sentence at sign-up, the full app without an account |
+| A student under 15 signs up | No date of birth asked, a plain sentence in the privacy policy, the full app without an account |
 | An unpromoted option is found by almost nobody | Accepted. A small number of accounts is never a reason to add prompts. The freeze rule limits what we spend on it |
 
 **No volunteer is invited while**

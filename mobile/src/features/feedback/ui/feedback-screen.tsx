@@ -194,7 +194,7 @@ export default function FeedbackScreen() {
                 calendarUrl
                   ? "feedback.diagnosticNoticeWithCalendarUrl"
                   : "feedback.diagnosticNotice",
-              )}`}
+              )}\n${t("feedback.aiNotice")}`}
             >
               <ListCell testID="feedback-message-cell">
                 <TextField
