@@ -7,6 +7,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
 | T51 | none | building from `177b211f` | 1 | | | R1, before the merge |
+| T50 corrections | T50 | building from `main` | 1 | | | short check |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | ready, starts when a place is free | | | | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
@@ -54,3 +55,10 @@ the thread "Sign-in setup".
 - T17: the Apple token is read with the client `account-deletion` through version 2 of Keycloak's route, with the token of the second sign-in,
   after the same checks as any other token. The role `read-token` is not used. #746 corrects D07, T16 and T17: read them after its merge.
 - Until the repair of `tokens.mjs`: no `--new` with `--method google` or `apple`. Nobody stops the shared login containers.
+
+## Verdicts
+
+- Corrections C1 to C10 of the sync contract: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0920a76a`. All edits taken. Two
+  proposals changed: a deletion of a merged calendar is not redirected, and edits are applied on the last page only.
+- To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
