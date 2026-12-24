@@ -1,9 +1,11 @@
+import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { dayOf } from "../business/moments"
 import { useLosing } from "../business/useLosing"
+import { useOtherTabs } from "../business/useOtherTabs"
 import { useAccount } from "../data/accountContext"
 import { LossWarning } from "./LossWarning"
 
@@ -24,14 +26,20 @@ export function SignOutQuestion({
   const { t, i18n } = useTranslation("account")
   const { state, client, session } = useAccount()
   const losing = useLosing()
+  const hasOtherTabs = useOtherTabs()
   const { list, isRunning, read, confirm } = losing
   const count = list?.count ?? 0
   const onlyRefused = count > 0 && list?.waiting.length === 0
+  // Nothing is confirmed before all of it could be read.
+  const isUnread = !list || hasOtherTabs === null
   const setAside = "setAside" in state ? state.setAside : null
 
   return (
     <Stack spacing={4}>
       <Typography>{t("signOut.body")}</Typography>
+      {hasOtherTabs && (
+        <Alert severity="warning">{t("signOut.otherTabs")}</Alert>
+      )}
       <LossWarning losing={losing} />
       <Stack spacing={2}>
         {onlyRefused && (
@@ -48,7 +56,7 @@ export function SignOutQuestion({
           color={count > 0 ? "error" : "primary"}
           variant={count > 0 ? "outlined" : "contained"}
           loading={isRunning}
-          disabled={!list}
+          disabled={isUnread}
           onClick={confirm(
             ({ revision }) => client.signOut("remove", revision),
             session.end,
@@ -59,7 +67,7 @@ export function SignOutQuestion({
         {setAside && (
           <AppButton
             variant="outlined"
-            disabled={isRunning || !list}
+            disabled={isRunning || isUnread}
             onClick={confirm(
               ({ revision }) => client.putBack(revision),
               session.end,

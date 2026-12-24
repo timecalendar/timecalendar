@@ -7,19 +7,24 @@ export function AccountGone() {
   const { session, deleting } = useAccount()
   const { isRunning, run } = useAction()
   const { deletion } = deleting
+  const left = session.left.get()
 
-  const gone: Gone = deletion
-    ? { kind: "deleted", ...deletion }
-    : session.left.get() === "otherAccount"
-      ? { kind: "otherAccount" }
-      : { kind: "signedOut", method: session.identity?.method ?? null }
+  const readGone = (): Gone | null => {
+    if (deletion) return { because: "deleted", ...deletion }
+    if (left?.because !== "signedOut") return left
+    return { ...left, method: session.identity?.method ?? null }
+  }
+  const gone = readGone()
+  if (!gone) return null
 
   return (
     <AccountGonePageUI
       gone={gone}
-      isClosing={isRunning}
+      isRunning={isRunning}
       onClose={() => void run(deletion ? deleting.close : session.left.close)}
-      onRetry={() => void deleting.retry()}
+      onRetry={() =>
+        void (deletion ? deleting.retry() : run(session.left.clean))
+      }
     />
   )
 }

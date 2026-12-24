@@ -12,7 +12,7 @@ export type JoinView =
  * screen. The sheet can be closed while it runs: it opens again for a question.
  */
 export function useJoin() {
-  const { state, client, session } = useAccount()
+  const { state, client, session, isCurrent } = useAccount()
   const sheet = useAccountSheet()
   const [view, setView] = useState<JoinView>(null)
   const [isCancelling, setIsCancelling] = useState(false)
@@ -45,6 +45,7 @@ export function useJoin() {
       setIsCancelling(true)
       try {
         await client.cancelJoin()
+        if (!isCurrent()) return
         await session.end()
         setView(null)
       } finally {

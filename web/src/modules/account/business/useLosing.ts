@@ -9,7 +9,7 @@ import { useAction } from "./useAction"
  * shown: when an edit was made meanwhile, it shows the new one and asks again.
  */
 export function useLosing() {
-  const { client } = useAccount()
+  const { client, isCurrent } = useAccount()
   const { isRunning, run } = useAction()
   const [list, setList] = useState<SignOutList | null>(null)
   const [askedAgain, setAskedAgain] = useState(0)
@@ -40,7 +40,7 @@ export function useLosing() {
             setAskedAgain((times) => times + 1)
             return
           }
-          await finish()
+          if (isCurrent()) await finish()
         })
       },
   }

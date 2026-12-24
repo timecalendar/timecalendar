@@ -82,6 +82,34 @@ export const SignOutAsksAgain: Story = {
 }
 export const SignOutAsksAgainEnglishDark = inEnglishDark(SignOutAsksAgain)
 
+const withTabs = { hasOtherTabs: () => Promise.resolve(true) }
+
+export const SignOutWithOtherTabs: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: withTabs,
+    path: SIGN_OUT,
+  },
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByRole("alert")
+    await checkLayout()
+  },
+}
+export const SignOutWithOtherTabsEnglishDark =
+  inEnglishDark(SignOutWithOtherTabs)
+export const SignOutWithOtherTabsPhone = onPhone(SignOutWithOtherTabs)
+
+/** Both warnings: the edits of this browser, and those of the other tabs. */
+export const SignOutLosesEverywhere: Story = {
+  ...SignOutLosesEdits,
+  args: { ...SignOutLosesEdits.args, session: withTabs },
+}
+export const SignOutLosesEverywhereEnglishDark = inEnglishDark(
+  SignOutLosesEverywhere,
+)
+export const SignOutLosesEverywherePhone = onPhone(SignOutLosesEverywhere)
+
 export const SignOutWithDataSetAside: Story = {
   args: {
     scene: {
@@ -118,12 +146,32 @@ export const SignedOutOfEmailEnglishDark = inEnglishDark(SignedOutOfEmail)
 
 export const SignedOutPhone = onPhone(SignedOutOfGoogle)
 
+/** Another tab signed out: what only this one had is gone. */
+export const SignedOutLosesHere: Story = {
+  args: { ...SignedOutOfGoogle.args, page: { lost: 2 } },
+}
+export const SignedOutLosesHereEnglishDark = inEnglishDark(SignedOutLosesHere)
+export const SignedOutLosesHerePhone = onPhone(SignedOutLosesHere)
+
+export const SignOutUnfinished: Story = {
+  args: { ...SignedOutOfGoogle.args, page: { isCleaned: false } },
+}
+export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
+export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
+
 /** Somebody else signed in from another tab: this one shows nothing more. */
 export const OtherAccount: Story = {
   args: { scene: { state: { status: "otherAccount" } }, path: [] },
 }
 export const OtherAccountEnglishDark = inEnglishDark(OtherAccount)
 export const OtherAccountPhone = onPhone(OtherAccount)
+
+export const OtherAccountLosesHere: Story = {
+  args: { ...OtherAccount.args, page: { lost: 1 } },
+}
+export const OtherAccountLosesHereEnglishDark = inEnglishDark(
+  OtherAccountLosesHere,
+)
 
 export const OtherDevices: Story = {
   args: {

@@ -34,6 +34,11 @@ export type AccountContextValue = {
   /** Why the page was opened. Only for the person who opened it. */
   arrival: Arrival | null
   deleting: DeletionState
+  /**
+   * Whether this page still has the session of `account`. Ask after each wait,
+   * before anything that is not for the storage of `account` alone.
+   */
+  isCurrent: () => boolean
 }
 
 export const AccountContext = createContext<AccountContextValue | null>(null)
@@ -52,8 +57,8 @@ export function useAccount() {
   if (!value) throw new Error("There is no account here.")
   const { client, session } = value.account
   const state = useSyncExternalStore(client.subscribe, client.getState)
-  const { arrival, deleting } = value
-  return { state, client, session, arrival, deleting }
+  const { arrival, deleting, isCurrent } = value
+  return { state, client, session, arrival, deleting, isCurrent }
 }
 
 export function useAccountSheet() {
