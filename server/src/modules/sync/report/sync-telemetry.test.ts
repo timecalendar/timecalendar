@@ -149,7 +149,7 @@ describe("a text of a student, the address and the token of a calendar", () => {
     }
 
     expect(left.statuses).toEqual([
-      200, 200, 200, 200, 500, 400, 400, 400, 404, 200, 500, 200, 400,
+      200, 200, 200, 200, 500, 400, 400, 400, 409, 200, 500, 200, 400,
     ])
     // The test sees what it looks for: the student gets the text back.
     expect(left.answers[0]).toContain(MARK)
