@@ -5,10 +5,10 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
-| T50 | T04 | building from `177b211f` | 1 | | | R1, right after the merge |
+| T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1 running |
 | T51 | none | building from `177b211f` | 1 | | | R1, before the merge |
-| T19 | T50 | waiting | | | | R2 |
-| T42 | T50 | waiting | | | | R2 |
+| T19 | T50 | building from `0920a76a` | 1 | | | R2 |
+| T42 | T50 | ready, starts when a place is free | | | | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
 | T16 | T51, T53 | waiting | | | | R2 |
 | T17 | T51, T53 | waiting | | | | R2 |
@@ -18,8 +18,8 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** when T51 returns, start its review with another model. When T50 returns, check its proofs, merge, tell the
-other threads, start its review, T19 and T42.
+**Next action:** when T51 returns, start its review with another model before the merge. When the review of T50 returns, correct the
+contract in a small pull request if needed and tell the other threads, then start T42.
 
 **Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document. The second of the two to merge
 generates both clients again, and never merges the generated files by hand.
