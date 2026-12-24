@@ -1,8 +1,8 @@
 import type {
-  AccountAnswer,
-  ErrorCode,
-  NetworkAnswer,
-} from "@timecalendar/client-core/sync"
+  AccountState,
+  DeleteAccountAnswer,
+} from "@timecalendar/api-client"
+import type { ErrorCode, NetworkAnswer } from "@timecalendar/client-core/sync"
 import { callAccountApi, unlessAway } from "@/lib/session/accountApi.server"
 import {
   appleConfirmation,
@@ -22,9 +22,7 @@ import type {
 const DELETION_TIMEOUT = 30_000
 
 const readAccount = (sessions: WebSessions, id: string) =>
-  callAccountApi<AccountAnswer>(sessions, id, (accounts) =>
-    accounts.getAccount(),
-  )
+  callAccountApi(sessions, id, (accounts) => accounts.getAccount())
 
 const ACCOUNT_OF_ERROR: Partial<
   Record<ErrorCode, Exclude<DeletableAccount["status"], "open">>
@@ -34,12 +32,14 @@ const ACCOUNT_OF_ERROR: Partial<
   ACCOUNT_DELETED: "closed",
 }
 
-const toAccount = (answer: NetworkAnswer<AccountAnswer>): DeletableAccount => {
+const toAccount = (answer: NetworkAnswer<AccountState>): DeletableAccount => {
   if (answer.status === "error")
     return { status: ACCOUNT_OF_ERROR[answer.code] ?? "unreadable" }
   if (answer.status === "none") return { status: "unreadable" }
   const { status, account } = answer.answer
-  return status === "open" ? { status, id: account.id } : { status }
+  if (status !== "open") return { status }
+  // The document of the API cannot say that an open account always has an id.
+  return account ? { status, id: account.id } : { status: "unreadable" }
 }
 
 export const readDeletionState = (
@@ -72,6 +72,10 @@ const checkAfterwards = async (
   return { status: status === "open" ? "failed" : "unknown" }
 }
 
+/**
+ * A code of ours is a refusal, before anything is deleted. For the codes that
+ * are not here, such as `TOO_MANY_REQUESTS`, the deletion only did not happen.
+ */
 const RESULT_OF_ERROR: Partial<Record<ErrorCode, DeletionResult>> = {
   NOT_OFFERED: { status: "notOffered" },
   OTHER_PERSON: { status: "otherPerson" },
@@ -79,6 +83,18 @@ const RESULT_OF_ERROR: Partial<Record<ErrorCode, DeletionResult>> = {
   ACCOUNT_NOT_STARTED: { status: "changed" },
   // Deleted a moment ago, here or on another device.
   ACCOUNT_DELETED: { status: "deleted", apple: "failed" },
+}
+
+const toResult = async (
+  sessions: WebSessions,
+  id: string,
+  answer: NetworkAnswer<DeleteAccountAnswer>,
+): Promise<DeletionResult> => {
+  if (answer.status === "ok")
+    return { status: "deleted", apple: answer.answer.apple }
+  if (answer.status === "error")
+    return RESULT_OF_ERROR[answer.code] ?? { status: "failed" }
+  return checkAfterwards(sessions, id)
 }
 
 export interface DeletionRequest {
@@ -120,11 +136,7 @@ export async function deleteAccount(
   if (answer === "away") return { status: "failed" }
   if (!id || !answer) return { status: "changed" }
 
-  const result: DeletionResult =
-    answer.status === "ok"
-      ? { status: "deleted", apple: answer.answer.apple }
-      : (answer.status === "error" && RESULT_OF_ERROR[answer.code]) ||
-        (await checkAfterwards(sessions, id))
+  const result = await toResult(sessions, id, answer)
   if (result.status === "deleted") await endSession(sessions, id)
   return result
 }

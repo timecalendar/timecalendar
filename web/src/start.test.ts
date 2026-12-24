@@ -35,7 +35,7 @@ beforeEach(() => {
 // Creating `src/start.ts` removes the protection that TanStack Start adds by
 // itself: these tests fail when the middleware is missing.
 describe("server functions", () => {
-  it.each([
+  it.each<Record<string, string>>([
     { "sec-fetch-site": "cross-site" },
     { "sec-fetch-site": "same-site" },
     { "sec-fetch-site": "none" },
@@ -47,7 +47,7 @@ describe("server functions", () => {
     expect(await send(headers)).toBe(403)
   })
 
-  it.each([
+  it.each<Record<string, string>>([
     { "sec-fetch-site": "same-origin" },
     { origin: SITE },
     { referer: `${SITE}/account-deletion` },

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { describe, expect, it } from "vitest"
-import type { ErrorCode } from "@timecalendar/client-core/sync"
+import { ERROR_STATUS, type ErrorCode } from "@timecalendar/client-core/sync"
 import {
   ALICE,
   BOB,
@@ -17,8 +17,15 @@ import {
 const ACCOUNT = "0d521f3a-6f0e-4c1c-9d0a-3a7c1f0f8a11"
 const URL = "*/v1/account"
 
-const errorAnswer = (code: ErrorCode, status: number) =>
-  HttpResponse.json({ code }, { status })
+const errorAnswer = (code: ErrorCode) =>
+  HttpResponse.json({ code }, { status: ERROR_STATUS[code] })
+
+/** What our API answers when it cannot ask the login server: no code. */
+const loginServerDown = () =>
+  HttpResponse.json(
+    { statusCode: 503, message: "The login server does not answer" },
+    { status: 503 },
+  )
 
 /** An account at the server, behind the contract of the account routes. */
 const accountRoutes = () => {
@@ -91,13 +98,14 @@ describe("the state of the page", () => {
   })
 
   it.each([
-    ["NOT_OFFERED", 503, "notOffered"],
-    ["ACCOUNT_NOT_STARTED", 404, "none"],
-    ["ACCOUNT_DELETED", 410, "closed"],
-    ["BUSY", 429, "unreadable"],
-  ] as const)("reads %s as %s: %s", async (code, status, expected) => {
+    ["NOT_OFFERED", "notOffered"],
+    ["ACCOUNT_NOT_STARTED", "none"],
+    ["ACCOUNT_DELETED", "closed"],
+    ["SYNC_PAUSED", "unreadable"],
+    ["TOO_MANY_REQUESTS", "unreadable"],
+  ] as const)("reads %s as %s", async (code, expected) => {
     const { sessions, id } = await setUp()
-    server.use(http.get(URL, () => errorAnswer(code, status)))
+    server.use(http.get(URL, () => errorAnswer(code)))
     expect(await readDeletionState(sessions, id)).toMatchObject({
       status: "signedIn",
       account: { status: expected },
@@ -110,12 +118,20 @@ describe("the state of the page", () => {
       () => new HttpResponse("<html>", { status: 502 }),
     ],
     ["no answer", () => HttpResponse.error()],
-  ])("does not guess after %s", async (_, answer) => {
-    const { sessions, id } = await setUp()
+    ["a 503 without a code, the login server is down", loginServerDown],
+    [
+      "an open account without its id",
+      () => HttpResponse.json({ person: ALICE, status: "open", account: null }),
+    ],
+  ])("does not guess after %s, and keeps the session", async (_, answer) => {
+    const { sessions, loginServer, id } = await setUp()
     server.use(http.get(URL, answer))
     expect(await readDeletionState(sessions, id)).toMatchObject({
+      status: "signedIn",
       account: { status: "unreadable" },
     })
+    expect(await sessions.read(id)).not.toBeNull()
+    expect(loginServer.refresh).not.toHaveBeenCalled()
   })
 
   it("renews a refused token once, then the student signs in again", async () => {
@@ -124,7 +140,7 @@ describe("the state of the page", () => {
     server.use(
       http.get(URL, ({ request: { headers } }) => {
         tokens.push(headers.get("authorization"))
-        return errorAnswer("UNAUTHENTICATED", 401)
+        return errorAnswer("UNAUTHENTICATED")
       }),
     )
     expect(await readDeletionState(sessions, id)).toMatchObject({
@@ -199,21 +215,37 @@ describe("a deletion", () => {
   })
 
   it.each([
-    ["NOT_OFFERED", 503, "notOffered"],
-    ["OTHER_PERSON", 409, "otherPerson"],
-    ["OTHER_ACCOUNT", 409, "changed"],
-    ["ACCOUNT_NOT_STARTED", 404, "changed"],
+    ["NOT_OFFERED", "notOffered"],
+    ["OTHER_PERSON", "otherPerson"],
+    ["OTHER_ACCOUNT", "changed"],
+    ["ACCOUNT_NOT_STARTED", "changed"],
+    ["TOO_MANY_REQUESTS", "failed"],
+    ["INVALID_REQUEST", "failed"],
   ] as const)(
-    "never says that it is done after %s",
-    async (code, status, expected) => {
+    "never says that it is done after %s, and asks nothing more",
+    async (code, expected) => {
       const { sessions, id } = await setUp()
-      server.use(http.delete(URL, () => errorAnswer(code, status)))
+      const { calls } = accountRoutes()
+      server.use(http.delete(URL, () => errorAnswer(code)))
       expect(await deleteAccount(sessions, id, request)).toEqual({
         status: expected,
       })
       expect(await sessions.read(id)).not.toBeNull()
+      expect(calls).toEqual([])
     },
   )
+
+  it("does not know, and keeps the session, while our API cannot ask the login server", async () => {
+    const { sessions, id } = await setUp()
+    server.use(
+      http.delete(URL, loginServerDown),
+      http.get(URL, loginServerDown),
+    )
+    expect(await deleteAccount(sessions, id, request)).toEqual({
+      status: "unknown",
+    })
+    expect(await sessions.read(id)).not.toBeNull()
+  })
 
   it.each([
     ["closed", { status: "deleted", apple: "failed" }],

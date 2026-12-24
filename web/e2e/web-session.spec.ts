@@ -322,12 +322,12 @@ test("refuses the requests of another site", async ({
   // The same request with the cookie, as if the browser had sent it.
   const send = (from: Record<string, string>) =>
     context.request.post(url, { headers: { ...headers, ...from }, data })
-  for (const from of [
+  const otherSites: Record<string, string>[] = [
     { "sec-fetch-site": "cross-site" },
     { "sec-fetch-site": "same-site" },
     { "sec-fetch-site": "", origin: "http://127.0.0.1" },
-  ])
-    expect((await send(from)).status()).toBe(403)
+  ]
+  for (const from of otherSites) expect((await send(from)).status()).toBe(403)
   expect(site.accounts.deletions).toHaveLength(deletions)
 
   // From our own page, it deletes: what refused was the other site.
@@ -432,17 +432,20 @@ test("renews the token once for requests that arrive together", async ({
   expect(renewed).toHaveLength(1)
 })
 
-test("deletes nothing while our server has no code for accounts", async ({
+test("deletes nothing while our server cannot delete yet", async ({
   page,
   site,
   student,
 }) => {
   site.accounts.offer(false)
+  const deletions = site.accounts.deletions.length
   await signIn(page, student.email)
+  await deleteWithoutApple(page)
   await expect(
     page.getByText("La suppression n’est pas encore possible"),
   ).toBeVisible()
-  await expect(deleteButton(page)).toHaveCount(0)
+  await expect(signOutButton(page)).toBeVisible()
+  expect(site.accounts.deletions).toHaveLength(deletions)
 })
 
 base.describe("without the settings of a sign-in", () => {

@@ -42,7 +42,6 @@ export async function startAccountRoutes() {
     token: string | undefined,
     readBody: () => Promise<string>,
   ): Promise<[number, unknown]> => {
-    if (!isOffered) return [503, { code: "NOT_OFFERED" }]
     // The clock of the web server moves in these tests, and this one does not.
     if (!token || readClaims(token).exp * 1000 < Date.now())
       return [401, { code: "UNAUTHENTICATED" }]
@@ -59,6 +58,7 @@ export async function startAccountRoutes() {
             }
           : { person, status: "none", account: null },
       ]
+    if (!isOffered) return [503, { code: "NOT_OFFERED" }]
     const request = JSON.parse(await readBody()) as {
       account: string
       appleConfirmation: string | null
@@ -101,7 +101,7 @@ export async function startAccountRoutes() {
       accounts.set(person, id)
       return id
     },
-    /** As the real server answers today. */
+    /** Without it, the account is read and not deleted, as on the server today. */
     offer: (value: boolean) => {
       isOffered = value
     },
