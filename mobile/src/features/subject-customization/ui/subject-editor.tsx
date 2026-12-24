@@ -368,7 +368,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
             void write(async () => {
               const ok = await reset(entry.key)
               if (ok && initialExamRule !== "auto") {
-                return examActions.clearBySubject(entry.key)
+                return examActions.clearBySubject(subjectKey)
               }
               return ok
             }),
