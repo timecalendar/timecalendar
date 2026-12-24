@@ -4,6 +4,7 @@ import type { SignOutList } from "@timecalendar/client-core/sync"
 import { AppButton } from "@timecalendar/design/components"
 import { reloadPage } from "../business/reloadPage"
 import { useLosing } from "../business/useLosing"
+import { useNews } from "../business/useNews"
 import { useAccount } from "../data/accountContext"
 import { LossWarning } from "./LossWarning"
 
@@ -25,27 +26,30 @@ const hasUnshown = (now: SignOutList, shown: SignOutList) =>
 export function ReloadQuestion({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("account")
   const { client } = useAccount()
-  const losing = useLosing()
-  const { list, isRunning, read, confirm } = losing
+  const { loss, askedAgain, isRunning, read, confirm } = useLosing(async () => {
+    const own = await client.prepareSignOut()
+    return { count: own.count, own }
+  })
+  const news = useNews(askedAgain)
   const reload = confirm(async (shown) => {
-    const now = await client.prepareSignOut()
-    return hasUnshown(now, shown)
-      ? { step: "ask", list: now }
+    const own = await client.prepareSignOut()
+    return hasUnshown(own, shown.own)
+      ? { step: "ask", loss: { count: own.count, own } }
       : { step: "done" }
   }, reloadPage)
   // The dialog cuts what is above its content: room for the focus frame.
   return (
     <Stack spacing={4} sx={{ pt: "4px" }}>
-      <LossWarning losing={losing} />
+      <LossWarning ref={news} loss={loss} />
       <Stack spacing={2}>
-        {!list && !isRunning && (
+        {!loss && !isRunning && (
           <AppButton onClick={read}>{t("signOut.retry")}</AppButton>
         )}
         <AppButton
-          color={list?.count ? "error" : "primary"}
-          variant={list?.count ? "outlined" : "contained"}
+          color={loss?.count ? "error" : "primary"}
+          variant={loss?.count ? "outlined" : "contained"}
           loading={isRunning}
-          disabled={!list}
+          disabled={!loss}
           onClick={reload}
         >
           {t("state.reload")}

@@ -170,8 +170,9 @@ All are in the OpenAPI document, and both apps call them through the generated c
 `person` is the first 32 hexadecimal digits of the SHA-256 of the issuer, a line break and the subject. The sheet shows an
 address and keeps the `person` read with it. `POST /v1/account` for another person is `409 OTHER_ACCOUNT`, checked before `410`,
 and nothing is read or created. The device also stops joining when one of these two answers names another person. `person` is never
-logged, and never kept on a device after joining. An account just started may not be empty: another device may have filled
-it, so the device downloads it and compares as always.
+logged. A phone does not keep it after joining. A browser that keeps an account keeps it beside that account and in the
+readable cookie, to recognise the student who returns ([D08](decisions/D08-web-session-and-storage.md)). An account just
+started may not be empty: another device may have filled it, so the device downloads it and compares as always.
 
 **Every error** is `{ "statusCode": 409, "code": "OTHER_ACCOUNT", "message": "…" }`. The device reads `code` only. An
 answer without this shape, or a code it does not know, means "try later".
@@ -181,7 +182,7 @@ answer without this shape, or a code it does not know, means "try later".
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
 | 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when another device has started the account again since | Asks nothing, waits. Offers to start again on the account screen |
-| 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
+| 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, empties this tab for good, and erases nothing stored. The tab starts again when the student loads it. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
 | 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |

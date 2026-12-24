@@ -36,6 +36,7 @@ import {
   type AccountState,
   type AccountStore,
   createAccountStore,
+  isThere,
 } from "../store/accountStore"
 import { removeDatabase } from "../store/databaseRemoval"
 import { dropSignal, hasAccountSignal, raiseSignal } from "./accountMarker"
@@ -48,6 +49,7 @@ import { dropSignal, hasAccountSignal, raiseSignal } from "./accountMarker"
 
 const PREFIX = "tc-account-"
 const ASIDE_DAYS = 30
+const ASIDE_MS = ASIDE_DAYS * 24 * 60 * 60 * 1000
 
 export const createStore = (
   rows: Backend<AccountRows>,
@@ -91,15 +93,10 @@ async function withLocal<R>(work: (local: WorkspaceBackend) => Promise<R>) {
 }
 
 /** Rejects when the browser cannot read it: that is not "no account". */
-export const readKept = () =>
-  withLocal((local) => local.transaction(readGiven)).catch((error: unknown) => {
-    if (hasAccountSignal()) throw error
-    // No account was ever kept here.
-    return null
-  })
+export const readKept = () => withLocal((local) => local.transaction(readGiven))
 
 /** Tells the other pages to look again. They also do when they wake. */
-function tellPages() {
+export function tellPages() {
   try {
     raiseSignal()
   } catch (error) {
@@ -213,9 +210,16 @@ export type FoundAccount = {
   state: AccountState | null
 }
 
-/** The account kept here. One that ended is first removed, to the end. */
+/**
+ * The account kept here, for a page that opens. One that ended is first removed,
+ * to the end.
+ */
 export async function findKept(): Promise<FoundAccount | null> {
-  const kept = await readKept()
+  const kept = await readKept().catch((error: unknown) => {
+    if (hasAccountSignal()) throw error
+    // A browser that opens no database. Nothing is removed after this answer.
+    return null
+  })
   if (!kept) return null
   let state: AccountState
   try {
@@ -225,21 +229,20 @@ export async function findKept(): Promise<FoundAccount | null> {
     return { kept, isJoined: true, state: null }
   }
   const { status } = state
-  if (status === "open" || status === "joining")
-    return { kept, isJoined: status === "open", state }
+  if (isThere(status)) return { kept, isJoined: status === "open", state }
   await finish(kept, status === "erase" ? "erase" : "putBack")
   return null
 }
 
 /**
  * Ends the account in its own database: from there on no page edits it, and it
- * cannot come back. Null, with nothing changed, when an edit came after
- * `revision`. Rejects with nothing changed too.
+ * cannot come back. Null, with nothing changed, as for `AccountStore.end`.
+ * Rejects with nothing changed too.
  */
 export const endKept = (
   { database }: KeptAccount,
-  revision?: AccountState["revision"],
-) => withStore(database, (store) => store.end(revision))
+  ...asked: Parameters<AccountStore["end"]>
+) => withStore(database, (store) => store.end(...asked))
 
 /**
  * Empties the browser's own database while the account is there: `erase` opens
@@ -270,12 +273,25 @@ const putBack = (kept: KeptAccount) =>
     }),
   )
 
+const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
+  Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
+
+/**
+ * Whether the calendar of before stayed closed for too long to come back. That
+ * of an account never joined was never set aside: it always comes back.
+ */
+async function isForgotten(kept: KeptAccount) {
+  const state = await withStore(kept.database, (store) => store.readState())
+  const wasJoined = state.setAsideAt !== null || state.status === "gone"
+  return wasJoined && isOld(kept, state)
+}
+
 /**
  * Takes an account that ended out of this browser. Each step can be done again:
  * rejecting means that some of its data can still be here.
  */
 export async function finish(kept: KeptAccount, ending: Ending) {
-  await (ending === "erase"
+  await (ending === "erase" || (await isForgotten(kept))
     ? eraseBefore(kept, { isOpen: true })
     : putBack(kept))
   await withStore(kept.database, (store) => store.clear())
@@ -284,10 +300,7 @@ export async function finish(kept: KeptAccount, ending: Ending) {
 
 /** The calendar of before is kept for a while, then erased. It stays closed. */
 export async function forgetBefore({ kept, isJoined, state }: FoundAccount) {
-  const since = Date.parse(state?.setAsideAt ?? kept.since)
-  const age = Date.now() - since
-  if (!isJoined || age < ASIDE_DAYS * 24 * 60 * 60 * 1000) return
-  await eraseBefore(kept, { isOpen: false })
+  if (isJoined && isOld(kept, state)) await eraseBefore(kept, { isOpen: false })
 }
 
 /** Removes the databases that a closed or sleeping page left behind. */

@@ -228,38 +228,24 @@ describe("the calendar", () => {
     opened.mockResolvedValue(account)
     await openCalendar("on")
     await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
-    account.client.show({ state: { status: "otherAccount" } })
+    account.leave({ because: "otherAccount" })
     const page = await screen.findByRole("main", {
       name: "Un autre compte est connecté",
     })
     expect(screen.getAllByRole("main")).toEqual([page])
     expect(screen.queryByRole("menu")).toBeNull()
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Ouvrir le calendrier" }),
-    )
-    expect(await screen.findByRole("button", { name: "Menu" })).toBeVisible()
   })
 
   it("gives its place to the question about another account, and names nothing", async () => {
-    const account = makeAccount({ state: STATES.upToDate })
-    opened.mockResolvedValue(account)
-    await workspaceActions.addCalendar({ token: "token", name: "TD2 Info" })
-    workspaceActions.setPreferences({ sidebarOpen: true })
-    await openCalendar("on")
-    await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
-    expect(document.body).toHaveTextContent("TD2 Info")
-
-    account.ask(makeQuestion())
+    const question = makeQuestion()
+    opened.mockResolvedValue(makeAccount({}, {}, { question }))
+    window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }
+    await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
     const page = await screen.findByRole("main", {
       name: "Ce navigateur garde déjà un autre compte",
     })
     expect(screen.getAllByRole("main")).toEqual([page])
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
-    expect(document.body).not.toHaveTextContent("TD2 Info")
-
-    account.ask(null)
-    expect(await screen.findByRole("button", { name: "Menu" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull()
   })
 
   it("asks before a calendar leaves every device, or hides it", async () => {

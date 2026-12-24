@@ -43,6 +43,8 @@ export type DeletionResult =
         | "otherPerson"
         /** The session is over, or is somebody else's: read the state again. */
         | "changed"
+        /** There is no account to delete. */
+        | "none"
     }
 
 export type SignOutResult = "signedOut" | "changed" | "unavailable"

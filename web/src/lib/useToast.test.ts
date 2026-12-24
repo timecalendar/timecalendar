@@ -16,7 +16,7 @@ it("is the only way to show a message that can name something of a student", () 
     "/src/lib/toast.ts",
     "/src/lib/useToast.ts",
     // Takes them away when the visit is over.
-    "/src/modules/account/business/useVisits.ts",
+    "/src/modules/account/business/useVisit.ts",
     // Only counts them, to stay above.
     "/src/modules/calendar/components/PersonalEvents/NewEventFabUI.tsx",
     "/src/router.tsx",

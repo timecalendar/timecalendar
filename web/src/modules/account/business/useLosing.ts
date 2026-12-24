@@ -1,49 +1,52 @@
-import type { SignOutList, SignOutStep } from "@timecalendar/client-core/sync"
+import type { SignOutList } from "@timecalendar/client-core/sync"
 import { useEffect, useEffectEvent, useState } from "react"
-import { useAccount } from "../data/accountContext"
 import { useAction } from "./useAction"
 
+/** What a button would lose, `count` edits in all. */
+export type Loss = {
+  count: number
+  /** Those of this page. */
+  own: SignOutList
+}
+
+export type LossAnswer<L extends Loss> =
+  | { step: "done" }
+  | { step: "ask"; loss: L }
+
 /**
- * For a dialog whose button loses what is not in the account: sends what waits,
- * then gives the list of the rest. The button only acts on the list that was
- * shown: when an edit was made meanwhile, it shows the new one and asks again.
+ * For a dialog whose button loses what is not in the account: `read` sends what
+ * waits, then gives the rest. The button only acts on what was shown: when an
+ * edit was made meanwhile, it shows the new number and asks again.
  */
-export function useLosing() {
-  const { client, isCurrent } = useAccount()
+export function useLosing<L extends Loss>(read: () => Promise<L>) {
   const { isRunning, run } = useAction()
-  const [list, setList] = useState<SignOutList | null>(null)
+  const [loss, setLoss] = useState<L | null>(null)
   const [askedAgain, setAskedAgain] = useState(0)
 
-  const read = () =>
-    void run(async () => setList(await client.prepareSignOut()))
-  const readFirst = useEffectEvent(read)
+  const readAgain = () => void run(async () => setLoss(await read()))
+  const readFirst = useEffectEvent(readAgain)
   useEffect(() => readFirst(), [])
 
   return {
     /** Null until what waits was sent, or could not be. */
-    list,
-    /** How many times the list changed after a confirmation. */
+    loss,
+    /** How many times it changed after a confirmation. */
     askedAgain,
     isRunning,
-    read,
+    read: readAgain,
     confirm:
       (
-        lose: (shown: SignOutList) => Promise<SignOutStep>,
-        finish: () => void | Promise<void>,
+        lose: (shown: L) => Promise<LossAnswer<L>>,
+        finish: () => Promise<void>,
       ) =>
       () => {
-        if (!list) return
+        if (!loss) return
         void run(async () => {
-          const answer = await lose(list)
-          if (answer.step === "ask") {
-            setList(answer.list)
-            setAskedAgain((times) => times + 1)
-            return
-          }
-          if (isCurrent()) await finish()
+          const answer = await lose(loss)
+          if (answer.step === "done") return finish()
+          setLoss(answer.loss)
+          setAskedAgain((times) => times + 1)
         })
       },
   }
 }
-
-export type Losing = ReturnType<typeof useLosing>

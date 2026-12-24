@@ -156,7 +156,7 @@ design. Tickets refer to these numbers.
 | 98 | The date of the phone is changed between typing and sending, or two devices type seconds apart on a very slow network | Accepted | On the same field only, the earlier of the two changes can stay | D02 |
 | 99 | The app's tables are emptied by accident, the rest of the app works | Covered | The number of items differs from the server's, so the device downloads everything. Nothing is deleted elsewhere | D03 |
 | 100 | Something is deleted offline, then the student signs out and keeps the data | Covered | The sheet says that some changes are not in the account. They leave at the next sign-in to the same account | D03, D04 |
-| 101 | A browser tab of one student wakes up while another student is signed in | Impossible | Its request names the first account and is refused. The tab empties itself | D04, D08 |
+| 101 | A browser tab of one student wakes up while another student is signed in | Impossible | The tab reads who is signed in when it wakes, and empties itself. A request it still sends names the first account and is refused | D04, D08 |
 | 102 | A phone repeats an old request about a calendar that was merged, then removed | Covered | The server remembers the merged id. Nothing comes back | D05 |
 | 103 | Two different classes carry the same id, in two calendars or a year apart | Covered | Each has its own marks | D06 |
 | 104 | The account refuses an item, then the student signs out and removes the data | Covered | The screen says how many items are not in the account, and asks | D04 |

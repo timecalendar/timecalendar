@@ -6,10 +6,10 @@ import { installBrowserLocks } from "../testing/browserLocks"
 import {
   emptyBrowser,
   openTab,
-  server,
+  removeCookie,
+  signInBrowser,
   type Step,
   type Tab,
-  tellTabs,
   wakeTabs,
 } from "../testing/tabs"
 
@@ -57,8 +57,8 @@ afterEach(async () => {
 
 describe("two pages that sign in at once", () => {
   it("open one account, with one id, which a sign-out erases whole", async () => {
-    server.session = { status: "signedIn", person: "A", keep: true }
-    await Promise.all([first.follow(), second.follow()])
+    signInBrowser("A")
+    await Promise.all([first.reload(), second.reload()])
     const { id } = first.account()!
     expect(second.account()!.id).toBe(id)
     await vi.waitFor(async () =>
@@ -76,18 +76,16 @@ describe("two pages that sign in at once", () => {
 })
 
 describe("a page that did not hear of the sign-in", () => {
-  it("saves nothing more, and a form tells it", async () => {
-    const form = second.openForm()
+  it("saves nothing more, and shows the account once it is loaded", async () => {
     await first.signIn("A")
+    await first.join()
+    await second.focus()
+    await vi.waitFor(() => expect(second.workspace().outdated).toBe(true))
     expect(await second.note("Maths", "Meanwhile")).toBeNull()
     expect(second.workspace().failure).toEqual({ reason: "outdated" })
-    await vi.waitFor(() => expect(second.account()?.person).toBe("A"))
-    await first.join()
-
-    // What the form holds was typed for the calendar of before.
-    expect(await form.saveSubject({ rawTitle: "Algo", note: "x" })).toBeNull()
-    expect(form.refuseWhenOutdated()).toBe(true)
-    expect(await second.notes()).toEqual(["Before"])
+    expect([second.account(), await second.notes()]).toEqual([null, ["Before"]])
+    await second.reload()
+    expect(second.student()).toBe("A")
     expect(await queueOf(second)).toEqual([])
   })
 
@@ -101,7 +99,7 @@ describe("a page that did not hear of the sign-in", () => {
     const saved = edits.flatMap((edit, i) => (edit ? [String(i + 1)] : []))
     expect(await first.notes()).toEqual([...saved, "Before"])
     await first.signOut()
-    await first.closeLeft()
+    await first.press()
     expect(await first.notes()).toEqual([...saved, "Before"])
   })
 })
@@ -117,27 +115,25 @@ describe("a page that sleeps in the middle of a sign-in", () => {
   })
 
   it("does not open its account once another one is there", async () => {
-    server.session = { status: "signedIn", person: "A", keep: true }
+    signInBrowser("A")
     const sleep = sleepAt(first, isFilled)
-    const slow = first.follow()
+    const slow = first.reload()
     await sleep.asleep
     await second.signIn("B")
     await second.join()
     await second.note("Maths", "Of B")
     sleep.wake()
     await slow
-    // It is asked about, for a session that is no longer the one of now.
-    expect(first.account()).toBeNull()
-    expect(await first.state().question!.remove(1)).toEqual({ status: "done" })
+    expect(first.student()).toBe("B")
     expect(first.account()!.id).toBe(second.account()!.id)
     expect(await queueOf(second)).toHaveLength(1)
     await vi.waitFor(async () => expect(await databases()).toHaveLength(2))
   })
 
   it("takes the edits made meanwhile with it", async () => {
-    server.session = { status: "signedIn", person: "A", keep: true }
+    signInBrowser("A")
     const sleep = sleepAt(first, isFilled)
-    const slow = first.follow()
+    const slow = first.reload()
     await sleep.asleep
     expect(await second.note("Maths", "Meanwhile")).not.toBeNull()
     sleep.wake()
@@ -150,8 +146,7 @@ describe("the account of a page that signs out", () => {
   beforeEach(async () => {
     await first.signIn("A")
     await first.join()
-    tellTabs()
-    await vi.waitFor(() => expect(second.account()).not.toBeNull())
+    await second.reload()
     expect(await second.notes()).toEqual(["Before"])
   })
 
@@ -181,7 +176,11 @@ describe("the account of a page that signs out", () => {
   })
 
   it("is not brought back by a page that slept in a sign-out", async () => {
-    const sleep = sleepAt(first, (step) => step === "open")
+    let isErased = false
+    const sleep = sleepAt(first, (step) => {
+      isErased ||= step === "save"
+      return isErased && step === "open"
+    })
     const slow = first.signOut()
     await sleep.asleep
     // Another page finishes, and the student starts again.
@@ -208,7 +207,7 @@ describe("pages that keep nothing of the account", () => {
 
   it("know of each other, and a sign-out empties them all", async () => {
     expect(first.account()!.id).not.toBe(second.account()!.id)
-    expect(await first.account()!.hasOtherTabs()).toBe(true)
+    expect((await first.account()!.readRest()).hasOtherTabs).toBe(true)
     await second.note("Algo", "One")
     await second.note("Maths", "Two")
     await first.signOut()
@@ -224,7 +223,7 @@ describe("pages that keep nothing of the account", () => {
   it("are not counted once they are closed", async () => {
     await second.close()
     await vi.waitFor(async () =>
-      expect(await first.account()!.hasOtherTabs()).toBe(false),
+      expect((await first.account()!.readRest()).hasOtherTabs).toBe(false),
     )
   })
 
@@ -241,15 +240,20 @@ describe("pages that keep nothing of the account", () => {
         expect(await tab.notes()).toEqual([])
       }
       expect(second.state().left).toMatchObject({ lost: 1 })
-      expect(third.account()?.person).toBe("B")
-      expect(await third.account()!.hasOtherTabs()).toBe(false)
+      expect(third.student()).toBe("B")
+      const { hasOtherTabs } = await third.account()!.readRest()
+      expect(hasOtherTabs).toBe(false)
     },
   )
 
   it("leave alone the account of a later sign-in", async () => {
-    const { asleep, wake } = sleepAt(first, (step) => step === "open")
-    const leaving = first.signOut()
-    await asleep
+    const asleep = Promise.withResolvers<void>()
+    const { promise, resolve: wake } = Promise.withResolvers<void>()
+    const leaving = first.signOut(() => {
+      asleep.resolve()
+      return promise
+    })
+    await asleep.promise
     await second.signIn("A")
     await second.join()
     await second.note("Algo", "Of the later one")
@@ -261,12 +265,7 @@ describe("pages that keep nothing of the account", () => {
 
   it("are empty when they wake after a sign-out that they missed", async () => {
     await second.note("Algo", "Asleep")
-    // What the browser does to a page that sleeps: no code of it runs, and the
-    // end of its lock comes when it wakes.
-    vi.spyOn(navigator.locks, "query").mockResolvedValue({
-      held: [],
-      pending: [],
-    })
+    removeCookie()
     wakeTabs()
     await vi.waitFor(() =>
       expect(second.state().left).toMatchObject({
@@ -288,8 +287,9 @@ describe("a page that keeps nothing, next to one of the same student that does",
     expect(second.account()!.storage.keeps).toBe("device")
   })
 
-  it("sends its own edits, then shows the kept account", async () => {
+  it("sends its own edits, and stays as it is", async () => {
     await second.join()
+    const { id } = first.account()!
     wakeTabs()
     expect(await first.notes()).toEqual(["In memory"])
     const sent: unknown[] = []
@@ -298,16 +298,20 @@ describe("a page that keeps nothing, next to one of the same student that does",
       return Promise.resolve("accepted")
     })
     expect(sent).toEqual(["In memory"])
-    await vi.waitFor(() =>
-      expect(first.account()!.id).toBe(second.account()!.id),
-    )
-    expect(await first.notes()).toEqual(["Before"])
+    wakeTabs()
+    expect(await first.notes()).toEqual(["In memory"])
+    expect(first.account()!.id).toBe(id)
+    await first.reload()
+    expect(first.account()!.id).toBe(second.account()!.id)
   })
 
   it("signs both out, and gives back what was never added", async () => {
-    expect(await first.account()!.hasOtherTabs()).toBe(true)
+    expect(await first.account()!.readRest()).toMatchObject({
+      unsent: 0,
+      hasOtherTabs: false,
+    })
     await first.signOut()
-    await first.closeLeft()
+    await first.press()
     expect(await first.notes()).toEqual(["Before"])
     wakeTabs()
     await vi.waitFor(() =>
@@ -318,7 +322,7 @@ describe("a page that keeps nothing, next to one of the same student that does",
   it("signs both out, and gives back nothing that was added", async () => {
     await second.join()
     await first.signOut()
-    await first.closeLeft()
+    await first.press()
     expect(await first.notes()).toEqual([])
     expect(await readBrowserStorage()).not.toMatch(/Before|L3/)
   })
@@ -372,11 +376,14 @@ describe("a browser without Web Locks", () => {
     vi.stubGlobal("navigator", { userAgent: navigator.userAgent })
     const before = await readBrowserStorage()
     expect(first.canOpenAccount()).toBe(false)
-    for (const keep of [true, false])
-      await expect(first.signIn("A", keep)).rejects.toThrow()
-    expect(await readBrowserStorage()).toBe(before)
-    expect(first.state().account).toBeNull()
-    expect(await first.notes()).toEqual(["Before"])
+    const readStored = async () =>
+      (await readBrowserStorage()).replace(document.cookie, "")
+    for (const keep of [true, false]) {
+      await first.signIn("A", keep)
+      expect(first.state().account).toBeNull()
+      expect(await first.notes()).toEqual(["Before"])
+    }
+    expect(await readStored()).toBe(before)
     expect(await first.note("Algo", "After")).not.toBeNull()
   })
 })

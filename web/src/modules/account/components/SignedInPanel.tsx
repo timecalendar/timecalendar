@@ -47,7 +47,7 @@ export function SignedInPanel({
       ) : state.status === "notStarted" ? (
         <Stack spacing={3}>
           <Typography component="h3" variant="h3">
-            {t("joining.titleEmpty")}
+            {t("state.notStartedTitle")}
           </Typography>
           {!keepsNothing(state) && (
             <Typography>{t("state.notStarted")}</Typography>

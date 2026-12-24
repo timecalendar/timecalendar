@@ -93,6 +93,28 @@ describe("joining", () => {
     ])
   })
 
+  it("starts again with an account that has data by now", async () => {
+    const account = open({
+      state: STATES.notStarted,
+      joinStep: { step: "ask", sheet: SHEETS.full },
+      joinResult: { contents: SHEETS.full.inAccount, differences: [] },
+    })
+    const sheet = await openSheet()
+    expect(
+      within(sheet).getByRole("heading", {
+        name: "Votre compte n’a plus vos données",
+      }),
+    ).toBeVisible()
+    await press("Utiliser ce compte")
+    account.client.show({ state: STATES.joining })
+    expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
+      "L3 Info, Anglais B2",
+    )
+    await press("Ajouter")
+    await screen.findByText(/^Vos calendriers et vos modifications/)
+    expect(names(account)).toEqual(["beginJoin", "answerJoin"])
+  })
+
   it("leaves the words of a student as they are written", async () => {
     const [subject] = DIFFERENCES
     arriving({ step: "ask", sheet: SHEETS.full }, [
@@ -122,15 +144,10 @@ describe("joining", () => {
   it("forgets the question once somebody else is signed in", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
     await dialog(/^Ajouter les données/)
-    account.client.show({ state: { status: "otherAccount" } })
-    await gonePage("Un autre compte est connecté")
-    account.client.show({ state: STATES.signedOut })
-    await press("Ouvrir le calendrier")
-    const sheet = await openSheet()
-    expect(sheet).toHaveTextContent("Continuer avec Google")
-    expect(sheet).not.toHaveTextContent("L3 Info")
-    expect(sheet).not.toHaveTextContent(IDENTITIES.google.address!)
-    // The address of the page still says "signedIn": it joins nothing again.
+    account.leave({ because: "otherAccount" })
+    const page = await gonePage("Un autre compte est connecté")
+    expect(page).not.toHaveTextContent("L3 Info")
+    expect(page).not.toHaveTextContent(IDENTITIES.google.address!)
     expect(names(account)).toEqual(["beginJoin"])
   })
 
@@ -149,20 +166,12 @@ describe("joining", () => {
   it.each(["button", "Escape"])(
     "changes nothing and signs out when it is cancelled with %s",
     async (how) => {
-      const end = vi.fn(() => Promise.resolve())
-      const account = open(
-        {
-          state: STATES.joining,
-          joinStep: { step: "ask", sheet: SHEETS.full },
-        },
-        { arrival: "signedIn", end },
-      )
+      const account = arriving({ step: "ask", sheet: SHEETS.full })
       await dialog(/^Ajouter les données/)
       if (how === "button") await press("Annuler")
       else await userEvent.keyboard("{Escape}")
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      await gonePage("Vous êtes déconnecté.")
       expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
-      expect(end).toHaveBeenCalledOnce()
     },
   )
 

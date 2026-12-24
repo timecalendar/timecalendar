@@ -9,7 +9,7 @@ import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { calendarKeys } from "../../data/queries/calendars"
 import {
-  switchWorkspace,
+  emptyWorkspace,
   useWorkspaceStore,
   workspaceActions,
 } from "../../store/calendarStore"
@@ -410,62 +410,42 @@ describe("CalendarList: renaming in an account", () => {
   )
 })
 
-describe("CalendarList: when the page changes to another calendar", () => {
-  const openAnother = (isAccount: boolean) =>
-    act(async () => {
-      await switchWorkspace(() =>
-        Promise.resolve({
-          ...createMemoryBackend(),
-          ...(isAccount && {
-            account: { leavesNoTrace: false, check: () => {} },
-          }),
+describe("CalendarList: when the page is emptied", () => {
+  it.each(["form", "menu"])(
+    "sends and saves no name, from the %s",
+    async (from) => {
+      const success = vi.spyOn(toast, "success")
+      const patched = vi.fn()
+      server.use(
+        http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
+          patched()
+          return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
         }),
       )
-      await addCalendar("Autre calendrier")
-    })
+      await addCalendar()
+      const { user } = renderList()
+      await user.click(
+        screen.getByRole("button", { name: "Options de L3 Info" }),
+      )
+      if (from === "menu") act(emptyWorkspace)
+      await user.click(screen.getByRole("menuitem", { name: "Renommer" }))
+      const field = await screen.findByRole("textbox", { name: "Nom" })
+      await user.clear(field)
+      await user.type(field, "M1")
+      if (from === "form") act(emptyWorkspace)
+      await user.click(screen.getByRole("button", { name: "Enregistrer" }))
 
-  it.each([
-    ["to an account, from the form", true, "form"],
-    ["to the calendar of the browser, from the form", false, "form"],
-    ["to an account, from the menu", true, "menu"],
-    ["to the calendar of the browser, from the menu", false, "menu"],
-  ])("sends and saves no name, %s", async (_, isAccount, from) => {
-    const success = vi.spyOn(toast, "success")
-    const patched = vi.fn()
-    server.use(
-      http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
-        patched()
-        return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
-      }),
-    )
-    if (!isAccount)
-      await openTestWorkspace({
-        ...createMemoryBackend(),
-        account: { leavesNoTrace: false, check: () => {} },
-      })
-    await addCalendar()
-    const { user } = renderList()
-    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
-    if (from === "menu") await openAnother(isAccount)
-    await user.click(screen.getByRole("menuitem", { name: "Renommer" }))
-    const field = await screen.findByRole("textbox", { name: "Nom" })
-    await user.clear(field)
-    await user.type(field, "M1")
-    if (from === "form") await openAnother(isAccount)
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }))
-
-    await waitFor(() =>
-      expect(useWorkspaceStore.getState().failure).toEqual({
-        reason: "outdated",
-      }),
-    )
-    expect(field).toHaveValue("M1")
-    expect(patched).not.toHaveBeenCalled()
-    expect(success).not.toHaveBeenCalled()
-    expect(
-      useWorkspaceStore.getState().calendars.map(({ name }) => name),
-    ).toEqual(["Autre calendrier"])
-  })
+      await waitFor(() =>
+        expect(useWorkspaceStore.getState().failure).toEqual({
+          reason: "outdated",
+        }),
+      )
+      expect(field).toHaveValue("M1")
+      expect(patched).not.toHaveBeenCalled()
+      expect(success).not.toHaveBeenCalled()
+      expect(useWorkspaceStore.getState().calendars).toEqual([])
+    },
+  )
 })
 
 describe("CalendarList: visibility and menu", () => {

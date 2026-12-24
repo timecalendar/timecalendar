@@ -13,12 +13,7 @@ import {
   makeSynced,
 } from "../src/modules/calendar/testing/workspace"
 import { engine } from "../src/modules/sync/engine"
-import {
-  closeLeft,
-  followSession,
-  type SessionSource,
-  useAccountSession,
-} from "../src/modules/sync/session/accountSession"
+import { useAccountSession } from "../src/modules/sync/session/accountSession"
 import { createSender } from "../src/modules/sync/session/sender"
 import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
@@ -45,17 +40,6 @@ const network: SyncNetwork = {
   matchCalendars: nothing,
 }
 
-const SESSION = "/account-page/session"
-const source: SessionSource = {
-  read: async () =>
-    (await (await fetch(SESSION)).json()) as Awaited<
-      ReturnType<SessionSource["read"]>
-    >,
-  end: async (person) => {
-    await fetch(SESSION, { method: "DELETE", body: person })
-  },
-}
-
 const account = () => {
   const open = useAccountSession.getState().account
   if (!open) throw new Error("No account")
@@ -66,14 +50,8 @@ const storage = () => account().storage
 const accountPage = {
   open: async () => {
     await openWorkspace()
-    await followSession(source)
   },
-  signOut: async () => {
-    const ending = account()
-    await source.end(ending.person)
-    await ending.leave()
-  },
-  closeLeft,
+  signOut: () => account().leave(() => Promise.resolve()),
   join: () => join(storage()),
   /** Answers the question about the account of somebody else. */
   cancel: () => useAccountSession.getState().question!.cancel(),
@@ -87,7 +65,7 @@ const accountPage = {
       calendars: calendars.map(({ name }) => name),
       subjects: Object.values(subjects),
       timetables: Object.keys(eventCache).length,
-      left: left?.because ?? null,
+      left: left && { because: left.because, lost: left.lost },
       question: question && { unsent: question.unsent },
       keeps: open?.storage.keeps ?? null,
     }

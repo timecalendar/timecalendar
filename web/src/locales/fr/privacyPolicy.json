@@ -178,7 +178,7 @@
     "id": "cookies",
     "title": "Cookies et liens externes",
     "body": "L’application n’utilise pas de cookies. Elle peut ouvrir des sites tiers, comme le site de votre établissement : nous ne les exploitons pas et vous invitons à consulter leur propre politique de confidentialité.",
-    "bodyWithAccount": "L’application n’utilise pas de cookies. Si vous vous connectez sur le site, un cookie garde votre session ouverte, et la page de connexion utilise les cookies nécessaires à son fonctionnement. Aucun ne sert à la publicité. L’application et le site peuvent ouvrir des sites tiers, comme celui de votre établissement : nous ne les exploitons pas et vous invitons à consulter leur propre politique de confidentialité."
+    "bodyWithAccount": "L’application n’utilise pas de cookies. Si vous vous connectez sur le site, des cookies gardent votre session ouverte et indiquent à la page quel compte est connecté, et la page de connexion utilise les cookies nécessaires à son fonctionnement. Aucun ne sert à la publicité. L’application et le site peuvent ouvrir des sites tiers, comme celui de votre établissement : nous ne les exploitons pas et vous invitons à consulter leur propre politique de confidentialité."
   },
   "children": {
     "id": "enfants",

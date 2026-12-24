@@ -2,11 +2,11 @@ import {
   PENDING_APPLE_COOKIE,
   PENDING_COOKIE,
   PENDING_TIME,
-  SESSION_COOKIE,
   expiredCookie,
   pendingCookie,
   readCookie,
-  sessionCookie,
+  readSessionId,
+  sessionCookies,
 } from "./cookies.server"
 import type { PendingSignIn } from "./loginServer.server"
 import { NO_STORE } from "./noStore"
@@ -75,7 +75,7 @@ export function beginSignIn(
   return orBack(back, async () => {
     // Before the student signs in for nothing.
     await sessions.check()
-    const id = withApple ? readCookie(request, SESSION_COOKIE) : null
+    const id = withApple ? readSessionId(request) : null
     const session = id && (await sessions.read(id)) ? fingerprint(id) : null
     // A tab that stayed open asks for the student it still shows.
     if (withApple && (!session || session !== query.get("session")))
@@ -107,7 +107,7 @@ export function finishSignIn(
   { sessions, loginServer, settings, now }: SessionServices,
 ): Promise<Response> {
   const { search, searchParams } = new URL(request.url)
-  const id = readCookie(request, SESSION_COOKIE)
+  const id = readSessionId(request)
   const session = id && fingerprint(id)
   const waiting = [PENDING_COOKIE, PENDING_APPLE_COOKIE].flatMap((cookie) => {
     const sealed = readCookie(request, cookie)
@@ -153,6 +153,9 @@ export function finishSignIn(
       return back(answer === "confirmed" ? undefined : answer)
     }
     const newId = await sessions.start(signedIn, answered.isLong, id)
-    return back(undefined, sessionCookie(newId, answered.isLong))
+    return back(
+      undefined,
+      ...sessionCookies(newId, signedIn.person, answered.isLong),
+    )
   })
 }

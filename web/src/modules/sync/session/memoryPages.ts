@@ -1,6 +1,7 @@
 // The pages that keep an account in memory. Nothing of it may be written in the
 // browser, so each one holds a lock whose name says whose it is. Taking the lock
-// away ends the page, also one that sleeps: it finds out when it wakes.
+// away asks the page to look again who is signed in, also one that sleeps: it
+// does when it wakes. A page that is still right takes its lock again.
 
 const PREFIX = "tc-web-memory"
 
@@ -18,40 +19,56 @@ async function readPages(): Promise<Page[]> {
   })
 }
 
-type Which = (page: Pick<Page, "person" | "id">) => boolean
+/** Whether there is another page than `id` for this person. */
+export const hasOtherPages = async (person: string, id: string) =>
+  (await readPages()).some((page) => page.person === person && page.id !== id)
 
-export const hasPages = async (which: Which) => (await readPages()).some(which)
-
-export async function endPages(which: Which) {
-  for (const { name } of (await readPages()).filter(which))
+/** Every page but `id` looks again who is signed in. */
+export async function wakePages(id?: string) {
+  for (const { name } of (await readPages()).filter((page) => page.id !== id))
     await navigator.locks.request(name, { steal: true }, () => {})
 }
 
-export type MemoryPage = {
-  id: string
-  /** False for good once another page ended this one. */
-  isHeld: () => Promise<boolean>
-  close: () => void
-}
+export type MemoryPage = { id: string; close: () => void }
 
-/** Makes this page known. `onEnded` is called when another page ends it. */
+/**
+ * Makes this page known. `check` is called when another page takes its lock: it
+ * resolves to whether this page still shows its account. Rejects without locks.
+ */
 export async function openMemoryPage(
   person: string,
-  onEnded: () => void,
+  check: () => Promise<boolean>,
 ): Promise<MemoryPage> {
   const id = crypto.randomUUID()
   const name = PREFIX + JSON.stringify([person, id])
-  const close = await new Promise<() => void>((resolve, reject) => {
-    navigator.locks
-      .request(name, () => new Promise<void>((release) => resolve(release)))
-      .catch((error: unknown) => {
-        reject(new Error("No lock", { cause: error }))
-        onEnded()
-      })
-  })
+  let isClosed = false
+  let release = () => {}
+  const hold = (): Promise<void> =>
+    new Promise((resolve, reject) => {
+      let isHeld = false
+      navigator.locks
+        .request(name, () => {
+          isHeld = true
+          resolve()
+          return new Promise<void>((end) => {
+            release = end
+            if (isClosed) end()
+          })
+        })
+        .catch(async (error: unknown) => {
+          if (!isHeld) return reject(new Error("No lock", { cause: error }))
+          if (isClosed || !(await check())) return
+          await hold().catch(() => undefined)
+          // Nobody could wake this page while it had no lock.
+          if (!isClosed) await check()
+        })
+    })
+  await hold()
   return {
     id,
-    isHeld: () => hasPages((page) => page.id === id),
-    close,
+    close: () => {
+      isClosed = true
+      release()
+    },
   }
 }
