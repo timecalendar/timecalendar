@@ -101,7 +101,7 @@ Flipt, the switches come from there: see [the flags](../feature-flag/README.md).
 ## Settings
 
 All are in `config/constants.ts`. Empty means absent, and what depends on it stays off. The server says once at start which part of a
-deletion is off, with the names of the settings and never a value. A part that cannot be read is off too.
+deletion is off, and never a value. A part that cannot be read is off too.
 
 | Setting                        | Secret | Format                                                                           | Without it                                                                             |
 | ------------------------------ | ------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

@@ -112,21 +112,18 @@ export const deletionSettingsFromEnv = () =>
     ACCOUNT_DELETION_CRON,
   })
 
-/** What is off, with the names of the settings and never a value. */
+/**
+ * What is off, for the log. Without the names of the settings: the log hides a
+ * long word, as it could be a secret. They are in modules/account/README.md.
+ */
 export const describeMissing = (settings: DeletionSettings): string[] =>
   [
-    !settings.loginAdmin &&
-      "erasing logins and ending other sessions (OIDC_ISSUER, KEYCLOAK_ADMIN_URL, KEYCLOAK_ADMIN_CLIENT_ID, KEYCLOAK_ADMIN_CLIENT_SECRET)",
-    !settings.apple &&
-      "withdrawing the access given at Apple (APPLE_SIGN_IN_CLIENT_ID, APPLE_SIGN_IN_KEY)",
-    !settings.records &&
-      "the deletion records (DELETION_RECORD_S3_URL, ACCOUNT_DELETION_HASH_KEY)",
-    !settings.mail &&
-      "the email about an unused account (ACCOUNT_SMTP_URL, ACCOUNT_SMTP_FROM)",
-    !settings.keptLogins &&
-      "cleaning unused accounts and logins (ACCOUNT_KEPT_LOGINS holds something that is not an id)",
-    !settings.hasDeletionJob &&
-      "finishing the deletions (ACCOUNT_DELETION_CRON)",
+    !settings.loginAdmin && "erasing logins and ending other sessions",
+    !settings.apple && "withdrawing the access given at Apple",
+    !settings.records && "the records of the deletions",
+    !settings.mail && "the email about an unused account",
+    !settings.keptLogins && "cleaning unused accounts and logins",
+    !settings.hasDeletionJob && "finishing the deletions",
   ].filter((part) => part !== false)
 
 const readLoginAdmin = (env: Env): LoginAdminSettings | null => {

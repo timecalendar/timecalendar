@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto"
+import { sanitizeLog } from "config/observability/sanitize-log"
 import {
   describeMissing,
   readDeletionSettings,
@@ -61,7 +62,7 @@ describe("readDeletionSettings", () => {
     expect(describeMissing(settings)).toEqual([])
   })
 
-  it("turns every part off without its settings, and names them", () => {
+  it("turns every part off without its settings", () => {
     const settings = readDeletionSettings(NOTHING)
 
     expect(settings).toEqual({
@@ -72,9 +73,14 @@ describe("readDeletionSettings", () => {
       keptLogins: [],
       hasDeletionJob: false,
     })
-    const missing = describeMissing(settings).join()
-    for (const name of Object.keys(NOTHING))
-      if (name !== "ACCOUNT_KEPT_LOGINS") expect(missing).toContain(name)
+    expect(describeMissing(settings)).toHaveLength(5)
+  })
+
+  it("says what is off in words the log keeps", () => {
+    const all = { ...readDeletionSettings(NOTHING), keptLogins: null }
+    const lines = describeMissing(all)
+    expect(lines).toHaveLength(6)
+    for (const line of lines) expect(sanitizeLog(line).body).toBe(line)
   })
 
   it.each([

@@ -37,9 +37,8 @@ export class DeletionStartService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     if (isTestEnv()) return
-    const missing = describeMissing(this.settings)
-    if (missing.length > 0)
-      this.logger.warn(`Absent or unreadable, so off: ${missing.join("; ")}`)
+    for (const part of describeMissing(this.settings))
+      this.logger.warn(`Off, its settings are absent or unreadable: ${part}`)
 
     // The schedule of a job lives in Redis, and survives a new deployment.
     const queue = this.moduleRef.get<Queue>(getQueueToken(DEFAULT_QUEUE), {
