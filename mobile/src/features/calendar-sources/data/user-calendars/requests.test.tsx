@@ -5,7 +5,7 @@ import { STATES } from "@timecalendar/client-core/sync/testing"
 import type { PropsWithChildren } from "react"
 
 import { customFetch } from "@/api/mutator"
-import { db, eq, sql, userCalendars } from "@/db"
+import { db, eq, sql, syncState, userCalendars } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -13,7 +13,7 @@ import {
 import { inAccount } from "@/test-support/in-account"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
-import { readQueue, signIn } from "@/test-support/sync-memory"
+import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import { insertCalendars } from "@/test-support/task-database"
 
 import { useUserCalendarActions } from "./actions"
@@ -23,7 +23,7 @@ import {
   getPendingServerCalendarDeletes,
 } from "./pending-deletes"
 import { useRenameCalendar } from "./rename"
-import { findAll, updateNames } from "./repository"
+import { findAll, updateNames, upsert } from "./repository"
 
 // What leaves the phone when a calendar is removed or renamed, without an account and
 // with one, on a real database. Only the request itself is replaced.
@@ -73,6 +73,45 @@ const sharedNames = () =>
     .from(userCalendars)
     .all()
     .map(({ serverName }) => serverName)
+
+const heldNames = async () =>
+  (await findAll()).map(({ id, name }) => [id, name])
+
+/** The server lacks "cal-1", and the student adds it again. It answers `name`. */
+async function addMissingAgain(name: string) {
+  db.update(userCalendars)
+    .set({ unavailableSince: "2026-12-24T09:00:00.000Z" })
+    .where(eq(userCalendars.id, "cal-1"))
+    .run()
+  const missing = (await findAll()).find(({ id }) => id === "cal-1")
+  mockFetch
+    .mockResolvedValueOnce({ token: "token-new" })
+    .mockResolvedValueOnce({
+      id: "cal-new",
+      token: "token-new",
+      name,
+      schoolName: "School",
+      lastUpdatedAt: "2026-12-24T09:00:00.000Z",
+      createdAt: "2026-12-24T09:00:00.000Z",
+    })
+  const { result } = await renderHook(
+    () => useAddCalendar(missing!.subscriptionId),
+    { wrapper: queries.wrapper },
+  )
+  await act(() =>
+    result.current.addCalendarFromUrl("https://example.com/cal.ics", {
+      name: "Typed in the import",
+      schoolId: "school-1",
+    }),
+  )
+  expect(requests()).toEqual([
+    "POST /calendars",
+    "GET /calendars/by-token/token-new",
+  ])
+}
+
+/** The name that everyone who has the calendar will read. */
+const sentName = (): unknown => JSON.parse(mockFetch.mock.calls[0][1].body).name
 
 /** Without a state: as every screen when nothing gives an account. */
 async function openCalendars(state?: (typeof STATES)[keyof typeof STATES]) {
@@ -196,42 +235,71 @@ describe.each([
   })
 
   it("is not in what is sent to add a missing calendar again", async () => {
+    await addMissingAgain("Shared cal-1")
+    expect(sentName()).toBe("Shared cal-1")
+    expect(JSON.stringify(mockFetch.mock.calls)).not.toContain("Mine")
+    expect(await heldNames()).toContainEqual(["cal-new", "Mine"])
+  })
+})
+
+// Closing "This account was deleted" erases what the phone knew of the account.
+describe("the student's own name, after the account was deleted and its message closed", () => {
+  const closeAccount = async () => {
+    await signIn({ status: "deleted" })
+    await applyToPhone({ do: "erase", parts: ["memory"] })
+    expect(db.select().from(syncState).all()).toEqual([])
+  }
+
+  it("stays at a refresh, and adding the calendar again sends the shared one", async () => {
+    await signIn()
+    await (await openCalendars(STATES.upToDate)).rename()
+    await closeAccount()
+
+    await updateNames([{ id: "cal-1", name: "New shared name" }])
+    expect(await names()).toEqual(["Mine", "cal-2"])
+    expect(sharedNames()[0]).toBe("New shared name")
+
+    await addMissingAgain("New shared name")
+    expect(sentName()).toBe("New shared name")
+    expect(JSON.stringify(mockFetch.mock.calls)).not.toContain("Mine")
+    await updateNames([{ id: "cal-new", name: "Newer shared name" }])
+    expect(await heldNames()).toContainEqual(["cal-new", "Mine"])
+  })
+
+  it("stays when the student adds the link of a calendar that is still here", async () => {
+    await signIn()
+    await (await openCalendars(STATES.upToDate)).rename()
+    await closeAccount()
+    const [mine] = await findAll()
+    await upsert({ ...mine!, name: "New shared name" })
+    expect(await names()).toEqual(["Mine", "cal-2"])
+    expect(sharedNames()[0]).toBe("New shared name")
+  })
+
+  it("stays for a calendar of an older version, renamed before any refresh", async () => {
+    db.update(userCalendars).set({ serverName: null }).run()
+    await signIn()
+    await (await openCalendars(STATES.upToDate)).rename()
+    await closeAccount()
+    await updateNames([{ id: "cal-1", name: "New shared name" }])
+    expect(await names()).toEqual(["Mine", "cal-2"])
+    await addMissingAgain("New shared name")
+    expect(sentName()).toBe("New shared name")
+  })
+
+  it("is not sent for a calendar that this phone never had from the server", async () => {
     db.update(userCalendars)
-      .set({ unavailableSince: "2026-12-24T09:00:00.000Z" })
+      .set({
+        name: "Mine",
+        token: "",
+        serverName: null,
+        subscriptionId: "subscription-1",
+      })
       .where(eq(userCalendars.id, "cal-1"))
       .run()
-    const [missing] = await findAll()
-    mockFetch
-      .mockResolvedValueOnce({ token: "token-new" })
-      .mockResolvedValueOnce({
-        id: "cal-new",
-        token: "token-new",
-        name: "Shared cal-1",
-        schoolName: "School",
-        lastUpdatedAt: "2026-12-24T09:00:00.000Z",
-        createdAt: "2026-12-24T09:00:00.000Z",
-      })
-    const { result } = await renderHook(
-      () => useAddCalendar(missing!.subscriptionId),
-      { wrapper: queries.wrapper },
-    )
-    await act(() =>
-      result.current.addCalendarFromUrl("https://example.com/cal.ics", {
-        name: "Typed in the import",
-        schoolId: "school-1",
-      }),
-    )
-    expect(requests()).toEqual([
-      "POST /calendars",
-      "GET /calendars/by-token/token-new",
-    ])
-    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject({
-      name: "Shared cal-1",
-    })
-    expect(JSON.stringify(mockFetch.mock.calls)).not.toContain("Mine")
-    expect((await findAll()).map(({ id, name }) => [id, name])).toContainEqual([
-      "cal-new",
-      "Mine",
-    ])
+    await closeAccount()
+    await addMissingAgain("Typed in the import")
+    expect(sentName()).toBe("Typed in the import")
+    expect(await heldNames()).toContainEqual(["cal-new", "Mine"])
   })
 })

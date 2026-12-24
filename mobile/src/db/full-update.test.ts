@@ -4,6 +4,7 @@ import {
   saveSubscriptionsAtStart,
   setVisible,
   updateName,
+  updateNames,
 } from "@/features/calendar-sources/data/user-calendars/repository"
 import { change } from "@/features/personal-events/data"
 import {
@@ -192,6 +193,15 @@ describe.each([
     expect(readRecord("calendar", given.get("cal-0")!)).toMatchObject({
       name: "Older name",
     })
+
+    // Nobody had an account: the names that others give still come. The older build
+    // wrote the name of "cal-0" alone, and none of the others was ever refreshed.
+    const calendars = older.calendars as { id: string; name: string }[]
+    await updateNames(calendars.map(({ id, name }) => ({ id, name })))
+    await updateNames(calendars.map(({ id }) => ({ id, name: `${id} later` })))
+    expect(oldColumns().calendars).toEqual(
+      calendars.map((one) => ({ ...one, name: `${one.id} later` })),
+    )
 
     await resetAllSubjectOverrides()
     expect(oldColumns().subjects).toHaveLength(SUBJECTS)

@@ -170,17 +170,16 @@ export function useSyncCalendars(): UseSyncCalendars {
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
         )
-        // Every changed name in ONE transaction, after (and separate from) the
-        // event commit: a failed rename never rolls the user's events back.
-        const renamed = answer.calendars.flatMap(
-          ({ calendar: { id, name } }) => {
-            const asked = held.get(id)
-            return asked?.name === name
-              ? []
-              : [{ id, name, subscriptionId: asked?.subscriptionId }]
-          },
+        // Every name in ONE transaction, after (and separate from) the event
+        // commit: a failed rename never rolls the user's events back. Only the
+        // changed ones are written.
+        await updateUserCalendarNames(
+          answer.calendars.map(({ calendar: { id, name } }) => ({
+            id,
+            name,
+            subscriptionId: held.get(id)?.subscriptionId,
+          })),
         )
-        if (renamed.length > 0) await updateUserCalendarNames(renamed)
       } catch (error) {
         recordUnknownError(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
