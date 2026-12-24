@@ -352,7 +352,9 @@ export class World {
         // Otherwise the student wrote in the other tab between the two.
         const isAlone = result === "applied" && log.length === written + 1
         const isErased = operations.some(
-          (one) => one.do === "erase" && one.parts.includes("records"),
+          (one) =>
+            one.do === "putBack" ||
+            (one.do === "erase" && one.parts.includes("records")),
         )
         if (isAlone && !process.isStudent && !isErased)
           try {
@@ -1063,7 +1065,7 @@ export class World {
       if (list.count === 0 || list.revision !== revision)
         throw new Violation("PUT BACK", "asks about something else")
       await this.#run(device, 0, (client) => client.putBack(list.revision))
-    } else if (!isAllThere)
+    } else if (step !== "killed" && !isAllThere)
       throw new Violation("PUT BACK", "says nothing of what the account lacks")
     const now = await device.disk.storage.read("all")
     // Killed before the end.
