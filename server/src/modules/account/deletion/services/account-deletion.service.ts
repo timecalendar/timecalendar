@@ -136,12 +136,16 @@ export class AccountDeletionService {
   }
 
   /**
-   * Writes the missing records only, so it needs no login server. For support.
-   * Gives why some failed, safe to print.
+   * Tries again what is left of every deletion, now. For support: the records
+   * first, so a login server that is down costs none. Forgets nobody. Gives why
+   * some failed, safe to print.
    */
-  async writeMissingRecords(): Promise<string[]> {
-    const missing = await this.repository.findWithoutRecord()
-    const errors = await tryEach(missing, (closed) => this.writeRecord(closed))
+  async finishEach(): Promise<string[]> {
+    const unfinished = await this.repository.findUnfinished()
+    const errors = [
+      ...(await tryEach(unfinished, (closed) => this.writeRecord(closed))),
+      ...(await tryEach(unfinished, (closed) => this.eraseLogin(closed))),
+    ]
     return [...new Set(errors)]
   }
 

@@ -223,14 +223,21 @@ either.
 
 Each deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
 
-A student can delete their account until the last server stops, and that record may still be missing. When the server is stopped and the old
-database still answers, write what is missing from it first. `DATABASE_URL` is then still the old one, and the login server is not needed:
+A student can delete their account until the last server stops. Its record may then be missing, and its login still there. When the server is
+stopped and the old database still answers, `DATABASE_URL` is still the old one. First count the records, as in steps 2 and 3 below: the old
+database must miss 0 deletions, else this is not its bucket. Then finish what waits, and note what the copy will have forgotten:
 
 ```sh
-npm run support -- missing-records --confirm write
+npm run support -- finish-deletions --confirm finish
+npm run support -- safeguards
 ```
 
-It must say `Deletions without their record: 0`. When the old database is lost, so are the deletions that had no record yet: write that down.
+The first one writes the records, then erases the logins, and must end with 0 and 0. A login left behind could start an account again, and
+nothing in the copy would name it. When only the login server is down, the records are written all the same, and it lists the accounts whose
+login is left. The second one shows the blocked accounts, the switches and the lowest versions allowed. Run it again on the copy before the
+server opens, and put back what differs.
+
+When the old database is lost, so are the deletions that had no record yet: write that down.
 
 1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
    `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`, `OIDC_ISSUER` and the three `KEYCLOAK_ADMIN_…`).
@@ -290,7 +297,7 @@ it before any change. When the server starts, its job erases the logins that a r
 
 A login whose account is not in the copy can stay after the replay. The job of unused logins erases it once it is back.
 
-The commands print counts, never the id of an account.
+The commands print counts. `finish-deletions` and `safeguards` also print ids of accounts, and no command prints a login.
 
 ## Installed versions
 
