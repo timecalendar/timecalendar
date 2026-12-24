@@ -18,7 +18,7 @@ async function wasDeleted(): Promise<"yes" | "no" | "unknown"> {
     account = await readAccountId()
   } catch (error) {
     recordUnknownError(error, "account/ended-account")
-    return "no"
+    return "unknown"
   }
   if (account === null) return "no"
   try {
