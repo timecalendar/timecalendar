@@ -3,15 +3,16 @@
 The rules the website and the phone app share, so both give the same answer.
 Consumed as TypeScript source (`workspace:*`, no build step).
 
-| Import                               | What it holds                                                    |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks |
-| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning      |
-| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                 |
-| `@timecalendar/client-core/events`   | The form of a personal event: defaults, checks, what it saves    |
-| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                      |
-| `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
-| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
+| Import                               | What it holds                                                     |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks  |
+| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning       |
+| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                  |
+| `@timecalendar/client-core/events`   | The form of a personal event: defaults, checks, what it saves     |
+| `@timecalendar/client-core/tasks`    | The order of tasks, their class or event, and the check of a text |
+| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                       |
+| `@timecalendar/client-core/sync`     | The contract of the account sync                                  |
+| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                            |
 
 `@timecalendar/client-core/published-texts` holds no rule: it is the one date that
 makes the public texts about the account appear.
@@ -31,6 +32,10 @@ still has twice: here, and in `mobile/src/features/personal-events/`.
   this one, on `examples/events.json`. The form of the website runs the same table
   (`sharedEvents.test.tsx`). Change such a rule in both copies at once, and add
   its example.
+- `examples/tasks.json` runs on the package and on the website
+  (`sharedTasks.test.ts`). The phone keeps its own rules for its checklists, in
+  `mobile/src/features/event-checklists/`, until it stores tasks as an account
+  does.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a
@@ -260,3 +265,18 @@ The rules, the closest first:
 listed in `test/tools/histories.ts`, and fails when a result is worse than the
 research. It fetches them into a temporary folder and deletes them: they name
 teachers, never commit them. `pnpm run speed` measures 500 marks on 5,000 classes.
+
+## Tasks
+
+A task has an `owner`, which is a copy of its class or the id of a personal event,
+and a `position`, a text that sorts it among the tasks of that owner.
+
+- `matchTasks(tasks, timetable, personalEvents)` gives each task to its class, to
+  its event, or to `withoutOwner`: every task is in the answer exactly once. It
+  finds a class with the rules above, so a doubtful class takes nothing. Store
+  nothing from the answer, and keep a task without an owner.
+- `placeTask` and `moveTask` give the positions to save. That is one position,
+  except where nothing fits between two neighbours: those next to it then move
+  too. Two tasks with one position are sorted by id, on every device.
+- `validateTaskText` refuses a text that is empty or longer than an account takes.
+  Never cut it: keep what the student typed in its field.
