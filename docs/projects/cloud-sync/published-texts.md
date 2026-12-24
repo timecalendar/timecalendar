@@ -5,6 +5,10 @@ and with the optional account. One value chooses: `ACCOUNT_TEXTS_DATE` in `clien
 empty, a visitor reads the texts of today, unchanged. Setting it is a pull request of one line. The policy shows that day as its last
 update.
 
+The texts are public as soon as the day is written, so write today or a day that is over. A value that is not a real day publishes
+nothing. `client-core/test/published-texts.test.ts` refuses both that value and a day to come, and `retention.test.ts` refuses a date
+set too early. Once a date is written, CI builds the image of the website only when these two tests pass.
+
 A number is stable: it is never reused or moved. A new sentence takes the next free one. `web/src/locales/published-texts.test.ts`
 fails when a sentence below is not the published one, or when a published one has no line. T40 reads the lines one by one, on the
 real app.
