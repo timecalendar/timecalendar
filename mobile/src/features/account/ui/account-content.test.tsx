@@ -28,7 +28,7 @@ const STOPPED = ["identity", "syncStopped", "lastSync", ...ALWAYS_LAST]
 
 it.each(
   Object.entries({
-    signedOut: ["joiningFailed", "signedOut"],
+    signedOut: ["joiningFailed", "signedOut", "offeredTexts"],
     joining: ["identity", "joining"],
     upToDate: RUNNING,
     waiting: RUNNING,
@@ -38,7 +38,12 @@ it.each(
     updateRequired: STOPPED,
     notStarted: ["joiningFailed", ...STOPPED],
     itemsRefused: STOPPED,
-    accountDeleted: ["accountDeleted", "joiningFailed", "signedOut"],
+    accountDeleted: [
+      "accountDeleted",
+      "joiningFailed",
+      "signedOut",
+      "offeredTexts",
+    ],
     // An old browser tab. A phone has one session only.
     otherAccount: [],
   } satisfies Record<SyncStatus, string[]>),

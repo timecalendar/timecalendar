@@ -30,7 +30,9 @@ const PLACES = [
   "features/developer/ui/gallery-entries.ts",
   // On the item itself: too long for the account.
   "features/event-checklists/ui/event-checklist.tsx",
-  // Sync is paused, or a deletion threw away a text.
+  // Sync is paused, or a deletion threw away a text. The second also without an account,
+  // on a phone that kept the data of one: tested in `offers-kept.test.tsx`, with a phone
+  // that never had any.
   "features/home/ui/home-screen.tsx",
   "features/personal-events/ui/personal-event-editor.tsx",
   // The line of the first launch and the row of Settings, tested beside each screen.

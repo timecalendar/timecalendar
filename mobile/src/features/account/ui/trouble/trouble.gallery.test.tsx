@@ -75,6 +75,8 @@ const SCENES: readonly { story: string; scene?: string }[] = [
     "accountDeleted",
     "deletedHere",
     "deletedElsewhere",
+    "signedOutOffer",
+    "accountDeletedOffer",
   ].map((scene) => ({ story: "home", scene })),
   { story: "item" },
 ]
