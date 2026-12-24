@@ -69,7 +69,7 @@ calendars and everything they added, and later edits follow by themselves.
   subjects signs in. A clean second device then shows identical content, on iPhone, Android and
   web.
 - An edit that one device has sent is visible on another within ten seconds of opening or returning
-  to it, on a normal connection, for each of the six kinds of data.
+  to it, on a normal connection, for each of the five kinds of data.
 - A recorded move from Android to iPhone, and the reverse, with no manual import.
 
 ### P02. Nothing the student typed is lost
