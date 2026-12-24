@@ -59,6 +59,10 @@ data:
   # Flipping this is a values change — no image rebuild — and the server tears
   # down the live BullMQ scheduler when it is emptied.
   SYNC_CALENDARS_CRON: {{ .Values.timecalendar.syncCalendarsCron | quote }}
+  {{- /* Daily cleanup of the account sync. An empty value is left out, and the job stays off. */}}
+  {{- with .Values.account.syncCleanupCron }}
+  SYNC_CLEANUP_CRON: {{ . | quote }}
+  {{- end }}
 
   # OTEL
   OTEL_ENABLED: {{ .Values.timecalendar.otel.enabled | quote }}

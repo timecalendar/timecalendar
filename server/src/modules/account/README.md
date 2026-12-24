@@ -1,12 +1,14 @@
 # Accounts and sync
 
-The routes a signed-in student uses. They all exist, and each one answers `503 NOT_OFFERED` until the ticket that writes it.
-`POST /v1/sync` is written, and still answers so until its switch exists. The design is in [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
+The routes a signed-in student uses. `/v1/account` can be read and started, and `/v1/sync` is written. The others exist, and each
+one answers `503 NOT_OFFERED` until the ticket that writes it. The design is in
+[`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
 
 | Folder                            | Holds                                                                         |
 | --------------------------------- | ----------------------------------------------------------------------------- |
 | `account/controllers`             | Read and start an account                                                     |
 | `account/identity`                | Who sent the request                                                          |
+| `account/access`                  | The switch, the minimum version, and the account a request names              |
 | `account/deletion`                | Delete an account, end the other sessions, say whether an account was deleted |
 | `account/errors`                  | The one shape of an error, and every code                                     |
 | `sync/controllers`, `sync/models` | `POST /v1/sync` and its messages                                              |
@@ -16,18 +18,20 @@ The routes a signed-in student uses. They all exist, and each one answers `503 N
 | `sync/report`                     | The metrics and the log line of a request                                     |
 | `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                        |
 | `sync/calendars`                  | The link between an account and the calendars of the server                   |
-| `client-configuration`            | What an app may offer                                                         |
+| `client-configuration`            | What an app may offer: `AccountSwitches`                                      |
 
 ## Writing a route
 
-1. Remove `@NotOffered()` from its controller, and move its routes in `account/account-routes.test.ts`.
-2. `@SignedInRoute()` is already there. Take the person with `@SignedInPerson() person: AccountIdentity`.
-3. Find the account by `person.issuer` and `person.subject`, never by the id the request names. When the two differ, throw
-   `new AccountException("OTHER_ACCOUNT")` before reading anything. `POST /v1/account` names the `person` instead, because there is
-   no account yet.
-4. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
-
-5. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
+1. Replace `@NotOffered()` on its controller by `@RequiresSync()`. The route then answers `SYNC_PAUSED` when sync is off, and
+   `UPDATE_REQUIRED` to a phone that is too old. A route that signs out or deletes has neither: leaving always works.
+2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
+   `@NamedAccount() account: Account`. The guard finds it by the token, never by the id of the request, and answers
+   `ACCOUNT_DELETED`, `ACCOUNT_NOT_STARTED` or `OTHER_ACCOUNT` before the route runs. It read the account outside your transaction:
+   lock the row and read it again before you write.
+3. Otherwise keep `@SignedInRoute()`, and take the person with `@SignedInPerson() person: AccountIdentity`.
+4. Move the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
+5. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
+6. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
 
 A module with a signed-in route imports `AccountIdentityModule`.
 
@@ -39,10 +43,38 @@ device keeps the change. What the kind does beside its fields goes in `open`, ne
 A text of a student never leaves the database except in the answer. An error of Postgres often repeats a whole row, so an error of
 a sync goes through `withoutContent`. `sync/report/sync-telemetry.test.ts` proves it.
 
+## Starting and deleting
+
+Both take `lockLogin()` of `account/login-lock.ts` first in their transaction, before any row. They wait for each other by login, also
+when no account exists yet. After the lock, read `account` and `closed_account` again: `closed_account` wins.
+
 ## Tokens
 
-`AccountTokenVerifier` checks a token. Until its ticket, the server uses `RefuseEveryToken`: nobody is accepted, anywhere. A test uses
-`TestAccountTokens` of `test-utils/account`, which signs tokens with a key of its own and makes the test application accept them.
+`KeycloakTokenVerifier` accepts an access token of `OIDC_ISSUER` that is for `OIDC_AUDIENCE` and was given to one of `OIDC_CLIENTS`. It
+refuses an ID token, the token of a service and the token of another client. When one of the three settings is absent, nobody is
+accepted.
+
+When the login server does not answer, a signed-in route answers `503` without a `code`, so a device keeps its session and tries later.
+The keys are kept for 10 minutes. The routes without an account never ask it anything.
+
+A test uses `TestAccountTokens` of `test-utils/account`, which signs tokens with a key of its own and makes the test application accept
+them, and `setAccountSwitches()` of the same folder, because every switch is off in a test.
+
+## Switches
+
+| Row of `feature_flag`   | Off means                                                                |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `account-sync`          | Every route of accounts and sync pauses, except signing out and deleting |
+| `account-creation`      | Existing accounts work, and nobody can start one                         |
+| `account-sign-in-phone` | A phone that is signed out does not show the account                     |
+| `account-sign-in-web`   | The same on the website                                                  |
+
+Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
+and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log
+says which one.
+
+The routes obey a change within 5 seconds. An app reads it with `GET /v1/client-configuration`, which it may keep for 60 seconds. With
+Flipt, the switches come from there: see [the flags](../feature-flag/README.md).
 
 ## Settings
 
@@ -50,7 +82,7 @@ All are in `config/constants.ts`. Empty means absent, and what depends on it sta
 
 | Setting                                                                                    | Secret | For                                                                  |
 | ------------------------------------------------------------------------------------------ | ------ | -------------------------------------------------------------------- |
-| `ACCOUNT_SWITCHES_DEFAULT`                                                                 |        | The switches without a row in `feature_flag`                         |
+| `ACCOUNT_SWITCHES_DEFAULT`                                                                 |        | The switches without a row in `feature_flag`. `true` or absent       |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_CLIENTS`                                             |        | The check of a token                                                 |
 | `KEYCLOAK_ADMIN_URL`, `KEYCLOAK_ADMIN_CLIENT_ID`                                           |        | Erasing a login, ending sessions. The realm is the one of the issuer |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET`                                                             | yes    | The same                                                             |

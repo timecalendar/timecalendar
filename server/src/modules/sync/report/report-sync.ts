@@ -1,10 +1,8 @@
 import { createHash, randomBytes } from "node:crypto"
 import { Logger } from "@nestjs/common"
 import type { NextFunction, Request, Response } from "express"
-import {
-  ACCOUNT_METRICS,
-  type RequestOutcome,
-} from "config/observability/account-metrics"
+import { ACCOUNT_METRICS } from "config/observability/account-metrics"
+import { getOutcome } from "config/observability/account-requests"
 import {
   boundVersions,
   CLIENT_HEADER,
@@ -16,19 +14,6 @@ import type {
   SyncRequest,
 } from "modules/sync/models/sync-message.model"
 import { kindLabel } from "modules/sync/report/sync-metrics.service"
-
-const OUTCOMES: Record<number, RequestOutcome | undefined> = {
-  410: "deleted",
-  426: "too_old",
-  503: "paused",
-}
-
-const outcomeOf = (res: Response): RequestOutcome => {
-  const status = res.statusCode
-  // The connection closed while the server was still working.
-  if (status < 400) return res.writableFinished ? "ok" : "error"
-  return OUTCOMES[status] ?? (status < 500 ? "refused" : "error")
-}
 
 /** "task=2 subject=1", the most frequent first. */
 const count = (names: string[]) => {
@@ -86,7 +71,8 @@ export const reportSync = () => {
     const id = randomBytes(4).toString("hex")
     res.once("close", () => {
       const seconds = (performance.now() - startedAt) / 1000
-      const outcome = outcomeOf(res)
+      // Not finished: the connection closed while the server was working.
+      const outcome = res.writableFinished ? getOutcome(res) : "error"
       const client = parseClient(req.get(CLIENT_HEADER))
       const version = boundedVersion(client)
       requests.add(1, { outcome, platform: client.platform, version })

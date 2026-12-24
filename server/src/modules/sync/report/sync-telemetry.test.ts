@@ -5,6 +5,7 @@ import type {
   Left,
 } from "modules/sync/report/sync-telemetry.fixture"
 import { SyncModule } from "modules/sync/sync.module"
+import { setAccountSwitches } from "test-utils/account/account-switches"
 import createTestModule from "test-utils/create-test-module"
 import {
   createAccount,
@@ -98,6 +99,7 @@ describe("a text of a student", () => {
     const module = await createTestModule({ imports: [SyncModule] })
     const dataSource = module.get(DataSource)
     const account = await createAccount(dataSource)
+    await setAccountSwitches()
     // Postgres then repeats the whole row in its error.
     await dataSource.query(
       `ALTER TABLE "sync_record" ADD CONSTRAINT "CHK_fixture"

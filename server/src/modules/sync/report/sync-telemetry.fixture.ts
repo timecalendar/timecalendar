@@ -78,7 +78,6 @@ async function run(): Promise<Left> {
   const { COMMON_IMPORTS } = await import("common-imports")
   const { default: configureMainApp } =
     await import("config/configure-main-app")
-  const { NotOfferedGuard } = await import("modules/account/not-offered.guard")
   const { SyncModule } = await import("modules/sync/sync.module")
   const { TestAccountTokens } =
     await import("test-utils/account/test-account-tokens")
@@ -86,7 +85,6 @@ async function run(): Promise<Left> {
     await import("test-utils/typeorm/typeorm-test-module")
 
   const tokens = new TestAccountTokens()
-  NotOfferedGuard.prototype.canActivate = () => true as never
   const module = await Test.createTestingModule({
     imports: [
       ...COMMON_IMPORTS,

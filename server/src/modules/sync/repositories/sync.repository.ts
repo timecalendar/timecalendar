@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common"
 import { InjectDataSource } from "@nestjs/typeorm"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
-import type { AccountIdentity } from "modules/account/identity/account-identity"
+import type { Login } from "modules/account/login-lock"
 import type { ItemName, SyncItem } from "modules/sync/engine/sync-item"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { DataSource, type EntityManager, LessThanOrEqual } from "typeorm"
@@ -46,7 +46,7 @@ export class SyncRepository {
     return this.dataSource.transaction("READ COMMITTED", run)
   }
 
-  findAccount(manager: EntityManager, { issuer, subject }: AccountIdentity) {
+  findAccount(manager: EntityManager, { issuer, subject }: Login) {
     return manager.findOneBy(Account, { issuer, subject })
   }
 
@@ -58,7 +58,7 @@ export class SyncRepository {
     })
   }
 
-  wasDeleted(manager: EntityManager, { issuer, subject }: AccountIdentity) {
+  wasDeleted(manager: EntityManager, { issuer, subject }: Login) {
     return manager.existsBy(ClosedAccount, { issuer, subject })
   }
 

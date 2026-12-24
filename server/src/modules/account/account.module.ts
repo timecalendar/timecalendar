@@ -4,7 +4,7 @@ import { AccountDeletionModule } from "modules/account/deletion/account-deletion
 import { AccountIdentityModule } from "modules/account/identity/account-identity.module"
 
 @Module({
-  imports: [AccountIdentityModule, AccountDeletionModule],
+  imports: [AccountDeletionModule, AccountIdentityModule],
   controllers: [AccountController],
 })
 export class AccountModule {}

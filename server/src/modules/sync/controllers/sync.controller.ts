@@ -16,13 +16,13 @@ import {
   ApiTags,
 } from "@nestjs/swagger"
 import { CLIENT_HEADER } from "config/observability/client-requests"
-import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import type { AccountIdentity } from "modules/account/identity/account-identity"
 import {
-  SignedInPerson,
-  SignedInRoute,
-} from "modules/account/identity/account-identity.decorators"
-import { NotOffered } from "modules/account/not-offered.guard"
+  NamedAccount,
+  NamedAccountRoute,
+} from "modules/account/access/named-account"
+import { RequiresSync } from "modules/account/access/requires-sync"
+import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
+import type { Account } from "modules/account/models/account.entity"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncFieldsByKind } from "modules/sync/kinds/sync-kinds.model"
 import { SyncAnswer, SyncRequest } from "modules/sync/models/sync-message.model"
@@ -36,7 +36,7 @@ import type { Response } from "express"
 @Controller("v1/sync")
 @ApiTags("Sync")
 @ApiExtraModels(SyncFieldsByKind)
-@NotOffered()
+@RequiresSync()
 export class SyncController {
   constructor(private readonly service: SyncService) {}
 
@@ -46,7 +46,7 @@ export class SyncController {
   @HttpCode(200)
   @UseFilters(TooManySyncsFilter)
   @RateLimit(SYNC_RATE_LIMIT)
-  @SignedInRoute()
+  @NamedAccountRoute()
   @ApiOperation({
     summary: "Send changes and receive what is new",
     description:
@@ -74,13 +74,13 @@ export class SyncController {
     "NOT_OFFERED",
   )
   async sync(
-    @SignedInPerson() person: AccountIdentity,
+    @NamedAccount() account: Account,
     // `unknown`: with a class, the global pipe would refuse the field of a newer
     // app. The service checks each change by itself.
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SyncAnswer> {
-    const answer = await this.service.sync(person, body)
+    const answer = await this.service.sync(account, body)
     describeSync(res, body as SyncRequest, answer)
     return answer
   }

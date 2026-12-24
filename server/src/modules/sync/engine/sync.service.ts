@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import type { FullDownloadReason } from "config/observability/account-metrics"
 import { AccountException } from "modules/account/errors/account.exception"
-import type { AccountIdentity } from "modules/account/identity/account-identity"
+import type { Login } from "modules/account/login-lock"
 import { Account } from "modules/account/models/account.entity"
 import {
   type AppliedChange,
@@ -42,11 +42,12 @@ export class SyncService {
   ) {}
 
   /**
-   * Answers one request of this person. The body is what a device sent, read
-   * here. A test may call this without a server, with a clock of its own.
+   * Answers one request of this person. The account is read here, and again
+   * under its lock: the one a guard read before may be gone. The body is what a
+   * device sent. A test may call this without a server, with a clock of its own.
    */
   async sync(
-    person: AccountIdentity,
+    person: Login,
     body: unknown,
     now = new Date(),
   ): Promise<SyncAnswer> {
@@ -66,7 +67,7 @@ export class SyncService {
 
   /** Null when something may have to be read or written under the lock. */
   private async answerWithoutLock(
-    person: AccountIdentity,
+    person: Login,
     request: ReadRequest,
     now: Date,
   ): Promise<Done | null> {
@@ -90,7 +91,7 @@ export class SyncService {
   /** The account of the token, when this request may use it. */
   private async checkAccount(
     manager: EntityManager,
-    person: AccountIdentity,
+    person: Login,
     request: ReadRequest,
     account: Account | null,
   ): Promise<Account> {
@@ -109,7 +110,7 @@ export class SyncService {
   /** Everything may have changed while waiting for the lock: it checks again. */
   private async answerLocked(
     manager: EntityManager,
-    person: AccountIdentity,
+    person: Login,
     request: ReadRequest,
     now: Date,
   ): Promise<Done> {

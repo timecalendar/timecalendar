@@ -5,11 +5,12 @@ import type { AddressInfo } from "node:net"
 import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { ACCOUNT_ERRORS } from "modules/account/errors/account-error.model"
-import { NotOfferedGuard } from "modules/account/not-offered.guard"
+import { AccountRepository } from "modules/account/repositories/account.repository"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
 import { SyncModule } from "modules/sync/sync.module"
 import request from "supertest"
+import { setAccountSwitches } from "test-utils/account/account-switches"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import {
@@ -19,17 +20,13 @@ import {
 } from "test-utils/sync/sync-state"
 import { DataSource } from "typeorm"
 
-describe("POST /v1/sync, once it is offered", () => {
+describe("POST /v1/sync", () => {
   const tokens = new TestAccountTokens()
   let app: NestExpressApplication
   let dataSource: DataSource
   let log: jest.SpyInstance
 
   beforeAll(async () => {
-    // As the ticket of the switches will do, when they are on.
-    jest
-      .spyOn(NotOfferedGuard.prototype, "canActivate")
-      .mockReturnValue(true as never)
     app = await createTestApp(
       { imports: [SyncModule] },
       { overrides: [tokens.override] },
@@ -38,11 +35,9 @@ describe("POST /v1/sync, once it is offered", () => {
     dataSource = app.get(DataSource)
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     log = jest.spyOn(Logger.prototype, "log").mockImplementation()
-    jest
-      .spyOn(NotOfferedGuard.prototype, "canActivate")
-      .mockReturnValue(true as never)
+    await setAccountSwitches()
   })
 
   afterEach(() => jest.restoreAllMocks())
@@ -120,6 +115,67 @@ describe("POST /v1/sync, once it is offered", () => {
     expect(await lines()).toEqual([
       expect.stringContaining(`: refused (${answer.status})`),
     ])
+  })
+
+  it.each([
+    [
+      "when sync is off",
+      `UPDATE "feature_flag" SET "enabled" = false`,
+      "SYNC_PAUSED",
+      "paused (503)",
+    ],
+    [
+      "to an app that is too old",
+      `INSERT INTO "client_version_limit" ("name", "minimumVersion")
+       VALUES ('sync', '4.0.1')`,
+      "UPDATE_REQUIRED",
+      "too_old (426)",
+    ],
+    [
+      "to an account that support blocked",
+      `UPDATE "account" SET "blockedAt" = now()`,
+      "SYNC_PAUSED",
+      "paused (503)",
+    ],
+  ] as const)("writes nothing %s", async (_name, query, code, line) => {
+    const subject = randomUUID()
+    const account = await createAccount(dataSource, subject)
+    await dataSource.query(query)
+
+    const answer = await post(
+      subject,
+      requestOf(account, [eventChange("one", "event")]),
+    )
+    expect(answer.status).toBe(ACCOUNT_ERRORS[code].status)
+    expect(answer.body).toEqual(answerOf(code))
+    expect(await dataSource.manager.count(SyncRecord)).toBe(0)
+    expect(await lines()).toEqual([expect.stringContaining(line)])
+  })
+
+  it("sees a deletion that ended after the account was first read", async () => {
+    const subject = randomUUID()
+    const account = await createAccount(dataSource, subject)
+    const { find } = AccountRepository.prototype
+    jest
+      .spyOn(AccountRepository.prototype, "find")
+      .mockImplementationOnce(async function (this: AccountRepository, login) {
+        const found = await find.call(this, login)
+        await dataSource.query(
+          `WITH gone AS (DELETE FROM "account" WHERE "id" = $1 RETURNING *)
+           INSERT INTO "closed_account" ("id", "issuer", "subject")
+           SELECT "id", "issuer", "subject" FROM gone`,
+          [account.id],
+        )
+        return found
+      })
+
+    const answer = await post(
+      subject,
+      requestOf(account, [eventChange("one", "event")]),
+    ).expect(410)
+    expect(answer.body).toEqual(answerOf("ACCOUNT_DELETED"))
+    expect(await dataSource.manager.count(SyncRecord)).toBe(0)
+    expect(await lines()).toEqual([expect.stringContaining("deleted (410)")])
   })
 
   it("refuses a text cut in the middle, and applies nothing of it", async () => {

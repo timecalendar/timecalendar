@@ -30,10 +30,10 @@ A boot-time switch with a few named values maps onto a variant flag, such as `{ 
 
 The provider is chosen once, when the server starts:
 
-| FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN | Source |
-|---|---|
-| all three set | Flipt, the only source of truth. A flag missing in the Flipt environment evaluates to its default, whatever the `feature_flag` table says. |
-| any of them unset, empty or invalid | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from any `fixtures/*.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
+| FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN | Source                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| all three set                             | Flipt, the only source of truth. A flag missing in the Flipt environment evaluates to its default, whatever the `feature_flag` table says.                                                                                                                                                                  |
+| any of them unset, empty or invalid       | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from any `fixtures/*.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
 
 With Flipt:
 
@@ -41,6 +41,12 @@ With Flipt:
 - Answers are cached for 5 s per flag and context (Flipt itself picks up changes to the flag-state repository within 5 s), so a flag change reaches every pod within about 10 s.
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
 - Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define new-home-screen ...`).
+
+### The switches of the accounts
+
+`account-sync`, `account-sign-in-phone`, `account-sign-in-web` and `account-creation` take their default from the setting `ACCOUNT_SWITCHES_DEFAULT`: `true` in local work, absent everywhere else, which means off. Read them with `AccountSwitches` of `modules/client-configuration`, never by themselves.
+
+**Create the four flags in the Flipt environment before enabling Flipt there.** From that moment the table is not read any more, and a flag that Flipt does not define takes its default: a switch that a row had turned on goes off, and sync stops for everybody. The minimum versions stay in the table `client_version_limit`, with Flipt or without it.
 
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
@@ -61,14 +67,14 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
    ```yaml
    version: "1.6"
    namespace:
-       key: default
-       name: Default
+     key: default
+     name: Default
    flags:
-       - key: new-home-screen
-         name: New home screen
-         description: Serves the redesigned home screen.
-         type: BOOLEAN_FLAG_TYPE
-         enabled: true # the value of the environment's feature_flag row
+     - key: new-home-screen
+       name: New home screen
+       description: Serves the redesigned home screen.
+       type: BOOLEAN_FLAG_TYPE
+       enabled: true # the value of the environment's feature_flag row
    ```
 
 3. **TimeCalendar side** (the environment's deployment values for the `k8s/timecalendar` chart): add `FLIPT_TOKEN` (the token from step 1) to the server's environment secret (`timecalendar-env-secret`), then turn the chart on in the values:

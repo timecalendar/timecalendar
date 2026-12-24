@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common"
 import type { Response } from "express"
 import { AccountException } from "modules/account/errors/account.exception"
+import { markAnswer } from "config/observability/account-requests"
 import type { AccountErrorCode } from "modules/account/errors/account-error.model"
 
 const CODES: Record<number, AccountErrorCode | undefined> = {
@@ -28,10 +29,8 @@ export class AccountExceptionFilter implements ExceptionFilter {
       exception instanceof AccountException || !code
         ? exception
         : new AccountException(code)
-    host
-      .switchToHttp()
-      .getResponse<Response>()
-      .status(known.getStatus())
-      .json(known.getResponse())
+    const response = host.switchToHttp().getResponse<Response>()
+    if (known instanceof AccountException) markAnswer(response, known.code)
+    response.status(known.getStatus()).json(known.getResponse())
   }
 }
