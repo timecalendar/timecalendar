@@ -36,6 +36,30 @@ describe("dayKey", () => {
   })
 })
 
+describe("what is kept between two calls", () => {
+  it("keeps each zone apart, and gives a date of its own to each caller", () => {
+    const instant = new Date("2026-03-01T23:30:00.000Z")
+    for (let again = 0; again < 2; again += 1) {
+      expect(dayKey(instant, "Europe/Paris")).toBe("2026-03-02")
+      expect(dayKey(instant, "Pacific/Tahiti")).toBe("2026-03-01")
+    }
+    const start = dayKeyToDate("2026-03-02", "Europe/Paris")
+    start.setUTCFullYear(1999)
+    expect(dayKeyToDate("2026-03-02", "Europe/Paris").toISOString()).toBe(
+      "2026-03-01T23:00:00.000Z",
+    )
+  })
+
+  it("refuses an invalid date each time", () => {
+    for (let again = 0; again < 2; again += 1) {
+      expect(() => dayKey(new Date(Number.NaN), "Europe/Paris")).toThrow(
+        RangeError,
+      )
+      expect(dayKeyToDate("2026-02-31", "Europe/Paris").getTime()).toBeNaN()
+    }
+  })
+})
+
 describe("dayKeyToDate / startOfDayInZone", () => {
   it("round-trips a key through the zone's midnight instant", () => {
     const midnight = dayKeyToDate("2026-03-02", "Europe/Paris")
