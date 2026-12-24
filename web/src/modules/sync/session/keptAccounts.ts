@@ -101,7 +101,7 @@ const removeLeftovers = () =>
  * Ends an account here. Each step can be done again, and rejecting means that
  * some of its data can still be there.
  */
-async function finish(kept: KeptAccount, how: Ending) {
+async function finish(kept: KeptAccount, how: Ending | "signOut") {
   const { database } = kept
   const isHeld = await withStore(database, async (store) => {
     const { status, rows } = await store.end(how)
@@ -134,7 +134,7 @@ async function finish(kept: KeptAccount, how: Ending) {
 }
 
 /** Ends an account; rejects while this browser still has data to erase. */
-export const endKept = (kept: KeptAccount, how: Ending) =>
+export const endKept = (kept: KeptAccount, how: Ending | "signOut") =>
   alone(() => finish(kept, how))
 
 /** The account of `person` that is kept here, and its items not sent. */

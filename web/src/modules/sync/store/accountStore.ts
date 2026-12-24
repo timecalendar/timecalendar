@@ -64,9 +64,12 @@ export type AccountStore = {
   /**
    * Ends the account here: from this transaction on, no tab edits it. `rows` is
    * what to give back to this browser, null when it has nothing newer. To hold
-   * an account that was never joined is to put back what it was given.
+   * an account that was never joined is to put back what it was given, and
+   * `signOut` erases it once it was joined and puts it back otherwise.
    */
-  end: (how: Ending) => Promise<{ status: AccountStatus; rows: Rows | null }>
+  end: (
+    how: Ending | "signOut",
+  ) => Promise<{ status: AccountStatus; rows: Rows | null }>
   /** The owner of an account on hold is back. */
   resume: () => Promise<void>
   /** Erases the copy set aside once it is too old, with `before` in any case. */
@@ -225,7 +228,9 @@ export function createAccountStore(
         if (isClosed) return null
         throw error
       })
-      if (result) return result.value
+      // A database that closes still saves what is under way. In memory, it went
+      // with the page.
+      if (result && (keeps === "device" || !isClosed)) return result.value
       onGone()
       return ifGone()
     }
@@ -288,9 +293,11 @@ export function createAccountStore(
         if (before === "gone") return { status: before, rows: null }
         const isJoined = stateOf(draft, "memory") !== null
         const isEnding = before === "erase" || before === "putBack"
-        let status = how
-        if (how === "hold" && isEnding) status = before
-        else if (how === "hold" && !isJoined) status = "putBack"
+        let status = how === "signOut" ? "erase" : how
+        if (how === "hold" || how === "signOut") {
+          if (isEnding) status = before
+          else if (!isJoined) status = "putBack"
+        }
         setState(draft, "closed", status)
         await save()
         if (status !== "putBack" || isJoined) return { status, rows: null }

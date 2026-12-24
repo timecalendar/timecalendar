@@ -43,8 +43,10 @@ export async function openTab() {
   const account = () => state().account
   const storage = () => account()!.storage
   const apply = async (...operations: SyncOperation[]) => {
-    const { revision } = await storage().read([])
-    return storage().apply(operations, revision)
+    // The account can leave this page between the two.
+    const { read, apply: write } = storage()
+    const { revision } = await read([])
+    return write(operations, revision)
   }
   return {
     state,

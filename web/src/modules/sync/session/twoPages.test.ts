@@ -256,6 +256,30 @@ describe("pages that keep nothing of the account", () => {
   })
 })
 
+describe("a sign-out in a page that keeps nothing, next to one that does", () => {
+  beforeEach(async () => {
+    await first.signIn("A", false)
+    await second.signIn("A")
+    expect(first.account()!.storage.keeps).toBe("nothing")
+    expect(second.account()!.storage.keeps).toBe("device")
+  })
+
+  it("puts back what the other one never gave to the account", async () => {
+    await first.join()
+    expect(await first.signOut("erase")).toMatchObject({ status: "left" })
+    await first.closeLeft()
+    expect(await first.notes()).toEqual(["Before"])
+  })
+
+  it("puts back nothing that the other one gave to the account", async () => {
+    await second.join()
+    expect(await first.signOut("putBack")).toMatchObject({ status: "left" })
+    await first.closeLeft()
+    expect(await first.notes()).toEqual([])
+    expect(await readBrowserStorage()).not.toMatch(/Before|L3/)
+  })
+})
+
 describe("two pages that send", () => {
   it("send each edit once", async () => {
     await first.signIn("A")

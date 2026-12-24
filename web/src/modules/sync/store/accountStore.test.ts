@@ -21,7 +21,11 @@ import { queueEdit } from "../testing/queueEdit"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
 import type { AccountRows } from "./accountRows"
-import { type AccountStore, createAccountStore } from "./accountStore"
+import {
+  AccountGoneError,
+  type AccountStore,
+  createAccountStore,
+} from "./accountStore"
 
 /** Rows whose table of the queue can refuse to be written, as on a full disk. */
 function breakable(rows: Backend<AccountRows>, keeps: "device" | "nothing") {
@@ -87,6 +91,41 @@ async function openStorage(keeps: "device" | "nothing") {
 describe.each(["device", "nothing"] as const)("a storage of %s", (keeps) => {
   it.each(STORAGE_CASES)("$name", async ({ run }) => {
     await expect(run(await openStorage(keeps))).resolves.toBeUndefined()
+  })
+})
+
+describe("an edit that is under way when the page is done with the account", () => {
+  const history = { key: "history", value: "kept" } as never
+  const closeInTheMiddle = ({ workspace }: AccountStore) =>
+    workspace.transaction(async (tables) => {
+      workspace.close()
+      await tables.save(new Map([["meta", new Map([["history", history]])]]))
+    })
+
+  it("is saved in a database", async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const open = async () =>
+      createAccountStore(await openAccountDatabase(name, fail, fail), {
+        keeps: "device",
+        queueEdit,
+      })
+    const store = await open()
+    await store.begin(new Map())
+    await closeInTheMiddle(store)
+    const { workspace } = await open()
+    expect(await workspace.transaction(({ all }) => all("meta"))).toEqual([
+      history,
+    ])
+    workspace.close()
+  })
+
+  it("is not confirmed in memory, where it went with the page", async () => {
+    const store = createAccountStore(createMemoryBackend<AccountRows>(), {
+      keeps: "nothing",
+      queueEdit,
+    })
+    await store.begin(new Map())
+    await expect(closeInTheMiddle(store)).rejects.toThrow(AccountGoneError)
   })
 })
 

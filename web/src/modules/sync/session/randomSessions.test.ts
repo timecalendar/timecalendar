@@ -65,7 +65,8 @@ function openModel(seed: number) {
   let session: string | null = null
   const tabs: Tab[] = []
   let texts = 0
-  let late: { resolve: () => void; done: Promise<unknown> } | null = null
+  type Late = { resolve: () => void; done: Promise<unknown>; notes: unknown[] }
+  let late: Late | null = null
   const log: string[] = []
 
   const allow = (person: string | null, notes: Iterable<string>) => {
@@ -150,12 +151,17 @@ function openModel(seed: number) {
       const before = tab.account() && placeOf(tab)
       const shown = tab.account()?.id
       const unsent = before?.isInMemory ? unsentOf(before).length : 0
+      const unheard = late?.notes.length ?? 0
       await tab.signIn(person, keep)
       return () => {
         session = person
         if (shown && tab.account()?.id === shown) return
-        if (before?.isInMemory) expect(tab.state().lost).toBe(unsent)
-        else if (before) putOnHold(before.person!)
+        if (before?.isInMemory) {
+          // The server has those of a late answer, and the page does not know.
+          const { lost } = tab.state()
+          expect(lost).toBeGreaterThanOrEqual(unsent)
+          expect(lost).toBeLessThanOrEqual(unsent + unheard)
+        } else if (before) putOnHold(before.person!)
         if (keep || kept.size > 0)
           if (shownPerson !== person && shownPerson) putOnHold(shownPerson)
         if (keep && !kept.has(person)) {
@@ -193,7 +199,7 @@ function openModel(seed: number) {
           lost.length,
         )
         if (isShown && mine) {
-          if (!mine.isJoined && before === "putBack") move(mine, browser)
+          if (!mine.isJoined) move(mine, browser)
           kept.delete(person)
           shownPerson = null
         }
@@ -209,7 +215,9 @@ function openModel(seed: number) {
       const waiting = Promise.withResolvers<void>()
       const { lost } = tab.state()
       const unsent = unsentOf(place).length
+      const underWay: unknown[] = []
       const done = tab.send(async (notes) => {
+        underWay.push(...notes)
         const isTheirs = session === person
         for (const note of notes) {
           expect(own.get(person), "sent for somebody else").toContain(note)
@@ -227,8 +235,9 @@ function openModel(seed: number) {
           expect(tab.state().lost).toBeGreaterThanOrEqual(unsent - lost)
         else putOnHold(person)
       }
-      if (isLate) late = { resolve: waiting.resolve, done: settle() }
-      else await settle()
+      if (isLate) {
+        late = { resolve: waiting.resolve, done: settle(), notes: underWay }
+      } else await settle()
     },
     answer: async () => {
       late?.resolve()

@@ -117,7 +117,7 @@ type Opened = {
 /** Ends the account of `opened` in this browser, whatever the page shows. */
 async function clean(
   { store, kept, copied }: Opened,
-  how: Ending,
+  how: Ending | "signOut",
 ): Promise<LeaveResult> {
   try {
     if (kept) await endKept(kept, how)
@@ -180,8 +180,9 @@ async function present(
       if (more !== null) return { status: "ask", elsewhere: more + unsent }
       await empty("signedOut", 0)
       let result = await clean(opened, before)
+      // `before` is what this page knows of its own account, not of that one.
       if (other && result.status === "left")
-        result = await clean({ ...opened, kept: other.kept }, before)
+        result = await clean({ ...opened, kept: other.kept }, "signOut")
       unfinished =
         result.status === "left"
           ? null
