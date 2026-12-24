@@ -762,7 +762,8 @@ function openModel(seed: number) {
       const { question } = page.tab.state()
       if (!question) return
       const start = now()
-      const of = facts.kept ? takeAway(page, facts.kept.person) : []
+      const person = facts.kept?.person
+      const of = person ? takeAway(page, person) : []
       let { unsent } = question
       page.found = [...local.all]
       for (;;) {

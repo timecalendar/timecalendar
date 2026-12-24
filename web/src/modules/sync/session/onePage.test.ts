@@ -270,6 +270,24 @@ describe("a page that keeps nothing", () => {
     expect(await first.notes()).toEqual(["Of A"])
     expect((await second.account()!.readRest()).hasOtherTabs).toBe(true)
   })
+
+  it("sees who signs in while it takes a new lock", async () => {
+    const tab = await openJoined("A", false)
+    const { held = [] } = await navigator.locks.query()
+    const { name } = held.find((lock) =>
+      lock.name!.includes(tab.account()!.id),
+    )!
+    const request = navigator.locks.request.bind(navigator.locks)
+    vi.spyOn(navigator.locks, "request").mockImplementation(
+      (...asked: Parameters<typeof request>) => {
+        // Without a lock, this page cannot hear of it.
+        if (asked[0] === name) signInBrowser("B")
+        return request(...asked)
+      },
+    )
+    await request(name!, { steal: true }, () => {})
+    await becomes(tab, "otherAccount")
+  })
 })
 
 describe("a page of the account kept here", () => {

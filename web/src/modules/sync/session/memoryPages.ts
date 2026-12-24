@@ -57,7 +57,10 @@ export async function openMemoryPage(
         })
         .catch(async (error: unknown) => {
           if (!isHeld) return reject(new Error("No lock", { cause: error }))
-          if (!isClosed && (await check())) await hold().catch(() => undefined)
+          if (isClosed || !(await check())) return
+          await hold().catch(() => undefined)
+          // Nobody could wake this page while it had no lock.
+          if (!isClosed) await check()
         })
     })
   await hold()
