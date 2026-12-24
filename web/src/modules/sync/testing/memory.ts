@@ -1,4 +1,4 @@
-import type { SyncMemory } from "@timecalendar/client-core/sync"
+import type { SyncMemory, SyncStorage } from "@timecalendar/client-core/sync"
 
 /** What a browser remembers of an account that it joined. */
 export const JOINED: SyncMemory = {
@@ -13,4 +13,10 @@ export const JOINED: SyncMemory = {
   stopped: null,
   lastError: null,
   countDifference: null,
+}
+
+/** What the engine does once the student said what to do with what was there. */
+export async function join({ read, apply }: SyncStorage) {
+  const { revision } = await read([])
+  await apply([{ do: "remember", memory: JOINED }], revision)
 }

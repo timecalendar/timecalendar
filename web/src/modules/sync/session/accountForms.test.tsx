@@ -1,43 +1,62 @@
 import "fake-indexeddb/auto"
-import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, expect, it, vi } from "vitest"
-import { renderWithProviders } from "@/test/render"
-import { usePersonalEventForm } from "../../calendar/business/usePersonalEventForm"
-import { PersonalEventEditor } from "../../calendar/components/PersonalEvents/PersonalEventEditor"
+import { http, HttpResponse } from "msw"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { server } from "@/test/msw"
+import { renderWithProvidersAsync } from "@/test/render"
+import { CalendarWorkspacePage } from "../../calendar/pages/CalendarWorkspacePage"
 import {
   closeWorkspace,
   openWorkspace,
   useWorkspaceStore,
   workspaceActions,
 } from "../../calendar/store/calendarStore"
+import { refreshAnswer } from "../../calendar/testing/refreshAnswer"
+import {
+  pointApiAtTestServer,
+  TEST_API_URL,
+} from "../../calendar/testing/serverFnStub"
+import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { engine } from "../engine"
-import { JOINED } from "../testing/memory"
+import { installBrowserLocks } from "../testing/browserLocks"
+import { join } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
-import { openAccount, useAccountSession } from "./accountSession"
+import { emptyBrowser } from "../testing/tabs"
+import { followSession, useAccountSession } from "./accountSession"
 
-const events = () => useWorkspaceStore.getState().personalEvents
+vi.mock(
+  "@tanstack/react-start",
+  () => import("@/modules/calendar/testing/serverFnStub"),
+)
 
-function Page({ eventId }: { eventId: string }) {
-  const { form, openEdit, close } = usePersonalEventForm()
-  return (
-    <>
-      <button onClick={() => openEdit(eventId)}>edit</button>
-      {form && (
-        <PersonalEventEditor form={form} onClose={close} onPlaced={vi.fn()} />
-      )}
-    </>
-  )
+const TOKEN = "token-one-abc"
+const user = userEvent.setup()
+const state = () => useWorkspaceStore.getState()
+/** The first one: the timetable is also in the side panel. */
+const click = async (name: string | RegExp, role = "button") =>
+  user.click((await screen.findAllByRole(role, { name }))[0]!)
+
+/** Another page of this browser would show the same: the account opens. */
+async function openAccount() {
+  await followSession({
+    read: () =>
+      Promise.resolve({ status: "signedIn", person: "student", keep: true }),
+    end: () => Promise.resolve(),
+  })
+  const { storage } = useAccountSession.getState().account!
+  await join(storage)
+  return storage
 }
 
-afterEach(closeWorkspace)
-
-it("keeps what is typed in the form of an event when the account sends another version", async () => {
-  engine.queueEdit = queueEdit
-  await openWorkspace()
-  await openAccount({ keep: true })
-  const storage = useAccountSession.getState().storage!
-  const event = await workspaceActions.addPersonalEvent({
+const addEvent = () =>
+  workspaceActions.addPersonalEvent({
     title: "Dentiste",
     color: "#E91E63",
     time: {
@@ -47,11 +66,46 @@ it("keeps what is typed in the form of an event when the account sends another v
     location: "Centre-ville",
     description: null,
   })
-  const before = await storage.read([])
-  await storage.apply([{ do: "remember", memory: JOINED }], before.revision)
 
-  renderWithProviders(<Page eventId={event!.value} />)
-  await userEvent.click(screen.getByRole("button", { name: "edit" }))
+/** What the calendar on the screens holds, without what changes by itself. */
+const shownItems = () => {
+  const { calendars, subjects, personalEvents, tasks } = state()
+  return JSON.stringify({
+    calendars: calendars.map(({ name }) => name),
+    subjects,
+    personalEvents,
+    tasks,
+  })
+}
+
+beforeEach(async () => {
+  installBrowserLocks()
+  engine.queueEdit = queueEdit
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-12-14T08:00:00.000Z"),
+  })
+  pointApiAtTestServer()
+  server.use(
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+      HttpResponse.json(refreshAnswer([])),
+    ),
+  )
+  await openWorkspace()
+})
+afterEach(async () => {
+  cleanup()
+  vi.useRealTimers()
+  await closeWorkspace()
+  await emptyBrowser()
+})
+
+it("keeps what is typed in the form of an event when the account sends another version", async () => {
+  const storage = await openAccount()
+  const event = await addEvent()
+  await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
+  await click(/Dentiste/)
+  await click("Modifier")
   const title = await screen.findByLabelText("Titre")
   fireEvent.change(title, { target: { value: "Orthodontiste" } })
 
@@ -69,19 +123,80 @@ it("keeps what is typed in the form of an event when the account sends another v
       revision,
     )
     await vi.waitFor(() =>
-      expect(events()).toMatchObject([{ title: "Médecin" }]),
+      expect(state().personalEvents).toMatchObject([{ title: "Médecin" }]),
     )
   })
   expect(title).toHaveValue("Orthodontiste")
 
-  await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }))
+  await click("Enregistrer")
   await waitFor(() =>
-    expect(events()).toMatchObject([
+    expect(state().personalEvents).toMatchObject([
       { title: "Orthodontiste", location: "Hôpital" },
     ]),
   )
   // Only what was typed is sent: the place stays as the account has it.
-  expect((await storage.read([])).queue).toMatchObject([
-    { record: event!.value, action: "set", fields: ["title"] },
-  ])
+  expect((await storage.read([])).queue.at(-1)).toMatchObject({
+    record: event!.value,
+    action: "set",
+    fields: ["title"],
+  })
 })
+
+/** What opens each form, the field that is typed in, and its button. */
+const FORMS: [string, () => Promise<void>, string, string][] = [
+  ["of a new event", () => click("Nouvel événement"), "Titre", "Enregistrer"],
+  [
+    "of a calendar",
+    async () => {
+      await click("Options de Master MIAGE")
+      await click("Renommer", "menuitem")
+    },
+    "Nom",
+    "Enregistrer",
+  ],
+  [
+    "of a subject",
+    async () => {
+      await click(/Couleurs & matières/)
+      await click(/^Réseaux/)
+    },
+    "Nom affiché",
+    "Enregistrer",
+  ],
+  [
+    "of a new task",
+    () => click(/Réseaux/),
+    "Nouvelle tâche",
+    "Ajouter la tâche",
+  ],
+]
+
+it.each(FORMS)(
+  "keeps the form %s open when an account opens under it, and saves it nowhere",
+  async (_name, openForm, label, submit) => {
+    await workspaceActions.addCalendar(
+      { token: TOKEN, name: "Master MIAGE" },
+      {
+        result: makeSynced(TOKEN, "Master MIAGE", [makeEventData()]),
+        syncedAt: "2026-12-14T08:00:00.000Z",
+      },
+    )
+    await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
+    await openForm()
+    const field = await screen.findByLabelText(label)
+    fireEvent.change(field, { target: { value: "Révisions" } })
+
+    await act(openAccount)
+    const before = shownItems()
+    expect(field).toBeInTheDocument()
+    expect(field).toHaveValue("Révisions")
+    await click(submit)
+
+    await vi.waitFor(() =>
+      expect(state().failure).toEqual({ reason: "outdated" }),
+    )
+    expect(field).toBeInTheDocument()
+    expect(field).toHaveValue("Révisions")
+    expect(shownItems()).toBe(before)
+  },
+)

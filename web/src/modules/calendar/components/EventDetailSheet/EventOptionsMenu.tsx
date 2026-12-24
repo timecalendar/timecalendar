@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { workspaceActions } from "../../store/calendarStore"
+import { tieActions, workspaceActions } from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { useHideClass } from "../HiddenClasses/useHideClass"
@@ -47,7 +47,11 @@ export function EventOptionsMenu({
   const savedMessage = useSavedMessage()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   // Frozen while the dialog is open so its title survives the status change.
-  const [prompt, setPrompt] = useState({ open: false, makeExam: true })
+  const [prompt, setPrompt] = useState({
+    open: false,
+    makeExam: true,
+    actions: workspaceActions,
+  })
 
   const hideClass = useHideClass(event, occurrenceCount, () => onHidden?.())
 
@@ -58,13 +62,13 @@ export function EventOptionsMenu({
   const rawTitle = event.originalTitle ?? event.title
   const asksScope = occurrenceCount > 1 && rawTitle.trim() !== ""
 
-  const apply = async (makeExam: boolean, scope: SessionScope) => {
-    setPrompt({ open: false, makeExam })
-    const saved = await workspaceActions.setEventExamStatus(
-      event,
-      makeExam,
-      scope,
-    )
+  const apply = async (
+    makeExam: boolean,
+    scope: SessionScope,
+    actions = workspaceActions,
+  ) => {
+    setPrompt({ open: false, makeExam, actions })
+    const saved = await actions.setEventExamStatus(event, makeExam, scope)
     if (!saved) return
     const all = scope === "subject"
     const message = makeExam
@@ -119,7 +123,12 @@ export function EventOptionsMenu({
           <MenuItem
             onClick={() => {
               setAnchor(null)
-              if (asksScope) setPrompt({ open: true, makeExam: makeExamNow })
+              if (asksScope)
+                setPrompt({
+                  open: true,
+                  makeExam: makeExamNow,
+                  actions: tieActions(),
+                })
               else void apply(makeExamNow, "occurrence")
             }}
           >
@@ -148,7 +157,9 @@ export function EventOptionsMenu({
         open={prompt.open}
         title={labelFor(prompt.makeExam)}
         onCancel={() => setPrompt((current) => ({ ...current, open: false }))}
-        onConfirm={(scope) => void apply(prompt.makeExam, scope)}
+        onConfirm={(scope) =>
+          void apply(prompt.makeExam, scope, prompt.actions)
+        }
       />
     </>
   )

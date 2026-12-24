@@ -7,7 +7,11 @@ import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { buildTaskList, type TaskGroup } from "../../business/taskList"
 import type { Task, WorkspaceTasks } from "../../business/tasks"
 import type { TaskEditing } from "../../business/useTaskEditing"
-import { type SavedEdit, workspaceActions } from "../../store/calendarStore"
+import {
+  type SavedEdit,
+  tieActions,
+  type WorkspaceActions,
+} from "../../store/calendarStore"
 import type { WorkspaceEvent } from "../../types"
 import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
 import { LostTaskDetailUI } from "./LostTaskDetailUI"
@@ -41,7 +45,10 @@ export function TasksSheetBody({
 }: TasksSheetBodyProps) {
   const { t } = useTranslation("calendar")
   const listRef = useRef<HTMLDivElement>(null)
-  const [attached, setAttached] = useState<Task | null>(null)
+  const [attaching, setAttaching] = useState<{
+    task: Task
+    actions: WorkspaceActions
+  } | null>(null)
   const { upcoming, past, withoutClass } = useMemo(
     () => buildTaskList(taskEvents, tasks, now),
     [taskEvents, tasks, now],
@@ -61,8 +68,8 @@ export function TasksSheetBody({
   const onRemoved = (saved: SavedEdit<boolean>) =>
     offerUndo(saved, t("tasks.removed"))
   const attach = async (event: WorkspaceEvent) => {
-    if (!attached) return
-    const saved = await workspaceActions.attachTask(attached.id, event)
+    if (!attaching) return
+    const saved = await attaching.actions.attachTask(attaching.task.id, event)
     if (saved?.value)
       offerUndo(saved, t("tasks.attached", { title: event.title }))
   }
@@ -129,7 +136,9 @@ export function TasksSheetBody({
                 detail={
                   <LostTaskDetailUI
                     task={task}
-                    onAttach={() => setAttached(task)}
+                    onAttach={() =>
+                      setAttaching({ task, actions: tieActions() })
+                    }
                   />
                 }
               />
@@ -138,8 +147,8 @@ export function TasksSheetBody({
         </TaskSectionUI>
       )}
       <CourseSearchDialog
-        open={attached !== null}
-        onClose={() => setAttached(null)}
+        open={attaching !== null}
+        onClose={() => setAttaching(null)}
         label={t("tasks.chooseClass")}
         events={classes}
         now={now}

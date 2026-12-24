@@ -62,7 +62,8 @@ function queueRows(edit: Edit, { memory, rows, now, newId }: Context) {
       },
     },
   ]
-  if (edit.do === "create") return add("create", Object.keys(edit.fields), [])
+  if (edit.do === "create")
+    return add("create", Object.keys(edit.fields), waiting)
   if (edit.do === "delete") return add("delete", [], waiting)
   return Object.keys(edit.fields).flatMap((name) =>
     add(
