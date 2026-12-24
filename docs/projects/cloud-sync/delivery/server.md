@@ -6,7 +6,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | building, corrections and T49 to take in | 1 | #745 | | R1, before the merge |
+| T51 | none | proofs read on `c52cc6c6`, must take in #744 and #749 | 1 | #745 | | R1, round 1 running, before the merge |
 | T50 corrections | T50 | proofs read, checks green on `da15758d` | 1 | #749 | | short check running |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | ready, starts when a place is free | | | | R2 |
@@ -64,3 +64,10 @@ the thread "Sign-in setup".
   cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0920a76a`. All edits taken. Two
   proposals changed: a deletion of a merged calendar is not redirected, and edits are applied on the last page only.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
+
+## Notes from T51 for the tickets after it
+
+- T16: look at `closed_account` again after inserting an account, because a deletion can happen at the same moment. The configuration answer
+  depends on the version header and is cached: send `Vary`. When the login server is down, answer 503 without a code of ours: the device tries later.
+- T20: raise the size limit of `/v1/sync` to 1 MB and give `TOO_LARGE` its shape. The number of full downloads counts only what the server sees by itself
+  (position 0, other epoch, difference of count).
