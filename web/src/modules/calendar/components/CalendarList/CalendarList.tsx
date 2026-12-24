@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
+import { MissingCalendarNoticeUI } from "../MissingCalendar/MissingCalendarNoticeUI"
 import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
 import { CalendarListItemUI } from "./CalendarListItemUI"
 import { CalendarMenuUI } from "./CalendarMenuUI"
@@ -18,6 +19,8 @@ import { RenameCalendarSheet } from "./RenameCalendarSheet"
 export type CalendarListProps = {
   calendars: readonly SavedCalendar[]
   onAdd: () => void
+  /** Adds a calendar that the server no longer has again. */
+  onAddAgain: (calendar: SavedCalendar) => void
 }
 
 type PendingAction =
@@ -28,7 +31,11 @@ type PendingAction =
 type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
-export function CalendarList({ calendars, onAdd }: CalendarListProps) {
+export function CalendarList({
+  calendars,
+  onAdd,
+  onAddAgain,
+}: CalendarListProps) {
   const { t } = useTranslation("calendar")
   const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
@@ -46,6 +53,18 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const fromMenu = (run: (calendar: SavedCalendar) => void) => () => {
     if (menu) run(menu.calendar)
     closeMenu()
+  }
+
+  const askToRemove = (calendar: SavedCalendar) => {
+    setLastRemoveName(calendar.name)
+    setPending({ type: "remove", calendar })
+  }
+
+  const addAgain = (calendar: SavedCalendar) => {
+    // The dialog gives the focus back to the button that had it, and the notice
+    // is gone by then.
+    addButtonRef.current?.focus()
+    onAddAgain(calendar)
   }
 
   const confirmRemove = async () => {
@@ -87,6 +106,15 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
             menuOpen={menu?.calendar.id === calendar.id}
             onToggle={() => void workspaceActions.toggleCalendar(calendar.id)}
             onOpenMenu={(anchor) => setMenu({ anchor, calendar })}
+            notice={
+              calendar.missingAt && (
+                <MissingCalendarNoticeUI
+                  name={calendar.name}
+                  onAddAgain={() => addAgain(calendar)}
+                  onRemove={() => askToRemove(calendar)}
+                />
+              )
+            }
           />
         ))}
       </Stack>
@@ -111,10 +139,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         onRecolor={fromMenu((calendar) =>
           setPending({ type: "recolor", calendar }),
         )}
-        onRemove={fromMenu((calendar) => {
-          setLastRemoveName(calendar.name)
-          setPending({ type: "remove", calendar })
-        })}
+        onRemove={fromMenu(askToRemove)}
       />
 
       <RenameCalendarSheet

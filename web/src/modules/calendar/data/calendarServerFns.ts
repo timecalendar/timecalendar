@@ -10,7 +10,7 @@ import {
   syncCalendarsInput,
   validateWith,
 } from "./calendarSchemas"
-import { parseSyncedCalendars } from "./mappers/calendars"
+import { parseCalendarRefresh } from "./mappers/calendarRefresh"
 import { mapSchoolGroups } from "./mappers/schools"
 
 // The workspace talks to the backend through these server functions: the
@@ -50,13 +50,15 @@ function toUserError(
 }
 
 const syncTokens = async (tokens: string[]) => {
-  const { data } = await createApiInstance(CalendarsApi).syncCalendars({
-    tokens,
-  })
-  return parseSyncedCalendars(data)
+  const { data } = await createApiInstance(
+    CalendarsApi,
+  ).syncCalendarsWithStatuses({ tokens })
+  return parseCalendarRefresh(data, tokens)
 }
 
-export const syncCalendarsFn = createServerFn({ method: "POST" })
+// Not `syncCalendarsFn`: a page opened before this name existed expects a bare
+// list from that one, and must get an error rather than another shape.
+export const refreshCalendarsFn = createServerFn({ method: "POST" })
   .validator(validateWith(syncCalendarsInput, INVALID_TOKENS_MESSAGE))
   .handler(({ data }) =>
     syncTokens(data.tokens).catch((error: unknown) => {
@@ -95,7 +97,10 @@ export const createCalendarFn = createServerFn({ method: "POST" })
     // The new calendar's metadata and first events, in the same round trip.
     // If only the follow-up sync fails, still return the created token so the
     // caller saves it instead of orphaning a backend calendar on retry.
-    const synced = await syncTokens([token]).catch(() => [])
+    const synced = await syncTokens([token]).then(
+      ({ calendars }) => calendars,
+      () => [],
+    )
     return { token, synced }
   })
 

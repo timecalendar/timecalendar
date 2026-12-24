@@ -23,6 +23,7 @@ import {
   readPreferences,
   savePreferences,
 } from "./preferences"
+import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
 import {
   failureOf,
@@ -191,17 +192,22 @@ function mirror(backend: WorkspaceBackend) {
 
 /**
  * The write of every edit, refresh and import; refused on an outdated page.
- * When the storage is full, all of it is tried again without the timetables.
+ * When the storage is full, all of it is tried again without the timetables:
+ * first those that the server can send again, then the others too.
  */
 async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   if (getState().outdated) throw new OutdatedPageError()
   try {
-    const written = await writeWorkspace(backend, work).catch(
-      (error: unknown) => {
-        if (failureOf(error) !== "full") throw error
-        return writeWorkspace(backend, work, { withTimetables: false })
-      },
-    )
+    const makeRoom = (keepMissing: boolean) => (error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      return writeWorkspace(backend, work, {
+        withTimetables: false,
+        keepMissing,
+      })
+    }
+    const written = await writeWorkspace(backend, work)
+      .catch(makeRoom(true))
+      .catch(makeRoom(false))
     setState({ importFailed: written.isBlockMissing })
     return written
   } catch (error) {
@@ -457,12 +463,14 @@ export function refuseWhenOutdated(): boolean {
 async function applySyncResults(
   results: readonly SyncedCalendar[],
   syncedAt: string,
+  /** The tokens of the calendars that the server no longer has. */
+  missing: readonly string[] = [],
 ) {
   const { backend } = await openWorkspace()
   try {
     const { withTimetables } = await write(
       backend,
-      edits.applySyncResults(results, syncedAt),
+      applyRefresh(results, missing, syncedAt),
     )
     if (!withTimetables) hold(results, syncedAt)
   } catch (error) {
@@ -492,6 +500,9 @@ export const workspaceActions = {
     synced?: { result: SyncedCalendar; syncedAt: string },
   ): Promise<SavedEdit<SavedCalendar> | null> =>
     saveEdit(edits.addCalendar(input, synced)),
+  /** Puts a calendar imported again in the place of a missing one. */
+  replaceCalendar: (...args: Parameters<typeof replaceCalendar>) =>
+    saveEdit(replaceCalendar(...args)),
   renameCalendar: (id: string, name: string) =>
     saveEdit(edits.renameCalendar(id, name)),
   toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),

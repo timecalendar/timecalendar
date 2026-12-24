@@ -228,12 +228,13 @@ const searches = new WeakMap<WorkspaceBackend, string>()
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
  * Rejects, with nothing saved, on failure. `withTimetables: false` makes room:
- * the server can send the timetables again, and nothing else.
+ * the server can send the timetables again, and nothing else. `keepMissing`
+ * spares those of the calendars that it no longer has.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
   work: WorkspaceWork<R>,
-  { withTimetables = true } = {},
+  { withTimetables = true, keepMissing = false } = {},
 ) {
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
@@ -264,8 +265,9 @@ export async function writeWorkspace<R>(
         await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
-        for (const { token } of calendars)
-          draft.write("timetables", token, null)
+        for (const { token, missingAt } of calendars)
+          if (!(keepMissing && missingAt))
+            draft.write("timetables", token, null)
       // Every read is over: nothing is waited for between two writes.
       await tables.save(draft.writes, {
         order: draft.order,

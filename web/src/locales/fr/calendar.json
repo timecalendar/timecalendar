@@ -81,6 +81,16 @@
       "done": "Terminé"
     }
   },
+  "missingCalendar": {
+    "message": "Ce calendrier n’est plus disponible",
+    "addAgain": "Ajouter à nouveau",
+    "addAgainLabel": "Ajouter à nouveau {name}",
+    "remove": "Supprimer",
+    "removeLabel": "Supprimer {name}",
+    "dialogTitle": "Ajouter à nouveau « {name} »",
+    "dialogBody": "Le calendrier garde son nom et sa couleur.",
+    "showPanelLabel": "Afficher le panneau latéral (un calendrier n’est plus disponible)"
+  },
   "sidebar": {
     "label": "Calendriers et navigation",
     "subjects": "{count, plural, =0 {Couleurs & matières} other {Matières ({count} perso)}}"

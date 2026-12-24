@@ -22,6 +22,8 @@ export type CalendarRow = {
   schoolId?: string | null
   schoolName?: string | null
   lastSyncedAt?: string
+  /** The last refresh that said that the server no longer has this calendar. */
+  missingAt?: string | null
 }
 
 export type SubjectRow = {

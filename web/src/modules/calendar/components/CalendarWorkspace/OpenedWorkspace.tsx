@@ -106,6 +106,12 @@ export function OpenedWorkspace() {
               onSelectDate={navigation.goTo}
               onOpenEvent={selection.revealEvent}
               onAddCalendar={() => dialogs.openAddDialog("school")}
+              onAddAgain={(calendar) =>
+                dialogs.openAddDialog(
+                  calendar.schoolId ? "school" : "ical",
+                  calendar,
+                )
+              }
               onOpenSubjects={dialogs.openSubjects}
               onOpenHidden={dialogs.openHidden}
             />

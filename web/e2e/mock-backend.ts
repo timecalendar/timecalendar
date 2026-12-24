@@ -186,7 +186,7 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify({ token }))
       return
     }
-    if (req.method === "POST" && req.url === "/calendars/sync") {
+    if (req.method === "POST" && req.url === "/v1/calendars/sync") {
       const parsed = parseJsonRecord(raw)
       const tokens = Array.isArray(parsed.tokens)
         ? parsed.tokens.filter((t): t is string => typeof t === "string")
@@ -209,7 +209,11 @@ const server = createServer((req, res) => {
           },
           events: sharedEvents,
         }))
-      res.end(JSON.stringify(matched))
+      const statuses = tokens.map((token) => ({
+        token,
+        status: resolveCalendarName(token) === null ? "not_found" : "found",
+      }))
+      res.end(JSON.stringify({ calendars: matched, statuses }))
       return
     }
     if (req.method === "PATCH" && req.url?.startsWith("/v1/calendars/")) {
