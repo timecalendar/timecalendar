@@ -32,6 +32,9 @@ export function UserCalendarDetailScreen() {
   const visibility = useVisibilityController(calendars, setVisible)
   const [renaming, setRenaming] = useState(false)
   const calendar = calendars.find((candidate) => candidate.id === id)
+  const isMissing = calendar?.unavailableSince !== undefined
+  // A rename goes through the server: the open dialog closes, and stays closed.
+  if (isMissing && renaming) setRenaming(false)
 
   // Before the read settles, and behind the pop after a delete, the page is
   // empty; an explicit blank title keeps the route name out of the header.
@@ -74,7 +77,6 @@ export function UserCalendarDetailScreen() {
     )
   }
 
-  const isMissing = calendar.unavailableSince !== undefined
   const addAgain = () =>
     router.push({
       pathname: "/onboarding/school",

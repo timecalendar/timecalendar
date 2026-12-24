@@ -65,7 +65,10 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "set-unlisted", schoolName })
   const setCalendarName = (name: string) =>
     dispatch({ type: "set-calendar-name", name })
-  const clearDraft = () => dispatch({ type: "clear" })
+  const clearDraft = () => {
+    dispatch({ type: "clear" })
+    setMissingSubscriptionId(undefined)
+  }
   const seedDevelopmentCompletion = (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,

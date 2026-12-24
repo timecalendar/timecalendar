@@ -100,21 +100,26 @@ function saveMissing(
 }
 
 /**
- * The classes that the student sees through these calendars. When a hidden calendar
- * comes with one of them, taking it would remove it from the screen.
+ * The classes that the student sees through these calendars, each with its calendar.
+ * They stay there when another calendar comes with one of them, which only brings its
+ * newest content. Else it would leave the screen when that one is hidden, and the phone
+ * when that one no longer has it.
  */
 const readClassesShownBy = (
   tx: Transaction,
   calendars: readonly { id: string; visible: boolean }[],
-): ReadonlySet<string> => {
+): ReadonlyMap<string, string> => {
   const shown = calendars.flatMap(({ id, visible }) => (visible ? [id] : []))
-  if (shown.length === 0) return new Set()
+  if (shown.length === 0) return new Map()
   const rows = tx
-    .select({ uid: calendarEvents.uid })
+    .select({
+      uid: calendarEvents.uid,
+      userCalendarId: calendarEvents.userCalendarId,
+    })
     .from(calendarEvents)
     .where(inArray(calendarEvents.userCalendarId, shown))
     .all()
-  return new Set(rows.map(({ uid }) => uid))
+  return new Map(rows.map(({ uid, userCalendarId }) => [uid, userCalendarId]))
 }
 
 /**
@@ -140,16 +145,17 @@ export async function commitSync(
       })
       .from(userCalendars)
       .all()
-    const isShown = new Map(held.map(({ id, visible }) => [id, visible]))
+    const heldIds = new Set(held.map(({ id }) => id))
     const kept = answer ? held.filter(({ id }) => !answer.received.has(id)) : []
     if (answer) saveMissing(tx, held, answer)
     const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
-        rows.filter(({ userCalendarId, uid }) => {
-          const shown = isShown.get(userCalendarId)
-          return shown !== undefined && (shown || !shownClasses.has(uid))
+        rows.flatMap((row) => {
+          if (!heldIds.has(row.userCalendarId)) return []
+          const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
+          return [{ ...row, userCalendarId }]
         }),
         kept.map(({ id }) => id),
       ),
@@ -210,7 +216,7 @@ function replaceRows(
     .run()
   for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
     const chunk = unique.slice(i, i + INSERT_CHUNK_SIZE)
-    // A class that a kept calendar still shares with one that came: the new one wins.
+    // A class that a kept calendar shares with one that came: the new content wins.
     if (keptCalendars.length > 0)
       tx.delete(calendarEvents)
         .where(

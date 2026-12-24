@@ -12,7 +12,7 @@ import {
 } from "@/features/calendar-sources/data/create"
 
 import { cancelPendingServerCalendarDelete } from "./pending-deletes"
-import { addAgain, nameToShare, upsert } from "./repository"
+import { addAgain, isAvailableAgain, nameToShare, upsert } from "./repository"
 import { fromCalendarForPublic } from "./types"
 
 // The SHARED persist seam (design D6) — the ONE persistence code path both the QR
@@ -103,6 +103,8 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
 
     const work = Promise.resolve().then(async () => {
       if (checkpoint.token === undefined) {
+        if (missing && (await isAvailableAgain(missing)))
+          return (checkpoint.outcome = { outcome: "availableAgain" })
         const shared = missing ? await nameToShare(missing) : undefined
         const name =
           shared?.slice(0, CALENDAR_NAME_MAX_LENGTH) ?? checkpoint.fields.name

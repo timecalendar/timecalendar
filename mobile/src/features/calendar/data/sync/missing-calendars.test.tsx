@@ -18,6 +18,7 @@ import {
 import {
   addAgain,
   findAll,
+  isAvailableAgain,
   nameToShare,
   remove,
   setVisible,
@@ -302,32 +303,99 @@ describe("a refresh that lacks a calendar", () => {
     expect(classes()).toEqual({ a: ["a-old"], b: ["b-old"] })
   })
 
-  // [is "a" shown, is "b" shown, who has the shared class]. "a" is missing, "b" came.
+  /** "a" holds the class "shared", with a task and an exam mark. Then the server lacks "a". */
+  async function holdSharedClass() {
+    await upsert(calendar("a"))
+    await upsert(calendar("b"))
+    await refresh(
+      refreshAnswer([sent("a", ["shared", "a-old"]), sent("b", [])]),
+    )
+    insertOldTask("task-1", "shared")
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "classMark",
+        record: "mark-1",
+        fields: { class: { uid: "shared" }, exam: "forced" },
+        details: { classUid: "shared" },
+      },
+    ])
+  }
+
+  /** The server lacks "a". Now "b" has the class "shared", in this room. */
+  const refreshShared = (location: string, lacks: "missing" | "unsaved") => {
+    const live = sent("b", ["shared", "b-new"])
+    live.events[0]!.location = location
+    return refresh(refreshAnswer([live], { [lacks]: ["token-a"] }))
+  }
+
+  const roomOf = (uid: string) =>
+    db.select().from(calendarEvents).where(eq(calendarEvents.uid, uid)).get()
+      ?.location
+
+  // [is "a" shown, is "b" shown, who has the shared class].
   it.each([
-    [true, true, { a: ["a-old"], b: ["b-new", "shared"] }],
+    [true, true, { a: ["a-old", "shared"], b: ["b-new"] }],
     [true, false, { a: ["a-old", "shared"], b: ["b-new"] }],
     [false, true, { a: ["a-old"], b: ["b-new", "shared"] }],
     [false, false, { a: ["a-old"], b: ["b-new", "shared"] }],
   ])(
     "a class shared with one that came is stored once, where the student sees it (%s, %s)",
     async (isAShown, isBShown, expected) => {
-      await upsert(calendar("a"))
-      await upsert(calendar("b"))
-      await refresh(
-        refreshAnswer([sent("a", ["shared", "a-old"]), sent("b", [])]),
-      )
+      await holdSharedClass()
       await setVisible("a", isAShown)
       await setVisible("b", isBShown)
-      await expect(
-        refresh(
-          refreshAnswer([sent("b", ["shared", "b-new"])], {
-            missing: ["token-a"],
-          }),
-        ),
-      ).resolves.toMatchObject(READY)
+      await expect(refreshShared("New", "missing")).resolves.toMatchObject(
+        READY,
+      )
       expect(classes()).toEqual(expected)
+      expect(roomOf("shared")).toBe("New")
     },
   )
+
+  it.each(["missing", "unsaved"] as const)(
+    "a class that a calendar shares stays with it, and nothing of it is lost (%s)",
+    async (lacks) => {
+      await holdSharedClass()
+      for (const [isBShown, room] of [
+        [false, "B1"],
+        [true, "B2"],
+        [false, "B3"],
+      ] as const) {
+        await setVisible("b", isBShown)
+        await refreshShared(room, lacks)
+        expect(classes()).toEqual({ a: ["a-old", "shared"], b: ["b-new"] })
+        expect(roomOf("shared")).toBe(room)
+      }
+
+      // "b" no longer has the class.
+      await refresh(
+        refreshAnswer([sent("b", ["b-new"])], { [lacks]: ["token-a"] }),
+      )
+      expect(classes()).toEqual({ a: ["a-old", "shared"], b: ["b-new"] })
+      expect(roomOf("shared")).toBe("B3")
+      expect(ownerOf("task-1")).toMatchObject({
+        class: { title: "Class shared" },
+      })
+      expect(db.select().from(classMarks).all()).toMatchObject([
+        { key: "mark-1", exam: "forced" },
+      ])
+    },
+  )
+
+  it("a shared class is there once when the missing calendar is added again", async () => {
+    await holdSharedClass()
+    await refreshShared("B1", "missing")
+    await addAgain(subscriptionOf("a"), calendar("new"))
+    expect(classes()).toEqual({ new: ["a-old", "shared"], b: ["b-new"] })
+    await refresh(
+      refreshAnswer([
+        sent("new", ["shared", "a-new"]),
+        sent("b", ["shared", "b-new"]),
+      ]),
+    )
+    expect(classes()).toEqual({ new: ["a-new", "shared"], b: ["b-new"] })
+  })
 
   it("says which calendars came with their classes", async () => {
     await hold("a", "b", "c", "d")
@@ -444,7 +512,9 @@ describe("a missing calendar added again", () => {
   it("is one calendar when an old page imports it a second time", async () => {
     await lose("a")
     const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
     await addAgain(subscriptionId, calendar("new"))
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(true)
     await expect(addAgain(subscriptionId, calendar("newer"))).resolves.toBe(
       "availableAgain",
     )
@@ -470,6 +540,7 @@ describe("a missing calendar added again", () => {
     await lose("a")
     const { subscriptionId } = rowOf("a")
     await remove("a")
+    await expect(isAvailableAgain(subscriptionId!)).resolves.toBe(false)
     await expect(addAgain(subscriptionId!, calendar("new"))).resolves.toBe(
       "added",
     )

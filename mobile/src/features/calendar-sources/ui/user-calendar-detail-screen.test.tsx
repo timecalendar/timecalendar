@@ -594,6 +594,19 @@ describe("UserCalendarDetailScreen", () => {
       expect(screen.queryByTestId("user-calendar-rename-dialog")).toBeNull()
     })
 
+    it("closes the open rename for good, and sends nothing", async () => {
+      const view = await render(<UserCalendarDetailScreen />)
+      await fireEvent.press(screen.getByTestId("user-calendar-rename"))
+      expect(screen.getByTestId("user-calendar-rename-dialog")).toBeTruthy()
+      missing()
+      await view.rerender(<UserCalendarDetailScreen />)
+      expect(screen.queryByTestId("user-calendar-rename-dialog")).toBeNull()
+      mockUseUserCalendars.mockReturnValue([calendar()])
+      await view.rerender(<UserCalendarDetailScreen />)
+      expect(screen.queryByTestId("user-calendar-rename-dialog")).toBeNull()
+      expect(renameActions.rename).not.toHaveBeenCalled()
+    })
+
     it("deletes it from this device", async () => {
       missing()
       await render(<UserCalendarDetailScreen />)

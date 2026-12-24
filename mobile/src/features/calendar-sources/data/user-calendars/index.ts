@@ -26,6 +26,7 @@ export {
   findAll,
   getById,
   getByToken,
+  isAvailableAgain,
   nameToShare,
   remove,
   saveSubscriptions,

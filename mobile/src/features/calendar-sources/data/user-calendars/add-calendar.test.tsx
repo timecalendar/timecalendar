@@ -118,6 +118,7 @@ describe("useAddCalendar", () => {
     "adds a missing calendar again under the name that can be shared: %s",
     async (outcome) => {
       const name = "x".repeat(CALENDAR_NAME_MAX_LENGTH)
+      jest.spyOn(repository, "isAvailableAgain").mockResolvedValue(false)
       jest
         .spyOn(repository, "nameToShare")
         .mockResolvedValue(`${name} too long`)
@@ -153,6 +154,25 @@ describe("useAddCalendar", () => {
       expect(mockUpsert).not.toHaveBeenCalled()
     },
   )
+
+  it("asks nothing of the server when the calendar is no longer missing", async () => {
+    const isAvailableAgain = jest
+      .spyOn(repository, "isAvailableAgain")
+      .mockResolvedValue(true)
+    const { result } = await renderHook(() => useAddCalendar("sub-1"), {
+      wrapper,
+    })
+    await act(async () => {
+      await expect(
+        result.current.addCalendarFromUrl("https://example.com/cal.ics", {
+          name: "",
+          schoolName: "",
+        }),
+      ).resolves.toEqual({ outcome: "availableAgain" })
+    })
+    expect(isAvailableAgain).toHaveBeenCalledWith("sub-1")
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
 
   it("rejects and flips isError when the token resolve fails (no upsert)", async () => {
     mockFetch

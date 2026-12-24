@@ -144,6 +144,20 @@ function addCalendar(tx: Transaction, calendar: UserCalendar): void {
   )
 }
 
+/** Whether the server has it again, or it was added again already. */
+const isAvailable = (
+  row: { unavailableSince: string | null } | undefined,
+): boolean => row?.unavailableSince === null
+
+/** Read before the import: then the server does not make a calendar for nothing. */
+export async function isAvailableAgain(
+  subscriptionId: string,
+): Promise<boolean> {
+  return db.transaction((tx) =>
+    isAvailable(readSubscription(tx, subscriptionId)),
+  )
+}
+
 /**
  * The name to send when the student imports the link of this calendar again: everyone
  * who has the calendar reads it. So never the name that belongs to the student, only
@@ -178,7 +192,7 @@ export async function addAgain(
 ): Promise<"added" | "availableAgain"> {
   return db.transaction((tx) => {
     const missing = readSubscription(tx, subscriptionId)
-    if (missing?.unavailableSince === null) return "availableAgain"
+    if (isAvailable(missing)) return "availableAgain"
     const holder = tx
       .select({ subscriptionId: userCalendars.subscriptionId })
       .from(userCalendars)
