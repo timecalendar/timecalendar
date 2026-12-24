@@ -9,6 +9,7 @@ import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { SyncModule } from "modules/sync/sync.module"
 import request from "supertest"
 import { DeletionOutside } from "test-utils/account/deletion-outside"
+import { noRateLimit } from "test-utils/account/no-rate-limit"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -18,6 +19,9 @@ import { DataSource } from "typeorm"
  * subject of a student is the id of a login there.
  */
 export class DeletionApp {
+  /** `countsRequests`: the real limits. A test then takes persons of its own. */
+  constructor(private readonly options: { countsRequests?: boolean } = {}) {}
+
   readonly tokens = new TestAccountTokens()
   readonly outside = new DeletionOutside()
   /** What was given to the queue, which runs nothing here. */
@@ -34,6 +38,7 @@ export class DeletionApp {
         overrides: [
           this.tokens.override,
           this.outside.override,
+          ...(this.options.countsRequests ? [] : [noRateLimit]),
           {
             provide: QueueService,
             useValue: {

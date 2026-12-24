@@ -1,5 +1,7 @@
+import { RateLimit } from "@lyrolab/nest-shared/rate-limit"
 import { Controller, HttpCode, Post } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { ACCOUNT_RATE_LIMITS } from "modules/account/account-rate-limits"
 import { NamedAccountRoute } from "modules/account/access/named-account"
 import {
   SignOutOthersAnswer,
@@ -17,6 +19,7 @@ export class AccountSessionsController {
 
   @Post()
   @HttpCode(200)
+  @RateLimit(ACCOUNT_RATE_LIMITS.signOutOthers)
   @NamedAccountRoute()
   @ApiOperation({
     summary: "End every other session of the person signed in",

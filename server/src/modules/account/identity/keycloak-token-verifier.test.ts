@@ -7,13 +7,13 @@ import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 
 /** Publishes the keys of `tokens` where Keycloak does, and counts the reads. */
 const openLoginServer = async (tokens: TestAccountTokens) => {
-  const state = { reads: 0, status: 200 }
+  const state = { reads: 0, status: 200, keys: tokens.jwks().keys }
   const server = createServer((request, response) => {
     state.reads += 1
     const isKeys =
       request.url === "/realms/timecalendar/protocol/openid-connect/certs"
     response.statusCode = isKeys ? state.status : 404
-    response.end(JSON.stringify(tokens.jwks()))
+    response.end(JSON.stringify({ keys: state.keys }))
   })
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
   const { port } = server.address() as AddressInfo
@@ -56,7 +56,10 @@ describe("KeycloakTokenVerifier", () => {
   it("accepts the website, and a token without a session", async () => {
     await expect(
       verifier.verify(sign({ azp: "app", sid: undefined })),
-    ).resolves.toMatchObject({ authorizedParty: "app", sessionId: null })
+    ).resolves.toMatchObject({
+      authorizedParty: "app",
+      sessionId: null,
+    })
   })
 
   it("looks for our audience in a list", async () => {
@@ -113,6 +116,18 @@ describe("KeycloakTokenVerifier", () => {
       await expect(
         verifier.verify(`${encoded}.${payload}.${end}`),
       ).resolves.toBeNull()
+  })
+
+  it("refuses a token that names no key while there are two", async () => {
+    login.state.keys = [
+      ...tokens.jwks().keys,
+      ...new TestAccountTokens().jwks().keys,
+    ].map((key, index) => ({ ...key, kid: `key-${index}` }))
+    const [, payload, signature] = sign().split(".")
+    const header = Buffer.from('{"alg":"RS256"}').toString("base64url")
+    await expect(
+      verifier.verify(`${header}.${payload}.${signature}`),
+    ).resolves.toBeNull()
   })
 
   it.each(["", "nonsense", "a.b.c", "a.b"])("refuses %j", async (token) => {

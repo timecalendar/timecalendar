@@ -67,8 +67,13 @@ const readKeysOf = ({ issuer }: LoginServer): JWTVerifyGetKey => {
     try {
       return await keys(header, token)
     } catch (error) {
-      // A key the login server does not know: the token is refused.
-      if (error instanceof errors.JWKSNoMatchingKey) throw error
+      // A key the login server does not know, or a token that does not say which
+      // one while there are several: the token is refused.
+      if (
+        error instanceof errors.JWKSNoMatchingKey ||
+        error instanceof errors.JWKSMultipleMatchingKeys
+      )
+        throw error
       throw new KeysUnavailable(String(error))
     }
   }

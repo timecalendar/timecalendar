@@ -4,6 +4,7 @@ import { lockLogin } from "modules/account/login-lock"
 import { getPerson } from "modules/account/person"
 import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
+import { noRateLimit } from "test-utils/account/no-rate-limit"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -22,7 +23,7 @@ describe("/v1/account", () => {
   beforeAll(async () => {
     app = await createTestApp(
       { imports: [AccountModule] },
-      { overrides: [tokens.override] },
+      { overrides: [tokens.override, noRateLimit] },
     )
     db = app.get(DataSource)
   })

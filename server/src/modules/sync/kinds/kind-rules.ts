@@ -36,7 +36,7 @@ export interface WrittenFields {
   version: number | null
   /** The fields where the value of the account stays. */
   older: string[]
-  reason?: "record_too_large"
+  reason?: "record_too_large" | "account_full"
 }
 
 /** What an action may do with the fields of the change. */
