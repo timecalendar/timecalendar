@@ -5,8 +5,10 @@ import {
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
+  type QueueRow,
   type RecordRef,
 } from "@timecalendar/client-core/sync"
+import { canComeAgain } from "../../calendar/store/missingAt"
 import type {
   TableWrites,
   WriteHistory,
@@ -35,8 +37,8 @@ import {
   toRecord,
 } from "./accountRows"
 import {
-  calendarAfter,
   calendarFromHere,
+  calendarWithLink,
   setFields,
   translationOf,
 } from "./workspaceRecords"
@@ -44,7 +46,7 @@ import {
 // The workspace of the screens, read from the rows of an account and saved into
 // them. Each edit is saved with its rows of the queue, in one transaction.
 
-export const isSupport = (table: WorkspaceTable): table is SupportTable =>
+const isSupport = (table: WorkspaceTable): table is SupportTable =>
   table === "timetables" || table === "meta"
 
 /** The table of the account that holds a table of the workspace. */
@@ -70,6 +72,14 @@ export async function readWorkspace<T extends WorkspaceTable>(
   return rowsForScreens(table, draft.rowsOf(source))
 }
 
+/** Makes room in a full storage, without what the server cannot send again. */
+export async function dropTimetables(draft: AccountDraft) {
+  const calendars = await readWorkspace(draft, "calendars")
+  const timetables = await readWorkspace(draft, "timetables")
+  for (const { token } of timetables.filter(canComeAgain(calendars)))
+    draft.write("timetables", token, null)
+}
+
 const isTaskOf =
   (event: string) =>
   ({ kind, fields }: LocalRecord | OfferedText) => {
@@ -85,14 +95,18 @@ export type EditContext = {
 
 /**
  * Saves what the engine adds to an edit, before the edit itself. `records` are
- * the items that it changes, as they are.
+ * the items that it changes, as they are. `without` are the rows of the queue
+ * that this edit does not touch.
  */
 async function queue(
   draft: AccountDraft,
   { queueEdit, now, newId }: EditContext,
   edit: Edit,
   records: readonly RecordRow[],
-  { isRepair = false } = {},
+  {
+    isRepair = false,
+    without = [],
+  }: { isRepair?: boolean; without?: readonly QueueRow[] } = {},
 ) {
   if (isOfThisBrowser(edit)) return
   await draft.load("queue")
@@ -100,7 +114,7 @@ async function queue(
   const keys = new Set([edit, ...records].map(recordKey))
   const isIts = (ref: RecordRef) => keys.has(recordKey(ref))
   const rows = queueOf(draft)
-    .filter(isIts)
+    .filter((row) => isIts(row) && !without.some(({ id }) => id === row.id))
     .map(({ order: _, ...row }) => row)
   const hasTasks = edit.do === "delete" && edit.kind === "personalEvent"
   const isItsTask = isTaskOf(edit.record)
@@ -131,6 +145,52 @@ async function queue(
         : operation,
     )
   }
+}
+
+const MARK_CHOICES = ["exam", "hidden"]
+
+/**
+ * Gives each mark that no account can take a refused creation, which is never
+ * sent: it then counts among what a sign-out would lose.
+ */
+export async function noteUnsendable(
+  draft: AccountDraft,
+  { now, newId }: EditContext,
+) {
+  const memory = stateOf(draft, "memory")
+  if (!memory || memory.status === "deleted") return
+  await draft.load("classMark")
+  await draft.load("queue")
+  const noted = new Map(
+    queueOf(draft)
+      .filter(isOfThisBrowser)
+      .map((row) => [row.record, row]),
+  )
+  const { run } = openOperations(draft)
+  for (const mark of draft.rowsOf("classMark").filter(isOfThisBrowser)) {
+    const { kind, record } = mark
+    const fields = MARK_CHOICES.filter(
+      (name) => (mark.fields[name] ?? null) !== null,
+    )
+    const row = noted.get(record)
+    if (fields.length === 0) continue
+    noted.delete(record)
+    if (row && isSame(row.fields, fields)) continue
+    const refused = {
+      id: row?.id ?? newId(),
+      kind,
+      record,
+      action: "create",
+      fields,
+      at: now(),
+      seen: memory.position,
+      replaces: [],
+      accepted: null,
+      refused: [{ field: null, reason: "too_long" }],
+    } as const
+    await run({ do: "queue", row: refused })
+  }
+  await run({ do: "unqueue", ids: [...noted.values()].map(({ id }) => id) })
 }
 
 /** Removes an item, if the account lets one go. An event goes with its tasks. */
@@ -167,6 +227,44 @@ function changesOf(shown: Record<string, unknown>, row: object): JsonFields {
     ([name, value]) => !isSame(value, shown[name]),
   )
   return Object.fromEntries([...cleared, ...changed])
+}
+
+/**
+ * Another link behind a calendar of the account. Only a creation carries one, so
+ * the calendar is sent as one again, shown, with what the student changed in it:
+ * the values that nobody changed here may be newer in the account. A value that
+ * the server refused stays refused until the student changes it.
+ */
+async function queueNewLink(
+  draft: AccountDraft,
+  context: EditContext,
+  item: RecordRow,
+  present: RecordRow,
+  changed: readonly string[],
+) {
+  await draft.load("queue")
+  const waiting = queueOf(draft).filter(
+    ({ kind, record, accepted }) =>
+      kind === item.kind && record === item.record && accepted === null,
+  )
+  const without = waiting.filter(
+    ({ action, fields, refused }) =>
+      action === "set" &&
+      refused.some(({ field }) => field !== null) &&
+      !fields.some((name) => changed.includes(name)),
+  )
+  const names = new Set([
+    "visible",
+    ...changed,
+    ...waiting.flatMap((row) => (without.includes(row) ? [] : row.fields)),
+  ])
+  const fields = Object.entries(item.fields).filter(([name]) => names.has(name))
+  const edit: Edit = {
+    do: "create",
+    ...toRecord(item),
+    fields: Object.fromEntries(fields),
+  }
+  await queue(draft, context, edit, [present], { without })
 }
 
 /** Saves the fields of `row` that the account does not hold yet. */
@@ -210,15 +308,24 @@ async function saveItem(
     await queue(draft, context, change({ class: copy }), [present], {
       isRepair: true,
     })
-  if (Object.keys(others).length > 0)
-    await queue(draft, context, change(others), [present], { isRepair })
-  const calendar = calendarAfter(present, local, context.now())
-  putRow({
+  const isNewLink = local?.token !== undefined
+  const saved: RecordRow = {
     ...present,
-    ...(calendar !== undefined && { calendar }),
-    fields: { ...present.fields, ...fields },
+    ...(isNewLink && {
+      calendar: calendarWithLink(present, local, context.now()),
+    }),
+    fields: {
+      ...present.fields,
+      ...(isNewLink && { visible: true }),
+      ...fields,
+    },
     local: { ...present.local, ...local },
-  })
+  }
+  if (isNewLink)
+    await queueNewLink(draft, context, saved, present, Object.keys(others))
+  else if (Object.keys(others).length > 0)
+    await queue(draft, context, change(others), [present], { isRepair })
+  putRow(saved)
 }
 
 const taskRows = async (
@@ -259,6 +366,7 @@ export async function saveWorkspace(
       if (!isRemoved(task?.owner)) await removeItem(draft, context, table, key)
     }
   }
-  if (RECORD_TABLES.some((table) => draft.writes.has(table)))
-    bumpRevision(draft)
+  if (!RECORD_TABLES.some((table) => draft.writes.has(table))) return
+  await noteUnsendable(draft, context)
+  bumpRevision(draft)
 }

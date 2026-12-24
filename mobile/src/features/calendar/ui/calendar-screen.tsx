@@ -37,6 +37,7 @@ import {
   type OwnedCalendarShellHandle,
 } from "@/features/calendar/renderer"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
+import { checkAccount } from "@/features/sync/data/pull"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
   ACCESSIBILITY_PROBE_INITIAL_VERTICAL_OFFSET,
@@ -198,7 +199,10 @@ export function CalendarScreen({
   // The Agenda names the month of the day it opens on, not a week's Monday.
   const headerDate = view === "agenda" ? agendaFocusDay : selectedDate
   const onAdd = () => workspaceNav.openPersonalEventForm()
-  const onSync = triggerRefresh
+  const onSync = () => {
+    triggerRefresh()
+    checkAccount()
+  }
   const onManageCalendars = () => router.push("/user-calendars")
   // Straight to the institution step, like Home's import callout and calendar
   // management's Add; the import result lands back on the Calendar.

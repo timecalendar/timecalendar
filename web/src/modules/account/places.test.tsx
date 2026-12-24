@@ -61,6 +61,8 @@ const PLACES: Readonly<Record<string, string>> = {
     "the link of the empty calendar",
   "/src/modules/calendar/components/CalendarWorkspace/OpenedWorkspace.tsx":
     "the line at the next opening",
+  "/src/modules/calendar/components/CalendarWorkspace/WorkspaceNotices.tsx":
+    "says that a mark is only in this browser",
   "/src/modules/calendar/components/CalendarList/RemoveCalendarSheetUI.tsx":
     "the sentence about the other devices",
   "/src/modules/calendar/components/SubjectEditorSheet/SubjectEditorSheet.tsx":

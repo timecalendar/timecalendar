@@ -96,6 +96,7 @@
     "notStarted": "Vos modifications restent dans ce navigateur."
   },
   "tooLong": {
+    "saved": "Trop long pour être synchronisé.",
     "hint": "Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs."
   },
   "storage": {

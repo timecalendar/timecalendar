@@ -1,5 +1,5 @@
 import type { NetworkAnswer, SyncNetwork } from "@timecalendar/client-core/sync"
-import { emptyTab } from "./accountSession"
+import type { OpenAccount } from "./accountSession"
 import { withLock } from "./withLock"
 
 // One page of the browser sends at a time. The others read what it writes in
@@ -16,22 +16,28 @@ export type Sender = {
 }
 
 /**
- * Wraps the calls of this page. The page empties itself when the server says
- * that the session belongs to somebody else. A page that slept while another
- * one took its place sends nothing more in that run: its engine reads what the
- * other one wrote, and decides again.
+ * Wraps the calls made for `account`. It gives way when the server says that the
+ * session belongs to somebody else, and an answer that comes once it is over is
+ * for nobody. A page that slept while another one took its place sends nothing
+ * more in that run: its engine reads what the other one wrote, and decides
+ * again.
  */
-export function createSender(network: SyncNetwork): Sender {
+export function createSender(
+  network: SyncNetwork,
+  account: OpenAccount,
+): Sender {
+  const nothing = { status: "none", isOffline: false } as const
   let isSending = () => true
   const guard =
     <Request extends readonly unknown[], Answer>(
       call: (...request: Request) => Promise<NetworkAnswer<Answer>>,
     ) =>
     async (...request: Request): Promise<NetworkAnswer<Answer>> => {
-      if (!isSending()) return { status: "none", isOffline: false }
+      if (!isSending() || !account.isOpen()) return nothing
       const answer = await call(...request)
+      if (!account.isOpen()) return nothing
       if (answer.status === "error" && answer.code === "OTHER_ACCOUNT")
-        await emptyTab("otherAccount")
+        await account.giveWay()
       return answer
     }
   return {
@@ -41,6 +47,7 @@ export function createSender(network: SyncNetwork): Sender {
       startAccount: guard(network.startAccount),
       matchCalendars: guard(network.matchCalendars),
     },
+    // Once all is sent, a page that keeps nothing can show the kept account.
     run: (work) =>
       withLock(LOCK, PATIENCE_MS, async (isMine) => {
         isSending = isMine
@@ -48,6 +55,7 @@ export function createSender(network: SyncNetwork): Sender {
           return await work()
         } finally {
           isSending = () => true
+          void account.check()
         }
       }),
   }

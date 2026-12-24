@@ -3,7 +3,11 @@ import {
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
 import { useMemo, useRef, useState } from "react"
-import { type SavedEdit, workspaceActions } from "../store/calendarStore"
+import {
+  type SavedEdit,
+  tieActions,
+  type WorkspaceActions,
+} from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import type { Task } from "./tasks"
 
@@ -11,10 +15,12 @@ import type { Task } from "./tasks"
 export type TaskPlace = WorkspaceEvent | "page"
 const placeKeyOf = (place: TaskPlace) => (place === "page" ? place : place.key)
 
-type Draft = {
+/** `actions` are those of the workspace that it was typed for. */
+type Typed = { text: string; actions: WorkspaceActions }
+
+type Draft = Typed & {
   task: Task
   place: string
-  text: string
   saving?: Promise<boolean>
 }
 
@@ -33,7 +39,7 @@ export type LeftTexts = {
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
   /** By the key of their event. */
-  const newTexts = useRef(new Map<string, string>())
+  const newTexts = useRef(new Map<string, Typed>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
 
@@ -55,27 +61,29 @@ export function useTaskEditing() {
         return true
       }
       if (validateTaskText(text)) return false
-      draft.saving ??= workspaceActions
-        .saveTaskText(task, text)
-        .then((saved) => {
-          delete draft.saving
-          if (saved === null) return false
-          // Not when the student went on typing meanwhile.
-          if (draft.text === text) cancel(id)
-          return true
-        })
+      draft.saving ??= draft.actions.saveTaskText(task, text).then((saved) => {
+        delete draft.saving
+        if (saved === null) return false
+        // Not when the student went on typing meanwhile.
+        if (draft.text === text) cancel(id)
+        return true
+      })
       return draft.saving
     }
 
     /** Null when it is not saved: the text goes back to its field. */
     const add = async (event: WorkspaceEvent) => {
-      const text = newTexts.current.get(event.key) ?? ""
-      if (validateTaskText(text)) return null
+      const typed = newTexts.current.get(event.key)
+      if (!typed || validateTaskText(typed.text)) return null
+      const { text, actions: own } = typed
       newTexts.current.delete(event.key)
-      const saved = await workspaceActions.addTask(event, text)
+      const saved = await own.addTask(event, text)
       if (saved?.value) return saved
-      const since = newTexts.current.get(event.key)
-      newTexts.current.set(event.key, since ? `${text}\n${since}` : text)
+      const since = newTexts.current.get(event.key)?.text
+      newTexts.current.set(event.key, {
+        text: since ? `${text}\n${since}` : text,
+        actions: own,
+      })
       return null
     }
 
@@ -86,6 +94,7 @@ export function useTaskEditing() {
           task,
           place: placeKeyOf(place),
           text: task.text,
+          actions: tieActions(),
         })
         publish()
       },
@@ -97,11 +106,13 @@ export function useTaskEditing() {
       cancel,
       save,
       typeNew: (event: WorkspaceEvent, text: string) => {
+        const typed = newTexts.current.get(event.key)
         if (text === "") newTexts.current.delete(event.key)
-        else newTexts.current.set(event.key, text)
+        else if (typed) typed.text = text
+        else newTexts.current.set(event.key, { text, actions: tieActions() })
       },
       newTextOf: (event: WorkspaceEvent) =>
-        newTexts.current.get(event.key) ?? "",
+        newTexts.current.get(event.key)?.text ?? "",
       add,
       /** Saves what was being typed in a list that closes. */
       leave: async (place: TaskPlace): Promise<LeftTexts> => {
@@ -117,7 +128,9 @@ export function useTaskEditing() {
           else await save(id)
         }
         if (place === "page") return left
-        const error = validateTaskText(newTexts.current.get(place.key) ?? "")
+        const error = validateTaskText(
+          newTexts.current.get(place.key)?.text ?? "",
+        )
         if (error === "textTooLong") left.hasTooLong = true
         else if (!error) left.added = await add(place)
         return left

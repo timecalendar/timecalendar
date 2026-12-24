@@ -157,16 +157,19 @@ export async function openDatabase<Rows>(
       return run.finally(() => window.removeEventListener("pagehide", abort))
     },
     watch: (name, onRows, onError) => {
+      let isRead = false
+      const notRead = (inner: unknown) =>
+        Object.assign(new Error("Not read"), { inner })
       const read = (attempts: number): PromiseExtended<unknown[]> =>
         db
           .table(name)
           .toArray()
           .catch((error: unknown) => {
-            if (left) throw error
-            // Dexie says nothing of a read that was aborted: the screens would
-            // keep showing what was there before.
-            if (attempts === 1)
-              throw Object.assign(new Error("Not read"), { inner: error })
+            // Dexie says nothing of a read that was aborted, or whose database
+            // was closed: the screens would keep what was there before, and an
+            // opening would wait for ever.
+            if (left) throw isRead ? error : notRead(error)
+            if (attempts === 1) throw notRead(error)
             return pause(100)
               .then(() => (left ? undefined : db.open()))
               .catch(() => undefined)
@@ -174,7 +177,13 @@ export async function openDatabase<Rows>(
           })
       const subscription = liveQuery(
         () => read(READ_ATTEMPTS) as PromiseExtended<never[]>,
-      ).subscribe({ next: onRows, error: onError })
+      ).subscribe({
+        next: (rows) => {
+          isRead = true
+          onRows(rows)
+        },
+        error: onError,
+      })
       return () => subscription.unsubscribe()
     },
     close: leave,

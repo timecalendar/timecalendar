@@ -2,14 +2,24 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
 
 import { createLruCache } from "./lru-cache"
 
+// Two instants for each class of a full year, and some room.
+const KEPT_DAYS = 4096
+const DAY_KEYS = createLruCache<string, string>(KEPT_DAYS)
+const DAY_STARTS = createLruCache<string, number>(KEPT_DAYS)
+
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
 // machine day-key for TIMED events (NOT locale-aware display; formatting is
 // `format.ts`'s job). Zone-aware so a 23:30 instant keys on the DISPLAY zone's
 // own day, wherever the device is. Shared by the agenda's per-day bucketing
 // (`groupEventsByDay`), the calendar grid's `initialDate`, and the home
 // selectors — every "which display day is this" question.
+//
+// Kept, because the zone arithmetic is slow on a phone and the Agenda asks for the
+// days of all its events again at each change of one of them.
 export function dayKey(date: Date, zone: string): string {
-  return formatInTimeZone(date, zone, "yyyy-MM-dd")
+  return DAY_KEYS.getOrCreate(`${zone}|${date.getTime()}`, () =>
+    formatInTimeZone(date, zone, "yyyy-MM-dd"),
+  )
 }
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -21,6 +31,15 @@ const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 // the day at the FIRST of its two midnights. A non-existent date (e.g. 2026-02-31) yields an Invalid Date, which is
 // how `parseFocusDate` rejects it.
 export function dayKeyToDate(key: string, zone: string): Date {
+  // A new Date each time: a caller may change the one it gets.
+  return new Date(
+    DAY_STARTS.getOrCreate(`${zone}|${key}`, () =>
+      findDayStart(key, zone).getTime(),
+    ),
+  )
+}
+
+function findDayStart(key: string, zone: string): Date {
   const midnight = fromZonedTime(`${key}T00:00:00`, zone)
   if (Number.isNaN(midnight.getTime())) return midnight
   if (dayKey(midnight, zone) === key) {
