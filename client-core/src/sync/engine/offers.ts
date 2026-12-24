@@ -12,9 +12,9 @@ import {
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
-import { getItems, offerOver } from "./earlierOffers"
+import { getItems, isOtherText, joinTasks, offerOver } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
-import { isOnlyHere, isSame, keyOf } from "./rows"
+import { isOnlyHere, keyOf } from "./rows"
 
 // A deletion wins, and the text it throws away is offered back (D02).
 
@@ -40,10 +40,6 @@ export const getRestoredRefs = (
   offers: readonly OfferedText[],
 ): readonly RecordRef[] => offers.flatMap(getItems).map(restoredRef)
 
-const byKey = (tasks: readonly LocalRecord[]): readonly LocalRecord[] => [
-  ...new Map(tasks.map((task) => [keyOf(task), task])).values(),
-]
-
 /**
  * The student deletes an event here. A task of it that is offered has nowhere to
  * go back to, so its offer becomes the one of the event, with all its tasks.
@@ -59,7 +55,10 @@ export function getOffersDeletedHere(
   if (kind !== "personalEvent" || !event || tasks.length === 0) return []
   // The texts on the screen were seen. Those of the offers may be only there.
   const own = offers.find((offer) => keyOf(offer) === keyOf(event))
-  const present = records.filter((one) => one.kind === "task")
+  const isOffered = new Set(tasks.map(keyOf))
+  const present = records.filter(
+    (one) => one.kind === "task" && !isOffered.has(keyOf(one)),
+  )
   return [
     ...offers.map(
       (offer) =>
@@ -74,7 +73,7 @@ export function getOffersDeletedHere(
         kind,
         record,
         fields: own?.fields ?? event.fields,
-        tasks: byKey([...present, ...tasks]),
+        tasks: joinTasks([...present, ...tasks]),
         deletedHere: true,
         offeredAt: now,
         closed: false,
@@ -122,17 +121,20 @@ function lose(
   const offeredBack: readonly string[] = isKnownKind(kind)
     ? KINDS[kind].offeredBack
     : []
-  const isHeld = offeredBack.some(
-    (name) =>
-      name in own && !(name in typed) && discarded?.[name] !== undefined,
-  )
+  // The deletion carries the whole item, so it lacks nothing by mistake.
+  const isHeld =
+    discarded !== undefined &&
+    offeredBack.some((name) => name in own && !(name in typed))
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
   }
   return {
     ref,
-    fields: local || discarded ? { ...local, ...discarded, ...typed } : null,
+    fields:
+      local || discarded
+        ? { ...(!isHeld && local), ...discarded, ...typed }
+        : null,
     isMissed:
       discarded !== undefined ||
       Object.keys(own).some((name) => offeredBack.includes(name)),
@@ -170,8 +172,7 @@ function offerEvent(
   )
   const present = draft.offers.find((offer) => keyOf(offer) === keyOf(ref))
   const isMissed = [event, ...tasks].some((lost) => lost.isMissed)
-  const isOffered = isMissed || alone.length > 0 || present !== undefined
-  if (!fields || !isOffered) return
+  if (!fields || !(isMissed || alone.length > 0)) return
   const offeredTasks = [
     ...(present?.tasks ?? []),
     ...alone.flatMap((offer) => getItems(offer)),
@@ -185,7 +186,7 @@ function offerEvent(
     ...ref,
     // Nobody misses a text that was seen: what was offered before it stays.
     fields: event.isMissed ? fields : (present?.fields ?? fields),
-    tasks: byKey([
+    tasks: joinTasks([
       ...offeredTasks,
       ...toTasks(
         tasks.filter(
@@ -237,7 +238,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
     if (present) {
       const isOffered = present.tasks.some((one) => keyOf(one) === keyOf(ref))
       if (isOffered && !isMissed) return
-      const tasks = byKey([...present.tasks, { ...ref, fields }])
+      const tasks = joinTasks([...present.tasks, { ...ref, fields }])
       const next = { ...present, tasks }
       offerOver(draft, { offers: draft.offers, next, held, now })
       return
@@ -306,25 +307,14 @@ export function applyDeletions(deletions: Deletions): void {
       offerTask(deletions, item)
 }
 
-/** Whether the item brought back shows every text of this one. */
-function isWhole({ kind, fields }: LocalRecord, restored: Fields): boolean {
-  const offeredBack: readonly string[] = isKnownKind(kind)
-    ? KINDS[kind].offeredBack
-    : []
-  return offeredBack.every(
-    (name) =>
-      (fields[name] ?? null) === null || isSame(fields[name], restored[name]),
-  )
-}
-
 /** Nothing is left to bring back. A text that is not shown stays readable. */
 function endOffer(
   draft: Pick<Draft, "offer" | "dropOffer">,
   offer: OfferedText,
   find: (ref: RecordRef) => Fields | undefined,
 ): void {
-  const isShown = getItems(offer).every((item) =>
-    isWhole(item, find(restoredRef(item)) ?? {}),
+  const isShown = !getItems(offer).some((item) =>
+    isOtherText(item, find(restoredRef(item)) ?? {}),
   )
   if (isShown) draft.dropOffer(offer)
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
@@ -365,7 +355,7 @@ export function restoreOffer(
     )
     if (offered) {
       draft.dropOffer(offer)
-      const tasks = byKey([...offered.tasks, ...getItems(offer)])
+      const tasks = joinTasks([...offered.tasks, ...getItems(offer)])
       restoreOffer(target, { ...offered, tasks })
       return
     }
@@ -395,6 +385,6 @@ export function restoreOffer(
   // Everything was brought back already, and some of it holds another text now.
   // The student asks for this one: it comes back beside the other.
   for (const item of items)
-    if (!isWhole(item, find(item) ?? {})) restore(item, target.newId())
+    if (isOtherText(item, find(item) ?? {})) restore(item, target.newId())
   draft.dropOffer(offer)
 }

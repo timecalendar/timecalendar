@@ -166,7 +166,7 @@ const NOTHING = "null"
 const LINK = "link"
 /** A field never set and a field cleared look the same to a student. */
 const encode = (value: Fields[string] | undefined) =>
-  JSON.stringify(value ?? null)
+  JSON.stringify(value ?? null).normalize("NFC")
 const fieldOf = ({ what }: { what: string }) =>
   what.slice(what.lastIndexOf(".") + 1)
 const kindOf = (name: string) => name.slice(0, name.indexOf("/"))

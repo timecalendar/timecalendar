@@ -64,18 +64,22 @@ const isSentBack = (rows: readonly QueueRow[]) =>
       at === null && textsOf(kind).some((name) => fields.includes(name)),
   )
 
-/** The last text of the account, with what was typed here and never sent. */
+/**
+ * The last text of the account, with what was typed here and never sent. The
+ * deletion carries the whole item. So when this device's own text has a line of
+ * its own, nothing of it goes into this one.
+ */
 function getLastText(
-  item: LocalRecord | undefined,
+  { fields }: LocalRecord,
   rows: readonly QueueRow[],
-  marker: AnyRecord | undefined,
+  { marker, isHeld }: { marker: AnyRecord | undefined; isHeld: boolean },
 ): Fields {
   const names = getTypedFields(rows)
-  const typedHere = Object.entries(item?.fields ?? {}).filter(([name]) =>
+  const typedHere = Object.entries(fields).filter(([name]) =>
     names.includes(name),
   )
   return {
-    ...item?.fields,
+    ...(!(isHeld && marker?.discarded) && fields),
     ...marker?.discarded,
     ...Object.fromEntries(typedHere),
   }
@@ -125,12 +129,12 @@ export function applyDeletions(context: Context) {
     const hasOtherText =
       marker?.discarded !== undefined && context.isUnseenAt(marker.version)
     if (hasOtherText) sayOtherText(plan, item, rows, marker.discarded)
+    const isHeld = context.areBothOffered && (hasOtherText || isSentBack(rows))
     lost.push({
-      ...(context.areBothOffered &&
-        (hasOtherText || isSentBack(rows)) && { held: item }),
+      ...(isHeld && { held: item }),
       kind: item.kind,
       record: item.record,
-      fields: getLastText(item, rows, marker),
+      fields: getLastText(item, rows, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
         rows.length > 0 ||
@@ -199,7 +203,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     const next = {
       kind,
       record,
-      fields: { ...old?.fields, ...fields },
+      fields,
       tasks,
       deletedHere: item.deletedHere || old?.deletedHere === true,
       offeredAt: old?.offeredAt ?? now,

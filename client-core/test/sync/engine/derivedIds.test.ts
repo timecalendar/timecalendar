@@ -30,9 +30,9 @@ const VECTORS = [
       "earlier",
       "personalEvent",
       EVENT,
-      '["Dentist",[["endsAt",2],["startsAt",1]],null,null]',
+      '[["title","Dentist"],["time",{"startsAt":1,"endsAt":2}]]',
     ],
-    id: "79ae00b3-92fb-8f0c-b203-506aff49ac2d",
+    id: "d9fbb166-ced3-8b0b-a421-3833b3e97ef2",
   },
 ] as const
 

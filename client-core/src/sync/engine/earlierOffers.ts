@@ -8,8 +8,9 @@ import {
   type OfferedText,
   type RecordRef,
 } from "../contract"
+import { isSame, toNormal } from "../comparison/values"
 import { getDerivedId } from "./derivedIds"
-import { isSame, keyOf } from "./rows"
+import { keyOf } from "./rows"
 
 // After a restore of the server, one item may have two texts that a deletion
 // throws away: the one that this device offers already, or still shows, and the
@@ -20,29 +21,58 @@ import { isSame, keyOf } from "./rows"
 const getTextNames = (kind: string): readonly string[] =>
   isKnownKind(kind) ? KINDS[kind].offeredBack : []
 
-const isEmpty = (value: Json | undefined) =>
-  value === undefined || value === null || value === ""
+/** The texts of an item, by name. A cleared one is like one never written. */
+const getTexts = ({ kind, fields }: LocalRecord): readonly [string, Json][] =>
+  getTextNames(kind).flatMap((name) => {
+    const value = fields[name]
+    return value === undefined || value === null || value === ""
+      ? []
+      : [[name, value] as [string, Json]]
+  })
 
-/** It has a text that the newer one does not show. */
-const isOtherText = ({ kind, fields }: LocalRecord, newer: Fields): boolean =>
-  getTextNames(kind).some(
-    (name) => !isEmpty(fields[name]) && !isSame(fields[name], newer[name]),
+/** It has a text that the other one does not show. */
+export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
+  getTexts(item).some(
+    ([name, value]) => !isSame(name, value, other[name] ?? null),
   )
-
-/** The order of the names in an object is not the same on every device. */
-const sortNames = (value: Json | undefined) =>
-  typeof value === "object" && value !== null
-    ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))
-    : (value ?? null)
 
 /** The same on every device that offers this text, like a restored id. */
-const getEarlierId = ({ kind, record, fields }: LocalRecord): string =>
+const getEarlierId = (item: LocalRecord): string =>
   getDerivedId(
     "earlier",
-    kind,
-    record,
-    JSON.stringify(getTextNames(kind).map((name) => sortNames(fields[name]))),
+    item.kind,
+    item.record,
+    JSON.stringify(
+      getTexts(item).map(([name, value]) => [name, toNormal(name, value)]),
+    ),
   )
+
+/** An earlier text of this item, that the newer one shows again. */
+const isShownAgain = (newer: LocalRecord) => (one: LocalRecord) =>
+  one.kind === newer.kind &&
+  !isOtherText(one, newer.fields) &&
+  one.record === getEarlierId({ ...one, record: newer.record })
+
+/**
+ * The tasks of one line. When one task is there with two texts, the last text
+ * keeps its id. The earlier one is one more task, so no text is lost.
+ */
+export function joinTasks(
+  tasks: readonly LocalRecord[],
+): readonly LocalRecord[] {
+  const newest = new Map(tasks.map((task) => [keyOf(task), task]))
+  const joined = new Map(newest)
+  for (const task of newest.values())
+    for (const one of tasks.filter(isShownAgain(task)))
+      joined.delete(keyOf(one))
+  for (const { kind, record, fields } of tasks) {
+    const newer = newest.get(keyOf({ kind, record }))
+    if (!newer || !isOtherText({ kind, record, fields }, newer.fields)) continue
+    const id = getEarlierId({ kind, record, fields })
+    joined.set(keyOf({ kind, record: id }), { kind, record: id, fields })
+  }
+  return [...joined.values()]
+}
 
 /** The event of an offer, or of a single task, then its tasks. */
 export const getItems = (offer: OfferedText): readonly LocalRecord[] => [
@@ -76,30 +106,23 @@ type NewLine = {
  */
 export function offerOver(
   lines: Lines,
-  { offers, next, joined = [], held = [], now }: NewLine,
+  { offers, next: newer, joined = [], held = [], now }: NewLine,
 ): void {
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
-  const present = offers.find(isOf(next))
-  /** An earlier text of this item, that the newer one shows again. */
-  const isShownAgain = (newer: LocalRecord) => (one: LocalRecord) =>
-    !isOtherText(one, newer.fields) &&
-    one.kind === newer.kind &&
-    one.record === getEarlierId({ ...one, record: newer.record })
+  const present = offers.find(isOf(newer))
+  // One that shows all of the newer text, and more: one line says both.
+  const fuller = [
+    ...(present ? [present] : []),
+    ...held.filter(isOf(newer)),
+  ].find((one) => !isOtherText(newer, one.fields))
+  const texts = Object.fromEntries(fuller ? getTexts(fuller) : [])
+  const next = { ...newer, fields: { ...newer.fields, ...texts } }
 
   const olds = [...(present ? [present] : []), ...joined]
   const offered = olds.flatMap(getItems)
-  const before = [...offered, ...held]
-  const tasks = new Map(next.tasks.map((task) => [keyOf(task), task]))
-  for (const task of next.tasks) {
-    for (const one of next.tasks.filter(isShownAgain(task)))
-      tasks.delete(keyOf(one))
-    for (const { kind, record, fields } of before.filter(isOf(task))) {
-      if (!isOtherText({ kind, record, fields }, task.fields)) continue
-      const id = getEarlierId({ kind, record, fields })
-      tasks.set(keyOf({ kind, record: id }), { kind, record: id, fields })
-    }
-  }
+  const isTask = new Set(next.tasks.map(keyOf))
+  const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
   for (const offer of [...joined, ...offers.filter(isShownAgain(next))])
     lines.dropOffer(offer)
@@ -117,7 +140,7 @@ export function offerOver(
     const line = { kind, record, fields, tasks: [], deletedHere }
     lines.offer({ ...line, offeredAt: now, closed: false })
   }
-  const line = { ...next, tasks: [...tasks.values()] }
+  const line = { ...next, tasks: joinTasks([...before, ...next.tasks]) }
   // A text that the student could not read yet is never in a closed line, and
   // has its 30 days.
   const isNew = getItems(line).some(

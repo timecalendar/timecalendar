@@ -934,19 +934,22 @@ class Engine {
       const question = this.#getQuestion(sheet, choice)
       if (question) return question
       // A refusal counts for the whole joining. The device's own account has no
-      // such choice. Without a sheet the account lacks nothing, so an older copy
-      // that no sheet named is worth more than the refusal.
+      // such choice. An older copy that no sheet named stays: the account then
+      // lacks nothing worth asking about, and the last screen says what differs.
       const isCopySaid =
         !device.setAside ||
         device.records.length === 0 ||
         this.#joining?.replaces?.savedAt === device.setAside.savedAt
-      const isRefused =
-        choice === "doNotAdd" && comparison.doNotAdd.length > 0 && isCopySaid
-      const chosen = isRefused ? "doNotAdd" : "add"
-      if (!(await this.#apply(operations(chosen), device))) continue
+      const isRefused = choice === "doNotAdd" && comparison.doNotAdd.length > 0
+      const chosen = operations(isRefused ? "doNotAdd" : "add").filter(
+        (one) => !isRefused || isCopySaid || one.do !== "setAside",
+      )
+      if (!(await this.#apply(chosen, device))) continue
       return {
         step: "done",
-        result: await this.#finishJoining(isRefused ? [] : differences),
+        result: await this.#finishJoining(
+          isRefused && isCopySaid ? [] : differences,
+        ),
       }
     }
   }

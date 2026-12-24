@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest"
 import { compare as realCompare } from "../../../src/sync/comparison"
 import type {
   AccountAnswer,
+  AnyRecord,
   Edit,
   ErrorCode,
   Fields,
   JoinStep,
+  LocalRecord,
   NetworkAnswer,
   OfferedText,
   QueueRow,
@@ -1230,7 +1232,8 @@ describe("joining an account", () => {
       expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
-    it("leaves it as it was when no sheet said that [Do not add] replaces it", async () => {
+    /** The sheet names no copy, and something is saved here before the answer. */
+    const refuseLate = async (saved: LocalRecord, ...inIt: AnyRecord[]) => {
       const device = await createDevice(
         [
           { do: "put", ...NOTES },
@@ -1246,21 +1249,41 @@ describe("joining an account", () => {
       )
       const sheet = await askStep(device.client.beginJoin(IDENTITY))
       expect(sheet).toMatchObject({ account: "notStarted", replaces: null })
-      // Another device starts the account, and something is added here.
-      const emptied = {
-        kind: "subject",
-        record: "emptied",
-        fields: { rawTitle: "Chimie" },
-      }
-      await device.save([{ do: "create", ...emptied }])
-      device.answer(page({ restores: [], records: [], position: 3, count: 0 }))
-      expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
-        step: "done",
-      })
+      // Another device starts the account, and another tab saves this.
+      await device.save([{ do: "create", ...saved }])
+      const count = inIt.length
+      const answer = { restores: [], records: inIt, position: 3, count }
+      device.answer(page(answer))
+      const step = await device.client.answerJoin("doNotAdd")
       const after = await device.read()
       expect(after.setAside).toEqual(setAside)
-      expect(after.records).toEqual([emptied])
+      expect(after.queue).toEqual([])
       expect(await putBackAnyway(device)).toEqual([NOTES])
+      return { step, records: after.records }
+    }
+    const subject = (customName: string | null) => ({
+      kind: "subject",
+      record: "chimie",
+      fields: { rawTitle: "Chimie", title: customName },
+    })
+
+    it("stays when no sheet named it, and [Do not add] still adds nothing", async () => {
+      const { step, records } = await refuseLate(subject(null))
+      expect(step).toMatchObject({ step: "done", result: { differences: [] } })
+      expect(records).toEqual([])
+    })
+
+    it("stays when no sheet named it, and the values that differ are said", async () => {
+      const { step, records } = await refuseLate(
+        subject("mine"),
+        live(subject("theirs"), 3),
+      )
+      expect(step).toMatchObject({
+        step: "done",
+        result: { differences: [{ record: "chimie", field: "title" }] },
+      })
+      expect(JSON.stringify(step)).toMatch(/mine.*theirs/u)
+      expect(records).toEqual([subject("theirs")])
     })
 
     it("is in the state after the account was deleted, and once that is closed", async () => {

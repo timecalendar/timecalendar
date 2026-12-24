@@ -446,7 +446,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/client.ts`,
-        "comparison.doNotAdd.length > 0 && isCopySaid",
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0',
         "sheet !== null",
       ],
     ],
@@ -1053,7 +1053,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "tasks.set(keyOf({ kind, record: id }), { kind, record: id, fields })",
+        "joined.set(keyOf({ kind, record: id }), { kind, record: id, fields })",
         "void id",
       ],
     ],
@@ -1121,8 +1121,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/deletions.ts`,
-        "(hasOtherText || isSentBack(rows)) && { held: item }",
-        "false && { held: item }",
+        "...(isHeld && { held: item })",
+        "...(false && { held: item })",
       ],
     ],
   },
@@ -1145,8 +1145,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/deletions.ts`,
-        "(hasOtherText || isSentBack(rows)) && { held: item }",
-        "hasOtherText && { held: item }",
+        "context.areBothOffered && (hasOtherText || isSentBack(rows))",
+        "context.areBothOffered && hasOtherText",
       ],
     ],
   },
@@ -1191,7 +1191,11 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a refusal says the differences of a joining that did not happen",
     research: [],
     patches: [
-      [`${ENGINE}/client.ts`, "isRefused ? [] : differences", "differences"],
+      [
+        `${ENGINE}/client.ts`,
+        "isRefused && isCopySaid ? [] : differences",
+        "differences",
+      ],
     ],
   },
   {
@@ -1225,8 +1229,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "byKey([...present, ...tasks])",
-        "byKey([...tasks, ...present])",
+        "joinTasks([...present, ...tasks])",
+        '[...new Map([...tasks, ...records.filter(({ kind }) => kind === "task")].map((one) => [keyOf(one), one])).values()]',
       ],
     ],
   },
@@ -1279,6 +1283,133 @@ export const NEW_BUGS: readonly Bug[] = [
       plan.put({ ...item, fields: { ...item.fields, owner: { personalEvent: plan.listRecords().filter(({ kind }) => kind === "personalEvent").at(-1)?.record ?? "" } } })
   placeTasksLast(plan, account)`,
       ],
+    ],
+  },
+  {
+    name: "earlierTaskHere",
+    what: "the student deletes an event here, and one of two texts of a task is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "joinTasks([...present, ...tasks])",
+        "[...new Map([...present, ...tasks].map((one) => [keyOf(one), one])).values()]",
+      ],
+    ],
+  },
+  {
+    name: "earlierTaskRestored",
+    what: "a line of a task is restored with its event, and takes the place of another text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "joinTasks([...offered.tasks, ...getItems(offer)])",
+        "[...new Map([...offered.tasks, ...getItems(offer)].map((one) => [keyOf(one), one])).values()]",
+      ],
+    ],
+  },
+  {
+    name: "mixedInPage",
+    what: "a page deletes an item, and the note given back goes into the line of the other text",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "...(!isHeld && local)", "...local"]],
+  },
+  {
+    name: "mixedInComparison",
+    what: "a comparison deletes an item, and the note given back goes into the line of the other text",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "...(!(isHeld && marker?.discarded) && fields)",
+        "...fields",
+      ],
+    ],
+  },
+  {
+    name: "mixedWithLine",
+    what: "a comparison puts the note of an earlier line into the line of the other text",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "      fields,\n      tasks,\n",
+        "      fields: { ...old?.fields, ...fields },\n      tasks,\n",
+      ],
+    ],
+  },
+  {
+    name: "sentBackLost",
+    what: "a page deletes an item without the note that only this device gives back, and the note is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "offeredBack.some((name) => name in own && !(name in typed))",
+        "offeredBack.some((name) => name in own && !(name in typed) && discarded[name] !== undefined)",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "...(!isHeld && local)",
+        "...(discarded === undefined && local)",
+      ],
+    ],
+  },
+  {
+    name: "formsApart",
+    what: "an accent stored in another way makes another text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "!isSame(name, value, other[name] ?? null)",
+        "value !== other[name]",
+      ],
+    ],
+  },
+  {
+    name: "seenOpens",
+    what: "a deletion that saw everything opens a closed line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!(isMissed || alone.length > 0)",
+        "!(isMissed || alone.length > 0 || present)",
+      ],
+    ],
+  },
+  {
+    name: "refusalTurned",
+    what: "a refusal adds the data, because an older copy was not named",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0',
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0 && isCopySaid',
+      ],
+    ],
+  },
+  {
+    name: "unnamedReplaced",
+    what: "a refusal replaces an older copy that no sheet named",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "!isRefused || isCopySaid ||",
+        "!isRefused || device.setAside ||",
+      ],
+    ],
+  },
+  {
+    name: "refusedUnsaid",
+    what: "a refusal takes a value away, and neither a copy nor the last screen has it",
+    research: [],
+    patches: [
+      [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
     ],
   },
 ]

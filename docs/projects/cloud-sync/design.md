@@ -398,16 +398,25 @@ work as follows.
   the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
   earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
   aside.
-- The tasks of the event stay in the line of the event. An earlier text of a task is one more task there. A line that receives a
-  text it never offered opens again, and starts its 30 days again.
+- The deletion carries the whole item, so a line holds the values of one text only: a note that this device was giving back is
+  in the line of its own text, never under another title. When one text is the other one and something more, one line shows both.
+  Two values that look the same to a student (an accent, an instant, an empty text and none) are one text, with one id.
+- The tasks of the event stay in the line of the event. An earlier text of a task is one more task there, also when the line of
+  a task joins it. A line that receives a text it never offered opens again, and starts its 30 days again. A deletion that threw
+  no text away changes no line. Only a task that comes on a later page joins it all the same: nothing says then what the page
+  before held.
+- After a restore, a task may be in the line of its event and be deleted alone with the same text. It then also has a line of
+  its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
-present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase uses
-the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
+present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
+uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
 the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
-null when there is none, or when the device holds nothing. `signedOut` and `accountDeleted` say whether a copy is there.
+null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
+nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+`signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
 too: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists

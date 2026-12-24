@@ -1,0 +1,372 @@
+import {
+  add,
+  all,
+  backUpServer,
+  type Case,
+  define,
+  demand,
+  EVENT,
+  holds,
+  note,
+  offers,
+  offersNothing,
+  remove,
+  restoreServer,
+  script,
+  signIn,
+  signOut,
+  step,
+  SUBJECT,
+  sync,
+  TASK,
+  title,
+  type,
+  wait,
+} from "./cases"
+import type { Action } from "./script"
+import type { End } from "./world"
+
+// Scripts of the third review: an earlier text of a task stays when its line
+// joins another one, and a line holds the values of one text only.
+
+/** The first task of an event. */
+const typeTask = (d: number, value: string): Action => ({
+  ...type(d, value),
+  kind: 1,
+})
+const closeLine = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
+const everybody = [sync(0), sync(1), sync(2)]
+
+/** The open lines of a device, each with exactly these texts. */
+const shows =
+  (d: number, ...expected: readonly Record<string, string>[]) =>
+  ({ devices }: End): void => {
+    const toText = (all: readonly Record<string, string>[]) =>
+      JSON.stringify(all.map((one) => JSON.stringify(one)).toSorted())
+    const found = (devices[d]?.offers ?? [])
+      .filter(({ closed }) => !closed)
+      .map(({ fields: { title, description } }) => ({
+        ...(typeof title === "string" && { title }),
+        ...(typeof description === "string" && { description }),
+      }))
+    demand(
+      toText(found) === toText(expected),
+      `device ${d} to offer ${JSON.stringify(expected)}`,
+      found,
+    )
+  }
+
+/** The same text has the same line on both devices. */
+const hasOneIdFor =
+  (title: string, ...devices: readonly number[]) =>
+  (end: End): void => {
+    const ids = devices.map(
+      (d) =>
+        end.devices[d]?.offers.find(({ fields }) => fields.title === title)
+          ?.record,
+    )
+    demand(
+      ids.every((id) => id !== undefined) && new Set(ids).size === 1,
+      `one id for the line of ${title}`,
+      ids,
+    )
+  }
+
+const TASKS: readonly Case[] = [
+  define(
+    "line: the event is deleted here, and two texts of one task are offered",
+    script([EVENT, TASK], 2, [
+      typeTask(0, "v1"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(1, "t1"),
+      remove(0),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(0),
+      sync(1),
+      typeTask(1, "t2"),
+      remove(0, 1),
+      sync(0),
+      sync(1),
+      remove(1),
+    ]),
+    {
+      accepts: ["restoredItem"],
+      check: offers(1, "personalEvent", 2, "t1", "t2"),
+    },
+  ),
+  define(
+    "line: a closed line of a task is restored, and its event has another text of it",
+    script([EVENT, TASK], 2, [
+      typeTask(0, "v1"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(1, "mine"),
+      remove(0, 1),
+      sync(0),
+      sync(1),
+      closeLine(1),
+      restoreServer,
+      sync(0),
+      sync(1),
+      typeTask(1, "only here"),
+      remove(0),
+      sync(0),
+      sync(1),
+      { a: "restoreOffer", d: 1, n: 0, closed: true },
+      sync(1),
+      sync(0),
+    ]),
+    {
+      accepts: ["restoredItem"],
+      check: all(
+        holds("task", { text: "mine" }, { text: "only here" }),
+        offersNothing(0, 1),
+      ),
+    },
+  ),
+]
+
+/** A restore takes a note that only phone 0 shows. */
+const noteTaken = (hears: readonly Action[] = []): readonly Action[] => [
+  type(0, "v1"),
+  ...everybody,
+  backUpServer,
+  type(0, "secret", note),
+  sync(0),
+  restoreServer,
+  ...hears,
+  type(1, "other"),
+  sync(1),
+  remove(2),
+  sync(2),
+  sync(1),
+  sync(0),
+]
+/** It compares, and has no network left to give its note back. */
+const compares = [step(0), step(0)]
+
+const VALUES: readonly Case[] = [
+  define(
+    "line: a note that a restore took is not in the line of another text",
+    script([EVENT], 1, noteTaken(), { devices: 3 }),
+    {
+      check: all(
+        shows(0, { title: "v1", description: "secret" }, { title: "other" }),
+        shows(1, { title: "other" }),
+        hasOneIdFor("other", 0, 1),
+      ),
+    },
+  ),
+  define(
+    "line: a note that waits to be given back is not in the line of another text",
+    script([EVENT], 1, noteTaken(compares), { devices: 3 }),
+    {
+      check: all(
+        shows(0, { title: "v1", description: "secret" }, { title: "other" }),
+        shows(1, { title: "other" }),
+        hasOneIdFor("other", 0, 1),
+      ),
+    },
+  ),
+]
+
+const MORE_VALUES: readonly Case[] = [
+  define(
+    "line: a note that waits to be given back stays, when a second restore deletes the item",
+    script(
+      [EVENT],
+      1,
+      [
+        ...noteTaken(compares).slice(0, -1),
+        backUpServer,
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["restore"],
+      check: shows(
+        0,
+        { title: "v1", description: "secret" },
+        { title: "other" },
+      ),
+    },
+  ),
+  define(
+    "line: the note of an earlier line is not in the one of a newer text",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "first"),
+        type(0, "secret", note),
+        sync(0),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(1),
+        sync(0),
+        restoreServer,
+        ...everybody,
+        type(1, "second"),
+        sync(1),
+        remove(2),
+        sync(2),
+        // Phone 0 hears of this deletion in a comparison, phone 1 in a page.
+        sync(1),
+        backUpServer,
+        restoreServer,
+        sync(0),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["restore"],
+      check: all(
+        ...[0, 1].map((d) =>
+          shows(
+            d,
+            { title: "first", description: "secret" },
+            { title: "second" },
+          ),
+        ),
+      ),
+    },
+  ),
+]
+
+const SEEN: readonly Case[] = [
+  define(
+    "line: the same text with its accent stored in another way has one line",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "caf\u00e9"),
+        sync(0),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(1),
+        restoreServer,
+        ...everybody,
+        type(0, "cafe\u0301"),
+        sync(0),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+    { check: shows(1, { title: "caf\u00e9" }) },
+  ),
+  define(
+    "line: closed, and a deletion that saw everything leaves it closed",
+    script([EVENT, TASK], 0, [
+      add(0),
+      type(0, "seen"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      type(1, "mine"),
+      remove(0),
+      sync(0),
+      sync(1),
+      closeLine(1),
+      wait(20 * 24),
+      restoreServer,
+      sync(0),
+      sync(1),
+      add(0, 1),
+      typeTask(0, "seen task"),
+      sync(0),
+      sync(1),
+      remove(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: offersNothing(0, 1) },
+  ),
+]
+
+/** The checks of `joining.ts` read the last screen: see `checkSaid`. */
+const refusedLate = (under: readonly Action[], after: readonly Action[] = []) =>
+  script(
+    [EVENT, SUBJECT],
+    0,
+    [
+      // A refusal sets a copy aside, and leaves this phone empty.
+      add(1),
+      type(1, "older"),
+      signIn(1, 1, "doNotAdd"),
+      signOut(1),
+      add(0, 1),
+      { ...type(0, "theirs"), kind: 1 },
+      // Nobody is in this account yet, so there is a sheet. It names no copy.
+      {
+        a: "signIn",
+        d: 1,
+        account: 0,
+        choice: "doNotAdd",
+        under: { a: "all", actions: [signIn(0), sync(0), ...under] },
+      },
+      sync(1),
+      ...after,
+    ],
+    { accounts: 2, signedIn: false },
+  )
+const afterwards = ({ accounts: [account], devices }: End): void => {
+  const found = [account, devices[0]?.records, devices[1]?.records].map(
+    (items = []) => items.map(({ fields }) => fields.title),
+  )
+  demand(
+    found.every((titles) => JSON.stringify(titles) === '["theirs"]'),
+    "nothing of the phone in the account, which it shows",
+    found,
+  )
+}
+
+const typeMine = [add(1, 1), { ...type(1, "mine"), kind: 1 }]
+
+const REFUSED: readonly Case[] = [
+  define(
+    "joining: refused, a value was typed under the sheet, and an older copy stays",
+    refusedLate(typeMine),
+    { check: afterwards },
+  ),
+  define(
+    "joining: refused, an emptied subject came under the sheet, and an older copy stays",
+    refusedLate([
+      add(1, 1, 1),
+      { a: "clear", d: 1, kind: 1, n: 0, field: title },
+    ]),
+    { check: afterwards },
+  ),
+  define(
+    "joining: refused, and the older copy can still be put back",
+    refusedLate(typeMine, [signOut(1), { a: "putBack", d: 1 }]),
+    {
+      check: ({ devices }) => {
+        const found = devices[1]?.records.map(({ fields }) => fields.title)
+        demand(JSON.stringify(found) === '["older"]', "the older copy", found)
+      },
+    },
+  ),
+]
+
+/** The scripts of the third review of the joining. */
+export const LINE_CASES: readonly Case[] = [
+  ...TASKS,
+  ...VALUES,
+  ...MORE_VALUES,
+  ...SEEN,
+  ...REFUSED,
+]

@@ -1022,17 +1022,17 @@ export class World {
       checkQuestion(null, joining, { isOpen: true, isOther: false })
     const { before, after } = joining
     // D04: [Do not add] replaces an older copy only when the sheet said so. Then
-    // nothing was left to ask, and the account has it all.
+    // nothing was left to ask, and the last screen says the values that differ.
     const { earlierCopy } = joining
     const isCopySaid =
       !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
-    const isRefused = hasAnswered && choice === "doNotAdd" && isCopySaid
+    const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave()
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
-    if (isRefused) return checkNotAdded(joining, result)
+    if (isRefused) return checkNotAdded(joining, result, isCopySaid)
     checkAdded(joining, result)
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
@@ -1137,7 +1137,8 @@ export class World {
     const { session, fates } = device
     // The device is not in the account yet, whatever happens to the server.
     Object.assign(device, { fates: [], session: was })
-    await this.#act(under)
+    for (const action of under.a === "all" ? under.actions : [under])
+      await this.#act(action)
     Object.assign(device, { fates, session })
   }
 
@@ -1474,6 +1475,7 @@ export class World {
     if (!offer) return
     this.#now += PACE
     const before = await this.#dump(device)
+    const offered = (await device.disk.storage.read([])).offers
     const process = device.tabs[0]
     if (process) process.isStudent = true
     const run = await this.#run(device, 0, (client) =>
@@ -1491,6 +1493,11 @@ export class World {
         "OFFER",
         `device ${device.id} brings ${keyOf(offer)} back, and nothing happens`,
       )
+    // The student asked for this text: closed or not, it is somewhere now.
+    const asked = offered.map((one) =>
+      keyOf(one) === keyOf(offer) ? { ...one, closed: false } : one,
+    )
+    await this.#checkOffering(device, asked)
     if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",

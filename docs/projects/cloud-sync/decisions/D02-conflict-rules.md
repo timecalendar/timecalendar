@@ -83,10 +83,11 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
-An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then be
-deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed last, so
-the device offers each of them, in a line of its own with its own 30 days, and never the same text in two lines. [Restaurer] on
-an earlier line creates an item of its own. Two devices that restore the same earlier text write the same item.
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then
+be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
+last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
+two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
+the same item.
 
 Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
 ([D04](D04-joining-and-leaving.md)).
@@ -125,7 +126,8 @@ all. A task deleted for itself is offered alone.
    between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there
+   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
+   is also true after [Ne pas ajouter], when the sheet did not name that older copy
    ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive

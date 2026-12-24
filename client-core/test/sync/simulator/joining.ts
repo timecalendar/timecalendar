@@ -199,18 +199,37 @@ export function checkCopyKept(joining: Joining): void {
   if (!isSame) fail("the copy that was already set aside is not the same")
 }
 
+/** No copy has what this device typed, so the student reads each value. */
+function checkSaid({ before, account }: Joining, result: JoinResult | null) {
+  if (!result) return
+  for (const [key, item] of before.dump)
+    for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
+      const isSaid = result.differences.some(
+        (one) => `${one.kind}/${one.record}` === key && one.field === name,
+      )
+      if (encode(account.get(key)?.fields[name]) !== encode(value) && !isSaid)
+        fail(`${key}.${name} is not added, and nobody says it`)
+    }
+}
+
 /** [Ne pas ajouter]: the data of the account, and nothing to send. */
 export function checkNotAdded(
   joining: Joining,
   result: JoinResult | null,
+  /** False: there is an older copy, and no sheet said that it is replaced. */
+  isCopySaid = true,
 ): void {
-  const { after, account } = joining
+  const { before, after, account } = joining
   if (!isSameDump(after.dump, account))
     fail("not added, and the device does not show the account")
   if (after.queue.length > 0) fail("not added, and something will be sent")
+  if (!isCopySaid) {
+    checkCopyKept(joining)
+    return checkSaid(joining, result)
+  }
   if (result && result.differences.length > 0)
     fail("not added, and the last screen speaks of two values")
-  if (joining.before.dump.size > 0) checkSetAside(joining)
+  if (before.dump.size > 0) checkSetAside(joining)
   else checkCopyKept(joining)
 }
 
