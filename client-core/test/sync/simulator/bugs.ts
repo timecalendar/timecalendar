@@ -1412,6 +1412,38 @@ export const NEW_BUGS: readonly Bug[] = [
       [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
     ],
   },
+  {
+    name: "refusedForever",
+    what: "a refused calendar that another phone added again is still said to be missing",
+    research: [],
+    patches: [
+      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
+    ],
+  },
+  {
+    name: "refusedNameLost",
+    what: "the name typed on a refused calendar goes away with the refusal",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
+        "...others.filter((row) => !isBehind(row)),",
+      ],
+    ],
+  },
+  {
+    name: "refusedNameNow",
+    what: "the name typed on a refused calendar takes the time of the repair",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "(isBehind(row) ? renew(row, newId()) : row)),",
+        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

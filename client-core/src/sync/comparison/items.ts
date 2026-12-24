@@ -51,6 +51,7 @@ function mergeItem(
   rule: Rule,
 ): boolean {
   const { kind } = here
+  plan.sendRefused(keyOf(here))
   const rows = plan.rowsOf(keyOf(here))
   const held = getHeldFields(rows)
   // Added again here with a link that waits: the server may still take it.
