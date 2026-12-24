@@ -60,6 +60,25 @@ an id again, never share a record. The copy in `class` is written once. When a r
 mark on that class goes into it. Marks on every class with one name are fields of the **subject** record, keyed by
 the title key.
 
+The exact text, written by T08 and frozen since. Both keys are the SHA-256 of a UTF-8 text, as 64 lower-case hexadecimal
+digits. The parts are joined by one line feed, with none at the end.
+
+| Key | Text |
+| --- | --- |
+| Mark on a class | `class`, id, title key, start |
+| Mark from before, with an id only | `id`, id |
+
+- Id: half of an emoji or any other broken character is replaced by U+FFFD, then the text is trimmed. A blank id, or one
+  of more than 512 bytes, has no key.
+- Title key: made from the raw title of the school, after the same replacement. It may be empty.
+- Start: `YYYY-MM-DDTHH:MM:SSZ`, without fractions of a second.
+- To check another implementation: `class`, `1`, `math`, `2026-10-05T06:00:00Z` gives
+  `5db5847cfc438396bca3e2818f90f9f4c7e049115c199ae87af24667bde08bed`, and `id`, `1` gives
+  `605096a310e4908def91488e2d873d6bd9f4a9930bcb42eeac08d6f0ccf3ba0e`.
+
+**A calendar is removed only when the student removed it.** One that is empty, hidden, loading or in error still counts,
+so a mark never passes to a class of another calendar that has the same id.
+
 **Ids are text**, trimmed, 1 to 512 bytes. Imported data already has ids that are not UUIDs.
 
 Copies are written from the first version that has them, and filled in for existing edits before the
@@ -98,3 +117,5 @@ Such a change then ships with a plan: accept both forms for a time, or convert t
 - D06: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D06-class-identity.md` body sha256 `96d4fd6b8653`
+- Completed after the approval, 2026-12-23, without changing the rules: the exact text of both keys, and what counts as a
+  removed calendar. Written with T08 (#732) and checked by its independent reviewer.

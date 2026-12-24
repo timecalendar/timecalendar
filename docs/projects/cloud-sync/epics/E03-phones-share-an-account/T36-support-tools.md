@@ -4,7 +4,7 @@ id: T36
 epic: E03
 status: planned
 traces-to: [P06, P09, D10, D11]
-depends-on: [T21, T17]
+depends-on: [T51]
 size: M
 confidence: medium
 ---
@@ -21,7 +21,7 @@ From an email address or a support code, the operator sees the state of an accou
 - Protected workflows in the platform repository to run them. They record who ran what. The copy goes to an encrypted file, never to a log.
 - Written procedures: lost notes, impossible sign-in, deletion request, copy of data, incident.
 
-**Depends on:** the commands act on the tables of T21 and T17.
+**Depends on:** the commands act on the tables of T51. Restarting a deletion calls T17: whichever merges second connects them.
 
 ## Definition of done
 
