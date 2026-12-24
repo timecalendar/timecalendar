@@ -10,6 +10,7 @@ import { syncStorage } from "@/db"
 export const SIGNED_IN: SyncMemory = {
   status: "on",
   account: "account-1",
+  person: "person-1",
   server: "https://api.example.org",
   epoch: "epoch-1",
   position: 12,

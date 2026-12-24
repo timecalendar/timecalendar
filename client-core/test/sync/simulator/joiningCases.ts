@@ -674,6 +674,39 @@ const ERASED: readonly Case[] = [
     { check: ends("personalEvent", "typed in the account") },
   ),
   define(
+    "erased account: its session ends as the app is killed, and somebody else signs in",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        restoreServer,
+        sync(0),
+        { a: "kill", d: 0, after: 1 },
+        { a: "signOut", d: 0, mode: "ended" },
+        { ...join(0, "add"), account: 1 },
+      ],
+      { accounts: 2 },
+    ),
+    // The sheet says that the data comes from another account.
+    { check: isEmpty(0) },
+  ),
+  define(
+    "erased account: signed out with its data, then the same student is back",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        restoreServer,
+        sync(0),
+        leaveWith(0, "keep"),
+        join(0, "add"),
+      ],
+    ),
+    // The sheet does not call it another account.
+  ),
+  define(
     "erased account: another phone starts it again, then this one leaves with a network",
     apart(
       [EVENT],

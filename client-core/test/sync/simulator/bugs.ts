@@ -641,9 +641,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        COMPARISON,
-        "calendar !== undefined && !rows.some(isCreating)",
-        "calendar !== undefined",
+        `${COMPARISON}/items.ts`,
+        "rows.some(isLinkWaiting) ? undefined : calendar",
+        "calendar",
       ],
     ],
   },
@@ -701,6 +701,18 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [`${ENGINE}/offers.ts`, "rows.filter(({ at }) => at !== null)", "rows"],
+    ],
+  },
+  {
+    name: "accountIsPerson",
+    what: "the data of an erased account is taken for that of whoever signs in",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "memory.person !== person",
+        'memory.stopped?.reason !== "notStarted"',
+      ],
     ],
   },
   {

@@ -28,6 +28,7 @@ import {
   find,
   item,
   memory,
+  OTHER_PERSON,
   row,
   rowsOf,
 } from "./helpers"
@@ -246,11 +247,37 @@ describe("the question", () => {
   })
 
   it.each([
-    { name: "another account", rest: { account: "other" }, isOther: true },
+    {
+      name: "another person",
+      rest: { account: "other", person: OTHER_PERSON },
+      isOther: true,
+    },
+    {
+      name: "another person, whose account a restore erased",
+      rest: {
+        account: "other",
+        person: OTHER_PERSON,
+        stopped: { reason: "notStarted", since: NOW },
+      },
+      isOther: true,
+    },
+    {
+      name: "the same student, whose account a restore erased",
+      rest: {
+        account: "erased",
+        stopped: { reason: "notStarted", since: NOW },
+      },
+      isOther: false,
+    },
+    {
+      name: "the same student, who signed out of the erased account",
+      rest: { account: "erased", status: "kept" },
+      isOther: false,
+    },
     { name: "a deleted account", rest: { status: "deleted" }, isOther: false },
     {
-      name: "another account, after keeping",
-      rest: { account: "other", status: "kept" },
+      name: "another person, after keeping",
+      rest: { account: "other", person: OTHER_PERSON, status: "kept" },
       isOther: true,
     },
   ] as const)("knows data of $name", async ({ rest, isOther }) => {
@@ -652,7 +679,10 @@ describe("[Do not add]", () => {
 
 it("knows the account by its id, and never two accounts as one", async () => {
   const { result } = await compareWith(
-    { records: [item("task", CLASS_TASK, REPORT)], memory: memory() },
+    {
+      records: [item("task", CLASS_TASK, REPORT)],
+      memory: memory({ person: OTHER_PERSON }),
+    },
     account(50, [], {
       account: { ...account(0, []).account, id: `${ACCOUNT}2`, version: 50 },
     }),

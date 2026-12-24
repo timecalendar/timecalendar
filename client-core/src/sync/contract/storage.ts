@@ -52,6 +52,11 @@ export type SyncMemory = {
    */
   readonly status: "on" | "kept" | "deleted"
   readonly account: string
+  /**
+   * `getPerson` of who joined it. When a restore erased the account, it is all
+   * that says whose data this is. It never leaves the device from here.
+   */
+  readonly person: string
   /** The address of our server: another one never receives this queue. */
   readonly server: string
   readonly epoch: string

@@ -121,7 +121,7 @@ function listLacking({
 export function checkQuestion(
   sheet: JoiningSheet | null,
   joining: Parameters<typeof listLacking>[0],
-  { isOpen, isOther }: { isOpen: boolean; isOther: boolean | null },
+  { isOpen, isOther }: { isOpen: boolean; isOther: boolean },
 ): void {
   const lacking = listLacking(joining)
   if (!sheet) {
@@ -134,7 +134,7 @@ export function checkQuestion(
     fail("a question, and the account lacks nothing")
   if ((sheet.account === "full") !== joining.account.size > 0)
     fail(`the sheet says that the account is ${sheet.account}`)
-  if (isOther !== null && sheet.isFromOtherAccount !== isOther)
+  if (sheet.isFromOtherAccount !== isOther)
     fail(`the sheet says isFromOtherAccount: ${sheet.isFromOtherAccount}`)
   const items = [...joining.before.dump.values()].filter(saysSomething)
   const count = (contents: JoiningSheet["onDevice"]) =>
@@ -147,7 +147,12 @@ export function checkQuestion(
     fail(
       `the sheet counts ${count(sheet.onDevice)} items here, not ${items.length}`,
     )
-  const added = new Set(lacking.map((name) => name.replace(/\.\w+$/u, "")))
+  // D05: a calendar that the server no longer has stays on this device.
+  const isSent = (name: string) =>
+    joining.before.dump.get(name)?.calendar !== null
+  const added = new Set(
+    lacking.filter(isSent).map((name) => name.replace(/\.\w+$/u, "")),
+  )
   if (count(sheet.added) !== added.size)
     fail(
       `the sheet says that it adds ${count(sheet.added)}, not ${[...added].join(", ")}`,

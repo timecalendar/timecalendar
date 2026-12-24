@@ -649,9 +649,10 @@ class Engine {
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
+      const memory = this.#getSyncing(device)
       if (
         session !== this.#session ||
-        !this.#getSyncing(device) ||
+        !memory ||
         !isSameDownload(device.download, held)
       )
         return
@@ -659,6 +660,7 @@ class Engine {
         device,
         download: held,
         downloaded,
+        person: memory.person,
         calendarMatches: [],
         now: this.#now(),
         newId: platform.newId,
@@ -825,6 +827,7 @@ class Engine {
         download: null,
         downloaded: [],
         account: answer.answer.status,
+        person,
         calendarMatches: [],
         now: this.#now(),
         newId: platform.newId,
@@ -841,13 +844,14 @@ class Engine {
     }
     const account = answer.answer.account?.id
     if (account === undefined) return this.#failJoining(session, "unavailable")
-    return this.#joinOpen(session, account, choice)
+    return this.#joinOpen(session, account, person, choice)
   }
 
   /** Downloads an account that exists, compares, asks when needed. */
   async #joinOpen(
     session: number,
     account: string,
+    person: string,
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
@@ -878,6 +882,7 @@ class Engine {
         device,
         download: held,
         downloaded,
+        person,
         calendarMatches,
         now: this.#now(),
         newId: platform.newId,

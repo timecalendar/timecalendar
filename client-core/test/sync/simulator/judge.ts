@@ -1100,6 +1100,15 @@ export class Judge {
       [side.live, ...holders.map((one) => one.dump)].some((one) =>
         this.#holds(one, write),
       )
+    // It had lost to a later value, which the restore meets now.
+    const hadLost = (write: Write, writes: readonly Write[]) =>
+      write.isCompared &&
+      writes.some(
+        (one) =>
+          one.at > write.at &&
+          one.acceptedAt.some((at) => at > (write.acceptedAt.at(-1) ?? 0)) &&
+          wasThere(one),
+      )
     for (const [what, writes] of this.#writes) {
       let isTaken = false
       // The last one first: what it had replaced goes with it.
@@ -1123,7 +1132,8 @@ export class Judge {
             givers.every(({ dump: one }) => this.#holds(one, write)) &&
             !isPassed(write))
         isTaken ||= !isKept && wasThere(write)
-        if (!isKept && isTaken) write.excuse ??= "restore"
+        if (!isKept && (isTaken || hadLost(write, writes)))
+          write.excuse ??= "restore"
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
       }
@@ -1451,8 +1461,10 @@ export class Judge {
       // The lost one came after it.
       this.#valueIn(newer.live, what) !== lost.value &&
       lost.acceptedAt.some((at) => at > newer.at) &&
-      // Not lost by an earlier restore: a device held it until the first of the two.
-      first.holders.some(({ dump }) => this.#holds(dump, lost)) &&
+      // Not lost by an earlier restore: a device held it until the first of the
+      // two, or the account took it between them.
+      (lost.acceptedAt.some((at) => at > first.at) ||
+        first.holders.some(({ dump }) => this.#holds(dump, lost))) &&
       // Every device that held it had synced between the two restores.
       holders.every(({ id }) =>
         second.holders.some((one) => one.id === id && one.hasSynced),

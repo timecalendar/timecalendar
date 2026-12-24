@@ -92,6 +92,7 @@ function join({
   download,
   downloaded,
   account: status,
+  person,
   calendarMatches,
   now,
   newId,
@@ -134,7 +135,7 @@ function join({
     sheet: isAsked
       ? {
           account: !isStarted ? "notStarted" : isFull ? "full" : "empty",
-          isFromOtherAccount: isFromOther(memory),
+          isFromOtherAccount: isFromOther(memory, person),
           onDevice: countContents(records),
           inAccount: countContents(live.values()),
           added: countContents(added),
@@ -148,11 +149,12 @@ function join({
   }
 }
 
-/** An account that a restore erased starts again: it is the same student's. */
-const isFromOther = (memory: SyncMemory | null) =>
-  memory !== null &&
-  memory.status !== "deleted" &&
-  memory.stopped?.reason !== "notStarted"
+/**
+ * An account that a restore erased starts again: it is the same student's, and
+ * only the person says so. A deleted account asks as if there never was one.
+ */
+const isFromOther = (memory: SyncMemory | null, person: string) =>
+  memory !== null && memory.status !== "deleted" && memory.person !== person
 
 const replaceBy = ({ live }: InAccount): SyncOperation[] => [
   { do: "erase", parts: ["records", "queue", "offers"] },

@@ -36,9 +36,14 @@ import { answerOf } from "../model"
 /** The epoch of the device before the restore. The account now has `EPOCH`. */
 export const BEFORE = FORMER_EPOCH
 
+/** Who is signed in, and who joined the account that the device remembers. */
+export const PERSON = "a".repeat(32)
+export const OTHER_PERSON = "b".repeat(32)
+
 export const memory = (rest: Partial<SyncMemory> = {}): SyncMemory => ({
   status: "on",
   account: ACCOUNT,
+  person: PERSON,
   server: "https://api.example",
   epoch: EPOCH,
   position: 50,
@@ -191,6 +196,7 @@ export async function compareWith(
     download,
     downloaded: page?.records ?? [],
     account: state ? ("open" as const) : ("none" as const),
+    person: PERSON,
     calendarMatches: [],
     now: NOW,
     newId: () => `new-${(count += 1)}`,

@@ -969,7 +969,7 @@ export class World {
       if (asked > 4) throw new Violation("END", "The joining sheet never ends")
       checkQuestion(tried.step.sheet, tried.joining, {
         isOpen: this.#idOf(account) !== undefined,
-        isOther: isAgain ? null : old !== null,
+        isOther: old !== null && old !== account,
       })
       if (asked === 0 && under) await this.#actUnder(device, was, under)
       if (choice === "cancel") {
@@ -1000,7 +1000,7 @@ export class World {
     const { joining, step } = tried
     const hasAnswered = asked > 0
     if (!hasAnswered)
-      checkQuestion(null, joining, { isOpen: true, isOther: null })
+      checkQuestion(null, joining, { isOpen: true, isOther: false })
     const { before, after } = joining
     const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave()
@@ -1127,7 +1127,9 @@ export class World {
     const dump = await this.#dump(device)
     const { memory } = await device.disk.storage.read([])
     // It was told that the account is gone, and with it all that it had.
-    const isGone = memory?.stopped?.reason === "notStarted"
+    const isGone =
+      memory?.stopped?.reason === "notStarted" ||
+      memory?.lastError === "ACCOUNT_NOT_STARTED"
     // It was told of a restore, and has not compared since. The log says so even
     // when the device forgot it.
     const heard = device.disk.log

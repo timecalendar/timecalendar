@@ -94,6 +94,7 @@ const change = (records: LocalRecord[], fields: Fields): LocalRecord[] =>
 const memory: SyncMemory = {
   status: "on",
   account: "account",
+  person: "person",
   server: "https://api.example",
   epoch: "first",
   position: 70,
@@ -165,6 +166,7 @@ for (const [name, [records, downloaded, known]] of Object.entries(SCENARIOS)) {
     },
     downloaded,
     account: "open",
+    person: "person",
     calendarMatches: [],
     now: NOW,
     newId: () => `new-${(ids += 1)}`,

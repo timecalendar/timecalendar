@@ -49,6 +49,8 @@ export type ComparisonInput = {
   readonly download: Download | null
   readonly downloaded: readonly AnyRecord[]
   readonly account: AccountAnswer["status"]
+  /** `getPerson` of who is signed in. */
+  readonly person: string
   /** The calendars of this device that the account already has. */
   readonly calendarMatches: readonly CalendarMatch[]
   readonly now: Instant
