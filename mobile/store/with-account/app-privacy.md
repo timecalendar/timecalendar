@@ -4,15 +4,15 @@ Answers for App Store Connect → App Privacy, from the day `ACCOUNT_TEXTS_DATE`
 
 - Do you or your third-party partners collect data from this app: Yes.
 - Data used to track you: No. There is no advertising SDK, no third-party usage analytics SDK, and no App Tracking Transparency prompt. The manifest says `NSPrivacyTracking: false`.
-- Every type below: collected, not used for tracking. The `Linked:` line says whether it is linked to the user's identity: what the account holds is, the rest is not.
+- Every type below: collected, not used for tracking. The `Linked:` line says whether it is linked to the user's identity: what the account holds is, and so is what carries the identifiers of its calendars; crash data is not.
 - Apple has no "optional" answer: a type collected only from students who create an account is declared for the app.
 - Not collected: name, phone number, physical address, location, contacts, photos or videos, audio, health, financial info, browsing history, search history, purchases, sensitive info, product interaction, performance data.
 
 ## Identifiers → Device ID
 
-The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings and the calendar identifiers only after the user allows notifications, so the server can notify about timetable changes (and deleted from both server and device if notifications are disabled or permission is revoked). The token belongs to the installation and is not stored in the account.
+The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings and the calendar identifiers only after the user allows notifications, so the server can notify about timetable changes (and deleted from both server and device if notifications are disabled or permission is revoked). The token belongs to the installation and is not stored in the account, but it is stored with calendar identifiers that the account also holds.
 
-Linked: No
+Linked: Yes
 
 Purposes: App Functionality
 
@@ -52,7 +52,7 @@ Purposes: App Functionality
 
 The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link and the school name.
 
-Linked: No
+Linked: Yes
 
 Purposes: App Functionality
 
@@ -60,6 +60,6 @@ Purposes: App Functionality
 
 The one-time version 3 → version 4 migration report: counts of items carried over or skipped per category, duration, outcome, platform, app and operating system versions and calendar identifiers. It holds no event content, no name and no email address.
 
-Linked: No
+Linked: Yes
 
 Purposes: App Functionality

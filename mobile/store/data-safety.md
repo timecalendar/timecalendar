@@ -11,7 +11,7 @@ Answers for Play Console → App content → Data safety, written from the code 
 
 ## Sharing
 
-TimeCalendar shares no data with third parties in Google's sense. Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt) and Cloudflare R2 (update delivery) act on the developer's behalf, as the privacy policy lists. Every type below is therefore collected and not shared.
+TimeCalendar shares no data with third parties in Google's sense. Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt) and Cloudflare (traffic to our servers, update delivery) act on the developer's behalf, as the privacy policy lists. Every type below is therefore collected and not shared.
 
 ## Data types
 

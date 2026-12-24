@@ -21,7 +21,12 @@ true.
    regions of the database and of the emails. T37 and T39 hand them over.
 4. The steps of `mobile/store/README.md`, "With the optional account". Google's form covers closed tests, so the date and the
    form come before the first closed test with accounts.
-5. A new store build of each platform. The date changes the iOS privacy manifest, so the build fingerprint of both platforms: older
+5. The policy says that contact messages are kept in a feedback tracking tool. From its settings, it runs on the same servers as ours,
+   in Frankfurt. Two answers are still missing: that its publisher is the publisher of TimeCalendar, and whether a contact message is
+   passed on to another company, for example an AI service or the sender of an email. Each company that receives it gets a line in the
+   list of providers, and an entry in "Sharing" in both `data-safety.md` files. If one is outside the European Union, the sentence on
+   transfers names it too. This one does not wait for the date: the contact form is used today.
+6. A new store build of each platform. The date changes the iOS privacy manifest, so the build fingerprint of both platforms: older
    builds no longer receive updates over the air.
 
 ## Retention periods
@@ -82,6 +87,7 @@ do not change.
 | PP19 | `privacyPolicy.account.content.body` | The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. | Contract of T50 and T51. T20, T21, T54 |
 | PP20 | `privacyPolicy.account.content.body` | We add a random identifier, the creation date and the date of last use. | D10. T16 creates the account and its dates |
 | PP21 | `privacyPolicy.account.content.body` | Notifications, reminders, theme and display stay set on each device. | D12, screens.md. T27, T45: these settings are not in the contract of T50 |
+| PP78 | `privacyPolicy.account.content.body` | The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account. | T51: `account_calendar` holds the identifiers of the calendars, and these three carry them too (PP10, PP13) |
 | PP22 | `privacyPolicy.account.signIn.body` | You sign in with Apple, with Google, or with an email address and a password. | D07. T22 the pages, T39 the real Google and Apple |
 | PP23 | `privacyPolicy.account.signIn.body` | Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. | D07. T39: the settings of the sign-in service |
 | PP24 | `privacyPolicy.account.signIn.body` | We do not ask for your name, a photo or your date of birth. | D07, D10. T22: the pages ask for neither |
@@ -97,7 +103,7 @@ do not change.
 | PP34 | `privacyPolicy.account.deletion.body` | If you can no longer sign in, write to hello@timecalendar.app. | T36: deletion for somebody who cannot sign in |
 | PP35 | `privacyPolicy.diagnostics.notLinkedWithAccount` | These reports hold neither your account’s identifier nor your email address, and none is used to track you for advertising. | `mobile/store/store.test.ts`: no code calls `setUserId`. T20: marked text is searched in every output |
 | PP36 | `privacyPolicy.diagnostics.notLinkedWithAccount` | The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers. | True today: `active-users-metrics.service.test.ts` |
-| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website and the sign-in page, delivery of app updates and storage of the encrypted backup copies. | True today for the traffic and the updates. T39 the sign-in page, T37 the copies |
+| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies |
 | PP38 | `privacyPolicy.hosting.providers.amazon` | Amazon Web Services (SES): sending the emails about your account, from the European Union (Frankfurt, Germany). | T39: the sign-in service sends through this provider. Region: platform repository |
 | PP39 | `privacyPolicy.hosting.providers.googleSignIn` | Google: sign-in, only if you choose “Continue with Google”. | D07. T39 |
 | PP40 | `privacyPolicy.hosting.providers.appleSignIn` | Apple: sign-in, only if you choose “Continue with Apple”. | D07. T39 |
@@ -199,9 +205,9 @@ states.
 | No. | File | What it says | What makes it true |
 | --- | --- | --- | --- |
 | ST01 | `app-privacy.md` | Email address, user id and other user content: collected, linked | D07, T16, T20, T21. `store.test.ts`: the manifest says the same |
-| ST02 | `app-privacy.md` | Device id: not linked | PP11. T51: no table of the account holds a push token |
+| ST02 | `app-privacy.md` | Device id: linked | PP78. It is stored with calendar identifiers that `account_calendar` also holds |
 | ST03 | `app-privacy.md` | Crash data: not linked | `store.test.ts`: no code calls `setUserId` |
-| ST04 | `app-privacy.md` | Contact message and migration report: not linked | True today, PP14 |
+| ST04 | `app-privacy.md` | Contact message and migration report: linked | PP78. They carry calendar identifiers that `account_calendar` also holds |
 | ST05 | `data-safety.md` | Accounts are created with an email address, Google or Apple | D07. T22, T39 |
 | ST06 | `data-safety.md` | The deletion page works without the app | T34 |
 | ST07 | `data-safety.md` | User ids, calendar events and other content: optional | T16, T28: nothing leaves the device before the student signs in |

@@ -23,7 +23,7 @@
   "onDevice": {
     "id": "on-device",
     "title": "Data stored on your device",
-    "intro": "The following data is saved only in the app’s local storage. It is not sent to our servers and is deleted when you uninstall the app:",
+    "intro": "The following data is saved in the app’s local storage. Apart from what the next section describes, it is not sent to our servers. It is deleted when you uninstall the app:",
     "titleWithoutAccount": "Without an account: data stored on your device",
     "introWithoutAccount": "Without an account, the following data is saved in the app’s local storage, or in your browser’s if you use the calendar on the website. Apart from what the next section describes, it is not sent to our servers:",
     "items": {
@@ -42,7 +42,7 @@
     "titleWithAccount": "Data processed by our servers, with or without an account",
     "calendars": {
       "title": "Your calendars",
-      "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
+      "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. They also keep the calendar’s name, which you can type yourself, and the school you picked. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
     },
     "notifications": {
       "title": "Notifications",
@@ -51,7 +51,7 @@
     },
     "contactForm": {
       "title": "Contact form",
-      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link and the school name may be attached to help us fix it."
+      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link and the school name may be attached to help us fix it. We keep these messages in a feedback tracking tool."
     },
     "migration": {
       "title": "Version 4 migration report",
@@ -70,7 +70,7 @@
     "intro": "This section applies to you only if you create a TimeCalendar account.",
     "content": {
       "title": "What the account holds",
-      "body": "The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. We add a random identifier, the creation date and the date of last use. Notifications, reminders, theme and display stay set on each device."
+      "body": "The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. We add a random identifier, the creation date and the date of last use. Notifications, reminders, theme and display stay set on each device. The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account."
     },
     "signIn": {
       "title": "Your sign-in",
@@ -109,16 +109,16 @@
     "intro": "We do not sell or share your data. It is processed on our behalf by the following providers:",
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong>: hosting of our servers and database in the European Union (Frankfurt data center, Germany). <external>Privacy policy</external>",
-      "cloudflare": "<strong>Cloudflare (R2)</strong>: delivery of app updates. <external>Privacy policy</external>",
+      "cloudflare": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website and our servers, and delivery of app updates. <external>Privacy policy</external>",
       "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery, only with your permission) and Crashlytics (crash reports). <external>Privacy and security in Firebase</external>",
       "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>",
-      "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website and the sign-in page, delivery of app updates and storage of the encrypted backup copies. <external>Privacy policy</external>",
+      "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. <external>Privacy policy</external>",
       "amazon": "<strong>Amazon Web Services (SES)</strong>: sending the emails about your account, from the European Union (Frankfurt, Germany). <external>Privacy policy</external>",
       "googleSignIn": "<strong>Google</strong>: sign-in, only if you choose “Continue with Google”. <external>Privacy policy</external>",
       "appleSignIn": "<strong>Apple</strong>: sign-in, only if you choose “Continue with Apple”. <external>Privacy policy</external>"
     },
     "appleHref": "https://www.apple.com/legal/privacy/",
-    "transfers": "Google and Apple may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework).",
+    "transfers": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework).",
     "transfersWithAccount": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework)."
   },
   "legalBases": {
