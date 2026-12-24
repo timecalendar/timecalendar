@@ -4,6 +4,7 @@ import type { JoiningSheet } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { isEmptySheet } from "../business/joiningSheet"
+import { dayOf } from "../business/moments"
 import { useAction } from "../business/useAction"
 import type { Join } from "../business/useJoin"
 import { useAccount } from "../data/accountContext"
@@ -20,9 +21,13 @@ export type JoinQuestionProps = {
 
 /** Whether the data of this browser goes into the account. */
 export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
-  const { t } = useTranslation("account")
+  const { t, i18n } = useTranslation("account")
   const { session } = useAccount()
   const { isRunning, run } = useAction()
+  const { replaces } = sheet
+  const replaced =
+    replaces &&
+    t("joining.replaces", { date: dayOf(replaces.savedAt, i18n.language) })
   return (
     <Stack spacing={4}>
       <Stack spacing={2}>
@@ -76,7 +81,9 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
           </ChoiceUI>
           <ChoiceUI
             variant="outlined"
-            hint={t("joining.doNotAddHint")}
+            hint={[t("joining.doNotAddHint"), replaced]
+              .filter(Boolean)
+              .join(" ")}
             disabled={isRunning}
             onClick={() => void join.answer("doNotAdd")}
           >

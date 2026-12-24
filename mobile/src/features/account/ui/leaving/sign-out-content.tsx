@@ -15,6 +15,7 @@ import { createSignOut, useFlowState } from "@/features/account/data/leaving"
 
 import { SignOutSteps } from "./sign-out-steps"
 import { useCloseSheet } from "./use-close-sheet"
+import { useSheetExits } from "./use-sheet-exits"
 
 /** The sheet `/account/sign-out`. */
 export function SignOutContent({ client }: { client: SyncClient }) {
@@ -23,12 +24,13 @@ export function SignOutContent({ client }: { client: SyncClient }) {
   const state = useFlowState(signOut)
   const account = useSyncExternalStore(client.subscribe, client.getState)
   const close = useCloseSheet()
-
-  // Closed by any way before the last answer, the sheet has changed nothing.
-  useEffect(() => signOut.leave, [signOut])
+  const cancel = useSheetExits({ ...signOut, close })
 
   // Opened by a link, or the account was deleted elsewhere meanwhile.
-  const isSignedIn = "setAside" in account && account.status !== "signedOut"
+  const isSignedIn =
+    "setAside" in account &&
+    account.status !== "signedOut" &&
+    account.status !== "accountDeleted"
   const isOver =
     state.step === "done" || (state.step === "choose" && !isSignedIn)
   const end = useEffectEvent(() => {
@@ -50,7 +52,7 @@ export function SignOutContent({ client }: { client: SyncClient }) {
         testID="sign-out"
         cancel={{
           label: t("common.cancel"),
-          onPress: close,
+          onPress: cancel,
           disabled: isTooLate,
         }}
         dismissDisabled={isTooLate}
@@ -58,7 +60,7 @@ export function SignOutContent({ client }: { client: SyncClient }) {
       <SignOutSteps
         state={state}
         setAside={"setAside" in account ? account.setAside : null}
-        actions={{ ...signOut, close }}
+        actions={{ ...signOut, close: cancel }}
       />
     </>
   )

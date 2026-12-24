@@ -1,8 +1,9 @@
 import type { SetAside } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 
-import { ThemedText } from "@/design"
+import { ListRow, ListSection, ThemedText } from "@/design"
 import type { SignOut, SignOutState } from "@/features/account/data/leaving"
+import { countLeft, getOfferedOnly } from "@/features/account/data/leaving/left"
 import { Choice } from "@/features/account/ui/shared/choice"
 import { useFormatDay } from "@/features/account/ui/shared/day"
 import {
@@ -122,7 +123,10 @@ function Choose({
 function Warn({ state, actions, device }: StepProps<"warn">) {
   const { t } = useTranslation()
   const { choice, list } = state
-  const names = { device: useDeviceName(device), count: list.count }
+  const names = {
+    device: useDeviceName(device),
+    count: countLeft(choice, list),
+  }
   if (choice === "keep")
     return (
       <LeavingPage
@@ -142,8 +146,6 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
       </LeavingPage>
     )
 
-  // Sending again cannot help an item that the account refused.
-  const isOnlyRefused = list.waiting.length === 0 && list.refused.length > 0
   return (
     <LeavingPage
       title={t("account.leaving.signOut.title")}
@@ -151,19 +153,20 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
     >
       <ThemedText>{t("account.leaving.remove.warning", names)}</ThemedText>
       <Choices>
-        {isOnlyRefused ? (
-          <Choice
-            variant="filled"
-            label={t("account.leaving.view")}
-            onPress={actions.viewRefused}
-            testID="sign-out-view"
-          />
-        ) : (
+        {/* Sending again cannot help what was refused, nor a text thrown away. */}
+        {list.waiting.length > 0 ? (
           <Choice
             variant="filled"
             label={t("account.leaving.retry")}
             onPress={() => actions.choose(choice)}
             testID="sign-out-retry"
+          />
+        ) : (
+          <Choice
+            variant="filled"
+            label={t("account.leaving.view")}
+            onPress={actions.viewRefused}
+            testID="sign-out-view"
           />
         )}
         <Choice
@@ -182,14 +185,32 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
   )
 }
 
+/** What [View] opens: the refused items, then the texts thrown away. */
 function Refused({ state, actions }: Omit<StepProps<"refused">, "device">) {
   const { t } = useTranslation()
+  const offered = getOfferedOnly(state.list)
   return (
     <LeavingPage
       title={t("account.leaving.refused.title")}
       testID="sign-out-refused"
     >
-      <RefusedRows items={state.items} testID="sign-out-refused" />
+      {state.items.length > 0 ? (
+        <RefusedRows items={state.items} testID="sign-out-refused" />
+      ) : null}
+      {offered.length > 0 ? (
+        <ListSection
+          title={t("account.trouble.offers")}
+          testID="sign-out-offered"
+        >
+          {offered.map(({ kind, record, name }) => (
+            <ListRow
+              key={`${kind} ${record}`}
+              label={name}
+              testID={`sign-out-offered-${record}`}
+            />
+          ))}
+        </ListSection>
+      ) : null}
       <Choices>
         <Choice
           variant="filled"

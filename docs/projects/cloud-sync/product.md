@@ -89,6 +89,8 @@ When a device joins an account, the account's value is kept, and the student is 
   method, the address, and what the device and the account each hold, with calendar names, and can
   refuse. This is also true when the account is empty. A device with nothing on it joins an account that already
   exists without a question.
+- Data set aside when a device joins an account stays 30 days. It goes earlier only when the student puts it back, removes
+  the data from the device, or accepts a sheet that says it will be replaced.
 - When a deletion made on one device throws away text typed on another, every device that held the item, the one where
   it was typed included, offers it back
   once, with one rare case written in D02. The offer lasts 30 days after the deletion.
@@ -402,3 +404,6 @@ Two texts show the account outside Settings. The owner confirmed both:
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Product, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`

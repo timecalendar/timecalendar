@@ -120,8 +120,11 @@ function join({
     ...completed,
   ]
   const isFull = live.size > 0
-  const copy: SyncOperation[] =
-    records.length > 0 ? [{ do: "setAside", savedAt: now }] : []
+  const hasOwn = records.length > 0
+  const copy: SyncOperation[] = hasOwn ? [{ do: "setAside", savedAt: now }] : []
+  // What the device holds is then in the account, or waits to be sent. Only
+  // [Do not add] replaces an older copy, and the sheet says so (D04).
+  const isCopied = isFull && !device.setAside
   return {
     sheet: isAsked
       ? {
@@ -130,10 +133,11 @@ function join({
           onDevice: countContents(records),
           inAccount: countContents(live.values()),
           added: countContents(added),
+          replaces: hasOwn ? device.setAside : null,
         }
       : null,
     differences: plan.differences,
-    add: [...(isFull ? copy : []), ...plan.getOperations()],
+    add: [...(isCopied ? copy : []), ...plan.getOperations()],
     doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
   }
 }

@@ -12,6 +12,7 @@ export {
   toProblem,
   watchDeletedAccount,
 } from "./deletion"
+export { eraseCopiesLeft, hasCopiesLeft } from "./erase-phone"
 export { useFlowState } from "./flow"
 export {
   eraseEverything,
@@ -32,3 +33,4 @@ export {
   type SignOutChoice,
   type SignOutState,
 } from "./sign-out"
+export type { SheetExits } from "./waiting"

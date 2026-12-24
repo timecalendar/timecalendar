@@ -11,7 +11,15 @@ import { getLegacyMigrationSource } from "@/features/legacy-migration/data/nativ
 import { resetNotificationRuntimeState } from "@/features/notifications/data"
 import { clearWidgetSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
-import { clearBackendBoundStorage } from "@/storage"
+import {
+  clearBackendBoundStorage,
+  getString,
+  isStringArray,
+  parseJsonArray,
+  remove,
+  setString,
+  STORAGE_KEYS,
+} from "@/storage"
 import { eraseSecrets } from "@/storage/secure"
 
 interface PhoneStore {
@@ -31,52 +39,129 @@ const DATA: readonly PhoneStore[] = [
   { name: "key-value storage", erase: clearBackendBoundStorage },
 ]
 
+interface PhoneCopy extends PhoneStore {
+  /** Only before the first screen after the removal: then the next student has some. */
+  isTriedOnce?: true
+}
+
 /**
- * Copies of it. The app that restarts empty draws the widget and plans the
- * reminders again, from nothing, so a failure here does not keep the student out.
+ * Copies of it. A failure does not keep the student out: the app restarts empty, and
+ * tries again at the start those that the system keeps (`eraseCopiesLeft`).
  */
-const COPIES: readonly PhoneStore[] = [
-  { name: "query cache", erase: clearQueryRuntime },
-  { name: "push registration", erase: resetNotificationRuntimeState },
-  { name: "widget", erase: clearWidgetSnapshot },
-  { name: "scheduled notifications", erase: cancelAllClassReminders },
-  { name: "shown notifications", erase: clearNotificationTray },
+const COPIES: readonly PhoneCopy[] = [
+  {
+    name: "shown notifications",
+    erase: clearNotificationTray,
+    isTriedOnce: true,
+  },
   { name: "downloaded pictures", erase: clearPictures },
   { name: "data of the old app", erase: deleteOldDatabase },
 ]
 
-export const PHONE_STORES = [...DATA, ...COPIES].map(({ name }) => name)
+/**
+ * The restart ends these: those in memory, and those that the app draws and plans
+ * again, from nothing. Trying again would erase those of the next student.
+ */
+const ENDED_BY_START: readonly PhoneStore[] = [
+  { name: "widget", erase: clearWidgetSnapshot },
+  { name: "scheduled notifications", erase: cancelAllClassReminders },
+  { name: "query cache", erase: clearQueryRuntime },
+  { name: "push registration", erase: resetNotificationRuntimeState },
+]
+
+export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
+  ({ name }) => name,
+)
 
 const COPIES_TIMEOUT_MS = 10_000
+/** The student looks at the splash screen, at each start until it succeeds. */
+const COPIES_LEFT_TIMEOUT_MS = 3_000
 
 async function clearPictures(): Promise<void> {
-  await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()])
+  const cleared = await Promise.all([
+    Image.clearDiskCache(),
+    Image.clearMemoryCache(),
+  ])
+  if (cleared.includes(false)) throw new Error("The pictures were not cleared")
 }
 
 /** The file that the Flutter app left, whose content was imported once. */
 async function deleteOldDatabase(): Promise<void> {
-  // Only the store app can hold one: any other is refused here.
-  const source = await getLegacyMigrationSource().catch(() => null)
-  if (source?.database) new File(source.database.uri).delete()
+  const source = await getLegacyMigrationSource().catch((error: unknown) => {
+    // Only the store app can hold one.
+    const { code } = error as { code?: unknown }
+    if (code === "INELIGIBLE_APPLICATION_ID") return null
+    throw error
+  })
+  if (!source?.database) return
+  const file = new File(source.database.uri)
+  try {
+    file.delete()
+  } catch (error) {
+    // The backup of the phone takes the file as it is: empty, it says nothing.
+    file.writeSync("")
+    throw error
+  }
 }
 
-export async function erasePhone(): Promise<void> {
-  await Promise.all(DATA.map(async ({ erase }) => erase()))
+const readCopiesLeft = (): string[] =>
+  parseJsonArray(getString(STORAGE_KEYS.copiesLeft), isStringArray)
 
+/** Never throws: on a full phone, the student can still use the app. */
+function writeCopiesLeft(names: readonly string[]): void {
+  try {
+    if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
+    else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
+  } catch (error) {
+    recordUnknownError(error, "account/erase: copies left")
+  }
+}
+
+/** Never rejects. Returns the names of those that failed or did not answer in time. */
+async function eraseEach(
+  stores: readonly PhoneStore[],
+  timeoutMs: number,
+): Promise<ReadonlySet<string>> {
+  const left = new Set(stores.map(({ name }) => name))
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     Promise.all(
-      COPIES.map(async ({ name, erase }) => {
+      stores.map(async ({ name, erase }) => {
         try {
           await erase()
+          left.delete(name)
         } catch (error) {
           recordUnknownError(error, `account/erase: ${name}`)
         }
       }),
     ),
     new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, COPIES_TIMEOUT_MS)
+      timer = setTimeout(resolve, timeoutMs)
     }),
   ])
   clearTimeout(timer)
+  return left
+}
+
+export async function erasePhone(): Promise<void> {
+  await Promise.all(DATA.map(async ({ erase }) => erase()))
+  const left = await eraseEach(
+    [...COPIES, ...ENDED_BY_START],
+    COPIES_TIMEOUT_MS,
+  )
+  writeCopiesLeft(COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])))
+}
+
+export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
+
+/** When the app starts, before anything is shown, drawn or planned. Never rejects. */
+export async function eraseCopiesLeft(): Promise<void> {
+  const names = readCopiesLeft()
+  const copies = COPIES.filter(({ name }) => names.includes(name))
+  const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
+  writeCopiesLeft(
+    copies.flatMap(({ name, isTriedOnce }) =>
+      left.has(name) && !isTriedOnce ? [name] : [],
+    ),
+  )
 }

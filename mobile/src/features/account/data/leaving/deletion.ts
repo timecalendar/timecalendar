@@ -10,6 +10,7 @@ import type { AccountServer } from "./account-server"
 import { createFlow, type Flow } from "./flow"
 import { leaveData } from "./leaving"
 import { endPhoneSession } from "./phone-session"
+import { createWaiting, type SheetExits } from "./waiting"
 
 /** Each one has its sentence. The account still exists. */
 export type DeletionProblem =
@@ -37,7 +38,9 @@ export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
   readonly confirm: () => void
   readonly continueWithApple: () => void
   readonly skipApple: () => void
-  /** The sheet closes. */
+  readonly exits: SheetExits
+  readonly isTooLate: () => boolean
+  /** The sheet is gone. */
   readonly leave: () => void
 }
 
@@ -60,7 +63,7 @@ export function createDeletion({
 }): Deletion {
   const flow = createFlow<DeletionState>({ step: "confirm", problem: null })
   const usesApple = method === "apple"
-  let turn = 0
+  const waiting = createWaiting()
 
   const askAgain = (problem: DeletionProblem) =>
     flow.show({ step: usesApple ? "apple" : "confirm", problem })
@@ -104,8 +107,7 @@ export function createDeletion({
   }
 
   async function continueWithApple() {
-    turn += 1
-    const own = turn
+    const isWanted = waiting.begin()
     flow.show({ step: "askingApple" })
     const confirmation = await server
       .confirmWithApple()
@@ -113,8 +115,7 @@ export function createDeletion({
         recordUnknownError(error, "account/confirm-with-apple")
         return { status: "failed" } as const
       })
-    // The sheet was closed meanwhile: a late answer deletes nothing.
-    if (own !== turn) return
+    if (!(await isWanted())) return
     if (confirmation.status === "confirmed")
       await deleteAccount(confirmation.token)
     else askAgain(confirmation.status === "refused" ? "appleRefused" : "failed")
@@ -123,19 +124,22 @@ export function createDeletion({
   return {
     getState: flow.getState,
     subscribe: flow.subscribe,
+    exits: waiting,
+    isTooLate: () => flow.getState().step === "deleting",
     confirm: () => {
-      if (flow.getState().step !== "confirm") return
+      if (waiting.isStopped() || flow.getState().step !== "confirm") return
       if (usesApple) flow.show({ step: "apple", problem: null })
       else void deleteAccount(null)
     },
     continueWithApple: () => {
-      if (flow.getState().step === "apple") void continueWithApple()
+      if (waiting.isStopped() || flow.getState().step !== "apple") return
+      void continueWithApple()
     },
     skipApple: () => {
-      if (flow.getState().step === "apple") void deleteAccount(null)
+      if (waiting.isStopped() || flow.getState().step !== "apple") return
+      void deleteAccount(null)
     },
     leave: () => {
-      turn += 1
       // The sheet has said it: "This account was deleted" is for the other devices.
       // Refused while the data is being removed, and nothing is left to say then.
       if (flow.getState().step === "done")

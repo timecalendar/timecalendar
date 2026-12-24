@@ -71,6 +71,11 @@ export const OnlyMarksPhone = onPhone(OnlyMarks)
 export const DataOfOtherAccount: Story = arriving(ask("otherAccount"))
 export const DataOfOtherAccountEnglishDark = inEnglishDark(DataOfOtherAccount)
 
+/** An older copy is set aside here: [Do not add] erases it. */
+export const ReplacesCopy: Story = arriving(ask("replacesCopy"))
+export const ReplacesCopyEnglishDark = inEnglishDark(ReplacesCopy)
+export const ReplacesCopyPhone = onPhone(ReplacesCopy)
+
 export const HiddenAddress: Story = arriving(ask("full"), [], {
   identity: IDENTITIES.appleHidden,
 })

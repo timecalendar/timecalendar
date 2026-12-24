@@ -202,6 +202,16 @@ describe("the commands of support for one account", () => {
     expect(outside.logins.size).toBe(3)
   })
 
+  it("fails when the login server lists nobody, or without any account", async () => {
+    const prove = { code: 1, output: expect.stringContaining("prove nothing") }
+    outside.addLogin()
+    expect(await test.run(["unused-logins"])).toMatchObject(prove)
+    await test.addStudent()
+    expect(await test.run(["unused-logins"])).toMatchObject({ code: 0 })
+    outside.logins.clear()
+    expect(await test.run(["unused-logins"])).toMatchObject(prove)
+  })
+
   it("refuses what it cannot read, without repeating it", async () => {
     const { id } = await test.addStudent()
     const other = await test.addStudent()

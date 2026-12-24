@@ -42,6 +42,7 @@ export const STORAGE_KEYS = {
     "settings.calendarZoomPixelsPerHour.regular",
   changelogSeenVersion: "changelogSeenVersion",
   accountLeaving: "leavingAccount.step",
+  copiesLeft: "leavingAccount.copiesLeft",
   phoneSessionIdentity: "phoneSession.identity",
   clientConfiguration: "clientConfiguration.lastAnswer",
   selectedBackendEnvironment: "backendEnvironment.selected",
@@ -93,6 +94,8 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.calendarZoomPixelsPerHourRegular]: "environment-independent",
   [STORAGE_KEYS.changelogSeenVersion]: "environment-independent",
   [STORAGE_KEYS.accountLeaving]: "reset-control",
+  // Names of stores that still have to be erased. It outlives the removal.
+  [STORAGE_KEYS.copiesLeft]: "reset-control",
   // Its tokens are in secure storage (./secure.ts).
   [STORAGE_KEYS.phoneSessionIdentity]: "backend-bound",
   [STORAGE_KEYS.clientConfiguration]: "backend-bound",

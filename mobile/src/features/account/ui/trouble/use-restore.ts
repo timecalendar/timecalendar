@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { AccessibilityInfo } from "react-native"
 
 import { useAccount } from "@/features/account/data"
+import { readListsAgain } from "@/features/account/data/use-client-list"
 import { recordUnknownError } from "@/firebase"
 
 export const isSameItem = (a: RecordRef, b: RecordRef) =>
@@ -29,6 +30,7 @@ export function useRestore() {
     setProblem(null)
     try {
       await action()
+      readListsAgain()
     } catch (error) {
       recordUnknownError(error, "account/offered-text")
       setProblem({ offer, reason: "failed" })
