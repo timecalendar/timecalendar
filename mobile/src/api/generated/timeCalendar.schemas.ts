@@ -796,6 +796,19 @@ export interface PersonalEventTime {
   endsAt: string
 }
 
+/**
+ * Null: decided by the title, as without an account.
+ * @nullable
+ */
+export type PersonalEventFieldsExam =
+  | (typeof PersonalEventFieldsExam)[keyof typeof PersonalEventFieldsExam]
+  | null
+
+export const PersonalEventFieldsExam = {
+  yes: "yes",
+  no: "no",
+} as const
+
 export interface PersonalEventFields {
   title?: string
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
@@ -805,6 +818,11 @@ export interface PersonalEventFields {
   location?: string | null
   /** @nullable */
   description?: string | null
+  /**
+   * Null: decided by the title, as without an account.
+   * @nullable
+   */
+  exam?: PersonalEventFieldsExam
 }
 
 export interface TaskOfClass {

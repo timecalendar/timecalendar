@@ -10,6 +10,7 @@ Name | Type | Description | Notes
 **time** | [**PersonalEventTime**](PersonalEventTime.md) |  | [optional] [default to undefined]
 **location** | **string** |  | [optional] [default to undefined]
 **description** | **string** |  | [optional] [default to undefined]
+**exam** | **string** | Null: decided by the title, as without an account. | [optional] [default to undefined]
 
 ## Example
 
@@ -22,6 +23,7 @@ const instance: PersonalEventFields = {
     time,
     location,
     description,
+    exam,
 };
 ```
 

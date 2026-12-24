@@ -3762,6 +3762,16 @@
           "description": {
             "type": "string",
             "nullable": true
+          },
+          "exam": {
+            "nullable": true,
+            "enum": [
+              "yes",
+              "no",
+              null
+            ],
+            "type": "string",
+            "description": "Null: decided by the title, as without an account."
           }
         }
       },

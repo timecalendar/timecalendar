@@ -482,7 +482,19 @@ export interface PersonalEventFields {
     'time'?: PersonalEventTime;
     'location'?: string | null;
     'description'?: string | null;
+    /**
+     * Null: decided by the title, as without an account.
+     */
+    'exam'?: PersonalEventFieldsExamEnum | null;
 }
+
+export const PersonalEventFieldsExamEnum = {
+    Yes: 'yes',
+    No: 'no'
+} as const;
+
+export type PersonalEventFieldsExamEnum = typeof PersonalEventFieldsExamEnum[keyof typeof PersonalEventFieldsExamEnum];
+
 export interface PersonalEventTime {
     /**
      * UTC.
