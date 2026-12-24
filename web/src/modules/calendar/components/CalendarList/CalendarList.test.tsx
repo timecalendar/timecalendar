@@ -8,7 +8,12 @@ import { server } from "@/test/msw"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { calendarKeys } from "../../data/queries/calendars"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import {
+  switchWorkspace,
+  useWorkspaceStore,
+  workspaceActions,
+} from "../../store/calendarStore"
+import { createMemoryBackend } from "../../store/workspaceBackend"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import {
   makeEventData,
@@ -363,6 +368,103 @@ describe("CalendarList: renaming on a page that cannot save", () => {
     expect(useWorkspaceStore.getState().calendars[0]?.name).toBe(
       sent ? "M1" : "L3 Info",
     )
+  })
+})
+
+describe("CalendarList: renaming in an account", () => {
+  it.each([
+    ["online", true, false],
+    ["offline", false, false],
+    ["in a temporary session", true, true],
+  ])(
+    "keeps the name for the student and never tells the shared calendar, %s",
+    async (_, isOnline, leavesNoTrace) => {
+      const success = vi.spyOn(toast, "success")
+      const patched = vi.fn()
+      server.use(http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, patched))
+      const backend = createMemoryBackend()
+      const write = vi.spyOn(backend, "transaction")
+      await openTestWorkspace({
+        ...backend,
+        account: { leavesNoTrace, check: () => {} },
+      })
+      await addCalendar()
+      onlineManager.setOnline(isOnline)
+      const { user } = renderList()
+      const field = await openRenameSheet(user)
+      write.mockClear()
+      await user.clear(field)
+      await user.type(field, "Mon année")
+      await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+
+      await waitFor(() =>
+        expect(success).toHaveBeenCalledWith(
+          "Calendrier renommé en « Mon année »",
+        ),
+      )
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Mon année")
+      expect(write).toHaveBeenCalledOnce()
+      expect(patched).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe("CalendarList: when the page changes to another calendar", () => {
+  const openAnother = (isAccount: boolean) =>
+    act(async () => {
+      await switchWorkspace(() =>
+        Promise.resolve({
+          ...createMemoryBackend(),
+          ...(isAccount && {
+            account: { leavesNoTrace: false, check: () => {} },
+          }),
+        }),
+      )
+      await addCalendar("Autre calendrier")
+    })
+
+  it.each([
+    ["to an account, from the form", true, "form"],
+    ["to the calendar of the browser, from the form", false, "form"],
+    ["to an account, from the menu", true, "menu"],
+    ["to the calendar of the browser, from the menu", false, "menu"],
+  ])("sends and saves no name, %s", async (_, isAccount, from) => {
+    const success = vi.spyOn(toast, "success")
+    const patched = vi.fn()
+    server.use(
+      http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
+        patched()
+        return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
+      }),
+    )
+    if (!isAccount)
+      await openTestWorkspace({
+        ...createMemoryBackend(),
+        account: { leavesNoTrace: false, check: () => {} },
+      })
+    await addCalendar()
+    const { user } = renderList()
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    if (from === "menu") await openAnother(isAccount)
+    await user.click(screen.getByRole("menuitem", { name: "Renommer" }))
+    const field = await screen.findByRole("textbox", { name: "Nom" })
+    await user.clear(field)
+    await user.type(field, "M1")
+    if (from === "form") await openAnother(isAccount)
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().failure).toEqual({
+        reason: "outdated",
+      }),
+    )
+    expect(field).toHaveValue("M1")
+    expect(patched).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    expect(
+      useWorkspaceStore.getState().calendars.map(({ name }) => name),
+    ).toEqual(["Autre calendrier"])
   })
 })
 

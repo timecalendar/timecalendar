@@ -148,7 +148,7 @@ do not change.
 | PP42 | `privacyPolicy.legalBases.items.account` | Keeping your data in an account and syncing it between your devices: performing the service you ask for when you create the account. | D10, legal basis |
 | PP43 | `privacyPolicy.retention.items.identifiersWithAccount` | Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. | Without an account: true today, #744. With one: D05, T21, T28 |
 | PP44 | `privacyPolicy.retention.items.identifiersWithAccount` | Our copy is deleted automatically after 1 year without use, or on request. | RE01. On request: `server/src/scripts/delete-calendar.test.ts` |
-| PP45 | `privacyPolicy.retention.items.identifiersWithAccount` | While a calendar is in an account, this copy is kept. | D05. T21, T17: the nightly job leaves a calendar that an account holds |
+| PP45 | `privacyPolicy.retention.items.identifiersWithAccount` | While a calendar is in an account, this copy is kept. | True today: `data-retention.service.test.ts`. The nightly job leaves a calendar that an account holds |
 | PP46 | `privacyPolicy.retention.items.identifiersWithAccount` | Change logs are deleted after 1 year. | RE02 |
 | PP47 | `privacyPolicy.retention.items.identifiersWithAccount` | Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. | RE03 and RE04. Dead tokens: `send-push.job.test.ts` |
 | PP48 | `privacyPolicy.retention.items.identifiersWithAccount` | The hash of a token you turned off is kept for 1 day. | RE06 |

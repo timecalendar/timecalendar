@@ -7,6 +7,7 @@ import { Toaster } from "@timecalendar/design/components"
 import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import { createMemoryBackend } from "../store/workspaceBackend"
 import { refreshAnswer } from "../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
 import {
@@ -95,6 +96,19 @@ const foundAgain = () =>
     new Date().toISOString(),
   )
 
+const addCalendars = async () => {
+  for (const token of [MISSING, OTHER])
+    await workspaceActions.addCalendar(
+      { token, name: `Nom ${token}` },
+      {
+        result: makeSynced(token, `Nom ${token}`, [
+          makeEventData({ uid: `${token}-old` }),
+        ]),
+        syncedAt: "2026-12-01T10:00:00.000Z",
+      },
+    )
+}
+
 const openPage = async () => {
   await renderWithProvidersAsync(
     <>
@@ -110,16 +124,7 @@ beforeEach(async () => {
   toast.dismiss()
   await openTestWorkspace()
   pointApiAtTestServer()
-  for (const token of [MISSING, OTHER])
-    await workspaceActions.addCalendar(
-      { token, name: `Nom ${token}` },
-      {
-        result: makeSynced(token, `Nom ${token}`, [
-          makeEventData({ uid: `${token}-old` }),
-        ]),
-        syncedAt: "2026-12-01T10:00:00.000Z",
-      },
-    )
+  await addCalendars()
 })
 
 describe("a calendar that the server no longer has", () => {
@@ -200,6 +205,22 @@ describe("a calendar that the server no longer has", () => {
     expect(classesOf(MISSING)).toEqual([`${MISSING}-old`])
     expect(classesOf(ADDED_AGAIN)).toBeUndefined()
     expect(await within(panel()).findByText(NOTICE)).toBeVisible()
+  })
+
+  it("has no undo in an account, whose old calendar no longer exists", async () => {
+    await openTestWorkspace({
+      ...createMemoryBackend(),
+      account: { leavesNoTrace: false, check: () => {} },
+    })
+    await addCalendars()
+    loseOne()
+    createdAs(ADDED_AGAIN)
+    const user = await openPage()
+    await importLink(user, await openAddAgain(user))
+
+    expect(await screen.findByText(`« Nom ${MISSING} » ajouté`)).toBeVisible()
+    expect(state().calendars[0]?.token).toBe(ADDED_AGAIN)
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull()
   })
 
   it("is not replaced once it is available again", async () => {

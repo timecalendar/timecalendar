@@ -7,7 +7,12 @@ import { createTelemetryOptions } from "config/observability/telemetry-options"
 
 const { SYNC_FIXTURE_DATABASE, SYNC_FIXTURE_REQUESTS } = process.env
 
-export type FixtureRequest = { subject: string; body: string }
+export type FixtureRequest = {
+  subject: string
+  body: string
+  /** `/v1/sync` when absent. */
+  path?: string
+}
 
 export type Left = {
   error?: string
@@ -108,8 +113,8 @@ async function run(): Promise<Left> {
   const statuses: number[] = []
   const answers: string[] = []
   const requests = JSON.parse(SYNC_FIXTURE_REQUESTS!) as FixtureRequest[]
-  for (const { subject, body } of requests) {
-    const answer = await fetch(`${await app.getUrl()}/v1/sync`, {
+  for (const { subject, body, path = "/v1/sync" } of requests) {
+    const answer = await fetch(`${await app.getUrl()}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

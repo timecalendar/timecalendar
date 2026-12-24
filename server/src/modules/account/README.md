@@ -1,7 +1,7 @@
 # Accounts and sync
 
-The routes a signed-in student uses. An account can be read, started and deleted, its other sessions ended, and `/v1/sync` is
-written. `POST /v1/account/calendar-matches` exists, and answers `503 NOT_OFFERED` until the ticket that writes it. The design is in
+The routes a signed-in student uses. An account can be read, started and deleted, and its other sessions ended. `POST /v1/sync` and
+`POST /v1/account/calendar-matches` are written too. The design is in
 [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
 
 | Folder                            | Holds                                                                         |
@@ -24,7 +24,7 @@ written. `POST /v1/account/calendar-matches` exists, and answers `503 NOT_OFFERE
 
 ## Writing a route
 
-1. Replace `@NotOffered()` on its controller by `@RequiresSync()`. The route then answers `SYNC_PAUSED` when sync is off, and
+1. Put `@RequiresSync()` on its controller. The route then answers `SYNC_PAUSED` when sync is off, and
    `UPDATE_REQUIRED` to a phone that is too old. A route that signs out or deletes has neither: leaving always works.
    `GET /v1/account` has neither as well, because the website reads there which account it deletes.
 2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
@@ -32,7 +32,7 @@ written. `POST /v1/account/calendar-matches` exists, and answers `503 NOT_OFFERE
    `ACCOUNT_DELETED`, `ACCOUNT_NOT_STARTED` or `OTHER_ACCOUNT` before the route runs. It read the account outside your transaction:
    lock the row and read it again before you write.
 3. Otherwise keep `@SignedInRoute()`, and take the person with `@SignedInPerson() person: AccountIdentity`.
-4. Move the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
+4. Add the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
 5. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
 6. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
 
@@ -45,6 +45,27 @@ device keeps the change. What the kind does beside its fields goes in `open`, ne
 
 A text of a student never leaves the database except in the answer. An error of Postgres often repeats a whole row, so an error of
 a sync goes through `withoutContent`. `sync/report/sync-telemetry.test.ts` proves it.
+
+## Calendars
+
+An item of the kind `calendar` is a subscription: the name, the visibility and the colour this student gave. The calendar itself is a
+row of `calendar` that other people may have too. `account_calendar` links the two, and nothing in `sync` changes or deletes that row.
+
+- **A link is only made by a token.** The change that creates the item carries it as `link`. A wrong token and a calendar that was
+  deleted both answer `calendar_not_found`. The token is stored nowhere, and a school address is read only to compute its key.
+- **The same calendar** is the same cleaned address, school and import settings: `addressKeyOf`. The key holds the id of the account, so
+  accounts cannot be compared. The unique index `UQ_account_calendar_live_address` is the last guard; the lock of the account comes first.
+- **A live link keeps its calendar.** The job for unused calendars leaves every calendar with a live row in `account_calendar`. When an item
+  is removed, its link gets a `deletedAt`, and the daily cleanup of the sync deletes the row 30 days later with the texts of the item. An
+  ended link keeps nothing: when nobody used the calendar for a year, the job deletes it and the row. If support then brings the item back,
+  it is shown with `calendar: null`, and the student adds the calendar again.
+- **Locks.** A new link takes `FOR KEY SHARE` on the calendar before it reads it. Code that deletes a calendar locks the row, then looks for
+  a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
+- When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`. A row of
+  `calendar` with a `deletedAt` counts as gone too, by the rule of `not_found` in `POST /v1/calendars/sync`.
+- **Added again.** An edit of such an item may carry `link`. It is used only when the calendar is gone and the token finds one. The item then
+  gets a new version, or is merged into the one that has the same calendar. In every other case the token is ignored, and never a reason to
+  refuse the edit.
 
 ## Starting and deleting
 

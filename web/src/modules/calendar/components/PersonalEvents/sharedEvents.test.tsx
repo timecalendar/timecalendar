@@ -10,7 +10,7 @@ import examples from "@timecalendar/client-core/examples/events.json"
 import { startOfDay } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
-import { newEventStart } from "../../business/personalEvents"
+import { eventFieldsOfRow, newEventStart } from "../../business/personalEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import { openTestWorkspace } from "../../testing/workspace"
 import { PersonalEventEditor } from "./PersonalEventEditor"
@@ -157,7 +157,6 @@ describe("the website's form, on the examples shared with the phone", () => {
         description: null,
       }
       const added = await workspaceActions.addPersonalEvent(before)
-      const change = vi.spyOn(workspaceActions, "changePersonalEvent")
       const onClose = openForm(
         {
           ...before,
@@ -190,9 +189,28 @@ describe("the website's form, on the examples shared with the phone", () => {
       await userEvent.click(
         screen.getByRole("button", { name: "Continuer la modification" }),
       )
+      // Another tab changes everything: only what was typed here is saved.
+      const elsewhere: EventFields = {
+        title: "Cinéma",
+        color: "#795548",
+        time: {
+          startsAt: new Date("2027-01-01T09:00:00.000Z"),
+          endsAt: new Date("2027-01-01T10:00:00.000Z"),
+        },
+        location: "Ailleurs",
+        description: "Tarif réduit",
+      }
+      await workspaceActions.changePersonalEvent(added!.value, elsewhere)
       await save()
       await waitFor(() => expect(onClose).toHaveBeenCalled())
-      expect(Object.keys(change.mock.calls[0]?.[1] ?? {})).toEqual(saved)
+      const after = eventFieldsOfRow(events()[0]!)
+      expect(
+        Object.keys(after).filter(
+          (name) =>
+            JSON.stringify(after[name as keyof EventFields]) !==
+            JSON.stringify(elsewhere[name as keyof EventFields]),
+        ),
+      ).toEqual(saved)
     },
   )
 })

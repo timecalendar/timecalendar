@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AccountRows } from "../../sync/store/accountRows"
 import { createAccountStore } from "../../sync/store/accountStore"
+import { join } from "../../sync/testing/memory"
 import { queueEdit } from "../../sync/testing/queueEdit"
 import { buildTaskList, type TaskList } from "../business/taskList"
 import { countTasksLeftBy } from "../business/tasks"
@@ -42,12 +43,13 @@ const eventFields: EventFields = {
 
 /** The storage of an account that was joined in this browser. */
 const openAccountBackend = async (): Promise<WorkspaceBackend> => {
-  const { workspace, begin } = createAccountStore(
+  const { workspace, storage, begin } = createAccountStore(
     createMemoryBackend<AccountRows>(),
     { keeps: "nothing", queueEdit },
   )
   await begin(new Map())
-  const account = { leavesNoTrace: true, keptIn: null, leave: () => {} }
+  await join(storage)
+  const account = { leavesNoTrace: true, check: () => {} }
   return { ...workspace, account }
 }
 

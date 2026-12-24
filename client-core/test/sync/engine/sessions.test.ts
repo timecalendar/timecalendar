@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type {
   AccountAnswer,
+  ErrorCode,
   JoinStep,
   NetworkAnswer,
   OfferedText,
@@ -27,10 +28,12 @@ import {
   OTHER_ACCOUNT,
   page,
   PERSON,
+  restart,
   row,
   SERVER,
   setTitle,
   task,
+  TASK,
 } from "./device"
 import { standInCompare } from "../simulator/compare"
 
@@ -50,6 +53,14 @@ const readAccount =
     answers = others.length > 0 ? others : [first]
     return Promise.resolve(first)
   }
+
+const getDownload = async ({
+  read,
+}: Awaited<ReturnType<typeof createDevice>>) => {
+  const { download } = await read()
+  if (!download) throw new Error("Nothing is held")
+  return download
+}
 
 /** What another tab writes when somebody else signs in there. */
 const OTHER: SyncOperation[] = [
@@ -347,6 +358,305 @@ describe("signing out", () => {
     expect(device.requests.at(-1)?.changes).toMatchObject([
       { set: { title: "Typed while signed out" } },
     ])
+  })
+})
+
+describe("leaving an account that a restore of the server erased", () => {
+  const EVENT_REF = { kind: "personalEvent", record: EVENT }
+  const TASK_REF = { kind: "task", record: TASK }
+  const failsWith = (code: ErrorCode) => (): NetworkAnswer<SyncAnswer> => ({
+    status: "error",
+    code,
+    retryAfter: null,
+  })
+  /** Everything was sent before the restore: the queue is empty. */
+  const erased = async (
+    ...[memory, records, rows]: Parameters<typeof joined>
+  ) => {
+    const device = await createDevice([
+      { do: "put", ...event({ title: "Of before joining" }) },
+      { do: "setAside", savedAt: iso(NOW) },
+      ...joined(memory, records ?? [event(), task("Call")], rows),
+    ])
+    device.answer(failsWith("ACCOUNT_NOT_STARTED"))
+    return device
+  }
+  type Device = Awaited<ReturnType<typeof erased>>
+
+  it("lists every item, although none waits to be sent", async () => {
+    const device = await erased()
+    const list = await device.client.prepareSignOut()
+    expect(device.client.getState().status).toBe("notStarted")
+    expect(list).toMatchObject({
+      waiting: [EVENT_REF, TASK_REF],
+      refused: [],
+      count: 2,
+    })
+  })
+
+  it.each([
+    ["signing out with `remove`", "remove"],
+    ["putting the copy back", "putBack"],
+  ] as const)("asks before %s", async (_, how) => {
+    const device = await erased()
+    const leave = (revision: string | number) =>
+      how === "remove"
+        ? device.client.signOut("remove", revision)
+        : device.client.putBack(revision)
+    const { revision: old } = await device.read()
+    await device.client.syncNow()
+    const before = await device.read()
+
+    const step = await leave(old)
+    expect(step).toEqual({
+      step: "ask",
+      list: {
+        waiting: [EVENT_REF, TASK_REF],
+        refused: [],
+        count: 2,
+        revision: before.revision,
+      },
+    })
+    expect(await device.read()).toEqual(before)
+
+    expect(await leave(before.revision)).toEqual({ step: "done" })
+    const after = await device.read()
+    expect(after.records).toEqual(
+      how === "remove" ? [] : [event({ title: "Of before joining" })],
+    )
+    expect([after.memory, after.setAside]).toEqual([null, null])
+  })
+
+  it("counts an item once, and no deletion that waits", async () => {
+    const refused = [{ field: "title", reason: "too_long" }] as const
+    const device = await erased({}, undefined, [
+      row({ refused }),
+      row({ id: "deletion", action: "delete", record: "gone", fields: [] }),
+    ])
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [TASK_REF],
+      refused: [EVENT_REF],
+      count: 2,
+    })
+  })
+
+  it.each<[string, (device: Device) => Promise<unknown>]>([
+    ["it signed out and kept its data", ({ client }) => client.signOut("keep")],
+    ["its session ended", ({ client }) => client.sessionEnded()],
+    ["the network stopped", ({ client }) => client.syncNow()],
+    [
+      "its version became too old",
+      ({ client, answer }) => {
+        answer(failsWith("UPDATE_REQUIRED"))
+        return client.syncNow()
+      },
+    ],
+  ])("still knows it after %s", async (_, happen) => {
+    const device = await erased()
+    await device.client.syncNow()
+    await happen(device)
+    expect(await device.client.putBack("old")).toMatchObject({
+      step: "ask",
+      list: { count: 2 },
+    })
+  })
+
+  it("lists the kept items of an account that was deleted elsewhere", async () => {
+    const device = await erased()
+    await device.client.accountDeleted()
+    const before = await device.read()
+    const { client } = device
+    expect(await client.putBack("old")).toMatchObject({ list: { count: 2 } })
+    await client.closeAccountDeleted()
+    const step = await client.putBack("old")
+    expect(step).toMatchObject({ step: "ask", list: { count: 2 } })
+    expect((await device.read()).records).toEqual(before.records)
+
+    const revision = step.step === "ask" ? step.list.revision : ""
+    expect(await client.putBack(revision)).toEqual({ step: "done" })
+    expect((await device.read()).records).toEqual([
+      event({ title: "Of before joining" }),
+    ])
+  })
+
+  it("lists nothing once the account is started again and has everything", async () => {
+    const answers = readAccount(
+      ok({ ...OPEN, status: "none", account: null }),
+      ok({ ...OPEN, status: "none", account: null }),
+    )
+    const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+    const device = await createDevice(joined(), {
+      network: {
+        readAccount: answers,
+        startAccount: () => Promise.resolve(ok({ ...OPEN, account: again })),
+      },
+    })
+    device.answer(failsWith("ACCOUNT_NOT_STARTED"))
+    await device.client.syncNow()
+    device.answer(page({ restores: [], position: 0, count: 0 }))
+    await device.client.beginJoin(IDENTITY)
+    expect((await device.client.answerJoin("add")).step).toBe("done")
+    device.answer(({ changes }) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({ id, status: "ok", version: 1 })),
+          records: [live(event(), 1)],
+          position: 1,
+        }),
+      ),
+    )
+    const { count, revision } = await device.client.prepareSignOut()
+    expect(count).toBe(0)
+    expect(await device.client.signOut("remove", revision)).toEqual({
+      step: "done",
+    })
+  })
+})
+
+describe("leaving before the comparison that follows a restore", () => {
+  const RESTORES = [{ epoch: EPOCH_A, position: 40 }]
+  const all = { count: 2 }
+  /** The backup had the event and not the task. The queue is empty. */
+  const restored = async () => {
+    const device = await createDevice(
+      [
+        { do: "put", ...event({ title: "Of before joining" }) },
+        { do: "setAside", savedAt: iso(NOW) },
+        ...joined({}, [event(), task("Call")]),
+      ],
+      { network: { readAccount: readAccount(ok(OPEN)) } },
+    )
+    device.answer(restart(EPOCH_B, RESTORES))
+    return device
+  }
+  const onlyEvent = {
+    epoch: EPOCH_B,
+    restores: RESTORES,
+    records: [live(event(), 40)],
+    position: 40,
+  }
+  const cut = { more: true, count: null } as const
+  const firstPage = page({ ...onlyEvent, ...cut })
+
+  it("lists every item when the network stops in the download", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    const list = await device.client.prepareSignOut()
+    expect(list).toMatchObject(all)
+    const step = await device.client.signOut("remove", "old")
+    expect(step).toMatchObject({ step: "ask", list: all })
+    expect(await device.client.signOut("remove", list.revision)).toEqual({
+      step: "done",
+    })
+  })
+
+  it("lists a deletion that waits: its item is still in the account", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    await device.client.syncNow()
+    await device.save([{ do: "delete", kind: "personalEvent", record: EVENT }])
+    // The task of the event went with it.
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [{ kind: "personalEvent", record: EVENT }],
+      count: 1,
+    })
+  })
+
+  it("still knows it signed out, and after a sign-in that fails", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    await device.client.syncNow()
+    await device.client.signOut("keep")
+    expect(await device.client.putBack("old")).toMatchObject({ list: all })
+
+    device.answer(firstPage)
+    expect(await device.client.beginJoin(IDENTITY)).toMatchObject({
+      step: "failed",
+      reason: "offline",
+    })
+    expect(await device.client.putBack("old")).toMatchObject({ list: all })
+    // The pages that came are not kept.
+    expect(await device.storage.readDownload()).toEqual([])
+  })
+
+  it("lists what the server lost once the comparison is done", async () => {
+    const device = await restored()
+    device.answer(page({ ...onlyEvent, count: 1 }))
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [{ kind: "task", record: TASK }],
+      count: 1,
+    })
+  })
+
+  it("resumes at the next sign-in, and has nothing to list", async () => {
+    const device = await restored()
+    await device.client.syncNow()
+    await device.client.signOut("keep")
+    const whole = page({
+      epoch: EPOCH_B,
+      restores: RESTORES,
+      records: [live(event(), 39), live(task("Call"), 40)],
+      position: 40,
+      count: 2,
+    })
+    device.answer(whole)
+    expect((await device.client.beginJoin(IDENTITY)).step).toBe("done")
+    device.answer(page({ epoch: EPOCH_B, position: 40, count: 2 }))
+    expect(await device.client.prepareSignOut()).toMatchObject({ count: 0 })
+  })
+
+  it("joins another account after it", async () => {
+    const other = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+    const device = await restored()
+    await device.client.syncNow()
+    await device.client.signOut("keep")
+    const tab = await createDevice(
+      [
+        { do: "hold", download: await getDownload(device), records: [] },
+        ...joined({ status: "kept" }),
+      ],
+      {
+        network: { readAccount: readAccount(ok({ ...OPEN, account: other })) },
+      },
+    )
+    tab.answer(page({ restores: [], records: [], position: 0, count: 0 }))
+    expect((await tab.client.beginJoin(IDENTITY)).step).toBe("ask")
+  })
+
+  it("trusts the queue in a download that has another reason", async () => {
+    const device = await createDevice(joined({ format: 0 }))
+    device.answer(page({ ...onlyEvent, ...cut, epoch: EPOCH_A }))
+    expect(await device.client.prepareSignOut()).toMatchObject({ count: 0 })
+    expect((await device.read()).download).not.toBeNull()
+  })
+})
+
+describe("putting the copy back", () => {
+  const withCopy = () =>
+    createDevice([
+      { do: "put", ...event({ title: "Of before joining" }) },
+      { do: "setAside", savedAt: iso(NOW) },
+      ...joined(),
+    ])
+
+  it("is one write with `putBack` alone, and none after it", async () => {
+    const device = await withCopy()
+    const apply = vi.spyOn(device.storage, "apply")
+    const { revision } = await device.read()
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    expect(apply.mock.calls).toEqual([[[{ do: "putBack" }], revision]])
+  })
+
+  it("writes nothing when it asks", async () => {
+    const device = await withCopy()
+    const { revision } = await device.read()
+    await device.save([setTitle("Not sent")])
+    const apply = vi.spyOn(device.storage, "apply")
+    expect(await device.client.putBack(revision)).toMatchObject({
+      step: "ask",
+      list: { count: 1 },
+    })
+    expect(apply).not.toHaveBeenCalled()
   })
 })
 

@@ -6,8 +6,8 @@ import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import { useToast } from "@/lib/useToast"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
@@ -28,6 +28,7 @@ export function SubjectsManagerSheet({
   onClose,
 }: SubjectsManagerSheetProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [query, setQuery] = useState("")
   const customizedCount = subjects.filter((s) => s.isCustomized).length

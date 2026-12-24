@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import {
   changedEventFields,
   eventFieldsOf,
   type EventFormValues,
 } from "@timecalendar/client-core/events"
+import { useToast } from "@/lib/useToast"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { useFormActions, useWorkspaceStore } from "../../store/calendarStore"
 import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
 
 export type PersonalEventEditorProps = {
@@ -24,7 +24,9 @@ export function PersonalEventEditor({
   onPlaced,
 }: PersonalEventEditorProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
+  const actions = useFormActions()
   const gone = useWorkspaceStore(
     (state) =>
       eventId !== null &&
@@ -39,7 +41,7 @@ export function PersonalEventEditor({
   }
 
   const add = async (values: EventFormValues) => {
-    const saved = await workspaceActions.addPersonalEvent(eventFieldsOf(values))
+    const saved = await actions.addPersonalEvent(eventFieldsOf(values))
     if (!saved) return
     onPlaced(values.startsAt)
     finish(t("personalEvents.added"), saved.undo)
@@ -50,7 +52,7 @@ export function PersonalEventEditor({
     if (eventId === null || gone) return add(values)
     const changes = changedEventFields(values, initial)
     if (Object.keys(changes).length === 0) return onClose()
-    const saved = await workspaceActions.changePersonalEvent(eventId, changes)
+    const saved = await actions.changePersonalEvent(eventId, changes)
     if (!saved) return
     // Another tab removed it before this one heard of it.
     if (!saved.value) return add(values)

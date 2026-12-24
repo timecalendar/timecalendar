@@ -3,12 +3,12 @@ import Box from "@mui/material/Box"
 import Tab from "@mui/material/Tab"
 import Tabs from "@mui/material/Tabs"
 import Typography from "@mui/material/Typography"
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useToast } from "@/lib/useToast"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { useWorkspaceStore } from "../../store/calendarStore"
+import { useFormActions, useWorkspaceStore } from "../../store/calendarStore"
 import {
   isCalendarLimitReached,
   MAX_CALENDARS,
@@ -16,7 +16,7 @@ import {
 import type { AddCalendarTab, SavedCalendar } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalImport } from "./IcalImport"
-import { ReplacedCalendarContext } from "./replacedCalendar"
+import { ImportTargetContext } from "./replacedCalendar"
 import { SchoolTab } from "./SchoolTab"
 
 export type AddCalendarDialogProps = {
@@ -39,9 +39,15 @@ export function AddCalendarDialog({
   replaces = null,
 }: AddCalendarDialogProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()
+  const actions = useFormActions()
+  const target = useMemo(
+    () => ({ replaced: replaces, actions }),
+    [replaces, actions],
+  )
   // One added again takes the place of the old one.
   const limitReached =
     useWorkspaceStore(isCalendarLimitReached) && replaces === null
@@ -79,7 +85,7 @@ export function AddCalendarDialog({
           {t("addCalendar.limitReached", { max: MAX_CALENDARS })}
         </Alert>
       ) : (
-        <ReplacedCalendarContext value={replaces}>
+        <ImportTargetContext value={target}>
           {replaces && (
             <Typography variant="body2" sx={{ color: "text.secondary", mb: 3 }}>
               {t("missingCalendar.dialogBody")}
@@ -111,7 +117,7 @@ export function AddCalendarDialog({
             {tab === "school" && <SchoolTab onDone={done} />}
             {tab === "ical" && <IcalImport onDone={done} />}
           </Box>
-        </ReplacedCalendarContext>
+        </ImportTargetContext>
       )}
     </ResponsiveSheet>
   )

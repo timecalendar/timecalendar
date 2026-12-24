@@ -5,7 +5,7 @@ import { expect, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import type { AccountSession } from "../data/accountSource"
 import { AccountPlaces } from "./AccountPlaces"
-import { type FakeAccount, makeAccount } from "./fakeAccount"
+import { type FakeAccount, type FakePage, makeAccount } from "./fakeAccount"
 
 // For the tests of the dialogs, reached and left with the keyboard. The stories
 // show the same steps on a screen of 390 pixels.
@@ -16,8 +16,9 @@ configure({ asyncUtilTimeout: 10_000 })
 export const open = (
   scene: Partial<StandInScene> = {},
   session: Partial<AccountSession> = {},
+  page: FakePage = {},
 ) => {
-  const account = makeAccount(scene, session)
+  const account = makeAccount(scene, session, page)
   renderWithProviders(<AccountPlaces account={account} />)
   return account
 }
@@ -33,13 +34,13 @@ const named = (name: string | RegExp) =>
 export const dialog = (name: string | RegExp) =>
   screen.findByRole("dialog", { name: named(name) })
 
-/** The page that took the place of the calendar, which has the focus. */
+/** The page that took the place of the calendar, whose title has the focus. */
 export async function gonePage(name: string) {
   const page = await screen.findByRole("main", { name })
   expect(screen.getAllByRole("main")).toEqual([page])
   expect(screen.queryByRole("menuitem")).toBeNull()
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(page).toHaveFocus()
+  expect(screen.getByRole("heading", { level: 1, name })).toHaveFocus()
   return page
 }
 

@@ -7,38 +7,61 @@ export class DataRetentionRepository {
 
   /**
    * Deletes inactive calendars (older than cutoff) and any legacy soft-deleted
-   * calendars (`deletedAt IS NOT NULL`). Uses `FOR UPDATE SKIP LOCKED` plus a
-   * re-checked eligibility predicate on DELETE so a calendar concurrently
-   * refreshed by a sync request is never deleted.
+   * calendars (`deletedAt IS NOT NULL`), except those an account holds. Only a
+   * live link holds one: a calendar removed from its accounts goes after a year
+   * without use, as the privacy policy says, and its ended links too.
+   *
+   * The first query locks its rows with `FOR UPDATE SKIP LOCKED`: a calendar that
+   * somebody refreshes, or adds to an account, at this moment is left alone, and
+   * no locked one can change after that. It may still miss a link that was
+   * committed after it began, because its lock does not read `account_calendar`
+   * again. The last query begins later and sees every such link: a new one
+   * needs the calendar, so it waits for this transaction.
+   *
+   * The ended links go with their calendar, and the deletion of their account
+   * takes them in another order. So this never waits for one: a calendar with an
+   * ended link that somebody else holds is left for the next run.
    */
-  async deleteInactiveCalendarsBatch(
-    cutoff: Date,
-    limit: number,
-  ): Promise<number> {
-    const [{ count }] = await this.dataSource.query<{ count: number }[]>(
-      `WITH doomed AS (
-         SELECT "id"
-         FROM "calendar"
-         WHERE COALESCE("lastAccessedAt", "updatedAt", "createdAt") < $1
-            OR "deletedAt" IS NOT NULL
-         ORDER BY COALESCE("lastAccessedAt", "updatedAt", "createdAt") ASC
+  deleteInactiveCalendarsBatch(cutoff: Date, limit: number): Promise<number> {
+    return this.dataSource.transaction("READ COMMITTED", async (manager) => {
+      const inactive: { id: string }[] = await manager.query(
+        `SELECT c."id"
+         FROM "calendar" c
+         WHERE (COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") < $1
+            OR c."deletedAt" IS NOT NULL)
+           AND NOT EXISTS (
+             SELECT 1 FROM "account_calendar" l
+             WHERE l."calendarId" = c."id" AND l."deletedAt" IS NULL)
+         ORDER BY COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") ASC
          LIMIT $2
-         FOR UPDATE SKIP LOCKED
-       ),
-       deleted AS (
-         DELETE FROM "calendar" c
-         USING doomed d
-         WHERE c."id" = d."id"
-           AND (
-             COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") < $1
-             OR c."deletedAt" IS NOT NULL
-           )
-         RETURNING c."id"
-       )
-       SELECT count(*)::int AS "count" FROM deleted`,
-      [cutoff, limit],
-    )
-    return count
+         FOR UPDATE OF c SKIP LOCKED`,
+        [cutoff, limit],
+      )
+      if (inactive.length === 0) return 0
+      const ids = inactive.map(({ id }) => id)
+      const ended: { accountId: string; subscriptionId: string }[] =
+        await manager.query(
+          `SELECT "accountId", "subscriptionId" FROM "account_calendar"
+           WHERE "calendarId" = ANY($1::uuid[]) AND "deletedAt" IS NOT NULL
+           FOR UPDATE SKIP LOCKED`,
+          [ids],
+        )
+      // Any other link keeps its calendar: a live one, or one held elsewhere.
+      const [, deleted]: [unknown, number] = await manager.query(
+        `DELETE FROM "calendar" c
+         WHERE c."id" = ANY($1::uuid[]) AND NOT EXISTS (
+           SELECT 1 FROM "account_calendar" l
+           WHERE l."calendarId" = c."id"
+             AND (l."accountId", l."subscriptionId") NOT IN (
+               SELECT * FROM unnest($2::uuid[], $3::text[])))`,
+        [
+          ids,
+          ended.map(({ accountId }) => accountId),
+          ended.map(({ subscriptionId }) => subscriptionId),
+        ],
+      )
+      return deleted
+    })
   }
 
   async deleteOldCalendarLogsBatch(

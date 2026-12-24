@@ -7,18 +7,25 @@ export type ContentsLineUIProps = {
   contents: Contents
 }
 
-/** "L3 Info · 4 personal events, 7 tasks". What is empty is not counted. */
+/**
+ * "L3 Info · 4 personal events, 7 tasks". What is empty is not counted. The rest
+ * is only named when there is nothing else: the line is never missing.
+ */
 export function ContentsLineUI({ title, contents }: ContentsLineUIProps) {
   const { t } = useTranslation("account")
-  const { calendars, personalEvents, tasks, subjects } = contents
-  const counts = [
+  const { calendars, personalEvents, tasks, subjects, classMarks } = contents
+  const list = (...counts: (string | false)[]) =>
+    counts.filter(Boolean).join(", ")
+  const counts = list(
     personalEvents > 0 && t("joining.events", { count: personalEvents }),
     tasks > 0 && t("joining.tasks", { count: tasks }),
-  ].filter(Boolean)
-  const names = calendars.join(", ")
+  )
   const text =
-    [names, counts.join(", ")].filter(Boolean).join(" · ") ||
-    (subjects > 0 && t("joining.subjects", { count: subjects }))
+    [calendars.join(", "), counts].filter(Boolean).join(" · ") ||
+    list(
+      subjects > 0 && t("joining.subjects", { count: subjects }),
+      classMarks > 0 && t("joining.classMarks", { count: classMarks }),
+    )
   if (!text) return null
   return (
     <Typography sx={{ overflowWrap: "anywhere" }}>

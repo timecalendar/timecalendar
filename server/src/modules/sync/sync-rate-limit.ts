@@ -12,6 +12,13 @@ export const SYNC_RATE_LIMIT = {
   ttl: 60_000,
 }
 
+/** Asked once when a device joins, and again when the network failed. */
+export const CALENDAR_MATCHES_RATE_LIMIT = {
+  name: "calendar-matches",
+  limit: 10,
+  ttl: 60_000,
+}
+
 /** One person has one account. The limiter keeps only a hash of this text. */
 export const identifyPerson = (request: unknown): string | null => {
   const { accountIdentity } = request as RequestWithIdentity
