@@ -92,6 +92,7 @@ When a device joins an account, the account's value is kept, and the student is 
 - When a deletion made on one device throws away text typed on another, every device that held the item, the one where
   it was typed included, offers it back
   once, with one rare case written in D02. The offer lasts 30 days after the deletion.
+  Removing the data from a device ends the offer on it, and the student is told before confirming.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
   loss accepted above. When two devices then hold different values of one field, the first one to sync decides. An
   item deleted since the backup can come back.
@@ -144,7 +145,7 @@ expects, and only that.
   stored in the browser, and the session ends on our side after 12 hours at most, even if the
   browser restores its tabs. The page says that Google or Apple may still be signed in.
 - Signing out on the web always removes the student's data from that browser. If some edits were
-  not sent, the student is told before confirming.
+  not sent, or the browser still offers a text thrown away by a deletion, the student is told before confirming.
 - The account can be deleted in the app, on the web, and from a public page that works without the
   app. After deletion, the live database holds no account, no email address and nothing the student
   typed. School calendars that their devices still use stay, with no link to the account. Each phone and tablet

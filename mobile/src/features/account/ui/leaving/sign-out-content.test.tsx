@@ -174,7 +174,7 @@ it("does nothing when it closes while the changes are sent", async () => {
   await press(REMOVE)
   expect(screen.getByTestId("sign-out-sending")).toBeOnTheScreen()
   await view.unmount()
-  answer({ waiting: [], refused: [], count: 0, revision: 0 })
+  answer({ waiting: [], refused: [], offered: [], count: 0, revision: 0 })
   await settle()
   expect(client.calls).toEqual([])
   expect(client.getState().status).toBe("upToDate")

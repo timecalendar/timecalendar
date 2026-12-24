@@ -74,10 +74,11 @@ const args: Props = {
   },
 }
 
-const list = { ...NOT_IN_ACCOUNT, revision: 1 }
+const list = { ...NOT_IN_ACCOUNT, offered: [], revision: 1 }
 const refusedList = {
   waiting: [],
   refused: NOT_IN_ACCOUNT.refused,
+  offered: [],
   count: 1,
   revision: 1,
 }

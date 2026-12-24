@@ -229,12 +229,38 @@ describe("the stand-in client", () => {
     const { revision } = await client.prepareSignOut()
     client.show({ notInAccount: NOT_IN_ACCOUNT })
     const asked = await client.signOut("remove", revision)
-    expect(asked).toMatchObject({ step: "ask", list: NOT_IN_ACCOUNT })
+    expect(asked).toMatchObject({
+      step: "ask",
+      list: { ...NOT_IN_ACCOUNT, offered: [] },
+    })
     expect(await client.putBack(revision)).toEqual(asked)
     expect(client.getState()).toEqual(STATES.upToDate)
     if (asked.step !== "ask") throw new Error("It must ask")
     await client.signOut("remove", asked.list.revision)
     expect(client.getState()).toEqual(STATES.signedOut)
+  })
+
+  it("counts the texts that it offers, and asks again when they change", async () => {
+    const [event, task] = OFFERS
+    if (!event || !task) throw new Error("Two offers are needed")
+    const isRefused = { kind: event.kind, record: event.record }
+    const client = createStandInClient({
+      state: STATES.upToDate,
+      notInAccount: { waiting: [], refused: [isRefused], count: 1 },
+      offers: [event],
+    })
+    const { revision, ...list } = await client.prepareSignOut()
+    expect(list).toMatchObject({ offered: [event], count: 1 })
+    client.show({ offers: OFFERS })
+    expect(await client.signOut("remove", revision)).toMatchObject({
+      step: "ask",
+      list: { offered: OFFERS, count: 2 },
+    })
+    client.show({ notInAccount: { waiting: [], refused: [], count: 0 } })
+    expect(await client.putBack(revision)).toMatchObject({
+      step: "ask",
+      list: { offered: OFFERS, count: 2 },
+    })
   })
 
   it("lists what was refused, and restores or closes a text", async () => {

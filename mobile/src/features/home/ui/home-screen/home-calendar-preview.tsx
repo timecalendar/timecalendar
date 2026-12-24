@@ -231,7 +231,7 @@ export function HomeEventTile({
   showDuration = true,
 }: HomeEventTileProps) {
   const { t } = useTranslation()
-  const { menuRef, onLongPress } = useHomeEventMenuTrigger()
+  const { menuRef, androidMenuMounted, onLongPress } = useHomeEventMenuTrigger()
   const inGrid = tileHeight !== undefined
 
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
@@ -261,6 +261,7 @@ export function HomeEventTile({
       event={event}
       commands={commands}
       menuRef={menuRef}
+      androidMenuMounted={androidMenuMounted}
       style={inGrid ? styles.tileFill : undefined}
     >
       <EventSurface
