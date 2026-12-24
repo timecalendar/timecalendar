@@ -43,6 +43,8 @@ export const EXCEPTIONS = {
     "D02, 2 (a): a change whose answer was lost goes again after the server forgot its id (180 days), and replaces one that had seen it",
   damaged:
     "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
+  secondLink:
+    "D02, 7: a calendar that the server lost was added again on two devices with two links, and the first to arrive stays",
   sentAgain:
     "D02, 2 (b): a creation carried the value of a later edit, and that edit goes again after its clock was changed: it replaces one that had seen it",
 } as const
@@ -142,6 +144,9 @@ const emptyPending = (): Pending => ({
   deletions: new Set(),
   fills: new Set(),
 })
+/** What goes with a copy of a device, or with its backup. */
+type Remembered = Pending & { readonly isDamaged: boolean }
+
 const copyOf = ({ writes, deletions, fills }: Pending): Pending => ({
   fills: new Set(fills),
   writes: new Map(writes),
@@ -150,6 +155,8 @@ const copyOf = ({ writes, deletions, fills }: Pending): Pending => ({
 
 const DAY = 24 * 60 * 60 * 1000
 const NOTHING = "null"
+/** The calendar behind a subscription, judged like a field that was typed. */
+const LINK = "link"
 /** A field never set and a field cleared look the same to a student. */
 const encode = (value: Fields[string] | undefined) =>
   JSON.stringify(value ?? null)
@@ -160,6 +167,8 @@ const eventOf = (fields: Fields) => {
   const { personalEvent } = (fields.owner ?? {}) as { personalEvent?: string }
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
 }
+const isLink = (write: { what: string }) => fieldOf(write) === LINK
+const linkOf = ({ calendar }: LocalRecord) => calendar?.token ?? null
 /** A text that no account accepts, for the action `tooLong`. */
 const REFUSED = "too long "
 export const makeRefused = (id: number) => `${REFUSED}${id} `.padEnd(1001, "x")
@@ -267,11 +276,15 @@ export class Judge {
 
   // --- Names -----------------------------------------------------------------
 
-  /** Two imports of one school link are the same calendar for a student. */
+  /**
+   * Two imports of one school link are the same calendar for a student. One that
+   * the server lost keeps its name.
+   */
   #nameOf(key: string, { kind, calendar }: LocalRecord): string {
-    return kind === "calendar" && calendar
+    if (kind !== "calendar") return key
+    return calendar
       ? `calendar/${this.#addressOf(calendar.token)}`
-      : key
+      : (this.#names.get(key) ?? key)
   }
 
   #namesOf(dump: Dump): Set<string> {
@@ -279,10 +292,10 @@ export class Judge {
   }
 
   #fieldsOf(dump: Dump, name: string): Fields | undefined {
-    const direct = dump.get(name)
-    if (direct || kindOf(name) !== "calendar") return direct?.fields
+    if (kindOf(name) !== "calendar") return dump.get(name)?.fields
     for (const [key, record] of dump)
-      if (this.#nameOf(key, record) === name) return record.fields
+      if (this.#nameOf(key, record) === name)
+        return { ...record.fields, [LINK]: linkOf(record) }
     return undefined
   }
 
@@ -362,14 +375,20 @@ export class Judge {
         this.#side(account).allowed.add(name)
         this.#side(account).known.add(name)
       }
-      const names = new Set([
-        ...Object.keys(record.fields),
-        ...Object.keys(old?.fields ?? {}),
-      ])
+      // The link of a new calendar says nothing: only one added again does.
+      const isLinked = old !== undefined && linkOf(old) !== linkOf(record)
+      const [now, then] = [record, old].map((one) => ({
+        ...one?.fields,
+        ...(isLinked && one && { [LINK]: linkOf(one) }),
+      })) as [Fields, Fields]
+      const names = new Set([...Object.keys(now), ...Object.keys(then)])
       for (const field of names) {
-        const value = encode(record.fields[field])
-        const previous = old ? encode(old.fields[field]) : null
-        if (previous === value || (!old && value === NOTHING)) continue
+        const value = encode(now[field])
+        const previous = old ? encode(then[field]) : null
+        // Adding a calendar again shows it, also when it was shown here.
+        const isSaid = isLinked && field === "visible"
+        if (previous === value && !isSaid) continue
+        if (!old && value === NOTHING) continue
         const what = `${name}.${field}`
         const replaced = pending.writes.get(what) ?? null
         const under = replaced ?? this.#findTakenAway(what, previous)
@@ -581,6 +600,20 @@ export class Judge {
 
   // --- What the engine does --------------------------------------------------
 
+  /**
+   * A device held a download of before a restore, where the item was deleted
+   * already, so it takes its own deletion for done. The restore brings the item
+   * back, for this deletion as for the one that the account had.
+   */
+  droppedBefore(device: number, items: ReadonlySet<string>): void {
+    for (const deletion of this.#pendingOf(device).deletions)
+      if (
+        items.has(deletion.key) &&
+        !this.#side(deletion.account).dead.has(deletion.key)
+      )
+        this.#excuseDeletion(deletion, "restoredItem")
+  }
+
   /** Until the account has it, no download takes an own change off the screen. */
   received(
     device: number,
@@ -620,6 +653,11 @@ export class Judge {
       }
       if (is === was || !isItemHere || was !== write.value || is === undefined)
         continue
+      // The account has a calendar already, and the server ignored this link.
+      if (isLink(write) && write.isCompared) {
+        writes.delete(what)
+        continue
+      }
       const isReplaced = (this.#writes.get(what) ?? []).some(
         (other) =>
           other.value === is &&
@@ -701,7 +739,8 @@ export class Judge {
       (write) =>
         write.account === account && sent.get(write.what) === write.value,
     )
-    for (const write of settled) write.isCompared ||= dump.has(write.key)
+    for (const write of settled)
+      write.isCompared ||= dump.has(write.key) || isLink(write)
     const accepted = new Set(
       settled.filter(
         (write) => this.#valueIn(dump, write.what) === write.value,
@@ -859,11 +898,15 @@ export class Judge {
     }
   }
 
-  remember = (device: number): Pending => copyOf(this.#pendingOf(device))
+  remember = (device: number): Remembered => ({
+    ...copyOf(this.#pendingOf(device)),
+    isDamaged: this.#damaged.has(device),
+  })
 
-  copied(to: number, from: number, pending: Pending, dump: Dump): void {
+  copied(to: number, from: number, pending: Remembered, dump: Dump): void {
     this.#copies.set(to, from)
     this.#pending.set(to, copyOf(pending))
+    if (pending.isDamaged) this.#damaged.add(to)
     this.returned(dump)
   }
 
@@ -996,7 +1039,8 @@ export class Judge {
         const key = `${kind}/${record}`
         const name = this.#names.get(key) ?? key
         if (change.delete) return [[key, ""]]
-        return Object.entries(set).map(([field, value]) => [
+        const sent = change.link ? { ...set, [LINK]: change.link } : set
+        return Object.entries(sent).map(([field, value]) => [
           `${name}.${field}`,
           encode(value),
         ])
@@ -1004,6 +1048,16 @@ export class Judge {
     )
 
   // --- The server ------------------------------------------------------------
+
+  /** A link of a lost calendar gives nothing any more, and wins over nothing. */
+  calendarsLost(tokens: ReadonlySet<string>): void {
+    const values = new Set([...tokens].map(encode))
+    const isLost = (write: Write) => isLink(write) && values.has(write.value)
+    for (const write of [...this.#writes.values()].flat())
+      if (isLost(write)) write.isFill = true
+    for (const { writes } of this.#pending.values())
+      for (const [what, write] of writes) if (isLost(write)) writes.delete(what)
+  }
 
   backedUp(): void {
     for (const { live, dead, reached, backUps } of this.#sides)
@@ -1063,7 +1117,9 @@ export class Judge {
           write.account !== account ||
           waiting.has(write) ||
           isInBackup ||
-          (givers.length > 0 &&
+          // No device gives a link back by itself.
+          (!isLink(write) &&
+            givers.length > 0 &&
             givers.every(({ dump: one }) => this.#holds(one, write)) &&
             !isPassed(write))
         isTaken ||= !isKept && wasThere(write)
@@ -1228,7 +1284,12 @@ export class Judge {
 
   /** The value typed last is there, and a value that was replaced never is. */
   #checkField(account: number, what: string, final: string): void {
-    const writes = this.#writes.get(what) ?? []
+    const { live } = this.#side(account)
+    // Two subscriptions merged: the one that stays keeps its own calendar.
+    const writes = (this.#writes.get(what) ?? []).filter(
+      (write) => !isLink(write) || live.has(write.key),
+    )
+    if (isLink({ what }) && writes.length === 0) return
     // Until a restore, an edit that replaces what it saw needs no clock.
     const counts = (write: Write) =>
       write.account === account &&
@@ -1238,7 +1299,7 @@ export class Judge {
     const sources = writes.filter(({ value }) => value === final)
     if (sources.length === 0) {
       // An address added again after its calendar was deleted starts afresh.
-      const { live, dead } = this.#side(account)
+      const { dead } = this.#side(account)
       const isOfDeleted = (write: Write) => {
         const key = this.#itemOf(write.key)
         const isGone =
@@ -1319,6 +1380,8 @@ export class Judge {
       if (later.account !== account || later.isFill) continue
       if (this.#side(account).dead.has(this.#itemOf(later.key))) continue
       if (later.excuse) used.push(later.excuse)
+      else if (isLink(later) && later.device !== source.device)
+        used.push("secondLink")
       // The item came back with its values, a calendar in place of another.
       else if (isBack || cameBack(later)) used.push("restoredItem")
       else if (isForgotten(later)) used.push("forgotten")

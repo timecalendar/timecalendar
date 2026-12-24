@@ -9,6 +9,7 @@ import {
 import { readGiven } from "./givenToAccount"
 import {
   importLegacyBlock,
+  newerMarksOf,
   rememberEdits,
   type Comparison,
 } from "./legacyImport"
@@ -293,7 +294,9 @@ export async function writeWorkspace<R>(
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))
       await saveMissing(verdicts())(unrecorded)
-      const search = await fillClassCopies(unrecorded, searches.get(backend))
+      const fillCopies = (known?: string) =>
+        fillClassCopies(unrecorded, known, held(), newerMarksOf)
+      let search = await fillCopies(searches.get(backend))
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes, isAccount, held))
       // The edit can make room for a calendar of the same block.
@@ -303,6 +306,8 @@ export async function writeWorkspace<R>(
           comparison,
           comparison.raw,
         )
+      // Now, as these timetables may not be saved.
+      if (draft.writes.has("timetables")) search = await fillCopies()
       const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
       const calendars = await unrecorded.all("calendars")
       const copies = await copyCutSubjects(

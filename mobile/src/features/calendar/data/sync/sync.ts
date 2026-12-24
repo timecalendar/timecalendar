@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { useCalendarSyncControllerSyncCalendars } from "@/api/generated/calendars/calendars"
+import { useCalendarSyncV1ControllerSyncCalendarsWithStatuses } from "@/api/generated/calendars/calendars"
 import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
@@ -15,11 +15,17 @@ import {
   recordRefreshSuccess,
   resetRefreshHistoryForTests,
 } from "./freshness"
+import { readRefreshAnswer } from "./refresh-answer"
 import { commitSync } from "./repository"
 import { tryDtoToRow } from "./types"
 
 export type CalendarSyncOutcome =
-  | { status: "events-ready"; metadata: "current" | "stale" }
+  | {
+      status: "events-ready"
+      metadata: "current" | "stale"
+      /** The ids of the calendars whose classes came. The others kept theirs. */
+      received: ReadonlySet<string>
+    }
   | { status: "no-calendars" }
   | { status: "failed"; reason: "remote-read" | "event-write" }
 
@@ -106,35 +112,43 @@ function failed(
 
 export function useSyncCalendars(): UseSyncCalendars {
   const { mutateAsync, reset: resetMutation } =
-    useCalendarSyncControllerSyncCalendars()
+    useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
   const [isSyncing, setIsSyncing] = useState(false)
   const [isError, setIsError] = useState(false)
 
   const runPass = async (): Promise<CalendarSyncOutcome> => {
     if (isScreenshotDemoActive()) {
-      return { status: "events-ready", metadata: "current" }
+      return {
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(),
+      }
     }
     try {
       const calendars = await findAllWithToken()
       const tokens = calendars.map((calendar) => calendar.token)
       if (tokens.length === 0) return { status: "no-calendars" }
 
-      const result = await mutateAsync({ data: { tokens } })
-      // Held tokens always come back as calendars. A non-array or an empty list
-      // is a broken answer (captive portal, proxy, server fault): replacing the
-      // table with it would wipe the offline timetable, so keep last-good rows.
-      if (!Array.isArray(result) || result.length === 0)
-        return failed("remote-read")
+      const answer = readRefreshAnswer(
+        await mutateAsync({ data: { tokens } }),
+        new Map(calendars.map(({ id, token }) => [token, id])),
+      )
 
+      // Those whose classes can replace the ones of the phone.
+      const received = new Set<string>()
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
         let skipped = 0
-        for (const { calendar, events } of result) {
+        for (const { calendar, events } of answer.calendars) {
+          const before = rows.length
           for (const event of events) {
             const row = tryDtoToRow(event, calendar.id)
             if (row === null) skipped += 1
             else rows.push(row)
           }
+          // Classes that are all unreadable are not an empty timetable.
+          if (rows.length > before || events.length === 0)
+            received.add(calendar.id)
         }
         if (skipped > 0) {
           recordUnknownError(
@@ -142,7 +156,7 @@ export function useSyncCalendars(): UseSyncCalendars {
             "calendar/sync-rows",
           )
         }
-        await commitSync(rows)
+        await commitSync(rows, { ...answer, received })
       } catch (error) {
         recordUnknownError(error, "calendar/sync")
         return failed("event-write")
@@ -153,27 +167,32 @@ export function useSyncCalendars(): UseSyncCalendars {
       void refreshNewestPage({ force: true })
 
       try {
-        const localNames = new Map(
-          calendars.map((calendar) => [calendar.id, calendar.name]),
+        const held = new Map(
+          calendars.map((calendar) => [calendar.id, calendar]),
         )
         // Every changed name in ONE transaction, after (and separate from) the
         // event commit: a failed rename never rolls the user's events back.
-        const renamed = result
-          .map(({ calendar }) => ({ id: calendar.id, name: calendar.name }))
-          .filter(({ id, name }) => localNames.get(id) !== name)
+        const renamed = answer.calendars.flatMap(
+          ({ calendar: { id, name } }) => {
+            const asked = held.get(id)
+            return asked?.name === name
+              ? []
+              : [{ id, name, subscriptionId: asked?.subscriptionId }]
+          },
+        )
         if (renamed.length > 0) await updateUserCalendarNames(renamed)
       } catch (error) {
         recordUnknownError(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         recordRefreshFailure()
-        return { status: "events-ready", metadata: "stale" }
+        return { status: "events-ready", metadata: "stale", received }
       }
 
       recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-      return { status: "events-ready", metadata: "current" }
+      return { status: "events-ready", metadata: "current", received }
     } catch {
-      // Token reads and remote fetches are recoverable. They never enter the
-      // transactional replacement, so last-good offline rows remain intact.
+      // Token reads, remote fetches and unclear answers are recoverable. They never
+      // enter the transactional replacement, so last-good offline rows remain intact.
       return failed("remote-read")
     }
   }

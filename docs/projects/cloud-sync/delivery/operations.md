@@ -7,8 +7,8 @@ Run `cloud-sync-ops-1`, generation 1. Backend: T3 Code delegated tasks, at most 
 | --- | --- | --- | --- | --- | --- | --- |
 | T53 | none | done | 1 | #743, repairs #747 | R1, by another model: findings fixed in #747 | none |
 | T49, server | none | done | 1 | #744 | before the merge, by another model: changes needed, all settled. One of them by the advisor: a failed refresh of one calendar is logged and does not fail the answer | run over HTTP and in a terminal. The rest with the two other parts |
-| T49, phone | T52, T43, T09 | started | 1 | | before the merge | required, emulator |
-| T49, website | T11, T49 server | done | 1 | #759 | before the merge, by another model, four rounds: all findings that lose data are fixed. The last small repair was read by the orchestrator only | passed in a browser on the second commit. Beside the phone: with the phone part |
+| T49, phone | T52, T43, T09 | done | 1 | #810 | before the merge, by another model, two rounds: 9 repairs, then 4. The last 4 were read by the orchestrator only | passed on an Android emulator beside the website: removed on one, lost on both, added again, deleted. Light, dark and large text. Not checked: iPhone, a screen reader by ear, real notifications |
+| T49, website | T11, T49 server | done | 1 | #759 | before the merge, by another model, four rounds: all findings that lose data are fixed. The last small repair was read by the orchestrator only | passed in a browser on the second commit, and beside the phone with #810 |
 | T02 | none | done | 1 | #752, repairs #803 | R8, first part: findings fixed in #803 | none |
 | T22 | T53 | done | 1 | #756, the label of the first password #760, the way back from Apple #801, the name of the provider #805 | R7: two small findings fixed in #788 | passed on a local login server with the theme |
 | T35 | none | done | 2 | #763, corrections of the advisor #766, contact messages #771 and their texts #781, #786, repairs #802 | R8, first part: sentences that were false before any account exists, fixed in #802 | none |
@@ -35,6 +35,9 @@ R8 has read T02 and T35. T36, T37 and T40 are read after their merge.
 
 The login server says which provider a sign-in came from (`identity_provider`). Checked on a local login server: the claim does not
 stay from one sign-in to the next. On preprod the password case is checked, the Google case is still open at the setup thread.
+
+Order for production: the server with #744 and #792 comes before any phone build or update with #810, because the phone now refreshes
+with `POST /v1/calendars/sync`. The thread "Before version 4" has this for its release steps.
 
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 

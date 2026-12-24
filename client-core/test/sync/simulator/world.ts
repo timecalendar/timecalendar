@@ -2,6 +2,7 @@ import type { ClassCopy } from "../../../src/classes"
 import { compare } from "../../../src/sync/comparison"
 import {
   type AnyChange,
+  type CalendarOnServer,
   type Edit,
   type ErrorCode,
   type Fields,
@@ -209,6 +210,10 @@ export class World {
   readonly #trace: (line: string) => void
   readonly #random = createRandom(7)
   readonly #addresses = new Map<string, string>()
+  /** The address of each subscription, also when its calendar is lost. */
+  readonly #subscriptions = new Map<string, string>()
+  /** Nobody adds these as a new subscription: two of them would merge. */
+  readonly #lostAddresses = new Set<string>()
   readonly #kept = new Map<number, Kept>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
@@ -347,6 +352,7 @@ export class World {
         const { log } = device.disk
         const written = log.length
         const before = await this.#dump(device)
+        const dropped = await this.#droppedBefore(device, operations)
         const result = await this.#commit(device.disk, operations, revision)
         const after = await this.#dump(device)
         // Otherwise the student wrote in the other tab between the two.
@@ -356,6 +362,8 @@ export class World {
             one.do === "putBack" ||
             (one.do === "erase" && one.parts.includes("records")),
         )
+        if (isAlone && !process.isStudent)
+          this.judge.droppedBefore(device.id, dropped)
         if (isAlone && !process.isStudent && !isErased)
           try {
             this.judge.received(device.id, device.account, before, after)
@@ -368,6 +376,34 @@ export class World {
         return result
       },
     }
+  }
+
+  /** The deletions that a download of before a restore says are done. */
+  async #droppedBefore(
+    { account, disk }: Device,
+    operations: readonly SyncOperation[],
+  ): Promise<ReadonlySet<string>> {
+    const course =
+      account === null ? null : this.server.getCourse(String(account))
+    const isOld = operations.some(
+      (one) => one.do === "remember" && one.memory.epoch !== course?.epoch,
+    )
+    if (!course || !isOld) return new Set()
+    const { queue } = await disk.storage.read([])
+    const deleted = new Set(
+      (await disk.storage.readDownload())
+        .filter((one) => "deleted" in one)
+        .map((one) => keyOf(one)),
+    )
+    const ids = new Set(
+      operations.flatMap((one) => (one.do === "unqueue" ? one.ids : [])),
+    )
+    return new Set(
+      queue
+        .filter(({ id, action }) => action === "delete" && ids.has(id))
+        .map((row) => keyOf(row))
+        .filter((key) => deleted.has(key)),
+    )
   }
 
   /** Runs what an app does until it ends or is killed. */
@@ -679,10 +715,25 @@ export class World {
   ): Promise<void> {
     const address = ADDRESSES[n % ADDRESSES.length] ?? ADDRESSES[0]
     const isHere = records.some(
-      ({ calendar }) =>
-        calendar && this.#addresses.get(calendar.token) === address,
+      (one) =>
+        one.kind === "calendar" &&
+        this.#subscriptions.get(one.record) === address &&
+        !this.#isMissing(one),
     )
-    if (isHere) return
+    if (isHere || this.#lostAddresses.has(address)) return
+    const calendar = this.#importCalendar(address)
+    const fields = {
+      name: this.#value("calendar", "name"),
+      visible: true,
+      ...(n >= ADDRESSES.length && { color: this.#value("calendar", "color") }),
+    }
+    const kind = "calendar"
+    const record = this.#newId()
+    this.#subscriptions.set(record, address)
+    await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
+  }
+
+  #importCalendar(address: string): CalendarOnServer {
     const token = `token-${++this.#ids}`
     const createdAt = new Date(this.#now).toISOString()
     const calendar = {
@@ -695,14 +746,36 @@ export class World {
     }
     this.#addresses.set(token, address)
     this.server.addCalendar(address, calendar)
-    const fields = {
-      name: this.#value("calendar", "name"),
-      visible: true,
-      ...(n >= ADDRESSES.length && { color: this.#value("calendar", "color") }),
-    }
-    const kind = "calendar"
-    const record = this.#newId()
+    return calendar
+  }
+
+  /** The app knows it: a request about that calendar finds nothing. */
+  #isMissing = ({ calendar }: LocalRecord) =>
+    !calendar || !this.server.hasCalendar(calendar.id)
+
+  /** The app sends no name: an old one must not get the time of now. */
+  async #addAgain(device: Device, n: number): Promise<void> {
+    const { records } = await device.disk.storage.read("all")
+    const missing = records.filter(
+      (one) => one.kind === "calendar" && this.#isMissing(one),
+    )
+    const found = missing[n % missing.length]
+    const address = this.#subscriptions.get(found?.record ?? "")
+    if (!found || address === undefined) return
+    const { kind, record } = found
+    const calendar = this.#importCalendar(address)
+    const fields = { visible: true }
     await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
+  }
+
+  #loseCalendar(n: number, isSeveral: boolean): void {
+    const address = ADDRESSES[n % ADDRESSES.length] ?? ADDRESSES[0]
+    const known = [...this.#subscriptions.values()].filter(
+      (one) => one === address,
+    )
+    if (known.length > 1 && !isSeveral) return
+    if (!isSeveral) this.#lostAddresses.add(address)
+    this.judge.calendarsLost(this.server.loseCalendars(address))
   }
 
   async #edit(
@@ -1433,6 +1506,8 @@ export class World {
           0,
           makeRefused(++this.#values),
         )
+      case "addAgain":
+        return this.#addAgain(device, action.n)
       case "delete":
         return this.#delete(device, this.#kindOf(action.kind), action.n)
       case "undo":
@@ -1495,11 +1570,14 @@ export class World {
       case "slow": {
         const other = this.devices[action.e % this.devices.length]
         const choice = this.#kindOf(action.kind)
+        const act = (one: Device) => {
+          if (action.does === "delete")
+            return this.#delete(one, choice, action.n)
+          if (action.does === "addAgain") return this.#addAgain(one, action.n)
+          return this.#edit(one, choice, action.n, action.field)
+        }
         device.onTheWay = async () => {
-          if (other && !other.isGone)
-            await (action.does === "delete"
-              ? this.#delete(other, choice, action.n)
-              : this.#edit(other, choice, action.n, action.field))
+          if (other && !other.isGone) await act(other)
           this.#now += action.minutes * MINUTE
         }
         return this.#syncWith(device, [action.fate], { rest: "offline" })
@@ -1558,6 +1636,8 @@ export class World {
         return
       case "restoreServer":
         return this.#restoreServer(action.back)
+      case "loseCalendar":
+        return this.#loseCalendar(action.n, action.several ?? false)
       case "forget":
         this.server.forgetChanges()
         this.#isForgetful = true
@@ -1673,7 +1753,8 @@ export class World {
       const fields = Object.entries(found.fields)
         .filter(([field]) => !refused.has(`${key}.${field}`))
         .toSorted(([a], [b]) => (a < b ? -1 : 1))
-      return JSON.stringify([fields, found.calendar?.token])
+      const isLost = this.#isMissing(found)
+      return JSON.stringify([fields, isLost ? null : found.calendar?.token])
     }
     const [mine, theirs] = [toDump(records), this.#readAccount(account)]
     for (const key of new Set([...mine.keys(), ...theirs.keys()]))

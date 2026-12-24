@@ -7,6 +7,7 @@ import {
   indexTimetable,
   matchClassMarks,
   type MatchedMarks,
+  type ShownClass,
   type Timetable,
   type TimetableClass,
 } from "@timecalendar/client-core/classes"
@@ -22,8 +23,7 @@ import { MAX_DISPLAYED_TITLE_LENGTH, MAX_TITLE_LENGTH } from "./longTitles"
 export type SchoolClass = CalendarEventData & { calendarId: string }
 
 /** A class on a screen, or the copy of one: what an edit on it needs. */
-export type MarkableClass = TimetableClass & {
-  end?: string | null
+export type MarkableClass = ShownClass & {
   /** The school's title, when `title` is the student's own. */
   originalTitle?: string
 }
@@ -37,6 +37,7 @@ export const asSchoolGives = ({
   end,
   location,
   calendarId,
+  hadTwin,
 }: MarkableClass) => ({
   uid,
   title: originalTitle ?? title,
@@ -44,6 +45,7 @@ export const asSchoolGives = ({
   end: end ?? null,
   location: location ?? null,
   calendarId: calendarId ?? null,
+  ...(hadTwin === undefined ? {} : { hadTwin }),
 })
 
 type Calendars = readonly { id: string; token: string }[]
@@ -82,6 +84,17 @@ export function findClassNow(
     shown
   )
 }
+
+/**
+ * Whether another class has its title and its time now. Details that stay open
+ * keep the answer: they then find their class again as its saved tasks do.
+ */
+export const hasTwin = (
+  event: MarkableClass,
+  calendars: Calendars,
+  timetables: WorkspaceState["eventCache"],
+) =>
+  copyClass(asSchoolGives(event), readTimetable(calendars, timetables))?.hadTwin
 
 export type CopiedMark = ClassMarkRow & { class: ClassCopy }
 

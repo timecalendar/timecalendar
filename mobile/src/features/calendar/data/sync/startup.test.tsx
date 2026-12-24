@@ -1,6 +1,6 @@
 // The passive refreshes, over the REAL sync and the real generated mutation: the
 // only fakes are the clock, AppState, the stored calendars and the request
-// itself, so every count below is a count of `POST /calendars/sync`.
+// itself, so every count below is a count of `POST /v1/calendars/sync`.
 import { act, renderHook } from "@testing-library/react-native"
 import { StrictMode } from "react"
 import { AppState, type AppStateStatus } from "react-native"
@@ -11,6 +11,7 @@ import {
   updateNames as updateUserCalendarNames,
 } from "@/features/calendar-sources/data/user-calendars"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { refreshAnswer } from "@/test-support/refresh-answer"
 
 import { FOREGROUND_RETRY_COOLDOWN_MS, REFRESH_AFTER_MS } from "./freshness"
 import * as repository from "./repository"
@@ -54,9 +55,12 @@ const requestedTokens = (index: number): string[] =>
 const answer = (_url: string, init: { body: string }) => {
   const { tokens } = JSON.parse(init.body) as { tokens: string[] }
   return Promise.resolve(
-    tokens
-      .filter(known)
-      .map((id) => ({ calendar: { id, token: id, name: id }, events: [] })),
+    refreshAnswer(
+      tokens
+        .filter(known)
+        .map((id) => ({ calendar: { id, token: id, name: id }, events: [] })),
+      { missing: tokens.filter((token) => !known(token)) },
+    ),
   )
 }
 const offline = () => Promise.reject(new Error("offline"))
@@ -272,9 +276,14 @@ describe("a return to the app", () => {
   })
 
   it("retries after 5 minutes when the events were stored but not the names", async () => {
-    mockFetch.mockImplementation(async () => [
-      { calendar: { id: "calendar-1", token: "t", name: "New" }, events: [] },
-    ])
+    mockFetch.mockImplementation(async () =>
+      refreshAnswer([
+        {
+          calendar: { id: "calendar-1", token: "calendar-1", name: "New" },
+          events: [],
+        },
+      ]),
+    )
     mockUpdateNames.mockRejectedValue(new Error("disk full"))
     await launch()
     atMinute(4)
@@ -515,16 +524,13 @@ describe("one calendar never speaks for the others", () => {
     expect(requests()).toBe(1)
   })
 
-  it("waits 5 minutes between returns when the only calendar is gone", async () => {
-    // The server answers an empty list, which the sync treats as a failure.
+  it("does not ask at each return when the only calendar is gone", async () => {
     known = () => false
     await launch()
-    atMinute(4)
+    atMinute(14)
     await comeBack()
     expect(requests()).toBe(1)
-    atMinute(5)
-    await comeBack()
-    atMinute(6)
+    atMinute(15)
     await comeBack()
     expect(requests()).toBe(2)
   })

@@ -70,7 +70,10 @@ afterAll(() => {
 describe("user-calendars restart durability", () => {
   it("reads back a prior write", async () => {
     await (await start()).upsert(calendar)
-    expect(await (await start()).getById("cal-restart")).toEqual(calendar)
+    expect(await (await start()).getById("cal-restart")).toEqual({
+      ...calendar,
+      subscriptionId: expect.any(String) as string,
+    })
   })
 
   it("reads back the token via getByToken after a simulated restart", async () => {

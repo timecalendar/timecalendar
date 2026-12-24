@@ -775,6 +775,21 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     },
   },
   {
+    name: "puts another calendar behind the same subscription",
+    run: async ({ storage }) => {
+      const [first, other] = [calendar("a", "1"), calendar("a", "2")]
+      await apply(storage, { do: "put", ...first })
+      await apply(storage, { do: "put", ...other, fields: { visible: false } })
+      expectSame("one subscription", (await storage.read("all")).records, [
+        {
+          ...first,
+          fields: { ...first.fields, visible: false },
+          calendar: other.calendar,
+        },
+      ])
+    },
+  },
+  {
     name: "sets the data aside, and puts it back in place of the rest",
     run: async ({ storage }) => {
       const savedAt = "2026-03-12T07:30:00.000Z"

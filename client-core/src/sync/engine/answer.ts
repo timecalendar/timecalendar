@@ -24,6 +24,7 @@ import {
 } from "./offers"
 import {
   accept,
+  isCreating,
   isDeleting,
   isOnlyHere,
   isSame,
@@ -115,16 +116,26 @@ function applyOk(
   })
 }
 
+/** The fields of a calendar added again, as edits of its own. */
+const toEdits = (row: QueueRow): readonly QueueRow[] =>
+  row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
+
 /**
  * The server does not have the item, and this device does. It is sent whole, as
- * a repair, before the edit.
+ * a repair, before the edit. A calendar added again names only what was typed.
  */
 function sendWhole({ draft, newId }: Context, row: QueueRow): boolean {
   const record = draft.record(row)
-  if (!record || row.action !== "set") return false
-  const later = draft.rowsOf(row).filter(isOnlyHere)
-  if (later.some(({ action }) => action === "create")) return false
-  draft.unqueue(later)
+  if (!record || row.action === "delete") return false
+  const rows = draft.rowsOf(row).filter(isOnlyHere)
+  if (rows.some((one) => one.action === "create" && one.id !== row.id))
+    return false
+  const isWhole = Object.keys(record.fields).every((name) =>
+    row.fields.includes(name),
+  )
+  if (row.action === "create" && isWhole) return false
+  const later = rows.flatMap(toEdits)
+  draft.unqueue(rows)
   draft.enqueue({
     ...row,
     id: newId(),
@@ -261,12 +272,14 @@ function receive(
   const own = new Set(
     isHere ? rows.filter(isOnlyHere).flatMap((row) => row.fields) : [],
   )
+  // The student added this calendar again: the server may still take the link.
+  const isLinkWaiting = isHere && rows.some(isCreating)
   draft.put({
     ...ref,
     fields: Object.fromEntries(
       Object.entries(fields).filter(([name]) => !own.has(name)),
     ),
-    ...(calendar !== undefined && { calendar }),
+    ...(calendar !== undefined && !isLinkWaiting && { calendar }),
   })
 }
 

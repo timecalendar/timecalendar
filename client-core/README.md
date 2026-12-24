@@ -149,6 +149,11 @@ What an app has to know:
   until the last one, so an app that is closed in the middle asks for them again.
 - **An edit of an item that is no longer there writes nothing**: neither the item nor a
   row. Another tab, or a download, may have removed it a moment before.
+- **A calendar that the server lost is added again with a `create`** of the same
+  subscription: the new calendar, and `visible: true` as its only field. Its name keeps
+  the time when it was typed. Until the server answers, the device keeps the new
+  calendar. Then it takes the one of the account, which is another one when a second
+  device added it first.
 - **Undoing a deletion creates new items**, with new ids. The deletion is on its way.
 - **Bringing a text back** (`restoreOffer`) gives the item an id that every device
   computes alike (`getDerivedId`), so two devices bring back one item. A task whose

@@ -1,4 +1,10 @@
-import { createContext, type ReactNode, useContext, useReducer } from "react"
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useReducer,
+  useState,
+} from "react"
 
 import { isDevVariant } from "@/config/variant"
 import type { ExportGuidePinnedSnapshot } from "@/features/export-guides/data"
@@ -20,6 +26,9 @@ export interface ImportDraftValue {
   readonly setUnlistedInstitution: (schoolName: string) => void
   readonly setCalendarName: (name: string) => void
   readonly clearDraft: () => void
+  /** The subscription of a calendar that the server no longer has, when this journey adds it again. */
+  readonly missingSubscriptionId?: string | undefined
+  readonly setMissingSubscriptionId: (subscriptionId: string) => void
   readonly seedDevelopmentCompletion: (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -35,6 +44,7 @@ const NO_DRAFT: ImportDraftValue = {
   setUnlistedInstitution: noop,
   setCalendarName: noop,
   clearDraft: noop,
+  setMissingSubscriptionId: noop,
   seedDevelopmentCompletion: () => false,
 }
 
@@ -47,13 +57,18 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     undefined,
     initialImportJourneyState,
   )
+  // Set by the first screen, for as long as this journey lasts.
+  const [missingSubscriptionId, setMissingSubscriptionId] = useState<string>()
   const setListedInstitution = (school: SchoolListItem) =>
     dispatch({ type: "set-listed", school })
   const setUnlistedInstitution = (schoolName: string) =>
     dispatch({ type: "set-unlisted", schoolName })
   const setCalendarName = (name: string) =>
     dispatch({ type: "set-calendar-name", name })
-  const clearDraft = () => dispatch({ type: "clear" })
+  const clearDraft = () => {
+    dispatch({ type: "clear" })
+    setMissingSubscriptionId(undefined)
+  }
   const seedDevelopmentCompletion = (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -70,6 +85,8 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     setUnlistedInstitution,
     setCalendarName,
     clearDraft,
+    missingSubscriptionId,
+    setMissingSubscriptionId,
     seedDevelopmentCompletion,
   }
   return (

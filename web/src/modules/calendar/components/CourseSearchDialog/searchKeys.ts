@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react"
 
 export type SearchKeyAction =
   | { type: "move"; index: number }
+  | { type: "more" }
   | { type: "pick" }
   | { type: "close" }
   | null
@@ -13,14 +14,20 @@ const isToggleShortcut = (event: KeyboardEvent) =>
   !event.shiftKey &&
   event.key?.toLowerCase() === "k"
 
-/** What a key does in the search field, given `count` results. */
+/**
+ * What a key does in the search field, given `count` results on screen. At the
+ * last one, the arrow asks for more while there are some.
+ */
 export function searchKeyAction(
   event: KeyboardEvent,
   count: number,
   activeIndex: number,
+  hasMore: boolean,
 ): SearchKeyAction {
   if (event.nativeEvent.isComposing) return null
   if (count > 0) {
+    if (event.key === "ArrowDown" && hasMore && activeIndex === count - 1)
+      return { type: "more" }
     if (event.key === "ArrowDown")
       return { type: "move", index: (activeIndex + 1) % count }
     if (event.key === "ArrowUp")

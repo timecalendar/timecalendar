@@ -430,6 +430,55 @@ describe("one sync", () => {
       },
     )
 
+    it.each([
+      ["with a marker", { storedBytes: 20 * MB - 512 }, "deleted"],
+      ["without room for one", { totalRecords: 49_999 }, "absent"],
+    ])(
+      "of an account: the task of a refused event goes with it, %s",
+      async (_name, counters, event) => {
+        await setCounters(counters)
+        const description = "a".repeat(1000)
+        const task = {
+          id: "task",
+          kind: "task",
+          record: "task",
+          at: now(),
+          seen: 0,
+          set: {
+            text: "Rendre la clé",
+            done: false,
+            position: "a0",
+            owner: { personalEvent: "event" },
+          },
+        }
+        const { results, position } = await send([
+          task,
+          eventChange("event", "event", { description }),
+          eventChange("other", "other"),
+        ])
+        expect(results.map(({ status }) => status)).toContain("refused")
+        expect(results[0].status).toBe("ok")
+
+        const answer = await send([deletion("delete", "event", position)])
+
+        expect(answer.results).toEqual([
+          { id: "delete", status: "ok", version: expect.any(Number) },
+        ])
+        const { records } = await send([])
+        expect(records).toContainEqual({
+          kind: "task",
+          record: "task",
+          version: expect.any(Number),
+          deleted: true,
+        })
+        const marker = await manager.findOneBy(SyncRecord, {
+          accountId: account.id,
+          recordId: "event",
+        })
+        expect(marker ? "deleted" : "absent").toBe(event)
+      },
+    )
+
     it("of an account: one item less leaves room for one", async () => {
       await send([eventChange("one", "event")])
       await setCounters({ liveRecords: 10_000, totalRecords: 10_000 })
