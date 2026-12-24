@@ -21,13 +21,15 @@ function executeSync(
   sync: ReturnType<typeof useSyncCalendars>["sync"],
   execution: ExecutionState,
   setPhase: (phase: CalendarImportResultPhase) => void,
+  calendarId: string | undefined,
 ) {
   if (!execution.active.current || execution.inFlight.current) return
   execution.inFlight.current = true
   setPhase("loading")
   void sync({ freshAfterCurrent: true })
     .then((outcome) => {
-      if (execution.active.current) setPhase(phaseForOutcome(outcome))
+      if (execution.active.current)
+        setPhase(phaseForOutcome(outcome, calendarId))
     })
     .finally(() => {
       execution.inFlight.current = false
@@ -36,11 +38,21 @@ function executeSync(
 
 function phaseForOutcome(
   outcome: CalendarSyncOutcome,
+  calendarId: string | undefined,
 ): CalendarImportResultPhase {
-  return outcome.status === "events-ready" ? "success" : "failed"
+  if (outcome.status !== "events-ready") return "failed"
+  return calendarId === undefined || outcome.received.has(calendarId)
+    ? "success"
+    : "failed"
 }
 
-export function useCalendarImportResult(): CalendarImportResultController {
+/**
+ * Loads the classes after an import. A refresh can succeed without those of the
+ * calendar that was imported, `calendarId`: that is a failure here.
+ */
+export function useCalendarImportResult(
+  calendarId?: string,
+): CalendarImportResultController {
   const { sync } = useSyncCalendars()
   const [phase, setPhase] = useState<CalendarImportResultPhase>("loading")
   const activeRef = useRef(true)
@@ -57,12 +69,22 @@ export function useCalendarImportResult(): CalendarImportResultController {
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
-    executeSync(sync, { active: activeRef, inFlight: inFlightRef }, setPhase)
-  }, [sync])
+    executeSync(
+      sync,
+      { active: activeRef, inFlight: inFlightRef },
+      setPhase,
+      calendarId,
+    )
+  }, [sync, calendarId])
 
   return {
     phase,
     retry: () =>
-      executeSync(sync, { active: activeRef, inFlight: inFlightRef }, setPhase),
+      executeSync(
+        sync,
+        { active: activeRef, inFlight: inFlightRef },
+        setPhase,
+        calendarId,
+      ),
   }
 }

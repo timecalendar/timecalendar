@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react-native"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
 
 import {
   useUserCalendars,
   useUserCalendarsLoaded,
 } from "@/features/calendar-sources/data"
+import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
 
 import { UserCalendarsScreen } from "./user-calendars-screen"
@@ -140,6 +141,31 @@ describe("UserCalendarsScreen", () => {
       params: { id: "cal-1" },
     })
   })
+
+  it.each([
+    ["en", "This calendar is no longer available"],
+    ["fr", "Ce calendrier n’est plus disponible"],
+  ])(
+    "in %s, says on its row that a calendar is no longer available",
+    async (locale, message) => {
+      await i18n.changeLanguage(locale)
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ unavailableSince: new Date() }),
+        calendar({ id: "cal-2", name: "L3" }),
+      ])
+      await render(<UserCalendarsScreen />)
+      expect(screen.getAllByText(message)).toHaveLength(1)
+      expect(
+        screen.getByRole("button", {
+          name: `ENSEEIHT, Toulouse INP. ${message}`,
+        }),
+      ).toBeTruthy()
+      expect(
+        screen.getByRole("button", { name: "L3, Toulouse INP" }),
+      ).toBeTruthy()
+      await act(() => i18n.changeLanguage("en"))
+    },
+  )
 
   it("falls back to placeholders for an empty name and a personal (no-school) calendar", async () => {
     mockUseUserCalendars.mockReturnValue([

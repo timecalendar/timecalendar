@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router"
+import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { BackHandler, ScrollView, StyleSheet, View } from "react-native"
@@ -37,7 +37,15 @@ const SYMBOL_SIZE = 72
 export default function CalendarImportResultScreen() {
   useHoldOtaReload()
   const { t } = useTranslation()
-  const { phase, retry } = useCalendarImportResult()
+  const { outcome, calendar } = useLocalSearchParams<{
+    outcome?: string
+    calendar?: string
+  }>()
+  const { phase: loadPhase, retry } = useCalendarImportResult(calendar)
+  // The missing calendar came back by itself, with its classes: nothing was added, and
+  // nothing failed for the student when this refresh does.
+  const availableAgain = outcome === "availableAgain"
+  const phase = availableAgain && loadPhase === "failed" ? "success" : loadPhase
   const openCalendar = () => router.dismissTo("/calendar")
 
   useEffect(() => {
@@ -64,6 +72,7 @@ export default function CalendarImportResultScreen() {
       ) : (
         <ImportOutcome
           succeeded={phase === "success"}
+          availableAgain={availableAgain}
           onOpenCalendar={openCalendar}
           onRetry={retry}
         />
@@ -82,23 +91,26 @@ function useOutcomeHaptic(phase: CalendarImportResultPhase) {
 
 type ImportOutcomeProps = {
   succeeded: boolean
+  availableAgain: boolean
   onOpenCalendar: () => void
   onRetry: () => void
 }
 
 function ImportOutcome({
   succeeded,
+  availableAgain,
   onOpenCalendar,
   onRetry,
 }: ImportOutcomeProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const title = succeeded
-    ? t("calendarImport.result.successTitle")
-    : t("calendarImport.result.failureTitle")
-  const body = succeeded
-    ? t("calendarImport.result.successBody")
-    : t("calendarImport.result.failureBody")
+  const text = availableAgain
+    ? "availableAgain"
+    : succeeded
+      ? "success"
+      : "failure"
+  const title = t(`calendarImport.result.${text}Title`)
+  const body = t(`calendarImport.result.${text}Body`)
 
   return (
     <RootPage testID="calendar-import-result" lane="fullBleed">

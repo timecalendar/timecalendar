@@ -21,10 +21,12 @@ import {
 type UserCalendarRow = Omit<
   typeof userCalendars.$inferSelect,
   "color" | "fieldStates" | "serverName" | "subscriptionId" | "unavailableSince"
->
+> & { subscriptionId?: string | null; unavailableSince?: string | null }
 
 export interface UserCalendar {
   id: string
+  /** Stays the same when the server gives the calendar another id. */
+  subscriptionId?: string | undefined
   token: string
   name: string
   schoolName: string | undefined
@@ -32,6 +34,8 @@ export interface UserCalendar {
   lastUpdatedAt: Date
   createdAt: Date
   visible: boolean
+  /** Since when the server no longer has it. Its last classes stay here. */
+  unavailableSince?: Date | undefined
 }
 
 // Parse a stored row into the domain type: TEXT ISO strings → Date, null
@@ -47,12 +51,18 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
     lastUpdatedAt: isoToDate(row.lastUpdatedAt),
     createdAt: isoToDate(row.createdAt),
     visible: row.visible,
+    ...(row.subscriptionId && { subscriptionId: row.subscriptionId }),
+    ...(row.unavailableSince && {
+      unavailableSince: isoToDate(row.unavailableSince),
+    }),
   }
 }
 
-/** What the server says of a calendar: all of it, except whether it is shown. */
+/** What the server says of a calendar: all of it, except what only this phone knows. */
 export function calendarOnServer({
   visible: _visible,
+  unavailableSince: _unavailableSince,
+  subscriptionId: _subscriptionId,
   ...calendar
 }: UserCalendar): CalendarOnServer {
   return {

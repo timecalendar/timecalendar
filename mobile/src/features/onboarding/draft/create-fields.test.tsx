@@ -182,13 +182,16 @@ describe("useImportDraft", () => {
 
     await act(() => {
       result.current.setListedInstitution(school)
+      result.current.setMissingSubscriptionId("sub-1")
     })
     expect(result.current.draft).not.toBeNull()
+    expect(result.current.missingSubscriptionId).toBe("sub-1")
 
     await act(() => {
       result.current.clearDraft()
     })
     expect(result.current.draft).toBeNull()
+    expect(result.current.missingSubscriptionId).toBeUndefined()
   })
 
   it("seeds completion only for the runtime development variant", async () => {
