@@ -779,13 +779,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     run: async ({ storage }) => {
       const [first, other] = [calendar("a", "1"), calendar("a", "2")]
       await apply(storage, { do: "put", ...first })
-      await apply(storage, {
-        do: "put",
-        kind: "calendar",
-        record: "a",
-        fields: { visible: false },
-        calendar: other.calendar,
-      })
+      await apply(storage, { do: "put", ...other, fields: { visible: false } })
       expectSame("one subscription", (await storage.read("all")).records, [
         {
           ...first,
