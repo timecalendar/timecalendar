@@ -1,0 +1,487 @@
+import type {
+  LocalRecord,
+  RecordRef,
+  StoredPart,
+  SyncOperation,
+} from "@timecalendar/client-core/sync"
+import { and, eq, getTableColumns, getTableName, sql } from "drizzle-orm"
+import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
+import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
+
+import {
+  type Fields,
+  KIND_TABLES,
+  readJsonObject,
+  type RecordKind,
+  trimmedId,
+} from "./record-kinds"
+import {
+  calendarEvents,
+  checklistItems,
+  classMarks,
+  offeredTexts,
+  personalEvents,
+  setAsideRows,
+  subjectOverrides,
+  syncDownloadRecords,
+  syncQueue,
+  syncState,
+  syncUnknown,
+  userCalendars,
+} from "./schema"
+import type {
+  createRecordWriter,
+  DeviceWrite,
+  Transaction,
+  Writer,
+} from "./write-records"
+
+// What the sync engine decided, written on this phone (cloud sync). One list is
+// one transaction: joining an account is saved whole, or not at all (D04).
+
+/** What a phone shows and can lose: the classes too, for a calendar that is gone. */
+const RECORD_TABLES = [
+  userCalendars,
+  calendarEvents,
+  personalEvents,
+  checklistItems,
+  subjectOverrides,
+  classMarks,
+  syncUnknown,
+] as const
+
+type RecordTable = (typeof RECORD_TABLES)[number]
+
+// A WHERE-less DELETE would not wake the live queries (reset.ts).
+const everyRow = sql`1 = 1`
+
+/** Required to create the item: without one of them it is kept as unknown. */
+const REQUIRED: Readonly<Record<RecordKind, readonly string[]>> = {
+  calendar: ["name", "visible"],
+  subject: [],
+  classMark: [],
+  personalEvent: ["title", "color", "time"],
+  task: ["owner", "text"],
+}
+
+const EXAM_HERE: Readonly<Record<string, string>> = {
+  yes: "forced",
+  no: "dismissed",
+}
+
+const isKnown = (kind: string): kind is RecordKind =>
+  Object.hasOwn(KIND_TABLES, kind)
+
+const toStored = (name: string, value: unknown): unknown =>
+  name === "exam" && typeof value === "string"
+    ? (EXAM_HERE[value] ?? value)
+    : value
+
+const keyOf = ({ kind, record }: RecordRef) => JSON.stringify([kind, record])
+
+const readIds = (tx: Writer, table: SQLiteTable, id: AnySQLiteColumn) =>
+  tx
+    .select({ id: sql<string>`${id}` })
+    .from(table)
+    .all()
+    // An id imported with blanks around it is known without them.
+    .map((row) => (id === personalEvents.uid ? row.id.trim() : row.id))
+
+const toText = (value: unknown): string => JSON.stringify(value)
+
+// --- What this version does not know ------------------------------------------
+
+const isUnknown = ({ kind, record }: RecordRef) =>
+  and(eq(syncUnknown.kind, kind), eq(syncUnknown.record, record))
+
+const findUnknown = (tx: Writer, ref: RecordRef) =>
+  tx.select().from(syncUnknown).where(isUnknown(ref)).get()
+
+function keepUnknown(
+  tx: Writer,
+  { kind, record }: RecordRef,
+  fields: Fields,
+  whole: boolean,
+): typeof syncUnknown.$inferSelect {
+  const set = { fields: toText(fields), whole }
+  tx.insert(syncUnknown)
+    .values({ kind, record, ...set })
+    .onConflictDoUpdate({
+      target: [syncUnknown.kind, syncUnknown.record],
+      set,
+    })
+    .run()
+  return { kind, record, ...set }
+}
+
+// --- The state, one row -------------------------------------------------------
+
+function setState(
+  tx: Writer,
+  set: Partial<Omit<typeof syncState.$inferInsert, "id">>,
+): void {
+  tx.insert(syncState)
+    .values({ id: 1, ...set })
+    .onConflictDoUpdate({ target: syncState.id, set })
+    .run()
+  // Nothing left to remember: as on a phone that never had an account.
+  tx.delete(syncState)
+    .where(
+      sql`${syncState.memory} is null and ${syncState.download} is null and ${syncState.setAsideAt} is null`,
+    )
+    .run()
+}
+
+// --- The copy set aside -------------------------------------------------------
+
+const columnsOf = (table: RecordTable) =>
+  Object.values(getTableColumns(table)).map(({ name }) => name)
+
+/** In SQL, row by row inside SQLite: thousands of classes in one statement. */
+function setAside(tx: Transaction, savedAt: string): void {
+  // The same list applied again must not copy the data of the account over that
+  // of the student.
+  const present = tx.select().from(syncState).get()?.setAsideAt
+  if (present === savedAt) return
+  tx.delete(setAsideRows).where(everyRow).run()
+  for (const table of RECORD_TABLES) {
+    const content = sql.join(
+      columnsOf(table).map(
+        (name) => sql`${sql.raw(`'${name}'`)}, ${sql.identifier(name)}`,
+      ),
+      sql`, `,
+    )
+    tx.run(sql`
+      insert into ${setAsideRows} (table_name, row_key, content)
+      select ${getTableName(table)}, cast(rowid as text), json_object(${content})
+      from ${table}`)
+  }
+  setState(tx, { setAsideAt: savedAt })
+}
+
+function putBack(tx: Transaction): void {
+  if (!tx.select().from(syncState).get()?.setAsideAt)
+    throw new Error("There is no copy to put back")
+  erase(tx, ["records"])
+  for (const table of RECORD_TABLES) {
+    const names = columnsOf(table)
+    const columns = names.map((name) => sql.identifier(name))
+    // A column added since the copy reads as null, like in any older row.
+    const values = names.map(
+      (name) => sql`json_extract(content, ${sql.raw(`'$.${name}'`)})`,
+    )
+    tx.run(sql`
+      insert into ${table} (${sql.join(columns, sql`, `)})
+      select ${sql.join(values, sql`, `)} from ${setAsideRows}
+      where table_name = ${getTableName(table)}
+      order by cast(row_key as integer)`)
+  }
+  erase(tx, ["queue", "memory", "download", "offers", "setAside"])
+}
+
+const COPY_LASTS_MS = 30 * 24 * 60 * 60 * 1000
+/** No phone had a copy before: an earlier clock is a clock that lost its date. */
+const FIRST_COPY = Date.parse("2026-12-01T00:00:00Z")
+
+/**
+ * When the app starts, and before anything reads the copy. The moment is in the
+ * database, so a phone restored from a backup follows the same rule.
+ */
+export function eraseExpiredCopy(
+  database: ExpoSQLiteDatabase,
+  now: Date,
+): void {
+  const savedAt = database.select().from(syncState).get()?.setAsideAt
+  if (!savedAt || now.getTime() < FIRST_COPY) return
+  const age = now.getTime() - Date.parse(savedAt)
+  // Saved while the clock was ahead: the 30 days begin now, or never end.
+  if (age < 0)
+    database.transaction((tx) =>
+      setState(tx, { setAsideAt: now.toISOString() }),
+    )
+  else if (!(age < COPY_LASTS_MS))
+    database.transaction((tx) => erase(tx, ["setAside"]))
+}
+
+// --- Erasing ------------------------------------------------------------------
+
+function erase(tx: Writer, parts: readonly StoredPart[]): void {
+  for (const part of parts)
+    switch (part) {
+      case "records":
+        for (const table of RECORD_TABLES)
+          tx.delete(table).where(everyRow).run()
+        break
+      case "queue":
+        tx.delete(syncQueue).where(everyRow).run()
+        break
+      case "offers":
+        tx.delete(offeredTexts).where(everyRow).run()
+        break
+      case "memory":
+        setState(tx, { memory: null })
+        break
+      case "download":
+        tx.delete(syncDownloadRecords).where(everyRow).run()
+        setState(tx, { download: null })
+        break
+      case "setAside":
+        tx.delete(setAsideRows).where(everyRow).run()
+        setState(tx, { setAsideAt: null })
+        break
+      default:
+        throw new Error(`Unknown part ${part satisfies never}`)
+    }
+}
+
+// --- The operations -----------------------------------------------------------
+
+export type SyncOperationWriter = (
+  tx: Transaction,
+  operations: readonly SyncOperation[],
+  now: Date,
+) => void
+
+/** Writes operations in order, inside a transaction that the caller opened. */
+export function createSyncOperationWriter({
+  writeDeviceData,
+}: Pick<
+  ReturnType<typeof createRecordWriter>,
+  "writeDeviceData"
+>): SyncOperationWriter {
+  /**
+   * Items that follow each other, in one call: a list of tasks is numbered once,
+   * and thousands of items do not each read what is already here.
+   */
+  function putAll(
+    tx: Transaction,
+    items: readonly LocalRecord[],
+    now: Date,
+  ): void {
+    const unknowns = new Map(
+      tx
+        .select()
+        .from(syncUnknown)
+        .all()
+        .map((row) => [keyOf(row), row]),
+    )
+    const keep = (item: LocalRecord, fields: Fields, whole: boolean) => {
+      const { kind, record } = item
+      unknowns.set(
+        keyOf(item),
+        keepUnknown(tx, { kind, record }, fields, whole),
+      )
+    }
+    const idsHere = new Map<RecordKind, Set<string>>()
+    const listIds = (kind: RecordKind) => {
+      const { table, id } = KIND_TABLES[kind]
+      const ids = idsHere.get(kind) ?? new Set(readIds(tx, table, id))
+      idsHere.set(kind, ids)
+      return ids
+    }
+
+    const writes: DeviceWrite[] = []
+    for (const item of items) {
+      const { kind, record, calendar } = item
+      const unknown = unknowns.get(keyOf(item))
+      const kept = readJsonObject(unknown?.fields) ?? {}
+      if (!isKnown(kind)) {
+        keep(item, { ...kept, ...item.fields }, true)
+        continue
+      }
+      const isWhole = unknown?.whole === true
+      // An item kept whole can become complete with what comes now.
+      const fields: Fields = isWhole ? { ...kept, ...item.fields } : item.fields
+      const ids = listIds(kind)
+      const isHere = ids.has(record)
+      if (!isHere && REQUIRED[kind].some((name) => fields[name] == null)) {
+        keep(item, fields, true)
+        continue
+      }
+      ids.add(record)
+
+      const known: Fields = {}
+      const others: Fields = isWhole ? {} : { ...kept }
+      for (const [name, value] of Object.entries(fields))
+        if (Object.hasOwn(KIND_TABLES[kind].fields, name))
+          known[name] = toStored(name, value)
+        else others[name] = value
+      writes.push({
+        do: isHere || REQUIRED[kind].length === 0 ? "change" : "create",
+        kind,
+        record,
+        fields: known,
+        ...(calendar !== undefined && { calendar }),
+      } as DeviceWrite)
+      if (Object.keys(others).length > 0) keep(item, others, false)
+      else if (unknown) {
+        tx.delete(syncUnknown).where(isUnknown(item)).run()
+        unknowns.delete(keyOf(item))
+      }
+    }
+    if (writes.length === 0) return
+    const { records } = writeDeviceData(writes, { tx, now })
+    // Nothing is lost without a word: the whole list is undone.
+    if (records.some(({ outcome }) => outcome === "missing"))
+      throw new Error("An item of the account could not be written")
+  }
+
+  function remove(tx: Transaction, ref: RecordRef, now: Date): void {
+    const { kind, record } = ref
+    if (kind === "calendar" || kind === "task")
+      // With its classes, and the order of the tasks that stay.
+      writeDeviceData([{ do: "delete", kind, record }], { tx, now })
+    else if (isKnown(kind)) {
+      // The event alone. The engine names each task that goes with it: the others
+      // are on their way to the event that this one became.
+      const { table, id } = KIND_TABLES[kind]
+      tx.delete(table)
+        .where(eq(kind === "personalEvent" ? trimmedId(id) : id, record))
+        .run()
+    }
+    tx.delete(syncUnknown).where(isUnknown(ref)).run()
+  }
+
+  function moveCalendar(
+    tx: Transaction,
+    from: string,
+    to: string,
+    now: Date,
+  ): void {
+    const find = (subscription: string) =>
+      tx
+        .select()
+        .from(userCalendars)
+        .where(eq(userCalendars.subscriptionId, subscription))
+        .get()
+    const [old, kept] = [find(from), find(to)]
+    if (!old) return
+    const oldRef = { kind: "calendar", record: from }
+    const newRef = { kind: "calendar", record: to }
+    if (!kept) {
+      const calendar = { calendarId: old.id, subscriptionId: to }
+      writeDeviceData([{ do: "describeCalendar", ...calendar }], { tx, now })
+      const unknown = findUnknown(tx, oldRef)
+      if (unknown && !findUnknown(tx, newRef))
+        tx.update(syncUnknown)
+          .set({ record: to })
+          .where(isUnknown(oldRef))
+          .run()
+    } else {
+      moveClasses(tx, old.id, kept.id)
+      const calendar = { kind: "calendar" as const, record: from }
+      writeDeviceData([{ do: "delete", ...calendar }], { tx, now })
+    }
+    tx.delete(syncUnknown).where(isUnknown(oldRef)).run()
+  }
+
+  /** Two imports of one timetable: a class that both have is not shown twice. */
+  function moveClasses(tx: Transaction, from: string, to: string): void {
+    tx.run(sql`
+      delete from calendar_events where user_calendar_id = ${from} and exists (
+        select 1 from calendar_events as kept
+        where kept.user_calendar_id = ${to}
+          and kept.all_day = calendar_events.all_day
+          and kept.starts_at = calendar_events.starts_at
+          and kept.ends_at = calendar_events.ends_at
+          and kept.title = calendar_events.title
+          and kept.location is calendar_events.location)`)
+    tx.update(calendarEvents)
+      .set({ userCalendarId: to })
+      .where(eq(calendarEvents.userCalendarId, from))
+      .run()
+  }
+
+  function writeOne(
+    tx: Transaction,
+    operation: Exclude<SyncOperation, { do: "put" }>,
+    now: Date,
+  ): void {
+    switch (operation.do) {
+      case "remove":
+        return remove(tx, operation, now)
+      case "moveCalendar":
+        return moveCalendar(tx, operation.from, operation.to, now)
+      case "queue": {
+        const { id, fields, replaces, refused, ...row } = operation.row
+        const set = {
+          ...row,
+          fields: toText(fields),
+          replaces: toText(replaces),
+          refused: toText(refused),
+        }
+        tx.insert(syncQueue)
+          .values({ changeId: id, ...set })
+          .onConflictDoUpdate({ target: syncQueue.changeId, set })
+          .run()
+        return
+      }
+      case "unqueue":
+        for (const id of operation.ids)
+          tx.delete(syncQueue).where(eq(syncQueue.changeId, id)).run()
+        return
+      case "remember":
+        return setState(tx, { memory: toText(operation.memory) })
+      case "hold":
+        setState(tx, { download: toText(operation.download) })
+        for (const item of operation.records) {
+          const { kind, record } = item
+          const content = toText(item)
+          tx.insert(syncDownloadRecords)
+            .values({ kind, record, content })
+            .onConflictDoUpdate({
+              target: [syncDownloadRecords.kind, syncDownloadRecords.record],
+              set: { content },
+            })
+            .run()
+        }
+        return
+      case "offer": {
+        const { kind, record, fields, tasks, ...rest } = operation.offer
+        const set = { ...rest, fields: toText(fields), tasks: toText(tasks) }
+        tx.insert(offeredTexts)
+          .values({ kind, record, ...set })
+          .onConflictDoUpdate({
+            target: [offeredTexts.kind, offeredTexts.record],
+            set,
+          })
+          .run()
+        return
+      }
+      case "dropOffer": {
+        const { kind, record } = operation.offer
+        tx.delete(offeredTexts)
+          .where(
+            and(eq(offeredTexts.kind, kind), eq(offeredTexts.record, record)),
+          )
+          .run()
+        return
+      }
+      case "setAside":
+        return setAside(tx, operation.savedAt)
+      case "putBack":
+        return putBack(tx)
+      case "erase":
+        return erase(tx, operation.parts)
+      default:
+        throw new Error(
+          `Unknown operation ${toText(operation satisfies never)}`,
+        )
+    }
+  }
+
+  return (tx, operations, now) => {
+    let puts: LocalRecord[] = []
+    const flush = () => {
+      if (puts.length > 0) putAll(tx, puts, now)
+      puts = []
+    }
+    for (const operation of operations)
+      if (operation.do === "put") puts.push(operation)
+      else {
+        flush()
+        writeOne(tx, operation, now)
+      }
+    flush()
+  }
+}
