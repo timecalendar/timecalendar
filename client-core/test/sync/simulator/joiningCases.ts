@@ -27,6 +27,7 @@ import {
   TASK,
   title,
   type,
+  undo,
 } from "./cases"
 import type { Action, Script, SignIn } from "./script"
 import type { End } from "./world"
@@ -60,6 +61,15 @@ const secondThenLater: readonly Action[] = [
   type(0, "later"),
   sync(0),
   sync(1),
+]
+/** Two phones hold the same event, and a restore erases their account. */
+const sharedThenErased: readonly Action[] = [
+  add(0),
+  type(0, "shared"),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  restoreServer,
 ]
 const putBack = (d: number): Action => ({ a: "putBack", d })
 
@@ -261,11 +271,32 @@ const RESTORES: readonly Case[] = [
   ),
 ]
 
+export const AFTER_A_RESTORE =
+  "restore: two backups in the wrong order, after a restore that lost nothing"
+
 const WRONG_ORDER: readonly Case[] = [
   define(
     "restore: two backups in the wrong order, and the phones sync in between",
     script([EVENT], 1, [
       ...secondThenLater,
+      restoreOlder,
+      sync(0),
+      sync(1),
+      restoreServer,
+    ]),
+    {
+      accepts: ["wrongOrder"],
+      check: holds("personalEvent", { title: "second" }),
+    },
+  ),
+  // With `noRepair`, the first restore loses "later": the judge must say so.
+  define(
+    AFTER_A_RESTORE,
+    script([EVENT], 1, [
+      ...secondThenLater,
+      restoreOlder,
+      sync(0),
+      sync(1),
       restoreOlder,
       sync(0),
       sync(1),
@@ -587,6 +618,60 @@ const ERASED: readonly Case[] = [
         offersNothing(0, 1),
       ),
     },
+  ),
+  define(
+    "erased account: a value typed twice waits, and another phone was first",
+    apart(
+      [EVENT],
+      [
+        ...sharedThenErased,
+        type(1, "once"),
+        type(1, "twice"),
+        join(0, "add"),
+        join(1, "add"),
+        sync(0),
+        sync(1),
+      ],
+    ),
+    // D02, 3: both give back what they hold, and the first one to sync decides.
+    { check: ends("personalEvent", "shared") },
+  ),
+  define(
+    "erased account: a deletion undone gives the event of the account, once",
+    apart(
+      [EVENT],
+      [
+        ...sharedThenErased,
+        join(1, "add"),
+        remove(0),
+        undo(0),
+        sync(1),
+        join(0, "add"),
+      ],
+    ),
+    {
+      accepts: ["restoredItem"],
+      check: all(ends("personalEvent", "shared"), shows(0, "shared")),
+    },
+  ),
+  define(
+    "erased account: a newer backup brings it back under the sheet",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        type(1, "typed in the account"),
+        backUpServer,
+        restoreOlder,
+        join(1, "add", { under: restoreServer }),
+        sync(1),
+      ],
+    ),
+    // It is the account of this device: it goes on, and sends what waits.
+    { check: ends("personalEvent", "typed in the account") },
   ),
   define(
     "erased account: another phone starts it again, then this one leaves with a network",

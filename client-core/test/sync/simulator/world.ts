@@ -916,6 +916,13 @@ export class World {
     }
     device.account = account
     if (isOurs) return
+    // A restore under the sheet brought its own account back: it goes on.
+    if (old === account && memory?.account === this.#idOf(account)) {
+      const { dump } = tried.joining.before
+      this.judge.allows(account, dump)
+      this.judge.returned(dump)
+      return
+    }
 
     const { joining, step } = tried
     const hasAnswered = asked > 0
@@ -935,7 +942,7 @@ export class World {
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain) {
       this.judge.returned(before.dump)
-      this.judge.startedAgain(device.id, account, after.dump)
+      this.judge.startedAgain(device.id, account, before.dump, after.dump)
     }
     this.judge.added(device.id, account, joining.account, after.dump)
   }

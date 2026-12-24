@@ -107,7 +107,12 @@ type Deletion = {
   excuse: Exception | null
 }
 /** What a device did that the account may not have. */
-type Pending = { writes: Map<string, Write>; deletions: Set<Deletion> }
+type Pending = {
+  writes: Map<string, Write>
+  deletions: Set<Deletion>
+  /** The fields that joining sends for this device: nobody typed them there. */
+  fills: Set<string>
+}
 
 /** The values of the fields that were sent, and the items that were deleted. */
 type Sent = ReadonlyMap<string, string>
@@ -135,8 +140,10 @@ export type Witness = Holding & {
 const emptyPending = (): Pending => ({
   writes: new Map(),
   deletions: new Set(),
+  fills: new Set(),
 })
-const copyOf = ({ writes, deletions }: Pending): Pending => ({
+const copyOf = ({ writes, deletions, fills }: Pending): Pending => ({
+  fills: new Set(fills),
   writes: new Map(writes),
   deletions: new Set(deletions),
 })
@@ -394,6 +401,7 @@ export class Judge {
           this.#excuse(this.#onlyShownBefore(write), "refused")
         }
         this.#writes.set(what, [...(this.#writes.get(what) ?? []), write])
+        pending.fills.delete(what)
         if (account !== null) pending.writes.set(what, write)
       }
     }
@@ -582,7 +590,7 @@ export class Judge {
   ): void {
     this.#see(after)
     if (account === null) return
-    const { writes, deletions } = this.#pendingOf(device)
+    const { writes, deletions, fills } = this.#pendingOf(device)
     const side = this.#side(account)
     this.#seeMerges(side, before, after)
     if ([...side.live.keys()].every((key) => after.has(key)))
@@ -619,7 +627,8 @@ export class Judge {
             (other.isIdForgotten && other.isClockChanged) ||
             write.at - other.at <= this.slowest),
       )
-      if (isReplaced || write.isUncertain || write.isFill || write.excuse) {
+      const isFill = write.isFill || fills.has(what)
+      if (isReplaced || write.isUncertain || isFill || write.excuse) {
         writes.delete(what)
         continue
       }
@@ -801,6 +810,7 @@ export class Judge {
           write.isFill = true
         }
         pending.writes.set(what, write)
+        pending.fills.add(what)
       }
     }
   }
@@ -809,12 +819,19 @@ export class Judge {
    * The same student starts an account again that a restore erased, or joins the
    * one that another device started. The account keeps the values it has.
    */
-  startedAgain(device: number, account: number, after: Dump): void {
+  startedAgain(
+    device: number,
+    account: number,
+    before: Dump,
+    after: Dump,
+  ): void {
     const { writes, deletions } = this.#pendingOf(device)
-    const { dead } = this.#side(account)
+    const { dead, live, givenUp } = this.#side(account)
     for (const [what, write] of writes) {
       if (this.#valueIn(after, what) === write.value) {
-        write.isFill = true
+        this.#onlyFills(write)
+        // The account has it already: nothing waits.
+        if (this.#holds(live, write)) writes.delete(what)
         continue
       }
       writes.delete(what)
@@ -823,6 +840,23 @@ export class Judge {
     for (const deletion of deletions)
       this.#excuseDeletion(deletion, "restoredItem")
     deletions.clear()
+    // Typed twice, it met the event of the account: `joining.ts` checks that.
+    const kept = this.#namesOf(after)
+    for (const name of this.#namesOf(before))
+      if (!kept.has(name)) givenUp.add(name)
+  }
+
+  /** Its student had replaced the ones before, and they never travel alone. */
+  #onlyFills(write: Write): void {
+    write.isFill = true
+    const waiting = new Set(
+      [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
+    )
+    let { replaced } = write
+    while (replaced && !replaced.isSent && !waiting.has(replaced)) {
+      replaced.isFill = true
+      ;({ replaced } = replaced)
+    }
   }
 
   remember = (device: number): Pending => copyOf(this.#pendingOf(device))
@@ -869,7 +903,12 @@ export class Judge {
     const { writes, deletions } = this.#pendingOf(device)
     /** What a restore took, and only this device could give back. */
     const excuseTaken = (taken: readonly Write[]) => {
-      const isSaid = ({ key }: Write) => !said || said.told.has(key)
+      // Two phones may hold one school link under two ids.
+      const told = new Set(
+        [...(said?.told ?? [])].map((key) => this.#names.get(key) ?? key),
+      )
+      const isSaid = ({ what }: Write) =>
+        !said || told.has(what.slice(0, what.lastIndexOf(".")))
       this.#excuse(taken.filter(isSaid), reason)
       const unsaid = taken.filter((one) => !isSaid(one) && !one.excuse)
       if (!said?.hasHeard) return this.#excuse(unsaid, "unheard")
@@ -1000,8 +1039,17 @@ export class Judge {
     // signed out for example, takes its place.
     const isPassed = ({ what, at }: Write) =>
       [...waiting].some((other) => other.what === what && other.at < at)
-    for (const [what, writes] of this.#writes)
-      for (const write of writes) {
+    // What was lost before this restore, it did not take. A deletion that threw a
+    // text away may be taken itself: the item then comes back without that text.
+    const wasThere = (write: Write) =>
+      side.dead.has(this.#itemOf(write.key)) ||
+      [side.live, ...holders.map((one) => one.dump)].some((one) =>
+        this.#holds(one, write),
+      )
+    for (const [what, writes] of this.#writes) {
+      let isTaken = false
+      // The last one first: what it had replaced goes with it.
+      for (const write of writes.toReversed()) {
         // Yes, no and nothing come again: the backup may hold an earlier one.
         const isInBackup =
           write.value !== NOTHING &&
@@ -1018,10 +1066,12 @@ export class Judge {
           (givers.length > 0 &&
             givers.every(({ dump: one }) => this.#holds(one, write)) &&
             !isPassed(write))
-        if (!isKept) write.excuse ??= "restore"
+        isTaken ||= !isKept && wasThere(write)
+        if (!isKept && isTaken) write.excuse ??= "restore"
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
       }
+    }
     // The account forgets a deletion of after the backup, sent already.
     const isWaiting = (deletion: Deletion) =>
       [...this.#pending.values()].some((one) => one.deletions.has(deletion))
@@ -1338,6 +1388,8 @@ export class Judge {
       // The lost one came after it.
       this.#valueIn(newer.live, what) !== lost.value &&
       lost.acceptedAt.some((at) => at > newer.at) &&
+      // Not lost by an earlier restore: a device held it until the first of the two.
+      first.holders.some(({ dump }) => this.#holds(dump, lost)) &&
       // Every device that held it had synced between the two restores.
       holders.every(({ id }) =>
         second.holders.some((one) => one.id === id && one.hasSynced),
