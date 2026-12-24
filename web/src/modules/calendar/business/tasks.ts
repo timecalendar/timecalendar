@@ -127,7 +127,7 @@ export function withTaskCounts(
 export const classOfTask = ({ owner }: Task): ClassCopy | null =>
   "class" in owner ? owner.class : null
 
-/** The tasks that would have no class any more without this calendar. */
+/** The tasks that have a class, and would have none without this calendar. */
 export function countTasksLeftBy(
   calendarId: string,
   rows: readonly TaskRow[],
@@ -137,6 +137,7 @@ export function countTasksLeftBy(
 ): number {
   const withoutOwner = (saved: typeof calendars) =>
     matchWorkspaceTasks(rows, saved, timetables, events).withoutOwner
+  const already = new Set(withoutOwner(calendars).map(({ id }) => id))
   const others = calendars.filter(({ id }) => id !== calendarId)
-  return withoutOwner(others).length - withoutOwner(calendars).length
+  return withoutOwner(others).filter(({ id }) => !already.has(id)).length
 }
