@@ -1,23 +1,17 @@
 /** @jest-environment ./jest/node-environment.js */
-import type {
-  SyncAnswer,
-  SyncRequest,
-  SyncStorage,
-} from "@timecalendar/client-core/sync"
+import type { SyncAnswer, SyncRequest } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 
-import { db, personalEvents, writeSyncOperations } from "@/db"
+import { db, personalEvents, syncStorage, writeSyncOperations } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import { readDevice } from "@/test-support/sync-device"
 
 import { createSyncRunner } from "./runner"
 
-// The real engine, the real runner and a real database. The storage reads through the
-// tests' own reader until the app has one.
+// The real engine, runner, storage and database. Only the server is false.
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -29,16 +23,6 @@ const SERVER = "https://api.example.test"
 const EPOCH = "20000000-0000-4000-8000-00000000000a"
 const PAGE = 50
 const TOTAL = 200
-
-const storage: SyncStorage = {
-  keeps: "device",
-  read: () => Promise.resolve(readDevice()),
-  readDownload: () => Promise.resolve([]),
-  apply: (operations) => {
-    writeSyncOperations(operations)
-    return Promise.resolve("applied" as const)
-  },
-}
 
 function answerAfter(position: number): SyncAnswer {
   const next = Math.min(position + PAGE, TOTAL)
@@ -70,7 +54,7 @@ function answerAfter(position: number): SyncAnswer {
 async function startApp(killedAt = Infinity) {
   const asked: number[] = []
   const client = createSyncClient({
-    storage,
+    storage: syncStorage,
     compare,
     server: SERVER,
     whenDeleted: "keepData",
