@@ -137,9 +137,9 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
   `COPIED_TABLES` names each table and column of an account, with the reason for each one left out. A new column fails its test.
 
 **What cannot come back:** an item deleted more than 30 days ago, a text that was replaced or emptied, a calendar that was merged into
-another, a task whose event the server never had, a deleted account. An event comes with the tasks that were deleted in the same request, right after it. Other tasks are named one
-by one. A calendar that was added again since is refused. One that the server no longer has comes back with `calendar: null`, and the
-student adds it again.
+another, a task whose event the server never had, a deleted account. An event comes with the tasks that were deleted in the same request,
+right after it. Other tasks are named one by one. A calendar that was added again since is refused. One that the server no longer has
+comes back with `calendar: null`, and the student adds it again.
 
 ## Tokens
 
