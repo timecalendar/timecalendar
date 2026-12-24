@@ -10,7 +10,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
-| T42 | T50 | building from `e4b9b4cb` | 1 | | | R2 |
+| T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | on `main` | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
 | T16 | T51, T53 | waiting | | | | R2 |
 | T17 | T51, T53 | waiting | | | | R2 |
@@ -77,5 +77,10 @@ the thread "Sign-in setup".
 - T16 and T17: starting and deleting an account wait for each other by login, also when no account row exists yet, and look again after the lock.
 - T20: the number of full downloads counts only what the server sees by itself (position 0, other epoch, difference of count). The document can say which
   names come with each status of a result.
+- T54, from T42: the result of the comparison holds `offer` and `dropOffer`, and `doNotAdd` erases the offers. The engine does not create them a
+  second time. An account erased by a restore is known only by `stopped.reason`. The engine checks `memory.server` itself. Rows moved to a merged
+  calendar use `newId` until T19 exports its id function. Closing an offer once its event is back is done in T54. Speed on a real phone is not
+  measured: 10,000 items took 107 to 537 ms with `node --jitless`.
+- R2, from T42: edge case 6 (one group through two links) has no test of its own. It gives two calendars, as case 7.
 - T36: two accounts can have the same support code. The command shows both and asks for more.
 - T27, phone thread: the generated client loses `Retry-After`.
