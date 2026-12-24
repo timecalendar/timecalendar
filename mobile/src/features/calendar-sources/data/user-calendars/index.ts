@@ -22,13 +22,14 @@ export {
   getById,
   getByToken,
   remove,
+  saveSubscriptions,
+  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   updateNames,
   upsert,
 } from "./repository"
 export {
-  calendarToRow,
   fromCalendarForPublic,
   rowToCalendar,
   type UserCalendar,

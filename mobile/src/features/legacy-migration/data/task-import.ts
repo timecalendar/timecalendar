@@ -1,4 +1,4 @@
-import { type MigrationRepository, rowsEqual } from "@/db/legacy-migration"
+import { type ImportRepository, rowsEqual } from "@/db/legacy-migration"
 import {
   type ImportedTask,
   importTasks,
@@ -21,9 +21,7 @@ const toTask = (row: Row): ImportedTask => ({
  * The tasks of the old app wait for the end of the transaction. Their events are
  * written by then, and one write keeps the order of each list.
  */
-export function withTaskImport(
-  repository: MigrationRepository,
-): MigrationRepository {
+export function withTaskImport(repository: ImportRepository): ImportRepository {
   const waiting = new Map<string, EntityCandidate>()
   return {
     ...repository,

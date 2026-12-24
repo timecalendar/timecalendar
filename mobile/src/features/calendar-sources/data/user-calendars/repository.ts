@@ -1,15 +1,27 @@
-import { calendarEvents, db, eq, userCalendars } from "@/db"
+import {
+  type CalendarOnServer,
+  db,
+  type DeviceWrite,
+  eq,
+  isNull,
+  newId,
+  type StudentEdit,
+  type Transaction,
+  userCalendars,
+  writeDeviceData,
+  writeStudentEdits,
+} from "@/db"
+import { recordUnknownError } from "@/firebase"
 
-import { calendarToRow, rowToCalendar, type UserCalendar } from "./types"
+import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring personal-events/data/repository.ts). Imports {db}, the table, and
 // `eq` from @/db only; never drizzle-orm/expo-sqlite directly (lint-enforced).
 // The pure mappers convert at the row↔domain boundary.
 //
-// CI proves the query shape + the mapping against the mocked seam (D9); real
-// table materialization is on-device (the Maestro launch runs the migration —
-// the on-disk durability proof is inboxed for the manual restart pass).
+// The screens name a calendar by the id of the server's calendar. An edit names it
+// by its subscription, which stays the same when the server replaces the calendar.
 
 export async function findAll(): Promise<UserCalendar[]> {
   const rows = await db.select().from(userCalendars)
@@ -38,63 +50,108 @@ export async function getByToken(
   return row ? rowToCalendar(row) : undefined
 }
 
-// Upsert by id — mirrors the Flutter `record(id).put` (one write path; the id is
-// the identity in both the sembast store and the importer wire format). Accepts a
-// caller-supplied id so the Phase-09 importer can supply its own recovered id.
-export async function upsert(calendar: UserCalendar): Promise<void> {
-  const row = calendarToRow(calendar)
-  await db
-    .insert(userCalendars)
-    .values(row)
-    .onConflictDoUpdate({ target: userCalendars.id, set: row })
+const describe = (
+  calendarId: string,
+  facts: Omit<
+    Extract<DeviceWrite, { do: "describeCalendar" }>,
+    "calendarId" | "do"
+  >,
+): DeviceWrite => ({ do: "describeCalendar", calendarId, ...facts })
+
+/**
+ * Gives a subscription to the calendars that have none: those of an older version,
+ * and those it adds when the student goes back to it.
+ */
+export function saveSubscriptions(tx: Transaction): void {
+  const rows = tx
+    .select({ id: userCalendars.id })
+    .from(userCalendars)
+    .where(isNull(userCalendars.subscriptionId))
+    .all()
+  if (rows.length === 0) return
+  writeDeviceData(
+    rows.map(({ id }) => describe(id, { subscriptionId: newId() })),
+    { tx },
+  )
 }
 
-// The calendar's synced events go in the same transaction: left behind, they
-// would still open in event details and the hidden-events list. One synchronous
-// transaction with `.run()` executors (the seam atomicity contract).
-export async function remove(id: string): Promise<void> {
+/** A failure does not stop the app: an edit gives its calendar what it lacks. */
+export function saveSubscriptionsAtStart(): void {
+  try {
+    db.transaction(saveSubscriptions)
+  } catch (error) {
+    recordUnknownError(error, "user-calendars/save-subscriptions")
+  }
+}
+
+/** One edit of the student. A calendar that is gone changes nothing. */
+function edit(
+  id: string,
+  toEdit: (subscription: string) => StudentEdit,
+  facts?: Partial<CalendarOnServer>,
+): void {
   db.transaction((tx) => {
-    tx.delete(calendarEvents).where(eq(calendarEvents.userCalendarId, id)).run()
-    tx.delete(userCalendars).where(eq(userCalendars.id, id)).run()
+    const row = tx
+      .select({ subscriptionId: userCalendars.subscriptionId })
+      .from(userCalendars)
+      .where(eq(userCalendars.id, id))
+      .get()
+    if (!row) return
+    const subscriptionId = row.subscriptionId ?? newId()
+    if (row.subscriptionId === null || facts)
+      writeDeviceData(
+        [describe(id, { subscriptionId, ...(facts && { calendar: facts }) })],
+        { tx },
+      )
+    writeStudentEdits([toEdit(subscriptionId)], { tx })
   })
 }
 
-// Wire-fidelity (the `visible` field exists in the Flutter format; a toggle UI is
-// a later ship). An UPDATE of the one column.
+/** Adds a calendar. One that is already here is shown again, as the server has it. */
+export async function upsert(calendar: UserCalendar): Promise<void> {
+  writeStudentEdits([
+    {
+      do: "create",
+      kind: "calendar",
+      record: newId(),
+      fields: { name: calendar.name, visible: calendar.visible },
+      calendar: calendarOnServer(calendar),
+    },
+  ])
+}
+
+/** Its synced classes go with it: left behind, they would still open. */
+export async function remove(id: string): Promise<void> {
+  edit(id, (record) => ({ do: "delete", kind: "calendar", record }))
+}
+
 export async function setVisible(id: string, visible: boolean): Promise<void> {
-  await db
-    .update(userCalendars)
-    .set({ visible })
-    .where(eq(userCalendars.id, id))
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { visible },
+  }))
 }
 
-// The name write, deliberately NARROW — the same one-column UPDATE shape as
-// setVisible, never `upsert`. Both name writers (the rename seam and the sync
-// orchestrator's convergence pass) go through here, and the sync one is why the
-// narrowness is load-bearing: `fromCalendarForPublic` hard-codes `visible: true`
-// (a client-only field absent from the DTO), so a full-row write on the sync path
-// would silently unhide every calendar the student hid, at every app start. An
-// UPDATE ... SET name WHERE id = ? cannot reach `visible`, `token`, `createdAt`,
-// `lastUpdatedAt`, `schoolName` or `schoolId`; an unknown id matches no row and
-// is a harmless no-op rather than an insert.
+/** The name the student gave, as the server answered it. */
 export async function updateName(id: string, name: string): Promise<void> {
-  await db.update(userCalendars).set({ name }).where(eq(userCalendars.id, id))
+  edit(
+    id,
+    (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
+    { name },
+  )
 }
 
-// Every rename of one sync in ONE synchronous transaction (non-async callback,
-// `.run()` executors — the same atomicity contract as the calendar_events
-// replace), instead of one implicit transaction per calendar. Name-only UPDATEs,
-// so a client-only column such as `visible` is never touched.
+/**
+ * The names a refresh brings, all or none. Nobody typed them here, and nothing else
+ * is written: a hidden calendar stays hidden.
+ */
 export async function updateNames(
   names: readonly { id: string; name: string }[],
 ): Promise<void> {
   if (names.length === 0) return
-  db.transaction((tx) => {
-    for (const { id, name } of names) {
-      tx.update(userCalendars)
-        .set({ name })
-        .where(eq(userCalendars.id, id))
-        .run()
-    }
-  })
+  writeDeviceData(
+    names.map(({ id, name }) => describe(id, { name, calendar: { name } })),
+  )
 }

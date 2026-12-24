@@ -101,6 +101,8 @@ export function normalizeEntity(
     }
   } else if (store === "personal_events") {
     identity = id(value.uid)
+    // The app never showed such an event, and it cannot be written.
+    if (identity.trim() === "") throw new Error("INVALID_RECORD")
     const color = text(value.color, 7)
     if (!/^#[\da-fA-F]{6}$/.test(color)) throw new Error("INVALID_RECORD")
     const startsAt = instant(

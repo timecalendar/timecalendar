@@ -1,3 +1,4 @@
+import { changedEventFields } from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -139,12 +140,14 @@ export function PersonalEventEditor({
     }
     saveInFlight.current = true
     setSaving(true)
-    const saved = await save
-      .save(buildEventFromForm(values, existing))
-      .finally(() => {
-        saveInFlight.current = false
-        setSaving(false)
-      })
+    const write =
+      existing === undefined
+        ? save.create(buildEventFromForm(values))
+        : save.change(existing.uid, changedEventFields(values, initial))
+    const saved = await write.finally(() => {
+      saveInFlight.current = false
+      setSaving(false)
+    })
     if (saved) {
       haptics.success()
       guard.allowLeave()

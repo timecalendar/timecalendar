@@ -1,4 +1,4 @@
-import type { MigrationRepository, MigrationRun } from "@/db/legacy-migration"
+import type { ImportRepository, MigrationRun } from "@/db/legacy-migration"
 import { rowsEqual } from "@/db/legacy-migration"
 import { STORAGE_KEYS } from "@/storage"
 import { nativeFingerprint } from "@/storage/migration-integrity"
@@ -36,7 +36,7 @@ export type CrashBoundary =
   | "after_terminal"
 export class MigrationInterruption extends Error {}
 export interface EngineDependencies {
-  repository: MigrationRepository
+  repository: ImportRepository
   native: MigrationNativeStore
   eligible: () => boolean
   discover: () => Promise<LegacyMigrationSource>

@@ -1,9 +1,4 @@
-import type {
-  calendarEvents,
-  checklistItems,
-  personalEvents,
-  userCalendars,
-} from "@/db"
+import type { calendarEvents, CalendarOnServer, checklistItems } from "@/db"
 
 export type ScreenshotLocale = "fr" | "en"
 export type ScreenshotTheme = "light" | "dark"
@@ -21,15 +16,12 @@ const SCREENSHOT_CREATED_ISO = "2026-09-01T08:00:00.000Z"
 const CALENDAR_ID = "screenshot-demo-calendar"
 const CALENDAR_TOKEN = "screenshot-demo-token"
 
-type UserCalendarInsert = typeof userCalendars.$inferInsert
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
-type PersonalEventInsert = typeof personalEvents.$inferInsert
 type ChecklistItemInsert = typeof checklistItems.$inferInsert
 
 export interface ScreenshotDataset {
-  calendars: readonly UserCalendarInsert[]
+  calendars: readonly CalendarOnServer[]
   events: readonly CalendarEventInsert[]
-  personalEvents: readonly PersonalEventInsert[]
   checklistItems: readonly ChecklistItemInsert[]
 }
 
@@ -495,7 +487,7 @@ export function buildScreenshotDataset(
   const schoolName =
     locale === "fr" ? "Université Paris-Saclay" : "University of Science"
 
-  const calendars: UserCalendarInsert[] = [
+  const calendars: CalendarOnServer[] = [
     {
       id: CALENDAR_ID,
       token: CALENDAR_TOKEN,
@@ -504,7 +496,6 @@ export function buildScreenshotDataset(
       schoolId: "screenshot-demo-school",
       lastUpdatedAt: SCREENSHOT_UPDATED_ISO,
       createdAt: SCREENSHOT_CREATED_ISO,
-      visible: true,
     },
   ]
 
@@ -540,7 +531,6 @@ export function buildScreenshotDataset(
   return {
     calendars,
     events,
-    personalEvents: [],
     checklistItems: checklistRows,
   }
 }

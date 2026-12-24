@@ -18,8 +18,8 @@ import {
 import { buildSubjectList, type SubjectEntry } from "./subjects"
 import {
   rowToSubjectOverride,
+  type SubjectEdit,
   type SubjectOverride,
-  type SubjectOverrideInput,
 } from "./types"
 
 // Reactive reads over the seam's coalescing useLiveQuery (the React Compiler
@@ -130,8 +130,8 @@ export function useEventSubject(
 }
 
 export interface SubjectActions {
-  /** Persist the editor's values; resolves true iff the write landed. */
-  save: (input: SubjectOverrideInput) => Promise<boolean>
+  /** Save what the student changed; resolves true iff the write landed. */
+  save: (edit: SubjectEdit) => Promise<boolean>
   /** Drop one subject's customization. */
   reset: (normalizedKey: string) => Promise<boolean>
   /** Drop every customization. */
@@ -147,10 +147,8 @@ export interface SubjectActions {
 export function useSubjectActions(): SubjectActions {
   const { run, failed } = useRecordedAction("subject-customization")
 
-  const save = (input: SubjectOverrideInput) =>
-    run("save", async () => {
-      await saveSubjectOverride(input)
-    })
+  const save = (edit: SubjectEdit) =>
+    run("save", () => saveSubjectOverride(edit))
   const reset = (normalizedKey: string) =>
     run("reset", () => deleteSubjectOverride(normalizedKey))
   const resetAll = () => run("resetAll", () => resetAllSubjectOverrides())

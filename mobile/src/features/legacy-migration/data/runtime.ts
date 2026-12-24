@@ -15,6 +15,7 @@ import { migrationNativeStore } from "@/storage/migration-participants"
 import { createLegacyImporter } from "./engine"
 import { getLegacyMigrationSource, readLegacyBytes } from "./native-source"
 import { createReportDelivery } from "./outbox"
+import { withRecordImport } from "./record-import"
 import { withTaskImport } from "./task-import"
 
 export function isLegacyMigrationEligible(): boolean {
@@ -56,7 +57,7 @@ export function waitForForeground(): Promise<void> {
 }
 
 export const runLegacyMigration = createLegacyImporter({
-  repository: withTaskImport(legacyMigrationRepository),
+  repository: withTaskImport(withRecordImport(legacyMigrationRepository)),
   native: migrationNativeStore,
   eligible: isLegacyMigrationEligible,
   discover: getLegacyMigrationSource,

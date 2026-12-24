@@ -4,6 +4,7 @@ import { db } from "@/db"
 import migrations from "@/db/migrations/migrations"
 
 import type { NodeExpoDatabase } from "./node-expo-sqlite"
+import { watchWrites } from "./write-guard"
 
 type AppDatabase = Parameters<typeof migrate>[0]
 
@@ -26,7 +27,9 @@ export async function migrateAppDatabase(
   bundle: typeof migrations = migrations,
 ): Promise<NodeExpoDatabase> {
   await migrate(database, bundle)
-  return clientOf(database)
+  const client = clientOf(database)
+  watchWrites(client)
+  return client
 }
 
 /** Every row of every table, by table name, without the migrator's own. */

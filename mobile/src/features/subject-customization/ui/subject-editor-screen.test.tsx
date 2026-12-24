@@ -91,6 +91,7 @@ describe("SubjectEditorScreen", () => {
       fireEvent.press(saveButton(view))
     })
     expect(save).toHaveBeenCalledWith({
+      key: "mat101",
       rawTitle: "MAT101",
       customTitle: "Mathématiques",
       customColor: "#2E7D32",
@@ -108,9 +109,11 @@ describe("SubjectEditorScreen", () => {
     await act(async () => {
       fireEvent.press(saveButton(view))
     })
-    expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ customColor: undefined, emoji: "💻" }),
-    )
+    expect(save).toHaveBeenCalledWith({
+      key: "inf3042_gr2_td_s1",
+      rawTitle: "INF3042_GR2_TD_S1",
+      customColor: undefined,
+    })
   })
 
   it("restores the original name and clears the emoji", async () => {
@@ -131,9 +134,12 @@ describe("SubjectEditorScreen", () => {
     await act(async () => {
       fireEvent.press(saveButton(view))
     })
-    expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ customTitle: "", emoji: "" }),
-    )
+    expect(save).toHaveBeenCalledWith({
+      key: "inf3042_gr2_td_s1",
+      rawTitle: "INF3042_GR2_TD_S1",
+      customTitle: "",
+      emoji: "",
+    })
   })
 
   it("resets a customized subject after confirming", async () => {
@@ -183,22 +189,27 @@ describe("SubjectEditorScreen", () => {
     await act(async () => {
       fireEvent.press(saveButton(view))
     })
-    expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ customColor: undefined, note: "n" }),
-    )
+    expect(save).toHaveBeenCalledWith({
+      key: "mat101",
+      rawTitle: "MAT101",
+      note: "n",
+    })
   })
 
-  it("re-seeds the form when the stored override changes", async () => {
+  it("keeps what is typed when the subject changes elsewhere, and saves only that", async () => {
     mockParams.mockReturnValue({ key: "inf3042_gr2_td_s1" })
     const view = await render(<SubjectEditorScreen />)
-    expect(view.getByTestId("subject-editor-name-input")).toHaveProp(
-      "value",
-      "Algorithmique",
-    )
+    await act(async () => {
+      fireEvent.changeText(
+        view.getByTestId("subject-editor-note-input"),
+        "Salle 4",
+      )
+    })
     const updated = customizedEntry()
     updated.override = {
       ...updated.override!,
       customTitle: "Algo avancée",
+      note: "Written elsewhere",
       updatedAt: new Date("2026-12-12T08:00:00.000Z"),
     }
     mockUseDistinctSubjects.mockReturnValue({
@@ -206,9 +217,30 @@ describe("SubjectEditorScreen", () => {
       subjects: [updated],
     })
     await view.rerender(<SubjectEditorScreen />)
-    expect(screen.getByTestId("subject-editor-name-input")).toHaveProp(
+    expect(screen.getByTestId("subject-editor-note-input")).toHaveProp(
       "value",
-      "Algo avancée",
+      "Salle 4",
+    )
+    await act(async () => {
+      fireEvent.press(saveButton(view))
+    })
+    expect(save).toHaveBeenCalledWith({
+      key: "inf3042_gr2_td_s1",
+      rawTitle: "INF3042_GR2_TD_S1",
+      note: "Salle 4",
+    })
+  })
+
+  it("keeps the form of a course that leaves the calendars", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    await act(async () => {
+      fireEvent.changeText(view.getByTestId("subject-editor-note-input"), "n")
+    })
+    mockUseDistinctSubjects.mockReturnValue({ loaded: true, subjects: [] })
+    await view.rerender(<SubjectEditorScreen />)
+    expect(screen.getByTestId("subject-editor-note-input")).toHaveProp(
+      "value",
+      "n",
     )
   })
 
