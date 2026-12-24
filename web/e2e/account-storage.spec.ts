@@ -404,9 +404,11 @@ test.describe("another student", () => {
 
       await woken()
       await asleep.evaluate(() => window.accountPage.addCalendar("Late"))
+      // It can wake between the two students, on a slow computer.
+      const because = expect.stringMatching(/^(otherAccount|signedOut)$/)
       await expect
         .poll(() => shown(asleep))
-        .toMatchObject({ left: { because: "otherAccount" }, keeps: null })
+        .toMatchObject({ left: { because }, keeps: null })
       expect((await shown(asleep)).calendars).toEqual([])
       expect((await shown(page)).calendars).toEqual(["Second"])
       const left = await storageOf(page)
