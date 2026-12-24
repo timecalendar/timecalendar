@@ -25,6 +25,11 @@ export const unusedLogins: SupportCommand = {
     print(
       `Of these, older than ${RETENTION_UNUSED_LOGINS_DAYS} days, which the job would erase now: ${unused.length}`,
     )
+    // The job refuses to run then, for the same reason.
+    if (logins === 0 || accounts === 0)
+      throw new SupportError(
+        "The login server lists nobody, or this database has no account. These counts prove nothing.",
+      )
     if (withoutAccount.length === 0) return
     const [first, last] = [
       withoutAccount[0],

@@ -69,6 +69,14 @@ export class AccountDeletionRepository {
     })
   }
 
+  /** The oldest first. */
+  findWithoutRecord(): Promise<ClosedAccount[]> {
+    return this.dataSource.manager.find(ClosedAccount, {
+      where: { recordWrittenAt: IsNull() },
+      order: { closedAt: "ASC" },
+    })
+  }
+
   async findOldestUnfinishedDate(): Promise<Date | null> {
     const oldest = await this.dataSource.manager.findOne(ClosedAccount, {
       select: { id: true, closedAt: true },

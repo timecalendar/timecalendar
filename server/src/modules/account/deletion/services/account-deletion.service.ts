@@ -136,6 +136,16 @@ export class AccountDeletionService {
   }
 
   /**
+   * Writes the missing records only, so it needs no login server. For support.
+   * Gives why some failed, safe to print.
+   */
+  async writeMissingRecords(): Promise<string[]> {
+    const missing = await this.repository.findWithoutRecord()
+    const errors = await tryEach(missing, (closed) => this.writeRecord(closed))
+    return [...new Set(errors)]
+  }
+
+  /**
    * What the job does. It throws at the end when something failed. What is not
    * configured is not a failure: it waits, and the metric shows its age.
    */

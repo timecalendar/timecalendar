@@ -121,6 +121,7 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `unblock`         | Ends that pause                                                                                            |
 | `delete`          | Deletes an account for a person who cannot do it in the app. Without Apple, whose token only they can give |
 | `finish-deletion` | Tries again what is left of a deletion                                                                     |
+| `missing-records` | Before a restore: counts the deletions without their record, and writes these records                      |
 | `deleted-items`   | What was deleted in the last 30 days: a reference, the kind and the date of each item                      |
 | `bring-back`      | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`       | Writes everything we hold about an account in a new JSON file, for the person                              |

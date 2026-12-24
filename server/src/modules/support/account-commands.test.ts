@@ -179,6 +179,45 @@ describe("the commands of support for one account", () => {
     expect(test.queued).toEqual([])
   })
 
+  it("writes the records that a deletion left missing, without the login server", async () => {
+    const student = await test.addStudent()
+    const other = await test.addStudent()
+    outside.down.add("storage").add("login")
+    for (const { id } of [student, other])
+      expect(await test.change("delete", id)).toMatchObject({ code: 1 })
+
+    const count = () => test.run(["missing-records"])
+    const write = () => test.run(["missing-records", "--confirm", "write"])
+    const two = "Deletions without their record: 2"
+    expect(await count()).toMatchObject({
+      code: 0,
+      output: expect.stringContaining(two),
+    })
+    expect(await write()).toMatchObject({
+      code: 1,
+      output: expect.stringContaining(two),
+    })
+    expect(outside.records.size).toBe(0)
+
+    outside.down.delete("storage")
+    expect(
+      await test.run(["missing-records", "--confirm", student.id]),
+    ).toMatchObject({ code: 1 })
+    expect(outside.records.size).toBe(0)
+    const none = { code: 0, output: "Deletions without their record: 0" }
+    expect(await write()).toEqual(none)
+    expect(await count()).toEqual(none)
+    expect(outside.records.size).toBe(2)
+    // With the person, so that a replay finds an older account of theirs.
+    for (const record of outside.records.values())
+      expect(JSON.parse(record).person).toMatch(/^[0-9a-f]{64}$/)
+    // Their logins still wait for the job.
+    expect(await test.closed()).toMatchObject([
+      { loginErasedAt: null },
+      { loginErasedAt: null },
+    ])
+  })
+
   it("does not finish the deletion of an account that is open", async () => {
     const { id } = await test.addStudent({ createdAt: subDays(new Date(), 9) })
     expect(await test.change("finish-deletion", id)).toMatchObject({ code: 1 })
@@ -200,6 +239,16 @@ describe("the commands of support for one account", () => {
     expect(output).toContain(old.toISOString().slice(0, 10))
     expect(output).toContain(recent.toISOString().slice(0, 10))
     expect(outside.logins.size).toBe(3)
+  })
+
+  it("fails when the login server lists nobody, or without any account", async () => {
+    const prove = { code: 1, output: expect.stringContaining("prove nothing") }
+    outside.addLogin()
+    expect(await test.run(["unused-logins"])).toMatchObject(prove)
+    await test.addStudent()
+    expect(await test.run(["unused-logins"])).toMatchObject({ code: 0 })
+    outside.logins.clear()
+    expect(await test.run(["unused-logins"])).toMatchObject(prove)
   })
 
   it("refuses what it cannot read, without repeating it", async () => {

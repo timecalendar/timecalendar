@@ -68,6 +68,33 @@ export const deleteAccount: SupportCommand = {
   },
 }
 
+/** Not the id of an account: this command is about all of them. */
+const WRITE = "write"
+
+export const missingRecords: SupportCommand = {
+  help: "before a restore, the server stopped: counts the deletions without their record, and writes these with --confirm write",
+  needs: [],
+  takes: ["confirm"],
+  run: async (tools, { confirm }) => {
+    if (confirm !== undefined && confirm !== WRITE)
+      throw new SupportError(
+        `--confirm takes the word ${WRITE}. Nothing was changed.`,
+      )
+    const repository = new AccountDeletionRepository(tools.dataSource)
+    const errors = confirm
+      ? await createService(tools).writeMissingRecords()
+      : []
+    const { length } = await repository.findWithoutRecord()
+    tools.print(`Deletions without their record: ${length}`)
+    if (length === 0) return
+    if (confirm)
+      throw new SupportError(
+        `Some records are still missing. ${errors.join(". ")}`,
+      )
+    tools.print(`Nothing was changed. To write them, add: --confirm ${WRITE}`)
+  },
+}
+
 export const finishDeletion: SupportCommand = {
   help: "tries again now what is left of a deletion that stopped",
   needs: ["account"],

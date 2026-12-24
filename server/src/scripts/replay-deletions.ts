@@ -14,10 +14,17 @@ import { DataSource } from "typeorm"
 
 export interface ReplayCounts {
   records: number
-  /** Accounts of the restored copy that are deleted again. */
+  /** Deletions that the copy does not know, each one once. */
+  missed: number
+  /** Accounts of the copy that are deleted again. */
   accounts: number
-  /** Deletions the copy does not know, so that a late device still learns them. */
-  remembered: number
+  /** Among these accounts, those with another id than the one of the record. */
+  foundByPerson: number
+  /**
+   * Records that cannot find an older account of the same person: their storage
+   * came back too late. An account of the copy may then stay open.
+   */
+  withoutPerson: number
 }
 
 export const replayDeletions = async (
@@ -43,11 +50,8 @@ export const replayDeletions = async (
       account.createdAt > record.closedAt
     return record && !isLater ? [{ account, record }] : []
   })
-  const known = new Set([
-    ...(await repository.findAllClosedIds()),
-    ...toDelete.map(({ account }) => account.id),
-  ])
-  const unknown = records.filter(({ account }) => !known.has(account))
+  const closed = new Set(await repository.findAllClosedIds())
+  const missed = records.filter(({ account }) => !closed.has(account))
 
   if (apply) {
     // With the person, so the job erases the login too if it was restored.
@@ -56,13 +60,18 @@ export const replayDeletions = async (
         closedAt: record.closedAt,
         recordWrittenAt: new Date(),
       })
-    for (const { account, closedAt } of unknown)
+    // So that a late device still learns it. One that was just deleted is there.
+    for (const { account, closedAt } of missed)
       await repository.rememberClosed(account, closedAt)
   }
   return {
     records: records.length,
+    missed: missed.length,
     accounts: toDelete.length,
-    remembered: unknown.length,
+    foundByPerson: toDelete.filter(
+      ({ account, record }) => account.id !== record.account,
+    ).length,
+    withoutPerson: records.filter(({ person }) => person === null).length,
   }
 }
 
@@ -81,14 +90,20 @@ const main = async () => {
     logging: false,
   }).initialize()
   try {
-    const { records, accounts, remembered } = await replayDeletions(
+    const counts = await replayDeletions(
       new AccountDeletionRepository(dataSource),
       storage,
       { apply },
     )
-    console.log(`Deletion records: ${records}`)
-    console.log(`Accounts ${apply ? "" : "to be "}deleted again: ${accounts}`)
-    console.log(`Deletions ${apply ? "" : "to be "}remembered: ${remembered}`)
+    console.log(`Deletion records: ${counts.records}`)
+    console.log(
+      `Deletions that the database ${apply ? "missed" : "misses"}: ${counts.missed}`,
+    )
+    console.log(
+      `Accounts ${apply ? "" : "to be "}deleted again: ${counts.accounts}`,
+    )
+    console.log(`Found by their person only: ${counts.foundByPerson}`)
+    console.log(`Records without a person: ${counts.withoutPerson}`)
     if (!apply) console.log("Nothing was changed. Add --apply to do it.")
   } finally {
     await dataSource.destroy()

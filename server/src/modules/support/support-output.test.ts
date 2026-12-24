@@ -79,6 +79,11 @@ describe("what support reads", () => {
     "new-epoch": () => [[[]], [["--confirm", MARK]]],
     "unused-logins": () => [[[]]],
     delete: () => [[one()], [confirmed()]],
+    "missing-records": () => [
+      [[]],
+      [["--confirm", MARK]],
+      [["--confirm", "write"]],
+    ],
     "finish-deletion": () => [[one()], [confirmed()]],
   }
 
@@ -112,6 +117,7 @@ describe("what support reads", () => {
       "new-epoch": [0, 1],
       "unused-logins": [0],
       delete: [0, 0],
+      "missing-records": [0, 1, 0],
       "finish-deletion": [0, 0],
     })
     // The one place where the student's texts go.

@@ -3,7 +3,11 @@ import { isUUID } from "class-validator"
 import { block, unblock } from "modules/support/block"
 import { bringBack } from "modules/support/bring-back"
 import { copyData } from "modules/support/data-copy"
-import { deleteAccount, finishDeletion } from "modules/support/delete-account"
+import {
+  deleteAccount,
+  finishDeletion,
+  missingRecords,
+} from "modules/support/delete-account"
 import { deletedItems } from "modules/support/deleted-items"
 import { lookUp } from "modules/support/look-up"
 import { newEpoch } from "modules/support/new-epoch"
@@ -21,6 +25,7 @@ export const SUPPORT_COMMANDS: ReadonlyMap<string, SupportCommand> = new Map([
   ["unblock", unblock],
   ["delete", deleteAccount],
   ["finish-deletion", finishDeletion],
+  ["missing-records", missingRecords],
   ["deleted-items", deletedItems],
   ["bring-back", bringBack],
   ["copy-data", copyData],
