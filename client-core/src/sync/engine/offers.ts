@@ -12,6 +12,7 @@ import {
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
+import { offerOver } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
 import { isOnlyHere, isSame, keyOf } from "./rows"
 
@@ -62,6 +63,8 @@ export function getOffersDeletedHere(
     offer.kind === "task" ? getItems(offer) : offer.tasks,
   )
   if (kind !== "personalEvent" || !event || tasks.length === 0) return []
+  // The texts on the screen were seen. Those of the offers may be only there.
+  const own = offers.find((offer) => keyOf(offer) === keyOf(event))
   const present = records.filter((one) => one.kind === "task")
   return [
     ...offers.map(
@@ -76,8 +79,8 @@ export function getOffersDeletedHere(
       offer: {
         kind,
         record,
-        fields: event.fields,
-        tasks: byKey([...tasks, ...present]),
+        fields: own?.fields ?? event.fields,
+        tasks: byKey([...present, ...tasks]),
         deletedHere: true,
         offeredAt: now,
         closed: false,
@@ -169,19 +172,30 @@ function offerEvent(
   const isOffered = isMissed || alone.length > 0 || present !== undefined
   if (!fields || !isOffered) return
   for (const offer of alone) draft.dropOffer(offer)
-  draft.offer({
+  const offeredTasks = [
+    ...(present?.tasks ?? []),
+    ...alone.flatMap((offer) => getItems(offer)),
+  ]
+  const isOfferedTask = new Set(offeredTasks.map(keyOf))
+  const next = {
     deletedHere: isDeletedHere,
     offeredAt: now,
     closed: false,
     ...present,
     ...ref,
-    fields,
+    // Nobody misses a text that was seen: what was offered before it stays.
+    fields: event.isMissed ? fields : (present?.fields ?? fields),
     tasks: byKey([
-      ...(present?.tasks ?? []),
-      ...alone.flatMap((offer) => getItems(offer)),
-      ...toTasks(tasks),
+      ...offeredTasks,
+      ...toTasks(
+        tasks.filter(
+          (one) => one.isMissed || !isOfferedTask.has(keyOf(one.ref)),
+        ),
+      ),
     ]),
-  })
+  }
+  const olds = present ? [present, ...alone] : alone
+  for (const offer of offerOver(olds, next, now)) draft.offer(offer)
 }
 
 /** Creates an item again. It only fills: nobody typed it now. */
@@ -215,8 +229,11 @@ function offerTask(deletions: Deletions, task: Lost): void {
       (offer) => keyOf(offer) === keyOf(eventRef(event)),
     )
     if (present) {
+      const isOffered = present.tasks.some((one) => keyOf(one) === keyOf(ref))
+      if (isOffered && !isMissed) return
       const tasks = byKey([...present.tasks, { ...ref, fields }])
-      draft.offer({ ...present, tasks })
+      for (const offer of offerOver([present], { ...present, tasks }, now))
+        draft.offer(offer)
       return
     }
     // The student already brought the event back: the task joins it.
@@ -228,15 +245,17 @@ function offerTask(deletions: Deletions, task: Lost): void {
       return
     }
   }
-  if (isMissed)
-    draft.offer({
-      ...ref,
-      fields,
-      tasks: [],
-      deletedHere: isDeletedHere,
-      offeredAt: now,
-      closed: false,
-    })
+  if (!isMissed) return
+  const olds = draft.offers.filter((offer) => keyOf(offer) === keyOf(ref))
+  const next = {
+    ...ref,
+    fields,
+    tasks: [],
+    deletedHere: isDeletedHere,
+    offeredAt: now,
+    closed: false,
+  }
+  for (const offer of offerOver(olds, next, now)) draft.offer(offer)
 }
 
 /** Removes the items deleted in the account, and offers back their texts. */
