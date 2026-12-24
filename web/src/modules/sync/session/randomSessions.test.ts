@@ -347,6 +347,7 @@ function openModel(seed: number) {
 
   /** Another page is still removing it, or said that it has to try again. */
   const isUnderWay = (kept: Stay) =>
+    kept.isErased ||
     pages.some(
       ({ leaving, owes }) =>
         leaving?.of.includes(kept) || owes?.person === kept.person,
@@ -583,8 +584,13 @@ function openModel(seed: number) {
     if (wasOver) fail(`${note} was saved in an account that is over`)
     if (page.sees.kind === "stay" && page.sees.stay !== stay)
       fail("a form was saved in another calendar")
-    if (stay === local && facts.kept && !facts.kept.isUnsure)
-      fail(`${note} was saved in a calendar that is closed`)
+    if (stay === local && facts.kept) {
+      if (!facts.kept.isUnsure)
+        fail(`${note} was saved in a calendar that is closed`)
+      // It is open again: the account that had it is over.
+      endKept(facts.kept)
+      stay.all.add(note)
+    }
     stay.notes.set(subject, note)
     if (stay.person) stay.typed.add(note)
   }

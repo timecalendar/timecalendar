@@ -236,9 +236,9 @@ export async function openTab() {
     ) => {
       const ending = account()!
       let rest = await ending.readRest()
-      // The question goes with the page.
-      if (!ending.isOpen()) return { confirmed: 0, hasOtherTabs: false }
       for (;;) {
+        // The question goes with the page.
+        if (!ending.isOpen()) return { confirmed: 0, hasOtherTabs: false }
         const now = await ending.endRest(rest)
         if (!now) break
         rest = now
