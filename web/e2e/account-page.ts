@@ -18,7 +18,7 @@ import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
 import { join } from "../src/modules/sync/testing/memory"
 
-// The store of the site in a page without a screen: no screen signs in yet. The
+// The store of the site in a page without a screen. The
 // tests drive it from `account-storage.spec.ts`, which also is our server.
 
 const nothing = () =>
