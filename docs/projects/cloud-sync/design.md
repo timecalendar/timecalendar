@@ -397,7 +397,8 @@ work as follows.
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase uses
 the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
-the offers too, and follows the same rule.
+the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
+null when there is none, or when the device holds nothing. `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
 too: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists
@@ -642,3 +643,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (an account named in a request that exists nowhere is not started, never somebody else's): approved by
   advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence #811 at `ed21783a`
+- Design, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`

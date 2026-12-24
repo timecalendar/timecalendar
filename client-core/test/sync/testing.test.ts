@@ -285,6 +285,17 @@ describe("the stand-in client", () => {
     expect(client.getState().status).toBe("signedOut")
   })
 
+  it("keeps the data set aside when the account is deleted", async () => {
+    const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+    const client = createStandInClient({
+      state: { ...STATES.upToDate, setAside },
+    })
+    await client.accountDeleted()
+    expect(client.getState()).toEqual({ ...STATES.accountDeleted, setAside })
+    await client.closeAccountDeleted()
+    expect(client.getState()).toEqual({ ...STATES.signedOut, setAside })
+  })
+
   it("answers a sync with the state it was given", async () => {
     const client = createStandInClient({ state: STATES.offline })
     await client.start()

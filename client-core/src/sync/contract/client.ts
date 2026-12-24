@@ -116,7 +116,11 @@ export type SyncState =
   /** The session belongs to somebody else: a tab empties itself. */
   | { readonly status: "otherAccount" }
   /** Deleted from another device. Said until `closeAccountDeleted`. */
-  | { readonly status: "accountDeleted"; readonly isDataKept: boolean }
+  | {
+      readonly status: "accountDeleted"
+      readonly isDataKept: boolean
+      readonly setAside: SetAside | null
+    }
 
 export type SyncStatus = SyncState["status"]
 

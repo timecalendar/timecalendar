@@ -65,7 +65,11 @@ export const STATES: {
   },
   itemsRefused: { ...DETAILS, status: "itemsRefused", refused: 1 },
   otherAccount: { status: "otherAccount" },
-  accountDeleted: { status: "accountDeleted", isDataKept: true },
+  accountDeleted: {
+    status: "accountDeleted",
+    isDataKept: true,
+    setAside: null,
+  },
 }
 
 const PERSON = "7c3e0f5a9b1d4826ae60c2d8f4915b73"
@@ -106,12 +110,18 @@ const FULL: JoiningSheet = {
   onDevice: DEVICE,
   inAccount: ACCOUNT,
   added: { ...DEVICE, calendars: [] },
+  replaces: null,
 }
 
 /** The variants of the sheet that joins an account. */
 export const SHEETS: Readonly<
   Record<
-    "full" | "empty" | "notStarted" | "bothEmpty" | "otherAccount",
+    | "full"
+    | "empty"
+    | "notStarted"
+    | "bothEmpty"
+    | "otherAccount"
+    | "replacesCopy",
     JoiningSheet
   >
 > = {
@@ -131,6 +141,7 @@ export const SHEETS: Readonly<
     added: NOTHING,
   },
   otherAccount: { ...FULL, isFromOtherAccount: true },
+  replacesCopy: { ...FULL, replaces: { savedAt: SINCE } },
 }
 
 /** "2 subjects had a different name, colour or note." */

@@ -39,7 +39,7 @@ const readAll = (sent: Compared["sent"]) => sent.records
  */
 function findMistakes(pair: Pair, compared: Compared): string[] {
   const { state, device, common, isAhead } = pair
-  const { result, before, after, sent, again, downloaded } = compared
+  const { result, before, after, sent, again, downloaded, copy } = compared
   const mistakes: string[] = []
   const say = (sentence: string) => mistakes.push(sentence)
   const inAccount = readAll(sent)
@@ -237,6 +237,12 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
       before.records.length > 0
     )
       if (!after.setAside) say("no copy set aside")
+    // Only [Do not add] may replace one, and every pair here is added.
+    const earlier = device.setAside
+    if (earlier && after.setAside?.savedAt !== earlier.savedAt)
+      say("the copy has another date")
+    if (earlier && show(copy) !== show(earlier.records))
+      say("the copy holds something else")
 
     // The tasks of the device come after those of the account.
     const places = (list: readonly { fields?: Fields }[]) =>
@@ -326,6 +332,14 @@ const readsQueue = (
   }))
 const readsAccount = (change: (record: AnyRecord) => AnyRecord) =>
   reads(({ downloaded }) => ({ downloaded: downloaded.map(change) }))
+
+const replacesCopy = (isFaulty: (result: Comparison) => boolean) =>
+  answers((result, { device, now }) => ({
+    add:
+      device.setAside && isFaulty(result)
+        ? [{ do: "setAside", savedAt: now }, ...result.add]
+        : result.add,
+  }))
 
 const PLANTED: {
   rule: string
@@ -525,6 +539,18 @@ const PLANTED: {
     mistake: "no copy",
     scene: "joining",
     faulty: without((one) => one.do === "setAside"),
+  },
+  {
+    rule: "a copy that is already there stays",
+    mistake: "[Add] replaces it",
+    scene: "joining",
+    faulty: replacesCopy(({ sheet }) => sheet !== null),
+  },
+  {
+    rule: "a copy that is already there stays",
+    mistake: "a joining without a question replaces it",
+    scene: "joining",
+    faulty: replacesCopy(({ sheet }) => sheet === null),
   },
 ]
 
