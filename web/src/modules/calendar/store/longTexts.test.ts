@@ -206,3 +206,62 @@ it("keeps the exam mark of an id too long for an account", async () => {
   await workspaceActions.clearExamByUid(uid)
   expect(events()).toMatchObject([{ type: "cm" }])
 })
+
+describe("two texts that are cut in the middle of an emoji", () => {
+  // Each one keeps its own first half of the emoji: they are two texts, and
+  // reading a half as a replacement character makes them the same one.
+  const texts = ["😀-L3", "🦉-L3"].map((end) => `${"x".repeat(298)}${end}`)
+  const [one, two] = texts.map(asSavedBefore) as [string, string]
+  /** One of each text, whatever the order on screen. */
+  const shown = () =>
+    texts.map((text) => events().find(({ uid }) => uid === text)!)
+  const types = () => shown().map(({ type }) => type)
+  const visitAndRefresh = async (saved?: object) => {
+    await visit(saved)
+    await refresh(...texts)
+  }
+
+  it("keep a mark each", async () => {
+    await visitAndRefresh({
+      ...block,
+      subjects: {},
+      examOverrides: { ...NONE, forcedUids: [one, two] },
+    })
+    expect(types()).toEqual(["exam", "exam"])
+    for (const [i, others] of [
+      [0, ["cm", "exam"]],
+      [1, ["exam", "cm"]],
+    ] as const) {
+      const cleared = await workspaceActions.clearExamByUid(texts[i]!)
+      await visit()
+      expect(types()).toEqual(others)
+      await cleared?.undo()
+      await visit()
+      expect(types()).toEqual(["exam", "exam"])
+      await workspaceActions.clearExamByUid(texts[i]!)
+      await workspaceActions.markExamByUid(texts[i]!)
+      await visit()
+      expect(types()).toEqual(["exam", "exam"])
+    }
+    expect(state().examOverrides.forcedUids).toEqual([one, two])
+  })
+
+  it("keep their own edits as subjects", async () => {
+    const keys = [one, two].map((title) => normalizeSubjectKey(title))
+    await visitAndRefresh({
+      ...block,
+      subjects: {
+        [keys[0]!]: { rawTitle: one, note: "First" },
+        [keys[1]!]: { rawTitle: two, note: "Second" },
+      },
+      examOverrides: { ...NONE, forcedSubjects: [keys[1]] },
+    })
+    const notes = () => shown().map(({ subjectNote }) => subjectNote)
+    expect(notes()).toEqual(["First", "Second"])
+    expect(types()).toEqual(["cm", "exam"])
+    await workspaceActions.saveSubject({ rawTitle: texts[0]!, note: "New" })
+    await visit()
+    expect(notes()).toEqual(["New", "Second"])
+    expect(Object.keys(state().subjects)).toEqual(keys)
+  })
+})

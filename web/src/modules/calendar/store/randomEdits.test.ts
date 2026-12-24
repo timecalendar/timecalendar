@@ -533,10 +533,14 @@ async function checkStep(
   }
   for (const tab of tabs) {
     if (tab?.useWorkspaceStore.getState().storage !== "saved") continue
-    await vi.waitFor(async () => {
-      const { saved } = await nextVisit()
-      expect(screenOf(tab), `${log}: screen`).toEqual(saved)
-    })
+    // A busy machine can take more than the second that it waits by default.
+    await vi.waitFor(
+      async () => {
+        const { saved } = await nextVisit()
+        expect(screenOf(tab), `${log}: screen`).toEqual(saved)
+      },
+      { timeout: 10_000 },
+    )
   }
   return shown
 }

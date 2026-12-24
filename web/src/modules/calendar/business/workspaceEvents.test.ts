@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { EMPTY_EXAM_OVERRIDES } from "@timecalendar/client-core/exams"
 import type { CalendarEventData, SavedCalendar } from "../types"
+import { subjectKeyOf } from "./longTitles"
 import { applyWorkspaceOverrides, mergeVisibleEvents } from "./workspaceEvents"
 
 const calendar = (
@@ -84,6 +85,29 @@ describe("applyWorkspaceOverrides", () => {
     const cut = `${"x".repeat(299)}…`
     expect(shown({ uid: "x".repeat(400) }, [cut])?.type).toBe("exam")
     expect(shown({ uid: "x".repeat(299) }, [cut])?.type).toBe("cm")
+  })
+
+  it("looks for an exam in the whole title, whatever its new name", () => {
+    const statusOf = (end: string, forced: string[] = []) => {
+      const rawTitle = `${"x".repeat(294)} ${end}`
+      const key = subjectKeyOf(rawTitle)
+      const [renamed] = applyWorkspaceOverrides(
+        mergeVisibleEvents([calendar("A", "token-one")], () => [
+          event({ title: rawTitle }),
+        ]),
+        { [key]: { rawTitle, customTitle: "Algèbre" } },
+        { ...EMPTY_EXAM_OVERRIDES, forcedSubjects: forced.map(subjectKeyOf) },
+      )
+      return renamed?.examResolution
+    }
+    expect(statusOf("groupe 4 examen")).toMatchObject({
+      isExam: true,
+      source: "keyword",
+    })
+    // Cut, this one ends with "exam…".
+    expect(statusOf("examinatrice")?.isExam).toBe(false)
+    const title = `${"x".repeat(294)} examinatrice`
+    expect(statusOf("examinatrice", [title])?.source).toBe("manual-subject")
   })
 
   it("cuts a long title on screen only", () => {

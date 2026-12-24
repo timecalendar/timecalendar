@@ -62,7 +62,7 @@ export const applySyncResults =
       if (calendar.lastSyncedAt && !isLater(syncedAt, calendar.lastSyncedAt))
         continue
       if (syncedAt !== calendar.lastSyncedAt)
-        tx.keep("timetables", { token: synced.token, events, syncedAt })
+        await tx.keep("timetables", { token: synced.token, events, syncedAt })
       await tx.set("calendars", calendar.id, {
         name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME,
         lastSyncedAt: syncedAt,
@@ -135,7 +135,7 @@ export const removeCalendar =
     const calendar = await tx.get("calendars", id)
     if (!calendar) return
     await tx.remove("calendars", id)
-    tx.forget("timetables", calendar.token)
+    await tx.forget("timetables", calendar.token)
   }
 
 const examMark = (isExam: boolean): ExamMark =>

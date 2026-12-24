@@ -113,12 +113,17 @@ export const WORKSPACE_TABLES = Object.keys(TABLE_KEYS) as WorkspaceTable[]
 export const keyOf = (table: WorkspaceTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
 
+const HALF_CHARACTER = /[\ud800-\udfff]/u
+
 /**
  * The mark of a class known by its id alone, whole or cut. Its key is the one
  * that an account gives it. An id that an account cannot use, for example one
- * above 512 bytes, keeps a key of this browser, so that the mark is not lost.
+ * above 512 bytes, keeps a key of this browser, so that the mark is not lost. So
+ * does one that ends with half an emoji, where it was cut: an account reads
+ * every half as the same character, and two marks would become one.
  */
 export const classMarkOf = (classId: string): ClassMarkRow => {
   const uid = cutClassId(classId)
-  return { key: getIdOnlyMarkKey(uid) ?? `id:${uid}`, uid }
+  const accountKey = HALF_CHARACTER.test(uid) ? null : getIdOnlyMarkKey(uid)
+  return { key: accountKey ?? `id:${uid}`, uid }
 }

@@ -57,8 +57,11 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
   /** Removes an item. */
   remove: (table: ItemTable, key: string) => Promise<void>
   /** Saves what can be fetched or computed again: never part of an undo. */
-  keep: <T extends SupportTable>(table: T, row: WorkspaceRows[T]) => void
-  forget: (table: SupportTable, key: string) => void
+  keep: <T extends SupportTable>(
+    table: T,
+    row: WorkspaceRows[T],
+  ) => Promise<void>
+  forget: (table: SupportTable, key: string) => Promise<void>
 }
 
 export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
@@ -69,7 +72,8 @@ const same = (a: unknown, b: unknown) =>
 /**
  * The tables with the changes of this transaction, which are sent at its end.
  * Every operation waits for `load` once, then reads and writes in one go: those
- * made on a table at the same time run in the order they were called.
+ * made on a table at the same time run in the order they were called. One that
+ * only writes does not start a read of the table, but waits for one under way.
  */
 function openDraft(tables: TableAccess) {
   const writes: TableWrites = new Map()
@@ -93,6 +97,7 @@ function openDraft(tables: TableAccess) {
       loads.set(table, load)
       return load
     },
+    loading: (table: WorkspaceTable) => loads.get(table),
     rowsOf: <T extends WorkspaceTable>(table: T) =>
       [...(rows.get(table)?.values() ?? [])].filter(
         (row) => row !== null,
@@ -110,7 +115,7 @@ function openDraft(tables: TableAccess) {
 type Draft = ReturnType<typeof openDraft>
 
 const recordInto = (
-  { load, rowOf, rowsOf, write }: Draft,
+  { load, loading, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
 ): WorkspaceTransaction => ({
   get: async (table, key) => {
@@ -153,8 +158,16 @@ const recordInto = (
     write(table, key, null)
     changes.push({ type: "remove", table, key, row })
   },
-  keep: (table, row) => write(table, keyOf(table, row), row),
-  forget: (table, key) => write(table, key, null),
+  keep: async (table, row) => {
+    const load = loading(table)
+    if (load) await load
+    write(table, keyOf(table, row), row)
+  },
+  forget: async (table, key) => {
+    const load = loading(table)
+    if (load) await load
+    write(table, key, null)
+  },
 })
 
 /** What this page last compared the old block with, by database. */

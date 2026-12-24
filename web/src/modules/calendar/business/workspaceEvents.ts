@@ -1,10 +1,14 @@
 import {
+  type ExamOverridesLookup,
   type ExamOverridesSet,
   getSubjectExamOverride,
   resolveExamStatus,
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
-import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import {
+  normalizeSubjectKey,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
 import { cutClassId } from "./classId"
@@ -17,6 +21,28 @@ import {
 
 // Derived, pure views of the workspace: the merged events of the visible
 // calendars, restyled by the student's local subject rules.
+
+/**
+ * The shared rules read one title, to find an exam word and the choice made for
+ * the subject. They get the whole one: a word that the cut leaves out counts,
+ * and one that it breaks does not. This gives them, under the key of the whole
+ * title, the choice that is saved under the key of the cut one.
+ */
+function lookupForTitle(
+  lookup: ExamOverridesLookup,
+  rawTitle: string,
+): ExamOverridesLookup {
+  if (cutTitle(rawTitle) === rawTitle.trim()) return lookup
+  const key = subjectKeyOf(rawTitle)
+  const wholeKey = normalizeSubjectKey(rawTitle)
+  const ofTitle = (saved: ReadonlySet<string>) =>
+    new Set(saved.has(key) ? [wholeKey] : [])
+  return {
+    ...lookup,
+    forcedSubjects: ofTitle(lookup.forcedSubjects),
+    dismissedSubjects: ofTitle(lookup.dismissedSubjects),
+  }
+}
 
 /**
  * Applies local subject rules (custom title, OKLCH color, emoji, note) and
@@ -35,14 +61,14 @@ export function applyWorkspaceOverrides(
     const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
     const resolution = resolveExamStatus(
       {
-        // It looks both up in what the student saved, which is cut.
+        // Looked up in what the student saved, which is cut.
         uid: cutClassId(event.uid),
-        originalTitle: cutTitle(rawTitle),
+        originalTitle: rawTitle,
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
         tags: event.tags.map((tag) => tag.name),
       },
-      lookup,
+      lookupForTitle(lookup, rawTitle),
     )
     const effectiveType = resolution.isExam
       ? "exam"

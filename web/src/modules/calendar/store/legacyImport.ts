@@ -69,9 +69,9 @@ const lastImportOf = async (tx: WorkspaceTransaction) =>
     | undefined
 
 /** Each one has an id of its own. */
-const saveImport = (tx: WorkspaceTransaction, value: LastImport) => {
+const saveImport = async (tx: WorkspaceTransaction, value: LastImport) => {
   const id = newId()
-  tx.keep("meta", { key: LEGACY_IMPORT_KEY, value: { ...value, id } })
+  await tx.keep("meta", { key: LEGACY_IMPORT_KEY, value: { ...value, id } })
   return id
 }
 
@@ -170,7 +170,7 @@ async function importCalendars(
       const timetable = block.timetableOf(token)
       if (timetable) {
         const { events, syncedAt } = timetable
-        tx.keep("timetables", { token, events, syncedAt })
+        await tx.keep("timetables", { token, events, syncedAt })
       }
     }
     if (id)
@@ -194,7 +194,7 @@ async function importNewerTimetable(
   if (syncedAt <= current || isInFuture(syncedAt)) return
   const timetable = block.timetableOf(token)
   if (!timetable?.whole) return
-  tx.keep("timetables", { token, events: timetable.events, syncedAt })
+  await tx.keep("timetables", { token, events: timetable.events, syncedAt })
   await tx.set("calendars", id, { lastSyncedAt: syncedAt })
 }
 
@@ -277,7 +277,7 @@ export async function importLegacyBlock(
   const isKnown = saved?.id === known?.importId && raw === known?.raw
   if (known && isKnown && !known.isWaiting) return known
   if (raw === null)
-    return { raw, importId: saved?.id ?? saveImport(tx, NOTHING) }
+    return { raw, importId: saved?.id ?? (await saveImport(tx, NOTHING)) }
   const block = raw ? parseLegacyBlock(raw) : null
   if (!raw || !block) return null
   const last = saved ?? NOTHING
@@ -296,7 +296,7 @@ export async function importLegacyBlock(
   )
   if (saved && isSameImport(saved, imported))
     return { raw, importId: saved.id, isWaiting }
-  return { raw, importId: saveImport(tx, imported), isWaiting }
+  return { raw, importId: await saveImport(tx, imported), isWaiting }
 }
 
 const isSameImport = (
@@ -319,5 +319,8 @@ export async function rememberEdits(
     )
     .filter((field) => !isBlockRead || last.unread.includes(field))
   if (edited.length === 0) return
-  saveImport(tx, { ...last, edited: [...new Set([...last.edited, ...edited])] })
+  await saveImport(tx, {
+    ...last,
+    edited: [...new Set([...last.edited, ...edited])],
+  })
 }

@@ -92,6 +92,35 @@ describe("writeWorkspace", () => {
   })
 })
 
+describe("the timetables of a write", () => {
+  const TOKEN = "token-one"
+  const row = (syncedAt: string) => ({ token: TOKEN, events: [], syncedAt })
+  const saved = () => read((tx) => tx.get("timetables", TOKEN))
+
+  it("are read and written in the order of the calls", async () => {
+    await write((tx) => tx.keep("timetables", row("1")))
+    const seen = await read((tx) =>
+      Promise.all([
+        tx.get("timetables", TOKEN),
+        tx.forget("timetables", TOKEN),
+        tx.get("timetables", TOKEN),
+        tx.keep("timetables", row("2")),
+        tx.get("timetables", TOKEN),
+      ]),
+    )
+    expect(seen).toEqual([row("1"), undefined, undefined, undefined, row("2")])
+    expect(await saved()).toEqual(row("2"))
+    const [before] = await read((tx) =>
+      Promise.all([
+        tx.forget("timetables", TOKEN),
+        tx.get("timetables", TOKEN),
+      ]),
+    )
+    expect(before).toBeUndefined()
+    expect(await saved()).toBeUndefined()
+  })
+})
+
 describe("undoWork", () => {
   it("takes back one edit and keeps what another tab did since", async () => {
     const { changes } = await write((tx) =>
