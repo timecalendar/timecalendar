@@ -41,6 +41,8 @@ const SHORT_SESSION = 12 * HOUR
 const DAY = 24 * HOUR
 
 type SignIn = { person: string; keep: boolean }
+/** Who is signed in, and the joined account that this browser keeps. */
+type Facts = { who: SignIn | null; kept: Stay | null }
 
 /** The calendar of one student, or of this browser, from its start to its end. */
 type Stay = {
@@ -85,7 +87,13 @@ type Seen =
   | { kind: "stay"; stay: Stay }
   /** The student did not say yet what to do with the calendar of before. */
   | { kind: "joining"; person: string; isInPage: boolean }
-  | { kind: "question" }
+  | {
+      kind: "question"
+      /** What it can be about: other facts end it. */
+      asked: Facts[]
+      /** It removes the account already, and goes on with that. */
+      isEnded: boolean
+    }
   | { kind: "empty" }
   /** It could not open, and says so. */
   | { kind: "blank" }
@@ -111,8 +119,8 @@ type Page = {
   answer: (() => Promise<void>) | null
   /** What a page takes away while it signs out. */
   leaving: { person: string; of: Stay[]; since: number } | null
-  /** Whose account it could not remove yet. */
-  owes: string | null
+  /** Whose account it could not remove yet, with what only this page had. */
+  owes: { person: string; own: Stay[] } | null
   /** What was in the calendar of this browser when it began to load. */
   found: string[]
   /** Its browser could not tell which account it keeps. */
@@ -212,8 +220,6 @@ function openModel(seed: number) {
 
   const local = newStay(null, false)
   const stays: Stay[] = [local]
-  type Facts = { who: SignIn | null; kept: Stay | null }
-  /** Who is signed in, and the joined account that this browser keeps. */
   let facts: Facts = { who: null, kept: null }
   const history: Facts[] = [facts]
   const learn = (next: Partial<Facts>) => {
@@ -341,8 +347,10 @@ function openModel(seed: number) {
 
   /** Another page is still removing it, or said that it has to try again. */
   const isUnderWay = (kept: Stay) =>
+    kept.isErased ||
     pages.some(
-      ({ leaving, owes }) => leaving?.of.includes(kept) || owes === kept.person,
+      ({ leaving, owes }) =>
+        leaving?.of.includes(kept) || owes?.person === kept.person,
     )
 
   /** Where the history is, and the clock, when a page begins to load. */
@@ -384,9 +392,10 @@ function openModel(seed: number) {
       )
       expect(seen, "erased, and on the screen").toEqual([])
     }
+    // The page can sleep, and be emptied, while this looks at it.
+    const isIts = kept?.isUnsure && !page.isBlind && (await showsKept())
     const shown = view(page)
     if (kept?.isUnsure && !page.isBlind) {
-      const isIts = await showsKept()
       if (isIts || shown.kind === "question") kept.isUnsure = isUnderWay(kept)
       // In memory, its student can have a page that could not read it.
       const isUnread =
@@ -423,7 +432,11 @@ function openModel(seed: number) {
         who !== null && one !== null && who.person !== one.person
       // It cannot tell that this account was never joined.
       if (!isPossible(isRight) && !page.hadFault) wrong()
-      page.sees = { kind: "question" }
+      page.sees = {
+        kind: "question",
+        asked: possible.filter(isRight),
+        isEnded: false,
+      }
     } else if (shown.kind === "local") {
       const isRight = ({ who, kept: one }: Facts) =>
         !who && (!one || (page.isBlind && shown.isVisit))
@@ -481,7 +494,19 @@ function openModel(seed: number) {
         shownBy(page),
         `${page.name} is not empty: ${JSON.stringify(shown)}`,
       ).toEqual([])
-    if (sees.kind === "question") return is("question", "it asks")
+    if (sees.kind === "question") {
+      const { asked, isEnded } = sees
+      const isNow = (one: Facts) =>
+        one.who === facts.who && one.kept === facts.kept
+      const canEnd = !asked.every(isNow) || asked.length === 0
+      if (shown.kind === "empty" && (canEnd || kept?.isUnsure)) {
+        page.sees = { kind: "empty" }
+        return
+      }
+      if (isEnded || asked.length === 0 || asked.some(isNow))
+        return is("question", "it asks")
+      return is("empty", "its question is about nothing of now")
+    }
     if (sees.kind === "blank" || sees.kind === "empty")
       return is(sees.kind, `it is ${sees.kind} for good`)
     if (sees.kind === "stay" && sees.stay.person === null) {
@@ -559,8 +584,13 @@ function openModel(seed: number) {
     if (wasOver) fail(`${note} was saved in an account that is over`)
     if (page.sees.kind === "stay" && page.sees.stay !== stay)
       fail("a form was saved in another calendar")
-    if (stay === local && facts.kept && !facts.kept.isUnsure)
-      fail(`${note} was saved in a calendar that is closed`)
+    if (stay === local && facts.kept) {
+      if (!facts.kept.isUnsure)
+        fail(`${note} was saved in a calendar that is closed`)
+      // It is open again: the account that had it is over.
+      endKept(facts.kept)
+      stay.all.add(note)
+    }
     stay.notes.set(subject, note)
     if (stay.person) stay.typed.add(note)
   }
@@ -623,7 +653,8 @@ function openModel(seed: number) {
         stay.isUnsure = isUnderWay(stay)
       // The same student can be back already, and then keeps it.
       else if (shown.isCleaned && facts.who?.person !== person) endKept(stay)
-    page.owes = shown.isCleaned ? null : person
+    const own = of.filter(({ isInPage }) => isInPage)
+    page.owes = shown.isCleaned ? null : { person, own }
     page.sees = { kind: "empty" }
   }
 
@@ -656,12 +687,15 @@ function openModel(seed: number) {
       const { owes } = page
       page.found = [...local.all]
       page.forms = []
-      await page.tab.press()
-      // It removes at last what it said that it could not.
+      const lost = await page.tab.press()
+      // It removes at last what it said that it could not. The student heard
+      // the number before, or reads it now: without one, nothing is lost.
       const { kept, who } = facts
-      const isRemoved = view(page).kind !== "empty" && owes !== null
-      if (isRemoved && kept?.person === owes && who?.person !== owes) {
-        losses.push({ of: [kept], counted: Infinity })
+      if (owes && kept?.person === owes.person && who?.person !== owes.person) {
+        losses.push(
+          { of: [kept], counted: 0 },
+          { of: [kept, ...owes.own], counted: lost },
+        )
         kept.isUnsure = true
       }
       const shown = view(page)
@@ -692,10 +726,10 @@ function openModel(seed: number) {
       page.sees = { kind: "stay", stay }
       if (isInPage) return
       learn({ kept: stay })
-      // It can go with a sign-out that could not read it, and said so.
-      if (pages.some(({ owes }) => owes === person)) {
+      // It can go with a sign-out that could not read it, when it lost nothing.
+      if (pages.some(({ owes }) => owes?.person === person)) {
         stay.isUnsure = true
-        losses.push({ of: [stay], counted: Infinity })
+        losses.push({ of: [stay], counted: 0 })
       }
       // Or with one of the same moment.
       for (const { leaving } of pages) {
@@ -711,9 +745,11 @@ function openModel(seed: number) {
       const { who } = facts
       const shownStay = page.sees.kind === "stay" ? page.sees.stay : null
       const of = takeAway(page, person)
+      let isAnswered = false
       await page.tab.signOut((own, rest) => {
         // A page that closed does nothing more.
         if (page.isDead) return new Promise(() => {})
+        isAnswered = true
         if (isTaken(page)) return
         log.push(`      loses ${own} and ${rest.unsent}`)
         // Another page can have joined since: it is the same account.
@@ -726,15 +762,23 @@ function openModel(seed: number) {
         const [ofPage, inBrowser] = [true, false].map((isOwn) =>
           of.filter((stay) => (stay.isInPage || !isInMemory(page)) === isOwn),
         )
-        // Without its revision it could not be read, and the page says so.
-        const isUnknown = rest.hasOtherTabs && rest.revision === undefined
+        // What could not be read is in no number: none of it can be lost.
         losses.push(
           { of: ofPage!, counted: own },
-          { of: inBrowser!, counted: isUnknown ? Infinity : rest.unsent },
+          { of: inBrowser!, counted: rest.unsent },
         )
+        if (!readSignedIn()) signedOut(who)
+        // It was empty before the answer: it leaves the kept account alone.
+        if (view(page).kind === "empty") {
+          for (const stay of inBrowser!) stay.isUnsure = isUnderWay(stay)
+          of.splice(0, of.length, ...ofPage!)
+        }
         if (shownStay) shownStay.isErased = true
       })
-      gone(page, of, person, who)
+      if (isAnswered) return gone(page, of, person, who)
+      // The page was empty before the question.
+      page.leaving = null
+      for (const stay of of) stay.isUnsure = !stay.isInPage && isUnderWay(stay)
     },
     deleteAccount: async (page: Page) => {
       const { sees } = page
@@ -768,7 +812,7 @@ function openModel(seed: number) {
       page.found = [...local.all]
       for (;;) {
         log.push(`      loses ${unsent}`)
-        const loss = { of, counted: unsent ?? Infinity }
+        const loss = { of, counted: unsent ?? 0 }
         losses.push(loss)
         const { status, ...answer } = await page.tab.remove(unsent)
         if ("unsent" in answer) {
@@ -777,6 +821,8 @@ function openModel(seed: number) {
           continue
         }
         page.leaving = null
+        if (status === "notCleaned" && page.sees.kind === "question")
+          page.sees.isEnded = true
         for (const kept of of)
           if (status === "notCleaned") kept.isErased = true
           // Nothing was removed: all of it must still be there.
@@ -790,9 +836,9 @@ function openModel(seed: number) {
       const { who } = facts
       const start = now()
       page.found = [...local.all]
-      const cancelled = page.tab.cancel()
-      if (!readSignedIn()) signedOut(who)
-      await cancelled
+      await page.tab.cancel(() => {
+        if (!readSignedIn()) signedOut(who)
+      })
       await arrive(page, start)
     },
     ask: async (page: Page) => {
@@ -866,7 +912,12 @@ function openModel(seed: number) {
   }
 
   const run = async (page: Page, name: Op, isAlone = false) => {
-    let fault = random() < 0.35 ? pick(FAULTS) : null
+    // The page must then say what it could not read.
+    const isRisky =
+      name === "signOut" &&
+      isInMemory(page) &&
+      facts.kept?.person === personOf(page)
+    let fault = random() < (isRisky ? 0.8 : 0.35) ? pick(FAULTS) : null
     // This one is of the whole browser.
     if (fault === "blind" && !isAlone) fault = null
     log.push(`    ${page.name} ${name} ${fault ?? ""}`)
@@ -980,6 +1031,30 @@ function openModel(seed: number) {
     if (random() < 0.2) tellTabs()
   }
 
+  /**
+   * One student in two pages, with another box in each: the one that keeps
+   * nothing must sign out of the account that it does not show. Too rare to wait
+   * for it.
+   */
+  const openTwice = async () => {
+    const person = pick(PEOPLE)
+    const locks = await heldLocks()
+    const [inMemory, other] = pages as [Page, Page]
+    await Promise.all([wake(inMemory), wake(other)])
+    for (const [page, keep] of [
+      [inMemory, false],
+      [other, true],
+    ] as const) {
+      log.push(`    ${page.name} is one of two pages of ${person}`)
+      await ops.signIn(page, person, keep)
+      await ops.join(page)
+      await ops.edit(page)
+      await check()
+    }
+    await run(inMemory, "signOut", true)
+    await replaceDead(locks)
+  }
+
   /** Each student comes back in a new page, finds everything, and leaves. */
   const comeBack = async (person: string) => {
     log.push(`    ${person} comes back`)
@@ -1019,6 +1094,7 @@ function openModel(seed: number) {
           await replaceDead(locks)
         }
       }
+      if (random() < 0.3) await openTwice()
       for (let i = 0; i < STEPS; i += 1) {
         log.push(`  ${i}`)
         await step()

@@ -211,13 +211,14 @@ export type FoundAccount = {
 }
 
 /**
- * The account kept here, for a page that opens. One that ended is first removed,
- * to the end.
+ * The account kept here. One that ended is first removed, to the end. `isNone`
+ * says that there is none when the browser opens no database at all.
  */
-export async function findKept(): Promise<FoundAccount | null> {
+export async function findKept(
+  isNone = () => !hasAccountSignal(),
+): Promise<FoundAccount | null> {
   const kept = await readKept().catch((error: unknown) => {
-    if (hasAccountSignal()) throw error
-    // A browser that opens no database. Nothing is removed after this answer.
+    if (!isNone()) throw error
     return null
   })
   if (!kept) return null

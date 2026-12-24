@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
+  OFFERS,
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
@@ -22,6 +23,7 @@ import {
 } from "../testing/accountTests"
 import type { AccountSession } from "../data/accountSource"
 import { NO_REST } from "../testing/fakeAccount"
+import { openUnsentItems } from "../testing/unsentItems"
 
 const tooMany = (waiting: number) => ({
   ...NOT_IN_ACCOUNT,
@@ -102,8 +104,8 @@ describe("signing out", () => {
   })
 
   it("counts what this browser keeps for the same account, and ends that first", async () => {
-    const kept = { unsent: 2, hasOtherTabs: false, revision: 7 }
-    const more = { unsent: 3, hasOtherTabs: false, revision: 8 }
+    const kept = { unsent: 2, hasOtherTabs: false }
+    const more = { unsent: 3, hasOtherTabs: false }
     const endRest = vi
       .fn<AccountSession["endRest"]>()
       .mockResolvedValueOnce(more)
@@ -174,6 +176,63 @@ describe("signing out", () => {
     await gonePage("Vous êtes déconnecté.")
     expect(names(account)).toEqual(["prepareSignOut", "putBack", "putBack"])
   })
+})
+
+const buttons = (question: HTMLElement) =>
+  ["Voir", "Réessayer"].filter((name) =>
+    within(question).queryByRole("button", { name }),
+  )
+
+describe("signing out with texts still offered", () => {
+  it("names the texts still offered, to copy there, when nothing else is left", async () => {
+    const account = open({ state: STATES.upToDate, offers: OFFERS })
+    const sheet = await askToSignOut()
+    const question = within(sheet)
+    await question.findByText(/^2 modifications/)
+    const [event, task] = question
+      .getAllByRole("listitem")
+      .map(({ textContent }) => textContent)
+    expect(event).toMatch(
+      /^Dentiste\nVen\. 20 mars 2026, .*\nApporter la carte Vitale$/,
+    )
+    expect(task).toBe("Rendre le TP avant midi")
+    expect(buttons(sheet)).toEqual([])
+    // It gives a clipboard to the page.
+    userEvent.setup()
+    await press("Copier les textes")
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(`${event}\n\n${task}`),
+    )
+    await press("Retirer quand même")
+    await gonePage("Vous êtes déconnecté.")
+    expect(names(account)).toEqual(["prepareSignOut", "signOut"])
+  })
+
+  it.each([
+    ["with items that wait", NOT_IN_ACCOUNT, "4", ["Réessayer"]],
+    [
+      "with refused items only",
+      { ...NOT_IN_ACCOUNT, waiting: [], count: 1 },
+      "2",
+      ["Voir"],
+    ],
+  ] as const)(
+    "names the texts still offered %s, and an item of two lists once",
+    async (_, notInAccount, count, shown) => {
+      const close = await openUnsentItems()
+      const { record } = NOT_IN_ACCOUNT.refused[0]!
+      const offers = [{ ...OFFERS[0]!, record }, OFFERS[1]!]
+      open({ state: STATES.waiting, notInAccount, offers })
+      const sheet = await askToSignOut()
+      const question = within(sheet)
+      await question.findByText(new RegExp(`^${count} modifications`))
+      expect(question.getAllByRole("listitem")).toHaveLength(Number(count))
+      expect(question.getAllByText("Dentiste")).toHaveLength(1)
+      question.getByText("Rendre le TP avant midi")
+      expect(buttons(sheet)).toEqual(shown)
+      await close()
+    },
+  )
 })
 
 describe("the page of an account that has left", () => {

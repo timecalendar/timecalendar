@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
+  OFFERS,
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
@@ -55,6 +56,49 @@ export const SignOutLosesEdits: Story = {
 }
 export const SignOutLosesEditsEnglishDark = inEnglishDark(SignOutLosesEdits)
 export const SignOutLosesEditsPhone = onPhone(SignOutLosesEdits)
+
+/** Only here can the student read and copy them: there is nothing to send. */
+export const SignOutLosesOffers: Story = {
+  args: { scene: { state: STATES.upToDate, offers: OFFERS }, path: SIGN_OUT },
+}
+export const SignOutLosesOffersEnglishDark = inEnglishDark(SignOutLosesOffers)
+
+/** A long list scrolls in the dialog, down to its buttons. */
+const SignOutLosesMany: Story = {
+  ...SignOutLosesEdits,
+  args: {
+    ...SignOutLosesEdits.args,
+    scene: {
+      state: STATES.waiting,
+      notInAccount: NOT_IN_ACCOUNT,
+      offers: Array.from({ length: 12 }, (_, index) =>
+        OFFERS.map((offer) => ({ ...offer, record: `${offer.kind} ${index}` })),
+      ).flat(),
+    },
+  },
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByText(/^27 /)
+    await checkLayout()
+    const content = [...document.querySelectorAll(".MuiDialogContent-root")].at(
+      -1,
+    )!
+    await expect(content.scrollHeight).toBeGreaterThan(content.clientHeight)
+    await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(
+      window.innerHeight,
+    )
+    const cancel = screen.getAllByRole("button", { name: "Annuler" }).at(-1)!
+    for (let presses = 0; presses < 10; presses++) {
+      if (document.activeElement === cancel) break
+      await userEvent.tab()
+    }
+    await expect(cancel).toHaveFocus()
+    const { top, bottom } = cancel.getBoundingClientRect()
+    await expect(top).toBeGreaterThanOrEqual(0)
+    await expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+  },
+}
+export const SignOutLosesManyPhone = onPhone(SignOutLosesMany)
 
 /** Trying again would not help: the items are shown instead. */
 export const SignOutLosesRefused: Story = {

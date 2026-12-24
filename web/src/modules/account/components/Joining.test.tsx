@@ -50,20 +50,20 @@ describe("signing in", () => {
   })
 })
 
-describe("joining", () => {
-  const arriving = (
-    joinStep: StandInScene["joinStep"],
-    differences: readonly FieldDifference[] = DIFFERENCES,
-  ) =>
-    open(
-      {
-        state: STATES.joining,
-        joinStep,
-        joinResult: { contents: SHEETS.full.inAccount, differences },
-      },
-      { arrival: "signedIn" },
-    )
+const arriving = (
+  joinStep: StandInScene["joinStep"],
+  differences: readonly FieldDifference[] = DIFFERENCES,
+) =>
+  open(
+    {
+      state: STATES.joining,
+      joinStep,
+      joinResult: { contents: SHEETS.full.inAccount, differences },
+    },
+    { arrival: "signedIn" },
+  )
 
+describe("joining", () => {
   it("adds the data, then shows what was not kept", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
     const question = await dialog(
@@ -206,5 +206,16 @@ describe("joining", () => {
     await leaveWithEscape("Compte et synchronisation")
     expect(names(account)).toEqual(["beginJoin"])
     expect(end).not.toHaveBeenCalled()
+  })
+})
+
+describe("an older copy set aside in this browser", () => {
+  it("is erased by [Do not add], which says so first", async () => {
+    arriving({ step: "ask", sheet: SHEETS.replacesCopy })
+    expect(
+      await screen.findByRole("button", { name: "Ne pas ajouter" }),
+    ).toHaveAccessibleDescription(
+      "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
+    )
   })
 })
