@@ -6,6 +6,7 @@ import {
   render,
   type RenderResult,
 } from "@testing-library/react-native"
+import type { SyncState } from "@timecalendar/client-core/sync"
 import { STATES } from "@timecalendar/client-core/sync/testing"
 import { AccessibilityInfo } from "react-native"
 
@@ -58,7 +59,7 @@ afterEach(() => queries.clear())
 
 const readCalendar = () => db.select().from(userCalendars).get()!
 
-async function openRename(state?: (typeof STATES)[keyof typeof STATES]) {
+async function openRename(state?: SyncState) {
   const { id, token, name } = readCalendar()
   const dialog = (
     <RenameCalendarDialog
@@ -93,13 +94,21 @@ function forgetAccount(): void {
     .run()
 }
 
-describe.each([
-  ["without an account", undefined, () => undefined],
-  ["with an account", STATES.upToDate, () => signIn()],
-  ["after a deleted account", undefined, forgetAccount],
-] as const)("%s", (_, state, prepare) => {
+interface Student {
+  who: string
+  state?: SyncState
+  prepare?: () => void | Promise<void>
+}
+
+const STUDENTS: Student[] = [
+  { who: "without an account" },
+  { who: "with an account", state: STATES.upToDate, prepare: () => signIn() },
+  { who: "after a deleted account", prepare: forgetAccount },
+]
+
+describe.each(STUDENTS)("$who", ({ state, prepare }) => {
   it("saving the name as it was sends nothing, writes nothing and says nothing", async () => {
-    await prepare()
+    await prepare?.()
     const before = dump(database)
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
     announce.mockClear()
