@@ -25,9 +25,10 @@ import type { Writer } from "./write-records"
 
 const parse = <T>(text: string): T => JSON.parse(text) as T
 
-export function readMemory(tx: Writer): SyncMemory | null {
-  const memory = tx.select().from(syncState).get()?.memory
-  return memory ? parse<SyncMemory>(memory) : null
+export function toMemory(
+  state: typeof syncState.$inferSelect | undefined,
+): SyncMemory | null {
+  return state?.memory ? parse<SyncMemory>(state.memory) : null
 }
 
 export const toQueueRow = ({

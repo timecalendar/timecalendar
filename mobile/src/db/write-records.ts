@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import {
@@ -22,6 +22,7 @@ import {
 } from "./record-kinds"
 import { emptyEveryTable } from "./reset"
 import { calendarEvents, checklistItems, userCalendars } from "./schema"
+import { createStatements, type Statements } from "./statements"
 import { compareTasks, placeTasks } from "./task-order"
 
 /** A transaction that is open. The database itself is not one. */
@@ -177,6 +178,7 @@ export interface AccountHooks {
     edit: ReducedEdit,
     context: {
       tx: Transaction
+      statements: Statements
       now: string
       rows: readonly { kind: RecordKind; row: Row }[]
     },
@@ -185,7 +187,10 @@ export interface AccountHooks {
    * The id of an item that an undo brings back. The same one, except when the
    * account already has its deletion, or that of the event which owns it.
    */
-  idOfRestored?: (edit: Restored, tx: Transaction) => string
+  idOfRestored?: (
+    edit: Restored,
+    context: Pick<Context, "tx" | "statements">,
+  ) => string
 }
 
 type Restored = Extract<StudentEdit, { do: "create" }>
@@ -200,6 +205,7 @@ interface TaskList {
 
 interface Context {
   tx: Transaction
+  statements: Statements
   now: string
   byStudent: boolean
   hooks: AccountHooks
@@ -222,32 +228,50 @@ const idOf = (kind: RecordKind, record: string): string => {
   return id
 }
 
-function findRows(tx: Writer, kind: RecordKind, id: string): Row[] {
+function findRows(
+  { tx, statements }: Pick<Context, "statements"> & { tx: Writer },
+  kind: RecordKind,
+  id: string,
+): Row[] {
   const { table, id: column } = KIND_TABLES[kind]
-  const rows: Row[] = tx
-    .select()
-    .from(table)
-    .where(
-      kind === "personalEvent" ? eq(trimmedId(column), id) : eq(column, id),
+  const rows: Row[] = statements
+    .reuse(`find ${kind}`, () =>
+      tx
+        .select()
+        .from(table)
+        .where(
+          kind === "personalEvent"
+            ? eq(trimmedId(column), sql.placeholder("id"))
+            : eq(column, sql.placeholder("id")),
+        )
+        .prepare(),
     )
-    .all()
+    .all({ id })
   // The exact id first: a padded double is what an older version left.
   return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
 }
 
-const fieldsOf = (tx: Writer, kind: RecordKind, row: Row): Fields =>
-  readFields(kind, row, (uid) => findRows(tx, "personalEvent", uid).length > 0)
+const fieldsOf = (
+  context: Parameters<typeof findRows>[0],
+  kind: RecordKind,
+  row: Row,
+): Fields =>
+  readFields(
+    kind,
+    row,
+    (uid) => findRows(context, "personalEvent", uid).length > 0,
+  )
 
 /** The columns to write for the fields that really change, and their old values. */
 function diff(
-  { tx, byStudent }: Context,
+  context: Context,
   kind: RecordKind,
   { row, states }: { row?: Row; states: Record<string, FieldState> },
   fields: Fields,
   shown: Fields = {},
 ) {
   const { fields: columns, neverCleared } = KIND_TABLES[kind]
-  const known = row ? fieldsOf(tx, kind, row) : {}
+  const known = row ? fieldsOf(context, kind, row) : {}
   const nextStates = { ...states }
   const patch: Row = {}
   const before: Fields = {}
@@ -262,7 +286,7 @@ function diff(
         throw new TypeError(`${kind}.${name} cannot be cleared`)
       // An empty form field that was never filled is not an edit. A new item is
       // given its nulls: an undo brings back what the student had emptied.
-      const isFormField = byStudent && !isNewItem && !MARKS.has(name)
+      const isFormField = context.byStudent && !isNewItem && !MARKS.has(name)
       if (known[name] === null || (isFormField && !(name in known))) continue
       Object.assign(patch, column.write(null))
       nextStates[name] = "cleared"
@@ -383,10 +407,13 @@ function presentId(
 
 /** The id of the item, and the fields, after an undo that needed new ids. */
 function resolveRestored(context: Context, edit: Save) {
-  const { tx, hooks, restored } = context
+  const { hooks, restored } = context
   if (edit.do === "create" && edit.isRestored) {
     const id = idOf(edit.kind, edit.record)
-    restored.set(`${edit.kind} ${id}`, hooks.idOfRestored?.(edit, tx) ?? id)
+    restored.set(
+      `${edit.kind} ${id}`,
+      hooks.idOfRestored?.(edit, context) ?? id,
+    )
   }
   const fields: Fields = { ...edit.fields }
   if (edit.kind === "task" && edit.fields.owner) {
@@ -400,11 +427,11 @@ function resolveRestored(context: Context, edit: Save) {
 }
 
 function announce(
-  { tx, now, byStudent, hooks }: Context,
+  { tx, statements, now, byStudent, hooks }: Context,
   edit: ReducedEdit,
   rows: readonly { kind: RecordKind; row: Row }[],
 ): void {
-  if (byStudent) hooks.beforeEdit?.(edit, { tx, now, rows })
+  if (byStudent) hooks.beforeEdit?.(edit, { tx, statements, now, rows })
 }
 
 /**
@@ -419,12 +446,12 @@ const isAddedAgain = ({ byStudent }: Context, edit: Save, row: Row): boolean =>
   edit.calendar.id !== row.id
 
 function save(context: Context, edit: Save): Outcome {
-  const { tx, now, byStudent, moved } = context
+  const { tx, statements, now, byStudent, moved } = context
   const { kind } = edit
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  let [row, ...doubles] = findRows(tx, kind, id)
+  let [row, ...doubles] = findRows(context, kind, id)
   if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
@@ -468,9 +495,7 @@ function save(context: Context, edit: Save): Outcome {
       openList(context, (patch.eventUid as string).trim(), edit.details)
       moved.set(id, beside.order as number | undefined)
     }
-    tx.insert(table)
-      .values({ ...base, ...patch, ...beside })
-      .run()
+    statements.insert(table, { ...base, ...patch, ...beside })
     if (kind === "personalEvent") rekeyTasks(tx, id)
     return {
       record: id,
@@ -517,7 +542,7 @@ function save(context: Context, edit: Save): Outcome {
     openList(context, nextList!, edit.details)
     moved.set(id, beside.order as number | undefined)
     // Its place, now that its list is numbered.
-    row = findRows(tx, kind, id)[0]!
+    row = findRows(context, kind, id)[0]!
   }
 
   const update = {
@@ -527,14 +552,13 @@ function save(context: Context, edit: Save): Outcome {
     ...beside,
   }
   if (Object.keys(update).length > 0)
-    tx.update(table)
-      .set(update)
-      .where(
-        kind === "calendar"
-          ? eq(userCalendars.id, row.id as string)
-          : eq(idColumn, row[idName]),
-      )
-      .run()
+    statements.update(
+      table,
+      update,
+      ...(kind === "calendar"
+        ? ([userCalendars.id, row.id] as const)
+        : ([idColumn, row[idName]] as const)),
+    )
   return {
     record,
     outcome: changed || isAgain ? "saved" : "unchanged",
@@ -594,7 +618,7 @@ const undoDelete = (
     do: "create",
     kind,
     record,
-    fields: fieldsOf(context.tx, kind, row),
+    fields: fieldsOf(context, kind, row),
     details: {
       ...readDetails(kind, row),
       ...(kind === "task" && placeOf(context, row)),
@@ -609,7 +633,7 @@ function remove(
   const { tx } = context
   const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
-  let rows = findRows(tx, kind, id)
+  let rows = findRows(context, kind, id)
   if (rows.length === 0) return { record: id, outcome: "missing" }
 
   const undo: StudentEdit[] = []
@@ -618,7 +642,7 @@ function remove(
     openList(context, id)
     // A class can have the same id: its tasks stay.
     tasks = tasksOf(tx, id).filter((task) => {
-      const { owner } = fieldsOf(tx, "task", task) as RecordFields["task"]
+      const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
       return "personalEvent" in owner
     })
     undo.push(
@@ -629,7 +653,7 @@ function remove(
   if (kind === "task") {
     const list = (rows[0]!.eventUid as string).trim()
     openList(context, list)
-    rows = findRows(tx, kind, id)
+    rows = findRows(context, kind, id)
     undo.push(undoDelete(context, kind, id, rows[0]!))
   }
   announce(context, { do: "delete", kind, record: id, fields: {} }, [
@@ -787,6 +811,7 @@ export function createRecordWriter(
     const apply = (writer: Transaction): WriteResult => {
       const context: Context = {
         tx: writer,
+        statements: createStatements(writer),
         now: now.toISOString(),
         byStudent,
         hooks,
@@ -827,8 +852,9 @@ export function createRecordWriter(
       record: string,
       { tx = database }: { tx?: Writer } = {},
     ): Partial<RecordFields[K]> | undefined {
-      const [row] = findRows(tx, kind, idOf(kind, record))
-      return row && (fieldsOf(tx, kind, row) as Partial<RecordFields[K]>)
+      const context = { tx, statements: createStatements(tx) }
+      const [row] = findRows(context, kind, idOf(kind, record))
+      return row && (fieldsOf(context, kind, row) as Partial<RecordFields[K]>)
     },
   }
 }

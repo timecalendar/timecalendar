@@ -1,0 +1,116 @@
+/** @jest-environment ./jest/node-environment.js */
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { signIn } from "@/test-support/sync-memory"
+
+import { db, writeStudentEdits } from "./index"
+import { classMarks } from "./schema"
+import { createStatements } from "./statements"
+import type { StudentEdit } from "./write-records"
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+beforeEach(() => clearAppDatabase(database))
+afterEach(() => jest.restoreAllMocks())
+
+const statements = createStatements(db)
+const readMarks = () => dump(database).class_marks
+
+const hide = (from: number, count: number, hidden: boolean | null) =>
+  Array.from({ length: count }, (_, index): StudentEdit => ({
+    do: "change",
+    kind: "classMark",
+    record: `class-${from + index}`,
+    fields: { hidden },
+  }))
+
+describe("a null, on a column that holds a yes or a no", () => {
+  const values = { key: "a", hidden: true } as const
+
+  it("is written as null, before and after a value", () => {
+    const write = (key: string, hidden: boolean | null) =>
+      statements.insert(classMarks, { ...values, key, hidden })
+    write("a", null)
+    write("b", false)
+    write("c", null)
+    expect(readMarks()).toMatchObject([
+      { key: "a", hidden: null },
+      { key: "b", hidden: 0 },
+      { key: "c", hidden: null },
+    ])
+  })
+
+  it("replaces the value that was there", () => {
+    const set = (hidden: boolean | null) => {
+      statements.update(classMarks, { hidden }, classMarks.key, "a")
+      return readMarks()
+    }
+    statements.insert(classMarks, values)
+    expect(set(false)).toMatchObject([{ hidden: 0 }])
+    expect(set(null)).toMatchObject([{ hidden: null }])
+    expect(set(true)).toMatchObject([{ hidden: 1 }])
+  })
+})
+
+it("leaves a column alone when it has no value", () => {
+  statements.insert(classMarks, { key: "a", hidden: true })
+  const set = { hidden: undefined, exam: "forced" }
+  statements.update(classMarks, set, classMarks.key, "a")
+  expect(readMarks()).toMatchObject([{ hidden: 1, exam: "forced" }])
+})
+
+it.each([
+  ["without an account", async () => {}],
+  ["with an account", signIn],
+])("prepares nothing more for each edit, %s", async (_, start) => {
+  await start()
+  const prepare = jest.spyOn(database, "prepareSync")
+  const countFor = (edits: StudentEdit[]) => {
+    prepare.mockClear()
+    writeStudentEdits(edits)
+    return prepare.mock.calls.length
+  }
+  const forOne = countFor(hide(0, 1, true))
+  expect(countFor(hide(1, 50, true))).toBe(forOne)
+  // The second edit of a class replaces the first one in the queue.
+  const forOneMore = countFor(hide(0, 1, false))
+  expect(countFor(hide(1, 50, false))).toBe(forOneMore)
+})
+
+it("still writes after the tables changed", () => {
+  writeStudentEdits(hide(0, 1, true))
+  database.execSync("ALTER TABLE class_marks ADD COLUMN later text")
+  try {
+    writeStudentEdits(hide(1, 1, true))
+    expect(readMarks()).toMatchObject([
+      { key: "class-0", hidden: 1 },
+      { key: "class-1", hidden: 1, later: null },
+    ])
+  } finally {
+    database.execSync("ALTER TABLE class_marks DROP COLUMN later")
+  }
+})
+
+it("writes again after a statement that failed", () => {
+  const row = { key: "a", hidden: true } as const
+  statements.insert(classMarks, row)
+  expect(() =>
+    db.transaction(() => statements.insert(classMarks, row)),
+  ).toThrow("UNIQUE")
+  statements.insert(classMarks, { ...row, key: "b" })
+  expect(readMarks()).toHaveLength(2)
+})
