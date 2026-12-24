@@ -30,32 +30,17 @@ export class UnusedLoginsService {
   async run(now = new Date()): Promise<void> {
     const { issuer } = this.logins
     if (!issuer) return
-    const { keptLogins } = this.settings
-    if (!keptLogins)
-      throw new OutsideError(
-        "ACCOUNT_KEPT_LOGINS holds something else than ids",
-      )
-
-    const all = await this.logins.listLogins()
-    const { open, closed } = await this.repository.findKnownSubjects(issuer)
-    if (all.length === 0 || open.length === 0) {
+    const { unused, logins, accounts } = await this.findUnused(issuer, now)
+    if (logins === 0 || accounts === 0) {
       // A new environment, or the wrong database beside this login server.
       this.logger.warn(
-        `No login is erased: ${all.length} logins and ${open.length} accounts`,
+        `No login is erased: ${logins} logins and ${accounts} accounts`,
       )
       return
     }
-
-    const known = new Set([...keptLogins, ...open, ...closed])
-    const before = subDays(now, RETENTION_UNUSED_LOGINS_DAYS)
-    const unused = all
-      .filter(
-        ({ subject, createdAt }) => createdAt <= before && !known.has(subject),
-      )
-      .sort((one, other) => +one.createdAt - +other.createdAt)
     if (unused.length === 0) return
     this.logger.log(
-      `${unused.length} logins of ${all.length} have no account, at most ${UNUSED_LOGINS_LIMIT} are erased now`,
+      `${unused.length} logins of ${logins} have no account, at most ${UNUSED_LOGINS_LIMIT} are erased now`,
     )
 
     let erased = 0
@@ -70,6 +55,31 @@ export class UnusedLoginsService {
           erased += 1
     } finally {
       this.logger.log(`${erased} logins without an account erased`)
+    }
+  }
+
+  /**
+   * The logins without an account, and those a run would erase, the oldest
+   * first. For support: it only reads.
+   */
+  async findUnused(issuer: string, now = new Date()) {
+    const { keptLogins } = this.settings
+    if (!keptLogins)
+      throw new OutsideError(
+        "ACCOUNT_KEPT_LOGINS holds something else than ids",
+      )
+    const all = await this.logins.listLogins()
+    const { open, closed } = await this.repository.findKnownSubjects(issuer)
+    const known = new Set([...keptLogins, ...open, ...closed])
+    const before = subDays(now, RETENTION_UNUSED_LOGINS_DAYS)
+    const withoutAccount = all
+      .filter(({ subject }) => !known.has(subject))
+      .sort((one, other) => +one.createdAt - +other.createdAt)
+    return {
+      withoutAccount,
+      unused: withoutAccount.filter(({ createdAt }) => createdAt <= before),
+      logins: all.length,
+      accounts: open.length,
     }
   }
 }

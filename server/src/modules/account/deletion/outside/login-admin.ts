@@ -16,6 +16,10 @@ const USERS = z.array(
   z.object({ id: ID, createdTimestamp: z.int().positive() }),
 )
 const USER = z.object({ id: ID, email: z.string().optional() })
+const USER_IN_FULL = USER.extend({ createdTimestamp: z.int().positive() })
+const PROVIDERS = z.array(
+  z.object({ identityProvider: ID, userId: z.string().optional() }),
+)
 const CONSENTS = z.array(
   z.object({
     additionalGrants: z.array(z.object({ client: ID.optional() })).default([]),
@@ -24,10 +28,18 @@ const CONSENTS = z.array(
 const SESSIONS = z.array(z.object({ id: ID }))
 const TOKEN = z.object({ access_token: ID, expires_in: z.number().default(0) })
 
-/** A login, as the cleaning needs it. Its address is never read here. */
+/** A login, as the cleaning needs it, without its address. */
 export interface ListedLogin {
   subject: string
   createdAt: Date
+}
+
+/** All that the login server knows of a person, for support. */
+export interface LoginDetails {
+  address: string | null
+  createdAt: Date
+  /** "google" or "apple", with the id they gave. None: the email address. */
+  providers: { name: string; id: string | null }[]
 }
 
 /** The login server has no such login any more. */
@@ -35,7 +47,7 @@ export class LoginGone extends OutsideError {}
 
 /**
  * What the server may do at the login server: erase a login, end its sessions,
- * list the logins and read one address. The service of nest-shared can neither
+ * list the logins and read one. The service of nest-shared can neither
  * list logins nor end one session, and its errors hold the id of the person.
  */
 @Injectable()
@@ -54,15 +66,38 @@ export class LoginAdmin {
 
   /** Every login of the realm, without the ones of services. */
   async listLogins(): Promise<ListedLogin[]> {
-    const logins = new Map<string, ListedLogin>()
-    for (let first = 0; ; first += PAGE) {
-      const page = await this.read(
-        `/users?first=${first}&max=${PAGE}&briefRepresentation=true`,
-        USERS,
-      )
-      for (const { id, createdTimestamp } of page)
-        logins.set(id, { subject: id, createdAt: new Date(createdTimestamp) })
-      if (page.length < PAGE) return [...logins.values()]
+    const users = await this.listUsers(USERS)
+    return users.map(({ id, createdTimestamp }) => ({
+      subject: id,
+      createdAt: new Date(createdTimestamp),
+    }))
+  }
+
+  /**
+   * The logins with this address. The list is read whole and compared here: a
+   * search would put the address in a path, which servers write in their logs.
+   */
+  async findByAddress(address: string): Promise<string[]> {
+    const wanted = address.trim().toLowerCase()
+    const users = await this.listUsers(z.array(USER))
+    return users
+      .filter(({ email }) => email?.toLowerCase() === wanted)
+      .map(({ id }) => id)
+  }
+
+  /** For support. Print the providers and the date at most. */
+  async readDetails(subject: string): Promise<LoginDetails> {
+    const path = `/users/${encodeURIComponent(subject)}`
+    const user = await this.read(path, USER_IN_FULL)
+    if (user.id !== subject) throw unreadable()
+    const providers = await this.read(`${path}/federated-identity`, PROVIDERS)
+    return {
+      address: user.email || null,
+      createdAt: new Date(user.createdTimestamp),
+      providers: providers.map(({ identityProvider, userId }) => ({
+        name: identityProvider,
+        id: userId ?? null,
+      })),
     }
   }
 
@@ -118,6 +153,21 @@ export class LoginAdmin {
     )
     const failed = ended.find(({ status }) => status === "rejected")
     if (failed?.status === "rejected") throw failed.reason
+  }
+
+  /** Each one once, also when the list moves between two pages. */
+  private async listUsers<User extends { id: string }>(
+    shape: z.ZodType<User[]>,
+  ): Promise<User[]> {
+    const users = new Map<string, User>()
+    for (let first = 0; ; first += PAGE) {
+      const page = await this.read(
+        `/users?first=${first}&max=${PAGE}&briefRepresentation=true`,
+        shape,
+      )
+      for (const user of page) users.set(user.id, user)
+      if (page.length < PAGE) return [...users.values()]
+    }
   }
 
   private async read<T>(path: string, shape: z.ZodType<T>): Promise<T> {

@@ -73,7 +73,11 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | A device sends a change to an item already deleted | That device, which holds the text |
 | A device deletes an item whose text was changed elsewhere since it last looked | Every device that held the item. The deletion they download carries the last text, for 30 days |
 
-So the device where the text was typed offers it, whichever way it happened. After 30 days only the first row of the
+So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
+a phone and on its copy, and the copy changes it. The account takes the creation, which carries the new text, but not
+yet the change itself, because the message was full. If the first phone then deletes the item, or sends an older text
+for the same field, only the copy can still offer or send the new one. If the copy is lost or erased first, the new text
+is lost, as in loss 4. After 30 days only the first row of the
 table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
 new ids computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
@@ -162,3 +166,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (two rare cases of the second loss, an eighth loss, and what `seen` counts): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D02, amendment (one rare case where only a copied phone can offer a new text): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #827
