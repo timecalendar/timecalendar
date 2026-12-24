@@ -15,7 +15,7 @@ import { checklistItems, dateToIso, isoToDate } from "@/db"
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
 type ChecklistItemRow = Omit<
   typeof checklistItems.$inferSelect,
-  "ownerClass" | "position"
+  "fieldStates" | "ownerClass" | "position"
 >
 type ChecklistItemInsert = typeof checklistItems.$inferInsert
 

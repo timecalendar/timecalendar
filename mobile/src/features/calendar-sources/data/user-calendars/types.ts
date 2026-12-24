@@ -20,7 +20,7 @@ import {
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
 type UserCalendarRow = Omit<
   typeof userCalendars.$inferSelect,
-  "subscriptionId" | "color" | "unavailableSince" | "fieldStates"
+  "color" | "fieldStates" | "serverName" | "subscriptionId" | "unavailableSince"
 >
 type UserCalendarInsert = typeof userCalendars.$inferInsert
 

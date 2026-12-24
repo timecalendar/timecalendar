@@ -235,19 +235,19 @@ it("works with the previous version again, then with this one", async () => {
   let database = await start(thisVersion)
   recordsOf(database).writeStudentEdits([
     {
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { location: null },
     },
     {
-      action: "change",
+      do: "change",
       kind: "classMark",
       record: "mark-1",
       fields: { class: { uid: "class-2" }, hidden: true },
     },
     {
-      action: "change",
+      do: "change",
       kind: "task",
       record: "task-1",
       fields: { position: "V" },
@@ -282,7 +282,7 @@ it("works with the previous version again, then with this one", async () => {
   expect(readRecord("personalEvent", "pers-new")).toEqual({
     title: "New",
     color: "#1E88E5",
-    time: { start: "a", end: "b" },
+    time: { startsAt: "a", endsAt: "b" },
   })
   expect(readRecord("classMark", "mark-1")).toEqual({
     class: { uid: "class-2" },
@@ -292,7 +292,7 @@ it("works with the previous version again, then with this one", async () => {
   // A task of the previous version has no position, and comes last.
   writeStudentEdits([
     {
-      action: "change",
+      do: "change",
       kind: "task",
       record: "task-1",
       fields: { position: "W" },

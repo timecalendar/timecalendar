@@ -92,7 +92,7 @@ it("joins a transaction, so that demo data replaces everything or nothing", () =
 
   expect(() =>
     db.transaction((tx) => {
-      writeDeviceData([{ action: "empty" }], { tx })
+      writeDeviceData([{ do: "empty" }], { tx })
       tx.run(sql`insert into no_such_table values (1)`)
     }),
   ).toThrow()

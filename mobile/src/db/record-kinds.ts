@@ -9,9 +9,15 @@ import {
   userCalendars,
 } from "./schema"
 
-// What a student can edit, under the names of the cloud sync design ("The six
-// kinds"), and where each field lives in this database. `client-core` gives the
-// contract; this file only maps it to columns.
+// What a student can edit, under the names of the account (`client-core`,
+// `sync/contract/kinds.ts`), and where each field lives in this database.
+//
+// This app does not depend on `@timecalendar/client-core` yet. Once it does (T58),
+// T26 replaces these types by those of the package: `RecordFields` by
+// `FieldsByKind`, `RecordKind` by `KindName`, `ItemKind` by `DeletableKind`,
+// `CalendarOnServer` by the type of that name. One difference stays: an exam mark
+// is "forced" or "dismissed" here, "yes" or "no" in the account. The storage
+// translates it.
 
 export type ExamMark = "forced" | "dismissed"
 
@@ -25,6 +31,17 @@ export type SavedClass = {
   location?: string | null
   calendarId?: string | null
   hadTwin?: boolean | null
+}
+
+/** What the server knows about a calendar. */
+export type CalendarOnServer = {
+  id: string
+  token: string
+  name: string
+  schoolName: string | null
+  schoolId?: string | null
+  lastUpdatedAt: string
+  createdAt: string
 }
 
 /**
@@ -54,31 +71,33 @@ export interface RecordFields {
     title: string
     color: string
     /** One field, so that an event never ends before it starts. */
-    time: { start: string; end: string }
+    time: { startsAt: string; endsAt: string }
     location: string | null
     description: string | null
   }
   task: {
-    /** The copy of a class, or the id of a personal event. */
-    owner: SavedClass | string
+    owner:
+      | { class: SavedClass }
+      /** The class was already gone: only its old id is known. */
+      | { classId: string }
+      | { personalEvent: string }
     text: string
     done: boolean
-    /** Null for a task that has none yet: it comes after the others. */
-    position: string | null
+    /** A task that has none yet comes after the others. */
+    position: string
   }
 }
 
-/** Columns that are not fields: this device or the server fills them. */
+/** Without one of them, an item cannot be created. */
+export interface RequiredFields {
+  calendar: "name" | "visible"
+  personalEvent: "title" | "color" | "time"
+  task: "owner" | "text"
+}
+
+/** Columns that only this device knows. */
 export interface RecordDetails {
-  calendar: {
-    id: string
-    token: string
-    schoolName: string | null
-    schoolId: string | null
-    lastUpdatedAt: string
-    createdAt: string
-    unavailableSince?: string | null
-  }
+  calendar: { unavailableSince?: string | null }
   subject: { updatedAt?: string }
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
@@ -106,8 +125,8 @@ interface KindTable {
   id: AnySQLiteColumn
   idColumn: string
   fields: Readonly<Record<string, FieldColumns>>
-  /** Never null: the column needs a value. */
-  required: ReadonlySet<string>
+  /** Fields that always have a value once they are set. */
+  neverCleared: ReadonlySet<string>
   details: readonly string[]
 }
 
@@ -148,10 +167,10 @@ export function readJsonObject(value: unknown): Row | null {
 }
 
 const time: FieldColumns = {
-  read: (row) => ({ start: row.startsAt, end: row.endsAt }),
+  read: ({ startsAt, endsAt }) => ({ startsAt, endsAt }),
   write: (value) => {
-    const { start, end } = value as RecordFields["personalEvent"]["time"]
-    return { startsAt: start, endsAt: end }
+    const { startsAt, endsAt } = value as RecordFields["personalEvent"]["time"]
+    return { startsAt, endsAt }
   },
 }
 
@@ -161,16 +180,23 @@ const classCopy: FieldColumns = {
 }
 
 const owner: FieldColumns = {
-  read: (row) =>
-    readJsonObject(row.ownerClass) ?? (row.eventUid as string).trim(),
-  write: (value) =>
-    typeof value === "string"
-      ? { eventUid: value.trim(), ownerClass: null }
+  read: (row) => {
+    const copy = readJsonObject(row.ownerClass)
+    if (!copy) return { personalEvent: (row.eventUid as string).trim() }
+    return "classId" in copy ? copy : { class: copy }
+  },
+  write: (value) => {
+    const task = value as RecordFields["task"]["owner"]
+    if ("personalEvent" in task)
+      return { eventUid: task.personalEvent.trim(), ownerClass: null }
+    // Readers of today, and an older build, still look a task up by id.
+    return "classId" in task
+      ? { eventUid: task.classId, ownerClass: canonicalJson(task) }
       : {
-          // Readers of today, and an older build, still look a task up by id.
-          eventUid: (value as SavedClass).uid ?? "",
-          ownerClass: canonicalJson(value),
-        },
+          eventUid: task.class.uid ?? "",
+          ownerClass: canonicalJson(task.class),
+        }
+  },
 }
 
 export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
@@ -183,16 +209,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       visible: column("visible"),
       color: column("color"),
     },
-    required: new Set(["name", "visible"]),
-    details: [
-      "id",
-      "token",
-      "schoolName",
-      "schoolId",
-      "lastUpdatedAt",
-      "createdAt",
-      "unavailableSince",
-    ],
+    neverCleared: new Set(["name", "visible"]),
+    details: ["unavailableSince"],
   },
   subject: {
     table: subjectOverrides,
@@ -207,7 +225,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       exam: column("exam"),
       hidden: column("hidden"),
     },
-    required: new Set(["rawTitle"]),
+    neverCleared: new Set(["rawTitle"]),
     details: ["updatedAt"],
   },
   classMark: {
@@ -219,7 +237,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       hidden: column("hidden"),
       exam: column("exam"),
     },
-    required: new Set(["class"]),
+    neverCleared: new Set(["class"]),
     details: ["classUid"],
   },
   personalEvent: {
@@ -233,7 +251,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       location: column("location"),
       description: column("description"),
     },
-    required: new Set(["title", "color", "time"]),
+    neverCleared: new Set(["title", "color", "time"]),
     details: ["exportedAt"],
   },
   task: {
@@ -246,7 +264,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       done: column("isChecked"),
       position: column("position"),
     },
-    required: new Set(["owner", "text", "done"]),
+    neverCleared: new Set(["owner", "text", "done", "position"]),
     details: ["createdAt", "updatedAt", "deletedAt"],
   },
 }
@@ -273,3 +291,21 @@ export const readDetails = (kind: RecordKind, row: Row): Row =>
   Object.fromEntries(
     KIND_TABLES[kind].details.map((name) => [name, row[name] ?? null]),
   )
+
+/** The columns of what the server says. One it leaves out keeps its value. */
+export const serverColumns = ({
+  name,
+  ...calendar
+}: Partial<CalendarOnServer>): Row => ({ ...calendar, serverName: name })
+
+/** The last thing the server said of a calendar, even when it is gone since. */
+export const readServerColumns = (row: Row): CalendarOnServer =>
+  ({
+    id: row.id,
+    token: row.token,
+    name: row.serverName ?? row.name,
+    schoolName: row.schoolName,
+    schoolId: row.schoolId,
+    lastUpdatedAt: row.lastUpdatedAt,
+    createdAt: row.createdAt,
+  }) as CalendarOnServer

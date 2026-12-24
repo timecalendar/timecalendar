@@ -115,6 +115,8 @@ export const personalEvents = sqliteTable(
 //  - `subscriptionId` names this subscription in an account (cloud sync, D05). It
 //    is random and made on the device. `id` stays the id of the server's calendar,
 //    which can be replaced behind the same subscription.
+//  - `serverName` is the name every holder of this calendar shares. `name` is what
+//    this student sees: the same, until an account keeps a name of their own.
 //  - `unavailableSince`: when the server first answered that it no longer has this
 //    calendar. Null while it has it.
 export const userCalendars = sqliteTable("user_calendars", {
@@ -128,6 +130,7 @@ export const userCalendars = sqliteTable("user_calendars", {
   visible: integer("visible", { mode: "boolean" }).notNull().default(true),
   subscriptionId: text("subscription_id").unique(),
   color: text("color"),
+  serverName: text("server_name"),
   unavailableSince: text("unavailable_since"),
   fieldStates: text("field_states"),
 })
@@ -233,8 +236,9 @@ export const calendarEvents = sqliteTable(
 //    `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
 //    would diverge from Flutter and silently change which items render.
 //  - `ownerClass` is the copy of the class this task was written on, as JSON
-//    (cloud sync, D06). Null for a task of a personal event, and for a task that
-//    an older build wrote on a class. `eventUid` keeps the id in both cases.
+//    (cloud sync, D06), or `{"classId": …}` when the class was already gone and
+//    only its old id is known. Null for a task of a personal event, and for a task
+//    that an older build wrote on a class. `eventUid` keeps the id in every case.
 //  - `position` is a short text that always leaves room between two others. It is
 //    the order of the account. `order` follows it, for the readers that sort on it.
 //  - Index `event_uid` serves every per-event read and the window's progress read.
@@ -251,6 +255,7 @@ export const checklistItems = sqliteTable(
     deletedAt: text("deleted_at"),
     ownerClass: text("owner_class"),
     position: text("position"),
+    fieldStates: text("field_states"),
   },
   (t) => [index("checklist_items_event_uid_idx").on(t.eventUid)],
 )
@@ -418,82 +423,51 @@ export const importedTexts = sqliteTable("imported_texts", {
 })
 
 // ---------------------------------------------------------------------------
-// Cloud sync. All these tables stay empty without an account, except
-// `set_aside*` after a sign-out. None holds a token of a session.
+// Cloud sync: what the storage of `client-core` (`sync/contract/storage.ts`) reads
+// and writes beside the student's data. All these tables stay empty without an
+// account, except for what was set aside. None holds a token of a session.
 //
-// `kind`, `record` and field names are those of an account (records.ts). They are
-// plain text without a check: a newer version may have written a kind this one
-// does not know, and it must stay.
+// `kind`, `record` and field names are those of the contract. They are plain text
+// without a check: a newer version may have written a kind this one does not know,
+// and it must stay.
 // ---------------------------------------------------------------------------
 
 // What the server has not received yet, by NAME (D03): a value is read from its
-// row when a request is built.
-//  - `sequence` grows: the order of sending.
-//  - `action`: "create" names all the fields of a new item in one row, "change"
-//    names one field, "delete" names none.
-//  - `at`: when the student did it, on the clock of the device. Null for a repair,
-//    which nobody typed.
-//  - `seen`: the account counter this device had reached.
-//  - `replaces`: ids of the waiting changes this one took the place of, as JSON.
-//  - `sentAt`: when a request first carried it. A deletion never sent can be taken
-//    back; one that may have reached the server cannot.
-//  - `acceptedVersion`: the row stays until the device has downloaded past it.
-//  - `refusal`: JSON, a reason for each refused field. The row stays, and is not
-//    sent again until the student edits the field.
-//  - `account` and `server`: a row is never sent anywhere else.
+// row when a request is built. A `QueueRow` of the contract, one column each.
+//  - `sequence` is the order of the queue. A row replaced under the same
+//    `changeId` keeps its place.
+//  - `fields`, `replaces` and `refused` are JSON lists.
+//  - `at`: null for a repair, which nobody typed.
 // No reference to the row it names: a deletion outlives it.
 export const syncQueue = sqliteTable(
   "sync_queue",
   {
     sequence: integer("sequence").primaryKey({ autoIncrement: true }),
     changeId: text("change_id").notNull().unique(),
-    account: text("account").notNull(),
-    server: text("server").notNull(),
     kind: text("kind").notNull(),
     record: text("record").notNull(),
     action: text("action").notNull(),
-    fields: text("fields").notNull().default("[]"),
+    fields: text("fields").notNull(),
     at: text("at"),
     seen: integer("seen").notNull(),
-    replaces: text("replaces").notNull().default("[]"),
-    sentAt: text("sent_at"),
-    acceptedVersion: integer("accepted_version"),
-    refusal: text("refusal"),
+    replaces: text("replaces").notNull(),
+    accepted: integer("accepted"),
+    refused: text("refused").notNull(),
   },
   (t) => [index("sync_queue_record_idx").on(t.kind, t.record)],
 )
 
 // Where this device stands with its account: ONE row, `id = 1`. A missing row
-// reads as "never signed in", like activity_state.
-//  - `status`: "off", "on", or "kept" (signed out, data and queue kept).
-//  - `session` grows at each sign-in and sign-out. Late work of a former session
-//    compares it inside its own transaction, and stops.
-//  - `epoch`, `position` and `restores` (JSON, as received) are those of the last
-//    page applied (D11).
-//  - `format`: the format of the app at its last full download. Another one asks
-//    for a new download.
-//  - `wantedDownload`: why everything must be downloaded again ("join", "update",
-//    "restore", "count"). Survives a kill.
-//  - `comparedCounts`: the last difference in number of items already compared, as
-//    "here/there". It is not tried again until it changes.
-//  - `stopReason` and `stoppedAt`: why sync stopped, for the screens. Also after an
-//    account was deleted elsewhere, when `status` is no longer "on".
+// reads as "never had an account", like activity_state.
+//  - `memory` and `download` are the `SyncMemory` and the `Download` of the
+//    contract, as JSON. The engine always reads and writes them whole, so a name it
+//    adds later needs no migration.
+//  - `setAsideAt`: when the copy of `set_aside_rows` was made. Null without one.
 export const syncState = sqliteTable("sync_state", {
   id: integer("id").primaryKey(),
-  status: text("status").notNull().default("off"),
-  session: integer("session").notNull().default(0),
-  account: text("account"),
-  server: text("server"),
-  epoch: text("epoch"),
-  position: integer("position").notNull().default(0),
-  restores: text("restores").notNull().default("[]"),
-  format: integer("format"),
-  wantedDownload: text("wanted_download"),
-  comparedCounts: text("compared_counts"),
-  lastSyncedAt: text("last_synced_at"),
-  supportCode: text("support_code"),
-  stopReason: text("stop_reason"),
-  stoppedAt: text("stopped_at"),
+  memory: text("memory"),
+  download: text("download"),
+  setAsideAt: text("set_aside_at"),
 })
 
 // What a newer version wrote and this one cannot store in its own tables (D03).
@@ -511,89 +485,47 @@ export const syncUnknown = sqliteTable(
   (t) => [primaryKey({ columns: [t.kind, t.record] })],
 )
 
-// A full download, held beside the data until its last page is there. ONE row,
-// `id = 1`: where it stands. A kill resumes it.
-export const syncDownload = sqliteTable("sync_download", {
-  id: integer("id").primaryKey(),
-  account: text("account").notNull(),
-  server: text("server").notNull(),
-  epoch: text("epoch"),
-  position: integer("position").notNull().default(0),
-  restores: text("restores").notNull().default("[]"),
-  count: integer("count"),
-  isComplete: integer("is_complete", { mode: "boolean" })
-    .notNull()
-    .default(false),
-  startedAt: text("started_at").notNull(),
-})
-
-// The records of that download. `content` is the record as received, whole: its
-// fields, its deletion, and what the server adds about a calendar.
+// The records of a full download, held beside the data until its last page is
+// there. `content` is the record as received, whole: its version, its fields or
+// its deletion, and what the server adds about a calendar.
 export const syncDownloadRecords = sqliteTable(
   "sync_download_records",
   {
     kind: text("kind").notNull(),
     record: text("record").notNull(),
-    version: integer("version").notNull(),
     content: text("content").notNull(),
   },
   (t) => [primaryKey({ columns: [t.kind, t.record] })],
 )
 
-// Values that differed when this device joined an account, for the list the
-// student can open afterwards (D04). Values are JSON.
-export const syncDifferences = sqliteTable(
-  "sync_differences",
-  {
-    kind: text("kind").notNull(),
-    record: text("record").notNull(),
-    field: text("field").notNull(),
-    label: text("label"),
-    deviceValue: text("device_value"),
-    accountValue: text("account_value"),
-    joinedAt: text("joined_at").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.kind, t.record, t.field] })],
-)
-
-// Texts thrown away by a deletion, offered back to the student (D02). A closed
-// offer keeps its row, so that the same deletion received again opens no second
-// one. The app removes a row 30 days after `createdAt`.
+// Texts thrown away by a deletion, offered back for 30 days (D02). An
+// `OfferedText` of the contract. A closed offer keeps its row, so that the same
+// deletion received again opens no second one.
 //  - `fields` is the item and `tasks` its tasks, as JSON.
-//  - `typedHere`: this device typed the text, and the deletion came from elsewhere.
-//  - `shownAt`: when the line was first on screen.
+//  - `deletedHere`: the deletion was made on this device.
 export const offeredTexts = sqliteTable(
   "offered_texts",
   {
     kind: text("kind").notNull(),
     record: text("record").notNull(),
     fields: text("fields").notNull(),
-    tasks: text("tasks").notNull().default("[]"),
-    typedHere: integer("typed_here", { mode: "boolean" }).notNull(),
-    createdAt: text("created_at").notNull(),
-    shownAt: text("shown_at"),
-    closedAt: text("closed_at"),
+    tasks: text("tasks").notNull(),
+    deletedHere: integer("deleted_here", { mode: "boolean" }).notNull(),
+    offeredAt: text("offered_at").notNull(),
+    closed: integer("closed", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.kind, t.record] })],
 )
 
-// The data of the device before it joined an account, kept 30 days (D04). Sync
-// never reads it. `account` is the one it was joining.
-export const setAsideCopies = sqliteTable("set_aside_copies", {
-  id: text("id").primaryKey(),
-  account: text("account"),
-  createdAt: text("created_at").notNull(),
-})
-
-// The rows of a copy, as JSON, under the name of the table they came from. One
-// shape for every table: a later column needs no change here.
+// The data of the device before it joined an account, kept 30 days (D04): rows as
+// JSON, under the name of the table they came from. One shape for every table, so
+// a later column needs no change here.
 export const setAsideRows = sqliteTable(
   "set_aside_rows",
   {
-    copyId: text("copy_id").notNull(),
     tableName: text("table_name").notNull(),
     rowKey: text("row_key").notNull(),
     content: text("content").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.copyId, t.tableName, t.rowKey] })],
+  (t) => [primaryKey({ columns: [t.tableName, t.rowKey] })],
 )

@@ -48,7 +48,7 @@ export const { writeStudentEdits, writeDeviceData, readRecord } =
   createRecordWriter(db)
 
 export function resetBackendDatabase(): void {
-  writeDeviceData([{ action: "empty" }])
+  writeDeviceData([{ do: "empty" }])
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -93,11 +93,8 @@ export {
   importedTexts,
   offeredTexts,
   personalEvents,
-  setAsideCopies,
   setAsideRows,
   subjectOverrides,
-  syncDifferences,
-  syncDownload,
   syncDownloadRecords,
   syncQueue,
   syncState,
@@ -106,6 +103,7 @@ export {
 } from "./schema"
 
 export type {
+  CalendarOnServer,
   ExamMark,
   ItemKind,
   RecordDetails,

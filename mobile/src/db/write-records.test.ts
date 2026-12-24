@@ -9,11 +9,11 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import {
   calendarEvents,
+  type CalendarOnServer,
   checklistItems,
   db,
   type DeviceWrite,
   personalEvents,
-  type RecordDetails,
   type RecordFields,
   readRecord,
   type StudentEdit,
@@ -41,13 +41,14 @@ beforeEach(() => {
 
 const now = new Date("2026-12-24T10:00:00.000Z")
 const time = {
-  start: "2026-12-25T09:00:00.000Z",
-  end: "2026-12-25T10:00:00.000Z",
+  startsAt: "2026-12-25T09:00:00.000Z",
+  endsAt: "2026-12-25T10:00:00.000Z",
 }
 const eventFields = { title: "Révision", color: "#E91E63", time }
-const details: RecordDetails["calendar"] = {
+const onServer: CalendarOnServer = {
   id: "cal-1",
   token: "tok-1",
+  name: "L3 Info",
   schoolName: "ENSEEIHT",
   schoolId: "school-1",
   lastUpdatedAt: "2026-12-01T08:00:00.000Z",
@@ -61,7 +62,7 @@ const newEvent = (
   record: string,
   fields: Partial<RecordFields["personalEvent"]> = {},
 ): StudentEdit => ({
-  action: "create",
+  do: "create",
   kind: "personalEvent",
   record,
   fields: { ...eventFields, ...fields },
@@ -70,25 +71,30 @@ const newTask = (
   record: string,
   fields: Partial<RecordFields["task"]> = {},
 ): StudentEdit => ({
-  action: "create",
+  do: "create",
   kind: "task",
   record,
-  fields: { owner: "pers-1", text: record, done: false, ...fields },
+  fields: {
+    owner: { personalEvent: "pers-1" },
+    text: record,
+    done: false,
+    ...fields,
+  },
 })
 const newCalendar = (
   record: string,
-  overrides: Partial<RecordDetails["calendar"]> = {},
+  overrides: Partial<CalendarOnServer> = {},
 ): StudentEdit => ({
-  action: "create",
+  do: "create",
   kind: "calendar",
   record,
   fields: { name: "L3", visible: true },
-  details: { ...details, ...overrides },
+  calendar: { ...onServer, ...overrides },
 })
 const changeSubject = (
   fields: Partial<RecordFields["subject"]>,
 ): StudentEdit => ({
-  action: "change",
+  do: "change",
   kind: "subject",
   record: "inf3042",
   fields,
@@ -115,18 +121,24 @@ describe("what is saved", () => {
     expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
     expect(db.select().from(personalEvents).get()).toMatchObject({
       uid: "pers-1",
-      startsAt: time.start,
-      endsAt: time.end,
+      startsAt: time.startsAt,
+      endsAt: time.endsAt,
       exportedAt: now.toISOString(),
       location: null,
     })
   })
 
   it("creates a task on a personal event, and one on a class", () => {
-    const owner = { uid: "class-1", title: "INF3042", hadTwin: false }
-    student(newTask("on-event"), newTask("on-class", { owner, position: "V" }))
+    const owner = {
+      class: { uid: "class-1", title: "INF3042", hadTwin: false },
+    }
+    student(
+      newTask("on-event"),
+      newTask("on-class", { owner, position: "V" }),
+      newTask("on-gone-class", { owner: { classId: "old-1" } }),
+    )
     expect(readRecord("task", "on-event")).toEqual({
-      owner: "pers-1",
+      owner: { personalEvent: "pers-1" },
       text: "on-event",
       done: false,
     })
@@ -136,6 +148,9 @@ describe("what is saved", () => {
       done: false,
       position: "V",
     })
+    expect(readRecord("task", "on-gone-class")?.owner).toEqual({
+      classId: "old-1",
+    })
     // The lists of today still find it by the id of the class.
     expect(
       db
@@ -143,7 +158,7 @@ describe("what is saved", () => {
         .from(checklistItems)
         .all()
         .map(({ eventUid }) => eventUid),
-    ).toEqual(["pers-1", "class-1"])
+    ).toEqual(["pers-1", "class-1", "old-1"])
   })
 
   it("creates a calendar under the id of its subscription", () => {
@@ -153,7 +168,9 @@ describe("what is saved", () => {
       visible: true,
     })
     expect(db.select().from(userCalendars).get()).toMatchObject({
-      ...details,
+      ...onServer,
+      name: "L3",
+      serverName: "L3 Info",
       subscriptionId: "sub-1",
     })
   })
@@ -162,7 +179,7 @@ describe("what is saved", () => {
     student(
       changeSubject({ title: "Algo", exam: "dismissed", hidden: false }),
       {
-        action: "change",
+        do: "change",
         kind: "classMark",
         record: "mark-1",
         fields: { class: { uid: "class-1" }, hidden: true },
@@ -183,7 +200,7 @@ describe("what is saved", () => {
   it("changes the fields that were given, and no other", () => {
     student(newEvent("pers-1", { location: "B12" }), newEvent("pers-2"))
     const { records } = student({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { title: "Examen" },
@@ -204,10 +221,10 @@ describe("what is saved", () => {
     const { records, undo } = writeStudentEdits(
       [
         {
-          action: "change",
+          do: "change",
           kind: "personalEvent",
           record: "pers-1",
-          fields: { time: { end: time.end, start: time.start } },
+          fields: { time: { endsAt: time.endsAt, startsAt: time.startsAt } },
         },
         changeSubject({ title: "Algo" }),
       ],
@@ -237,15 +254,15 @@ describe("what is saved", () => {
 
   it("never brings back an item that was deleted", () => {
     student(newTask("task-1"))
-    student({ action: "delete", kind: "task", record: "task-1" })
+    student({ do: "delete", kind: "task", record: "task-1" })
     const { records } = student(
       {
-        action: "change",
+        do: "change",
         kind: "task",
         record: "task-1",
         fields: { done: true },
       },
-      { action: "delete", kind: "task", record: "task-1" },
+      { do: "delete", kind: "task", record: "task-1" },
     )
     expect(records.map(({ outcome }) => outcome)).toEqual([
       "missing",
@@ -256,7 +273,7 @@ describe("what is saved", () => {
 
   it("writes the class behind a mark once", () => {
     const mark = (uid: string, hidden: boolean): StudentEdit => ({
-      action: "change",
+      do: "change",
       kind: "classMark",
       record: "mark-1",
       fields: { class: { uid }, hidden },
@@ -280,7 +297,7 @@ describe("what is saved", () => {
 
   it("gives its subscription to a calendar of an older version", () => {
     db.insert(userCalendars)
-      .values({ ...details, name: "Mine" })
+      .values({ ...onServer, name: "Mine" })
       .run()
     const { records } = device(newCalendar("sub-1"))
     expect(records[0]?.record).toBe("sub-1")
@@ -308,7 +325,7 @@ describe("never set, and cleared", () => {
   it("does not take an empty form field for an edit", () => {
     student(newEvent("pers-1"))
     const { records } = student({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { location: null, description: null },
@@ -341,6 +358,28 @@ describe("never set, and cleared", () => {
     })
   })
 
+  it("does not say a task is not done when nobody said it", () => {
+    const task: StudentEdit = {
+      do: "create",
+      kind: "task",
+      record: "task-1",
+      fields: { owner: { personalEvent: "pers-1" }, text: "A" },
+    }
+    const tick: StudentEdit = {
+      do: "change",
+      kind: "task",
+      record: "task-1",
+      fields: { done: true },
+    }
+    student(task)
+    expect(db.select().from(checklistItems).get()?.isChecked).toBe(false)
+    expect(readRecord("task", "task-1")).toEqual(task.fields)
+    const { undo } = student(tick)
+    expect(readRecord("task", "task-1")?.done).toBe(true)
+    student(...undo)
+    expect(readRecord("task", "task-1")?.done).toBe(false)
+  })
+
   it("treats the empty rows of an older version as never set", () => {
     db.insert(subjectOverrides)
       .values({
@@ -360,7 +399,7 @@ describe("never set, and cleared", () => {
     student(newEvent("pers-1"))
     const change = (record: string, fields: object) => () =>
       student({
-        action: "change",
+        do: "change",
         kind: "personalEvent",
         record,
         fields,
@@ -377,10 +416,13 @@ describe("deleting", () => {
     student(
       newEvent("pers-1"),
       newTask("mine"),
-      newTask("other", { owner: "pers-10" }),
-      newTask("on-class", { owner: { uid: "pers-1", title: "INF" } }),
+      newTask("other", { owner: { personalEvent: "pers-10" } }),
+      newTask("on-class", {
+        owner: { class: { uid: "pers-1", title: "INF" } },
+      }),
+      newTask("on-gone-class", { owner: { classId: "pers-1" } }),
     )
-    student({ action: "delete", kind: "personalEvent", record: "pers-1" })
+    student({ do: "delete", kind: "personalEvent", record: "pers-1" })
     expect(db.select().from(personalEvents).all()).toEqual([])
     expect(
       db
@@ -388,7 +430,7 @@ describe("deleting", () => {
         .from(checklistItems)
         .all()
         .map(({ uuid }) => uuid),
-    ).toEqual(["other", "on-class"])
+    ).toEqual(["other", "on-class", "on-gone-class"])
   })
 
   it("deletes a calendar with its classes only", () => {
@@ -403,9 +445,9 @@ describe("deleting", () => {
           title: "INF",
           color: "#1E88E5",
           groupColor: "#1E88E5",
-          startsAt: time.start,
-          endsAt: time.end,
-          exportedAt: time.start,
+          startsAt: time.startsAt,
+          endsAt: time.endsAt,
+          exportedAt: time.startsAt,
           allDay: false,
           teachers: "[]",
           tags: "[]",
@@ -413,7 +455,7 @@ describe("deleting", () => {
           userCalendarId: id,
         })
         .run()
-    student({ action: "delete", kind: "calendar", record: "sub-1" })
+    student({ do: "delete", kind: "calendar", record: "sub-1" })
     expect(
       db
         .select()
@@ -436,9 +478,9 @@ describe("ids the old app padded with blanks", () => {
     const row = {
       title: "Old",
       color: "#1E88E5",
-      startsAt: time.start,
-      endsAt: time.end,
-      exportedAt: time.start,
+      startsAt: time.startsAt,
+      endsAt: time.endsAt,
+      exportedAt: time.startsAt,
     }
     db.insert(personalEvents)
       .values([
@@ -468,7 +510,7 @@ describe("ids the old app padded with blanks", () => {
   it("cleans the event and its tasks when it is changed", () => {
     seedPadded()
     const { records } = student({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: " pers-1  ",
       fields: { title: "New" },
@@ -494,13 +536,13 @@ describe("ids the old app padded with blanks", () => {
         uid: "pers-1",
         title: "Clean",
         color: "#1E88E5",
-        startsAt: time.start,
-        endsAt: time.end,
-        exportedAt: time.start,
+        startsAt: time.startsAt,
+        endsAt: time.endsAt,
+        exportedAt: time.startsAt,
       })
       .run()
     student({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { location: "B12" },
@@ -514,7 +556,7 @@ describe("ids the old app padded with blanks", () => {
 
   it("deletes the event and its tasks", () => {
     seedPadded()
-    student({ action: "delete", kind: "personalEvent", record: "pers-1" })
+    student({ do: "delete", kind: "personalEvent", record: "pers-1" })
     expect(
       db
         .select()
@@ -528,7 +570,9 @@ describe("ids the old app padded with blanks", () => {
   it("reads the event and the owner of a task without blanks", () => {
     seedPadded()
     expect(readRecord("personalEvent", "pers-1")?.title).toBe("Old")
-    expect(readRecord("task", "task-0")?.owner).toBe("pers-1")
+    expect(readRecord("task", "task-0")?.owner).toEqual({
+      personalEvent: "pers-1",
+    })
   })
 })
 
@@ -545,7 +589,7 @@ describe("the order of tasks", () => {
       ["c", 3],
     ])
     student({
-      action: "change",
+      do: "change",
       kind: "task",
       record: "a",
       fields: { position: "d" },
@@ -598,13 +642,13 @@ describe("taking an edit back", () => {
   it("gives back a changed event", () => {
     student(newEvent("pers-1", { location: "B12" }))
     const { before, after } = roundTrip({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: {
         title: "Examen",
         location: "C3",
-        time: { start: time.end, end: time.end },
+        time: { startsAt: time.endsAt, endsAt: time.endsAt },
       },
     })
     expect(after).toEqual(before)
@@ -623,13 +667,13 @@ describe("taking an edit back", () => {
       newTask("a", { position: "a", done: true }),
     )
     student({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { location: null },
     })
     const { before, after } = roundTrip({
-      action: "delete",
+      do: "delete",
       kind: "personalEvent",
       record: "pers-1",
     })
@@ -641,9 +685,14 @@ describe("taking an edit back", () => {
   })
 
   it("gives back a deleted calendar with what this device knew of it", () => {
-    student(newCalendar("sub-1", { unavailableSince: time.start }))
+    student(newCalendar("sub-1"))
+    device({
+      do: "describeCalendar",
+      calendarId: "cal-1",
+      unavailableSince: time.startsAt,
+    })
     const { before, after } = roundTrip({
-      action: "delete",
+      do: "delete",
       kind: "calendar",
       record: "sub-1",
     })
@@ -664,7 +713,7 @@ describe("taking an edit back", () => {
   it("takes several edits of one item back to the first value", () => {
     student(newEvent("pers-1"))
     const rename = (title: string): StudentEdit => ({
-      action: "change",
+      do: "change",
       kind: "personalEvent",
       record: "pers-1",
       fields: { title },
@@ -706,7 +755,7 @@ describe("all or nothing", () => {
     const before = dump(database)
     failOn(/^delete from "personal_events"/iu)
     expect(() =>
-      student({ action: "delete", kind: "personalEvent", record: "pers-1" }),
+      student({ do: "delete", kind: "personalEvent", record: "pers-1" }),
     ).toThrow("disk full")
     expect(dump(database)).toEqual(before)
   })
@@ -726,46 +775,156 @@ describe("all or nothing", () => {
 })
 
 describe("what the server says about a calendar", () => {
+  const calendarRow = () => db.select().from(userCalendars).get()
   const describe_ = (
-    values: Extract<DeviceWrite, { action: "describeCalendar" }>["details"],
+    values: Omit<
+      Extract<DeviceWrite, { do: "describeCalendar" }>,
+      "calendarId" | "do"
+    >,
     calendarId = "cal-1",
-  ) => device({ action: "describeCalendar", calendarId, details: values })
+  ) => device({ do: "describeCalendar", calendarId, ...values })
+  const change = (
+    record: string,
+    calendar: CalendarOnServer | null,
+  ): StudentEdit => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: {},
+    calendar,
+  })
+  const addClass = (uid: string, userCalendarId: string) =>
+    db
+      .insert(calendarEvents)
+      .values({
+        uid,
+        title: "INF",
+        color: "#1E88E5",
+        groupColor: "#1E88E5",
+        startsAt: time.startsAt,
+        endsAt: time.endsAt,
+        exportedAt: time.startsAt,
+        allDay: false,
+        teachers: "[]",
+        tags: "[]",
+        type: "cm",
+        userCalendarId,
+      })
+      .run()
+  const classes = () =>
+    db
+      .select()
+      .from(calendarEvents)
+      .all()
+      .map(({ uid, userCalendarId }) => [uid, userCalendarId])
 
   it("fills its columns, and leaves the student's choices", () => {
     student(newCalendar("sub-1"))
     student({
-      action: "change",
+      do: "change",
       kind: "calendar",
       record: "sub-1",
       fields: { visible: false, color: "#FF0000" },
     })
     const { records } = describe_({
-      sharedName: "L3 Informatique",
-      unavailableSince: time.start,
+      calendar: { name: "L3 Informatique" },
+      unavailableSince: time.startsAt,
     })
     expect(records).toEqual([{ record: "cal-1", outcome: "saved" }])
-    expect(db.select().from(userCalendars).get()).toMatchObject({
-      name: "L3 Informatique",
+    expect(calendarRow()).toMatchObject({
+      name: "L3",
+      serverName: "L3 Informatique",
       visible: false,
       color: "#FF0000",
-      unavailableSince: time.start,
+      unavailableSince: time.startsAt,
       token: "tok-1",
     })
     describe_({ unavailableSince: null })
-    expect(db.select().from(userCalendars).get()?.unavailableSince).toBeNull()
+    expect(calendarRow()?.unavailableSince).toBeNull()
+  })
+
+  it("replaces the name the student sees only when asked", () => {
+    student(newCalendar("sub-1"))
+    describe_({ calendar: { name: "L3 Informatique" }, name: "Shown" })
+    expect(calendarRow()).toMatchObject({
+      name: "Shown",
+      serverName: "L3 Informatique",
+    })
   })
 
   it("never adds a calendar", () => {
-    expect(describe_({ sharedName: "L3" }, "missing").records).toEqual([
+    expect(describe_({ name: "L3" }, "missing").records).toEqual([
       { record: "missing", outcome: "missing" },
     ])
     expect(db.select().from(userCalendars).all()).toEqual([])
+  })
+
+  it("keeps a calendar that the server no longer has, until it is back", () => {
+    student(newCalendar("sub-1"))
+    device(change("sub-1", null))
+    expect(calendarRow()).toMatchObject({
+      id: "cal-1",
+      token: "tok-1",
+      unavailableSince: now.toISOString(),
+    })
+    writeDeviceData([change("sub-1", null)], {
+      now: new Date("2027-01-01T00:00:00.000Z"),
+    })
+    expect(calendarRow()?.unavailableSince).toBe(now.toISOString())
+    device(change("sub-1", onServer))
+    expect(calendarRow()?.unavailableSince).toBeNull()
+  })
+
+  it("saves a calendar of the account that the server never gave", () => {
+    device({
+      do: "create",
+      kind: "calendar",
+      record: "sub-1",
+      fields: { name: "L3", visible: true },
+      calendar: null,
+    })
+    expect(readRecord("calendar", "sub-1")).toEqual({
+      name: "L3",
+      visible: true,
+    })
+    expect(calendarRow()?.unavailableSince).toBe(now.toISOString())
+  })
+
+  it("moves the classes when the server replaced the calendar", () => {
+    student(newCalendar("sub-1"))
+    addClass("class-1", "cal-1")
+    device(change("sub-1", { ...onServer, id: "cal-2" }))
+    expect(calendarRow()).toMatchObject({
+      id: "cal-2",
+      subscriptionId: "sub-1",
+    })
+    expect(classes()).toEqual([["class-1", "cal-2"]])
+  })
+
+  it("takes over the row of another subscription that holds this calendar", () => {
+    student(newCalendar("sub-1"), newCalendar("sub-2", { id: "cal-2" }))
+    addClass("class-1", "cal-1")
+    addClass("class-2", "cal-2")
+    device(change("sub-1", { ...onServer, id: "cal-2" }))
+    expect(db.select().from(userCalendars).all()).toMatchObject([
+      { id: "cal-2", subscriptionId: "sub-1" },
+    ])
+    expect(classes()).toEqual([["class-2", "cal-2"]])
+  })
+
+  it("gives the id of the account to a calendar this device already has", () => {
+    student(newCalendar("here"))
+    const { records } = device(newCalendar("in-account"))
+    expect(records[0]?.record).toBe("in-account")
+    expect(db.select().from(userCalendars).all()).toMatchObject([
+      { id: "cal-1", subscriptionId: "in-account" },
+    ])
   })
 })
 
 it("empties everything, then fills it, in one call", () => {
   student(newEvent("pers-1"), newTask("task-1"), changeSubject({ note: "A" }))
-  device({ action: "empty" }, newEvent("demo-1"))
+  device({ do: "empty" }, newEvent("demo-1"))
   expect(
     Object.entries(dump(database))
       .filter(([, rows]) => rows.length > 0)

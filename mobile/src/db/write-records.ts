@@ -2,6 +2,7 @@ import { and, eq, isNull, ne } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import {
+  type CalendarOnServer,
   canonicalJson,
   type Fields,
   type FieldState,
@@ -10,10 +11,13 @@ import {
   readDetails,
   readFields,
   readFieldStates,
+  readServerColumns,
   type RecordDetails,
   type RecordFields,
   type RecordKind,
+  type RequiredFields,
   type Row,
+  serverColumns,
   trimmedId,
 } from "./record-kinds"
 import { emptyEveryTable } from "./reset"
@@ -25,38 +29,35 @@ export type Writer = Pick<
   "delete" | "insert" | "select" | "update"
 >
 
-/**
- * A new item. Leave out a field that nobody filled: `null` says it was emptied.
- */
-export type NewFields<K extends RecordKind> = {
-  [
-    F in keyof RecordFields[K] as null extends RecordFields[K][F] ? never : F
-  ]: RecordFields[K][F]
-} & Partial<RecordFields[K]>
+/** What the server knows of a calendar. Null when it no longer has it. */
+type OnServer<K extends RecordKind> = K extends "calendar"
+  ? { calendar: CalendarOnServer | null }
+  : { calendar?: never }
 
 type Create<K extends ItemKind> = {
-  action: "create"
+  do: "create"
   kind: K
   /** Its id, from `newId()`, or computed when an offered text is restored. */
   record: string
-  fields: NewFields<K>
-} & (K extends "calendar"
-  ? { details: RecordDetails[K] }
-  : { details?: RecordDetails[K] })
+  /** Leave out a field that nobody filled: `null` says it was emptied. */
+  fields: Pick<RecordFields[K], RequiredFields[K] & keyof RecordFields[K]> &
+    Partial<RecordFields[K]>
+  details?: RecordDetails[K]
+} & OnServer<K>
 
 type Change<K extends RecordKind> = {
-  action: "change"
+  do: "change"
   kind: K
   record: string
   /** Only what the student changed. `null` clears. */
   fields: Partial<RecordFields[K]>
-  details?: Partial<RecordDetails[K]>
-}
+  details?: RecordDetails[K]
+} & Partial<OnServer<K>>
 
-type Delete<K extends ItemKind> = { action: "delete"; kind: K; record: string }
+type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
 
 /**
- * One thing the student did.
+ * One thing the student did: an `Edit` of `client-core`, plus `details`.
  *
  * - "create" of an id that is already there changes that item: a gesture made
  *   twice writes one item.
@@ -74,15 +75,16 @@ export type DeviceWrite =
   | StudentEdit
   | {
       /** What the server says about a calendar, found by the server's id. */
-      action: "describeCalendar"
+      do: "describeCalendar"
       calendarId: string
-      details: Partial<Omit<RecordDetails["calendar"], "id">> & {
-        subscriptionId?: string
-        sharedName?: string
-      }
+      calendar?: Partial<Omit<CalendarOnServer, "id">>
+      /** The name the student sees. Leave it out when an account holds one. */
+      name?: string
+      unavailableSince?: string | null
+      subscriptionId?: string
     }
   /** Empties every table that belongs to one server. */
-  | { action: "empty" }
+  | { do: "empty" }
 
 export interface WriteResult {
   /** One per write, in order. */
@@ -138,13 +140,12 @@ function findRows(tx: Writer, kind: RecordKind, id: string): Row[] {
 function diff(
   { byStudent }: Context,
   kind: RecordKind,
-  row: Row | undefined,
+  { row, states }: { row?: Row; states: Record<string, FieldState> },
   fields: Fields,
 ) {
-  const { fields: columns, required } = KIND_TABLES[kind]
+  const { fields: columns, neverCleared } = KIND_TABLES[kind]
   const known = row ? readFields(kind, row) : {}
-  const states = row ? readFieldStates(row) : {}
-  const nextStates: Record<string, FieldState> = { ...states }
+  const nextStates = { ...states }
   const patch: Row = {}
   const before: Fields = {}
   const isNewItem = !row && !NATURAL_KINDS.has(kind)
@@ -154,7 +155,7 @@ function diff(
     const column = columns[name]
     if (!column) throw new TypeError(`Unknown field ${kind}.${name}`)
     if (value === null) {
-      if (required.has(name))
+      if (neverCleared.has(name))
         throw new TypeError(`${kind}.${name} cannot be cleared`)
       // An empty form field that was never filled is not an edit. A new item is
       // given its nulls: an undo brings back what the student had emptied.
@@ -166,7 +167,8 @@ function diff(
     Object.assign(patch, column.write(value))
     if (value === null) nextStates[name] = "cleared"
     else delete nextStates[name]
-    before[name] = known[name] ?? null
+    // A task that was never ticked goes back to "not done".
+    before[name] = known[name] ?? (name === "done" ? false : null)
   }
 
   const changed = Object.keys(before).length > 0
@@ -182,12 +184,14 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
     case "personalEvent":
       return { uid: id, exportedAt: now }
     case "task":
-      // `renumber` gives the real order.
       return {
         uuid: id,
+        isChecked: false,
+        // `renumber` gives the real order.
         order: Number.MAX_SAFE_INTEGER,
         createdAt: now,
         updatedAt: now,
+        fieldStates: canonicalJson({ done: "unset" }),
       }
     case "subject":
       // The key stands in for a name nobody gave.
@@ -200,8 +204,43 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
     case "classMark":
       return { key: id }
     case "calendar":
-      return { subscriptionId: id }
+      // Stand-ins, for a calendar of the account that the server no longer has.
+      return {
+        subscriptionId: id,
+        id,
+        token: "",
+        lastUpdatedAt: now,
+        createdAt: now,
+      }
   }
+}
+
+/** The columns beside the fields: what the server says, then what we know. */
+function besideFields(edit: Save, row: Row | undefined, now: string): Row {
+  const { calendar } = edit
+  return withoutUndefined({
+    ...(calendar && { ...serverColumns(calendar), unavailableSince: null }),
+    ...(calendar === null && {
+      unavailableSince: row?.unavailableSince ?? now,
+    }),
+    ...edit.details,
+  })
+}
+
+/**
+ * The server can replace a calendar behind the same subscription. Its classes
+ * follow, except when another row already holds the new one: that row goes, and
+ * leaves its classes.
+ */
+function replaceServerCalendar(tx: Writer, from: string, to: string): void {
+  const taken = tx
+    .delete(userCalendars)
+    .where(eq(userCalendars.id, to))
+    .run().changes
+  const classes = eq(calendarEvents.userCalendarId, from)
+  if (taken > 0) tx.delete(calendarEvents).where(classes).run()
+  else
+    tx.update(calendarEvents).set({ userCalendarId: to }).where(classes).run()
 }
 
 const touched = (kind: RecordKind, now: string): Row =>
@@ -212,42 +251,35 @@ const withoutUndefined = (row: Row): Row =>
     Object.entries(row).filter(([, value]) => value !== undefined),
   )
 
-type Save = Extract<StudentEdit, { action: "change" | "create" }>
+type Save = Extract<StudentEdit, { do: "change" | "create" }>
 
 function save(context: Context, edit: Save): Outcome {
-  const { tx, now, reordered } = context
-  const { action, kind } = edit
+  const { tx, now, byStudent, reordered } = context
+  const { kind } = edit
   const id = idOf(kind, edit.record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
-  const details = withoutUndefined({ ...edit.details })
+  const fields: Fields = { ...edit.fields }
 
   let [row, ...doubles] = findRows(tx, kind, id)
-  if (!row && kind === "calendar" && action === "create") {
+  if (!row && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
       .select()
       .from(userCalendars)
-      .where(eq(userCalendars.id, details.id as string))
+      .where(eq(userCalendars.id, edit.calendar.id))
       .get()
-  }
+  const beside = besideFields(edit, row, now)
 
   if (!row) {
-    if (action === "change" && !NATURAL_KINDS.has(kind))
+    if (edit.do === "change" && !NATURAL_KINDS.has(kind))
       return { record: id, outcome: "missing" }
     const base = newRow(kind, id, now)
-    const { changed, patch, before } = diff(context, kind, undefined, {
-      ...edit.fields,
-    })
-    if (!changed && Object.keys(details).length === 0)
+    const states = readFieldStates(base)
+    const { changed, patch, before } = diff(context, kind, { states }, fields)
+    if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
-    if ("rawTitle" in patch) delete base.fieldStates
-    else if (patch.fieldStates && base.fieldStates)
-      patch.fieldStates = canonicalJson({
-        ...readFieldStates(base),
-        ...readFieldStates(patch),
-      })
     tx.insert(table)
-      .values({ ...base, ...patch, ...details })
+      .values({ ...base, ...patch, ...beside })
       .run()
     if (kind === "personalEvent") rekeyTasks(tx, id)
     if (kind === "task") reordered.add((patch.eventUid as string).trim())
@@ -256,24 +288,31 @@ function save(context: Context, edit: Save): Outcome {
       outcome: "saved",
       undo: NATURAL_KINDS.has(kind)
         ? undoChange(kind, id, before)
-        : [{ action: "delete", kind: kind as ItemKind, record: id }],
+        : [{ do: "delete", kind: kind as ItemKind, record: id }],
     }
   }
 
-  const record = kind === "calendar" ? ((row[idName] as string) ?? id) : id
-  const { changed, patch, before } = diff(context, kind, row, {
-    ...edit.fields,
-  })
-  const rekeyed = row[idName] === record ? {} : { [idName]: record }
+  // The student keeps the subscription they had. An account gives its own id.
+  const record =
+    kind === "calendar" && byStudent ? ((row[idName] as string) ?? id) : id
+  const states = readFieldStates(row)
+  const { changed, patch, before } = diff(
+    context,
+    kind,
+    { row, states },
+    fields,
+  )
   for (const double of doubles)
     tx.delete(table).where(eq(idColumn, double[idName])).run()
   if (kind === "personalEvent") rekeyTasks(tx, id)
+  if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id)
+    replaceServerCalendar(tx, row.id as string, beside.id as string)
 
   const update = {
-    ...rekeyed,
+    ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
     ...(changed ? touched(kind, now) : {}),
-    ...details,
+    ...beside,
   }
   if (Object.keys(update).length > 0)
     tx.update(table)
@@ -298,29 +337,30 @@ function undoChange(
   record: string,
   before: Fields,
 ): StudentEdit[] {
-  const { required } = KIND_TABLES[kind]
+  const { neverCleared } = KIND_TABLES[kind]
   const fields = Object.fromEntries(
     Object.entries(before).filter(
-      ([name, value]) => value !== null || !required.has(name),
+      ([name, value]) => value !== null || !neverCleared.has(name),
     ),
   )
   return Object.keys(fields).length > 0
-    ? [{ action: "change", kind, record, fields } as StudentEdit]
+    ? [{ do: "change", kind, record, fields } as StudentEdit]
     : []
 }
 
 const undoDelete = (kind: ItemKind, record: string, row: Row): StudentEdit =>
   ({
-    action: "create",
+    do: "create",
     kind,
     record,
     fields: readFields(kind, row),
+    ...(kind === "calendar" && { calendar: readServerColumns(row) }),
     details: readDetails(kind, row),
   }) as StudentEdit
 
 function remove(
   { tx }: Context,
-  { kind, record }: Extract<StudentEdit, { action: "delete" }>,
+  { kind, record }: Extract<StudentEdit, { do: "delete" }>,
 ): Outcome {
   const id = idOf(kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
@@ -357,10 +397,18 @@ function describeCalendar(
   { tx }: Context,
   {
     calendarId,
-    details: { sharedName, ...details },
-  }: Extract<DeviceWrite, { action: "describeCalendar" }>,
+    calendar = {},
+    name,
+    unavailableSince,
+    subscriptionId,
+  }: Extract<DeviceWrite, { do: "describeCalendar" }>,
 ): Outcome {
-  const update = withoutUndefined({ ...details, name: sharedName })
+  const update = withoutUndefined({
+    ...serverColumns(calendar),
+    name,
+    unavailableSince,
+    subscriptionId,
+  })
   if (Object.keys(update).length === 0)
     return { record: calendarId, outcome: "unchanged" }
   const { changes } = tx
@@ -419,7 +467,7 @@ function renumber(tx: Writer, eventUid: string): void {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 function write(context: Context, change: DeviceWrite): Outcome {
-  switch (change.action) {
+  switch (change.do) {
     case "create":
     case "change":
       return save(context, change)
