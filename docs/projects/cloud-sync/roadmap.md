@@ -219,8 +219,8 @@ Apple, mail and storage. Only T39 needs the whole list. The runs on preprod of T
 
 **Backups**
 
-- [ ] Two private buckets at Cloudflare R2, one per environment, with expiry after 30 days for backups and
-  40 days for deletion records. *Agent.* Used by T17 and T37.
+- [x] Four private buckets at Cloudflare R2, two per environment: backups with expiry after 30 days, and deletion records
+  with expiry after 40 days. A key opens one bucket only. *Agent, 2026-12-24.* Used by T17 and T37.
 - [ ] Two `age` key pairs, as in `platform/docs/backup-strategy.md`. Public halves in the platform repository. The
   production private key stays offline, on the owner's laptop and on paper. The preprod private key goes to a
   protected GitHub environment, so that the restore workflow can run. *Owner, 10 minutes.* Used by T37.
