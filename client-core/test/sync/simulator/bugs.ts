@@ -1018,6 +1018,129 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "offerReplaced",
+    what: "a text of the account takes the place of one that only an offer holds",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "if (!old || !isOtherText(old, next.fields)) return [line]",
+        "if (old) return [line]\n  if (!old) return [line]",
+      ],
+    ],
+  },
+  {
+    name: "offerStays",
+    what: "a line that is offered already hides the text of a later deletion",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "if (!old || !isOtherText(old, next.fields)) return [line]",
+        "if (old) return [old]\n  if (!old) return [line]",
+      ],
+    ],
+  },
+  {
+    name: "offeredTaskReplaced",
+    what: "a text of the account takes the place of a task that only an offer holds",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "tasks.set(keyOf(earlier), earlier)",
+        "void earlier",
+      ],
+    ],
+  },
+  {
+    name: "offerOfSeen",
+    what: "a deletion that saw the last text offers it, because the item had a line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "fields: event.isMissed ? fields : (present?.fields ?? fields)",
+        "fields",
+      ],
+    ],
+  },
+  {
+    name: "offerDeletedHere",
+    what: "the student deletes an event here, and its text replaces the one offered",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "fields: own?.fields ?? event.fields",
+        "fields: event.fields",
+      ],
+    ],
+  },
+  {
+    name: "offeredTaskDeletedHere",
+    what: "the student deletes an event here, and its task replaces the one offered",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "byKey([...present, ...tasks])",
+        "byKey([...tasks, ...present])",
+      ],
+    ],
+  },
+  {
+    name: "commonPointTwo",
+    what: "a device gives nothing back when the common point is one certain number",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/history.ts`,
+        "memory.position > commonPoint",
+        "memory.position > commonPoint && commonPoint !== 2",
+      ],
+    ],
+  },
+  {
+    name: "lastTold",
+    what: "a sign-out says only the last of the changes that wait",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "const { waiting, refused } = getUnsent(snapshot)",
+        "const { waiting: all, refused } = getUnsent(snapshot)\n  const waiting = all.slice(-1)",
+      ],
+    ],
+  },
+  {
+    name: "emptyNote",
+    what: "the note of an event that is created after a joining arrives empty",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "const value = record.fields[field]",
+        'const value = field === "description" && row.at === null && row.action === "create" && row.seen === 0 ? null : record.fields[field]',
+      ],
+    ],
+  },
+  {
+    name: "taskOwner",
+    what: "a joining attaches the tasks that the account lacks to the last event",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "  placeTasksLast(plan, account)",
+        `  for (const item of plan.listRecords())
+    if (item.kind === "task" && !account.live.has(keyOf(item)))
+      plan.put({ ...item, fields: { ...item.fields, owner: { personalEvent: plan.listRecords().filter(({ kind }) => kind === "personalEvent").at(-1)?.record ?? "" } } })
+  placeTasksLast(plan, account)`,
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

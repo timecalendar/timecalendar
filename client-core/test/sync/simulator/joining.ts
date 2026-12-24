@@ -271,9 +271,16 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
     }
     const owner = eventOf(present)
     // An event that another device could not send was never here.
-    const wasHere = event !== null && before.dump.has(event)
-    if (owner && wasHere && !after.dump.has(owner))
-      fail(`${keyNow} lost its event`)
+    const its = event === null ? undefined : before.dump.get(event)
+    if (owner && its && !after.dump.has(owner)) fail(`${keyNow} lost its event`)
+    if (item.kind !== "task" || theirs) continue
+    // The same event, or the equal one that the account had.
+    const [now] = [...after.dump].filter(([one]) => one === owner)
+    const isSameOwner =
+      event && its
+        ? now && findIn(new Map([now]), event, its, addressOf)
+        : encode(present.fields.owner) === encode(item.fields.owner)
+    if (!isSameOwner) fail(`${keyNow} went to another owner`)
   }
   checkOrder(joining)
   const isCopied =
