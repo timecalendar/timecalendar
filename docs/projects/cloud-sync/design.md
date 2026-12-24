@@ -256,6 +256,8 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   subscription ends, and its marker names the one that stays, which receives the fields it never had.
 - A creation is a `set` with the needed fields, for a record the server does not know. Without them it is refused as
   `incomplete`: the device sends the whole item, and shows nothing.
+- The changes that wait on a new item go right after its creation, in the same request, so that the account takes both
+  together unless the message is full.
 
 **The answer** always has the same eight names.
 
