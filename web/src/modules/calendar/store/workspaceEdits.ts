@@ -4,6 +4,7 @@ import {
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import type { MarkableClass } from "../business/classMarks"
 import { cutTitle, subjectKeyOf } from "../business/longTitles"
 import {
   buildSubjectRule,
@@ -13,19 +14,15 @@ import {
   sanitizeHexColor,
   STORED_CALENDAR_NAME_MAX_LENGTH,
 } from "../data/mappers/calendars"
-import type {
-  NewCalendarInput,
-  SavedCalendar,
-  SyncedCalendar,
-  WorkspaceEvent,
-} from "../types"
+import type { NewCalendarInput, SavedCalendar, SyncedCalendar } from "../types"
+import { markClass } from "./classMarkEdits"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
   pickCalendarColor,
 } from "./workspaceDefaults"
-import { classMarkOf, type CalendarRow, type SubjectRow } from "./workspaceRows"
-import { isLater, toSavedCalendars } from "./workspaceView"
+import type { CalendarRow, SubjectRow } from "./workspaceRows"
+import { type EventCache, isLater, toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
 // Every edit of the workspace, as work for the one write function. Each reads
@@ -141,17 +138,6 @@ export const removeCalendar =
 const examMark = (isExam: boolean): ExamMark =>
   isExam ? "forced" : "dismissed"
 
-const setExamOfClass = async (
-  tx: WorkspaceTransaction,
-  uid: string,
-  exam: ExamMark | null,
-) => {
-  const mark = classMarkOf(uid)
-  // There is nothing to clear on a class that was never marked.
-  const created = exam === null ? undefined : mark
-  await tx.set("classMarks", mark.key, { exam }, created)
-}
-
 /** The editable part of a subject; a missing field is left as it is. */
 export type SubjectChanges = Partial<
   Pick<SubjectRule, "customTitle" | "customColor" | "emoji" | "note">
@@ -180,6 +166,7 @@ export const saveSubject =
     await tx.set("subjects", key, fields, created)
   }
 
+// "hidden" stays: it is undone from the list of hidden events.
 const EMPTY_SUBJECT = {
   title: null,
   color: null,
@@ -206,13 +193,12 @@ export const resetAllSubjects: WorkspaceWork<void> = async (tx) => {
   for (const row of await tx.all("subjects")) await emptySubject(tx, row)
 }
 
-/** Which sessions an exam action applies to. */
-export type ExamScope = "occurrence" | "subject"
+/** Which sessions an action applies to: this one, or all with its name. */
+export type SessionScope = "occurrence" | "subject"
 
-export type ExamEvent = Pick<
-  WorkspaceEvent,
-  "uid" | "title" | "originalTitle"
-> & { examResolution?: Pick<ExamResolution, "autoDetected"> }
+export type ExamEvent = MarkableClass & {
+  examResolution?: Pick<ExamResolution, "autoDetected">
+}
 
 /**
  * Makes `event` an exam (or not) for one session or its whole subject. For a
@@ -220,7 +206,12 @@ export type ExamEvent = Pick<
  * automatic detection already gives the wanted status.
  */
 export const setEventExamStatus =
-  (event: ExamEvent, isExam: boolean, scope: ExamScope): WorkspaceWork<void> =>
+  (
+    event: ExamEvent,
+    isExam: boolean,
+    scope: SessionScope,
+    held?: EventCache,
+  ): WorkspaceWork<void> =>
   async (tx) => {
     const rawTitle = cutTitle(event.originalTitle ?? event.title)
     const key = subjectKeyOf(rawTitle)
@@ -228,22 +219,44 @@ export const setEventExamStatus =
       // An explicit mark: sibling sessions may not share this one's detection.
       const created = { key, rawTitle }
       await tx.set("subjects", key, { exam: examMark(isExam) }, created)
-      await setExamOfClass(tx, event.uid, null)
+      await markClass(tx, event, { exam: null }, held)
       return
     }
     const subject = await tx.get("subjects", key)
     const wanted = examMark(isExam)
     const otherwise =
       subject?.exam ?? examMark(event.examResolution?.autoDetected ?? false)
-    await setExamOfClass(tx, event.uid, otherwise === wanted ? null : wanted)
+    const exam = otherwise === wanted ? null : wanted
+    await markClass(tx, event, { exam }, held)
   }
 
-export const markExamByUid =
-  (uid: string): WorkspaceWork<void> =>
-  (tx) =>
-    setExamOfClass(tx, uid, "forced")
+/**
+ * Hides one class, or every class with its name. Resolves to false when this
+ * class cannot be hidden on its own.
+ */
+export const hideClass =
+  (
+    event: MarkableClass,
+    scope: SessionScope,
+    held?: EventCache,
+  ): WorkspaceWork<boolean> =>
+  async (tx) => {
+    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const key = subjectKeyOf(rawTitle)
+    if (scope === "occurrence" || !key)
+      return markClass(tx, event, { hidden: true }, held)
+    await tx.set("subjects", key, { hidden: true }, { key, rawTitle })
+    return true
+  }
 
-export const clearExamByUid =
-  (uid: string): WorkspaceWork<void> =>
+/** Shows again a class that was hidden on its own. */
+export const showClass =
+  (event: MarkableClass, held?: EventCache): WorkspaceWork<boolean> =>
   (tx) =>
-    setExamOfClass(tx, uid, null)
+    markClass(tx, event, { hidden: null }, held)
+
+/** Shows again the classes hidden by their name. */
+export const showSubject =
+  (key: SubjectKey): WorkspaceWork<void> =>
+  (tx) =>
+    tx.set("subjects", key, { hidden: null })

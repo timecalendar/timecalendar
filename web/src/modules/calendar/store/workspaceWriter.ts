@@ -1,3 +1,4 @@
+import { fillClassCopies } from "./classMarkEdits"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -27,7 +28,9 @@ import {
 type Fields = Record<string, unknown>
 
 // `null`, not a missing field, when there was nothing before: taking an edit
-// back clears a field, it does not pretend that it was never set.
+// back clears a field, it does not pretend that it was never set. A class mark is
+// different, because several can apply to one class: there a cleared field would
+// hide what an older mark says, so the field goes away again.
 
 export type ItemChange = { table: ItemTable; key: string } & (
   | { type: "add"; row: Fields }
@@ -44,7 +47,8 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
   /** Adds an item; does nothing when its key is taken. */
   add: <T extends ItemTable>(table: T, row: WorkspaceRows[T]) => Promise<void>
   /**
-   * Changes fields of an item: `null` clears one. A missing item is made from
+   * Changes fields of an item: `null` clears one, and `undefined`, which only an
+   * undo gives, takes it away. A missing item is made from
    * `created`, or left missing without it: another tab removed it. An undo
    * clears the fields of an item made this way and keeps the item.
    */
@@ -142,13 +146,16 @@ const recordInto = (
       (name) => !row || !same(row[name], fields[name]),
     )
     if (row && changed.length === 0) return
+    const nothing = table === "classMarks" ? undefined : null
     const before: Fields = {}
     const after: Fields = {}
     for (const name of changed) {
-      before[name] = row?.[name] ?? null
+      before[name] = row?.[name] === undefined ? nothing : row[name]
       after[name] = fields[name]
     }
-    write(table, key, { ...(row ?? created), ...after })
+    const next: Fields = { ...(row ?? created), ...after }
+    for (const name of changed) if (next[name] === undefined) delete next[name]
+    write(table, key, next)
     changes.push({ type: "set", table, key, before, after })
   },
   remove: async (table, key) => {
@@ -172,6 +179,8 @@ const recordInto = (
 
 /** What this page last compared the old block with, by database. */
 const comparisons = new WeakMap<WorkspaceBackend, Comparison>()
+/** What it last looked for the copies of the class marks with. */
+const searches = new WeakMap<WorkspaceBackend, string>()
 
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
@@ -183,7 +192,7 @@ export async function writeWorkspace<R>(
   work: WorkspaceWork<R>,
   { withTimetables = true } = {},
 ) {
-  const { comparison, ...result } = await backend.transaction(
+  const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
       const draft = openDraft(tables)
       const unrecorded = recordInto(draft, [])
@@ -191,6 +200,7 @@ export async function writeWorkspace<R>(
         unrecorded,
         comparisons.get(backend),
       )
+      const search = await fillClassCopies(unrecorded, searches.get(backend))
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes))
       // The edit can make room for a calendar of the same block.
@@ -209,6 +219,7 @@ export async function writeWorkspace<R>(
       await tables.save(draft.writes)
       return {
         comparison,
+        search,
         value,
         changes,
         withTimetables,
@@ -218,6 +229,7 @@ export async function writeWorkspace<R>(
     },
   )
   if (comparison) comparisons.set(backend, comparison)
+  searches.set(backend, search)
   return result
 }
 

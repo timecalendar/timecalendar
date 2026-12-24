@@ -30,6 +30,16 @@ const MAX_MOVE_IN_DAYS = 120
 const daysBetween = (a: number, b: number) =>
   Math.abs(Math.floor(a / 86_400) - Math.floor(b / 86_400))
 
+/**
+ * The stored key, or one made again from the title. No title gives a key with a
+ * line break: one that has it is damaged, and it would mix up the parts of the
+ * identities compared below.
+ */
+const titleKeyOf = ({ titleKey, title }: SavedClass, timetable: Timetable) =>
+  titleKey && !String(titleKey).includes("\n")
+    ? titleKey
+    : timetable.keyOf(title)
+
 export function locate<T extends TimetableClass>(
   saved: SavedClass | null | undefined,
   timetable: Timetable<T>,
@@ -37,7 +47,7 @@ export function locate<T extends TimetableClass>(
   const start = readInstant(saved?.start)
   if (!saved || start === null) return null
   const uid = readClassId(saved.uid)
-  const titleKey = saved.titleKey || timetable.keyOf(saved.title)
+  const titleKey = titleKeyOf(saved, timetable)
 
   const unchanged = timetable.entries.get(identityOf(uid, titleKey, start))
   if (uid && unchanged) return { rule: 1, entry: unchanged }

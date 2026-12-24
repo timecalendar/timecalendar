@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import type { MarkableClass } from "../business/classMarks"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -40,6 +41,7 @@ import {
 import {
   mergeTimetables,
   toExamOverrides,
+  toHiddenSubjects,
   toSavedCalendars,
   toSubjectRules,
 } from "./workspaceView"
@@ -117,6 +119,9 @@ function mirror(backend: WorkspaceBackend) {
         next.calendars = toSavedCalendars(calendars)
       if (all || changed === "subjects")
         next.subjects = toSubjectRules(subjects)
+      if (all || changed === "subjects")
+        next.hiddenSubjects = toHiddenSubjects(subjects)
+      if (all || changed === "classMarks") next.classMarks = classMarks
       if (all || changed === "subjects" || changed === "classMarks")
         next.examOverrides = toExamOverrides(subjects, classMarks)
       if (all || changed === "personalEvents")
@@ -384,10 +389,20 @@ export const workspaceActions = {
     saveEdit(edits.saveSubject(input)),
   resetSubject: (key: SubjectKey) => saveEdit(edits.resetSubject(key)),
   resetAllSubjects: () => saveEdit(edits.resetAllSubjects),
-  markExamByUid: (uid: string) => saveEdit(edits.markExamByUid(uid)),
-  clearExamByUid: (uid: string) => saveEdit(edits.clearExamByUid(uid)),
-  setEventExamStatus: (...args: Parameters<typeof edits.setEventExamStatus>) =>
-    saveEdit(edits.setEventExamStatus(...args)),
+  setEventExamStatus: (
+    event: edits.ExamEvent,
+    isExam: boolean,
+    scope: edits.SessionScope,
+  ) =>
+    saveEdit(
+      edits.setEventExamStatus(event, isExam, scope, getState().eventCache),
+    ),
+  /** Its value is false when this class cannot be hidden on its own. */
+  hideClass: (event: MarkableClass, scope: edits.SessionScope) =>
+    saveEdit(edits.hideClass(event, scope, getState().eventCache)),
+  showClass: (event: MarkableClass) =>
+    saveEdit(edits.showClass(event, getState().eventCache)),
+  showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
 }
 
 /** Opens the workspace with the page; false until it is ready. */

@@ -17,6 +17,8 @@ export const EMPTY_WORKSPACE: WorkspaceState = Object.freeze({
   preferences: DEFAULT_PREFERENCES,
   eventCache: {},
   subjects: {},
+  classMarks: [],
+  hiddenSubjects: [],
   examOverrides: EMPTY_EXAM_OVERRIDES,
 }) as WorkspaceState
 
