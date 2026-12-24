@@ -62,7 +62,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   counts as an edit, and an item that is missing never counts as deleted.
 - A block that cannot be read is not an absent block: nothing is recorded as
   imported, and an edit made meanwhile stays when the block can be read again.
-  The same goes for one field that is damaged.
+  The same goes for one field that is damaged. An exam mark made meanwhile wins
+  over an older one of the block that is known by its id.
 - A write reads first, then sends all its changes at once: a page that closes
   saves all of it or nothing. When the storage is full, the whole write is tried
   again without the timetables, which the server can send again. In one `work`,
@@ -96,10 +97,13 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A mark known by the id of its class alone comes from the version before, or
   from a class that cannot be copied. Its key is `getIdOnlyMarkKey`, or a key of
   this browser when an account cannot use the id: one above 512 bytes, or one cut
-  in the middle of an emoji. At the start of each write it receives the copy of
-  its class, once and outside the undo, when exactly one class of all the saved
-  calendars has this id. Its key does not change. Without a copy it still applies
+  in the middle of an emoji. At the start of each write, and after a refresh, it
+  receives the copy of its class, once and outside the undo, when exactly one
+  class of all the saved calendars has this id. The classes that a full storage
+  did not save count too. Its key does not change. Without a copy it still applies
   by its id, as an exam only: it never hides a class.
+- Two classes with one id and one start but another title are two classes: the
+  `key` of a `WorkspaceEvent` has its title.
 - An undo of a class mark takes the field away again, where other tables write
   `null`: a cleared field counts, and would mask an older mark on the class.
 - A class is hidden by its own mark or by the `hidden` of its subject.
