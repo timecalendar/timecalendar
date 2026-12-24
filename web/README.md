@@ -325,7 +325,7 @@ mentions an account.
 - **`src/start.ts` protects the server functions** against other sites. TanStack
   Start does it by itself only while this file does not exist, so
   `createCsrfMiddleware` must stay. `src/start.test.ts` and
-  `e2e/web-session.spec.ts` fail without it. It does not cover a route with
+  `e2e/account/session.spec.ts` fail without it. It does not cover a route with
   `server.handlers`: write a change as a server function with `method: "POST"`.
 - **Redis or the login server away** is an `UnavailableError`, without a cause:
   the errors of their clients hold tokens. Never log one of those.
@@ -334,11 +334,28 @@ mentions an account.
 - In a browser, `__Host-` cookies need https or `localhost`. WebKit also refuses
   them on `http://localhost`: locally, use Chrome or Firefox.
 
-`e2e/web-session.spec.ts` signs in for real, in three browsers, with the local
-login server and Redis: `pnpm worker up` starts both, and without them the tests
-are skipped. Each worker has its own realm and its own web server, whose clock
-the tests move (`e2e/session/`). The routes of the account do not exist yet:
-`e2e/session/accountRoutes.ts` stands in for them, in these tests only.
+### Tests with the real server
+
+`e2e/account/` runs the built website in three browsers with the real NestJS
+server, Postgres, Redis and the local login server. `pnpm worker up` starts the
+last three. Then, from the repository root:
+
+```bash
+pnpm web:e2e:account                                   # builds both, runs all
+pnpm web:e2e:account --project=firefox -g "signs out"  # one browser, one test
+```
+
+- They have a config of their own (`playwright.account.config.ts`) and a CI job of
+  their own, so the tests of `pnpm --filter @timecalendar/web e2e` stay quick.
+- Each worker starts its own website and server, with its own realm, database and
+  Redis keys, and removes them. Each test has its own new student.
+- `e2e/account/bench/` holds the tools: `site` moves the clock of the website,
+  takes away Redis or the login server, and pauses something as an operator does;
+  `site.server.way` loses, holds and lists the requests to the server; `phone` is
+  another device of the student, with the engine of the apps.
+- A failed test keeps its trace, the logs of the website and of the server, and
+  the list of the requests, in `test-results/account/`.
+- `devices.spec.ts` has two phones and no page, so it runs once.
 
 `VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
 (see "The screens of the account").
