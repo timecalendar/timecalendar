@@ -40,6 +40,12 @@ def nodes():
         a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
         found.append((n.get("text") or "", n.get("content-desc") or "", n.get("resource-id").split("/")[-1],
                       (a[0] + a[2]) // 2, (a[1] + a[3]) // 2, a))
+    # Android itself is slow on this runner: "Pixel Launcher isn't responding".
+    for n in found:
+        if n[2] == "aerr_wait":
+            print("closed a dialog of Android", flush=True)
+            sh(f"input tap {n[3]} {n[4]}")
+            return []
     return found
 
 
@@ -101,6 +107,11 @@ sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
 sh("settings put system time_12_24 24")
 sh("cmd uimode night no")
 lang("fr-FR")
+
+for _ in range(40):  # after its boot Android is busy for some minutes
+    if float(open("/proc/loadavg").read().split()[0]) < os.cpu_count():
+        break
+    time.sleep(5)
 
 # --- The journey -------------------------------------------------------------
 made = call("POST", "/calendars", {
