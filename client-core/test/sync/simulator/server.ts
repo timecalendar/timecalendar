@@ -755,6 +755,8 @@ export function createModel({
         .filter(({ kind }) => kind === "calendar")
       const matches = tokens.flatMap((token) => {
         const source = calendars.byToken.get(token)?.source
+        // Nobody knows any more what a lost calendar showed.
+        if (source === undefined) return []
         const same = live.find(
           ({ calendar }) => calendars.sourceOf(calendar) === source,
         )

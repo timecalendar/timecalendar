@@ -242,6 +242,16 @@ const isLinked =
     )
   }
 
+/** No calendar of the account is on the server. */
+const isLost = ({ accounts: [account = []] }: End): void => {
+  const found = ofKind(account, "calendar")
+  demand(
+    found.every(({ calendar }) => calendar === null),
+    "calendars that the server lost",
+    found,
+  )
+}
+
 /** The calendar of the first link that arrived for one added again. */
 const keepsFirstLink = ({ accounts: [account = []], requests }: End) => {
   const first = requests
@@ -3862,6 +3872,169 @@ const COPIED_CALENDAR: readonly Case[] = [
   ),
 ]
 
+/** A student removes the data of a device right after its last sync. */
+const LAST_SYNC: readonly Case[] = [
+  define(
+    "sign out: the last sync says that the event of a new task was deleted",
+    script([EVENT, TASK], 1, [
+      add(1, 1),
+      remove(0),
+      sync(0),
+      { a: "signOut", d: 1, mode: "remove", online: true },
+    ]),
+    { accepts: ["removed"], check: holds("task") },
+  ),
+  define(
+    "sign out: a new task waits, its event is there, and the last sync fails",
+    script([EVENT, TASK], 1, [add(1, 1), removeData(1)]),
+    { check: holds("task") },
+  ),
+]
+
+const endSession = (d: number): Action => ({ a: "signOut", d, mode: "ended" })
+/** The student types the last one while the second is on its way. */
+const THREE_VALUES: readonly Action[] = [
+  type(0, "first"),
+  type(0, "second"),
+  typeDuringAnswer(0, "third"),
+  sync(0),
+]
+/** What a restore takes with the value that the account had. */
+const AFTER_RESTORE: readonly Case[] = [
+  define(
+    "again: a restore takes the first of two links, and the second had lost",
+    // Seed 263944.
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      sync(1),
+      restoreServer,
+    ]),
+    { check: all(holds("calendar", {}), isLost) },
+  ),
+  define(
+    "again: a restore takes the first of two links, and the second still waits",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      restoreServer,
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a name typed elsewhere before the calendar was added again stays",
+    // Seed 556204. After the restore the link makes the subscription again, and
+    // the name that goes with it is only the one that this device showed.
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      loseCalendar,
+      sync(1),
+      type(0, "typed", calendarName),
+      addAgain(1),
+      restoreServer,
+      sync(1),
+      sync(0),
+    ]),
+    { check: all(isLinked(), ends("calendar", "typed", "name")) },
+  ),
+  define(
+    "joining: two calendars that the server lost are not one, whatever they showed",
+    // Seed 333517.
+    script(
+      [CALENDAR],
+      0,
+      [add(0), signIn(0), sync(0), add(1), loseSeveral, signIn(1)],
+      { signedIn: false },
+    ),
+    { check: all(isLost, holds("calendar", {})) },
+  ),
+  define(
+    "joining: after a restore, a device joins first with the value from before an edit",
+    // Seed 335186.
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        backUpServer,
+        sync(0),
+        type(0, "typed later"),
+        sync(0),
+        restoreServer,
+        signIn(2),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: ends("subject", "subject title 1") },
+  ),
+  define(
+    "joining: without a restore, a device joins with the value from before an edit",
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        sync(0),
+        type(0, "typed later"),
+        sync(0),
+        signIn(2),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+  define(
+    "sign out: two values lost to a later one, that a restore took and nobody holds",
+    // Seed 391950, once the script below was settled.
+    script([SUBJECT], 1, [
+      clone(1),
+      backUpServer,
+      type(0, "first"),
+      type(0, "second"),
+      type(1, "later"),
+      sync(1),
+      sync(0),
+      restoreServer,
+      signOut(0),
+      signOut(1),
+    ]),
+    { accepts: ["notSentYet", "restore"] },
+  ),
+  define(
+    "sign out: a restore took three values, and only a device signed out holds them",
+    // Seed 391950.
+    script([SUBJECT], 1, [...THREE_VALUES, restoreServer, endSession(0)]),
+    { accepts: ["notSentYet", "restore"] },
+  ),
+  define(
+    "sign out: a restore took three values, and only this device held the last",
+    script([SUBJECT], 1, [...THREE_VALUES, restoreServer, removeData(0)]),
+    { accepts: ["restore", "unheard"] },
+  ),
+  define(
+    "sign out: a restore took three values, and another device holds the last",
+    script([SUBJECT], 1, [
+      ...THREE_VALUES,
+      sync(1),
+      restoreServer,
+      endSession(0),
+    ]),
+    { check: ends("subject", "third") },
+  ),
+]
+
 /**
  * A restore takes the later of two values, and the older one was never sent: the
  * first device to sync decides (D02, 3). Without that, the later one stays.
@@ -3986,5 +4159,7 @@ export const CASES: readonly Case[] = [
   ...REVIEWED,
   ...COPIED_PHONE,
   ...COPIED_CALENDAR,
+  ...LAST_SYNC,
+  ...AFTER_RESTORE,
   ...NEVER_SENT,
 ]

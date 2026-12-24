@@ -817,6 +817,15 @@ export class Judge {
         const isTheirs = this.#fieldsOf(live, name)?.[field] !== undefined
         if (isTheirs || value === NOTHING) continue
         const writes = this.#writes.get(what) ?? []
+        // The first device to sync decides after a restore (D02, 3): this one
+        // joins before another gives back what the restore took.
+        for (const other of writes)
+          if (
+            other.account === account &&
+            other.isTakenAway &&
+            other.value !== value
+          )
+            other.excuse ??= "restore"
         if (pending.writes.get(what)?.value === value) continue
         const known = writes.findLast(
           (write) =>
@@ -995,7 +1004,17 @@ export class Judge {
       others.some(
         (other) => this.#pendingOf(other.id).writes.get(write.what) === write,
       )
-    const waiting = [...writes.values()].filter((write) => !isElsewhere(write))
+    // The account deleted it, or its event, and it left the screen: nothing waits
+    // any more. Its text is in an offer, which `#onlyOffered` looks at.
+    const { dead } = this.#side(account)
+    const isOver = ({ what, key }: Write) =>
+      !dump.has(key) &&
+      [key, ...this.#ownersOf(what.slice(0, what.lastIndexOf(".")))].some(
+        (one) => dead.has(one),
+      )
+    const waiting = [...writes.values()].filter(
+      (write) => !isElsewhere(write) && !isOver(write),
+    )
     const silent = waiting.find((one) => said && !isSaid(one) && !one.excuse)
     if (silent)
       throw new Violation(
@@ -1146,8 +1165,9 @@ export class Judge {
             givers.every(({ dump: one }) => this.#holds(one, write)) &&
             !isPassed(write))
         isTaken ||= !isKept && wasThere(write)
+        // With what it had replaced before it was sent, which nobody compared.
         if (!isKept && (isTaken || lostToLater(write, writes)))
-          write.excuse ??= "restore"
+          this.#excuse([write], "restore")
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
         // The account had it until now, and the backup does not.
@@ -1336,6 +1356,9 @@ export class Judge {
       write.account === account &&
       write.excuse === null &&
       !write.isFill &&
+      // It had lost to another link, that a restore took since. No device gives a
+      // link back by itself, so the student adds the calendar again.
+      !(isLink(write) && write.hadLost !== null) &&
       !(write.isUncertain && this.#restored.has(account))
     const sources = writes.filter(({ value }) => value === final)
     if (sources.length === 0) {
@@ -1568,6 +1591,8 @@ export class Judge {
   /** The case of D02, 2 that let an earlier value win over this one. */
   #whyLost(last: Write, value: string): Exception | null {
     if (!last.isCompared || value === last.value) return null
+    // The account had a calendar there already, so the server ignored this link.
+    if (isLink(last)) return value === NOTHING ? null : "secondLink"
     const winners = (this.#writes.get(last.what) ?? []).filter(
       (one) => one.value === value && one.at < last.at,
     )
