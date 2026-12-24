@@ -530,7 +530,7 @@ describe("ids the old app padded with blanks", () => {
     expect(owners()).toEqual(["pers-1", "pers-1", "pers-10"])
   })
 
-  it("keeps one row when a clean one and a padded one both exist", () => {
+  it("changes the clean one when a padded one exists too", () => {
     seedPadded()
     db.insert(personalEvents)
       .values({
@@ -548,7 +548,8 @@ describe("ids the old app padded with blanks", () => {
       record: "pers-1",
       fields: { location: "B12" },
     })
-    expect(db.select().from(personalEvents).all()).toHaveLength(2)
+    // The padded one has another title: it stays.
+    expect(db.select().from(personalEvents).all()).toHaveLength(3)
     expect(readRecord("personalEvent", "pers-1")).toMatchObject({
       title: "Clean",
       location: "B12",
@@ -566,6 +567,79 @@ describe("ids the old app padded with blanks", () => {
         .map(({ uid }) => uid),
     ).toEqual(["pers-10"])
     expect(owners()).toEqual(["pers-10"])
+  })
+
+  describe("on two events that are not the same", () => {
+    const NBSP = "\u00a0"
+    const other = {
+      uid: `${NBSP}pers-1${NBSP}`,
+      title: "Other",
+      description: "only here",
+      color: "#1E88E5",
+      startsAt: time.startsAt,
+      endsAt: time.endsAt,
+      exportedAt: time.startsAt,
+    }
+    const events = () =>
+      db
+        .select()
+        .from(personalEvents)
+        .all()
+        .map(({ uid, title }) => [uid, title])
+    const seedBoth = () => {
+      seedPadded()
+      db.insert(personalEvents).values(other).run()
+    }
+    const readOther = () =>
+      db
+        .select()
+        .from(personalEvents)
+        .all()
+        .find(({ uid }) => uid === other.uid)
+
+    it("changes one, and leaves the other as it is", () => {
+      seedBoth()
+      student({
+        do: "change",
+        kind: "personalEvent",
+        record: "pers-1",
+        fields: { title: "New" },
+      })
+      expect(events()).toEqual([
+        ["pers-1", "New"],
+        ["pers-10", "Old"],
+        [other.uid, "Other"],
+      ])
+      expect(readOther()).toMatchObject(other)
+    })
+
+    it("deletes one, keeps the other with the tasks, and undo adds it again", () => {
+      seedBoth()
+      const { undo } = student({
+        do: "delete",
+        kind: "personalEvent",
+        record: "pers-1",
+      })
+      expect(events()).toEqual([
+        ["pers-10", "Old"],
+        [other.uid, "Other"],
+      ])
+      // Nothing says which of the two they are on.
+      expect(owners()).toHaveLength(3)
+      student(...undo)
+      expect(events()).toContainEqual(["pers-1", "Old"])
+      expect(readOther()).toMatchObject(other)
+    })
+
+    it("still removes a double with the same contents", () => {
+      seedPadded()
+      const { uid: _, ...same } = db.select().from(personalEvents).get()!
+      db.insert(personalEvents)
+        .values({ ...same, uid: other.uid })
+        .run()
+      student({ do: "delete", kind: "personalEvent", record: "pers-1" })
+      expect(events()).toEqual([["pers-10", "Old"]])
+    })
   })
 
   it("reads the event and the owner of a task without blanks", () => {

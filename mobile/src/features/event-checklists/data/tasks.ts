@@ -10,8 +10,10 @@ import {
   calendarEvents,
   checklistItems,
   db,
+  ID_PADDING,
   inArray,
   personalEvents,
+  readTaskOwner,
   sql,
   subscribeToTableChanges,
   trackTableChanges,
@@ -19,7 +21,6 @@ import {
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
-import { ID_PADDING } from "./owner-uid"
 import { type Reader, readTimetable, type StudentTimetable } from "./timetable"
 import { type ChecklistItem, rowToChecklistItem } from "./types"
 
@@ -60,21 +61,8 @@ export interface TaskBook {
 }
 
 type Row = typeof checklistItems.$inferSelect
-type Owner =
-  | { class: SavedClass }
-  | { personalEvent: string }
-  | { classId: string }
 
 type Place = Pick<Task, "place" | "savedClass"> & { eventUid: string }
-
-function readOwner(text: string | null): Owner | null {
-  if (text === null) return null
-  try {
-    return JSON.parse(text) as Owner | null
-  } catch {
-    return null
-  }
-}
 
 function locate(
   row: Row,
@@ -82,8 +70,9 @@ function locate(
   timetable: () => StudentTimetable,
 ): Place {
   const id = row.eventUid.trim()
-  const owner = readOwner(row.owner)
+  const owner = readTaskOwner(row.owner)
   const lost: Place = { eventUid: id, place: "notFound", savedClass: null }
+  if (owner === "damaged") return lost
   if (owner && "class" in owner) {
     const savedClass = owner.class
     const match = findClass(savedClass, timetable().index)
@@ -92,10 +81,12 @@ function locate(
       : { ...lost, savedClass }
   }
   if (owner && "classId" in owner) return lost
+  // No owner yet: as the page of this id, until `saveTaskOwners` ran.
+  if (!owner && timetable().classes.has(id)) return { ...lost, place: "id" }
   const eventUid = owner?.personalEvent ?? id
-  if (events.has(eventUid)) return { ...lost, eventUid, place: "personalEvent" }
-  // No owner yet: as the version that wrote it, until `saveTaskOwners` ran.
-  return !owner && timetable().classes.has(id) ? { ...lost, place: "id" } : lost
+  return events.has(eventUid)
+    ? { ...lost, eventUid, place: "personalEvent" }
+    : lost
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

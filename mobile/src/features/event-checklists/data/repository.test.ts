@@ -7,6 +7,7 @@ import {
   eq,
   writeSyncOperations,
 } from "@/db"
+import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -92,6 +93,14 @@ describe("addTask", () => {
     const uuid = addTask("pers-1", "Call")
     expect(ownerOf(uuid)).toEqual({ personalEvent: "pers-1" })
     expect(texts("pers-1")).toEqual(["Call"])
+  })
+
+  it("puts it on the class when an event has the same id, and keeps it without the event", async () => {
+    insertPersonalEvent("C-1")
+    const uuid = addTask("C-1", "From the page of the class")
+    expect(ownerOf(uuid)).toMatchObject({ class: { uid: "C-1" } })
+    await remove("C-1")
+    expect(texts("C-1")).toEqual(["From the page of the class"])
   })
 
   it("keeps the task when a refresh took the class away in the meantime", () => {
@@ -201,6 +210,16 @@ describe("changes of a task", () => {
     undoTaskEdit(undo)
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
     expect(texts("C-2")).toEqual(["Already there"])
+  })
+
+  it("attach keeps nothing of a task that had no class yet, and undo lets it wait again", () => {
+    insertCalendars("cal-2")
+    insertOldTask("waits", "LATER")
+    undoTaskEdit(attachTask("waits", "C-2"))
+    expect(readTaskRows().get("waits")).toMatchObject({
+      owner: null,
+      eventUid: "LATER",
+    })
   })
 
   it("attach puts the task on an event of the student", () => {

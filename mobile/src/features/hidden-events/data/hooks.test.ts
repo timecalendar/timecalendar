@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
   hideClass,
@@ -28,13 +29,14 @@ const fail = () => {
 }
 
 it("says that a write was saved, and gives what takes it back", async () => {
+  const algorithms = normalizeSubjectKey("Algorithms")
   const undo = [{ do: "delete", kind: "task", record: "x" }] as const
   jest.mocked(showAgain).mockReturnValue(undo)
   const { result } = await renderHook(() => useHideActions())
   const results = await act(async () => [
     result.current.hideByUid("uid-1"),
     result.current.hideByName("Algorithms"),
-    result.current.showAgain({ classes: ["uid-1"], subjects: ["algorithms"] }),
+    result.current.showAgain({ classes: ["uid-1"], subjects: [algorithms] }),
     result.current.undo(undo),
   ])
   expect(results).toEqual([true, true, undo, true])
@@ -42,7 +44,7 @@ it("says that a write was saved, and gives what takes it back", async () => {
   expect(hideSubject).toHaveBeenCalledWith("Algorithms")
   expect(showAgain).toHaveBeenCalledWith({
     classes: ["uid-1"],
-    subjects: ["algorithms"],
+    subjects: [algorithms],
   })
   expect(undoMarks).toHaveBeenCalledWith(undo)
   expect(result.current.failed).toBe(false)

@@ -167,8 +167,14 @@ export type {
   RecordFields,
   RecordKind,
   SavedClass,
+  TaskOwner,
 } from "./record-kinds"
-export { readFields } from "./record-kinds"
+export {
+  ID_PADDING,
+  readFields,
+  readTaskOwner,
+  trimmedId,
+} from "./record-kinds"
 export type {
   DeviceWrite,
   StudentEdit,

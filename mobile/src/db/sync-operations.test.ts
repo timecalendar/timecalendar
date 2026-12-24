@@ -18,6 +18,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { readDevice } from "@/test-support/sync-device"
+import { insertPersonalEvent } from "@/test-support/task-database"
 
 import {
   activityLogs,
@@ -590,4 +591,19 @@ describe("a calendar that moves", () => {
     ])
     expect(row(db.select().from(userCalendars).all()).name).toBe("A")
   })
+})
+
+it("changes an event whose id an older build stored between no-break spaces", () => {
+  insertPersonalEvent("\u00a0e\u00a0")
+  writeSyncOperations([
+    {
+      do: "put",
+      kind: "personalEvent",
+      record: "e",
+      fields: { title: "Changed" },
+    },
+  ])
+  expect(db.select().from(personalEvents).all()).toMatchObject([
+    { uid: "e", title: "Changed" },
+  ])
 })

@@ -22,6 +22,7 @@ import {
   nameToShare,
   remove,
   setVisible,
+  updateName,
   upsert,
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
@@ -426,7 +427,7 @@ describe("a missing calendar added again", () => {
     await refresh(refreshAnswer([], { missing: [`token-${id}`] }))
   }
 
-  it("keeps its subscription, name and color, and its classes until the new ones", async () => {
+  it("keeps its subscription and color, and its classes until the new ones", async () => {
     await lose("a")
     db.update(userCalendars).set({ color: "#AA0000" }).run()
     await setVisible("a", false)
@@ -439,16 +440,17 @@ describe("a missing calendar added again", () => {
     expect(rowOf("new")).toMatchObject({
       subscriptionId,
       token: "token-new",
-      name: "Name a",
+      name: "Server name",
+      serverName: "Server name",
       color: "#AA0000",
       visible: true,
       unavailableSince: null,
     })
     expect(classes()).toEqual({ new: ["a-old"] })
 
-    // The journey gave the name of the student to the server.
-    await refresh(refreshAnswer([sent("new", ["a-new"], "Name a")]))
-    expect(rowOf("new").name).toBe("Name a")
+    // Somebody else renames it later: without an account, the name follows.
+    await refresh(refreshAnswer([sent("new", ["a-new"], "Newer name")]))
+    expect(rowOf("new").name).toBe("Newer name")
     expect(classes()).toEqual({ new: ["a-new"] })
   })
 
@@ -630,8 +632,15 @@ describe("the name of a calendar", () => {
 
   it("is sent without an account, where everyone has the same", async () => {
     await hold("a")
-    rename()
-    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(nameOnPhone)
+    await updateName("a", "Renamed for everyone")
+    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(
+      "Renamed for everyone",
+    )
+    // A calendar of a version that did not keep the name of the server.
+    db.update(userCalendars).set({ serverName: null }).run()
+    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(
+      "Renamed for everyone",
+    )
   })
 
   it("is not that of a refresh from before the calendar was added anew", async () => {
@@ -648,10 +657,15 @@ describe("the name of a calendar", () => {
     expect(rowOf("a").name).toBe("New name")
   })
 
-  it("is written once with an account, not at each refresh", async () => {
+  it.each([
+    ["with an account", true],
+    ["without one", false],
+  ])("is written once, not at each refresh, %s", async (_, inAccount) => {
     await hold("a")
-    joinAccount()
-    rename()
+    if (inAccount) {
+      joinAccount()
+      rename()
+    }
     await refresh(refreshAnswer([sent("a", [], "Server name")]))
     const writes: string[] = []
     database.onExecute = (source) => void writes.push(source)
@@ -662,9 +676,20 @@ describe("the name of a calendar", () => {
     ).toEqual([])
   })
 
+  it("follows the server again after an older version wrote the name alone", async () => {
+    await hold("a")
+    db.update(userCalendars).set({ name: "Refreshed there" }).run()
+    await refresh(refreshAnswer([sent("a", [], "Refreshed there")]))
+    await refresh(refreshAnswer([sent("a", [], "Later name")]))
+    expect(rowOf("a")).toMatchObject({
+      name: "Later name",
+      serverName: "Later name",
+    })
+  })
+
   it("is the shared one without an account, as before", async () => {
     await hold("a")
-    rename()
+    await updateName("a", "Renamed for everyone")
     await refresh(refreshAnswer([sent("a", [], "Server name")]))
     expect(rowOf("a").name).toBe("Server name")
     await upsert(calendar("a", "Newer server name"))
