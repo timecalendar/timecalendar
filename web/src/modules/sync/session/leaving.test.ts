@@ -288,6 +288,27 @@ describe("the account kept here, next to a page of the same student", () => {
     expect(await kept.waiting()).toEqual(["After the answer"])
   })
 
+  it("is signed out with its edits by a page that slept for 12 hours after the answer", async () => {
+    const [inMemory, kept] = [await openJoined(false), await openJoined()]
+    await kept.note("Algo", "Kept")
+    const { readRest, endRest, leave } = inMemory.account()!
+    const shown = await readRest()
+    const { asleep, wake } = sleepAt(inMemory, isLocal)
+    const answering = endRest(shown)
+    await asleep
+    passTime(DAY / 2)
+    wake()
+    expect(await answering).toBeNull()
+    await leave(none)
+    expect(inMemory.state().left).toMatchObject({
+      because: "signedOut",
+      isCleaned: true,
+    })
+    expect(readSignedIn()).toBeNull()
+    await kept.focus()
+    expect(await kept.waiting()).toEqual(["Kept"])
+  })
+
   it("is left alone by a sign-in that is cancelled", async () => {
     const inMemory = await open()
     await inMemory.signIn("A", false)

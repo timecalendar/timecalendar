@@ -461,12 +461,14 @@ async function present(
       readRest,
       endRest: async (confirmed) => {
         const agreed = momentOf(person)
+        // What came once this page was empty is in no question of its own.
+        if (!isOpen(page)) agreed.signIn = null
         const now = await readRest()
         await check()
-        // Somebody else came first, or another page signed out: what is here
-        // now is not of this page.
+        // Somebody else came first, or another page signed out: what is kept
+        // here now is not of this page.
         if (!isOpen(page)) {
-          page.agreed ??= { ...agreed, signIn: null, theirs: null }
+          page.agreed ??= { ...agreed, theirs: null }
           return null
         }
         const { theirs } = now
