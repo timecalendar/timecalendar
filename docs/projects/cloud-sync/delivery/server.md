@@ -11,7 +11,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
 | T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
-| T19, add a missing calendar again | #780, #811 | open at `bd824884`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
+| T19, add a missing calendar again | #780, #811 | open at `7102215b`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
@@ -19,15 +19,16 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
 | T36 | T51 | building from `4e8e03a9` | 1 | | | R8. Its platform part before it is handed over |
 | T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
-| Leaving an account that may lack what was sent, found by T54 | #780 | in repair of its checks, code read by the orchestrator at `ed21783a` | 1 | #811 | | T54 |
+| Leaving an account that may lack what was sent, found by T54 | #780 | in checks at `5c306473`, code read by the orchestrator, the failing script of T19 passes on it | 1 | #811 | | T54 |
 | R2 review, round 1 | the six tickets of the group | done: `change needed`, seven findings, below | 1 | | | |
 | R2 review, rounds 2 and 3: each request reaches only its own account, cost of one person | round 1 | round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon, running on `4e8e03a9` | 2 | | | |
 | R2 repairs, server | R2 | in checks | 1 | #813 | | R2, last round |
+| An account named that exists nowhere, contract | none | this pull request, tests of both paths | 1 | | | R2, last round |
 | R2 repairs, engine | #812 | building | 1 | | | R2, last round |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge #811, then #812. Give the findings of R2 to T54. Three rare cases after a restore are with the advisor (task `cloud-sync-server-1-advisor-leaving-r1`).
+**Next action:** merge #811, then #812. Give the findings of R2 to T54. Then the last round of R2 on the repairs.
 
 ## Code only
 
@@ -97,6 +98,10 @@ the thread "Sign-in setup".
   cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24. Recorded in D02, D05 and `design.md` by #794.
 - Four findings of the simulator (pages, sent again, damaged device, two copies): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
   cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24. Recorded in the same documents by #780.
+- Three rare cases after a restore, found by T54: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24; mandate: "auto until the end". (1) An account named that exists nowhere is
+  `ACCOUNT_NOT_STARTED`: recorded in `design.md`. (2) #811 stays as it is, without one more sentence on the screen. (3) Two backups restored in
+  the wrong order can lose a later value: accepted, with a strict exception in the simulator, recorded in D02 and D11 by T54.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
 
 ## Notes from T51 for the tickets after it
