@@ -1,13 +1,10 @@
 import { Platform } from "react-native"
 
 import { galleryModules } from "./registry"
-import {
-  buildGalleryEntries,
-  findGalleryEntry as findEntry,
-  isGalleryEntryAvailable,
-} from "./stories"
+import { buildGalleryEntries, isGalleryEntryAvailable } from "./stories"
 import type { GalleryEntry } from "./types"
 
+export { buildGalleryEntries, findGalleryEntry } from "./stories"
 export { GalleryStoryContent } from "./story-content"
 export type {
   GalleryEntry,
@@ -24,8 +21,4 @@ export function availableGalleryEntries(): GalleryEntry[] {
   return galleryEntries.filter((entry) =>
     isGalleryEntryAvailable(entry, Platform.OS),
   )
-}
-
-export function findGalleryEntry(id: string) {
-  return findEntry(availableGalleryEntries(), id)
 }

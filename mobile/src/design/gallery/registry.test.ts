@@ -2,13 +2,16 @@ import { render } from "@testing-library/react-native"
 import { createElement, type ReactNode } from "react"
 import type { TestInstance } from "test-renderer"
 
-import { galleryEntries } from "@/design/gallery"
+import { galleryEntries as designEntries } from "@/design/gallery"
+import { unreleasedGalleryEntries } from "@/features/developer/ui/gallery-entries"
 import { usePlatform } from "@/test-support/platform"
 
 import { knownA11yViolations } from "./known-a11y-violations"
 import { galleryModules } from "./registry"
 import { isGalleryEntryAvailable } from "./stories"
 import { GalleryStoryContent } from "./story-content"
+
+const galleryEntries = [...designEntries, ...unreleasedGalleryEntries]
 
 type HeaderSlot = ((props: object) => ReactNode) | undefined
 
