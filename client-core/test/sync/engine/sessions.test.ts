@@ -51,6 +51,7 @@ const OPEN: AccountAnswer = {
   status: "open",
   account: { id: ACCOUNT, createdAt: "2026-09-01T08:00:00Z" },
 }
+const NONE: AccountAnswer = { person: PERSON, status: "none", account: null }
 const readAccount =
   (...answers: readonly NetworkAnswer<AccountAnswer>[]) =>
   (): Promise<NetworkAnswer<AccountAnswer>> => {
@@ -452,6 +453,31 @@ describe("signing out with a text that a deletion threw away", () => {
     expect(list.offered).toMatchObject([
       { name: "Dentist", tasks: [{ record: TASK, fields: { text: "New" } }] },
     ])
+  })
+
+  it("lists both texts of an event that was deleted twice", async () => {
+    const device = await withOffer({ do: "put", ...event({ title: "Again" }) })
+    device.answer(
+      page({
+        records: [
+          {
+            kind: "personalEvent",
+            record: EVENT,
+            version: 42,
+            deleted: true,
+            discarded: { title: "Newer" },
+          },
+        ],
+        position: 42,
+        count: 0,
+      }),
+    )
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, { waiting: [], refused: [], count: 2 })
+    expect(new Set(list.offered.map(({ name }) => name))).toEqual(
+      new Set(["Newer", "Thrown away"]),
+    )
+    expect(list.offered).toHaveLength(2)
   })
 
   it.each<[string, Edit, object]>([
@@ -1051,6 +1077,28 @@ describe("joining an account", () => {
     expect(setAside).not.toBeNull()
   })
 
+  it("says no difference after a refusal, because nothing was joined", async () => {
+    const device = await createDevice(
+      [
+        { do: "put", ...event({ title: "On the device" }) },
+        { do: "put", ...task("Only here") },
+      ],
+      {
+        compare: realCompare,
+        network: { readAccount: readAccount(ok(OPEN)) },
+      },
+    )
+    const answer = page({ restores: [], records: [live(event(), 3)] })
+    device.answer(answer)
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(answer)
+    expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
+      step: "done",
+      result: { differences: [] },
+    })
+    expect((await device.read()).records).toEqual([event()])
+  })
+
   it("asks when another device started the account again after a restore", async () => {
     const stopped = { reason: "notStarted", since: iso(NOW) } as const
     const again = {
@@ -1179,6 +1227,39 @@ describe("joining an account", () => {
         step: "done",
       })
       expect((await device.read()).setAside).toEqual(setAside)
+      expect(await putBackAnyway(device)).toEqual([NOTES])
+    })
+
+    it("leaves it as it was when no sheet said that [Do not add] replaces it", async () => {
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+        ],
+        {
+          compare: realCompare,
+          network: {
+            readAccount: readAccount(ok(NONE), ok(OPEN)),
+          },
+        },
+      )
+      const sheet = await askStep(device.client.beginJoin(IDENTITY))
+      expect(sheet).toMatchObject({ account: "notStarted", replaces: null })
+      // Another device starts the account, and something is added here.
+      const emptied = {
+        kind: "subject",
+        record: "emptied",
+        fields: { rawTitle: "Chimie" },
+      }
+      await device.save([{ do: "create", ...emptied }])
+      device.answer(page({ restores: [], records: [], position: 3, count: 0 }))
+      expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
+        step: "done",
+      })
+      const after = await device.read()
+      expect(after.setAside).toEqual(setAside)
+      expect(after.records).toEqual([emptied])
       expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
