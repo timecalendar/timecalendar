@@ -1,6 +1,7 @@
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { signInAddress, type DeletionLanguage } from "../constants"
@@ -35,6 +36,14 @@ export function DeletionDialogUI({
 }: DeletionDialogUIProps) {
   const { t } = useTranslation("accountDeletion", { lng: lang })
   const isApple = step === "apple"
+  const text = useRef<HTMLParagraphElement>(null)
+
+  // Both steps have their red button in the same place: a key held down on the
+  // first one must not press the second one.
+  useEffect(() => {
+    if (isApple) text.current?.focus()
+  }, [isApple])
+
   return (
     <ResponsiveSheet
       open={isOpen}
@@ -49,7 +58,10 @@ export function DeletionDialogUI({
       actions={
         <Stack
           lang={lang}
-          direction={{ xs: "column-reverse", sm: "row" }}
+          direction={{
+            xs: "column-reverse",
+            sm: isApple ? "column-reverse" : "row",
+          }}
           sx={{
             width: "100%",
             gap: 2,
@@ -87,7 +99,11 @@ export function DeletionDialogUI({
         {!isApple && isAppleConfirmed && !problem && (
           <Alert severity="info">{t("dialog.appleConfirmed")}</Alert>
         )}
-        <Typography sx={{ color: "text.secondary" }}>
+        <Typography
+          ref={text}
+          tabIndex={-1}
+          sx={{ color: "text.secondary", outline: "none" }}
+        >
           {t(isApple ? "dialog.appleBody" : "dialog.body")}
         </Typography>
       </Stack>

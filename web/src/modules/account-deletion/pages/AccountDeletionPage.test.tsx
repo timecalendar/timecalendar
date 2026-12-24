@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { SignInNotice } from "@/lib/session/returnPath"
@@ -43,6 +43,9 @@ const open = async (
 
 const button = (name: string) => screen.getByRole("button", { name })
 const dialog = () => within(screen.getByRole("dialog"))
+
+const afterDoublePress = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 550)))
 
 beforeEach(() => {
   vi.mocked(deleteAccountFn).mockReset()
@@ -98,6 +101,7 @@ describe("AccountDeletionPage", () => {
       "href",
       "/auth/sign-in?to=%2Faccount-deletion&lang=fr&with=apple",
     )
+    await afterDoublePress()
     await user.click(dialog().getByText("Supprimer sans cette étape"))
     expect(deleteAccountFn).toHaveBeenCalledExactlyOnceWith({
       data: { person: PERSON, account: ACCOUNT, withApple: false },
@@ -204,5 +208,26 @@ describe("AccountDeletionPage", () => {
       screen.getByText(/La connexion est indisponible/),
     ).toBeInTheDocument()
     expect(button("Réessayer")).toBeEnabled()
+  })
+})
+
+describe("The step about Apple", () => {
+  it("is not skipped by a key held down", async () => {
+    const user = await open(signedIn())
+    await user.click(button("Supprimer mon compte"))
+    act(() => dialog().getByText("Supprimer mon compte").focus())
+    await user.keyboard("{Enter>5/}")
+    expect(dialog().getByText(/^Confirmez avec Apple/)).toHaveFocus()
+    await afterDoublePress()
+    await user.keyboard("{Enter>5/}")
+    expect(deleteAccountFn).not.toHaveBeenCalled()
+  })
+
+  it("is not skipped by a double click", async () => {
+    const user = await open(signedIn())
+    await user.click(button("Supprimer mon compte"))
+    await user.dblClick(dialog().getByText("Supprimer mon compte"))
+    expect(dialog().getByText("Supprimer sans cette étape")).toBeEnabled()
+    expect(deleteAccountFn).not.toHaveBeenCalled()
   })
 })

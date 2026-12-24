@@ -86,9 +86,13 @@ const deleteWithoutApple = async (page: Page) => {
   await deleteButton(page).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
-  await dialog
-    .getByRole("button", { name: "Supprimer sans cette étape" })
-    .click()
+  const skipApple = dialog.getByRole("button", {
+    name: "Supprimer sans cette étape",
+  })
+  await expect(skipApple).toBeVisible()
+  // The page ignores a second press that comes too fast.
+  await page.waitForTimeout(600)
+  await skipApple.click()
 }
 
 test("signs in, deletes the account after two questions, and is signed out", async ({

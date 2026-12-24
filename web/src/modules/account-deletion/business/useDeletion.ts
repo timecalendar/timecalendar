@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { SignInNotice } from "@/lib/session/returnPath"
 import type {
   DeletionProblem,
@@ -17,6 +17,9 @@ const OUTCOME_OF_NOTICE: Partial<Record<SignInNotice, Outcome>> = {
   failed: "signInFailed",
   unavailable: "signInUnavailable",
 }
+
+/** Longer than a double press: the second press must not skip Apple. */
+const DOUBLE_PRESS = 500
 
 /** The dialog opens by itself when the student comes back from Apple. */
 const firstStep = (
@@ -42,6 +45,12 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     (notice && OUTCOME_OF_NOTICE[notice]) ?? null,
   )
 
+  const appleSince = useRef(0)
+  const askApple = () => {
+    appleSince.current = Date.now()
+    setStep("apple")
+  }
+
   const finish = (next: Outcome) => {
     setIsOpen(false)
     setOutcome(next)
@@ -52,7 +61,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     if (result.status === "failed") return setProblem("failed")
     if (result.status === "otherPerson") {
       setProblem("otherPerson")
-      return setStep("apple")
+      return askApple()
     }
     if (result.status === "deleted")
       return finish(result.apple === "withdrawn" ? "deleted" : "deletedApple")
@@ -104,9 +113,11 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
       onConfirm: () => {
         if (isAppleConfirmed) return remove(true)
         setProblem(null)
-        return setStep("apple")
+        return askApple()
       },
-      onSkipApple: () => remove(false),
+      onSkipApple: () => {
+        if (Date.now() - appleSince.current >= DOUBLE_PRESS) remove(false)
+      },
     },
   }
 }
