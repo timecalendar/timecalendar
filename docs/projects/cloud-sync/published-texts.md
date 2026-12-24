@@ -54,7 +54,7 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE15 | Proof of deletion | 40 days | D10 today. Outside, by hand: platform repository (T37) |
 | RE16 | Sign-in identifier of a deleted account | 1 day | D10 today. Constant of T17 |
 | RE17 | Sign-in that never started an account | 30 days | D04 today. Constant of T17 |
-| RE18 | Data set aside on a device | 30 days | D04 today. Constant of T28 |
+| RE18 | Data set aside on a device | 30 days | Compared today: `SET_ASIDE_DAYS` of the phone. D04 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
 | RE20 | Session in a browser, kept | 30 days | D08 today. Outside, by hand: sign-in service (T39) |
 | RE21 | Session in a browser, not kept | 12 hours | D08 today. Constant of T34 |

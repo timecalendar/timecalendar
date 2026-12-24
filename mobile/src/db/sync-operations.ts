@@ -179,7 +179,10 @@ function putBack(tx: Transaction): void {
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
 }
 
-const COPY_LASTS_MS = 30 * 24 * 60 * 60 * 1000
+// The privacy policy says this period: `retention.test.ts` of the website reads
+// this line.
+const SET_ASIDE_DAYS = 30
+const COPY_LASTS_MS = SET_ASIDE_DAYS * 24 * 60 * 60 * 1000
 /** No phone had a copy before: an earlier clock is a clock that lost its date. */
 const FIRST_COPY = Date.parse("2026-12-01T00:00:00Z")
 
