@@ -5,6 +5,7 @@ import { useContainer } from "class-validator"
 import compression from "compression"
 import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
+import { measureAccountRequests } from "config/observability/account-requests"
 import { countClientRequests } from "config/observability/client-requests"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
 import { readSyncBody } from "modules/sync/body/read-sync-body"
@@ -36,6 +37,8 @@ const configureMainApp = (
   // Browsers keep it for two hours.
   app.enableCors({ origin: "*", maxAge: 7200 })
   app.use(countClientRequests())
+  // `/v1/sync` has metrics of its own.
+  app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())
   app.use("/v1/sync", readSyncBody())
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
   // row). Replaces the custom ErrorsInterceptor; same status, richer message
