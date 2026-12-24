@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
@@ -150,45 +150,72 @@ function useRejectedRowDiagnostics(
 export function useCalendarEventsSnapshot(
   range: DateRange,
 ): CalendarEventsSnapshot {
-  const civil = {
-    fromDay: range.civilFromDay ?? utcDayKey(range.from),
-    toDay: range.civilToDay ?? utcDayKey(range.to),
-  }
-  const synced = useSyncedEventRowsInRange({ instant: range, civil })
+  const fromDay = range.civilFromDay ?? utcDayKey(range.from)
+  const toDay = range.civilToDay ?? utcDayKey(range.to)
+  const synced = useSyncedEventRowsInRange({
+    instant: range,
+    civil: { fromDay, toDay },
+  })
   const personal = usePersonalEventRowsInRange(range)
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendarSources = useUserCalendarsSnapshot()
   const subjects = useSubjectOverrideSnapshot()
 
-  const syncedDecoded = decodeSyncedEventRows(
-    uniqueByUid([...synced.timedRows, ...synced.dateOnlyRows]),
-  )
-  const personalDecoded = decodePersonalEventRows(uniqueByUid(personal.rows))
-  const decoded = {
-    events: [...syncedDecoded.accepted, ...personalDecoded.accepted],
-    rejectedCounts: addCounts(
-      syncedDecoded.rejectedCounts,
-      personalDecoded.rejectedCounts,
-    ),
-  }
+  // Kept by hand, on the times of the range. Its dates are new objects at each draw of the
+  // caller, so the React Compiler kept nothing: each draw decoded all the classes again.
+  const { timedRows, dateOnlyRows } = synced
+  const { rows: personalRows } = personal
+  const decoded = useMemo(() => {
+    const syncedDecoded = decodeSyncedEventRows(
+      uniqueByUid([...timedRows, ...dateOnlyRows]),
+    )
+    const personalDecoded = decodePersonalEventRows(uniqueByUid(personalRows))
+    return {
+      events: [...syncedDecoded.accepted, ...personalDecoded.accepted],
+      rejectedCounts: addCounts(
+        syncedDecoded.rejectedCounts,
+        personalDecoded.rejectedCounts,
+      ),
+    }
+  }, [timedRows, dateOnlyRows, personalRows])
 
-  const hiddenUids = new Set(uidHiddenEvents)
-  const hiddenNames = new Set(namedHiddenEvents)
-  const visibleCalendarIds = new Set<string>()
-  for (const calendar of calendarSources.calendars) {
-    if (calendar.visible) visibleCalendarIds.add(calendar.id)
-  }
-  const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
-  const visibleEvents = decoded.events.filter(
-    (event) =>
-      isVisibleCalendarEvent(event, visibility) &&
-      eventIntersectsRange(event, range, civil),
-  )
-  // Subject overrides apply AFTER the filter (hide-by-name matches the feed
-  // title) and before any presentation, so Home and Agenda tiles take the
-  // custom title and color through the regular event appearance. Not ready
-  // until the overrides are read, so the feed title never flashes first.
-  const events = withSubjectOverrides(visibleEvents, subjects.map)
+  const { calendars } = calendarSources
+  const { map: overrides } = subjects
+  const fromMs = range.from.getTime()
+  const toMs = range.to.getTime()
+  const events = useMemo(() => {
+    const visibleCalendarIds = new Set<string>()
+    for (const calendar of calendars) {
+      if (calendar.visible) visibleCalendarIds.add(calendar.id)
+    }
+    const visibility = {
+      hiddenUids: new Set(uidHiddenEvents),
+      hiddenNames: new Set(namedHiddenEvents),
+      visibleCalendarIds,
+    }
+    const instants = { from: new Date(fromMs), to: new Date(toMs) }
+    const visibleEvents = decoded.events.filter(
+      (event) =>
+        isVisibleCalendarEvent(event, visibility) &&
+        eventIntersectsRange(event, instants, { fromDay, toDay }),
+    )
+    // Subject overrides apply AFTER the filter (hide-by-name matches the feed
+    // title) and before any presentation, so Home and Agenda tiles take the
+    // custom title and color through the regular event appearance.
+    return withSubjectOverrides(visibleEvents, overrides)
+  }, [
+    decoded,
+    uidHiddenEvents,
+    namedHiddenEvents,
+    calendars,
+    overrides,
+    fromMs,
+    toMs,
+    fromDay,
+    toDay,
+  ])
+
+  // Not ready until the overrides are read, so the feed title never flashes first.
   const ready =
     synced.ready && personal.ready && calendarSources.ready && subjects.ready
   const revision = `${synced.revision}:${personal.revision}:${calendarSources.revision}:${subjects.signature}`
@@ -209,7 +236,7 @@ export function useCalendarEventsSnapshot(
       queriedSyncedDateOnly: synced.dateOnlyRows.length,
       queriedPersonal: personal.rows.length,
       accepted: decoded.events.length,
-      filtered: decoded.events.length - visibleEvents.length,
+      filtered: decoded.events.length - events.length,
     },
   }
 }

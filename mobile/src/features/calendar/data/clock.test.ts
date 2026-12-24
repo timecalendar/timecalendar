@@ -78,6 +78,29 @@ describe("useCalendarClock", () => {
     expect(now).toHaveBeenCalledTimes(4)
   })
 
+  it("keeps its value when the screen comes back in the same minute", async () => {
+    const view = await renderHook(() => useCalendarClock())
+    const first = view.result.current
+
+    jest.setSystemTime(new Date("2026-06-15T08:34:59.900Z"))
+    await act(async () => appStateListener?.("active"))
+    expect(view.result.current).toBe(first)
+
+    await act(async () => jest.advanceTimersByTime(150))
+    expect(view.result.current).toEqual(new Date("2026-06-15T08:35:00.050Z"))
+  })
+
+  // On 25 October 2026 at 03:00 clocks in Paris go back to 02:00.
+  it("does not take the same hour for the same minute when clocks go back", async () => {
+    jest.setSystemTime(new Date("2026-10-25T00:30:00.000Z"))
+    const view = await renderHook(() => useCalendarClock())
+    await act(async () => appStateListener?.("background"))
+
+    jest.setSystemTime(new Date("2026-10-25T01:30:00.000Z"))
+    await act(async () => appStateListener?.("active"))
+    expect(view.result.current).toEqual(new Date("2026-10-25T01:30:00.000Z"))
+  })
+
   it("rolls the display-zone day at midnight from the same minute tick", async () => {
     jest.setSystemTime(new Date("2026-06-15T23:59:59.900Z"))
     const view = await renderHook(() => useCalendarClock())

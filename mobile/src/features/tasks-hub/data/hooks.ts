@@ -158,9 +158,12 @@ export function useTasksHub({
       ),
     [fromIso],
   )
-  const examTypeUids = new Set(examRows.data.map((row) => row.uid))
-  const examOverrides = toExamOverridesLookup(useExamOverrides())
+  const overrides = useExamOverrides()
 
+  // After the last hook: the React Compiler keeps nothing that starts before a hook
+  // and is used after it.
+  const examTypeUids = new Set(examRows.data.map((row) => row.uid))
+  const examOverrides = toExamOverridesLookup(overrides)
   const groups = groupTasks(owned.tasks, now, zone, owned.withoutClass)
   const allUpcomingExams = selectAllUpcomingExams(
     upcoming.events,

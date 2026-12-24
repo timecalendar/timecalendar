@@ -14,8 +14,8 @@ import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   type HubTask,
   type TaskBucketKey,
+  type TasksHub,
   useTaskActions,
-  useTasksHub,
 } from "@/features/tasks-hub/data"
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
 import {
@@ -94,6 +94,7 @@ export function useHomeTaskUndo() {
 }
 
 export type HomeTasksProps = {
+  hub: TasksHub
   locale: "fr" | "en"
   uses24HourClock: boolean | null
   unreadActivityCount: number
@@ -112,6 +113,7 @@ export type HomeTasksProps = {
  * 3. Optional unread timetable updates row when changes arrived.
  */
 export function HomeTasks({
+  hub,
   locale,
   uses24HourClock,
   unreadActivityCount,
@@ -123,7 +125,6 @@ export function HomeTasks({
 }: HomeTasksProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const hub = useTasksHub()
   const format = { now: hub.now, locale, zone: hub.zone, uses24HourClock }
 
   const exams = hub.exams.slice(0, MAX_HOME_EXAMS)
