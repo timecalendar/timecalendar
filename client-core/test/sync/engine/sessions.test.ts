@@ -397,7 +397,7 @@ describe("signing out with a text that a deletion threw away", () => {
     ])
   /** The account deleted these items before what is sent now reached it. */
   const deletedThere =
-    (...records: readonly (typeof EVENT)[]) =>
+    (...records: readonly string[]) =>
     ({ changes }: SyncRequest) =>
       ok(
         page({
