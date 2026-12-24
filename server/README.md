@@ -212,7 +212,7 @@ address of the calendar. Do not copy the token into a ticket or a message.
 ## After restoring the database
 
 A restored copy brings back the accounts that were deleted after it was made. Delete them again **before** the server opens. Each
-deletion left a small record beside the backups, for 40 days.
+deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
 
 1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
    `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`).

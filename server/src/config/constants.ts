@@ -172,7 +172,8 @@ export const APPLE_SIGN_IN_KEY = env.APPLE_SIGN_IN_KEY ?? ""
 /** Secret. Hashes the person in a deletion record. */
 export const ACCOUNT_DELETION_HASH_KEY = env.ACCOUNT_DELETION_HASH_KEY ?? ""
 /**
- * Secret. The storage of the deletion records:
+ * Secret. The bucket of the deletion records and its own key, never those of the
+ * backups:
  * `https://KEY_ID:SECRET@HOST/BUCKET/PREFIX?region=REGION`.
  */
 export const DELETION_RECORD_S3_URL = env.DELETION_RECORD_S3_URL ?? ""

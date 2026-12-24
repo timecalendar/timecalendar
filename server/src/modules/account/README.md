@@ -57,7 +57,7 @@ deleted. Only `ACCOUNT_DELETED` says that it already was.
 1. The token, the account, and the second sign-in with Apple (`appleConfirmation`): the same person, or `OTHER_PERSON`.
 2. The access given at Apple, for 5 seconds. A failure changes only the answer: `apple: "failed"`.
 3. One transaction removes the row of `account`, everything in it by its foreign keys, and writes `closed_account`.
-4. The deletion record goes to the backup storage, for 5 seconds. The answer then leaves, whatever happened.
+4. The deletion record goes to the deletions bucket, for 5 seconds. The answer then leaves, whatever happened.
 5. The job `account_deletion` writes the records that are missing and erases the logins, until nothing is left. It also forgets the
    person a day after the login was erased, and the row after 400 days.
 
@@ -147,6 +147,9 @@ deletion is off, and never a value. A part that cannot be read is off too.
 In the two addresses with a secret, write a special character of a part as in any address: `/` is `%2F`, `@` is `%40`. `PREFIX` can be
 empty, and `region` is `auto` when it is not given. The records are `PREFIX/deletions/ACCOUNT_ID.json`. The storage must erase
 them after 40 days by itself: the server never does.
+
+`DELETION_RECORD_S3_URL` names the **deletions** bucket of the environment and the key of that bucket, never the bucket or the key of
+the backups. The key writes for the server, and lists and reads for the replay after a restore.
 
 The periods are promises of the privacy policy: leave them absent. Without its cron, nothing keeps a period. Set
 `SYNC_CLEANUP_CRON` before sync is switched on.

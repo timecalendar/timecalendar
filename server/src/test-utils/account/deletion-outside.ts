@@ -26,7 +26,7 @@ interface Login {
   sessions: { id: string; client: string }[]
 }
 
-const BUCKET = "backups"
+const BUCKET = "records"
 
 /**
  * Everything a deletion talks to, for tests: the login server, Apple, the

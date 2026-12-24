@@ -33,7 +33,7 @@ const EVERYTHING = {
   APPLE_SIGN_IN_KEY: `TEAM:KEYID:${KEY}`,
   ACCOUNT_DELETION_HASH_KEY: "marked-secret",
   DELETION_RECORD_S3_URL:
-    "https://id:marked%2Fsecret@s3.example.test/backups/a/b?region=west",
+    "https://id:marked%2Fsecret@s3.example.test/records/a/b?region=west",
   ACCOUNT_KEPT_LOGINS: ` ${LOGIN.toUpperCase()}, `,
   ACCOUNT_SMTP_URL: "smtps://user:marked-secret@mail.example.test:465",
   ACCOUNT_SMTP_FROM: "TimeCalendar <account@example.test>",
@@ -52,7 +52,7 @@ describe("readDeletionSettings", () => {
     expect(settings.records).toMatchObject({
       endpoint: "https://s3.example.test",
       region: "west",
-      bucket: "backups",
+      bucket: "records",
       prefix: "a/b/",
       secretAccessKey: "marked/secret",
     })
@@ -89,7 +89,7 @@ describe("readDeletionSettings", () => {
     ["loginAdmin", { KEYCLOAK_ADMIN_CLIENT_SECRET: "" }],
     ["apple", { APPLE_SIGN_IN_KEY: KEY }],
     ["apple", { APPLE_SIGN_IN_KEY: "TEAM:KEYID:marked-secret" }],
-    ["records", { DELETION_RECORD_S3_URL: "https://s3.example.test/backups" }],
+    ["records", { DELETION_RECORD_S3_URL: "https://s3.example.test/records" }],
     [
       "records",
       { DELETION_RECORD_S3_URL: "https://id:marked-secret@s3.example.test" },

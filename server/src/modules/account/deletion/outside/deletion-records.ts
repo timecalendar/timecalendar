@@ -20,8 +20,8 @@ const TIMEOUT_MS = 10_000
 const FOLDER = "deletions/"
 
 /**
- * The proof that an account was deleted. It lives beside the backups, outside
- * the database, so a restored copy can be told.
+ * The proof that an account was deleted. It lives in a bucket of its
+ * own, outside the database and apart from the backups, so a restored copy can be told.
  */
 export interface DeletionRecord {
   account: string
