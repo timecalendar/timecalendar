@@ -6,7 +6,7 @@ import {
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
-import { cutTitle, subjectKeyOf } from "../business/longTitles"
+import { subjectKeyOf } from "../business/longTitles"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -62,7 +62,9 @@ export const applySyncResults =
       if (syncedAt !== calendar.lastSyncedAt)
         await tx.keep("timetables", { token: synced.token, events, syncedAt })
       await tx.set("calendars", calendar.id, {
-        name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME,
+        ...(tx.isAccount
+          ? {}
+          : { name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME }),
         lastSyncedAt: syncedAt,
         ...(synced.schoolId ? { schoolId: synced.schoolId } : {}),
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
@@ -163,7 +165,7 @@ export const saveSubject =
       ...("note" in changes ? { note: rule?.note ?? null } : {}),
       ...(examRule ? { exam: examRule === "auto" ? null : examRule } : {}),
     }
-    const created = { key, rawTitle: cutTitle(rawTitle) }
+    const created = { key, rawTitle: rawTitle.trim() }
     await tx.set("subjects", key, fields, created)
   }
 
@@ -214,7 +216,7 @@ export const setEventExamStatus =
     held?: EventCache,
   ): WorkspaceWork<void> =>
   async (tx) => {
-    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const rawTitle = (event.originalTitle ?? event.title).trim()
     const key = subjectKeyOf(rawTitle)
     if (scope === "subject" && key) {
       // An explicit mark: sibling sessions may not share this one's detection.
@@ -242,7 +244,7 @@ export const hideClass =
     held?: EventCache,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
-    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const rawTitle = (event.originalTitle ?? event.title).trim()
     const key = subjectKeyOf(rawTitle)
     if (scope === "occurrence" || !key)
       return markClass(tx, event, { hidden: true }, held)

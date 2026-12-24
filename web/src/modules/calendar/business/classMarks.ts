@@ -96,6 +96,8 @@ export type ExamOfClass = (event: TimetableClass) => ExamMark | null | undefined
 const CUT_LENGTHS: readonly number[] = [
   MAX_CLASS_ID_LENGTH,
   MAX_DISPLAYED_TITLE_LENGTH,
+  // Where the versions before cut the title in a timetable.
+  2000,
   MAX_TITLE_LENGTH,
 ]
 const mayBeCut = (text: string) =>

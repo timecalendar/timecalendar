@@ -112,7 +112,8 @@ function findOnlyClasses(
  *
  * Only an old tab still writes a mark by its id. It does not see the other marks
  * of the class, while an edit made here changes them all: when the two differ,
- * what the old tab wrote is the newest, and the others take it.
+ * what the old tab wrote is the newest, and the others take it. No old tab writes
+ * into an account: there, the copy is all that is added.
  *
  * Resolves to what was compared: the same marks and timetables, given back as
  * `known`, have nothing new. So the timetables are not read at each write.
@@ -149,6 +150,7 @@ export async function fillClassCopies(
     await tx.set("classMarks", key, { class: copy })
     filled.add(key)
   }
+  if (tx.isAccount) return compared
   const copied = (await tx.all("classMarks")).filter(hasCopy)
   for (const { records } of matchClassMarks(copied, timetable).marked)
     await followOldTab(tx, records, filled)

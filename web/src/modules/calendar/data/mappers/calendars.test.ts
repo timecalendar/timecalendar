@@ -124,7 +124,7 @@ describe("parseCalendarEvent", () => {
     const event = parseCalendarEvent(
       rawEvent({ title: "x".repeat(5000), location: "x".repeat(5000) }),
     )
-    expect(event?.title).toHaveLength(2000)
+    expect(event?.title).toHaveLength(4002)
     expect(event?.location).toHaveLength(300)
   })
 

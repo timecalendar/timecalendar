@@ -26,11 +26,10 @@ export type CalendarRow = {
 
 export type SubjectRow = {
   /**
-   * The key that `subjectKeyOf` gave to the title, never normalised again. Two
-   * titles with the same first 299 characters share it.
+   * The key that `subjectKeyOf` gave to the title, never normalised again.
    */
   key: string
-  /** Cut at 300 characters (`cutTitle`). */
+  /** Whole, or cut at 300 characters by the versions before (`cutKeyOf`). */
   rawTitle?: string
   title?: string | null
   color?: string | null
@@ -77,7 +76,8 @@ export type TaskRow = {
   owner: ClassCopy | string
   text: string
   done: boolean
-  position: number
+  /** The order in the list: compared as a text, then by id. */
+  position: string
 }
 
 /**
@@ -125,6 +125,12 @@ export const WORKSPACE_TABLES = Object.keys(TABLE_KEYS) as WorkspaceTable[]
 export const keyOf = (table: WorkspaceTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
 
+const OF_THIS_BROWSER = "id:"
+
+/** Whether a mark has a key of this browser: no account can take it. */
+export const staysInBrowser = (markKey: string) =>
+  markKey.startsWith(OF_THIS_BROWSER)
+
 const HALF_CHARACTER = /[\ud800-\udfff]/u
 
 /**
@@ -137,5 +143,5 @@ const HALF_CHARACTER = /[\ud800-\udfff]/u
 export const classMarkOf = (classId: string): ClassMarkRow => {
   const uid = cutClassId(classId)
   const accountKey = HALF_CHARACTER.test(uid) ? null : getIdOnlyMarkKey(uid)
-  return { key: accountKey ?? `id:${uid}`, uid }
+  return { key: accountKey ?? `${OF_THIS_BROWSER}${uid}`, uid }
 }

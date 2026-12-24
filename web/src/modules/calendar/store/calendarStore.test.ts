@@ -233,14 +233,14 @@ describe("a personal event and its tasks", () => {
       end: "2026-12-14T09:00:00.000Z",
     },
   }
-  const task = (position: number): TaskRow => ({
+  const task = (position: string): TaskRow => ({
     id: `task-${position}`,
     owner: "event-1",
     text: `Task ${position}`,
     done: false,
     position,
   })
-  const tasks = [task(0), task(1)]
+  const tasks = [task("V"), task("k")]
   const saveAll = () =>
     saveEdit(async (tx) => {
       await tx.add("personalEvents", personalEvent)
@@ -285,12 +285,11 @@ it("stays in loading while another tab keeps the import waiting", async () => {
   const backend = createMemoryBackend()
   let free = () => {}
   const waiting = new Promise<void>((resolve) => (free = resolve))
-  const opening = openWorkspace(() =>
-    Promise.resolve({
-      ...backend,
-      transaction: (work) => waiting.then(() => backend.transaction(work)),
-    }),
-  )
+  const held: WorkspaceBackend = {
+    ...backend,
+    transaction: (work) => waiting.then(() => backend.transaction(work)),
+  }
+  const opening = openWorkspace(() => Promise.resolve(held))
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(state().status).toBe("loading")
   const seen = await watchReady(async () => {

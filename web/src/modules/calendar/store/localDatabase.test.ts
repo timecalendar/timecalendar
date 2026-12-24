@@ -3,6 +3,7 @@ import { forceCloseDatabase } from "fake-indexeddb"
 import { Dexie } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE_NAME, openLocalDatabase } from "./localDatabase"
+import { makeEventData } from "../testing/workspace"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { failureOf } from "./storeErrors"
 import type { WorkspaceBackend } from "./workspaceBackend"
@@ -50,7 +51,7 @@ const loseConnection = () =>
 /** What the next version of the website does to the database. */
 const upgrade = () =>
   new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 20)
+    const request = indexedDB.open(DATABASE_NAME, 30)
     request.onupgradeneeded = () => request.result.createObjectStore("later")
     request.onsuccess = () => {
       request.result.close()
@@ -70,6 +71,110 @@ afterEach(async () => {
 const fail = (error: Error) => {
   throw error
 }
+
+/** The database that the version before opened, and its connection. */
+const openVersionBefore = () =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 10)
+    request.onupgradeneeded = () => {
+      const { result: database } = request
+      const keys = {
+        calendars: "id",
+        subjects: "key",
+        classMarks: "key",
+        timetables: "token",
+        meta: "key",
+        personalEvents: "id",
+        tasks: "id",
+      }
+      for (const [table, keyPath] of Object.entries(keys)) {
+        const store = database.createObjectStore(table, { keyPath })
+        if (table === "calendars")
+          store.createIndex("token", "token", { unique: true })
+      }
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = reject
+  })
+const putBefore = (database: IDBDatabase, rows: Record<string, object[]>) =>
+  new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(Object.keys(rows), "readwrite")
+    for (const [table, all] of Object.entries(rows))
+      for (const row of all) transaction.objectStore(table).put(row)
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = reject
+  })
+
+describe("the update from subjects saved under a cut title", () => {
+  const start = "Groupe ".repeat(50)
+  const cutKey = `${start.slice(0, 299)}…`.toLowerCase()
+  const cut = { key: cutKey, rawTitle: `${start.slice(0, 299)}…`, note: "PC" }
+  const orphan = { key: `${"x".repeat(299)}…`, exam: "forced" as const }
+  const short = { key: "algo", rawTitle: "Algo", note: "Salle 2" }
+  const events = ["A", "B"].map((end) => makeEventData({ title: start + end }))
+  const rows = {
+    calendars: [calendar],
+    subjects: [cut, orphan, short],
+    timetables: [
+      { token: "token-one", events, syncedAt: "2026-12-11T10:00:00.000Z" },
+      {
+        token: "not-refreshed",
+        events: [makeEventData({ title: cut.rawTitle })],
+        syncedAt: "2026-12-10T10:00:00.000Z",
+      },
+    ],
+  }
+  const copies = ["A", "B"].map((end) => ({
+    key: (start + end).toLowerCase(),
+    rawTitle: start + end,
+    note: "PC",
+  }))
+  const subjectsOf = (tab: WorkspaceBackend) =>
+    tab.transaction((tables) => tables.all("subjects"))
+  const byKey = (all: readonly object[]) => new Set(all)
+
+  it("copies them to every whole title, and keeps the others", async () => {
+    const before = await openVersionBefore()
+    await putBefore(before, rows)
+    before.close()
+    const tab = await openTab()
+    const all = [cut, orphan, short, ...copies]
+    expect(byKey(await subjectsOf(tab))).toEqual(byKey(all))
+    tab.close()
+    expect(byKey(await subjectsOf(await openTab()))).toEqual(byKey(all))
+  })
+
+  it("does it all at the next visit when it was interrupted", async () => {
+    const before = await openVersionBefore()
+    await putBefore(before, rows)
+    before.close()
+    const put = Reflect.get(IDBObjectStore.prototype, "put")
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      ...args
+    ) {
+      const request = put.apply(this, args)
+      if (this.name === "subjects") this.transaction.abort()
+      return request
+    })
+    await expect(openTab()).rejects.toBeTruthy()
+    vi.restoreAllMocks()
+    const untouched = await openVersionBefore()
+    expect(untouched.version).toBe(10)
+    untouched.close()
+    expect(await subjectsOf(await openTab())).toHaveLength(5)
+  })
+
+  it("waits for a tab of the version before, which can no longer write", async () => {
+    const before = await openVersionBefore()
+    before.onversionchange = () => before.close()
+    await putBefore(before, rows)
+    const tab = await openTab()
+    expect(() => before.transaction("subjects", "readwrite")).toThrow()
+    await expect(openVersionBefore()).rejects.toBeTruthy()
+    expect(await subjectsOf(tab)).toHaveLength(5)
+  })
+})
 
 describe("openLocalDatabase", () => {
   it("keeps every edit of two tabs, and what is saved after they close", async () => {

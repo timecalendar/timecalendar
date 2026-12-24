@@ -1,4 +1,5 @@
 import { fillClassCopies } from "./classMarkEdits"
+import { copyCutSubjects, copiesOf } from "./cutSubjects"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -9,10 +10,12 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
+import { newId } from "./workspaceEdits"
 import {
   keyOf,
   type ItemTable,
   type SupportTable,
+  type TimetableRow,
   type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
@@ -40,6 +43,8 @@ export type ItemChange = { table: ItemTable; key: string } & (
 
 /** What a write can do. Everything it does is saved, or nothing is. */
 export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
+  /** The workspace of an account: a calendar's name is the student's own. */
+  isAccount: boolean
   get: <T extends WorkspaceTable>(
     table: T,
     key: string,
@@ -50,7 +55,9 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
    * Changes fields of an item: `null` clears one, and `undefined`, which only an
    * undo gives, takes it away. A missing item is made from
    * `created`, or left missing without it: another tab removed it. An undo
-   * clears the fields of an item made this way and keeps the item.
+   * clears the fields of an item made this way and keeps the item. A change of
+   * a subject saved under a cut title also changes its copies, where they were
+   * alike.
    */
   set: <T extends ItemTable>(
     table: T,
@@ -73,76 +80,81 @@ export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b)
 
+/** Whether two rows hold the same, in any order: an account gives another one. */
+const isSameRow = (a: Fields | undefined, b: Fields) =>
+  a !== undefined &&
+  Object.keys({ ...a, ...b }).every((name) =>
+    same(a[name] ?? null, b[name] ?? null),
+  )
+
 /**
  * The tables with the changes of this transaction, which are sent at its end.
  * Every operation waits for `load` once, then reads and writes in one go: those
  * made on a table at the same time run in the order they were called. One that
  * only writes does not start a read of the table, but waits for one under way.
  */
-function openDraft(tables: TableAccess) {
-  const writes: TableWrites = new Map()
+export function openDraft<Rows>(
+  tables: TableAccess<Rows>,
+  keyOf: (table: keyof Rows & string, row: object) => string,
+) {
+  type Name = keyof Rows & string
+  const writes: TableWrites<Rows> = new Map()
+  const order: [Name, string][] = []
   /** Read once per transaction: nobody else can write meanwhile. */
-  const rows = new Map<WorkspaceTable, Map<string, object | null>>()
-  const loads = new Map<WorkspaceTable, Promise<void>>()
-  const read = async (table: WorkspaceTable) => {
+  const rows = new Map<Name, Map<string, object | null>>()
+  const loads = new Map<Name, Promise<void>>()
+  const read = async (table: Name) => {
     const saved = await tables.all(table)
     rows.set(
       table,
       new Map([
-        ...saved.map((row) => [keyOf(table, row), row] as const),
+        ...saved.map(
+          (row) => [keyOf(table, row as object), row as object] as const,
+        ),
         ...(writes.get(table) ?? []),
       ]),
     )
   }
   return {
     writes,
-    load: (table: WorkspaceTable) => {
+    order,
+    load: (table: Name) => {
       const load = loads.get(table) ?? read(table)
       loads.set(table, load)
       return load
     },
-    loading: (table: WorkspaceTable) => loads.get(table),
-    rowsOf: <T extends WorkspaceTable>(table: T) =>
+    loading: (table: Name) => loads.get(table),
+    rowsOf: <T extends Name>(table: T) =>
       [...(rows.get(table)?.values() ?? [])].filter(
         (row) => row !== null,
-      ) as WorkspaceRows[T][],
-    rowOf: <T extends WorkspaceTable>(table: T, key: string) =>
-      (rows.get(table)?.get(key) ?? undefined) as WorkspaceRows[T] | undefined,
-    write: (table: WorkspaceTable, key: string, row: object | null) => {
+      ) as Rows[T][],
+    rowOf: <T extends Name>(table: T, key: string) =>
+      (rows.get(table)?.get(key) ?? undefined) as Rows[T] | undefined,
+    write: (table: Name, key: string, row: object | null) => {
       const written = writes.get(table) ?? new Map<string, object | null>()
+      if (!written.has(key)) order.push([table, key])
       writes.set(table, written.set(key, row))
       rows.get(table)?.set(key, row)
     },
   }
 }
 
-type Draft = ReturnType<typeof openDraft>
+type Draft = ReturnType<typeof openDraft<WorkspaceRows>>
 
 const recordInto = (
   { load, loading, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
-): WorkspaceTransaction => ({
-  get: async (table, key) => {
-    await load(table)
-    return rowOf(table, key)
-  },
-  all: async (table) => {
-    await load(table)
-    return rowsOf(table)
-  },
-  add: async (table, row) => {
-    await load(table)
-    const key = keyOf(table, row)
-    if (rowOf(table, key)) return
-    write(table, key, row)
-    changes.push({ type: "add", table, key, row })
-  },
-  set: async (table, key, fields, created) => {
-    await load(table)
+  isAccount: boolean,
+): WorkspaceTransaction => {
+  const set = (
+    table: ItemTable,
+    key: string,
+    fields: Fields,
+    created?: object,
+  ) => {
     const row: Fields | undefined = rowOf(table, key)
     if (!row && !created) return
-    const names = Object.keys(fields) as (keyof typeof fields & string)[]
-    const changed = names.filter(
+    const changed = Object.keys(fields).filter(
       (name) => !row || !same(row[name], fields[name]),
     )
     if (row && changed.length === 0) return
@@ -157,25 +169,56 @@ const recordInto = (
     for (const name of changed) if (next[name] === undefined) delete next[name]
     write(table, key, next)
     changes.push({ type: "set", table, key, before, after })
-  },
-  remove: async (table, key) => {
-    await load(table)
-    const row = rowOf(table, key)
-    if (!row) return
-    write(table, key, null)
-    changes.push({ type: "remove", table, key, row })
-  },
-  keep: async (table, row) => {
-    const load = loading(table)
-    if (load) await load
-    write(table, keyOf(table, row), row)
-  },
-  forget: async (table, key) => {
-    const load = loading(table)
-    if (load) await load
-    write(table, key, null)
-  },
-})
+    if (table !== "subjects") return
+    // An old tab, or an editor opened before the refresh, knows the cut title.
+    for (const copy of copiesOf(rowsOf(table), key)) {
+      const held: Fields = copy
+      const alike = Object.entries(after).filter(([name]) =>
+        same(held[name] ?? null, before[name]),
+      )
+      if (alike.length > 0) set(table, copy.key, Object.fromEntries(alike))
+    }
+  }
+  return {
+    isAccount,
+    get: async (table, key) => {
+      await load(table)
+      return rowOf(table, key)
+    },
+    all: async (table) => {
+      await load(table)
+      return rowsOf(table)
+    },
+    add: async (table, row) => {
+      await load(table)
+      const key = keyOf(table, row)
+      if (rowOf(table, key)) return
+      write(table, key, row)
+      changes.push({ type: "add", table, key, row })
+    },
+    set: async (table, key, fields, created) => {
+      await load(table)
+      set(table, key, fields, created)
+    },
+    remove: async (table, key) => {
+      await load(table)
+      const row = rowOf(table, key)
+      if (!row) return
+      write(table, key, null)
+      changes.push({ type: "remove", table, key, row })
+    },
+    keep: async (table, row) => {
+      const load = loading(table)
+      if (load) await load
+      write(table, keyOf(table, row), row)
+    },
+    forget: async (table, key) => {
+      const load = loading(table)
+      if (load) await load
+      write(table, key, null)
+    },
+  }
+}
 
 /** What this page last compared the old block with, by database. */
 const comparisons = new WeakMap<WorkspaceBackend, Comparison>()
@@ -192,17 +235,17 @@ export async function writeWorkspace<R>(
   work: WorkspaceWork<R>,
   { withTimetables = true } = {},
 ) {
+  const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
-      const draft = openDraft(tables)
-      const unrecorded = recordInto(draft, [])
-      let comparison = await importLegacyBlock(
-        unrecorded,
-        comparisons.get(backend),
-      )
+      const draft = openDraft(tables, keyOf)
+      const unrecorded = recordInto(draft, [], isAccount)
+      let comparison = isAccount
+        ? null
+        : await importLegacyBlock(unrecorded, comparisons.get(backend))
       const search = await fillClassCopies(unrecorded, searches.get(backend))
       const changes: ItemChange[] = []
-      const value = await work(recordInto(draft, changes))
+      const value = await work(recordInto(draft, changes, isAccount))
       // The edit can make room for a calendar of the same block.
       if (comparison?.isWaiting)
         comparison = await importLegacyBlock(
@@ -210,13 +253,24 @@ export async function writeWorkspace<R>(
           comparison,
           comparison.raw,
         )
-      await rememberEdits(unrecorded, changes, comparison !== null)
+      const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
+      const copies = await copyCutSubjects(
+        refreshed.filter((row) => row !== null) as TimetableRow[],
+        () => unrecorded.all("subjects"),
+      )
+      for (const { key, ...subject } of copies)
+        await unrecorded.set("subjects", key, subject, { key })
+      if (!isAccount)
+        await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
         for (const { token } of calendars)
           draft.write("timetables", token, null)
       // Every read is over: nothing is waited for between two writes.
-      await tables.save(draft.writes)
+      await tables.save(draft.writes, {
+        order: draft.order,
+        copies: new Set(copies.map(({ key }) => key)),
+      })
       return {
         comparison,
         search,
@@ -224,7 +278,7 @@ export async function writeWorkspace<R>(
         changes,
         withTimetables,
         /** The old block cannot be read, and may hold calendars. */
-        isBlockMissing: !comparison && calendars.length === 0,
+        isBlockMissing: !isAccount && !comparison && calendars.length === 0,
       }
     },
   )
@@ -236,17 +290,41 @@ export async function writeWorkspace<R>(
 /**
  * The work that takes `changes` back. Only fields that still hold what the edit
  * wrote are restored: what was changed since, here or in another tab, stays.
+ * An account never takes a deleted id again, so there an event or a task comes
+ * back as a new item. Running the work twice adds it once.
  */
-export const undoWork =
-  (changes: readonly ItemChange[]): WorkspaceWork<void> =>
-  async (tx) => {
+export const undoWork = (
+  changes: readonly ItemChange[],
+): WorkspaceWork<void> => {
+  const newIds = new Map(
+    changes
+      .filter(
+        ({ type, table }) =>
+          type === "remove" &&
+          (table === "personalEvents" || table === "tasks"),
+      )
+      .map(({ key }) => [key, newId()]),
+  )
+  return async (tx) => {
+    const idOf = (id: string) => (tx.isAccount && newIds.get(id)) || id
+    const renamed = (key: string, row: Fields): Fields =>
+      idOf(key) === key
+        ? row
+        : {
+            ...row,
+            id: idOf(key),
+            ...(typeof row.owner === "string" && { owner: idOf(row.owner) }),
+          }
     for (const change of [...changes].reverse()) {
-      const { table, key } = change
+      const { table } = change
+      const key = idOf(change.key)
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
-        await tx.add(table, change.row as WorkspaceRows[typeof table])
+        const removed: object = renamed(change.key, change.row)
+        await tx.add(table, removed as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
-        if (same(row, change.row)) await tx.remove(table, key)
+        if (isSameRow(row, renamed(change.key, change.row)))
+          await tx.remove(table, key)
       } else if (row) {
         const restored = Object.entries(change.before).filter(([name]) =>
           same(row[name], change.after[name]),
@@ -255,3 +333,4 @@ export const undoWork =
       }
     }
   }
+}

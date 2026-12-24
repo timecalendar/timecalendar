@@ -82,6 +82,21 @@ describe("CalendarList — renaming", () => {
     expect(patchSpy).not.toHaveBeenCalled()
   })
 
+  it("keeps what is typed when the calendar changes elsewhere", async () => {
+    const { id } = await addCalendar()
+    const { user } = renderList()
+    const field = await openRenameSheet(user)
+    await user.clear(field)
+    await user.type(field, "My ye")
+    await act(async () => {
+      await workspaceActions.renameCalendar(id, "Elsewhere")
+      await workspaceActions.removeCalendar(id)
+    })
+    expect(field).toBeInTheDocument()
+    await user.type(field, "ar")
+    expect(field).toHaveValue("My year")
+  })
+
   it("shows pending state while saving, then persists the server-normalized name, updates sync cache and shows a toast", async () => {
     const toastSpy = vi.spyOn(toast, "success")
     let requestBody: unknown = null
