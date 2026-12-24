@@ -14,5 +14,5 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/openapi "$GENERATOR" gener
   -g typescript-axios \
   -o /openapi/javascript/src
 
-# schoolControllerFindSchools becomes findSchools.
-perl -pi -e 's/[a-zA-Z0-9]+Controller([A-Z])/\l$1/' javascript/src/api.ts
+# schoolControllerFindSchools becomes findSchools. Names of types keep theirs.
+perl -pi -e 's/\b[a-zA-Z0-9]+Controller([A-Z])(?![a-zA-Z0-9]*Enum\b)/\l$1/' javascript/src/api.ts

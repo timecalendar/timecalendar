@@ -187,7 +187,7 @@ export const openWorld = async () => {
         { provide: FetchService, useValue: fetchService },
         {
           provide: FEEDBACK_PROVIDER_TOKEN,
-          useValue: { name: "cotto", send: () => Promise.resolve() },
+          useValue: { name: "unconfigured", send: () => Promise.resolve() },
         },
       ],
     },

@@ -1221,8 +1221,8 @@ export const ExportGuidesApiAxiosParamCreator = function (configuration?: Config
         /**
          * 
          * @summary Get an active or retained export-guide catalogue
-         * @param {findCatalogueLocaleEnum} locale 
-         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
          * @param {string} [catalogueVersion] 
          * @param {string} [ifNoneMatch] 
          * @param {*} [options] Override http request option.
@@ -1283,8 +1283,8 @@ export const ExportGuidesApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get an active or retained export-guide catalogue
-         * @param {findCatalogueLocaleEnum} locale 
-         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
          * @param {string} [catalogueVersion] 
          * @param {string} [ifNoneMatch] 
          * @param {*} [options] Override http request option.
@@ -1308,8 +1308,8 @@ export const ExportGuidesApiFactory = function (configuration?: Configuration, b
         /**
          * 
          * @summary Get an active or retained export-guide catalogue
-         * @param {findCatalogueLocaleEnum} locale 
-         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
          * @param {string} [catalogueVersion] 
          * @param {string} [ifNoneMatch] 
          * @param {*} [options] Override http request option.
@@ -1328,8 +1328,8 @@ export class ExportGuidesApi extends BaseAPI {
     /**
      * 
      * @summary Get an active or retained export-guide catalogue
-     * @param {findCatalogueLocaleEnum} locale 
-     * @param {findCatalogueClientSchemaEnum} clientSchema 
+     * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+     * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
      * @param {string} [catalogueVersion] 
      * @param {string} [ifNoneMatch] 
      * @param {*} [options] Override http request option.
@@ -1340,15 +1340,15 @@ export class ExportGuidesApi extends BaseAPI {
     }
 }
 
-export const findCatalogueLocaleEnum = {
+export const ExportGuideV1ControllerFindCatalogueLocaleEnum = {
     Fr: 'fr',
     En: 'en'
 } as const;
-export type findCatalogueLocaleEnum = typeof ExportGuideV1ControllerFindCatalogueLocaleEnum[keyof typeof ExportGuideV1ControllerFindCatalogueLocaleEnum];
-export const findCatalogueClientSchemaEnum = {
+export type ExportGuideV1ControllerFindCatalogueLocaleEnum = typeof ExportGuideV1ControllerFindCatalogueLocaleEnum[keyof typeof ExportGuideV1ControllerFindCatalogueLocaleEnum];
+export const ExportGuideV1ControllerFindCatalogueClientSchemaEnum = {
     NUMBER_1: 1
 } as const;
-export type findCatalogueClientSchemaEnum = typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum[keyof typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum];
+export type ExportGuideV1ControllerFindCatalogueClientSchemaEnum = typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum[keyof typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum];
 
 
 /**
