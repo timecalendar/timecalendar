@@ -11,6 +11,7 @@
     "./exams": "./src/exams/index.ts",
     "./events": "./src/events/index.ts",
     "./limits": "./src/limits/index.ts",
+    "./published-texts": "./src/published-texts/index.ts",
     "./sync": "./src/sync/contract/index.ts",
     "./sync/*": "./src/sync/*/index.ts",
     "./examples/classes.json": "./examples/classes.json",

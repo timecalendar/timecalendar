@@ -106,7 +106,8 @@ jobs:
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
-        web="$(touches "^(web/|design/|client-core/|openapi/)|$shared")"
+        # constants.ts: web compares the privacy policy with its retention periods.
+        web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$)|$shared")"
         # The phone's files that client-core/test/events.test.ts reads.
         phone_rules='mobile/src/features/personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"

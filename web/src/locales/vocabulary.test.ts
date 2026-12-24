@@ -6,9 +6,26 @@ import { NAMESPACES, SUPPORTED_LANGUAGES, resources } from "@/locales"
 
 /**
  * The messages that may use the word, as `namespace:key`, each with the reason.
- * None today: the website has no account.
+ * All are about the optional account, and none is visible before
+ * `ACCOUNT_TEXTS_DATE` (client-core) is set.
  */
-const ALLOWED: Readonly<Record<string, string>> = {}
+const ALLOWED: Readonly<Record<string, string>> = {
+  "about:openSource.bodyWithAccount": "What the account does with the data",
+  "home:privacy.bodyWithAccount": "What the account does with the data",
+  "privacyPolicy:account.deletion.body":
+    "Account and sync, a screen of the app",
+  "privacyPolicy:legalBases.items.account":
+    "What the account does with the data",
+  "privacyPolicy:server.logs.bodyWithAccount":
+    "What the account does with the data",
+  "privacyPolicy:summary.points.onDeviceUnlessAccount":
+    "What the account does with the data",
+  "support:deletion.items.inApp": "Account and sync, a screen of the app",
+  "support:lostNotes.items.sameAccount":
+    "Account and sync, a screen of the app",
+  "support:lostNotes.items.waiting": "Account and sync, a screen of the app",
+  "support:signIn.items.lostPhone": "Account and sync, a screen of the app",
+}
 
 const RESERVED_WORD = /sync/i
 

@@ -8,29 +8,52 @@ import type { PrivacyPolicyLanguage } from "@/modules/privacy-policy/constants"
 const PROVIDER_LINKS = {
   digitalOcean: "https://www.digitalocean.com/legal/privacy-policy",
   cloudflare: "https://www.cloudflare.com/privacypolicy/",
+  cloudflareWithAccount: "https://www.cloudflare.com/privacypolicy/",
+  amazon: "https://aws.amazon.com/privacy/",
   firebase: "https://firebase.google.com/support/privacy",
   apple: null,
+  googleSignIn: "https://policies.google.com/privacy",
+  appleSignIn: null,
 } as const
 
-const PROVIDERS = Object.keys(PROVIDER_LINKS) as Array<
-  keyof typeof PROVIDER_LINKS
->
+const PROVIDERS = ["digitalOcean", "cloudflare", "firebase", "apple"] as const
+
+const PROVIDERS_WITH_ACCOUNT = [
+  "digitalOcean",
+  "cloudflareWithAccount",
+  "firebase",
+  "apple",
+  "googleSignIn",
+  "appleSignIn",
+  "amazon",
+] as const
 
 const LEGAL_BASES = ["sync", "messages", "diagnostics"] as const
 
-const RETENTION = ["local", "identifiers", "messages", "crashReports"] as const
+const LEGAL_BASES_WITH_ACCOUNT = [
+  "sync",
+  "account",
+  "messages",
+  "diagnostics",
+] as const
 
-export type ProcessingUIProps = { lang: PrivacyPolicyLanguage }
+export type ProcessingUIProps = {
+  lang: PrivacyPolicyLanguage
+  /** Whether the policy describes the optional account. */
+  withAccount: boolean
+}
 
-/** Providers, legal bases and retention. */
-export function ProcessingUI({ lang }: ProcessingUIProps) {
+/** Providers and legal bases. */
+export function ProcessingUI({ lang, withAccount }: ProcessingUIProps) {
   const { t } = useTranslation("privacyPolicy", { lng: lang })
+  const providers = withAccount ? PROVIDERS_WITH_ACCOUNT : PROVIDERS
+  const legalBases = withAccount ? LEGAL_BASES_WITH_ACCOUNT : LEGAL_BASES
   return (
     <>
       <SectionUI id={t("hosting.id")} title={t("hosting.title")}>
         <p>{t("hosting.intro")}</p>
         <ListUI>
-          {PROVIDERS.map((provider) => (
+          {providers.map((provider) => (
             <li key={provider}>
               <Trans
                 t={t}
@@ -47,21 +70,17 @@ export function ProcessingUI({ lang }: ProcessingUIProps) {
             </li>
           ))}
         </ListUI>
-        <p>{t("hosting.transfers")}</p>
+        <p>
+          {t(
+            withAccount ? "hosting.transfersWithAccount" : "hosting.transfers",
+          )}
+        </p>
       </SectionUI>
 
       <SectionUI id={t("legalBases.id")} title={t("legalBases.title")}>
         <ListUI>
-          {LEGAL_BASES.map((item) => (
+          {legalBases.map((item) => (
             <li key={item}>{t(`legalBases.items.${item}`)}</li>
-          ))}
-        </ListUI>
-      </SectionUI>
-
-      <SectionUI id={t("retention.id")} title={t("retention.title")}>
-        <ListUI>
-          {RETENTION.map((item) => (
-            <li key={item}>{t(`retention.items.${item}`)}</li>
           ))}
         </ListUI>
       </SectionUI>
