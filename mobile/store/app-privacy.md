@@ -4,14 +4,14 @@ Answers for App Store Connect → App Privacy, written from the code of TimeCale
 
 - Do you or your third-party partners collect data from this app: Yes.
 - Data used to track you: No. There is no account, no advertising SDK, no third-party usage analytics SDK, and no App Tracking Transparency prompt. The manifest says `NSPrivacyTracking: false`.
-- Every type below: collected, not used for tracking. `Linked:` says whether it is linked to the user's identity. Only a contact message is: it carries the address of the user.
-- Not collected: name, phone number, physical address, location, contacts, photos or videos, audio, health, financial info, browsing history, search history, purchases, user ID, sensitive info, product interaction, performance data. Personal events, checklists, hidden events and preferences stay on the device and never reach the developer, so Apple does not count them as collected.
+- Every type below: collected, not used for tracking. `Linked:` says whether it is linked to the user's identity. A contact message is, because it carries the address of the user, and so is what carries the same calendar identifiers as that message. Only crash data is not.
+- Not collected: name, phone number, physical address, location, contacts, photos or videos, audio, health, financial info, browsing history, search history, purchases, user ID, sensitive info, product interaction, performance data. Personal events, checklists and hidden events stay on the device and never reach the developer, so Apple does not count them as collected.
 
 ## Identifiers → Device ID
 
-The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings and the calendar identifiers only after the user allows notifications, so the server can notify about timetable changes (and deleted from both server and device if notifications are disabled or permission is revoked). The app has no account.
+The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings, the language, the time zone and the calendar identifiers only after the user allows notifications, so the server can notify about timetable changes (and deleted from both server and device, the next time the app is open and online, if notifications are disabled or permission is revoked). The app has no account, but a contact message carries the same calendar identifiers, next to the address of the user.
 
-Linked: No
+Linked: Yes
 
 Purposes: App Functionality
 
@@ -31,9 +31,17 @@ Linked: Yes
 
 Purposes: App Functionality
 
+## User Content → Other User Content
+
+The calendars the user adds: the link, the name and the school of each one. Our servers keep them to refresh the timetable. A link can contain a personal identifier that the school gave to the student. Linked because a contact message carries the identifiers of these calendars.
+
+Linked: Yes
+
+Purposes: App Functionality
+
 ## User Content → Customer Support
 
-The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link, the school and the programme. A feedback tool of a separate company keeps the message, and an AI analyses its text.
+The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link, the school and the programme. A feedback tool of a separate company keeps the message as it was written, with the address and a name made from it, and an AI analyses its text. For a failed import, the tool receives the site name and not the full link.
 
 Linked: Yes
 
@@ -41,8 +49,8 @@ Purposes: App Functionality
 
 ## Diagnostics → Other Diagnostic Data
 
-The one-time version 3 → version 4 migration report: counts of items carried over or skipped per category, duration, outcome, platform, app and operating system versions and calendar identifiers. It holds no event content, no name and no email address.
+The version 3 → version 4 migration report: counts of items carried over or skipped per category, duration, outcome, platform, app and operating system versions and calendar identifiers. It holds no event content, no name and no email address. A later check that finds a problem sends a second report, without calendar identifiers. Linked because a contact message carries the same calendar identifiers, next to the address of the user.
 
-Linked: No
+Linked: Yes
 
 Purposes: App Functionality

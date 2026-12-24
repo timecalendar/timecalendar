@@ -20,7 +20,7 @@ The review account is a real account with sample data, created with an email add
 9. Hidden events: open a class and tap Hide; Settings → Hidden events lists them and lets you show them again.
 10. Notifications: the app asks for permission and works without it. With permission, the device's push token is sent to TimeCalendar's server so it can notify about timetable changes. Activity lists recent changes either way.
 11. Contact form: optional, from Settings. It asks for an email address only so the developer can reply.
-12. Data from version 3: on the first launch after the update, the app carries over the calendars, personal events and settings of version 3 found on the device and sends a one-time anonymous technical report about that migration. A fresh install has nothing to carry over.
+12. Data from version 3: on the first launch after the update, the app carries over the calendars, personal events and settings of version 3 found on the device and sends a technical report about that migration, with calendar identifiers. A second report follows only if a later check finds a problem. A fresh install has nothing to carry over.
 13. Updates: JavaScript fixes arrive over the air from TimeCalendar's own update server, code-signed, within the reviewed feature set. Native changes go through store review.
 14. Permissions requested: notifications and camera (QR code only). No location, contacts, photos, microphone or tracking permission.
 15. Help: https://timecalendar.app/support/en. Privacy policy: https://timecalendar.app/privacy-policy/en. Contact: hello@timecalendar.app.

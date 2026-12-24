@@ -8,7 +8,7 @@ Answers for Play Console → App content → Data safety, from the day `ACCOUNT_
 - Is all of the user data collected by your app encrypted in transit: Yes. The app talks to the TimeCalendar API and to Firebase over HTTPS only (the production build has no cleartext exception).
 - Which of the following methods of account creation does your app support: the account is optional. It is created with an email address and a password, with Google, or with Apple. Tick the console's answers for a username and password, and for OAuth.
 - Account deletion URL: https://timecalendar.app/account-deletion. The page works without the app. In the app: Settings → Account and sync → Delete my account.
-- Do you provide a way for users to request that their data is deleted: Yes. With an account, the student deletes it, with everything in it, in the app or on the page above. Without an account, they write to hello@timecalendar.app about their notification token, the calendar link they added or a message they sent. They can also turn notifications off, which deletes the token from both server and device. Uninstalling the app removes what is stored on the device; it does not delete the account.
+- Do you provide a way for users to request that their data is deleted: Yes. With an account, the student deletes it, with everything in it, in the app or on the page above. Without an account, they write to hello@timecalendar.app about their notification token, the calendar link they added or a message they sent. They can also turn notifications off, which deletes the token from both server and device, the next time the app is open and online. Uninstalling the app removes what is stored on the device; it does not delete the account.
 
 ## Sharing
 
@@ -22,15 +22,15 @@ For each type: collected, not processed ephemerally, and not shared unless it sa
 
 ### Personal info → Email address
 
-The address typed in the contact form so the developer can reply. It is also the address of the account, for the students who create one. Shared, when it comes from the contact form: see "Sharing". Optional: collected only when the user sends a message or creates an account. Purposes: Account management, App functionality and Developer communications.
+The address typed in the contact form so the developer can reply. It is also the address of the students who sign in: our sign-in service keeps it from the sign-in on, before they confirm the account. Shared, when it comes from the contact form: see "Sharing". Optional: collected only when the user sends a message or signs in. Purposes: Account management, App functionality and Developer communications.
 
 ### Personal info → User IDs
 
-The random identifier of the account, and the identifier of the sign-in method. Optional: collected only when the student creates an account. Purposes: Account management and App functionality.
+The identifier of the sign-in method, collected from the sign-in on, before the student confirms the account. Then the random identifier of the account, once it is created. Optional: collected only when the student signs in. Purposes: Account management and App functionality.
 
 ### Messages → Other in-app messages
 
-The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. The full link stays on our server; the feedback tool receives only the site name. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
+The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. That link stays on our server; the feedback tool receives only the site name. The tool receives the message as it was written, so also a link pasted in it, with a name made from the address. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
 
 ### Calendar → Calendar events
 
@@ -38,7 +38,7 @@ The personal events the student saves in their account, with their notes and pla
 
 ### App activity → Other user-generated content
 
-The rest of what the student saves in their account: calendars and their names, subject names, colours and notes, tasks, hidden events and marked exams. Optional: without an account it stays on the device, except the name and link of a calendar, which our servers need to refresh it. Purpose: App functionality.
+The rest of what the student saves in their account: calendars and their names, subject names, colours and notes, tasks, hidden events and marked exams. Without an account it stays on the device, except the link, the name and the school of each calendar: our servers keep them for everyone, to refresh the timetable. A link can contain a personal identifier that the school gave to the student. Required: the app shows nothing without a calendar. Purpose: App functionality.
 
 ### App info and performance → Crash logs
 
@@ -46,11 +46,11 @@ Crash and error reports sent to Firebase Crashlytics. Required. Purposes: App fu
 
 ### App info and performance → Diagnostics
 
-The one-time version 3 → version 4 migration report: counts per category, duration, outcome, platform, versions and calendar identifiers, with no event content, name or email. Required. Purpose: App functionality.
+The version 3 → version 4 migration report: counts per category, duration, outcome, platform, versions and calendar identifiers, with no event content, name or email. A later check that finds a problem sends a second report, without calendar identifiers. Required. Purpose: App functionality.
 
 ### Device or other IDs → Device or other IDs
 
-The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings and calendar identifiers only after the user allows notifications (and deleted from both server and device if notifications are disabled or permission is revoked); and the Crashlytics installation UUID / Firebase installation ID generated by Firebase Crashlytics and the Firebase Installations SDK for crash reporting. Required (Crashlytics runs on every install). Purposes: App functionality and Analytics.
+The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings, the language, the time zone and the calendar identifiers only after the user allows notifications (and deleted from both server and device, the next time the app is open and online, if notifications are disabled or permission is revoked); and the Crashlytics installation UUID / Firebase installation ID generated by Firebase Crashlytics and the Firebase Installations SDK for crash reporting. Required (Crashlytics runs on every install). Purposes: App functionality and Analytics.
 
 ## Not collected
 
