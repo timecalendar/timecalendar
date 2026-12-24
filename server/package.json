@@ -29,6 +29,7 @@
     "generate:openapi": "npm run build && NODE_ENV=test node dist/generate-openapi.js",
     "typeorm": "npm run app:tsnode ./node_modules/typeorm/cli -- -d src/data-source.ts",
     "calendar:delete": "node -r dotenv/config dist/scripts/delete-calendar.js",
+    "accounts:replay-deletions": "node -r dotenv/config dist/scripts/replay-deletions.js",
     "db:seed": "npm run app:tsnode ./src/scripts/seed-database.ts",
     "db:init": "npm run app:tsnode ./src/scripts/seed-database.ts -- --drop",
     "db:migrate": "npm run typeorm migration:run",
@@ -50,6 +51,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.133",
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@bull-board/api": "^9.14.0",
     "@bull-board/express": "^9.14.0",
     "@golevelup/ts-jest": "^3.0.0",
