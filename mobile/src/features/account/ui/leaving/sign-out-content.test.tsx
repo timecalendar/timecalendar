@@ -15,6 +15,7 @@ import { leaveData, removeData } from "@/features/account/data/leaving/leaving"
 import {
   letSwipeGo,
   pressBack,
+  setSheetFocused,
   startSwipe,
 } from "@/test-support/sheet-navigation"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
@@ -224,6 +225,15 @@ describe("closed while the changes are sent", () => {
     expect(pressBack()).toBe(false)
     await arrive()
     expectNothingDone(client)
+  })
+
+  it("still works after the back gesture closed a screen that was above it", async () => {
+    const { client, arrive } = await openSending()
+    setSheetFocused(false)
+    expect(pressBack()).toBe(false)
+    setSheetFocused(true)
+    await arrive()
+    expect(client.calls).toEqual([["signOut", "remove"]])
   })
 
   it("waits while a swipe pulls the sheet down, and goes on only if it stays", async () => {

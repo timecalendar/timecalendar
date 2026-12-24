@@ -39,26 +39,37 @@ const DATA: readonly PhoneStore[] = [
   { name: "key-value storage", erase: clearBackendBoundStorage },
 ]
 
+interface PhoneCopy extends PhoneStore {
+  /** Only before the first screen after the removal: then the next student has some. */
+  isTriedOnce?: true
+}
+
 /**
  * Copies of it. A failure does not keep the student out: the app restarts empty, and
- * tries those that the system keeps again at each start (`eraseCopiesLeft`). By then
- * they may hold something of the next student, that the app draws or plans again.
+ * tries again at the start those that the system keeps (`eraseCopiesLeft`).
  */
-const COPIES: readonly PhoneStore[] = [
-  { name: "widget", erase: clearWidgetSnapshot },
-  { name: "scheduled notifications", erase: cancelAllClassReminders },
-  { name: "shown notifications", erase: clearNotificationTray },
+const COPIES: readonly PhoneCopy[] = [
+  {
+    name: "shown notifications",
+    erase: clearNotificationTray,
+    isTriedOnce: true,
+  },
   { name: "downloaded pictures", erase: clearPictures },
   { name: "data of the old app", erase: deleteOldDatabase },
 ]
 
-/** The restart ends these: they live in memory, and in the key-value storage. */
-const IN_MEMORY: readonly PhoneStore[] = [
+/**
+ * The restart ends these: those in memory, and those that the app draws and plans
+ * again, from nothing. Trying again would erase those of the next student.
+ */
+const ENDED_BY_START: readonly PhoneStore[] = [
+  { name: "widget", erase: clearWidgetSnapshot },
+  { name: "scheduled notifications", erase: cancelAllClassReminders },
   { name: "query cache", erase: clearQueryRuntime },
   { name: "push registration", erase: resetNotificationRuntimeState },
 ]
 
-export const PHONE_STORES = [...DATA, ...COPIES, ...IN_MEMORY].map(
+export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
   ({ name }) => name,
 )
 
@@ -96,9 +107,14 @@ async function deleteOldDatabase(): Promise<void> {
 const readCopiesLeft = (): string[] =>
   parseJsonArray(getString(STORAGE_KEYS.copiesLeft), isStringArray)
 
+/** Never throws: on a full phone, the student can still use the app. */
 function writeCopiesLeft(names: readonly string[]): void {
-  if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
-  else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
+  try {
+    if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
+    else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
+  } catch (error) {
+    recordUnknownError(error, "account/erase: copies left")
+  }
 }
 
 /** Never rejects. Returns the names of those that failed or did not answer in time. */
@@ -129,7 +145,10 @@ async function eraseEach(
 
 export async function erasePhone(): Promise<void> {
   await Promise.all(DATA.map(async ({ erase }) => erase()))
-  const left = await eraseEach([...COPIES, ...IN_MEMORY], COPIES_TIMEOUT_MS)
+  const left = await eraseEach(
+    [...COPIES, ...ENDED_BY_START],
+    COPIES_TIMEOUT_MS,
+  )
   writeCopiesLeft(COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])))
 }
 
@@ -138,9 +157,11 @@ export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
 /** When the app starts, before anything is shown, drawn or planned. Never rejects. */
 export async function eraseCopiesLeft(): Promise<void> {
   const names = readCopiesLeft()
-  const left = await eraseEach(
-    COPIES.filter(({ name }) => names.includes(name)),
-    COPIES_LEFT_TIMEOUT_MS,
+  const copies = COPIES.filter(({ name }) => names.includes(name))
+  const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
+  writeCopiesLeft(
+    copies.flatMap(({ name, isTriedOnce }) =>
+      left.has(name) && !isTriedOnce ? [name] : [],
+    ),
   )
-  writeCopiesLeft([...left])
 }

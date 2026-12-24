@@ -12,6 +12,7 @@ import {
   newDiagnostics,
 } from "@/features/legacy-migration/data/types"
 import { recordUnknownError } from "@/firebase"
+import * as Storage from "@/storage"
 import { getString, remove, STORAGE_KEYS } from "@/storage"
 import { migrationNativeStore } from "@/storage/migration-participants"
 import {
@@ -33,6 +34,8 @@ import {
   fileSystem,
   image,
   notifications,
+  scheduled,
+  scheduleWidget,
   tray,
   widget,
 } from "@/test-support/phone-stores"
@@ -180,16 +183,50 @@ it("does not keep the student out, and erases at the next start what was refused
 })
 
 it("tries at each start until it succeeds, and opens the app each time", async () => {
-  refuseTray()
+  const refusal = jest
+    .spyOn(fileSystem.File.prototype, "delete")
+    .mockImplementation(refuse)
   await eraseEverything()
-  refuseTray()
   const second = await startApp()
   expect(second.getByText("The app")).toBeOnTheScreen()
-  expect(tray.size).toBe(1)
+  expect(files.size).toBe(1)
   await second.unmount()
+  refusal.mockRestore()
   const third = await startApp()
   expect(third.getByText("The app")).toBeOnTheScreen()
-  expect(tray.size).toBe(0)
+  expect(files.size).toBe(0)
+})
+
+it("never erases what the next student has", async () => {
+  refuseTray()
+  jest
+    .spyOn(scheduleWidget, "clearSnapshot")
+    .mockRejectedValueOnce(new Error("refused by the system"))
+  jest
+    .spyOn(notifications, "getAllScheduledNotificationsAsync")
+    .mockRejectedValueOnce(new Error("refused by the system"))
+  await eraseEverything()
+  refuseTray()
+  await (await startApp()).unmount()
+
+  tray.add("Physics moved to 14:00")
+  widget.snapshot = "of the next student"
+  scheduled.add("tc-class-reminder:next")
+  await startApp()
+  expect([...tray]).toContain("Physics moved to 14:00")
+  expect(widget.snapshot).toBe("of the next student")
+  expect([...scheduled]).toEqual(["tc-class-reminder:next"])
+  scheduled.clear()
+})
+
+it("opens the app on a full phone, where what is left cannot be written", async () => {
+  jest.spyOn(fileSystem.File.prototype, "delete").mockImplementation(refuse)
+  await eraseEverything()
+  const full = jest.spyOn(Storage, "setString").mockImplementation(() => {
+    throw new Error("No space left")
+  })
+  expect((await startApp()).getByText("The app")).toBeOnTheScreen()
+  expect(full).toHaveBeenCalled()
 })
 
 it("counts a copy that does not answer in time, or says no, as refused", async () => {

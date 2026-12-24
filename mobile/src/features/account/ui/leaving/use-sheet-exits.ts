@@ -40,13 +40,15 @@ export function useSheetExits({
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
+        // A notification can open a class above the sheet: the gesture is for it.
+        if (!navigation.isFocused()) return false
         if (isTooLate()) return true
         exits.stop()
         return false
       },
     )
     return () => subscription.remove()
-  }, [exits, isTooLate])
+  }, [navigation, exits, isTooLate])
 
   return () => {
     if (isTooLate()) return

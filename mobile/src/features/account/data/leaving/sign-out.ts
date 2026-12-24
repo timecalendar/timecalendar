@@ -99,7 +99,7 @@ export function createSignOut(client: SyncClient): SignOut {
       if ((await isWanted()) && flow.getState().step === "warn")
         flow.show({ step: "refused", choice, list, items })
     } catch (error) {
-      if (await isWanted()) fail(error)
+      if ((await isWanted()) && flow.getState().step === "warn") fail(error)
     }
   }
 
