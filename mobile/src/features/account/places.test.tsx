@@ -9,16 +9,25 @@ import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import en from "@/i18n/locales/en.json"
 import fr from "@/i18n/locales/fr.json"
 
-// Decision D12: the places that may mention the account, and no other. Today no
-// student can reach any of them. T25 adds the row of Settings and the line of the
-// first launch, T30 the line of Home and the dialog that deletes a calendar.
+// Decision D12: the places that may mention the account, and no other. Each one is
+// absent unless our server offers the account to this version of the app. T30 adds the
+// line of Home and the dialog that deletes a calendar.
 const PLACES = [
+  // Receives the return of a sign-in. Shows nothing.
+  "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
   // For developers only, tested below.
   "features/developer/ui/gallery-entries.ts",
+  // The line of the first launch and the row of Settings, tested beside each screen.
+  "features/school-selection/ui/school-picker-screen.tsx",
+  "features/settings/ui/settings-screen.tsx",
 ]
 
+const mockOffered = jest.fn<boolean | null, []>()
+jest.mock("@/features/account/data/use-is-account-offered", () => ({
+  useIsAccountOffered: () => mockOffered(),
+}))
 jest.mock("expo-constants", () => ({ expoConfig: { extra: {} } }))
 jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 jest.mock("expo-router", () => ({
@@ -66,18 +75,23 @@ describe("the routes of the account", () => {
   const folder = path.join(SRC, "app/account")
 
   it.each(fs.readdirSync(folder))(
-    "%s opens in a development build only",
+    "%s opens only when the server offers the account",
     async (route) => {
       const { default: Screen } = jest.requireActual<{
         default: ComponentType
       }>(path.join(folder, route))
-      setVariant("production") // the preview and the store apps
+      mockOffered.mockReturnValue(false)
       const view = await render(<Screen />)
       expect(view.toJSON()).toBeNull()
-      expect(useLeaveToHome).toHaveBeenCalled()
+      expect(useLeaveToHome).toHaveBeenCalledTimes(1)
 
+      // The first answer is on its way: not yet Home, and nothing to see.
       jest.mocked(useLeaveToHome).mockClear()
-      setVariant("development")
+      mockOffered.mockReturnValue(null)
+      const waiting = await render(<Screen />)
+      expect(waiting.toJSON()).toBeNull()
+
+      mockOffered.mockReturnValue(true)
       await render(<Screen />)
       expect(useLeaveToHome).not.toHaveBeenCalled()
     },

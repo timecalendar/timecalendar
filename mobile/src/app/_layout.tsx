@@ -27,6 +27,7 @@ import {
 } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
+import { AccountConnection } from "@/features/account"
 import { useSessionEndings } from "@/features/account/data/leaving"
 import { DataRemovalGate } from "@/features/account/ui/leaving"
 import {
@@ -198,6 +199,16 @@ function NativeRoot({ children }: { children: ReactNode }) {
   )
 }
 
+// The account wraps every screen that may show it. Its return from the browser pushes a
+// route, so it sits above the navigator and acts once that is mounted.
+function AppProviders({ children }: { children: ReactNode }) {
+  return (
+    <AccountConnection>
+      <WorkspaceProvider>{children}</WorkspaceProvider>
+    </AccountConnection>
+  )
+}
+
 export default function RootLayout() {
   const { t } = useTranslation()
   const colorScheme = useColorScheme()
@@ -231,11 +242,11 @@ export default function RootLayout() {
                 <ActivityRuntime />
                 <WidgetRuntime />
                 <NotificationRuntime />
-                <SessionEndingsRuntime />
                 <NotificationTapRouting />
                 <ClassRemindersRuntime />
                 <LocaleSynchronizer />
-                <WorkspaceProvider>
+                <AppProviders>
+                  <SessionEndingsRuntime />
                   <NativeLayoutObserver />
                   <WorkspaceContinuityCoordinator />
                   <ThemeProvider value={navTheme}>
@@ -450,7 +461,7 @@ export default function RootLayout() {
               reduced motion) once the gates above have settled. */}
                     <SplashScreen />
                   </ThemeProvider>
-                </WorkspaceProvider>
+                </AppProviders>
               </PersistQueryClientProvider>
             </BootstrapGate>
           </EnvironmentRuntimeGate>

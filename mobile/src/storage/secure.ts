@@ -12,6 +12,10 @@ import { isRemovingData } from "@/config/data-removal"
 // the student removes the data of the phone.
 
 export const SECURE_KEYS = {
+  /** The session of this phone, with its refresh token. */
+  phoneSession: "phoneSession.session",
+  /** The visit to the sign-in page under way, for a return after the app was killed. */
+  signIn: "phoneSession.signIn",
   /** Sessions the student ended here, until the login server has ended them too. */
   sessionsToEnd: "leavingAccount.sessionsToEnd",
 } as const
@@ -25,9 +29,12 @@ export type SecureKey = (typeof SECURE_KEYS)[keyof typeof SECURE_KEYS]
 export const SECURE_KEYS_AT_REMOVAL: Readonly<
   Record<SecureKey, "erased" | "leavesWhenEnded">
 > = {
+  [SECURE_KEYS.phoneSession]: "erased",
+  [SECURE_KEYS.signIn]: "erased",
   [SECURE_KEYS.sessionsToEnd]: "leavesWhenEnded",
 }
 
+/** Null when there is none. Rejects when the storage cannot be read. */
 export const getSecret = (key: SecureKey): Promise<string | null> =>
   getItemAsync(key)
 
