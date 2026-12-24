@@ -281,6 +281,11 @@ jobs:
     - name: Unit tests
       run: pnpm --filter @timecalendar/client-core run test
 
+    # The same seeds each time, so a failure comes from the change. The log gives
+    # the command that plays it again. nightly-sync-simulation.yml runs new seeds.
+    - name: Two minutes of random sync scripts
+      run: pnpm --filter @timecalendar/client-core run simulate --minutes 2 --from 1
+
   # Playwright against the production build (`pree2e` builds it) and a mock
   # backend (web/e2e/mock-backend.ts), with Redis and the local login server for
   # the sign-in tests (web/e2e/web-session.spec.ts).

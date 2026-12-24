@@ -29,6 +29,7 @@
     "test:watch": "vitest",
     "examples": "node test/tools/run.mjs examples && oxfmt examples/sync.json",
     "replay": "node test/tools/run.mjs replay",
+    "simulate": "node test/tools/run.mjs simulate",
     "speed": "node test/tools/run.mjs speed"
   },
   "lint-staged": {

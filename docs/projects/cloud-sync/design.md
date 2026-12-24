@@ -338,7 +338,10 @@ refused change is not remembered: sent again, it is decided again.
 - The deletion of a merged calendar is `ok` and goes no further: a student who removes the second of two equal calendars keeps
   the first one.
 
-The device applies a page and its new position in one local transaction. If anything fails, neither is saved.
+The device saves a position only when it has read everything up to it. When an answer has `more` and no result, the
+device keeps its items in memory and asks for the next page. It applies them all, with the last position, in one local
+transaction. A page that carries results is applied at once. If anything fails, nothing is saved, and the device asks
+again from the position it had.
 
 A refused text stays on screen with its reason, and is not sent again until it is edited. The answers other than 200 are
 in [Routes](#routes).
@@ -349,8 +352,8 @@ The rules are in [D02](decisions/D02-conflict-rules.md) and [D03](decisions/D03-
 work as follows.
 
 1. **An edit** saves the item and one row in the queue per changed field, in one transaction: change id, field
-   name, `at`, and the account counter the device has reached (`seen`). A new item is one row that names all its
-   fields.
+   name, `at`, and the account counter up to which the device had read everything at that moment (`seen`). A new item
+   is one row that names all its fields.
 2. **A request** reads the current values of the named fields. It carries what is waiting, and the position.
 3. **The server** decides each field alone. It counts as seen what the replaced edits, and the changes before this one in the
    same request, really wrote on this field, even when their answer never reached the device.
@@ -618,3 +621,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780

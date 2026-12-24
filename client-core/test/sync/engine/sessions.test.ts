@@ -1,0 +1,557 @@
+import { describe, expect, it, vi } from "vitest"
+import type {
+  AccountAnswer,
+  JoinStep,
+  NetworkAnswer,
+  OfferedText,
+  SyncAnswer,
+  SyncOperation,
+} from "../../../src/sync/contract"
+import {
+  ACCOUNT,
+  createDevice,
+  EPOCH_A,
+  EPOCH_B,
+  EVENT,
+  event,
+  iso,
+  joined,
+  live,
+  MEMORY,
+  NOW,
+  ok,
+  OFFLINE,
+  OTHER_ACCOUNT,
+  page,
+  PERSON,
+  row,
+  SERVER,
+  setTitle,
+  task,
+} from "./device"
+import { standInCompare } from "../simulator/compare"
+
+// Answers that come late, two tabs, and what an account does to a device when it
+// is joined or left (the review of T50, points 2 and 3, and script 10).
+
+const IDENTITY = { person: PERSON, method: "email", address: null } as const
+const OPEN: AccountAnswer = {
+  person: PERSON,
+  status: "open",
+  account: { id: ACCOUNT, createdAt: "2026-09-01T08:00:00Z" },
+}
+const readAccount =
+  (...answers: readonly NetworkAnswer<AccountAnswer>[]) =>
+  (): Promise<NetworkAnswer<AccountAnswer>> => {
+    const [first = OFFLINE, ...others] = answers
+    answers = others.length > 0 ? others : [first]
+    return Promise.resolve(first)
+  }
+
+/** What another tab writes when somebody else signs in there. */
+const OTHER: SyncOperation[] = [
+  { do: "erase", parts: ["records", "queue", "download"] },
+  {
+    do: "remember",
+    memory: { ...MEMORY, account: OTHER_ACCOUNT, epoch: EPOCH_B, position: 7 },
+  },
+  { do: "put", ...event({ title: "Of the other account" }) },
+]
+const LATE = page({
+  results: [{ id: "edit", status: "ok", version: 42 }],
+  records: [live(event({ title: "Late" }), 42), live(task("late"), 43)],
+  position: 43,
+  count: 2,
+})
+
+describe("a late answer", () => {
+  it("is not applied to the account that another tab joined meanwhile", async () => {
+    const device = await createDevice(
+      joined({}, [event()], [row({ id: "edit" })]),
+    )
+    device.answer(async () => {
+      await device.write(...OTHER)
+      return ok(LATE)
+    })
+    await device.client.syncNow()
+    const { records, memory, queue } = await device.read()
+    expect(records).toEqual([event({ title: "Of the other account" })])
+    expect(memory).toMatchObject({ account: OTHER_ACCOUNT, position: 7 })
+    expect(queue).toEqual([])
+  })
+
+  it("is not applied either when the account changes after the decision", async () => {
+    const device = await createDevice(
+      joined({}, [event()], [row({ id: "edit" })]),
+    )
+    device.answer(() => {
+      device.beforeNextWrite(() => device.write(...OTHER))
+      return ok(LATE)
+    })
+    await device.client.syncNow()
+    const { records, memory } = await device.read()
+    expect(records).toEqual([event({ title: "Of the other account" })])
+    expect(memory).toMatchObject({ account: OTHER_ACCOUNT, position: 7 })
+  })
+
+  it.each([
+    ["another position", { position: 60 }],
+    ["another epoch", { epoch: EPOCH_B }],
+    ["a session that ended", { status: "kept" as const }],
+  ])("is lost for a device that is at %s", async (_, change) => {
+    const device = await createDevice(
+      joined({}, [event()], [row({ id: "edit" })]),
+    )
+    const memory = { ...MEMORY, ...change }
+    device.answer(async () => {
+      await device.write({ do: "remember", memory })
+      return ok(LATE)
+    })
+    await device.client.syncNow()
+    const after = await device.read()
+    expect(after.records).toEqual([event()])
+    expect(after.queue).toEqual([row({ id: "edit" })])
+    expect(after.memory).toMatchObject({ ...change, lastSyncAt: null })
+  })
+
+  it("is not applied after a sign-out in this tab", async () => {
+    const device = await createDevice(
+      joined({}, [event()], [row({ id: "edit" })]),
+    )
+    device.answer(async () => {
+      const { revision } = await device.read()
+      await device.client.signOut("remove", revision)
+      return ok(LATE)
+    })
+    await device.client.syncNow()
+    const { records, memory, queue } = await device.read()
+    expect({ records, memory, queue }).toEqual({
+      records: [],
+      memory: null,
+      queue: [],
+    })
+  })
+
+  it("does not put a page in the download of another epoch", async () => {
+    const held = (epoch: string) =>
+      ({
+        do: "hold",
+        download: {
+          account: ACCOUNT,
+          epoch,
+          position: 0,
+          restores: [],
+          count: null,
+        },
+        records: [],
+      }) as const
+    const device = await createDevice([...joined(), held(EPOCH_A)])
+    device.answer(async () => {
+      await device.write({ do: "erase", parts: ["download"] }, held(EPOCH_B))
+      return ok(page({ records: [live(task("of A"), 9)], position: 9 }))
+    })
+    await device.client.syncNow()
+    const { download } = await device.read()
+    expect(download).toMatchObject({ epoch: EPOCH_B, position: 0, count: null })
+    expect(await device.storage.readDownload()).toEqual([])
+  })
+})
+
+describe("a refusal that comes after the correction", () => {
+  const tooLong = (id: string) =>
+    page({
+      results: [
+        {
+          id,
+          status: "refused",
+          refused: [{ field: "title", reason: "too_long" }],
+        },
+      ],
+    })
+
+  it("refuses the old edit only, and the corrected one goes with its own id", async () => {
+    const device = await createDevice(joined())
+    await device.save([setTitle("x".repeat(2000))])
+    const [old] = (await device.read()).queue
+    device.answer(
+      async () => {
+        await device.save([setTitle("Corrected")])
+        return ok(tooLong(old?.id ?? ""))
+      },
+      ({ changes }) =>
+        ok(
+          page({
+            results: changes.map(({ id }) => ({
+              id,
+              status: "ok",
+              version: 42,
+            })),
+            records: [live(event({ title: "Corrected" }), 42)],
+            position: 42,
+          }),
+        ),
+    )
+    const { state } = await device.client.syncNow()
+    const [first, second] = device.requests.map(({ changes }) => changes[0])
+    expect(second).toMatchObject({
+      set: { title: "Corrected" },
+      replaces: [first?.id],
+    })
+    expect(second?.id).not.toBe(first?.id)
+    expect(state).toMatchObject({ status: "upToDate", refused: 0 })
+    expect((await device.read()).queue).toEqual([])
+  })
+
+  it("stays, with the name of the item, until the student edits it", async () => {
+    const device = await createDevice(joined())
+    await device.save([setTitle("Too long")])
+    const [old] = (await device.read()).queue
+    device.answer(tooLong(old?.id ?? ""), page())
+    const { state } = await device.client.syncNow()
+    expect(state).toMatchObject({ status: "itemsRefused", refused: 1 })
+    expect(await device.client.listRefused()).toEqual([
+      {
+        kind: "personalEvent",
+        record: EVENT,
+        name: "Too long",
+        refused: [{ field: "title", reason: "too_long" }],
+      },
+    ])
+  })
+})
+
+describe("signing out", () => {
+  it("lists a note saved in the other tab after the list was shown", async () => {
+    const device = await createDevice(joined())
+    device.answer(page())
+    const shown = await device.client.prepareSignOut()
+    expect(shown.count).toBe(0)
+
+    await device.save([setTitle("Note of the other tab")])
+    const step = await device.client.signOut("remove", shown.revision)
+    expect(step).toMatchObject({
+      step: "ask",
+      list: { count: 1, waiting: [{ kind: "personalEvent", record: EVENT }] },
+    })
+    expect((await device.read()).records[0]?.fields.title).toBe(
+      "Note of the other tab",
+    )
+
+    const revision = step.step === "ask" ? step.list.revision : ""
+    expect(await device.client.signOut("remove", revision)).toEqual({
+      step: "done",
+    })
+    const { records, queue, memory } = await device.read()
+    expect([records, queue, memory]).toEqual([[], [], null])
+  })
+
+  it("lists it too when it is saved at the moment of the erase", async () => {
+    const device = await createDevice(joined())
+    const { revision } = await device.read()
+    device.beforeNextWrite(() => device.save([setTitle("Just now")]))
+    const step = await device.client.signOut("remove", revision)
+    expect(step).toMatchObject({ step: "ask", list: { count: 1 } })
+    expect((await device.read()).records).toHaveLength(1)
+  })
+
+  it("asks nothing when the other tab only synced", async () => {
+    const device = await createDevice(joined())
+    const { revision } = await device.read()
+    device.answer(page())
+    await device.openTab().syncNow()
+    expect(await device.client.signOut("remove", revision)).toEqual({
+      step: "done",
+    })
+  })
+
+  it("keeps the data and the edits, and sends them at the next sign-in", async () => {
+    const device = await createDevice(joined(), {
+      network: { readAccount: readAccount(ok(OPEN)) },
+    })
+    await device.client.signOut("keep")
+    expect(device.client.getState().status).toBe("signedOut")
+    await device.save([setTitle("Typed while signed out")])
+    device.answer(
+      page({ restores: [], records: [live(event(), 30)], position: 41 }),
+    )
+    const step = await device.client.beginJoin(IDENTITY)
+    expect(step.step).toBe("done")
+    await device.client.syncNow()
+    expect(device.requests.at(-1)?.changes).toMatchObject([
+      { set: { title: "Typed while signed out" } },
+    ])
+  })
+})
+
+describe("joining an account", () => {
+  const alone = () =>
+    createDevice([{ do: "put", ...event() }], {
+      network: { readAccount: readAccount(ok(OPEN)) },
+    })
+  const inAccount = page({
+    restores: [],
+    records: [live(task("of the account"), 3)],
+    position: 3,
+  })
+  const askStep = async (step: Promise<JoinStep>) => {
+    const answer = await step
+    if (answer.step !== "ask") throw new Error(`No sheet: ${answer.step}`)
+    return answer.sheet
+  }
+
+  it("changes nothing until the answer, and nothing when it is cancelled", async () => {
+    const device = await alone()
+    const before = await device.read()
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    const shown = await device.read()
+    expect([shown.records, shown.queue, shown.memory]).toEqual([
+      before.records,
+      [],
+      null,
+    ])
+    await device.client.cancelJoin()
+    const after = await device.read()
+    expect(after.records).toEqual(before.records)
+    expect(after.download).toBeNull()
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "failed",
+    })
+  })
+
+  it("leaves nothing behind when it is cancelled while a page is written", async () => {
+    const device = await alone()
+    device.answer(inAccount)
+    const cancelled: Promise<void>[] = []
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5))
+    device.beforeNextWrite(async () => {
+      await pause()
+      cancelled.push(device.client.cancelJoin())
+      // The storage is slow: the cancel has time to read before this write.
+      await pause()
+    })
+    const step = await device.client.beginJoin(IDENTITY)
+    expect(step).toMatchObject({ step: "failed" })
+    await Promise.all(cancelled)
+    expect(cancelled).toHaveLength(1)
+    expect((await device.read()).download).toBeNull()
+  })
+
+  it("asks again when an item was added under the sheet", async () => {
+    const device = await alone()
+    device.answer(inAccount)
+    const first = await askStep(device.client.beginJoin(IDENTITY))
+    expect(first.added.personalEvents).toBe(1)
+    await device.save([
+      { do: "create", ...event({}, "30000000-0000-4000-8000-000000000009") },
+    ])
+    device.answer(inAccount)
+    const second = await askStep(device.client.answerJoin("add"))
+    expect(second.added.personalEvents).toBe(2)
+    device.answer(inAccount)
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    expect((await device.read()).queue).toHaveLength(2)
+  })
+
+  it("sets the data aside, and puts it back", async () => {
+    const device = await alone()
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(inAccount)
+    await device.client.answerJoin("doNotAdd")
+    const joinedNow = await device.read()
+    expect(joinedNow.records.map(({ kind }) => kind)).toEqual(["task"])
+    expect(joinedNow.setAside).not.toBeNull()
+
+    await device.save([{ do: "create", ...event({}, "new") }])
+    const step = await device.client.putBack(joinedNow.revision)
+    expect(step).toMatchObject({ step: "ask", list: { count: 1 } })
+    const revision = step.step === "ask" ? step.list.revision : ""
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    const after = await device.read()
+    expect(after.records).toEqual([event()])
+    expect([after.memory, after.queue, after.setAside]).toEqual([
+      null,
+      [],
+      null,
+    ])
+  })
+
+  it.each([
+    ["another account", { account: OTHER_ACCOUNT }],
+    ["the same account of another server", { server: "https://other.test" }],
+  ])("leaves the queue and the offers of %s behind", async (_, of) => {
+    const offer: OfferedText = {
+      ...task("Thrown away"),
+      tasks: [],
+      deletedHere: false,
+      offeredAt: iso(NOW),
+      closed: false,
+    }
+    const compare = vi.fn(standInCompare)
+    const device = await createDevice(
+      [
+        ...joined({ ...of, status: "kept" }, [event()], [row({})]),
+        { do: "offer", offer },
+      ],
+      { compare, network: { readAccount: readAccount(ok(OPEN)) } },
+    )
+    device.answer(inAccount)
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet.isFromOtherAccount).toBe(true)
+    const seen = compare.mock.lastCall?.[0]
+    expect(seen?.device).toMatchObject({ queue: [], offers: [] })
+    expect(seen?.device.memory?.account).not.toBe(ACCOUNT)
+    // Still there until the student answers.
+    expect((await device.read()).offers).toEqual([offer])
+
+    device.answer(inAccount)
+    await device.client.answerJoin("add")
+    const { queue, offers, memory } = await device.read()
+    expect(queue).toMatchObject([{ action: "create", at: null }])
+    expect(offers).toEqual([])
+    expect(memory).toMatchObject({ account: ACCOUNT, server: SERVER })
+  })
+
+  it("says when there is no room for the copy, and changes nothing", async () => {
+    const device = await alone()
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(inAccount)
+    device.fill(true)
+    const step = await device.client.answerJoin("doNotAdd")
+    device.fill(false)
+    expect(step).toEqual({ step: "failed", reason: "noSpace" })
+    expect((await device.read()).records).toEqual([event()])
+  })
+
+  it("stops when somebody else is signed in now", async () => {
+    const device = await createDevice([{ do: "put", ...event() }], {
+      network: {
+        readAccount: readAccount(ok({ ...OPEN, person: "b".repeat(32) })),
+      },
+    })
+    expect(await device.client.beginJoin(IDENTITY)).toEqual({
+      step: "failed",
+      reason: "otherAccount",
+    })
+    expect((await device.read()).records).toEqual([event()])
+  })
+
+  it("starts an account only after the answer, for the person of the sheet", async () => {
+    const started: unknown[] = []
+    const none = { person: PERSON, status: "none", account: null } as const
+    const device = await createDevice([{ do: "put", ...event() }], {
+      network: {
+        readAccount: readAccount(ok(none)),
+        startAccount: (request) => {
+          started.push(request)
+          return Promise.resolve(ok(OPEN))
+        },
+      },
+    })
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet.account).toBe("notStarted")
+    expect(started).toEqual([])
+    device.answer(page({ restores: [], position: 0, count: 0 }))
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    expect(started).toEqual([{ person: PERSON }])
+    expect((await device.read()).queue).toMatchObject([
+      { action: "create", at: null },
+    ])
+  })
+
+  // The account can be read during a pause, so joining goes on until here.
+  const PAUSED = {
+    status: "error",
+    code: "SYNC_PAUSED",
+    retryAfter: null,
+  } as const
+  const FIRST = page({
+    restores: [],
+    records: [live(task("of the account"), 1)],
+    position: 1,
+    more: true,
+    count: null,
+  })
+  it.each<[string, NetworkAnswer<SyncAnswer>[]]>([
+    ["the first page", [PAUSED]],
+    ["the second page", [ok(FIRST), PAUSED]],
+  ])("loses nothing when a pause begins before %s", async (_, answers) => {
+    const device = await alone()
+    const before = await device.read()
+    device.answer(...answers.map((answer) => () => answer))
+    expect(await device.client.beginJoin(IDENTITY)).toEqual({
+      step: "failed",
+      reason: "unavailable",
+    })
+    const { records, queue, memory, download } = await device.read()
+    expect({ records, queue, memory, download }).toEqual({
+      records: before.records,
+      queue: before.queue,
+      memory: null,
+      download: null,
+    })
+    // The pause is over: the same call goes to the end.
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(inAccount)
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    const after = await device.read()
+    expect(after.records.map(({ kind }) => kind).toSorted()).toEqual([
+      "personalEvent",
+      "task",
+    ])
+    expect(after.queue).toMatchObject([{ action: "create", at: null }])
+  })
+
+  it("starts no account during a pause, and starts it after", async () => {
+    const none = { person: PERSON, status: "none", account: null } as const
+    const answers: NetworkAnswer<AccountAnswer>[] = [PAUSED, ok(OPEN)]
+    const device = await createDevice([{ do: "put", ...event() }], {
+      network: {
+        readAccount: readAccount(ok(none)),
+        startAccount: () => Promise.resolve(answers.shift() ?? OFFLINE),
+      },
+    })
+    await askStep(device.client.beginJoin(IDENTITY))
+    expect(await device.client.answerJoin("add")).toEqual({
+      step: "failed",
+      reason: "unavailable",
+    })
+    expect(await device.read()).toMatchObject({
+      records: [event()],
+      memory: null,
+    })
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(page({ restores: [], position: 0, count: 0 }))
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    expect((await device.read()).queue).toHaveLength(1)
+  })
+
+  it.each([
+    [OFFLINE, "offline"],
+    [{ status: "none", isOffline: false }, "unavailable"],
+    [
+      { status: "error", code: "NEW_ACCOUNTS_PAUSED", retryAfter: null },
+      "newAccountsPaused",
+    ],
+  ] as const)("says why it failed: %j", async (answer, reason) => {
+    const device = await createDevice([{ do: "put", ...event() }], {
+      network: { readAccount: readAccount(answer) },
+    })
+    expect(await device.client.beginJoin(IDENTITY)).toEqual({
+      step: "failed",
+      reason,
+    })
+    expect(device.client.getState().status).toBe("signedOut")
+  })
+})
