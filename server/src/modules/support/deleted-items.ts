@@ -55,9 +55,9 @@ export const loadDeletedItems = async (
 }
 
 /**
- * The deleted tasks of this event, and those the event took along. The deletion of an event marks it, then its live tasks, with the
- * next versions and the same date. A deleted item never changes, so this proves
- * which ones went with it.
+ * The deleted tasks of this event, and those the event took along. The deletion
+ * of an event marks it, then its live tasks, with the next versions and the same
+ * date. A deleted item never changes, so this proves which ones went with it.
  */
 export const findTasksOf = (
   event: DeletedItem,

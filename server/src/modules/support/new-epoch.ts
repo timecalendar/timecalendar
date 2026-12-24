@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
 import { Account } from "modules/account/models/account.entity"
 import type { SupportCommand } from "modules/support/support-command"
 import { SupportError } from "modules/support/support-error"
@@ -42,9 +43,7 @@ const EPOCH = `overlay(overlay(
 
 /**
  * One statement, so all accounts or none. The former epoch goes to the list of
- * restores with the counter at that moment (D11). The emails about unused
- * accounts are forgotten: a student may have answered one after the copy was
- * made, and the job would delete their account.
+ * restores with the counter at that moment (D11).
  */
 export const startNewEpochs = async (
   { manager }: DataSource,
@@ -54,8 +53,7 @@ export const startNewEpochs = async (
     `UPDATE "account" SET
        "restores" = "restores" || jsonb_build_array(
          jsonb_build_object('epoch', "epoch", 'position', "version")),
-       "epoch" = ${EPOCH},
-       "unusedWarningSentAt" = NULL
+       "epoch" = ${EPOCH}
      WHERE "epoch" <> ${EPOCH}`,
     [run],
   )
@@ -79,7 +77,11 @@ export const newEpoch: SupportCommand = {
       print(`--confirm "${SENTENCE} ${createRun(now)}"`)
       return
     }
-    const changed = await startNewEpochs(dataSource, readRun(confirm, now))
+    const run = readRun(confirm, now)
+    // First: after a stop in between, the same sentence does both. A student may
+    // have answered one of these emails after the copy was made.
+    await new AccountDeletionRepository(dataSource).forgetWarnings()
+    const changed = await startNewEpochs(dataSource, run)
     print(`Accounts with a new epoch: ${changed}`)
     print(`Accounts already done in this run: ${accounts - changed}`)
   },

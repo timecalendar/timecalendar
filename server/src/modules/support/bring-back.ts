@@ -73,7 +73,7 @@ const checkOwners = async (work: SyncWork, items: readonly DeletedItem[]) => {
   for (const recordId of owners)
     if (work.find(kind, recordId)?.deletedAt !== null && !comesBack(recordId))
       throw refuse(
-        "The event of one of these tasks is deleted: bring the event back with it",
+        "The event of one of these tasks is deleted: bring the event back with it. When deleted-items does not list this event, the task cannot come back",
       )
 }
 

@@ -247,8 +247,8 @@ Each deletion left a small record in the deletions bucket, for 40 days. It is no
    npm run support -- new-epoch --confirm "THE SENTENCE"
    ```
 
-   It is one SQL statement: all accounts or none, about 3 seconds for 100,000 accounts. After a stop, type the same sentence again. It
-   also forgets the emails sent about unused accounts, which a student may have answered since the copy was made.
+   It first forgets the emails sent about unused accounts, which a student may have answered since the copy was made. The epochs are then
+   one SQL statement: all accounts or none, about 3 seconds for 100,000 accounts. After a stop, type the same sentence again.
 
 7. Count the logins without an account:
 
