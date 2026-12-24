@@ -168,7 +168,7 @@ All are in the OpenAPI document, and both apps call them through the generated c
 
 `person` is the first 32 hexadecimal digits of the SHA-256 of the issuer, a line break and the subject. The sheet shows an
 address and keeps the `person` read with it. `POST /v1/account` for another person is `409 OTHER_ACCOUNT`, checked before `410`,
-and nothing is read or created. The device also stops joining when any answer names another person. `person` is never
+and nothing is read or created. The device also stops joining when one of these two answers names another person. `person` is never
 logged, and never kept on a device after joining. An account just started may not be empty: another device may have filled
 it, so the device downloads it and compares as always.
 
@@ -244,7 +244,7 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 
 - `epoch` is null only with `position` 0, in a download from the start.
 - `at` is always there, null for a repair. `replaces` is optional and lists the oldest ids first. An edit never names a
-  creation that waits.
+  creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
 - A creation is a `set` with the needed fields, for a record the server does not know. Without them it is refused as
   `incomplete`: the device sends the whole item, and shows nothing.
@@ -262,6 +262,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   page, `results` stops early when the records that must come with them fill the page. They are always the first
   changes, in order, with `more` true. A change without a result was not applied, and is sent again.
 - After each answer with `more`, the position advanced or there is at least one result.
+- One deletion can fill more than one page: an event with hundreds of tasks. It is applied whole and has its result. The
+  answer gives the first records that fit, by version. `position` is the last of them, `more` is true, and the next pages
+  bring the rest.
 - A live calendar also has `calendar`, what the server knows about it: `id`, `token`, `name`, `schoolName`, `schoolId`,
   `lastUpdatedAt`, `createdAt`. It is null when the server no longer has it. Never the school address.
 - A deleted record has `"deleted": true` in place of `fields`, and may have `discarded`. A calendar that was merged has
@@ -290,7 +293,7 @@ The server, in one transaction:
 | `older` | Changed later elsewhere, and that value stays | `version` of that value. `refused`, if any |
 | `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
 | `merged` | This calendar is already in the account. When it was created, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
-| `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item |
+| `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 
 | `reason` | Meaning |
 | --- | --- |
@@ -323,7 +326,8 @@ refused change is not remembered: sent again, it is decided again.
   refused with it moves to the calendar that stays only if that one has no value for it.
 - An edit of a merged calendar is `merged` and applies nothing. The device sends it again for `into`, with the same `at` and
   `seen` and a new id computed from the old id and `into`. It copies the value to that calendar in the same transaction,
-  because the queue holds names only.
+  because the queue holds names only. This edit lists the finished creation in `replaces`: that creation may have filled the
+  field on the calendar that stays, and its value must not beat the edit.
 - The deletion of a merged calendar is `ok` and goes no further: a student who removes the second of two equal calendars keeps
   the first one.
 
@@ -362,6 +366,10 @@ work as follows.
 - When a deletion arrives while something waits on the event or on one of its tasks, the device builds the offer in the same
   transaction from its own copy, with the tasks it never sent. An open offer of one task becomes the offer of its
   event. A task that comes on a later page joins the offer. A task deleted for itself is offered alone.
+- When the student deletes the event on this device, an open offer of one of its tasks becomes the offer of the event with all
+  its tasks, in the transaction of that edit, before the event is removed.
+- `deletedHere` says that this device deleted the item, which chooses the sentence. It is read before the row of the deletion is
+  dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore

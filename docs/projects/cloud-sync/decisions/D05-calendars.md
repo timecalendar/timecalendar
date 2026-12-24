@@ -40,7 +40,7 @@ plus a link to the server calendar.**
   never had. The server answers with its id, and the device moves its local rows to it in one transaction. The
   server remembers the merged id as long as the account lives, like a deletion, so a phone that repeats its request
   a year later cannot bring a removed calendar back. Accounts are never compared with each other.
-  An edit of the merged id is sent again for the one that stays. A deletion of it is not: removing the second of two equal
+  An edit of the merged id is sent again for the one that stays, and counts as seen what the merge wrote there. A deletion of it is not: removing the second of two equal
   calendars never removes the first.
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
 

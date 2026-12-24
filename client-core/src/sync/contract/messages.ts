@@ -24,7 +24,9 @@ type ChangeHead<Kind extends string> = {
   /**
    * The ids of the edits that this one replaces, the oldest first: those of its
    * field, or for a deletion those of the item, and of the tasks of an event.
-   * An edit never names a creation that waits. The server reads the last 500.
+   * An edit never names a creation that waits. Sent again for the calendar that
+   * stays after a merge, it names the finished creation, which may have written
+   * this field there. The server reads the last 500.
    */
   readonly replaces?: readonly string[]
 }
@@ -166,7 +168,8 @@ export type ChangeResult = { readonly id: string } & (
   | { readonly status: "gone"; readonly version: number }
   /**
    * This calendar is already in the account, under the id `into`. A creation is
-   * finished. An edit was not applied: it is sent again for `into`.
+   * finished. An edit was not applied: it is sent again for `into`, with the id of that creation in
+   * `replaces`.
    */
   | {
       readonly status: "merged"

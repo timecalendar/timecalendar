@@ -23,13 +23,19 @@ const time = (instant: string) => Date.parse(instant)
 /** An instant as the examples write it: no milliseconds when there are none. */
 const instant = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z")
 
-const clean = (value: Json): Json =>
-  typeof value === "string"
-    ? value
-        .replaceAll("\0", "")
-        .replace(/[\ud800-\udfff]/gu, "")
-        .normalize("NFC")
-    : value
+const isObject = (value: Json) => typeof value === "object" && value !== null
+
+/** The value that is stored. The id of a class is cleaned as in its key. */
+function clean(value: Json): Json {
+  if (typeof value === "string")
+    return value
+      .replaceAll("\0", "")
+      .replace(/[\ud800-\udfff]/gu, "")
+      .normalize("NFC")
+  if (isObject(value) && "classId" in (value as object))
+    return { classId: readClassId((value as { classId: unknown }).classId) }
+  return value
+}
 
 const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
@@ -39,12 +45,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   task: [],
 }
 
-const isObject = (value: Json) => typeof value === "object" && value !== null
-
+/** Once cleaned: an id that is blank or too long has become empty. */
 const isOwner = (value: Json) =>
-  isObject(value) &&
-  (!("classId" in (value as object)) ||
-    readClassId((value as { classId: unknown }).classId) !== "")
+  isObject(value) && (value as { classId?: string }).classId !== ""
 
 function isValid(field: string, value: Json): boolean {
   switch (field) {
@@ -287,14 +290,16 @@ class Server {
     }
   }
 
+  #calendarOf({ link }: AnyChange) {
+    return this.#state.calendars.find(({ calendar }) => calendar.token === link)
+  }
+
   #create(change: AnyChange, kind: KindName, fields: Fields): Outcome {
     const { record } = change
     const created: LiveRecord = { kind, record, version: 0, fields: {} }
     if (kind === "calendar") {
-      const known = this.#state.calendars.find(
-        ({ calendar }) => calendar.token === change.link,
-      )
-      if (!known) return refuseAll("calendar_not_found")
+      const known = this.#calendarOf(change)
+      if (!known) throw new Error("The link was checked before")
       created.calendar = known.calendar.id
       const merged = this.#merge(change, fields, known.calendar.id)
       if (merged) return merged
@@ -338,8 +343,13 @@ class Server {
     const valid = Object.fromEntries(
       Object.entries(fields).filter(([name]) => !isRefused(name)),
     )
+    const hasNoCalendar =
+      !present && kind === "calendar" && !this.#calendarOf(change)
+    if (hasNoCalendar)
+      refused.unshift({ field: null, reason: "calendar_not_found" })
     const isNothingLeft = Object.keys(valid).length === 0
-    if (isNothingLeft || (!present && required.some(isRefused)))
+    const isIncomplete = !present && required.some(isRefused)
+    if (hasNoCalendar || isNothingLeft || isIncomplete)
       return { status: "refused", refused }
 
     const outcome = present

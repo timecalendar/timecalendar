@@ -45,7 +45,7 @@ last screen says it.
 The account row is created by an explicit call when the student confirms, never by signing in and
 never by a sync. **That call names the person of the sheet,** by a fingerprint of the login. If somebody else signed in
 meanwhile, in another tab for example, nothing is read or created, joining stops, and the device keeps its data. The same
-holds when the account exists already: every answer names its person. [Annuler] ends the session and leaves both sides unchanged. A sign-in never
+holds when the account exists already: the two answers about the account, reading it and starting it, name their person. [Annuler] ends the session and leaves both sides unchanged. A sign-in never
 confirmed is erased from Keycloak after 30 days.
 
 ### What joining does

@@ -67,7 +67,10 @@ writes the list in one transaction, or nothing.
 - **The student's edits** do not go through `apply`. The write function of each
   app saves the item and the rows given by `QueueEdit` in one transaction, and
   changes the revision. Deleting an event is one edit: the function deletes its
-  tasks too, and gives `QueueEdit` their rows with those of the event.
+  tasks too, and gives `QueueEdit` their records, their rows and their open offers
+  with those of the event. A task offered back has no record any more: its offer is
+  found by the `owner` in its `fields`. `QueueEdit` may also answer `offer` and
+  `dropOffer`. Everything it answers is written before the event is removed.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.

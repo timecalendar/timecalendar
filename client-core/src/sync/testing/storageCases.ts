@@ -153,6 +153,13 @@ const OFFER: OfferedText = {
   closed: false,
 }
 
+/** A second task of the event. */
+const OTHER_TASK: LocalRecord = {
+  ...TASK,
+  record: "66666666-6666-4666-8666-666666666666",
+  fields: { ...TASK.fields, text: "Prendre l'ordonnance", position: "k" },
+}
+
 /** Another edit that waits, on the task of the event. */
 const TASK_ROW: QueueRow = {
   ...ROW,
@@ -421,6 +428,9 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("rows after it", rest, [])
       expectSame("fields", second?.fields, ["title"])
       expectSame("replaces", second?.replaces, [])
+      expectSame("records", (await storage.read("all")).records, [
+        { ...EVENT, fields: { ...EVENT.fields, title: "Médecin" } },
+      ])
       expectSame("a new id", second?.id === created.id, false)
     },
   },
@@ -436,7 +446,10 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       const { kind, record } = EVENT
       const fields = { title: "Médecin", location: "Gare" }
       await save([{ do: "change", kind, record, fields }])
-      const queue = await readQueue(storage)
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...fields } },
+      ])
       expectSame("rows", queue.map((row) => row.fields.join()).toSorted(), [
         "location",
         "title",
@@ -444,6 +457,37 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       const title = queue.find((row) => row.fields[0] === "title")
       expectSame("replaces", title?.replaces, [...ROW.replaces, ROW.id])
       expectSame("a new id", title?.id === ROW.id, false)
+    },
+  },
+  {
+    name: "saves every edit of one action, in order, with its rows",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...OTHER_TASK },
+      )
+      const { kind, record } = EVENT
+      await save([
+        { do: "create", ...TASK },
+        { do: "change", kind, record, fields: { title: "Médecin" } },
+        { do: "delete", kind: OTHER_TASK.kind, record: OTHER_TASK.record },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", byRecord(records), [
+        { ...EVENT, fields: { ...EVENT.fields, title: "Médecin" } },
+        TASK,
+      ])
+      expectSame(
+        "rows",
+        queue.map((row) => [row.record, row.action]),
+        [
+          [TASK.record, "create"],
+          [EVENT.record, "set"],
+          [OTHER_TASK.record, "delete"],
+        ],
+      )
     },
   },
   {
@@ -512,6 +556,50 @@ export const STORAGE_CASES: readonly StorageCase[] = [
         "replaces",
         queue[0]?.replaces.toSorted(),
         [...ROW.replaces, ROW.id, TASK_ROW.id].toSorted(),
+      )
+    },
+  },
+  {
+    name: "turns the open offer of a task into the one of its event, deleted here",
+    run: async ({ storage, save, failQueueWrites }) => {
+      const offered = { ...OFFER, ...OTHER_TASK, tasks: [] }
+      const elsewhere: OfferedText = {
+        ...offered,
+        record: "77777777-7777-4777-8777-777777777777",
+        fields: { ...TASK.fields, owner: { personalEvent: "another" } },
+      }
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+        { do: "offer", offer: offered },
+        { do: "offer", offer: elsewhere },
+      )
+      const { kind, record } = EVENT
+      const deletion = () => save([{ do: "delete", kind, record }])
+      await failQueueWrites(true)
+      expectSame("rejected", await hasFailed(deletion), true)
+      await failQueueWrites(false)
+      expectSame("offers", byRecord((await storage.read([])).offers), [
+        offered,
+        elsewhere,
+      ])
+      await deletion()
+      const { records, offers } = await storage.read("all")
+      expectSame("records", records, [])
+      const [event, other, ...rest] = byRecord(offers)
+      expectSame("the other event", [other, ...rest], [elsewhere])
+      expectSame(
+        "the event",
+        { ...event, tasks: byRecord(event?.tasks ?? []) },
+        {
+          ...EVENT,
+          tasks: [TASK, OTHER_TASK],
+          deletedHere: true,
+          offeredAt: event?.offeredAt,
+          closed: false,
+        },
       )
     },
   },

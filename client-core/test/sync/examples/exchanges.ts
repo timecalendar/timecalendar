@@ -765,7 +765,7 @@ const creations: Exchange[] = [
     ...SYNC,
     name: "a task whose class is gone and has no copy",
     about:
-      "It was written before copies existed: only the id of its class is known. A second one is attached to a class, and its whole owner is replaced. An empty id is refused.",
+      "It was written before copies existed: only the id of its class is known. A second one is attached to a class, and its whole owner is replaced. An id is trimmed before it is stored, and an empty one is refused.",
     before: server(41, [
       stored("task", CLASS_TASK, 41, {
         ...REPORT,
@@ -780,7 +780,7 @@ const creations: Exchange[] = [
         at: null,
         seen: 0,
         set: {
-          owner: { classId: CLASS_ID },
+          owner: { classId: ` ${CLASS_ID} ` },
           text: "Lire le chapitre 2",
           done: false,
           position: "k",
@@ -1433,18 +1433,25 @@ const deletions: Exchange[] = [
     ...SYNC,
     name: "an event deleted while its title changed elsewhere",
     about:
-      "The same lost answer, but another device changed the title of the event. The title of an event and the text of its task are not the same field: one unseen text is enough, and both items carry their content.",
+      "The same lost answer, but the title of the event was changed elsewhere just before. The edit of the task has a higher version, and here both items have the same id: it still says nothing about the title. One unseen text is enough, and both carry their content.",
     before: server(
       42,
       [
         stored("personalEvent", EVENT, 30, DENTIST, {
-          title: field("Orthodontiste", 42, MEANWHILE),
+          title: field("Orthodontiste", 41, MEANWHILE),
         }),
-        stored("task", EVENT_TASK, 30, VITALE, {
-          text: field("Apporter la carte et l'ordonnance", 41, AT),
+        stored("task", EVENT, 30, VITALE, {
+          text: field("Apporter la carte et l'ordonnance", 42, AT),
         }),
       ],
-      { accepted: [taskAccepted] },
+      {
+        accepted: [
+          {
+            result: { id: id("c", 1), status: "ok", version: 42 },
+            written: { kind: "task", record: EVENT, versions: { text: 42 } },
+          },
+        ],
+      },
     ),
     request: request(40, [
       {
@@ -1470,13 +1477,87 @@ const deletions: Exchange[] = [
         },
         {
           kind: "task",
-          record: EVENT_TASK,
+          record: EVENT,
           version: 44,
           deleted: true,
           discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
         },
       ],
       position: 44,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "an event deleted while one of its two tasks changed elsewhere",
+    about:
+      "The edit of the first task has a higher version than the text of the second, which this device had not seen. Seeing one text says nothing about the other: the event and both tasks carry their content.",
+    before: server(
+      42,
+      [
+        stored("personalEvent", EVENT, 30, DENTIST),
+        stored("task", EVENT_TASK, 30, VITALE, {
+          text: field("Apporter la carte et l'ordonnance", 42, AT),
+        }),
+        stored(
+          "task",
+          id("a", 3),
+          30,
+          { ...VITALE, position: "k" },
+          { text: field("Prendre rendez-vous", 41, MEANWHILE) },
+        ),
+      ],
+      {
+        accepted: [
+          {
+            result: { id: id("c", 1), status: "ok", version: 42 },
+            written: {
+              kind: "task",
+              record: EVENT_TASK,
+              versions: { text: 42 },
+            },
+          },
+        ],
+      },
+    ),
+    request: request(40, [
+      {
+        id: id("c", 2),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 40,
+        replaces: [id("c", 1)],
+        delete: true,
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 2), status: "ok", version: 43 }],
+      records: [
+        {
+          kind: "personalEvent",
+          record: EVENT,
+          version: 43,
+          deleted: true,
+          discarded: DENTIST,
+        },
+        {
+          kind: "task",
+          record: EVENT_TASK,
+          version: 44,
+          deleted: true,
+          discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
+        },
+        {
+          kind: "task",
+          record: id("a", 3),
+          version: 45,
+          deleted: true,
+          discarded: { ...VITALE, text: "Prendre rendez-vous", position: "k" },
+        },
+      ],
+      position: 45,
       count: 0,
     },
   },
@@ -1828,6 +1909,64 @@ const deletions: Exchange[] = [
   },
   {
     ...SYNC,
+    name: "an edit sent again for the calendar that stays",
+    about:
+      "The creation had given its colour to the calendar that stays, its answer was lost, and the clock went back before the student chose another colour. The edit names the finished creation in `replaces`, so that colour counts as seen and the new one wins.",
+    before: server(
+      43,
+      [
+        {
+          ...stored(
+            "calendar",
+            CALENDAR,
+            30,
+            { name: "Mon L3", visible: true },
+            { color: field("#0F766E", 42, LATER) },
+          ),
+          calendar: INFO.id,
+        },
+        mergedMarker,
+      ],
+      {
+        calendars: CALENDARS,
+        accepted: [
+          mergeAccepted,
+          {
+            result: { id: id("c", 2), status: "merged", into: CALENDAR },
+            written: null,
+          },
+        ],
+      },
+    ),
+    request: request(43, [
+      {
+        id: id("c", 3),
+        kind: "calendar",
+        record: CALENDAR,
+        at: AT,
+        seen: 41,
+        replaces: [id("c", 1)],
+        set: { color: "#C2410C" },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 3), status: "ok", version: 44 }],
+      records: [
+        {
+          kind: "calendar",
+          record: CALENDAR,
+          version: 44,
+          fields: { name: "Mon L3", visible: true, color: "#C2410C" },
+          calendar: INFO,
+        },
+      ],
+      position: 44,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
     name: "a merged calendar deleted",
     about:
       "The student deletes the second calendar without knowing that it was merged. The deletion is not redirected: the first one lives on every device.",
@@ -2069,6 +2208,39 @@ const refusals: Exchange[] = [
           id: id("c", 1),
           status: "refused",
           refused: [{ field: null, reason: "calendar_not_found" }],
+        },
+      ],
+      records: [],
+      position: 41,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "calendar not found, with a refused colour",
+    about: "Every reason is given, the one of the whole item first.",
+    before: server(41, [], { calendars: CALENDARS }),
+    request: request(41, [
+      {
+        id: id("c", 1),
+        kind: "calendar",
+        record: CALENDAR,
+        at: AT,
+        seen: 41,
+        link: "unknownTokenUnknownT",
+        set: { name: "Mon L3", visible: true, color: "vert" },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        {
+          id: id("c", 1),
+          status: "refused",
+          refused: [
+            { field: null, reason: "calendar_not_found" },
+            { field: "color", reason: "invalid" },
+          ],
         },
       ],
       records: [],

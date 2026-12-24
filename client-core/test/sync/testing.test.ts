@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import type { QueueEdit, QueueRow, SyncStatus } from "../../src/sync/contract"
+import type {
+  Edit,
+  QueueEdit,
+  QueueRow,
+  SyncStatus,
+} from "../../src/sync/contract"
 import {
   createMemoryStorage,
   createStandInClient,
@@ -104,6 +109,59 @@ describe("the cases of a storage", () => {
     }))
     expect(failed).toEqual([
       "finds everything again once reopened, when it keeps anything",
+    ])
+  })
+})
+
+describe("the cases of a write function", () => {
+  const firstFieldOnly = (edit: Edit): Edit =>
+    edit.do === "change"
+      ? {
+          ...edit,
+          fields: Object.fromEntries(Object.entries(edit.fields).slice(0, 1)),
+        }
+      : edit
+
+  it("fail when both rows are queued but one value is saved", async () => {
+    const failed = await failuresOf(() => {
+      const whole = new Map<Edit, Edit>()
+      const opened = openStorage("nothing", (edit, context) =>
+        leastQueueEdit(whole.get(edit) ?? edit, context),
+      )
+      const save = (edits: readonly Edit[]) =>
+        opened.save(
+          edits.map((edit) => {
+            const saved = firstFieldOnly(edit)
+            whole.set(saved, edit)
+            return saved
+          }),
+        )
+      return { ...opened, save }
+    })
+    expect(failed).toEqual([
+      "queues one row for each field, and replaces the one that waits",
+    ])
+  })
+
+  it("fail when only the first edit of a list is saved", async () => {
+    const failed = await failuresOf(() => {
+      const opened = openStorage("nothing")
+      const save = (edits: readonly Edit[]) => opened.save(edits.slice(0, 1))
+      return { ...opened, save }
+    })
+    expect(failed).toEqual([
+      "saves every edit of one action, in order, with its rows",
+    ])
+  })
+
+  it("fail when the open offers are not given to the engine", async () => {
+    const failed = await failuresOf(() =>
+      openStorage("nothing", (edit, context) =>
+        leastQueueEdit(edit, { ...context, offers: [] }),
+      ),
+    )
+    expect(failed).toEqual([
+      "turns the open offer of a task into the one of its event, deleted here",
     ])
   })
 })

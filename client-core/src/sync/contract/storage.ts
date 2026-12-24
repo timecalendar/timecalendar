@@ -30,7 +30,10 @@ export type QueueRow = RecordRef & {
   /** Null for a repair. */
   readonly at: Instant | null
   readonly seen: number
-  /** Every edit it replaces, directly or not, the oldest first. */
+  /**
+   * Every edit it replaces, directly or not, the oldest first. For an edit sent
+   * again after a merge, also the finished creation of the merged calendar.
+   */
   readonly replaces: readonly string[]
   /** The version it was accepted with. It stays until the position passes it. */
   readonly accepted: number | null
@@ -194,9 +197,11 @@ export type Edit =
   | ({ readonly do: "delete" } & RecordRef)
 
 /**
- * The rows that an edit adds or replaces, written by the write function of each
- * app in the transaction that saves the edit. Synchronous, for the same reason.
- * Nothing for a device without an account. Filled by the engine (T19).
+ * What an edit adds beside itself, written by the write function of each app in
+ * the transaction that saves the edit, before the edit. Synchronous, for the
+ * same reason. No rows for a device without an account. When an event is
+ * deleted, the open offers of its tasks become one offer, of the event with all
+ * its tasks. Filled by the engine (T19).
  */
 export type QueueEdit = (
   edit: Edit,
@@ -207,10 +212,24 @@ export type QueueEdit = (
      * of its tasks too: the deletion replaces them all.
      */
     readonly rows: readonly QueueRow[]
+    /**
+     * This record as it is before the edit, if it exists. When an event is
+     * deleted, its tasks too.
+     */
+    readonly records: readonly LocalRecord[]
+    /**
+     * The offers of this record that are not `closed`. When an event is deleted,
+     * those of its tasks too: such a task has no record any more, so it is found
+     * by the `owner` in the `fields` of its offer.
+     */
+    readonly offers: readonly OfferedText[]
     readonly now: Instant
     readonly newId: () => string
   },
-) => readonly Extract<SyncOperation, { do: "queue" | "unqueue" }>[]
+) => readonly Extract<
+  SyncOperation,
+  { do: "queue" | "unqueue" | "offer" | "dropOffer" }
+>[]
 
 /** What the account does not have yet, counted in items. */
 export type NotInAccount = {
