@@ -74,6 +74,22 @@ export function UserCalendarDetailScreen() {
     )
   }
 
+  const isMissing = calendar.unavailableSince !== undefined
+  const addAgain = () =>
+    router.push({
+      pathname: "/onboarding/school",
+      params: { source: "calendar-management", missingCalendar: calendar.id },
+    })
+  const deleteRow = (
+    <NativeListRow
+      kind="action"
+      destructive
+      label={t("userCalendars.delete.row")}
+      onPress={confirmDelete}
+      testID="user-calendar-delete"
+    />
+  )
+
   return (
     <>
       <Stack.Screen
@@ -87,6 +103,28 @@ export function UserCalendarDetailScreen() {
             testID="user-calendars-write-error"
             messageTestID="user-calendars-write-error-message"
           />
+        ) : null}
+        {isMissing ? (
+          <>
+            <NativeListAlert
+              title={t("userCalendars.missing.message")}
+              message={t("userCalendars.missing.classes")}
+              testID="user-calendar-missing"
+              messageTestID="user-calendar-missing-message"
+            />
+            <NativeListSection footer={t("userCalendars.missing.footer")}>
+              <NativeListRow
+                kind="action"
+                label={t("userCalendars.missing.addAgain")}
+                accessibilityLabel={t("userCalendars.missing.addAgainLabel", {
+                  name,
+                })}
+                onPress={addAgain}
+                testID="user-calendar-add-again"
+              />
+              {deleteRow}
+            </NativeListSection>
+          </>
         ) : null}
         <NativeListSection testID="user-calendar-details">
           <NativeListRow
@@ -121,15 +159,7 @@ export function UserCalendarDetailScreen() {
             switchTestID={`user-calendar-visibility-${calendar.id}`}
           />
         </NativeListSection>
-        <NativeListSection>
-          <NativeListRow
-            kind="action"
-            destructive
-            label={t("userCalendars.delete.row")}
-            onPress={confirmDelete}
-            testID="user-calendar-delete"
-          />
-        </NativeListSection>
+        {isMissing ? null : <NativeListSection>{deleteRow}</NativeListSection>}
       </NativeList>
       {renaming ? (
         <RenameCalendarDialog

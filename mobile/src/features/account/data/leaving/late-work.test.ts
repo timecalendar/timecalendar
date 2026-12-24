@@ -19,6 +19,7 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { secrets, widget } from "@/test-support/phone-stores"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { refreshAnswer } from "@/test-support/refresh-answer"
 
 import { eraseEverything } from "./leaving"
 import { setPhoneSession } from "./phone-session"
@@ -154,32 +155,34 @@ it("a timetable that arrives after the removal writes nothing", async () => {
     wrapper: queries.wrapper,
   })
   const syncing = result.current.sync()
-  const call = await callTo("/calendars/sync")
+  const call = await callTo("/v1/calendars/sync")
 
   await eraseEverything()
-  call.answer([
-    {
-      calendar: { id: "cal-1", token: "tok-1", name: "A new name" },
-      events: [
-        {
-          type: "cm",
-          color: "#1E88E5",
-          groupColor: "#0D47A1",
-          uid: "ev-1",
-          title: "Algorithms",
-          startsAt: "2027-01-16T09:00:00.000Z",
-          endsAt: "2027-01-16T10:30:00.000Z",
-          location: "A1",
-          allDay: false,
-          description: null,
-          teachers: [],
-          tags: [],
-          fields: {},
-          exportedAt: "2027-01-15T08:00:00.000Z",
-        },
-      ],
-    },
-  ])
+  call.answer(
+    refreshAnswer([
+      {
+        calendar: { id: "cal-1", token: "tok-1", name: "A new name" },
+        events: [
+          {
+            type: "cm",
+            color: "#1E88E5",
+            groupColor: "#0D47A1",
+            uid: "ev-1",
+            title: "Algorithms",
+            startsAt: "2027-01-16T09:00:00.000Z",
+            endsAt: "2027-01-16T10:30:00.000Z",
+            location: "A1",
+            allDay: false,
+            description: null,
+            teachers: [],
+            tags: [],
+            fields: {},
+            exportedAt: "2027-01-15T08:00:00.000Z",
+          },
+        ],
+      },
+    ]),
+  )
 
   await expect(syncing).resolves.toEqual({
     status: "failed",

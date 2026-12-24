@@ -18,7 +18,10 @@ import {
 } from "react-native"
 
 import { haptics } from "@/design"
-import { useAddCalendar } from "@/features/calendar-sources/data"
+import {
+  type AddOutcome,
+  useAddCalendar,
+} from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
 import { resolveResponsiveLayout } from "@/theme"
@@ -124,6 +127,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 }))
 let mockImportFields: { name: string; schoolId?: string; schoolName?: string }
 let mockGuardState: ImportJourneyState | null = null
+let mockMissingCalendarId: string | undefined
 const mockClearDraft = jest.fn()
 const mockDispatch = jest.fn()
 const mockImportDraftValue = () => {
@@ -176,6 +180,7 @@ const mockImportDraftValue = () => {
     state,
     draft: state.phase === "empty" ? null : state.draft,
     clearDraft: mockClearDraft,
+    missingCalendarId: mockMissingCalendarId,
     dispatch: mockDispatch,
   }
 }
@@ -192,7 +197,7 @@ const mockReplace = router.replace as jest.Mock
 const mockUseIsFocused = useIsFocused as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
-const mockAddCalendarFromUrl = jest.fn<Promise<void>, [string, unknown]>()
+const mockAddCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -206,11 +211,12 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockMissingCalendarId = undefined
   mockGuardState = null
   mockImportFields = { name: "L3 Informatique", schoolId: "univeiffel" }
   mockCanDismiss.mockReturnValue(true)
   mockUseIsFocused.mockReturnValue(true)
-  mockAddCalendarFromUrl.mockResolvedValue(undefined)
+  mockAddCalendarFromUrl.mockResolvedValue("added")
   mockUseAddCalendar.mockReturnValue({
     addCalendarFromUrl: mockAddCalendarFromUrl,
     reset: jest.fn(),
@@ -573,7 +579,7 @@ describe("QrScanScreen", () => {
   })
 
   it("keeps a failed valid scan locked, preserves its fields, and records the invocation once", async () => {
-    const firstAttempt = deferred<void>()
+    const firstAttempt = deferred<AddOutcome>()
     mockAddCalendarFromUrl.mockReturnValueOnce(firstAttempt.promise)
     const { getByTestId, getByText, queryByTestId, queryByText } = await render(
       <QrScanScreen />,
@@ -629,7 +635,7 @@ describe("QrScanScreen", () => {
   })
 
   it("retries the captured normalized URL and fields once despite rapid retry and camera input", async () => {
-    const retryAttempt = deferred<void>()
+    const retryAttempt = deferred<AddOutcome>()
     mockAddCalendarFromUrl
       .mockRejectedValueOnce(new Error("initial failure"))
       .mockReturnValueOnce(retryAttempt.promise)
@@ -650,7 +656,7 @@ describe("QrScanScreen", () => {
       { name: "L3 Informatique", schoolId: "univeiffel" },
     )
 
-    await act(async () => retryAttempt.resolve())
+    await act(async () => retryAttempt.resolve("added"))
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
     expect(mockClearDraft).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
@@ -703,7 +709,7 @@ describe("QrScanScreen", () => {
   it("starts a fresh scanner when returning from the method chooser", async () => {
     mockAddCalendarFromUrl
       .mockRejectedValueOnce(new Error("initial failure"))
-      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce("added")
     const first = await render(<QrScanScreen />)
     await fireEvent.press(first.getByTestId("qr-scan-camera-simulate-scan"))
     await waitFor(() =>
@@ -779,7 +785,7 @@ describe("QrScanScreen", () => {
   it.each(["resolve", "reject"] as const)(
     "ignores a late %s after unmount",
     async (settlement) => {
-      const attempt = deferred<void>()
+      const attempt = deferred<AddOutcome>()
       mockAddCalendarFromUrl.mockReturnValueOnce(attempt.promise)
       const consoleError = jest.spyOn(console, "error").mockImplementation()
       try {
@@ -788,7 +794,7 @@ describe("QrScanScreen", () => {
         await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
         await unmount()
         await act(async () => {
-          if (settlement === "resolve") attempt.resolve()
+          if (settlement === "resolve") attempt.resolve("added")
           else attempt.reject(new Error("late failure"))
         })
 

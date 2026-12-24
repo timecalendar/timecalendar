@@ -1,4 +1,10 @@
-import { createContext, type ReactNode, useContext, useReducer } from "react"
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useReducer,
+  useState,
+} from "react"
 
 import { isDevVariant } from "@/config/variant"
 import type { ExportGuidePinnedSnapshot } from "@/features/export-guides/data"
@@ -20,6 +26,9 @@ export interface ImportDraftValue {
   readonly setUnlistedInstitution: (schoolName: string) => void
   readonly setCalendarName: (name: string) => void
   readonly clearDraft: () => void
+  /** The calendar that the server no longer has, when this journey adds it again. */
+  readonly missingCalendarId?: string | undefined
+  readonly setMissingCalendarId: (id: string) => void
   readonly seedDevelopmentCompletion: (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -35,6 +44,7 @@ const NO_DRAFT: ImportDraftValue = {
   setUnlistedInstitution: noop,
   setCalendarName: noop,
   clearDraft: noop,
+  setMissingCalendarId: noop,
   seedDevelopmentCompletion: () => false,
 }
 
@@ -47,6 +57,8 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     undefined,
     initialImportJourneyState,
   )
+  // Set by the first screen, for as long as this journey lasts.
+  const [missingCalendarId, setMissingCalendarId] = useState<string>()
   const setListedInstitution = (school: SchoolListItem) =>
     dispatch({ type: "set-listed", school })
   const setUnlistedInstitution = (schoolName: string) =>
@@ -70,6 +82,8 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     setUnlistedInstitution,
     setCalendarName,
     clearDraft,
+    missingCalendarId,
+    setMissingCalendarId,
     seedDevelopmentCompletion,
   }
   return (

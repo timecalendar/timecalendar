@@ -1,3 +1,4 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { useEffect, useRef, useState } from "react"
 
 import { calendarControllerFindCalendarByToken } from "@/api/generated/calendars/calendars"
@@ -11,7 +12,7 @@ import {
 } from "@/features/calendar-sources/data/create"
 
 import { cancelPendingServerCalendarDelete } from "./pending-deletes"
-import { upsert } from "./repository"
+import { addAgain, getById, upsert } from "./repository"
 import { fromCalendarForPublic } from "./types"
 
 // The SHARED persist seam (design D6) — the ONE persistence code path both the QR
@@ -30,11 +31,14 @@ import { fromCalendarForPublic } from "./types"
 // fail, unlike the infallible ephemeral holder this replaces). The promise still
 // rejects so the screen records via @/firebase + surfaces an accessible failure.
 
+/** "availableAgain": the server has the missing calendar again. Nothing was replaced. */
+export type AddOutcome = "added" | "availableAgain"
+
 export interface UseAddCalendar {
   addCalendarFromUrl: (
     url: string,
     fields: CalendarImportFields,
-  ) => Promise<void>
+  ) => Promise<AddOutcome>
   isPending: boolean
   isError: boolean
   reset: () => void
@@ -42,18 +46,19 @@ export interface UseAddCalendar {
 
 type AddCalendarStatus = "idle" | "pending" | "error"
 
-export function useAddCalendar(): UseAddCalendar {
+/** `missingId`: the calendar that the server no longer has, and that is added again. */
+export function useAddCalendar(missingId?: string): UseAddCalendar {
   const { createCalendar, reset: resetCreate } = useCreateCalendar()
   const [status, setStatus] = useState<AddCalendarStatus>("idle")
   const mountedRef = useRef(true)
-  const inFlightRef = useRef<Promise<void> | null>(null)
+  const inFlightRef = useRef<Promise<AddOutcome> | null>(null)
   const checkpointRef = useRef<{
     key: string
     url: string
     fields: CalendarImportFields
     token?: string
     dto?: CalendarForPublic
-    completed: boolean
+    outcome?: AddOutcome
   } | null>(null)
 
   useEffect(
@@ -66,7 +71,7 @@ export function useAddCalendar(): UseAddCalendar {
   const addCalendarFromUrl = (
     url: string,
     fields: CalendarImportFields,
-  ): Promise<void> => {
+  ): Promise<AddOutcome> => {
     // Exclude a second invocation synchronously, before React can publish a
     // pending render. Retry observes the same promise and cannot overtake it.
     if (inFlightRef.current !== null) return inFlightRef.current
@@ -84,11 +89,10 @@ export function useAddCalendar(): UseAddCalendar {
         key,
         url: normalizedUrl,
         fields: fieldSnapshot,
-        completed: false,
       }
     }
     const checkpoint = checkpointRef.current
-    if (checkpoint.completed) return Promise.resolve()
+    if (checkpoint.outcome) return Promise.resolve(checkpoint.outcome)
 
     if (mountedRef.current) {
       setStatus("pending")
@@ -96,7 +100,15 @@ export function useAddCalendar(): UseAddCalendar {
 
     const work = Promise.resolve().then(async () => {
       if (checkpoint.token === undefined) {
-        const created = await createCalendar(checkpoint.url, checkpoint.fields)
+        const missing = missingId ? await getById(missingId) : undefined
+        // Without an account, the next refresh shows the name the server has.
+        const name =
+          missing?.name.slice(0, CALENDAR_NAME_MAX_LENGTH) ??
+          checkpoint.fields.name
+        const created = await createCalendar(checkpoint.url, {
+          ...checkpoint.fields,
+          name,
+        })
         checkpoint.token = created.token
       }
       if (checkpoint.dto === undefined) {
@@ -105,16 +117,21 @@ export function useAddCalendar(): UseAddCalendar {
         )
       }
       cancelPendingServerCalendarDelete(checkpoint.dto.token)
-      await upsert(fromCalendarForPublic(checkpoint.dto))
-      checkpoint.completed = true
+      const calendar = fromCalendarForPublic(checkpoint.dto)
+      let outcome: AddOutcome = "added"
+      if (missingId) outcome = await addAgain(missingId, calendar)
+      else await upsert(calendar)
+      checkpoint.outcome = outcome
+      return outcome
     })
     const settle = (nextStatus: AddCalendarStatus) => {
       inFlightRef.current = null
       if (mountedRef.current) setStatus(nextStatus)
     }
     const operation = work.then(
-      () => {
+      (outcome) => {
         settle("idle")
+        return outcome
       },
       (error: unknown) => {
         settle("error")

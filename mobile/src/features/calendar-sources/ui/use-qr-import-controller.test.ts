@@ -22,7 +22,7 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
-const addCalendarFromUrl = jest.fn<Promise<void>, [string, unknown]>()
+const addCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 const complete = jest.fn()
 const openMethodChooser = jest.fn()
 const recordError = jest.fn()
@@ -58,7 +58,7 @@ function renderController(
 describe("useQrImportController", () => {
   it("captures one normalized attempt and completes exactly once", async () => {
     expect(scanningHasNoRetry).toBe(true)
-    const invocation = deferred<void>()
+    const invocation = deferred<AddOutcome>()
     addCalendarFromUrl.mockReturnValueOnce(invocation.promise)
     const { result } = await renderController()
 
@@ -76,7 +76,7 @@ describe("useQrImportController", () => {
     })
     expect(addCalendarFromUrl).toHaveBeenCalledTimes(1)
 
-    await act(async () => invocation.resolve())
+    await act(async () => invocation.resolve("added"))
 
     expect(result.current.phase).toBe("completed")
     expect(complete).toHaveBeenCalledTimes(1)
@@ -85,7 +85,7 @@ describe("useQrImportController", () => {
   })
 
   it("re-arms immediately after invalid input without recording", async () => {
-    addCalendarFromUrl.mockResolvedValueOnce(undefined)
+    addCalendarFromUrl.mockResolvedValueOnce("added")
     const { result } = await renderController()
 
     await act(async () => {
@@ -110,8 +110,8 @@ describe("useQrImportController", () => {
   })
 
   it("records every failed invocation and excludes rapid retry and scan inputs", async () => {
-    const initial = deferred<void>()
-    const retry = deferred<void>()
+    const initial = deferred<AddOutcome>()
+    const retry = deferred<AddOutcome>()
     addCalendarFromUrl
       .mockReturnValueOnce(initial.promise)
       .mockReturnValueOnce(retry.promise)
@@ -173,7 +173,7 @@ describe("useQrImportController", () => {
   it.each(["resolve", "reject"] as const)(
     "makes a late %s inert after disposal",
     async (settlement) => {
-      const invocation = deferred<void>()
+      const invocation = deferred<AddOutcome>()
       addCalendarFromUrl.mockReturnValueOnce(invocation.promise)
       const consoleError = jest.spyOn(console, "error").mockImplementation()
       try {
@@ -184,7 +184,7 @@ describe("useQrImportController", () => {
         await unmount()
 
         await act(async () => {
-          if (settlement === "resolve") invocation.resolve()
+          if (settlement === "resolve") invocation.resolve("added")
           else invocation.reject(new Error("late"))
         })
 

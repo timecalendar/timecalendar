@@ -8,6 +8,7 @@ import { AppState } from "react-native"
 import { useAddCalendar } from "@/features/calendar-sources/data"
 import {
   useImportCreateFields,
+  useImportDraft,
   useProtectedImportRoute,
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
@@ -63,7 +64,8 @@ export default function QrScanScreen() {
   const { t } = useTranslation()
   const camera = useLiveCameraPermission()
   const { permission, requestPermission } = camera
-  const { addCalendarFromUrl } = useAddCalendar()
+  const { missingCalendarId } = useImportDraft()
+  const { addCalendarFromUrl } = useAddCalendar(missingCalendarId)
   const fields = useImportCreateFields()
   const legal = useProtectedImportRoute("qr", "/onboarding/qr-scan")
   const controller = useQrImportController({

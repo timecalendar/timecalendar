@@ -22,6 +22,7 @@ import {
 } from "@/features/calendar-sources/data"
 import {
   useImportCreateFields,
+  useImportDraft,
   useProtectedImportRoute,
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
@@ -56,7 +57,9 @@ interface FailedIcalAttempt {
 // already pastes into the field.
 export default function IcalUrlScreen() {
   const { t } = useTranslation()
-  const { addCalendarFromUrl, isPending, isError } = useAddCalendar()
+  const { missingCalendarId } = useImportDraft()
+  const { addCalendarFromUrl, isPending, isError } =
+    useAddCalendar(missingCalendarId)
   // Institution + programme come from the ephemeral journey draft, not from the
   // persisted school selection: a durable selection would attribute an import
   // made weeks later to a school the student is no longer importing from. The
@@ -139,10 +142,10 @@ export default function IcalUrlScreen() {
     inFlightRef.current = true
     setSubmitting(true)
     void addCalendarFromUrl(calendarUrl, importFields)
-      .then(() => {
+      .then((outcome) => {
         if (!activeRef.current) return
         haptics.success()
-        showImportResult()
+        showImportResult(outcome)
       })
       .catch((error: unknown) => {
         if (!activeRef.current) return

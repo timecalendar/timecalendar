@@ -12,6 +12,7 @@ import {
   useUserCalendarActions,
   useUserCalendars,
 } from "@/features/calendar-sources/data"
+import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
 
 import { UserCalendarDetailScreen } from "./user-calendar-detail-screen"
@@ -31,6 +32,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 }))
 
 const mockBack = jest.fn()
+const mockPush = jest.fn()
 const mockScreenOptions = jest.fn()
 jest.mock("expo-router", () => ({
   Stack: {
@@ -41,7 +43,7 @@ jest.mock("expo-router", () => ({
   },
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({ id: "cal-1" }),
-  useRouter: () => ({ back: mockBack }),
+  useRouter: () => ({ back: mockBack, push: mockPush }),
 }))
 
 const mockUseUserCalendars = useUserCalendars as jest.Mock
@@ -85,7 +87,7 @@ async function pressDeleteAndChoose(buttonIndex: number) {
   await fireEvent.press(screen.getByTestId("user-calendar-delete"))
   expect(alertSpy).toHaveBeenCalledWith(
     "Confirm deletion",
-    "Are you sure you want to delete the calendar ENSEEIHT?",
+    "“ENSEEIHT” will disappear from this device. You can add it again later with its link.",
     expect.any(Array),
   )
   const button = alertSpy.mock.calls[0]?.[2]?.[buttonIndex]
@@ -517,6 +519,89 @@ describe("UserCalendarDetailScreen", () => {
     expect(screen.queryByTestId("user-calendar-rename-dialog")).toBeNull()
     expect(renameActions.rename).not.toHaveBeenCalled()
     expect(actions.remove).not.toHaveBeenCalled()
+  })
+
+  describe("of a calendar that the server no longer has", () => {
+    const missing = () =>
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ unavailableSince: new Date() }),
+      ])
+    afterEach(async () => {
+      await act(() => i18n.changeLanguage("en"))
+    })
+
+    it.each([
+      [
+        "en",
+        "This calendar is no longer available",
+        "Its last classes stay visible, but they are no longer updated.",
+        "Add again ENSEEIHT",
+        "Delete calendar",
+      ],
+      [
+        "fr",
+        "Ce calendrier n’est plus disponible",
+        "Ses derniers cours restent affichés, mais ils ne sont plus mis à jour.",
+        "Ajouter à nouveau ENSEEIHT",
+        "Supprimer le calendrier",
+      ],
+    ])(
+      "in %s, says so to everyone and offers to add it again or delete it",
+      async (locale, title, message, addAgain, deletion) => {
+        await i18n.changeLanguage(locale)
+        const announce = jest.spyOn(
+          AccessibilityInfo,
+          "announceForAccessibilityWithOptions",
+        )
+        missing()
+        await render(<UserCalendarDetailScreen />)
+        expect(screen.getByText(title)).toBeTruthy()
+        expect(
+          screen.getByTestId("user-calendar-missing-message").props.children,
+        ).toBe(message)
+        expect(announce).toHaveBeenCalledWith(`${title}. ${message}`, {
+          queue: true,
+        })
+        expect(screen.getByRole("button", { name: addAgain })).toBeTruthy()
+        expect(screen.getAllByRole("button", { name: deletion })).toHaveLength(
+          1,
+        )
+      },
+    )
+
+    it("opens the import, which knows the calendar it adds again", async () => {
+      missing()
+      await render(<UserCalendarDetailScreen />)
+      await fireEvent.press(screen.getByTestId("user-calendar-add-again"))
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: "/onboarding/school",
+        params: { source: "calendar-management", missingCalendar: "cal-1" },
+      })
+    })
+
+    it("deletes it from this device", async () => {
+      missing()
+      await render(<UserCalendarDetailScreen />)
+      await pressDeleteAndChoose(1)
+      expect(actions.remove).toHaveBeenCalledWith("cal-1")
+    })
+  })
+
+  it("says nothing of the kind for a calendar that is there", async () => {
+    await render(<UserCalendarDetailScreen />)
+    expect(screen.queryByTestId("user-calendar-missing-message")).toBeNull()
+    expect(screen.queryByTestId("user-calendar-add-again")).toBeNull()
+  })
+
+  it("in French, says that the deletion is for this device only", async () => {
+    await i18n.changeLanguage("fr")
+    const alertSpy = jest.spyOn(Alert, "alert")
+    await render(<UserCalendarDetailScreen />)
+    await fireEvent.press(screen.getByTestId("user-calendar-delete"))
+    expect(alertSpy.mock.lastCall?.[1]).toBe(
+      "« ENSEEIHT » disparaîtra de cet appareil. Vous pourrez l’ajouter à nouveau plus tard avec son lien.",
+    )
+    await act(() => i18n.changeLanguage("en"))
   })
 
   describe("on Android", () => {

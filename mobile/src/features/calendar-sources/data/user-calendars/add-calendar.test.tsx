@@ -1,10 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 
 import { customFetch } from "@/api/mutator"
 import { createTestQueryClient } from "@/test-support/query-client"
 
-import { useAddCalendar } from "./add-calendar"
+import { type AddOutcome, useAddCalendar } from "./add-calendar"
 import * as repository from "./repository"
+import type { UserCalendar } from "./types"
 
 // The persist-wiring proof (D9): the token → resolve → upsert chain. Mocks at the
 // customFetch mutator seam (the designed seam — never the network; testing.md /
@@ -112,6 +114,44 @@ describe("useAddCalendar", () => {
     expect(persisted.visible).toBe(true)
     expect(persisted.lastUpdatedAt).toBeInstanceOf(Date)
   })
+
+  it.each(["added", "availableAgain"] as const)(
+    "adds a missing calendar again under the name it has here: %s",
+    async (outcome) => {
+      const name = "x".repeat(CALENDAR_NAME_MAX_LENGTH)
+      jest
+        .spyOn(repository, "getById")
+        .mockResolvedValue({ name: `${name} too long` } as UserCalendar)
+      const addAgain = jest
+        .spyOn(repository, "addAgain")
+        .mockResolvedValue(outcome)
+      mockFetch
+        .mockResolvedValueOnce({ token: "tok_123" })
+        .mockResolvedValueOnce(dto)
+      const { result } = await renderHook(() => useAddCalendar("missing-id"), {
+        wrapper,
+      })
+
+      let added: AddOutcome | undefined
+      await act(async () => {
+        added = await result.current.addCalendarFromUrl(
+          "https://example.com/cal.ics",
+          { name: "Typed in the import", schoolId: "school-1" },
+        )
+      })
+
+      expect(added).toBe(outcome)
+      const body = JSON.parse(
+        mockFetch.mock.calls[0]?.[1].body as string,
+      ) as Record<string, unknown>
+      expect(body).toMatchObject({ name, schoolId: "school-1" })
+      expect(addAgain).toHaveBeenCalledWith(
+        "missing-id",
+        expect.objectContaining({ id: "srv-id", token: "tok_123" }),
+      )
+      expect(mockUpsert).not.toHaveBeenCalled()
+    },
+  )
 
   it("rejects and flips isError when the token resolve fails (no upsert)", async () => {
     mockFetch
@@ -259,8 +299,8 @@ describe("useAddCalendar", () => {
         schoolName: "",
       })
 
-    let first!: Promise<void>
-    let duplicate!: Promise<void>
+    let first!: Promise<AddOutcome>
+    let duplicate!: Promise<AddOutcome>
     await act(async () => {
       first = invoke()
       duplicate = invoke()
@@ -284,7 +324,7 @@ describe("useAddCalendar", () => {
       wrapper,
     })
 
-    let operation!: Promise<void>
+    let operation!: Promise<AddOutcome>
     await act(async () => {
       operation = result.current.addCalendarFromUrl(
         "https://example.com/cal.ics",
