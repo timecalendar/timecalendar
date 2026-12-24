@@ -168,4 +168,4 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
 - D02, amendment (one rare case where only a copied phone can offer a new text): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
-  required edits applied; mandate: "auto until the end"; evidence #821
+  required edits applied; mandate: "auto until the end"; evidence #827
