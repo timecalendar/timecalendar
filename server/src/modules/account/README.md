@@ -97,7 +97,8 @@ monthly one can be two months late. Each counts first, writes the count in the l
 
 - `unused_accounts` writes one email after 23 months without use. It deletes after 24 months **and** 30 days after the email left. An
   email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. An account without a login or
-  without an address is never deleted. The job does nothing while `account-sync` is off, when nobody could show that they still come.
+  without an address is never deleted. While `account-sync` is off nobody can show that they still come: the job deletes nobody, and forgets
+  the emails already sent, so the 30 days start again with a new one.
 - `unused_logins` erases the logins older than 30 days that never started an account. It looks again under `lockLogin()` before each
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.

@@ -40,8 +40,7 @@ export const personalEventRules: KindRules<PersonalEventFields> = {
         work
           .itemsOf("task")
           .filter(
-            (task) =>
-              !task.deletedAt && eventOfTask(task.fields) === event.recordId,
+            (task) => !task.deletedAt && eventOfTask(task.fields) === event,
           )
           .sort(byId),
     }

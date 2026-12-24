@@ -98,16 +98,19 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again: what is typed is never lost.
+ * the student typed is added again, as `again`: what is typed is never lost.
  */
 export const saveTaskText =
-  (shown: Task, typed: string): WorkspaceWork<boolean> =>
+  (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
     const text = cleanTaskText(typed)
-    if (await tx.get("tasks", shown.id))
-      await tx.set("tasks", shown.id, { text })
-    else await tx.add("tasks", { ...rowOfTask(shown), id: newId(), text })
+    for (const id of [shown.id, again])
+      if (await tx.get("tasks", id)) {
+        await tx.set("tasks", id, { text })
+        return true
+      }
+    await tx.add("tasks", { ...rowOfTask(shown), id: again, text })
     return true
   }
 

@@ -732,8 +732,8 @@ const createActions = (current: () => Promise<OpenedCalendar>) => {
     /** Its value is false when no copy can be made of this class. */
     addTask: (target: TaskTarget, text: string) =>
       save(taskEdits.addTask(target, text, getState().eventCache)),
-    saveTaskText: (task: Task, text: string) =>
-      save(taskEdits.saveTaskText(task, text)),
+    saveTaskText: (task: Task, text: string, again?: string) =>
+      save(taskEdits.saveTaskText(task, text, again)),
     setTaskDone: (id: string, done: boolean) =>
       save(taskEdits.setTaskDone(id, done)),
     moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>

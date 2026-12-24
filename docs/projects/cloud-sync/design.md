@@ -394,6 +394,11 @@ present one. When it differs and something is still not in the account, it shows
 the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue
 too, and follows the same rule.
 
+"Not in the account" is what the queue holds, except in three cases where the account may lack what was sent before, so
+every item of the device is listed: a restore erased the account, a restore was seen and its comparison is not done, or
+the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is listed too, unless
+there is no account left where its item could come back.
+
 Step 5 is the only repair. It runs after a first sign-in, an update, a return to an older version, another
 `epoch`, a position above the account's counter, and a `count` that differs. A difference that is still there
 after one comparison is reported in the metrics and is not tried again until something changes.
