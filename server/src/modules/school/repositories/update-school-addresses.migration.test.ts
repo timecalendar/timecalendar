@@ -118,7 +118,7 @@ describe("UpdateSchoolAddresses1796000000000", () => {
       { ...uca, intranetUrl: "https://new.uca.fr/?from=https://ent.uca.fr/" },
       { ...uca, intranetUrl: "https://ent.uca.fr.school.example/" },
       { ...uca, assistant: "select" },
-      { ...uca, updatedAt: new Date("2026-12-26T12:00Z") },
+      { ...uca, updatedAt: new Date("2026-12-02T12:00Z") },
       { code: "esiee", intranetUrl: null, assistant: "ade" },
     ]
     for (const row of rows) {

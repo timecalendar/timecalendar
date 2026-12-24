@@ -98,8 +98,8 @@ export const SCHOOL_CHANGES: Change[] = [
   },
 ]
 
-/** The rows were read before this day. */
-export const READ_BEFORE = "2026-12-25"
+/** Long after the last change of these rows, and before we read them. */
+export const UNCHANGED_SINCE = "2026-12-01"
 
 /**
  * Opens the page where students find their timetable today, with the guide that
@@ -125,7 +125,7 @@ export class UpdateSchoolAddresses1796000000000 implements MigrationInterface {
           guide?.to ?? null,
           address?.from ?? null,
           guide?.from ?? null,
-          READ_BEFORE,
+          UNCHANGED_SINCE,
         ],
       )
   }
