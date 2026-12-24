@@ -24,7 +24,18 @@ const countersOf = ({
   storedBytes,
   liveRecords,
   totalRecords,
-}: Counters): Counters => ({ version, storedBytes, liveRecords, totalRecords })
+}: Counters): Counters => ({
+  version,
+  storedBytes,
+  liveRecords,
+  totalRecords,
+})
+
+/**
+ * A full account still takes the edits, so that nobody loses a text. This stops
+ * the ones that no student writes.
+ */
+export const EDITED_ACCOUNT_BYTES = 2 * SYNC_LIMITS.accountBytes
 
 const numberOf = (one: unknown) => (one ? 1 : 0)
 
@@ -161,6 +172,13 @@ export class SyncWork {
       !this.hasRoomForAnItem() ||
       this.current.liveRecords >= SYNC_LIMITS.liveRecords ||
       this.current.storedBytes + sizeOf(fields) > SYNC_LIMITS.accountBytes
+    )
+  }
+
+  /** Whether an edit that adds these bytes to an item may be stored. */
+  hasRoomToGrow(bytes: number): boolean {
+    return (
+      bytes <= 0 || this.current.storedBytes + bytes <= EDITED_ACCOUNT_BYTES
     )
   }
 

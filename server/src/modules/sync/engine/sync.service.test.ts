@@ -1,7 +1,11 @@
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import { sizeOf } from "modules/sync/engine/sync-item"
-import { SyncService } from "modules/sync/engine/sync.service"
+import {
+  CHANGE_IDS_PER_REQUEST,
+  SyncService,
+} from "modules/sync/engine/sync.service"
+import { EDITED_ACCOUNT_BYTES } from "modules/sync/engine/sync-work"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import type { SyncAnswer } from "modules/sync/models/sync-message.model"
@@ -479,6 +483,29 @@ describe("one sync", () => {
       },
     )
 
+    it("of an account: above 40 MB, an edit may no longer add text", async () => {
+      await send([eventChange("one", "event", { title: "Piscine" })])
+      await setCounters({ storedBytes: EDITED_ACCOUNT_BYTES })
+
+      const edit = (id: string, title: string) => ({
+        ...eventChange(id, "event", { title }),
+        seen: 1,
+      })
+      const answer = await send([
+        edit("longer", "Piscine à 18 h"),
+        edit("shorter", "Judo"),
+        edit("as-before", "Piscine"),
+        deletion("delete", "event", 3),
+      ])
+
+      expect(answer.results).toEqual([
+        refused("longer", "account_full"),
+        { id: "shorter", status: "ok", version: 2 },
+        { id: "as-before", status: "ok", version: 3 },
+        { id: "delete", status: "ok", version: 4 },
+      ])
+    })
+
     it("of an account: one item less leaves room for one", async () => {
       await send([eventChange("one", "event")])
       await setCounters({ liveRecords: 10_000, totalRecords: 10_000 })
@@ -515,6 +542,29 @@ describe("one sync", () => {
       expect(ids).not.toContain("old-0")
       expect(ids).toContain("old-1")
     })
+  })
+
+  it("remembers 5,000 ids for one request, and the other changes wait", async () => {
+    const replacing = (id: string, count: number) => ({
+      ...eventChange(id, id),
+      replaces: Array.from({ length: count }, (_, index) => `${id}-${index}`),
+    })
+    // 500 ids each, so the first ten fill the request exactly.
+    const changes = Array.from({ length: 11 }, (_, index) =>
+      replacing(`change-${index}`, 499),
+    )
+    const remembered = () =>
+      manager.countBy(SyncAccepted, { accountId: account.id })
+
+    const first = await send(changes)
+
+    expect(first.results).toHaveLength(10)
+    expect(first).toMatchObject({ more: true, count: null, position: 10 })
+    expect(await remembered()).toBe(CHANGE_IDS_PER_REQUEST)
+
+    const second = await send(changes.slice(10), first.position)
+    expect(second.results).toHaveLength(1)
+    expect(second).toMatchObject({ more: false, count: 11, position: 11 })
   })
 
   describe("an answer above 1 MB", () => {

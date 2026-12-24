@@ -118,12 +118,13 @@ what may be filled when joining.
 | --- | --- |
 | Calendars per account | 30 |
 | Live records per account | 10,000, and 50,000 with deletion markers |
-| Stored text per account | 20 MB, about 40 times a typical student |
+| Stored text per account | 20 MB, about 40 times a typical student. A full account refuses new records, never a deletion, and takes edits up to 40 MB |
 | One record | 64 kB (1 kB is 1,024 bytes) |
 | One request, one answer page | 1 MB |
-| Requests per account | 60 a minute |
+| Requests per account | 60 a minute for sync, and 60 to read the account. 10 to start it, to delete it, to end the other sessions, and to match calendars |
 | Tokens in one request for matching calendars | 100 |
 | Ids in `replaces` | The server reads the last 500. More are never refused |
+| Ids in one request, of changes and in their `replaces` | 5,000. The server applies the first changes, and the others wait for the next request, as when a page is full |
 | Record id | 1 to 512 bytes in UTF-8 |
 | What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
 | Emoji | 32 characters |
@@ -289,7 +290,7 @@ The server, in one transaction:
 5. locks the account row, and repeats steps 2 and 3 on the locked row;
 6. when the records above the position of the device do not fit in one page, answers the first page and applies nothing;
 7. else applies the changes in order ([D02](decisions/D02-conflict-rules.md)), giving each changed record the next version.
-   It skips those already accepted, remembers the new ones, and stops when the page is full;
+   It skips those already accepted, remembers the new ones, and stops when the page is full or at 5,000 ids;
 8. reads the records of the page, while it still holds the lock. The first page of a
    download from position zero also carries the list of restores.
    The last page carries `count`, the number of live records of the account.

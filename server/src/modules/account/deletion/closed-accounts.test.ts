@@ -5,7 +5,7 @@ import request from "supertest"
 import { DeletionApp } from "test-utils/account/deletion-app"
 
 describe("GET /v1/closed-accounts/{id}", () => {
-  const test = new DeletionApp()
+  const test = new DeletionApp({ countsRequests: true })
   beforeAll(() => test.start())
   afterAll(() => test.stop())
 

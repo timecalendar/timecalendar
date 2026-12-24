@@ -5,6 +5,7 @@ import { AccountTokenVerifier } from "modules/account/identity/account-token-ver
 import { getPerson } from "modules/account/person"
 import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
+import { noRateLimit } from "test-utils/account/no-rate-limit"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -35,7 +36,7 @@ describe("the metrics of the requests about an account", () => {
       )
     app = await createTestApp(
       { imports: [AccountModule] },
-      { overrides: [tokens.override] },
+      { overrides: [tokens.override, noRateLimit] },
     )
   })
   beforeEach(async () => {
