@@ -71,6 +71,25 @@ const eraseAsAgreed = async (tab: Tab) => {
   const revision = await revisionOf(tab)
   expect(await engine.signOut("remove", revision)).toEqual({ step: "done" })
 }
+type Engine = ReturnType<typeof engineOf>
+const identityOf = (student: string) =>
+  ({
+    person: personOf(student),
+    method: "email",
+    address: null,
+  }) as unknown as Parameters<Engine["beginJoin"]>[0]
+/** An engine whose student has no account on our server yet. */
+const engineBeforeJoining = (tab: Tab, student: string) =>
+  engineOf(tab, {
+    compare,
+    network: {
+      readAccount: () =>
+        Promise.resolve({
+          status: "ok",
+          answer: { status: "none", person: personOf(student) },
+        }),
+    },
+  } as unknown as Parameters<typeof engineOf>[1])
 const none = () => Promise.resolve()
 
 beforeEach(() => {
@@ -157,11 +176,11 @@ describe("the cookie of a sign-out", () => {
 })
 
 describe("the calendar of before, put back", () => {
-  const joinWithCopy = async (tab: Tab) => {
+  const joinWithCopy = async (tab: Tab, savedAt = new Date().toISOString()) => {
     await tab.note("Algo", "Private before")
     await tab.signIn("A")
     await tab.apply(
-      { do: "setAside", savedAt: new Date().toISOString() },
+      { do: "setAside", savedAt },
       { do: "remember", memory: JOINED },
     )
     const engine = engineOf(tab)
@@ -191,6 +210,25 @@ describe("the calendar of before, put back", () => {
       expect(await next.notes()).toEqual(notes)
     },
   )
+
+  it("has the date of the answer until it is back, and is no older copy then", async () => {
+    const tab = await open()
+    const savedAt = new Date().toISOString()
+    const putBack = await joinWithCopy(tab, savedAt)
+    passTime(10 * DAY)
+    await tab.note("Algo", "Private in the account")
+    expect((await tab.storage().read([])).setAside).toEqual({ savedAt })
+    await putBack()
+    await tab.close()
+    signInBrowser("B")
+    const next = await open()
+    const engine = engineBeforeJoining(next, "B")
+    await engine.start()
+    expect(await engine.beginJoin(identityOf("B"))).toMatchObject({
+      step: "ask",
+      sheet: { onDevice: { subjects: 1 }, replaces: null },
+    })
+  })
 
   it("is erased by a page that slept for 31 days", async () => {
     const tab = await open()
@@ -313,19 +351,9 @@ describe("the account kept here, next to a page of the same student", () => {
   it("is left alone by a sign-in that is cancelled", async () => {
     const inMemory = await open()
     await inMemory.signIn("A", false)
-    const engine = engineOf(inMemory, {
-      compare,
-      network: {
-        readAccount: () =>
-          Promise.resolve({
-            status: "ok",
-            answer: { status: "none", person: personOf("A") },
-          }),
-      },
-    } as unknown as Parameters<typeof engineOf>[1])
+    const engine = engineBeforeJoining(inMemory, "A")
     await engine.start()
-    const identity = { person: personOf("A"), method: "email", address: null }
-    const asked = await engine.beginJoin(identity as never)
+    const asked = await engine.beginJoin(identityOf("A"))
     expect(asked.step).toBe("ask")
     const kept = await open()
     await kept.signIn("A")
