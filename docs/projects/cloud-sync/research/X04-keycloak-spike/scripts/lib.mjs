@@ -101,9 +101,15 @@ function localRealm(realm, overrides) {
   return { ...file, realm, users: file.users.filter((u) => u.serviceAccountClientId), ...overrides }
 }
 const mine = [] // realms created by this process: the mock provider keys its next user by realm
+if (local) {
+  const dropMine = async () => { for (const realm of mine.splice(0)) await admin("DELETE", `/${realm}`) }
+  process.on("beforeExit", dropMine)
+  process.on("uncaughtException", async (error) => { console.error(error); await dropMine().catch(console.error); process.exit(1) })
+}
 export async function createRealm(realm, overrides, { profile = PROFILE_HIDDEN_NAMES } = {}) {
+  if (local) realm += `-${crypto.randomUUID().slice(0, 8)}` // another checkout may run the same script
   mine.push(realm)
-  await admin("DELETE", `/${realm}`).catch(() => {})
+  if (!local) await admin("DELETE", `/${realm}`).catch(() => {})
   await admin("POST", "", local ? localRealm(realm, overrides) : realmTemplate(realm, overrides))
   if (profile && !local) await admin("PUT", `/${realm}/users/profile`, profile)
   return realm

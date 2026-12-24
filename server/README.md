@@ -72,8 +72,8 @@ curl -H "Authorization: Bearer $TOKEN" \
 A test can import the same functions (`createRealm`, `createStudent`, `signIn`,
 `refresh`, `dropRealm`). **The shared realm is for everybody**: make your own
 student with `--new`, and your own realm for short sessions. Never change the
-session lengths of the shared realm. A forgotten test realm goes away the next
-time somebody makes one, after a day.
+session lengths of the shared realm. Remove a realm you made with `--drop-realm`:
+the script cannot know whether another test still uses it.
 
 ### From a phone
 
@@ -122,28 +122,21 @@ Two clients have a secret. The local values, for the settings that will hold the
 
 The API, the website and the phone app never contact the login server at start.
 To leave it out, for example offline or on a computer short of memory (it uses
-up to 900 MB), run `TIMECALENDAR_LOGIN=off pnpm worker up`. To stop one that
-runs, for every checkout and until the next `pnpm worker up`:
+up to 900 MB), run `TIMECALENDAR_LOGIN=off pnpm worker up`.
 
-```sh
-docker compose -p timecalendar -f server/docker-compose.worker.yml \
-  stop keycloak mailbox stand-ins
-```
+Only `pnpm worker up` starts the shared one. Never start or stop it with
+`docker compose`: every checkout uses it, and a container started from your
+checkout breaks when that folder goes away. For a login server to stop and
+change as you like, start your own.
 
-To start it without an environment:
-
-```sh
-docker compose -p timecalendar -f server/docker-compose.worker.yml \
-  up --detach --no-recreate keycloak
-```
-
-### Change it
+### Change it, or have your own
 
 Keycloak reads `keycloak/realm/timecalendar.json` once, when its container is new.
 After a merge that changes the file, `--reset-realm` applies it: every checkout
 loses the students and sessions made since.
 
-On a branch, use a login server of your own, on other ports:
+On a branch, use a login server of your own, on other ports and in a project of
+its own:
 
 ```sh
 export TIMECALENDAR_KEYCLOAK_PORT=38293 TIMECALENDAR_MAILBOX_PORT=38294 \
