@@ -1,12 +1,12 @@
-import type { TaskTarget } from "../../business/tasks"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import type { TaskTarget } from "../business/tasks"
+import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import {
   DATABASES,
   NETWORKS,
   openStoryWorkspace,
   refreshStory,
   WEB,
-} from "../../testing/storyWorkspace"
+} from "./storyWorkspace"
 
 const add = async (
   event: Omit<TaskTarget, "calendarId">,

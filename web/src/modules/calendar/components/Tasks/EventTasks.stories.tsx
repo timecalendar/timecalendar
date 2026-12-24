@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, userEvent, waitFor } from "storybook/test"
 import { inEnglish, withToasts } from "../../testing/storyWorkspace"
 import { STORY_NOW } from "../storyFixtures"
-import { openStoryTasks } from "./storyTasks"
+import { openStoryTasks } from "../../testing/storyTasks"
 import { TasksStory } from "./TasksStory"
 
 const TEXTS = [

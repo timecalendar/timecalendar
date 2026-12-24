@@ -132,6 +132,25 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
 - `e2e/account-storage.spec.ts` runs the real store in three browsers, in a page
   without a screen (`e2e/account-page.ts`).
 
+### The screens of the account
+
+`src/modules/account/` holds every screen of the optional account, with the texts
+of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
+
+- The switch is `VITE_ACCOUNT_SIGN_IN`: only `on` turns it on. Off, `AccountGate`
+  does nothing, and the code of the screens is not downloaded.
+- `data/accountSource.ts` is the one place that connects them: `openAccount()`
+  gives the sync client and the session, or `null`. It gives `null` today, so
+  even with the switch on nothing is shown.
+- The calendar mentions the account in a few places only, listed in
+  `places.test.tsx`. They take the components from `useAccountScreens()`, which is
+  `null` without an account, and never import `screens.ts`.
+- When the account leaves this browser (sign-out here or in another tab, somebody
+  else's session, deletion), `AccountProvider` renders `AccountGone` in place of
+  the calendar, so nothing of it stays mounted, until `session.left.close()`.
+- Stories and tests use the stand-in client of `@timecalendar/client-core` through
+  `testing/`. Nothing else may import it: a test checks it.
+
 ## Getting started
 
 From the repository root, install the workspace and build the API client types:
@@ -160,6 +179,9 @@ names are still accepted as fallbacks when the `VITE_*` value is unset.
 `OIDC_ISSUER` and `OIDC_CLIENT_ID` are for the web server only: `readOidcEnv()`
 from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser. No
 page uses them yet. Values: [server/README.md](../server/README.md).
+
+`VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
+(see "The screens of the account").
 
 ## Container image
 
@@ -194,7 +216,7 @@ docker run --rm -p 3000:3000 \
 
 - `src/app/` — file-based routes (thin: loader, `head`, layout), generated
   into `src/routeTree.gen.ts`
-- `src/modules/` (home, about, school, assistant, calendar, support,
+- `src/modules/` (home, about, school, assistant, calendar, account, support,
   privacy-policy): feature modules; the calendar kit's stories live next to its
   components
 - `src/components/` — cross-module UI: layouts, navigation, links, error and

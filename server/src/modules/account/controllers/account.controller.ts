@@ -1,18 +1,24 @@
-import { Controller, Get, HttpCode, Post } from "@nestjs/common"
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { RequiresSync } from "modules/account/access/requires-sync"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import { AccountException } from "modules/account/errors/account.exception"
-import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
+import type { AccountIdentity } from "modules/account/identity/account-identity"
+import {
+  SignedInPerson,
+  SignedInRoute,
+} from "modules/account/identity/account-identity.decorators"
 import {
   AccountState,
   StartAccountRequest,
 } from "modules/account/models/account-state.model"
-import { NotOffered } from "modules/account/not-offered.guard"
+import { AccountService } from "modules/account/services/account.service"
 
 @Controller("v1/account")
 @ApiTags("Accounts")
-@NotOffered()
+@RequiresSync({ anyVersion: true })
 export class AccountController {
+  constructor(private readonly accounts: AccountService) {}
+
   @Get()
   @SignedInRoute()
   @ApiOperation({ summary: "Say whether the person signed in has an account" })
@@ -23,8 +29,8 @@ export class AccountController {
     "SYNC_PAUSED",
     "NOT_OFFERED",
   )
-  getAccount(): Promise<AccountState> {
-    throw new AccountException("NOT_OFFERED")
+  getAccount(@SignedInPerson() person: AccountIdentity): Promise<AccountState> {
+    return this.accounts.getState(person)
   }
 
   @Post()
@@ -47,7 +53,10 @@ export class AccountController {
     "NEW_ACCOUNTS_PAUSED",
     "NOT_OFFERED",
   )
-  startAccount(): Promise<AccountState> {
-    throw new AccountException("NOT_OFFERED")
+  startAccount(
+    @SignedInPerson() identity: AccountIdentity,
+    @Body() { person }: StartAccountRequest,
+  ): Promise<AccountState> {
+    return this.accounts.start(identity, person)
   }
 }

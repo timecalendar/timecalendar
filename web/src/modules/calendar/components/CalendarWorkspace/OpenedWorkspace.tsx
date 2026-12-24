@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import { useMemo, useState } from "react"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import { collectGoneExams } from "../../business/hiddenClasses"
 import { useEventSelection } from "../../business/useEventSelection"
 import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
@@ -30,6 +31,7 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar"
 
 /** The workspace once it is read: the timetable, or the first visit. */
 export function OpenedWorkspace() {
+  const account = useAccountScreens()
   const mobile = useIsMobile()
   const now = useNow()
   const preferences = useWorkspaceStore((state) => state.preferences)
@@ -84,6 +86,7 @@ export function OpenedWorkspace() {
           onNewEvent={newEvent}
         />
         <WorkspaceNotices withoutStorage={!hasTimetable} />
+        {account && <account.AccountNotice />}
         {hasTimetable && calendars.length === 0 && (
           <NoCalendarNoticeUI
             onAddCalendar={() => dialogs.openAddDialog("school")}

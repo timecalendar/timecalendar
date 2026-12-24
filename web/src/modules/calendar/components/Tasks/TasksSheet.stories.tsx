@@ -6,7 +6,7 @@ import {
   withToasts,
 } from "../../testing/storyWorkspace"
 import { STORY_NOW } from "../storyFixtures"
-import { openStoryTasks } from "./storyTasks"
+import { openStoryTasks } from "../../testing/storyTasks"
 import { TasksStory } from "./TasksStory"
 
 const meta = {
