@@ -385,9 +385,42 @@ describe("FetchService", () => {
       const url = adeUrl("univ-brest.fr").replace("adelb", "ade")
 
       expect(await fetchWith(url)).toContain("&projectId=3&")
-      expect(await fetchWith(url, "univrennes1")).toContain("&projectId=3&")
+      expect(await fetchWith(url, "ubo")).toContain("&projectId=3&")
+      expect(await fetchWith(url.replace("=-1&", "=%2D1&"))).toContain(
+        "&projectId=3&",
+      )
+      expect(
+        await fetchWith(url.replace(/resources=12345&(projectId=-1)/, "$1")),
+      ).toContain("?projectId=3&")
       expect(await fetchWith(url.replace("=-1&", "=7&"))).toContain(
         "&projectId=7&",
+      )
+    })
+
+    it("keeps the project of a link that only mentions Brest", async () => {
+      const url = `${adeUrl("example.com")}&from=ade.univ-brest.fr`
+
+      expect(await fetchWith(url)).toContain("&projectId=-1&")
+      expect(await fetchWith(url, "ubo")).toContain("&projectId=-1&")
+    })
+
+    it.each([
+      ["https://adelb.univ-lyon1.fr/a.ics", "univlyon1"],
+      ["https://upplanning.appli.univ-poitiers.fr/a.ics", "univpoitiers"],
+      ["https://ade.univ-brest.fr/a.ics", "ubo"],
+      ["https://example.com/a.ics", "ubo"],
+    ])("gives %s of a Brest student the rules of %s", async (url, school) => {
+      icalFetcher.fetch.mockResolvedValueOnce([
+        fetcherCalendarEventFactory.build(),
+      ])
+      const debug: Record<string, unknown> = {}
+      await service.fetchEvents({ url }, "ubo", debug)
+      expect(debug.strategy).toBe(school)
+    })
+
+    it("reads webcal in capitals", async () => {
+      expect(await fetchWith("WebCal://plannings.ube.fr/a.ics")).toBe(
+        "https://plannings.ube.fr/a.ics",
       )
     })
 

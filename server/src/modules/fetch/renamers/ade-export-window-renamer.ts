@@ -26,7 +26,8 @@ const withWindow = (
   ])
   const parameters: string[] = []
   for (const parameter of query.split("&")) {
-    const [name = ""] = new URLSearchParams(parameter).keys()
+    // The "&" keeps a name that starts with "?", which the class would drop.
+    const [name = ""] = new URLSearchParams(`&${parameter}`).keys()
     if (missing.has(name)) {
       parameters.push(`${name}=${missing.get(name)}`)
       missing.delete(name)
@@ -66,10 +67,8 @@ export class AdeExportWindowRenamer implements UrlRenamer {
       return url
     }
 
-    parsedUrl.search = withWindow(
-      parsedUrl.search.slice(1),
-      getAdeExportWindow(this.currentDate()),
-    )
+    const query = parsedUrl.search.slice(1)
+    parsedUrl.search = `?${withWindow(query, getAdeExportWindow(this.currentDate()))}`
     return parsedUrl.toString()
   }
 }

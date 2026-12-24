@@ -17,7 +17,6 @@ import upecStrategy from "modules/fetch/schools/upec/upec-strategy"
 const strategies = [
   enseaStrategy,
   esieeStrategy,
-  uboStrategy,
   univamuStrategy,
   univangersStrategy,
   univbourgogneStrategy,
@@ -30,6 +29,9 @@ const strategies = [
   univrouenStrategy,
   univsmbStrategy,
   upecStrategy,
+  // The first match wins, by school or by link. Last, so that a student of Brest
+  // who imports from another school keeps the rules of that school.
+  uboStrategy,
 ]
 
 export default strategies

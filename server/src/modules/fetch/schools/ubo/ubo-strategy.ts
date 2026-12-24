@@ -1,22 +1,28 @@
-import { ReplaceUrlRenamer } from "modules/fetch/renamers/replace-url-renamer"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
-const BREST_ADE_HOST = "ade.univ-brest.fr"
-
-// Some Brest exports carry the project -1, which their server does not know.
-const projectRenamer = new ReplaceUrlRenamer(
-  /&projectId=-1(?=&|#|$)/,
-  "&projectId=3", // 2025-2026
-)
+const isBrestAde = (url: string) => {
+  try {
+    return new URL(url).hostname === "ade.univ-brest.fr"
+  } catch {
+    return false
+  }
+}
 
 const uboStrategy = new SchoolStrategy({
   school: "ubo",
-  match: [BREST_ADE_HOST],
+  match: [({ source }) => isBrestAde(source.url)],
   urlRenamers: [
     {
-      // A student of Brest can also import the calendar of another server.
+      // Some Brest exports carry the project -1, which their server does not
+      // know. A student of Brest can also import from another server, where the
+      // project is left alone.
       rename: (url) =>
-        url.includes(BREST_ADE_HOST) ? projectRenamer.rename(url) : url,
+        isBrestAde(url)
+          ? url.replace(
+              /([?&]projectId=)(?:-|%2D)1(?=&|#|$)/i,
+              (_, parameter) => `${parameter}3`, // 2025-2026
+            )
+          : url,
     },
   ],
 })

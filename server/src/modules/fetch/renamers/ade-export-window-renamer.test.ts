@@ -103,6 +103,12 @@ describe("AdeExportWindowRenamer", () => {
     )
   })
 
+  it("keeps a parameter whose name only looks like a date", () => {
+    expect(rename(`${anonymousUrl}??firstDate=1&nbWeeks=4&calType=ical`)).toBe(
+      `${anonymousUrl}??firstDate=1&calType=ical&firstDate=2025-08-25&lastDate=2027-08-25`,
+    )
+  })
+
   it("keeps the comma between two groups when it replaces nbWeeks", () => {
     expect(
       rename(
