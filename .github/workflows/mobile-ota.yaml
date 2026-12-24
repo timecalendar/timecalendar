@@ -8,6 +8,9 @@ run-name: "Mobile updates: ${{ github.event_name == 'push' && 'publish to previe
     paths:
       - mobile/**
       - client-core/**
+      # The app contains neither.
+      - "!client-core/test/**"
+      - "!client-core/examples/**"
       - "!**.md"
   workflow_dispatch:
     inputs:
@@ -305,6 +308,21 @@ jobs:
             echo "ref=$sha"
             echo "rollout=$rollout"
           } >> "$GITHUB_OUTPUT"
+
+      # From the revision of this workflow, not from the commit it checks.
+      - name: Checkout the release check
+        if: inputs.channel == 'production' && inputs.action == 'publish'
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: mobile/scripts
+
+      - name: Require the phone checks on this commit
+        if: inputs.channel == 'production' && inputs.action == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.target.outputs.ref }}
+        run: node mobile/scripts/check-release.js --commit "$COMMIT"
 
   preview-dispatch:
     name: Publish to preview
