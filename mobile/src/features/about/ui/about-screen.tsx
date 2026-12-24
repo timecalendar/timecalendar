@@ -14,6 +14,7 @@ import {
   NativeListSection,
 } from "@/components/chrome"
 import {
+  privacyUrlForLanguage,
   readApplicationInfo,
   readUpdateInfo,
   type UpdateInfo,
@@ -22,19 +23,9 @@ import { recordUnknownError } from "@/firebase"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 const UNKNOWN_VALUE = "—"
-const PRIVACY_URLS = {
-  fr: "https://timecalendar.app/privacy-policy",
-  en: "https://timecalendar.app/privacy-policy/en",
-} as const
 const CONTACT_URL = "mailto:hello@timecalendar.app"
 const SAMUEL_URL = "https://www.samuelprak.fr/"
 const EDDY_URL = "https://www.eddymonnot.com/"
-
-function privacyUrlForLanguage(language: string): string {
-  return language.toLowerCase().startsWith("fr")
-    ? PRIVACY_URLS.fr
-    : PRIVACY_URLS.en
-}
 
 function formatUpdatePublishedAt(
   date: Date,
