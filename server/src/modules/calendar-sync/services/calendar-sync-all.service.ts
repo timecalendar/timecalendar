@@ -132,7 +132,7 @@ export class CalendarSyncAllService {
   }
 
   /**
-   * Fast HTTP path for `POST /calendars/sync`:
+   * Fast HTTP path of the two calendar sync routes:
    *  1. One lightweight metadata query checks due status AND reads `ctid` versions
    *     without touching megabytes of `calendar_content.events`.
    *  2. Only due calendars run upstream fetch/parse/diff/persist.
@@ -142,7 +142,7 @@ export class CalendarSyncAllService {
   async syncAllForUserSerialized(
     { tokens }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
-    wantsGzip = false,
+    { wantsGzip = false, withStatuses = false } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
@@ -150,8 +150,6 @@ export class CalendarSyncAllService {
       let counts = { selected: 0, started: 0, completed: 0 }
       try {
         const now = new Date()
-        const metadataEvictionGeneration =
-          this.calendarService.getCacheEvictionGeneration?.()
         const metadata = await withCalendarSyncSpan(
           "calendar_sync.candidate_selection",
           () =>
@@ -230,11 +228,8 @@ export class CalendarSyncAllService {
               this.calendarService.findCalendarsForPublicSerialized(tokens, {
                 preloadedMetadata:
                   dueCalendars.length === 0 ? metadata : undefined,
-                evictionGeneration:
-                  dueCalendars.length === 0
-                    ? metadataEvictionGeneration
-                    : undefined,
                 wantsGzip,
+                withStatuses,
               }),
             ),
           ),
