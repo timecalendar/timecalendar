@@ -74,7 +74,6 @@ const TEXTS: Readonly<Record<string, string>> = {
   "home:features.today.alt": "the word in another sense",
   "home:privacy.body": "says that there is none",
   "home:privacy.title": "says that there is none",
-  "privacyPolicy:hosting.intro": "the word in another sense",
   "privacyPolicy:rights.body": "says that there is none",
   "privacyPolicy:summary.points.noAccount": "says that there is none",
   "school:about.why.highlights.noAccount": "says that there is none",
