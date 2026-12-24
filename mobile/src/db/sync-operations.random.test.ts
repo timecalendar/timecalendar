@@ -13,9 +13,8 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { readDevice } from "@/test-support/sync-device"
 
-import { writeSyncOperations } from "./index"
+import { syncStorage, writeSyncOperations } from "./index"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -42,7 +41,6 @@ const serverCalendar = (id: string): CalendarOnServer => ({
   token: `token-${id}`,
   name: `Server ${id}`,
   schoolName: null,
-  schoolId: null,
   lastUpdatedAt: "2026-12-01T00:00:00Z",
   createdAt: "2026-09-01T00:00:00Z",
 })
@@ -165,10 +163,9 @@ describe("against the storage in memory", () => {
         await memory.apply(seedDevice, (await memory.read("all")).revision)
         write(seedDevice)
         const first = await memory.read("all")
-        expect([seed, sorted(readDevice().records)]).toEqual([
-          seed,
-          sorted(first.records),
-        ])
+        expect([seed, sorted((await syncStorage.read("all")).records)]).toEqual(
+          [seed, sorted(first.records)],
+        )
 
         let count = 0
         const operations = compare({
@@ -183,7 +180,8 @@ describe("against the storage in memory", () => {
         await memory.apply(operations, first.revision)
         write(operations)
         const expected = await memory.read("all")
-        const { records, queue, offers, setAside } = readDevice()
+        const { records, queue, offers, setAside } =
+          await syncStorage.read("all")
         expect([seed, sorted(records)]).toEqual([
           seed,
           sorted(expected.records),

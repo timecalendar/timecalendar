@@ -1,4 +1,5 @@
 import type { SyncOperation } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import {
   and,
   asc,
@@ -19,9 +20,9 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { createSyncOperationWriter } from "./sync-operations"
 import { subscribeToTableChanges, trackTableChanges } from "./table-changes"
-import { createRecordWriter, type WriteOptions } from "./write-records"
+import type { WriteOptions } from "./write-records"
+import { createWriters } from "./writers"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -50,11 +51,12 @@ export const legacyMigrationRepository = createMigrationRepository(
 
 // Every edit of the student goes through `writeStudentEdits`, and everything else
 // that writes the same data through `writeDeviceData`. The paths that use neither
-// yet are listed in write-paths.json.
-export const { writeStudentEdits, writeDeviceData, readRecord } =
-  createRecordWriter(db)
-
-const writeOperations = createSyncOperationWriter({ writeDeviceData })
+// yet are listed in write-paths.json. `syncStorage` is what the sync engine reads
+// and writes. With an account, `queueEdit` records each edit in the same
+// transaction: check-release.js lets no build and no update leave without it.
+const writers = createWriters(db, queueEdit)
+export const { writeStudentEdits, writeDeviceData, readRecord, syncStorage } =
+  writers
 
 /**
  * What the sync engine decided, in order and in one transaction: all of it, or
@@ -64,7 +66,9 @@ export function writeSyncOperations(
   operations: readonly SyncOperation[],
   { tx, now = new Date() }: WriteOptions = {},
 ): void {
-  ;(tx ?? db).transaction((open) => writeOperations(open, operations, now))
+  ;(tx ?? db).transaction((open) =>
+    writers.writeOperations(open, operations, now),
+  )
 }
 
 export function resetBackendDatabase(): void {

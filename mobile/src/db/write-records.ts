@@ -163,8 +163,8 @@ export interface ReducedEdit {
   isRepair?: true | undefined
 }
 
-/** What an account adds inside these functions (T26). Nothing does today. */
-interface AccountHooks {
+/** What an account adds inside these functions (account-hooks.ts). */
+export interface AccountHooks {
   /**
    * Runs before each edit of the student that changes something, in the same
    * transaction. `rows` holds the item as it is, if it exists, and the tasks of an
@@ -173,7 +173,7 @@ interface AccountHooks {
   beforeEdit?: (
     edit: ReducedEdit,
     context: {
-      tx: Writer
+      tx: Transaction
       now: string
       rows: readonly { kind: RecordKind; row: Row }[]
     },
@@ -182,7 +182,7 @@ interface AccountHooks {
    * The id of an item that an undo brings back. The same one, except when the
    * account already has its deletion, or that of the event which owns it.
    */
-  idOfRestored?: (edit: Restored, tx: Writer) => string
+  idOfRestored?: (edit: Restored, tx: Transaction) => string
 }
 
 type Restored = Extract<StudentEdit, { do: "create" }>
@@ -196,7 +196,7 @@ interface TaskList {
 }
 
 interface Context {
-  tx: Writer
+  tx: Transaction
   now: string
   byStudent: boolean
   hooks: AccountHooks
@@ -762,7 +762,7 @@ export function createRecordWriter(
     // The database has the same methods, and would save each write on its own.
     if (tx && typeof tx.rollback !== "function")
       throw new TypeError("tx is not a transaction")
-    const apply = (writer: Writer): WriteResult => {
+    const apply = (writer: Transaction): WriteResult => {
       const context: Context = {
         tx: writer,
         now: now.toISOString(),
