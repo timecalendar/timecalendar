@@ -235,7 +235,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
   {
     name: "keeps the kinds and the fields of a newer version as they came",
     run: async ({ storage }) => {
-      const newer = [
+      const newer: readonly LocalRecord[] = [
         { ...EVENT, fields: { ...EVENT.fields, mood: { value: [1, null] } } },
         { kind: "grade", record: "algèbre", fields: { value: 15.5 } },
       ]
