@@ -195,7 +195,7 @@ The screen always shows the method and address, then one of these lines.
 Two devices that change different things: silent. Two devices that change the same field: silent.
 
 A deletion on one device that throws away text typed on another: one line, once, on each device that held the
-item.
+item. An item that lived again and was deleted with another text has one line for each text.
 
 > « Dentiste » a été supprimé, mais vous l'aviez modifié sur un autre appareil. [Restaurer]
 > "Dentist" was deleted, but you had changed it on another device. [Restore]

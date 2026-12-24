@@ -19,6 +19,7 @@ import {
   restoreServer,
   script,
   signIn,
+  signOut,
   step,
   sync,
   TASK,
@@ -98,7 +99,101 @@ const closed: Extract<Action, { a: "closeOffer" }> = {
   n: FIRST,
 }
 
+/** The lines of a device, the last one first, all of them open. */
+const lastFirst =
+  (d: number, ...texts: readonly string[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.offers ?? []).toSorted((a, b) =>
+      a.offeredAt < b.offeredAt ? 1 : -1,
+    )
+    demand(
+      found.every((one) => !one.closed) &&
+        JSON.stringify(found.map(({ fields }) => fields.title)) ===
+          JSON.stringify(texts),
+      `device ${d} to offer ${texts.join(", then ")}`,
+      found,
+    )
+  }
+/**
+ * Phone 1 offers "mine", for an event that it deleted while it was signed out.
+ * The event is back when it signs in, and nobody restored the server.
+ */
+const deletedWhileSignedOut = (
+  ...before: readonly Action[]
+): readonly Action[] => [
+  typeTask(1, "task mine"),
+  remove(0, 1),
+  sync(0),
+  sync(1),
+  type(1, "mine"),
+  signOut(1),
+  remove(1),
+  ...before,
+  signIn(1),
+  sync(1),
+  sync(0),
+]
+
 const TWO_LINES: readonly Case[] = [
+  define(
+    "two lines: the earlier text again, and its line is the last one, open",
+    script(
+      [EVENT],
+      1,
+      [
+        ...throwAway("first"),
+        closed,
+        ...comesBack,
+        ...throwAway("second"),
+        wait(24),
+        ...comesBack,
+        ...throwAway("first"),
+      ],
+      { devices: 3 },
+    ),
+    {
+      check: all(
+        lastFirst(0, "first", "second"),
+        lastFirst(1, "first", "second"),
+        lastFirst(2, "first", "second"),
+      ),
+    },
+  ),
+  define(
+    "two lines: without a restore, the event was deleted while signed out",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        ...deletedWhileSignedOut(),
+        sync(2),
+        type(0, "other"),
+        sync(0),
+        remove(2),
+        sync(2),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+    { check: lines(1, "other", "mine") },
+  ),
+  define(
+    // D02, loss 10. The new line takes the place of the closed one.
+    "two lines: closed, and lost when the event is deleted here with a task offered",
+    script([EVENT, TASK], 2, [
+      ...deletedWhileSignedOut({ ...closed, d: 1 }),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      typeTask(1, "other task"),
+      remove(0, 1),
+      sync(0),
+      sync(1),
+      remove(1),
+      sync(1),
+    ]),
+    { breaks: "TEXT" },
+  ),
   define(
     "two lines: two devices restore the earlier text, and there is one event",
     script(

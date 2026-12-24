@@ -83,10 +83,10 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
-After a restore of the server, one item can have two texts to offer: one that was thrown away before, or that the restore
-took and a device still shows, and the one of a new deletion. Nothing says which was typed last, so the device offers both,
-each in a line of its own with its own 30 days, and never one text in two lines. [Restaurer] on the earlier line creates
-an item of its own, the same on every device.
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then be
+deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed last, so
+the device offers each of them, in a line of its own with its own 30 days, and never the same text in two lines. [Restaurer] on
+an earlier line creates an item of its own. Two devices that restore the same earlier text write the same item.
 
 Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
 ([D04](D04-joining-and-leaving.md)).
@@ -134,6 +134,9 @@ all. A task deleted for itself is offered alone.
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
    and removed its data before it heard of the restore.
+10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
+    out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
+    place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -194,3 +197,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D02, amendment (one line for each text of an item, and a tenth loss, the text of a closed line): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-lines-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `f8d567f3`

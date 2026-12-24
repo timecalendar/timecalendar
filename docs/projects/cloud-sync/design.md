@@ -392,14 +392,16 @@ work as follows.
   dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
-- A line never loses its text to a newer one. After a restore of the server, an item that is offered may live again, then be
-  deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, with the
-  date of its first offer, under an id made from its text, the same on every device. A text that the restore took, and that this
-  device still shows or sends back, gets such a line too. When the item shows an earlier text again, the two lines become one.
-- The tasks of the event stay in the line of the event. An earlier text of a task is one more task there. A new text that comes
-  into a closed line opens it, and starts its 30 days again.
+- A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
+  deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
+  closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
+  the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
+  earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
+  aside.
+- The tasks of the event stay in the line of the event. An earlier text of a task is one more task there. A line that receives a
+  text it never offered opens again, and starts its 30 days again.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
-  is created there. When the student closed the line instead, it joins the closed entry.
+  is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase uses
