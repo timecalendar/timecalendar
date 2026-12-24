@@ -201,9 +201,13 @@ describe("searchEvents", () => {
       }),
     )
     const search = createEventSearch(many)
-    expect(search("math", NOW)).toHaveLength(SEARCH_RESULT_LIMIT)
-    expect(search("", NOW)).toHaveLength(SEARCH_RESULT_LIMIT)
-    expect(search("", NOW)[0]).toBe(many[0])
+    for (const query of ["math", ""]) {
+      const { first, rest } = search(query, NOW)
+      expect(first).toHaveLength(SEARCH_RESULT_LIMIT)
+      expect([...first, ...rest]).toHaveLength(120)
+      expect(new Set([...first, ...rest])).toEqual(new Set(many))
+    }
+    expect(search("", NOW).first[0]).toBe(many[0])
   })
 
   it("caps occurrences per course so one weekly lecture cannot crowd out other courses", () => {

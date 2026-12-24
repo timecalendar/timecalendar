@@ -1,10 +1,11 @@
 import SearchRounded from "@mui/icons-material/SearchRounded"
 import Box from "@mui/material/Box"
 import InputBase from "@mui/material/InputBase"
-import type { KeyboardEvent } from "react"
+import type { KeyboardEvent, Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 export type SearchFieldUIProps = {
+  inputRef: Ref<HTMLInputElement>
   label: string
   query: string
   onQueryChange: (query: string) => void
@@ -18,6 +19,7 @@ export type SearchFieldUIProps = {
 
 /** The palette's combobox field and its close key hint. */
 export function SearchFieldUI({
+  inputRef,
   label,
   query,
   onQueryChange,
@@ -48,6 +50,7 @@ export function SearchFieldUI({
       <SearchRounded sx={{ color: "text.secondary" }} aria-hidden />
       <InputBase
         autoFocus
+        inputRef={inputRef}
         fullWidth
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
