@@ -27,6 +27,10 @@ Edits made in two tabs are both kept, a full storage is announced, and a student
 
 **Depends on:** limits and text cleaning come from the package of T04.
 
+**Known limit:** the website cuts titles and class ids at 300 characters, and an edit keeps the key made from the cut
+text, as today. Two long titles that start the same share their edits. The timetable keeps the whole texts. T45 converts
+the subjects before anything is sent.
+
 ## Definition of done
 
 - Nothing writes `tc_web_workspace_v1` any more.

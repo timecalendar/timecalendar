@@ -20,6 +20,9 @@ a stand-in of the sync client are in `client-core/`, and nobody has to wait for 
 
 - The six kinds with their record ids, fields and limits, and the request and answer of `POST /v1/sync` with every result
   and error code, exactly as in [design.md](../../design.md).
+- Long titles: the design allows 500 characters for a title and 512 bytes for an id, and real school titles reach 1,258
+  characters. The contract says which limit applies to the title of the school, what becomes of a subject or a mark whose key would
+  be too long, and gives an example of each.
 - One file of example messages, `client-core/examples/sync.json`: each kind, each result, several pages, a restore, a
   refused field, a discarded text, a field and a kind from a newer version. The engine (T19) and the server (T20) both
   run it.

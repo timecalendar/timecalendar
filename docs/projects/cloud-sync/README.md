@@ -131,6 +131,10 @@ any single merge, and accounts stay hidden without the switch.
   Edits: repeat the product QA on that head, state the limit in the pull request and the ticket, and propose a separate
   ticket for notifications to the owner without starting it
 
+- T11, edits on titles longer than 300 characters keep today's key: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-T11-long-titles-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence head
+  `d750e72b` of #735. Edits: one function for each key, the conversion of subjects written in T45, the rules for old marks
+  written in T12
 - Direction for the roadmap: given by human (owner), 2026-12-24; T3 Code thread "Local vs. Cloud Sync". "actually we do want
   to develop the sync system before 4.0.0 [...] to what extent can we dev it and parallelize tasks?". Then, on the first answer:
   "can we build a strategy or rework the roadmap so we have less tickets, more tickets in parallel, and more "reconciliation

@@ -19,6 +19,9 @@ From a class, a student hides this one or every class with that name, can undo, 
 
 - Menu on a class, dialog for the scope, undo, list with "show again", button with a count.
 - Exam marks take the same stored shape, with a copy of the class, and follow it when it moves.
+- A new mark on a class gets the key of [D06](../../decisions/D06-class-identity.md), made from the whole id and title of
+  the school, never from cut texts.
+- Classes of every calendar are searched, hidden calendars included, once the saved calendars are loaded.
 - Hidden classes leave the grid, the agenda, the search and the printed page.
 - Texts in French and English, focus returned after each dialog.
 
@@ -26,7 +29,15 @@ From a class, a student hides this one or every class with that name, can undo, 
 
 ## Definition of done
 
-- A hidden or exam mark made today by id is converted once, without loss.
+- An exam mark made today by id receives the copy of its class once, without loss. Its key never changes, so undo, an open
+  sheet and an old tab still reach it.
+  - Its id may be cut at 300 characters: compare it with the cut id of each class.
+  - The copy is filled only when exactly one class of all saved calendars matches, inside the write, after the import and
+    before the edit. It is not a step of undo. A copy is never made from cut texts.
+  - With no match, or several, the mark still applies by its id, as today, and never receives "hidden".
+- A screen hands over the class, not a key. The write finds every record that applies and changes them all.
+- Undo does not leave a "cleared" value that masks an older mark on the same class.
+- What a page of T11 can do after the update, and after a return to T11, is decided, written and tested.
 
 ## Acceptance and verification
 
