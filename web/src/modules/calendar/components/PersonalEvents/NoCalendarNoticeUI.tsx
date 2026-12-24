@@ -13,7 +13,13 @@ export function NoCalendarNoticeUI({
     <Alert
       severity="info"
       role="note"
-      sx={{ flexShrink: 0, borderRadius: 0 }}
+      sx={{
+        flexShrink: 0,
+        borderRadius: 0,
+        // Phones: the button goes under the text rather than squeeze it.
+        flexWrap: { xs: "wrap", sm: "nowrap" },
+        "& .MuiAlert-message": { flex: { xs: "1 1 200px", sm: "0 1 auto" } },
+      }}
       action={
         <Button
           color="inherit"

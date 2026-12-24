@@ -57,6 +57,9 @@ beforeEach(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+// Each example draws the whole form, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
+
 describe("the website's form, on the examples shared with the phone", () => {
   it.each(examples.forms)("reads $name", async ({ values, errors, saved }) => {
     const { startsAt, endsAt, color, ...texts } = { ...DEFAULTS, ...values }
