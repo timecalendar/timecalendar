@@ -437,6 +437,7 @@ const dataSafetyTypes = {
   withoutAccount: [
     "Personal info → Email address",
     "Messages → Other in-app messages",
+    "App activity → Other user-generated content",
     "App info and performance → Crash logs",
     "App info and performance → Diagnostics",
     "Device or other IDs → Device or other IDs",
@@ -486,7 +487,6 @@ describe.each(states)("$folder data-safety.md", ({ folder, withAccount }) => {
     for (const type of [
       "Personal info → User IDs",
       "Calendar → Calendar events",
-      "App activity → Other user-generated content",
     ]) {
       const [, body = ""] = sections.split(`### ${type}\n`)
       expect({ type, optional: /^[^#]*Optional: /.test(body) }).toEqual({

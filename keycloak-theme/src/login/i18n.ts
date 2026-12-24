@@ -286,7 +286,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       logoutConfirmHeader: "Sign out of TimeCalendar?",
       alreadyLoggedIn: "You are already signed in. Go back to TimeCalendar.",
       differentUserAuthenticated:
-        "Another TimeCalendar account is open in this browser: {0}. Sign it out, then open the link again.",
+        "Another TimeCalendar account is open in this browser: {0}. Sign it out, then start again.",
       userDeletedSuccessfully: "Your account is deleted.",
       // Pages that are out of date, and failures. The technical reason stays in the logs of the server.
       pageExpiredTitle: "This page is out of date.",
@@ -690,7 +690,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       logoutConfirmHeader: "Se déconnecter de TimeCalendar ?",
       alreadyLoggedIn: "Vous êtes déjà connecté. Retournez dans TimeCalendar.",
       differentUserAuthenticated:
-        "Un autre compte TimeCalendar est ouvert dans ce navigateur : {0}. Déconnectez-le, puis ouvrez le lien à nouveau.",
+        "Un autre compte TimeCalendar est ouvert dans ce navigateur : {0}. Déconnectez-le, puis recommencez.",
       userDeletedSuccessfully: "Votre compte est supprimé.",
       // Pages that are out of date, and failures. The technical reason stays in the logs of the server.
       pageExpiredTitle: "Cette page n’est plus à jour.",

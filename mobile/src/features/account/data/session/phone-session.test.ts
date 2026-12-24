@@ -360,6 +360,141 @@ describe("what an installation finds at its first start", () => {
   })
 })
 
+// The return of a sign-in can open the app: the session is saved while the start reads
+// secure storage, where the session of the student before may still be.
+describe("a sign-in that crosses the start of the app", () => {
+  const MAX = IDENTITIES.apple
+  const NEW: LoginSession = { ...SESSION, refreshToken: "refresh-9" }
+
+  /** Every read gives `found`, once released. */
+  function holdReads(found: string | null) {
+    const read = secureStoreMock.getItemAsync.getMockImplementation()!
+    let answer = (_: string | null) => {}
+    let fail = (_: Error) => {}
+    const held = new Promise<string | null>((resolve, reject) => {
+      answer = resolve
+      fail = reject
+    })
+    held.catch(() => undefined)
+    secureStoreMock.getItemAsync.mockImplementation(() => held)
+    const letGo = async (settle: () => void) => {
+      secureStoreMock.getItemAsync.mockImplementation(read)
+      settle()
+      await pass()
+    }
+    return {
+      release: () => letGo(() => answer(found)),
+      refuse: () => letGo(() => fail(new Error("Secure storage: refused"))),
+    }
+  }
+
+  /** The next write reaches the storage once released. */
+  function holdNextWrite() {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    secureStoreMock.setItemAsync.mockImplementationOnce((key, value) =>
+      held.then(() => void secureItems.set(key, value)),
+    )
+    return () => release()
+  }
+
+  async function expectNewSession(
+    session: ReturnType<typeof createPhoneSession>,
+  ) {
+    expect(session.getState()).toEqual({ status: "signedIn", identity: MAX })
+    expect(await session.read()).toEqual(NEW)
+    expect(readIdentity()).toEqual(MAX)
+    expect(stored()).toBe("refresh-9")
+    // What the next refresh sends, and keeps for good.
+    answerNext(refreshed("refresh-10"))
+    await session.getAccessToken("access-1")
+    expect(asked.map(({ form }) => form["refresh_token"])).toEqual([
+      "refresh-9",
+    ])
+    expect(stored()).toBe("refresh-10")
+  }
+
+  const OLD = JSON.stringify(SESSION)
+  const CASES = [
+    ["a phone that is signed in", OLD, true],
+    ["a token without a name", OLD, false],
+    ["a name without a token", null, true],
+    ["nothing", null, false],
+  ] as const
+
+  function open(found: string | null, hasName: boolean) {
+    if (found) secureItems.set(SECURE_KEYS.phoneSession, found)
+    if (hasName) writeIdentity(LEA)
+    return createPhoneSession()
+  }
+
+  describe.each(CASES)("over %s", (_name, found, hasName) => {
+    it.each(["the save, then the start", "the start, then the save"])(
+      "keeps the new student, the read ending last: %s",
+      async (order) => {
+        const session = open(found, hasName)
+        const { release } = holdReads(found)
+        const isSaveFirst = order.startsWith("the save")
+        if (!isSaveFirst) void session.start()
+        const saved = session.save(NEW, MAX, TOKENS)
+        if (isSaveFirst) void session.start()
+        expect(await saved).toBe(true)
+        await release()
+        await expectNewSession(session)
+      },
+    )
+
+    it.each(["the save, then the start", "the start, then the save"])(
+      "keeps the new student, the read ending during the write: %s",
+      async (order) => {
+        const session = open(found, hasName)
+        const { release } = holdReads(found)
+        const finishWrite = holdNextWrite()
+        const isSaveFirst = order.startsWith("the save")
+        if (!isSaveFirst) void session.start()
+        const saved = session.save(NEW, MAX, TOKENS)
+        if (isSaveFirst) void session.start()
+        await pass()
+        await release()
+        finishWrite()
+        expect(await saved).toBe(true)
+        await pass()
+        await expectNewSession(session)
+      },
+    )
+  })
+
+  it("does not read again when a read that started before it fails", async () => {
+    const session = open(OLD, true)
+    const { refuse } = holdReads(OLD)
+    const finishWrite = holdNextWrite()
+    const started = session.start()
+    const saved = session.save(NEW, MAX, TOKENS)
+    await pass()
+    await refuse()
+    expect(await started).toBe(false)
+    // The old token is still there: a read now would find it.
+    expect(await session.start()).toBe(true)
+    finishWrite()
+    expect(await saved).toBe(true)
+    await expectNewSession(session)
+  })
+
+  it("finds the session from before again when the new one cannot be kept", async () => {
+    const session = open(OLD, true)
+    const { release } = holdReads(OLD)
+    breakSecureStore("write")
+    const saved = session.save(NEW, MAX, TOKENS)
+    void session.start()
+    expect(await saved).toBe(false)
+    await release()
+    repairSecureStore()
+    expect(session.getState()).toEqual({ status: "signedIn", identity: LEA })
+    expect(await session.read()).toEqual(SESSION)
+    expect(readIdentity()).toEqual(LEA)
+  })
+})
+
 describe("signing in and out", () => {
   it("keeps the session for the next start, with its first access token", async () => {
     const session = createPhoneSession()

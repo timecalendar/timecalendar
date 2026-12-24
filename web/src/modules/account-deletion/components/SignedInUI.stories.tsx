@@ -7,6 +7,7 @@ const meta = {
   component: SignedInUI,
   args: {
     lang: "fr",
+    address: "lea.martin@example.test",
     account: "open",
     isSigningOut: false,
     onDelete: fn(),
@@ -18,6 +19,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Open: Story = {}
+export const HiddenAddress: Story = {
+  args: { address: "noreply@privaterelay.appleid.com" },
+}
+export const NoAddress: Story = { args: { address: null } }
+export const LongAddress: Story = {
+  args: { address: `${"lea-martin-".repeat(8)}@example.test` },
+  globals: { viewport: { value: "phone" } },
+}
 export const NoAccount: Story = { args: { account: "none" } }
 export const Closed: Story = { args: { account: "closed" } }
 export const NotOffered: Story = { args: { account: "notOffered" } }

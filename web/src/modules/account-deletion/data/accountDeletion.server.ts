@@ -1,10 +1,10 @@
-import type {
-  AccountState,
-  DeleteAccountAnswer,
-} from "@timecalendar/api-client"
+import { z } from "zod"
+import { DeleteAccountAnswerAppleEnum } from "@timecalendar/api-client"
 import type { ErrorCode, NetworkAnswer } from "@timecalendar/client-core/sync"
 import { callAccountApi, unlessAway } from "@/lib/session/accountApi.server"
+import { fingerprint } from "@/lib/session/sealing.server"
 import {
+  addressOf,
   appleConfirmation,
   type WebSessions,
 } from "@/lib/session/webSessions.server"
@@ -32,14 +32,23 @@ const ACCOUNT_OF_ERROR: Partial<
   ACCOUNT_DELETED: "closed",
 }
 
-const toAccount = (answer: NetworkAnswer<AccountState>): DeletableAccount => {
+// Something in between, such as a proxy, can answer 200 with a page of its own:
+// only the words of the API count.
+const accountAnswer = z.union([
+  z.object({ status: z.enum(["none", "closed"]) }),
+  z.object({ status: z.literal("open"), account: z.object({ id: z.uuid() }) }),
+])
+const deletionAnswer = z.object({ apple: z.enum(DeleteAccountAnswerAppleEnum) })
+
+const toAccount = (answer: NetworkAnswer<unknown>): DeletableAccount => {
   if (answer.status === "error")
     return { status: ACCOUNT_OF_ERROR[answer.code] ?? "unreadable" }
   if (answer.status === "none") return { status: "unreadable" }
-  const { status, account } = answer.answer
-  if (status !== "open") return { status }
-  // The document of the API cannot say that an open account always has an id.
-  return account ? { status, id: account.id } : { status: "unreadable" }
+  const { data } = accountAnswer.safeParse(answer.answer)
+  if (!data) return { status: "unreadable" }
+  return data.status === "open"
+    ? { status: "open", id: data.account.id }
+    : { status: data.status }
 }
 
 export const readDeletionState = (
@@ -54,6 +63,8 @@ export const readDeletionState = (
       return {
         status: "signedIn",
         person: session.person,
+        address: addressOf(session),
+        session: fingerprint(id),
         account: toAccount(answer),
         isAppleConfirmed: appleConfirmation(session, Date.now()) !== null,
       }
@@ -88,10 +99,12 @@ const RESULT_OF_ERROR: Partial<Record<ErrorCode, DeletionResult>> = {
 const toResult = async (
   sessions: WebSessions,
   id: string,
-  answer: NetworkAnswer<DeleteAccountAnswer>,
+  answer: NetworkAnswer<unknown>,
 ): Promise<DeletionResult> => {
-  if (answer.status === "ok")
-    return { status: "deleted", apple: answer.answer.apple }
+  const { data } = deletionAnswer.safeParse(
+    answer.status === "ok" ? answer.answer : null,
+  )
+  if (data) return { status: "deleted", apple: data.apple }
   if (answer.status === "error")
     return RESULT_OF_ERROR[answer.code] ?? { status: "failed" }
   return checkAfterwards(sessions, id)
@@ -111,6 +124,10 @@ export interface DeletionRequest {
  */
 const endSession = (sessions: WebSessions, id: string) =>
   unlessAway(() => sessions.end(id), false)
+
+/** The confirmation served once, whatever our API answered. */
+const forgetApple = (sessions: WebSessions, id: string) =>
+  unlessAway(() => sessions.forgetApple(id), undefined)
 
 export async function deleteAccount(
   sessions: WebSessions,
@@ -132,14 +149,28 @@ export async function deleteAccount(
       ),
     )
   }, "away" as const)
-  // Away before anything was asked: the account is as it was.
-  if (answer === "away") return { status: "failed" }
   if (!id || !answer) return { status: "changed" }
 
-  const result = await toResult(sessions, id, answer)
+  // Away before anything was asked: the account is as it was.
+  const result =
+    answer === "away"
+      ? ({ status: "failed" } as const)
+      : await toResult(sessions, id, answer)
   if (result.status === "deleted") await endSession(sessions, id)
+  else await forgetApple(sessions, id)
   return result
 }
+
+/** The student cancelled after the step with Apple. */
+export const cancelDeletion = (
+  sessions: WebSessions,
+  id: string | null,
+  person: string,
+): Promise<void> =>
+  unlessAway(async () => {
+    if (id && (await sessions.read(id))?.person === person)
+      await sessions.forgetApple(id)
+  }, undefined)
 
 export const signOut = (
   sessions: WebSessions,

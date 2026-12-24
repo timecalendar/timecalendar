@@ -69,6 +69,7 @@ export function sessionFixtures() {
     },
     loginServer,
     sessions,
+    now,
   }
   return {
     fake,

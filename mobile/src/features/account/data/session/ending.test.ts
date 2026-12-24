@@ -102,6 +102,23 @@ it("says ended without an answer, and asks again with the network", async () => 
   expect(told).toEqual(["session ended", "deleted"])
 })
 
+it("asks again when the phone could not read which account it held", async () => {
+  await join()
+  ask.mockResolvedValue(deleted)
+  jest.spyOn(db, "select").mockImplementationOnce(() => {
+    throw new Error("database is locked")
+  })
+  const told = start()
+  await settle()
+  expect(ask).not.toHaveBeenCalled()
+  expect(told).toEqual(["session ended"])
+
+  onlineManager.setOnline(false)
+  onlineManager.setOnline(true)
+  await settle()
+  expect(told).toEqual(["session ended", "deleted"])
+})
+
 it("says nothing more once the student signed in again", async () => {
   await join()
   ask.mockResolvedValue(deleted)

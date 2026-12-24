@@ -1,4 +1,4 @@
-import type { SyncState } from "@timecalendar/client-core/sync"
+import type { SyncClient, SyncState } from "@timecalendar/client-core/sync"
 import { createStandInClient } from "@timecalendar/client-core/sync/testing"
 
 import type { SessionState } from "./session"
@@ -38,5 +38,11 @@ export function createStandInAccount(getSession: () => SessionState) {
   }
   // A cancelled joining leaves the phone as the session says, not always signed out.
   const cancelJoin = () => Promise.resolve(follow())
-  return { client: { ...client, cancelJoin }, follow }
+  // Nothing was ever sent: this phone holds the only copy, and its "nothing is waiting"
+  // is not true. The sheet says that it failed, and every byte stays.
+  const signOut: SyncClient["signOut"] = (...choice) =>
+    choice[0] === "remove"
+      ? Promise.reject(new Error("The stand-in never removes the data"))
+      : client.signOut(...choice)
+  return { client: { ...client, cancelJoin, signOut }, follow }
 }

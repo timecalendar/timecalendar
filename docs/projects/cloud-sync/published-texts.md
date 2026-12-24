@@ -5,6 +5,10 @@ and with the optional account. One value chooses: `ACCOUNT_TEXTS_DATE` in `clien
 empty, a visitor reads the texts of today, unchanged. Setting it is a pull request of one line. The policy shows that day as its last
 update.
 
+The texts are public as soon as the day is written, so write today or a day that is over. A value that is not a real day publishes
+nothing. `client-core/test/published-texts.test.ts` refuses both that value and a day to come, and `retention.test.ts` refuses a date
+set too early. Once a date is written, CI builds the image of the website only when these two tests pass.
+
 A number is stable: it is never reused or moved. A new sentence takes the next free one. `web/src/locales/published-texts.test.ts`
 fails when a sentence below is not the published one, or when a published one has no line. T40 reads the lines one by one, on the
 real app.
@@ -57,8 +61,10 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE17 | Sign-in that never started an account | 30 days | D04 today. Constant of T17 |
 | RE18 | Data set aside on a device | 30 days | Compared today: `SET_ASIDE_DAYS` of the phone. D04 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
-| RE20 | Session in a browser, kept | 30 days | D08 today. Outside, by hand: sign-in service (T39) |
-| RE21 | Session in a browser, not kept | 12 hours | D08 today. Constant of T34 |
+| RE20 | Session in a browser, kept | 30 days | Compared today: `LONG_SESSION` of the website. D08. Outside, by hand: sign-in service (T39) |
+| RE21 | Session in a browser, not kept | 12 hours | Compared today: `SHORT_SESSION` of the website. D08 |
+| RE22 | Notification that could not be sent | 24 hours | Compared today: `removeOnFail` in `send-push.constants.ts`. The queue deletes it when the next failed one ends |
+| RE23 | Data set aside in a browser | 30 days | Compared today: `ASIDE_DAYS` of the website. D04 |
 
 ## Privacy policy
 
@@ -76,23 +82,32 @@ do not change.
 | PP07 | `privacyPolicy.onDevice.items.personalEventsAndSubjects` | your personal events, your tasks, the names, colours and notes of your subjects, your marked exams and the events you hid; | True today for the phone and the web. T14 adds the tasks of the web |
 | PP08 | `privacyPolicy.onDevice.removalWithoutAccount` | It is deleted when you uninstall the app, or when you clear the site’s data in your browser. | True today: the operating system and the browser erase their storage |
 | PP09 | `privacyPolicy.onDevice.removalWithoutAccount` | Your phone’s backup (iCloud or Google) may hold a copy. | True today: `mobile/plugins/with-android-backup.test.ts`, and iCloud by default |
-| PP10 | `privacyPolicy.server.notifications.bodyWithAccount` | Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
+| PP10 | `privacyPolicy.server.notifications.bodyWithAccount` | Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings, your language, your time zone and your calendar identifiers. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
 | PP11 | `privacyPolicy.server.notifications.bodyWithAccount` | The token is not stored in your account: it is used only to tell you when a class is added, changed or cancelled. | T51: no table of the account holds a push token. T16 reads the account's tables |
-| PP12 | `privacyPolicy.server.notifications.bodyWithAccount` | If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
+| PP97 | `privacyPolicy.server.notifications.bodyWithAccount` | If you write to us with the contact form, your message carries the same calendar identifiers: the token can therefore be linked to your email address. | True today: `use-send-feedback.ts` sends the same `calendarIds` |
+| PP98 | `privacyPolicy.server.notifications.bodyWithAccount` | A notification can contain the title, time and place of a class. | True today: `fcm-push-builder.ts`, for one change. For several, it only holds their number |
+| PP99 | `privacyPolicy.server.notifications.bodyWithAccount` | It goes through Google, and through Apple on iPhone and iPad. | True today: Firebase Cloud Messaging sends it, and hands it to Apple on iPhone and iPad |
+| PP12 | `privacyPolicy.server.notifications.bodyWithAccount` | If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device the next time the app is open and online. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
 | PP79 | `privacyPolicy.server.contactForm.body` | The contact form is optional. | True today: `mobile/src/features/feedback/` |
 | PP80 | `privacyPolicy.server.contactForm.body` | If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). | True today: `use-send-feedback.ts`, `contact.controller.test.ts` |
 | PP81 | `privacyPolicy.server.contactForm.body` | When you report an import that fails, the calendar link, the school and the programme are sent too. | True today: `use-send-feedback.ts` |
 | PP82 | `privacyPolicy.server.contactForm.body` | We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. | Said by the owner on 2026-12-24, passed on by the sign-in setup |
-| PP83 | `privacyPolicy.server.contactForm.body` | This tool does not receive the full calendar link, only the name of the site it points to. | True today: `contact.service.test.ts` |
+| PP100 | `privacyPolicy.server.contactForm.body` | This tool receives your message as you wrote it, your email address and a name made from that address. | True today: `contact.service.test.ts` |
+| PP83 | `privacyPolicy.server.contactForm.body` | For an import that fails, it receives the name of the calendar’s site and a reference, not the full link. | True today: `contact.service.test.ts` |
 | PP84 | `privacyPolicy.server.contactForm.body` | It has an AI analyse the text of the message and the attached information, to group similar requests. | The setup of the tool, read in its code on 2026-12-24. Goes away when the AI is turned off for our messages |
 | PP85 | `privacyPolicy.server.contactForm.body` | Your email address is not given to the AI, unless you write it in the message. | `feedback-webhook.client.test.ts`: an address is never in the text. The setup of the tool, read in its code on 2026-12-24 |
 | PP86 | `privacyPolicy.server.contactForm.body` | Please do not write health or other sensitive details there. | Advice |
-| PP13 | `privacyPolicy.server.migration.bodyWithAccount` | The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a single technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. | True today: `legacy-migration/data/report.contract.test.ts`, `migration-report.controller.test.ts` |
-| PP14 | `privacyPolicy.server.migration.bodyWithAccount` | The report contains no event content, no name and no email address, and it is not stored in your account. | True today for the content. T51: no table of the account holds a report |
+| PP101 | `privacyPolicy.server.contactForm.body` | A link that you paste in the message reaches this tool in full: do not paste a private calendar link. | True today: `contact.service.ts` sends the message unchanged. The app says it too (`feedback.aiNotice`) |
+| PP13 | `privacyPolicy.server.migration.bodyWithAccount` | The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. | True today: `legacy-migration/data/report.contract.test.ts`, `migration-report.controller.test.ts` |
+| PP102 | `privacyPolicy.server.migration.bodyWithAccount` | If a later check finds a problem, it sends a second report, without calendar identifiers. | True today: `verifyTerminal` in `legacy-migration/data/engine.ts` |
+| PP14 | `privacyPolicy.server.migration.bodyWithAccount` | The reports contain no event content, no name and no email address, and they are not stored in your account. | True today for the content. T51: no table of the account holds a report |
+| PP103 | `privacyPolicy.server.migration.bodyWithAccount` | If you write to us with the contact form, your message carries the same calendar identifiers: the first report can therefore be linked to your email address. | True today: `use-send-feedback.ts` sends the same `calendarIds` |
 | PP15 | `privacyPolicy.server.logs.bodyWithAccount` | Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs, for security and troubleshooting. | True today: platform repository |
 | PP16 | `privacyPolicy.server.logs.bodyWithAccount` | With an account, they also note the outcome of each sync and a hash of the account’s identifier, never your texts. | D10, design.md "Logs". T20: marked text is searched in every output |
 | PP17 | `privacyPolicy.server.logs.bodyWithAccount` | We also count requests by app version and platform (iPhone, Android or website), without any identifier. | True today: `server/src/api/client-header.test.ts` |
-| PP18 | `privacyPolicy.account.intro` | This section applies to you only if you create a TimeCalendar account. | Follows from the first point of the policy, checked by T16 |
+| PP110 | `privacyPolicy.server.logs.bodyWithAccount` | When the app looks for an update, it sends our server a random identifier of its installation. | True today: `expo-updates` sends `EAS-Client-ID` with each check |
+| PP111 | `privacyPolicy.server.logs.bodyWithAccount` | It is used only to choose the version to send, and we do not store it. | True today: a gradual release reads it. The register of devices of the update server is off (`DISABLE_DEVICE_TELEMETRY`, platform repository). Checked by hand |
+| PP18 | `privacyPolicy.account.intro` | This section applies to you only if you sign in or create a TimeCalendar account. | T16: a sign-in alone never creates the account, and the sign-in service already keeps the address (PP23) |
 | PP19 | `privacyPolicy.account.content.body` | The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. | Contract of T50 and T51. T20, T21, T54 |
 | PP20 | `privacyPolicy.account.content.body` | We add a random identifier, the creation date and the date of last use. | D10. T16 creates the account and its dates |
 | PP21 | `privacyPolicy.account.content.body` | Notifications, reminders, theme and display stay set on each device. | D12, screens.md. T27, T45: these settings are not in the contract of T50 |
@@ -112,6 +127,10 @@ do not change.
 | PP34 | `privacyPolicy.account.deletion.body` | If you can no longer sign in, write to hello@timecalendar.app. | T36: deletion for somebody who cannot sign in |
 | PP35 | `privacyPolicy.diagnostics.notLinkedWithAccount` | These reports hold neither your account’s identifier nor your email address, and none is used to track you for advertising. | `mobile/store/store.test.ts`: no code calls `setUserId`. T20: marked text is searched in every output |
 | PP36 | `privacyPolicy.diagnostics.notLinkedWithAccount` | The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers. | True today: `active-users-metrics.service.test.ts` |
+| PP106 | `privacyPolicy.camera.body` | The app asks for camera access only to scan a calendar’s QR code. | True today: `mobile/app.config.ts` |
+| PP107 | `privacyPolicy.camera.body` | The image is neither saved nor sent: only the link inside the QR code is used. | True today: the scanner reads the code on the phone |
+| PP108 | `privacyPolicy.camera.body` | The only other permission the app asks for is to send you notifications. | True today: `mobile/app.config.ts`, `mobile/src/firebase/` |
+| PP109 | `privacyPolicy.camera.body` | It does not ask for your location, contacts, photos or microphone. | True today: `mobile/app.config.ts` |
 | PP89 | `privacyPolicy.hosting.intro` | We do not sell your data. | True today: no advertising, no sale |
 | PP90 | `privacyPolicy.hosting.intro` | These providers receive all or part of it, for the following reasons: | The lines below |
 | PP91 | `privacyPolicy.hosting.providers.feedbackTool` | Publisher of our feedback tracking tool (a separate company that belongs to the publisher of TimeCalendar): storage of contact form messages in the European Union (Frankfurt, Germany). Write to us to know its name. | Said by the owner on 2026-12-24, passed on by the sign-in setup. Region: the setup of the tool, read in its code on 2026-12-24 |
@@ -132,6 +151,7 @@ do not change.
 | PP46 | `privacyPolicy.retention.items.identifiersWithAccount` | Change logs are deleted after 1 year. | RE02 |
 | PP47 | `privacyPolicy.retention.items.identifiersWithAccount` | Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. | RE03 and RE04. Dead tokens: `send-push.job.test.ts` |
 | PP48 | `privacyPolicy.retention.items.identifiersWithAccount` | The hash of a token you turned off is kept for 1 day. | RE06 |
+| PP104 | `privacyPolicy.retention.items.identifiersWithAccount` | A notification that could not be sent is kept with its token for 24 hours, then deleted at the next cleanup. | RE22 |
 | PP49 | `privacyPolicy.retention.items.identifiersWithAccount` | Version 4 migration reports are deleted after 180 days. | RE05 |
 | PP95 | `privacyPolicy.retention.items.messages` | Messages sent through the contact form: until they are handled and used to improve the app, or until you ask us to delete them. | The tool deletes nothing by itself. On request: by hand |
 | PP96 | `privacyPolicy.retention.items.messages` | AI providers may keep a temporary copy under their own rules. | The rules of the providers |
@@ -144,11 +164,12 @@ do not change.
 | PP56 | `privacyPolicy.retention.items.backups` | Encrypted backup copies: 30 days. | RE14 |
 | PP57 | `privacyPolicy.retention.items.deletionProof` | Proof that an account was deleted, stored with the backup copies: 40 days. | RE15 |
 | PP58 | `privacyPolicy.retention.items.deletionProof` | It holds a hash of your sign-in identifier, the account’s random identifier and the date. | D10. T17 writes it, T37 the storage |
-| PP59 | `privacyPolicy.retention.items.deletionProof` | It prevents a restored copy from bringing the account back. | D10. T37: the restore plays the deletions again |
+| PP59 | `privacyPolicy.retention.items.deletionProof` | If we have to restore a copy, it lets us delete the account again. | D10. T37: the restore plays the deletions again |
 | PP60 | `privacyPolicy.retention.items.closedAccount` | Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. | RE13. T17, T25: a late phone reads "deleted" |
-| PP61 | `privacyPolicy.retention.items.closedAccount` | The sign-in identifier is removed from it 1 day after the sign-in is deleted: nothing then links this number to you. | RE16. T17 |
+| PP61 | `privacyPolicy.retention.items.closedAccount` | The sign-in identifier is removed from it 1 day after the sign-in is deleted. | RE16. T17 |
+| PP105 | `privacyPolicy.retention.items.closedAccount` | Only the proof above can then still link this number to you, until it is deleted too. | D10: the proof holds both identifiers, for the period of RE15 |
 | PP62 | `privacyPolicy.retention.items.unusedSignIn` | Sign-in never used to create an account: 30 days. | RE17. T17: the nightly clean-up |
-| PP63 | `privacyPolicy.retention.items.setAside` | Data set aside on your device when you join an account: 30 days, on this device only. | RE18. T28 |
+| PP63 | `privacyPolicy.retention.items.setAside` | Data set aside on your device when you join an account: 30 days, on this device only. | RE18 and RE23. T28 |
 | PP64 | `privacyPolicy.retention.items.sessions` | Open sign-in on a phone or tablet: 400 days without use. | RE19. T39 |
 | PP65 | `privacyPolicy.retention.items.sessions` | In a browser: 30 days without use if you tick “Stay signed in on this computer”, otherwise 12 hours at most. | RE20 and RE21. T34, T39 |
 | PP66 | `privacyPolicy.rights.bodyWithAccount` | Under the GDPR, you have the right to access, correct, erase, restrict and port your data, and to object to its processing. | The law (GDPR, articles 15 to 21) |
@@ -223,13 +244,14 @@ states.
 
 | No. | File | What it says | What makes it true |
 | --- | --- | --- | --- |
-| ST01 | `app-privacy.md` | Email address, user id and other user content: collected, linked | D07, T16, T20, T21. `store.test.ts`: the manifest says the same |
-| ST02 | `app-privacy.md` | Device id: linked | PP78. It is stored with calendar identifiers that `account_calendar` also holds |
+| ST01 | `app-privacy.md` | Email address, user id and other user content: collected, linked | Email address and user id from the sign-in on, the link, name and school of a calendar even without an account. D07, T16, T20, T21. `store.test.ts`: the manifest says the same |
+| ST02 | `app-privacy.md` | Device id: linked | True today without an account: PP97. With one: PP78, `account_calendar` holds the same calendar identifiers |
 | ST03 | `app-privacy.md` | Crash data: not linked | `store.test.ts`: no code calls `setUserId` |
-| ST04 | `app-privacy.md` | Contact message and migration report: linked | PP78. They carry calendar identifiers that `account_calendar` also holds |
+| ST04 | `app-privacy.md` | Contact message and migration report: linked | True today without an account: PP103. With one: PP78, `account_calendar` holds the same calendar identifiers |
 | ST05 | `data-safety.md` | Accounts are created with an email address, Google or Apple | D07. T22, T39 |
 | ST06 | `data-safety.md` | The deletion page works without the app | T34 |
-| ST07 | `data-safety.md` | User ids, calendar events and other content: optional | T16, T28: nothing leaves the device before the student signs in |
+| ST07 | `data-safety.md` | User ids and calendar events: optional | T16, T28: nothing leaves the device before the student signs in |
+| ST16 | `data-safety.md` | Other content: required | True today: our servers keep the link, the name and the school of each calendar, with or without an account |
 | ST08 | `data-safety.md` | Uninstalling does not delete the account | T17: only the student, support or 24 months without use delete it |
 | ST09 | `data-safety.md` | Every provider works on our behalf | PP37 to PP40 |
 | ST10 | `review-notes.md` | Where the account and its deletion are | T25, T29 |
@@ -241,7 +263,8 @@ states.
 
 ## The ten statements that the account makes false
 
-From [R08](research/R08-privacy-security-ops.md), section 1.2.
+From [R08](research/R08-privacy-security-ops.md), section 1.2. Three were already false without an account: the preferences, the token
+and the Apple label. The texts of today no longer say them.
 
 | Statement of today | Replaced by |
 | --- | --- |

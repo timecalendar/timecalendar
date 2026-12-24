@@ -20,4 +20,7 @@ export const SignOutUnavailable: Story = {
   args: { outcome: "signOutUnavailable" },
 }
 export const SignInFailed: Story = { args: { outcome: "signInFailed" } }
+export const AppleOtherPerson: Story = {
+  args: { outcome: "appleOtherPerson" },
+}
 export const English: Story = { args: { lang: "en", outcome: "deletedApple" } }

@@ -1,5 +1,7 @@
 import {
+  PENDING_APPLE_COOKIE,
   PENDING_COOKIE,
+  PENDING_TIME,
   SESSION_COOKIE,
   expiredCookie,
   pendingCookie,
@@ -14,7 +16,7 @@ import {
   withNotice,
   type SignInNotice,
 } from "./returnPath"
-import { seal, unseal } from "./sealing.server"
+import { fingerprint, seal, unseal } from "./sealing.server"
 import type { SessionServices } from "./services.server"
 import { UnavailableError } from "./unavailable"
 
@@ -22,9 +24,12 @@ import { UnavailableError } from "./unavailable"
 // answer with a redirection only.
 
 interface Pending extends PendingSignIn {
+  /** Until when the answer can come, in milliseconds since 1970. */
+  until: number
   returnTo: string
   isLong: boolean
-  withApple: boolean
+  /** The session that asks for the step with Apple. `null` for a sign-in. */
+  session: string | null
 }
 
 const redirectTo = (location: string, ...cookies: string[]) => {
@@ -37,84 +42,117 @@ const redirectTo = (location: string, ...cookies: string[]) => {
   return new Response(null, { status: 303, headers })
 }
 
+type Back = (notice?: SignInNotice, ...cookies: string[]) => Response
+
 /** `work`, or back to the page with a word when a service does not answer. */
-const orBack = (returnTo: string, work: () => Promise<Response>) =>
+const orBack = (back: Back, work: () => Promise<Response>) =>
   work().catch((error: unknown) => {
     if (!(error instanceof UnavailableError)) throw error
-    return redirectTo(
-      withNotice(returnTo, "unavailable"),
-      expiredCookie(PENDING_COOKIE),
-    )
+    return back("unavailable")
   })
 
-/** Only a link of this site can ask for the long session. */
+/**
+ * Only a link of this site can ask for the long session. A link in a mail or a
+ * chat says `none`, and an old browser says nothing: both get the short one.
+ */
 const isLongAsked = (request: Request, query: URLSearchParams) =>
   query.get("stay") === "1" &&
-  request.headers.get("sec-fetch-site") !== "cross-site"
+  request.headers.get("sec-fetch-site") === "same-origin"
 
-/** `?to=` the page to return to, `&lang=`, `&stay=1`, `&with=apple`. */
+/**
+ * `?to=` the page to return to, `&lang=`, `&stay=1`. `&with=apple&session=`
+ * confirms with Apple the student of that session, the one the page shows.
+ */
 export function beginSignIn(
   request: Request,
-  { sessions, loginServer, settings }: SessionServices,
+  { sessions, loginServer, settings, now }: SessionServices,
 ): Promise<Response> {
   const query = new URL(request.url).searchParams
   const returnTo = toReturnPath(query.get("to"))
   const withApple = query.get("with") === "apple"
-  return orBack(returnTo, async () => {
+  const back: Back = (notice) => redirectTo(withNotice(returnTo, notice))
+
+  return orBack(back, async () => {
     // Before the student signs in for nothing.
     await sessions.check()
+    const id = withApple ? readCookie(request, SESSION_COOKIE) : null
+    const session = id && (await sessions.read(id)) ? fingerprint(id) : null
+    // A tab that stayed open asks for the student it still shows.
+    if (withApple && (!session || session !== query.get("session")))
+      return back("changed")
     const { url, pending } = await loginServer.begin({
       lang: query.get("lang") === "en" ? "en" : "fr",
       withApple,
     })
     const kept: Pending = {
       ...pending,
+      until: now() + PENDING_TIME * 1000,
       returnTo: withNotice(returnTo),
       // Deleting an account never leaves a long session behind.
       isLong:
         isLongAsked(request, query) &&
         !returnTo.startsWith(DEFAULT_RETURN_PATH),
-      withApple,
+      session,
     }
+    const cookie = withApple ? PENDING_APPLE_COOKIE : PENDING_COOKIE
     return redirectTo(
       url,
-      pendingCookie(seal(settings.sealingKey, PENDING_COOKIE, kept)),
+      pendingCookie(cookie, seal(settings.sealingKey, cookie, kept)),
     )
   })
 }
 
 export function finishSignIn(
   request: Request,
-  { sessions, loginServer, settings }: SessionServices,
+  { sessions, loginServer, settings, now }: SessionServices,
 ): Promise<Response> {
   const { search, searchParams } = new URL(request.url)
-  const sealed = readCookie(request, PENDING_COOKIE)
-  const pending = sealed
-    ? (unseal(settings.sealingKey, PENDING_COOKIE, sealed) as Pending | null)
-    : null
-  const returnTo = pending?.returnTo ?? DEFAULT_RETURN_PATH
-  const back = (notice?: SignInNotice, ...cookies: string[]) =>
+  const id = readCookie(request, SESSION_COOKIE)
+  const session = id && fingerprint(id)
+  const waiting = [PENDING_COOKIE, PENDING_APPLE_COOKIE].flatMap((cookie) => {
+    const sealed = readCookie(request, cookie)
+    const pending = sealed
+      ? (unseal(settings.sealingKey, cookie, sealed) as Pending | null)
+      : null
+    if (!pending || pending.until <= now()) return []
+    // Whoever asked Apple is gone: this confirmation serves nobody any more.
+    const isLost = pending.session !== null && pending.session !== session
+    return [{ ...pending, cookie, isLost }]
+  })
+  const answered = waiting.find(
+    ({ state }) => state === searchParams.get("state"),
+  )
+  // When the next student signs in during the step with Apple, the login server
+  // sends the first one back with the `state` of the next one.
+  const pending = answered ?? waiting.find(({ isLost }) => isLost)
+  // What waits belongs to another tab: its cookie stays.
+  if (!pending) {
+    const returnTo = waiting[0]?.returnTo ?? DEFAULT_RETURN_PATH
+    return Promise.resolve(redirectTo(withNotice(returnTo, "failed")))
+  }
+  const back: Back = (notice, ...cookies) =>
     redirectTo(
-      withNotice(returnTo, notice),
-      expiredCookie(PENDING_COOKIE),
+      withNotice(pending.returnTo, notice),
+      expiredCookie(pending.cookie),
       ...cookies,
     )
+  if (!answered) return Promise.resolve(back("changed"))
 
-  return orBack(returnTo, async () => {
+  return orBack(back, async () => {
+    const lost = answered.isLost ? "changed" : undefined
     // The student gave up. Nothing went wrong, so the page says nothing.
-    if (searchParams.get("error") === "access_denied") return back()
-    if (!pending || searchParams.get("state") !== pending.state)
-      return back("failed")
-    const signedIn = await loginServer.finish(search, pending)
-    if (!signedIn) return back("failed")
+    if (searchParams.get("error") === "access_denied") return back(lost)
+    const signedIn = await loginServer.finish(search, answered)
+    if (!signedIn) return back(lost ?? "failed")
 
-    const currentId = readCookie(request, SESSION_COOKIE)
-    if (pending.withApple) {
-      const answer = await sessions.confirmWithApple(currentId, signedIn)
-      if (answer === "otherPerson") return back("otherPerson")
-      return back(answer === "signedOut" ? "failed" : undefined)
+    if (answered.session) {
+      const answer = await sessions.confirmWithApple(
+        answered.isLost ? null : id,
+        signedIn,
+      )
+      return back(answer === "confirmed" ? undefined : answer)
     }
-    const id = await sessions.start(signedIn, pending.isLong, currentId)
-    return back(undefined, sessionCookie(id, pending.isLong))
+    const newId = await sessions.start(signedIn, answered.isLong, id)
+    return back(undefined, sessionCookie(newId, answered.isLong))
   })
 }

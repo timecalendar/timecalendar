@@ -16,6 +16,8 @@ export type Outcome =
   | "signOutUnavailable"
   | "signInFailed"
   | "signInUnavailable"
+  /** Apple answered for another account than the one of the page. */
+  | "appleOtherPerson"
 
 const OUTCOMES = {
   deleted: ["success", "result.deleted", "result.deletedDevices"],
@@ -33,6 +35,7 @@ const OUTCOMES = {
   signOutUnavailable: ["error", "result.signOutUnavailable"],
   signInFailed: ["error", "notice.failed"],
   signInUnavailable: ["warning", "notice.unavailable"],
+  appleOtherPerson: ["error", "notice.otherPerson"],
 } as const satisfies Record<Outcome, readonly [AlertColor, ...string[]]>
 
 export type OutcomeUIProps = { lang: DeletionLanguage; outcome: Outcome }
