@@ -1,5 +1,6 @@
 import { fork } from "node:child_process"
 import { join } from "node:path"
+import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import type {
   FixtureRequest,
   Left,
@@ -8,6 +9,7 @@ import { SyncModule } from "modules/sync/sync.module"
 import { setAccountSwitches } from "test-utils/account/account-switches"
 import createTestModule from "test-utils/create-test-module"
 import {
+  calendarChange,
   createAccount,
   eventChange,
   requestOf,
@@ -21,6 +23,10 @@ jest.setTimeout(90_000)
 /** No other text of the server looks like it. */
 const MARK = "Zanzibar"
 const BROKEN = `${MARK} breaks Postgres`
+/** Of a calendar whose address may be personal. */
+const TOKEN = `${MARK}-token`
+const OTHER = `${MARK}-other`
+const ADDRESS = `${MARK}-address`
 
 const runFixture = (database: string, requests: FixtureRequest[]) =>
   new Promise<Left & { output: string }>((resolve, reject) => {
@@ -91,19 +97,40 @@ const requestsWithMark = (account: TestAccount): FixtureRequest[] => {
     send(`{"account": ${MARK}}`),
     send({ ...good, sentAt: MARK }),
     { ...send(good), subject: "somebody-else" },
+    send(
+      requestOf(account, [
+        calendarChange("add", `${MARK} calendar`, TOKEN, { name: MARK }),
+        calendarChange("again", "again", TOKEN),
+        calendarChange("wrong", "wrong", `${MARK} wrong token`),
+      ]),
+    ),
+    send(requestOf(account, [calendarChange("broken-link", BROKEN, OTHER)])),
+    ...[[TOKEN, `${MARK} wrong token`], [{ MARK }]].map((tokens) => ({
+      ...send({ account: account.id, tokens }),
+      path: "/v1/account/calendar-matches",
+    })),
   ]
 }
 
-describe("a text of a student", () => {
-  it("stays out of the logs, the traces, the metrics, the queues and the errors", async () => {
+describe("a text of a student, the address and the token of a calendar", () => {
+  it("stay out of the logs, the traces, the metrics, the queues and the errors", async () => {
     const module = await createTestModule({ imports: [SyncModule] })
     const dataSource = module.get(DataSource)
     const account = await createAccount(dataSource)
     await setAccountSwitches()
+    for (const token of [TOKEN, OTHER])
+      await calendarFactory().create({
+        token,
+        url: `https://ade.example.test/${ADDRESS}?token=${token}`,
+      })
     // Postgres then repeats the whole row in its error.
     await dataSource.query(
       `ALTER TABLE "sync_record" ADD CONSTRAINT "CHK_fixture"
        CHECK ("fields" ->> 'title' IS DISTINCT FROM '${BROKEN}')`,
+    )
+    await dataSource.query(
+      `ALTER TABLE "account_calendar" ADD CONSTRAINT "CHK_fixture"
+       CHECK ("subscriptionId" <> '${BROKEN}')`,
     )
     const [{ database }] = await dataSource.query(
       `SELECT current_database() AS "database"`,
@@ -115,14 +142,28 @@ describe("a text of a student", () => {
     try {
       left = await runFixture(url.href, requestsWithMark(account))
     } finally {
-      await dataSource.query(
-        `ALTER TABLE "sync_record" DROP CONSTRAINT "CHK_fixture"`,
-      )
+      for (const table of ["sync_record", "account_calendar"])
+        await dataSource.query(
+          `ALTER TABLE "${table}" DROP CONSTRAINT "CHK_fixture"`,
+        )
     }
 
-    expect(left.statuses).toEqual([200, 200, 200, 200, 500, 400, 400, 400, 404])
+    expect(left.statuses).toEqual([
+      200, 200, 200, 200, 500, 400, 400, 400, 404, 200, 500, 200, 400,
+    ])
     // The test sees what it looks for: the student gets the text back.
     expect(left.answers[0]).toContain(MARK)
+    const results = JSON.parse(left.answers[9]).results as { status: string }[]
+    expect(results.map(({ status }) => status)).toEqual([
+      "ok",
+      "merged",
+      "refused",
+    ])
+    expect(JSON.parse(left.answers[11])).toEqual({
+      matches: [{ token: TOKEN, subscription: `${MARK} calendar` }],
+    })
+    // Not even the student receives the address.
+    expect(left.answers.join()).not.toContain(ADDRESS)
 
     const { traces, metrics, logs, redis, output } = left
     // Each place holds what the server says of these requests.
@@ -130,6 +171,8 @@ describe("a text of a student", () => {
     expect(output).toContain("ok (200)")
     expect(traces).toContain("/v1/sync")
     expect(traces).toContain("sync_record")
+    expect(traces).toContain("/v1/account/calendar-matches")
+    expect(traces).toContain("account_calendar")
     expect(metrics).toContain("sync")
     expect(redis).toContain("rl:sync:")
 
@@ -144,8 +187,9 @@ describe("a text of a student", () => {
       // Nor who the student is.
       expect([place, text.includes(account.id)]).toEqual([place, false])
     }
-    expect(left.answers[4]).toBe(
-      '{"statusCode":500,"message":"Internal server error"}',
-    )
+    for (const answer of [left.answers[4], left.answers[10]])
+      expect(answer).toBe(
+        '{"statusCode":500,"message":"Internal server error"}',
+      )
   })
 })

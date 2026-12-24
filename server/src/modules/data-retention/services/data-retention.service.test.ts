@@ -1,5 +1,6 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { subDays } from "date-fns"
+import { Account } from "modules/account/models/account.entity"
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
 import { CalendarFailure } from "modules/calendar-sync/models/calendar-failure.entity"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
@@ -11,6 +12,7 @@ import { MigrationReport } from "modules/migration-report/models/migration-repor
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { FcmNotificationChannel } from "modules/notification-subscription/models/entities/fcm-notification-channel.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -223,6 +225,48 @@ describe("DataRetentionService", () => {
       `SELECT "tokenHash" FROM "revoked_fcm_token"`,
     )
     expect(remainingRevoked).toEqual([{ tokenHash: "b".repeat(64) }])
+  })
+
+  it("keeps an unused calendar while an account holds it, and deletes the others", async () => {
+    const [held, removed, free, softDeleted] =
+      await calendarFactory().createList(4, {
+        lastAccessedAt: subDays(NOW, 400),
+      })
+    const calendars = dataSource.getRepository(Calendar)
+    await calendars.softDelete(softDeleted.id)
+    const account = await dataSource.getRepository(Account).save({
+      issuer: "https://login.example.test",
+      subject: "alice",
+    })
+    const links = dataSource.getRepository(AccountCalendar)
+    await links.save(
+      [held, removed].map(({ id }, index) => ({
+        accountId: account.id,
+        subscriptionId: `calendar-${index}`,
+        calendarId: id,
+        addressKey: `address-${index}`,
+        // Support can still bring this one back.
+        deletedAt: id === removed.id ? subDays(NOW, 3) : null,
+      })),
+    )
+    const deletedBy = async (options = {}) => {
+      const results = await service.runAll({ now: NOW, ...options })
+      return results.find(({ policy }) => policy === "inactive_calendars")!
+        .deletedRows
+    }
+
+    // The held ones do not fill the batches.
+    expect(await deletedBy({ batchSize: 1 })).toBe(2)
+    const left = await calendars.find({ select: { id: true } })
+    expect(left.map(({ id }) => id).sort()).toEqual(
+      [held.id, removed.id].sort(),
+    )
+    expect(await calendars.existsBy({ id: free.id })).toBe(false)
+
+    // Without the account, they are like any other.
+    await dataSource.getRepository(Account).delete(account.id)
+    expect(await links.count()).toBe(0)
+    expect(await deletedBy()).toBe(2)
   })
 
   it("skips a calendar concurrently locked and refreshed by another transaction", async () => {

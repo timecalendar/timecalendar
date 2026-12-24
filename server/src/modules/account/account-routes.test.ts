@@ -15,13 +15,13 @@ import { DataSource } from "typeorm"
 const NOT_OFFERED = [
   "delete /v1/account",
   "get /v1/closed-accounts/{id}",
-  "post /v1/account/calendar-matches",
   "post /v1/account/sign-out-others",
 ]
 const WRITTEN = [
   "get /v1/account",
   "get /v1/client-configuration",
   "post /v1/account",
+  "post /v1/account/calendar-matches",
   "post /v1/sync",
 ]
 /** Comes with the module of the switches, and is about no account. */

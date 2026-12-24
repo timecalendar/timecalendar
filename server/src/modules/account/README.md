@@ -1,6 +1,6 @@
 # Accounts and sync
 
-The routes a signed-in student uses. `/v1/account` can be read and started, and `/v1/sync` is written. The others exist, and each
+The routes a signed-in student uses. `/v1/account` can be read and started, `/v1/sync` and `/v1/account/calendar-matches` are written. The others exist, and each
 one answers `503 NOT_OFFERED` until the ticket that writes it. The design is in
 [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
 
@@ -43,6 +43,21 @@ device keeps the change. What the kind does beside its fields goes in `open`, ne
 
 A text of a student never leaves the database except in the answer. An error of Postgres often repeats a whole row, so an error of
 a sync goes through `withoutContent`. `sync/report/sync-telemetry.test.ts` proves it.
+
+## Calendars
+
+An item of the kind `calendar` is a subscription: the name, the visibility and the colour this student gave. The calendar itself is a
+row of `calendar` that other people may have too. `account_calendar` links the two, and nothing in `sync` changes or deletes that row.
+
+- **A link is only made by a token.** The change that creates the item carries it as `link`. A wrong token and a calendar that was
+  deleted both answer `calendar_not_found`. The token is stored nowhere, and a school address is read only to compute its key.
+- **The same calendar** is the same cleaned address, school and import settings: `addressKeyOf`. The key holds the id of the account, so
+  accounts cannot be compared. The unique index `UQ_account_calendar_live_address` is the last guard; the lock of the account comes first.
+- **A link keeps its calendar.** The job for unused calendars leaves every calendar with a row in `account_calendar`. When an item is
+  removed, its link gets a `deletedAt`, and the daily cleanup of the sync deletes the row 30 days later with the texts of the item.
+- **Locks.** A new link takes `FOR KEY SHARE` on the calendar before it reads it. Code that deletes a calendar locks the row, then looks for
+  a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
+- When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`.
 
 ## Starting and deleting
 

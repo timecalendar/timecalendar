@@ -12,7 +12,8 @@ import {
 
 /**
  * The link between a subscription of an account, a `calendar` record of
- * `sync_record`, and the calendar of the server. It disappears with either.
+ * `sync_record`, and the calendar of the server. It disappears with either. While
+ * it exists, the job for unused calendars leaves the calendar.
  */
 @Entity("account_calendar")
 @Index("UQ_account_calendar_live_address", ["accountId", "addressKey"], {
@@ -52,7 +53,10 @@ export class AccountCalendar {
   @CreateDateColumn({ type: "timestamptz" })
   createdAt: Date
 
-  /** Set when the subscription is removed, so that support can bring it back. */
+  /**
+   * Set when the subscription is removed. Support can bring it back for 30 days,
+   * then the daily cleanup deletes the row.
+   */
   @Column("timestamptz", { nullable: true })
   deletedAt: Date | null
 }

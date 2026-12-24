@@ -1,44 +1,46 @@
 import { Injectable } from "@nestjs/common"
 import { DataSource } from "typeorm"
 
+/** A calendar removed from an account counts too, until support gives it up. */
+const NOT_IN_AN_ACCOUNT = `NOT EXISTS (
+  SELECT 1 FROM "account_calendar" l WHERE l."calendarId" = c."id")`
+
 @Injectable()
 export class DataRetentionRepository {
   constructor(private readonly dataSource: DataSource) {}
 
   /**
    * Deletes inactive calendars (older than cutoff) and any legacy soft-deleted
-   * calendars (`deletedAt IS NOT NULL`). Uses `FOR UPDATE SKIP LOCKED` plus a
-   * re-checked eligibility predicate on DELETE so a calendar concurrently
-   * refreshed by a sync request is never deleted.
+   * calendars (`deletedAt IS NOT NULL`), except those an account holds.
+   *
+   * The first query locks its rows with `FOR UPDATE SKIP LOCKED`: a calendar that
+   * somebody refreshes, or adds to an account, at this moment is left alone, and
+   * no locked one can change after that. It may still miss a link that was
+   * committed after it began, because its lock does not read `account_calendar`
+   * again. The second query begins later and sees every such link: a new one
+   * needs the calendar, so it waits for this transaction.
    */
-  async deleteInactiveCalendarsBatch(
-    cutoff: Date,
-    limit: number,
-  ): Promise<number> {
-    const [{ count }] = await this.dataSource.query<{ count: number }[]>(
-      `WITH doomed AS (
-         SELECT "id"
-         FROM "calendar"
-         WHERE COALESCE("lastAccessedAt", "updatedAt", "createdAt") < $1
-            OR "deletedAt" IS NOT NULL
-         ORDER BY COALESCE("lastAccessedAt", "updatedAt", "createdAt") ASC
+  deleteInactiveCalendarsBatch(cutoff: Date, limit: number): Promise<number> {
+    return this.dataSource.transaction("READ COMMITTED", async (manager) => {
+      const inactive: { id: string }[] = await manager.query(
+        `SELECT c."id"
+         FROM "calendar" c
+         WHERE (COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") < $1
+            OR c."deletedAt" IS NOT NULL)
+           AND ${NOT_IN_AN_ACCOUNT}
+         ORDER BY COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") ASC
          LIMIT $2
-         FOR UPDATE SKIP LOCKED
-       ),
-       deleted AS (
-         DELETE FROM "calendar" c
-         USING doomed d
-         WHERE c."id" = d."id"
-           AND (
-             COALESCE(c."lastAccessedAt", c."updatedAt", c."createdAt") < $1
-             OR c."deletedAt" IS NOT NULL
-           )
-         RETURNING c."id"
-       )
-       SELECT count(*)::int AS "count" FROM deleted`,
-      [cutoff, limit],
-    )
-    return count
+         FOR UPDATE OF c SKIP LOCKED`,
+        [cutoff, limit],
+      )
+      if (inactive.length === 0) return 0
+      const [, deleted]: [unknown, number] = await manager.query(
+        `DELETE FROM "calendar" c
+         WHERE c."id" = ANY($1::uuid[]) AND ${NOT_IN_AN_ACCOUNT}`,
+        [inactive.map(({ id }) => id)],
+      )
+      return deleted
+    })
   }
 
   async deleteOldCalendarLogsBatch(

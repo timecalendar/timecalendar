@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { Calendar } from "modules/calendar/models/calendar.entity"
 import { SyncService } from "modules/sync/engine/sync.service"
 import type {
   SyncAnswer,
@@ -6,7 +7,7 @@ import type {
 } from "modules/sync/models/sync-message.model"
 import { SyncModule } from "modules/sync/sync.module"
 import createTestModule from "test-utils/create-test-module"
-import { readModel } from "test-utils/sync/sync-examples"
+import { readModel, type StoredCalendar } from "test-utils/sync/sync-examples"
 import { personOf, readState, writeState } from "test-utils/sync/sync-state"
 import { DataSource } from "typeorm"
 
@@ -14,6 +15,7 @@ jest.setTimeout(120_000)
 
 const ACCOUNTS = 25
 const REQUESTS = 15
+const SUPPORT_TURN = 9
 
 const HOUR = 3_600_000
 const START = Date.parse("2026-10-04T08:00:00Z")
@@ -26,6 +28,37 @@ const randomFrom = (seed: number) => () => {
   return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
 }
 
+/**
+ * What one student can add. The first four show the same classes, and each of
+ * the others differs from them in one way.
+ */
+const createCalendars = (): StoredCalendar[] => {
+  const [school, otherSchool] = [randomUUID(), randomUUID()]
+  const settings = { auth: { username: "example", password: "example" } }
+  return [
+    ["l3-info", school, null],
+    ["l3-info", school, null],
+    ["l3-info", school, null],
+    ["l3-info", school, null],
+    ["l3-info", otherSchool, null],
+    ["l3-info", null, null],
+    ["l3-info", school, settings],
+    ["anglais-b2", null, null],
+  ].map(([address, schoolId, customData]) => ({
+    address: address as string,
+    customData: customData as StoredCalendar["customData"],
+    calendar: {
+      id: randomUUID(),
+      token: randomUUID(),
+      name: "The name somebody gave",
+      schoolName: "Université de Rennes",
+      schoolId: schoolId as string | null,
+      lastUpdatedAt: "2026-10-04T06:00:00.000Z",
+      createdAt: "2026-09-02T08:00:00.000Z",
+    },
+  }))
+}
+
 type Change = SyncRequest["changes"][number]
 
 /** Few items and few values, so that devices often meet on the same field. */
@@ -34,7 +67,10 @@ class Student {
   private readonly random: () => number
   private lastId = 0
 
-  constructor(seed: number) {
+  constructor(
+    seed: number,
+    private readonly links: string[],
+  ) {
     this.random = randomFrom(seed)
   }
 
@@ -74,6 +110,12 @@ class Student {
           location: () => this.one("Lyon", null, "x".repeat(501)),
           description: () => this.one<unknown>("note", null, 12),
           exam: mark,
+        }
+      case "calendar":
+        return {
+          name: () => this.one("Mon L3", "Anglais", "x".repeat(501)),
+          visible: () => this.one<unknown>(true, true, false, "yes"),
+          color: () => this.one("#2F6FED", null, "red"),
         }
       case "task":
         return {
@@ -124,9 +166,13 @@ class Student {
       "task",
       "subject",
       "classMark",
+      "calendar",
+      "calendar",
+      "calendar",
       "grade",
     )
-    const record = `${kind === "personalEvent" ? "e" : kind[0]}${1 + this.below(3)}`
+    const items = kind === "calendar" ? 12 : 3
+    const record = `${kind === "personalEvent" ? "e" : kind[0]}${1 + this.below(items)}`
     const earlier = this.sent.filter(
       (change) => change.kind === kind && change.record === record,
     )
@@ -145,7 +191,12 @@ class Student {
     const all = this.fieldsOf(kind)
     // Whole items often enough: a creation needs its fields.
     const set = this.some(all, this.one(0.3, 1, 1))
-    return { ...change, set: Object.keys(set).length > 0 ? set : { color: "" } }
+    return {
+      ...change,
+      ...(kind === "calendar" &&
+        this.often(0.95) && { link: this.one(...this.links, "unknown") }),
+      set: Object.keys(set).length > 0 ? set : { color: "" },
+    }
   }
 
   request(
@@ -185,7 +236,11 @@ describe("random students", () => {
   it("get the answers of the model of client-core", async () => {
     const counts: Record<string, number> = {}
     for (let seed = 1; seed <= ACCOUNTS; seed++) {
-      const student = new Student(seed)
+      const calendars = createCalendars()
+      const student = new Student(
+        seed,
+        calendars.map(({ calendar }) => calendar.token),
+      )
       const id = randomUUID()
       const person = personOf(`student-${seed}`)
       await writeState(
@@ -193,17 +248,22 @@ describe("random students", () => {
         {
           now: new Date(START).toISOString(),
           account: { id, epoch: randomUUID(), version: 0, restores: [] },
-          calendars: [],
+          calendars,
           records: [],
           accepted: [],
         },
         person.subject,
       )
       for (let turn = 1; turn <= REQUESTS; turn++) {
+        // Support deletes one. The account may have it, or another copy of it.
+        if (turn === SUPPORT_TURN)
+          await dataSource.manager.delete(Calendar, calendars[0].calendar.id)
         const now = new Date(START + turn * 7 * HOUR)
         const before = await readState(dataSource, id, now)
         const request = student.request(before.account, now.getTime())
-        const answer: SyncAnswer = await service.sync(person, request, now)
+        const answer = JSON.parse(
+          JSON.stringify(await service.sync(person, request, now)),
+        ) as SyncAnswer
 
         // The seed and the turn name the request that failed.
         expect({ seed, turn, answer }).toEqual({
@@ -211,8 +271,14 @@ describe("random students", () => {
           turn,
           answer: answerOf(before, request),
         })
-        for (const { status } of answer.results)
-          counts[status] = (counts[status] ?? 0) + 1
+        const goneCalendars = answer.records.filter(
+          (record) => "calendar" in record && record.calendar === null,
+        )
+        for (const name of [
+          ...answer.results.map(({ status }) => status),
+          ...goneCalendars.map(() => "calendar gone"),
+        ])
+          counts[name] = (counts[name] ?? 0) + 1
       }
     }
     // Every rule was met: a test that only refuses proves nothing.
@@ -220,5 +286,7 @@ describe("random students", () => {
     expect(counts.older).toBeGreaterThan(10)
     expect(counts.gone).toBeGreaterThan(10)
     expect(counts.refused).toBeGreaterThan(10)
+    expect(counts.merged).toBeGreaterThan(10)
+    expect(counts["calendar gone"]).toBeGreaterThan(0)
   })
 })

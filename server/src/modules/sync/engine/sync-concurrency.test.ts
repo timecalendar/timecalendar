@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto"
-import { setTimeout as wait } from "node:timers/promises"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import { SyncService } from "modules/sync/engine/sync.service"
@@ -8,6 +7,7 @@ import { SyncRecord } from "modules/sync/models/sync-record.entity"
 import { SyncRepository } from "modules/sync/repositories/sync.repository"
 import { SyncModule } from "modules/sync/sync.module"
 import createTestModule from "test-utils/create-test-module"
+import { untilLocked } from "test-utils/sync/until-locked"
 import {
   createAccount,
   eventChange,
@@ -52,18 +52,7 @@ describe("a sync beside something else on the same account", () => {
     ])
   }
 
-  /** Until this many connections of this database wait for a lock. */
-  const untilWaiting = async (count: number) => {
-    for (let turn = 0; turn < 200; turn++) {
-      const [{ waiting }] = await dataSource.query(
-        `SELECT count(*)::int AS "waiting" FROM pg_stat_activity
-         WHERE "datname" = current_database() AND "wait_event_type" = 'Lock'`,
-      )
-      if (waiting === count) return
-      await wait(10)
-    }
-    throw new Error(`Never saw ${count} connections wait for a lock`)
-  }
+  const untilWaiting = (count: number) => untilLocked(dataSource, count)
 
   const counts = async () => ({
     records: await manager.countBy(SyncRecord, { accountId: account.id }),
