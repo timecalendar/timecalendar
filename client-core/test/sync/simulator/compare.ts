@@ -23,6 +23,7 @@ import {
 } from "../../../src/sync/engine/items"
 import { applyDeletions } from "../../../src/sync/engine/offers"
 import {
+  isCreating,
   isDeleting,
   isOnlyHere,
   isSame,
@@ -219,7 +220,14 @@ export const standInCompare: Compare = (input) => {
     for (const name of Object.keys(local.fields))
       if (!(name in theirs.fields) && !own.has(name))
         repair({ ...local, record: ref.record }, "set", [name])
-    add.push({ do: "put", ...theirs, fields: taken })
+    const { calendar, ...rest } = theirs
+    const isTaken = calendar !== undefined && !rows.some(isCreating)
+    add.push({
+      do: "put",
+      ...rest,
+      fields: taken,
+      ...(isTaken && { calendar }),
+    })
   }
   for (const [key, theirs] of live)
     if (

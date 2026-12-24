@@ -6,6 +6,7 @@ import {
   isNull,
   newId,
   type StudentEdit,
+  syncState,
   type Transaction,
   userCalendars,
   writeDeviceData,
@@ -107,17 +108,115 @@ function edit(
   })
 }
 
-/** Adds a calendar. One that is already here is shown again, as the server has it. */
+/**
+ * The names belong to the student once an account held them, also after signing out.
+ * Without one, a rename changes the name on the server, and everyone reads it there.
+ */
+const hasOwnNames = (tx: Transaction): boolean =>
+  Boolean(tx.select({ memory: syncState.memory }).from(syncState).get()?.memory)
+
+/**
+ * Adds a calendar. One that is already here is shown again, as the server has it, but
+ * a name that belongs to the student stays.
+ */
 export async function upsert(calendar: UserCalendar): Promise<void> {
-  writeStudentEdits([
-    {
-      do: "create",
-      kind: "calendar",
-      record: newId(),
-      fields: { name: calendar.name, visible: calendar.visible },
-      calendar: calendarOnServer(calendar),
-    },
-  ])
+  db.transaction((tx) => addCalendar(tx, calendar))
+}
+
+function addCalendar(tx: Transaction, calendar: UserCalendar): void {
+  const present = tx
+    .select({ name: userCalendars.name })
+    .from(userCalendars)
+    .where(eq(userCalendars.id, calendar.id))
+    .get()
+  const { name } = present && hasOwnNames(tx) ? present : calendar
+  writeStudentEdits(
+    [
+      {
+        do: "create",
+        kind: "calendar",
+        record: newId(),
+        fields: { name, visible: calendar.visible },
+        calendar: calendarOnServer(calendar),
+      },
+    ],
+    { tx },
+  )
+}
+
+/** Whether the server has it again, or it was added again already. */
+const isAvailable = (
+  row: { unavailableSince: string | null } | undefined,
+): boolean => row?.unavailableSince === null
+
+/** Read before the import: then the server does not make a calendar for nothing. */
+export async function isAvailableAgain(
+  subscriptionId: string,
+): Promise<boolean> {
+  return db.transaction((tx) =>
+    isAvailable(readSubscription(tx, subscriptionId)),
+  )
+}
+
+/**
+ * The name to send when the student imports the link of this calendar again: everyone
+ * who has the calendar reads it. So never the name that belongs to the student, only
+ * the last one the server had.
+ */
+export async function nameToShare(
+  subscriptionId: string,
+): Promise<string | undefined> {
+  return db.transaction((tx) => {
+    const row = readSubscription(tx, subscriptionId)
+    return (hasOwnNames(tx) ? row?.serverName : row?.name) ?? undefined
+  })
+}
+
+const readSubscription = (tx: Transaction, subscriptionId: string) =>
+  tx
+    .select()
+    .from(userCalendars)
+    .where(eq(userCalendars.subscriptionId, subscriptionId))
+    .get()
+
+/**
+ * Puts a calendar that was imported again in the place of the one the server no longer
+ * has. The subscription, its name and its colour stay, and the old classes too until
+ * the new ones come. It is added as a new one when the student removed the missing one
+ * meanwhile. A calendar that is no longer missing (the server has it again, or it was
+ * added again already) is never replaced: the answer is "availableAgain".
+ */
+export async function addAgain(
+  subscriptionId: string,
+  calendar: UserCalendar,
+): Promise<"added" | "availableAgain"> {
+  return db.transaction((tx) => {
+    const missing = readSubscription(tx, subscriptionId)
+    if (isAvailable(missing)) return "availableAgain"
+    const holder = tx
+      .select({ subscriptionId: userCalendars.subscriptionId })
+      .from(userCalendars)
+      .where(eq(userCalendars.id, calendar.id))
+      .get()
+    // Another calendar of this phone already has this link: it stays as it is.
+    if (!missing || (holder && holder.subscriptionId !== subscriptionId)) {
+      addCalendar(tx, calendar)
+      return "added"
+    }
+    writeStudentEdits(
+      [
+        {
+          do: "create",
+          kind: "calendar",
+          record: subscriptionId,
+          fields: { name: missing.name, visible: true },
+          calendar: calendarOnServer(calendar),
+        },
+      ],
+      { tx },
+    )
+    return "added"
+  })
 }
 
 /** Its synced classes go with it: left behind, they would still open. */
@@ -145,13 +244,45 @@ export async function updateName(id: string, name: string): Promise<void> {
 
 /**
  * The names a refresh brings, all or none. Nobody typed them here, and nothing else
- * is written: a hidden calendar stays hidden.
+ * is written: a hidden calendar stays hidden. A name that belongs to the student stays:
+ * then only what the server says is kept beside it. With `subscriptionId`, a calendar
+ * that was removed and added again during the refresh keeps its new name.
  */
 export async function updateNames(
-  names: readonly { id: string; name: string }[],
+  names: readonly {
+    id: string
+    name: string
+    subscriptionId?: string | undefined
+  }[],
 ): Promise<void> {
   if (names.length === 0) return
-  writeDeviceData(
-    names.map(({ id, name }) => describe(id, { name, calendar: { name } })),
-  )
+  db.transaction((tx) => {
+    const isOwn = hasOwnNames(tx)
+    const known = new Map(
+      tx
+        .select({
+          id: userCalendars.id,
+          serverName: userCalendars.serverName,
+          subscriptionId: userCalendars.subscriptionId,
+        })
+        .from(userCalendars)
+        .all()
+        .map((row) => [row.id, row]),
+    )
+    const current = names.filter(
+      ({ id, subscriptionId }) =>
+        subscriptionId === undefined ||
+        known.get(id)?.subscriptionId === subscriptionId,
+    )
+    // Their own name differs from the server's at every refresh: that is no news.
+    const news = isOwn
+      ? current.filter(({ id, name }) => known.get(id)?.serverName !== name)
+      : current
+    writeDeviceData(
+      news.map(({ id, name }) =>
+        describe(id, { ...(!isOwn && { name }), calendar: { name } }),
+      ),
+      { tx },
+    )
+  })
 }

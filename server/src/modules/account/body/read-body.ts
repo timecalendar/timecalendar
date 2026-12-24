@@ -7,23 +7,23 @@ import {
 } from "express"
 import { AccountException } from "modules/account/errors/account.exception"
 
-/** 1,048,576 bytes, once unpacked. The reader of the other routes stops at 100 kB. */
-const LIMIT = "1mb"
-
 const statusOf = (error: unknown) =>
   typeof error === "object" && error !== null && "status" in error
     ? Number(error.status)
     : 500
 
 /**
- * Reads the body of `POST /v1/sync`. It runs before the guards and the filters
- * of the route, so it gives our shape to its own errors.
+ * Reads the body of the routes of accounts and sync. It runs before their guards
+ * and filters, so it gives our shape to its own errors. The reader of the other
+ * routes repeats a piece of the body in its error.
+ *
+ * `limit` counts the bytes once unpacked: `1mb` is 1,048,576.
  *
  * Mount it after CORS: a browser hides an error answered without its headers.
  */
-export const readSyncBody = (): RequestHandler => {
+export const readBody = (limit: string): RequestHandler => {
   // Whatever its type: another reader would answer in another shape.
-  const read = json({ limit: LIMIT, type: () => true })
+  const read = json({ limit, type: () => true })
 
   return (req: Request, res: Response, next: NextFunction) =>
     read(req, res, (error?: unknown) => {

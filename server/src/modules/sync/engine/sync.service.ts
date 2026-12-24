@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import type { FullDownloadReason } from "config/observability/account-metrics"
+import { whyRefused } from "modules/account/access/why-refused"
 import { AccountException } from "modules/account/errors/account.exception"
 import type { Login } from "modules/account/login-lock"
 import { Account } from "modules/account/models/account.entity"
@@ -24,6 +25,13 @@ import { SYNC_RULES } from "modules/sync/kinds/sync-rules"
 import type { SyncAnswer } from "modules/sync/models/sync-message.model"
 import { SyncMetrics } from "modules/sync/report/sync-metrics.service"
 import type { EntityManager } from "typeorm"
+
+/**
+ * The ids of changes that one request may make the server remember, the
+ * replaced ones included. A device sends a few. Without it, 1 MB of short ids
+ * would write 127,000 rows.
+ */
+export const CHANGE_IDS_PER_REQUEST = 5000
 
 interface Done {
   answer: SyncAnswer
@@ -96,14 +104,10 @@ export class SyncService {
     request: ReadRequest,
     account: Account | null,
   ): Promise<Account> {
-    if (!account) {
-      const isDeleted = await this.store.wasDeleted(manager, person)
+    if (account?.id !== request.account)
       throw new AccountException(
-        isDeleted ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
+        await whyRefused(manager, person, request.account),
       )
-    }
-    if (account.id !== request.account)
-      throw new AccountException("OTHER_ACCOUNT")
     if (account.blockedAt) throw new AccountException("SYNC_PAUSED")
     return account
   }
@@ -150,7 +154,8 @@ export class SyncService {
     account: Account,
     request: ReadRequest,
   ): Promise<SyncAnswer> {
-    const { changes, position, sentAt } = request
+    const { position, sentAt } = request
+    const changes = firstChanges(request.changes)
     const kinds = await openKinds(work, changes.filter(isReadable))
     const page = new SyncPage(
       account.epoch,
@@ -203,7 +208,11 @@ export class SyncService {
 
     await this.save(work, kinds)
     const { version, liveRecords } = work.kept.counters
-    return page.answer({ position: version, count: liveRecords })
+    const isDone = changes.length === request.changes.length
+    return page.answer({
+      position: version,
+      count: isDone ? liveRecords : null,
+    })
   }
 
   private async save(work: SyncWork, kinds: ReadonlyMap<string, OpenKind>) {
@@ -223,6 +232,16 @@ const none = () => ({})
 const isReadable = (
   change: SyncChange | UnreadableChange,
 ): change is SyncChange => change.isReadable
+
+/** The others wait on the device, as when the page is full. Never none. */
+const firstChanges = (changes: ReadRequest["changes"]) => {
+  let ids = 0
+  const firstLeft = changes.findIndex((change) => {
+    ids += 1 + (change.isReadable ? change.replaces.length : 0)
+    return ids > CHANGE_IDS_PER_REQUEST
+  })
+  return firstLeft === -1 ? changes : changes.slice(0, Math.max(1, firstLeft))
+}
 
 const isOfAnotherEpoch = ({ epoch }: ReadRequest, account: Account) =>
   epoch !== null && epoch !== account.epoch

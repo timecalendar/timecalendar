@@ -5,8 +5,11 @@ import type {
   JoinStep,
   NetworkAnswer,
   OfferedText,
+  QueueRow,
   SyncAnswer,
+  SyncMemory,
   SyncOperation,
+  SyncStorage,
 } from "../../../src/sync/contract"
 import {
   ACCOUNT,
@@ -864,4 +867,124 @@ describe("joining an account", () => {
     })
     expect(device.client.getState().status).toBe("signedOut")
   })
+})
+
+/** Like the database of a browser: in order, and each answer comes later. */
+function makeSlow(storage: SyncStorage, steps: number): void {
+  let last: Promise<unknown> = Promise.resolve()
+  const slow =
+    <A extends unknown[], T>(work: (...given: A) => Promise<T>) =>
+    (...given: A): Promise<T> => {
+      const answer = last.then(async () => {
+        const result = await work(...given)
+        for (let step = 0; step < steps; step += 1) await Promise.resolve()
+        return result
+      })
+      last = answer.catch(() => null)
+      return answer
+    }
+  const { read, readDownload, apply } = storage
+  Object.assign(storage, {
+    read: slow(read),
+    readDownload: slow(readDownload),
+    apply: slow(apply),
+  })
+}
+
+// The website closes its database for the account on these.
+describe("putting back what was there before the account", () => {
+  const BEFORE = event({ title: "Before the account" })
+  const createJoined = async (
+    rows: readonly QueueRow[],
+    memory: Partial<SyncMemory> = {},
+    title = "Typed",
+  ) => {
+    const device = await createDevice([
+      { do: "put", ...BEFORE },
+      { do: "setAside", savedAt: iso(NOW) },
+      ...joined(memory, [event({ title })], rows),
+    ])
+    return { device, apply: vi.spyOn(device.storage, "apply") }
+  }
+
+  it("asks again and writes nothing when something was typed meanwhile", async () => {
+    const { device, apply } = await createJoined([])
+    const { revision } = await device.read()
+    await device.save([setTitle("Typed after the list")])
+    apply.mockClear()
+    expect(await device.client.putBack(revision)).toMatchObject({
+      step: "ask",
+      list: { count: 1, revision: (await device.read()).revision },
+    })
+    expect(apply).not.toHaveBeenCalled()
+  })
+
+  it("is one write of one operation", async () => {
+    const { device, apply } = await createJoined([row({})])
+    const { revision } = await device.read()
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    expect(apply.mock.calls).toEqual([[[{ do: "putBack" }], revision]])
+    expect((await device.read()).records).toEqual([BEFORE])
+  })
+
+  it("writes nothing when nothing was set aside", async () => {
+    const device = await createDevice(joined({}, [event()], [row({})]))
+    const apply = vi.spyOn(device.storage, "apply")
+    const { revision } = await device.read()
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    expect(apply).not.toHaveBeenCalled()
+  })
+
+  const answers = (count: number) => [
+    page({
+      position: 42,
+      results: [{ id: row({}).id, status: "ok", version: 42 }],
+      records: [live(event({ title: "From the account" }), 42)],
+    }),
+    page({ position: 42, count }),
+    page({ position: 42, count, restores: [] }),
+    page({ position: 42, count }),
+  ]
+  type Sync = { title?: string; count?: number; format?: number }
+  it.each<[what: string, sync: Sync]>([
+    ["sends a change", { count: 1 }],
+    ["puts aside a text too long to send", { title: "x".repeat(2_000_000) }],
+    ["counts another number of items than the account", { count: 5 }],
+    ["comes after an update of the app", { format: 0 }],
+  ])(
+    "is the last write, at any moment of a sync that %s",
+    async (_, { title = "Typed", count = 1, format = 1 }) => {
+      const play = async (wait: number, steps: number) => {
+        const { device, apply } = await createJoined(
+          [row({})],
+          { format },
+          title,
+        )
+        makeSlow(device.storage, wait)
+        const client = device.openTab()
+        device.answer(...answers(count))
+        const { revision } = await device.read()
+        await client.start()
+        const syncing = client.syncNow()
+        for (let step = 0; step < steps; step += 1) await Promise.resolve()
+
+        const sent = device.requests.length
+        let answer = await client.putBack(revision)
+        while (answer.step === "ask")
+          answer = await client.putBack(answer.list.revision)
+        await syncing
+        const when = `each answer after ${wait}, put back after ${steps}`
+        expect(apply.mock.lastCall?.[0], when).toEqual([{ do: "putBack" }])
+        expect(device.requests.length, when).toBe(sent)
+        const { records, memory, queue } = await device.read()
+        expect({ records, memory, queue }, when).toEqual({
+          records: [BEFORE],
+          memory: null,
+          queue: [],
+        })
+      }
+      for (const wait of [0, 2])
+        for (let steps = 0; steps < 100; steps += 1) await play(wait, steps)
+    },
+  )
 })

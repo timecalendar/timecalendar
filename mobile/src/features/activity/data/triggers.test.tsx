@@ -18,6 +18,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { refreshAnswer } from "@/test-support/refresh-answer"
 import { insertCalendars } from "@/test-support/task-database"
 
 // THE ACCEPTANCE CRITERION for TIM-399, proven where it actually lives: at the
@@ -89,7 +90,7 @@ const mockOnNotificationTap = onNotificationTap as jest.Mock
 const mockGetInitialTap = getInitialTap as jest.Mock
 
 const ACTIVITY_URL = "/v1/calendar-logs/search"
-const SYNC_URL = "/calendars/sync"
+const SYNC_URL = "/v1/calendars/sync"
 const AS_OF = "2026-06-16T11:59:00.000Z"
 
 const heldCalendar = {
@@ -103,12 +104,12 @@ const heldCalendar = {
   visible: true,
 }
 
-const syncResponse = [
+const syncResponse = refreshAnswer([
   {
     calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
     events: [],
   },
-]
+])
 
 const activityResponse = { items: [], nextCursor: null, asOf: AS_OF }
 
@@ -145,7 +146,7 @@ function digestMessage(): RemoteMessage {
 let appStateListeners: ((state: AppStateStatus) => void)[] = []
 /** Whatever `/v1/calendar-logs/search` should answer with, per test. */
 let activityResponder: () => Promise<unknown>
-/** Whatever `/calendars/sync` should answer with, per test. */
+/** Whatever `/v1/calendars/sync` should answer with, per test. */
 let syncResponder: () => Promise<unknown>
 
 const queryHarness = createTestQueryClient()
@@ -305,29 +306,30 @@ describe("a notification around a return to the app", () => {
     },
   } as unknown as RemoteMessage
 
-  const timetable = (title: string) => [
-    {
-      calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
-      events: [
-        {
-          uid: "ev-1",
-          title,
-          type: "cm",
-          color: "#1E88E5",
-          groupColor: "#0D47A1",
-          startsAt: "2026-06-17T09:00:00.000Z",
-          endsAt: "2026-06-17T10:30:00.000Z",
-          location: "Room A1",
-          allDay: false,
-          description: null,
-          teachers: [],
-          tags: [],
-          fields: null,
-          exportedAt: "2026-06-16T08:00:00.000Z",
-        },
-      ],
-    },
-  ]
+  const timetable = (title: string) =>
+    refreshAnswer([
+      {
+        calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
+        events: [
+          {
+            uid: "ev-1",
+            title,
+            type: "cm",
+            color: "#1E88E5",
+            groupColor: "#0D47A1",
+            startsAt: "2026-06-17T09:00:00.000Z",
+            endsAt: "2026-06-17T10:30:00.000Z",
+            location: "Room A1",
+            allDay: false,
+            description: null,
+            teachers: [],
+            tags: [],
+            fields: null,
+            exportedAt: "2026-06-16T08:00:00.000Z",
+          },
+        ],
+      },
+    ])
 
   const comeBack = () => {
     for (const state of ["background", "active"] as const) {

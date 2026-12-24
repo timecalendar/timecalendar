@@ -1,6 +1,12 @@
-import { isKnownKind, KINDS, type QueueEdit, type QueueRow } from "../contract"
+import {
+  isKnownKind,
+  KINDS,
+  type LocalRecord,
+  type QueueEdit,
+  type QueueRow,
+} from "../contract"
 import { getOffersDeletedHere } from "./offers"
-import { getReplaced, isOnlyHere, renew } from "./rows"
+import { getReplaced, isOnlyHere, keyOf, renew } from "./rows"
 
 type Context = Parameters<QueueEdit>[1]
 type Operations = ReturnType<QueueEdit>
@@ -46,44 +52,56 @@ const getOwnVersion = (rows: readonly QueueRow[], field: string) =>
 const isRefusedWhole = ({ action, refused }: QueueRow) =>
   action === "set" && refused.some(({ field }) => field === null)
 
-/**
- * A creation that was refused changes nothing on the server, so it is sent again
- * when the student corrects it, with what was refused because of it. Each keeps
- * its time: only the corrected field was typed now.
- */
-function createAgain(
+/** The same rows under new ids, as if they were never sent. */
+const sendAgain = (
   rows: readonly QueueRow[],
-  changed: readonly string[],
   newId: () => string,
-): Operations {
-  const creation = rows.find(
-    ({ action, accepted }) => action === "create" && accepted === null,
-  )
-  const isCorrected = (creation?.refused ?? []).some(
-    ({ field }) => field === null || changed.includes(field),
-  )
-  if (!creation || !isCorrected) return []
-  const again = [
-    { ...creation, fields: [...new Set([...creation.fields, ...changed])] },
-    ...rows.filter(
-      (row) =>
-        isRefusedWhole(row) && !row.fields.some((one) => changed.includes(one)),
-    ),
-  ]
-  return again.flatMap((row) => [
+): Operations =>
+  rows.flatMap((row) => [
     { do: "unqueue", ids: [row.id] },
     { do: "queue", row: renew(row, newId()) },
   ])
-}
 
-function change(
-  edit: Extract<Parameters<QueueEdit>[0], { do: "change" }>,
+/** What was refused with the creation, but for the fields that change now. */
+const getRefusedWith = (
+  rows: readonly QueueRow[],
+  changed: readonly string[],
+) =>
+  rows.filter(
+    (row) =>
+      isRefusedWhole(row) && !row.fields.some((one) => changed.includes(one)),
+  )
+
+/** The creation that the account does not have, as far as the device knows. */
+const getOwnCreation = (rows: readonly QueueRow[]) =>
+  rows.find((row) => row.action === "create" && isOnlyHere(row))
+
+/**
+ * A creation changed nothing on the server when it was refused, and may be sent
+ * again with what was refused because of it. Each keeps its time: only the
+ * fields of `changed` are typed now.
+ */
+const createAgain = (
+  creation: QueueRow,
+  rows: readonly QueueRow[],
+  changed: readonly string[],
+  newId: () => string,
+): Operations =>
+  sendAgain(
+    [
+      { ...creation, fields: [...new Set([...creation.fields, ...changed])] },
+      ...getRefusedWith(rows, changed),
+    ],
+    newId,
+  )
+
+/** One row for each field. */
+function setFields(
+  { kind, record, fields }: Pick<LocalRecord, "kind" | "record" | "fields">,
   { memory, rows, now, newId }: Context,
 ): Operations {
   const position = memory?.position ?? 0
-  const ref = { kind: edit.kind, record: edit.record }
-  const changed = Object.keys(edit.fields)
-  const edits = changed.flatMap((field) => {
+  return Object.keys(fields).flatMap((field) => {
     // A creation not accepted yet stays, because the server needs it before this
     // row. It is not replaced then, so its id is not listed.
     const before = rows.filter(
@@ -92,7 +110,8 @@ function change(
     )
     return replaceRows(
       {
-        ...ref,
+        kind,
+        record,
         id: newId(),
         action: "set",
         fields: [field],
@@ -102,7 +121,63 @@ function change(
       { replaced: before, removed: before.filter(isOnlyHere) },
     )
   })
-  return [...createAgain(rows, changed, newId), ...edits]
+}
+
+function change(
+  edit: Extract<Parameters<QueueEdit>[0], { do: "change" }>,
+  context: Context,
+): Operations {
+  const { rows, newId } = context
+  const changed = Object.keys(edit.fields)
+  const creation = getOwnCreation(rows)
+  const isCorrected = (creation?.refused ?? []).some(
+    ({ field }) => field === null || changed.includes(field),
+  )
+  return [
+    ...(creation && isCorrected
+      ? createAgain(creation, rows, changed, newId)
+      : []),
+    ...setFields(edit, context),
+  ]
+}
+
+/**
+ * An item that this device already has is created again: a calendar that the
+ * server lost, with a new link. What waits on its other fields stays, with its
+ * own time. A creation that waits goes again under a new id, because the server
+ * would answer the old one without looking at the new link.
+ */
+function addAgain(
+  edit: Extract<Parameters<QueueEdit>[0], { do: "create" }>,
+  context: Context,
+): Operations {
+  const { memory, rows, now, newId } = context
+  const { kind, record, fields } = edit
+  const changed = Object.keys(fields)
+  const creation = getOwnCreation(rows)
+  if (creation)
+    return [
+      ...createAgain(creation, rows, changed, newId),
+      ...setFields(edit, context),
+    ]
+  const replaced = rows.filter((row) =>
+    row.fields.every((field) => changed.includes(field)),
+  )
+  return [
+    ...replaceRows(
+      {
+        kind,
+        record,
+        id: newId(),
+        action: "create",
+        fields: changed,
+        at: now,
+        seen: memory?.position ?? 0,
+      },
+      { replaced, removed: replaced.filter(isOnlyHere) },
+    ),
+    ...sendAgain(getRefusedWith(rows, changed), newId),
+  ]
 }
 
 /**
@@ -117,12 +192,14 @@ function queueRows(
   edit: Parameters<QueueEdit>[0],
   context: Context,
 ): Operations {
-  const { memory, rows, now, newId } = context
+  const { memory, rows, records, now, newId } = context
   if (!memory || memory.status === "deleted") return []
   if (edit.do === "change") return change(edit, context)
 
   const { kind, record } = edit
   const head = { kind, record, at: now, seen: memory.position }
+  if (edit.do === "create" && records.some((one) => keyOf(one) === keyOf(edit)))
+    return addAgain(edit, context)
   if (edit.do === "create") {
     const fields = Object.keys(edit.fields)
     // The rows of an item that was lost may hold other fields. The server throws

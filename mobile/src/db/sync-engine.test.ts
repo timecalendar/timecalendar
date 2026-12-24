@@ -231,16 +231,12 @@ describe("a calendar that the server lost, added again", () => {
     expect(await readCalendar()).toEqual(onServer("2"))
   })
 
-  // The engine keeps it from the second part of T19 on. Then `failing` goes.
-  it.failing(
-    "stays when an older answer says that there is no calendar",
-    async () => {
-      const account = openAccount([lost(SIGNED_IN.position + 1)], {
-        whileAsked: addAgain,
-      })
-      await (await account.open()).syncNow()
-      expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
-      expect(await readCalendar()).toEqual(onServer("2"))
-    },
-  )
+  it("stays when an older answer says that there is no calendar", async () => {
+    const account = openAccount([lost(SIGNED_IN.position + 1)], {
+      whileAsked: addAgain,
+    })
+    await (await account.open()).syncNow()
+    expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
+    expect(await readCalendar()).toEqual(onServer("2"))
+  })
 })

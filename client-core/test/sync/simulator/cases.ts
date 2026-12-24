@@ -132,6 +132,10 @@ const wipe: Action = { a: "wipe", d: 0 }
 const backUpServer: Action = { a: "backUpServer" }
 const restoreServer: Action = { a: "restoreServer" }
 const forget: Action = { a: "forget" }
+/** The server no longer has the calendars of the first address. */
+const loseCalendar: Action = { a: "loseCalendar", n: 0 }
+const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
+const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
 const slow = (
   d: number,
   e: number,
@@ -214,6 +218,31 @@ const hasTitle =
 /** One item of a kind, and the last text typed in its first field. */
 const ends = (kind: string, value: string, field = "title") =>
   holds(kind, { [field]: value })
+
+/** So many calendars, and the server has each of them. */
+const isLinked =
+  (count = 1) =>
+  ({ accounts: [account = []] }: End): void => {
+    const found = ofKind(account, "calendar")
+    demand(
+      found.length === count && found.every(({ calendar }) => calendar),
+      `${count} calendars that the server has`,
+      found,
+    )
+  }
+
+/** The calendar of the first link that arrived for one added again. */
+const keepsFirstLink = ({ accounts: [account = []], requests }: End) => {
+  const first = requests
+    .flatMap(({ request }) => request.changes)
+    .find(({ link, set = {} }) => link !== undefined && !("name" in set))
+  const found = ofKind(account, "calendar").map((one) => one.calendar?.token)
+  demand(
+    found.length === 1 && found[0] === first?.link,
+    `the calendar of ${first?.link}`,
+    found,
+  )
+}
 
 const offersOf = ({ devices }: End, d: number, isClosed = false) =>
   (devices[d]?.offers ?? []).filter(({ closed }) => closed === isClosed)
@@ -3207,6 +3236,39 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["damaged"], check: holds("task") },
   ),
   define(
+    "damaged: a device that lost its tasks is copied, and the copy deletes their event before its repair",
+    script([EVENT, TASK], 2, [
+      sync(1),
+      wipe,
+      type(1, "a new title"),
+      sync(1),
+      step(0),
+      clone(0),
+      remove(2),
+      sync(0),
+      sync(2),
+      sync(1),
+    ]),
+    { accepts: ["damaged"], check: holds("task") },
+  ),
+  define(
+    "restored: an item is deleted on two devices, and the second finishes a download of before the restore",
+    script([EVENT], 2, [
+      backUpServer,
+      restoreServer,
+      sync(0),
+      remove(0),
+      sync(0),
+      { a: "kill", d: 1, after: 13 },
+      sync(1),
+      restoreServer,
+      remove(1),
+      sync(1),
+      sync(0),
+    ]),
+    { accepts: ["restoredItem"] },
+  ),
+  define(
     "forgotten: two changes of one device, 180 days before the answer to the first",
     script([SUBJECT], 0, [
       add(0),
@@ -3234,6 +3296,231 @@ const FROM_RANDOM: readonly Case[] = [
   ),
 ]
 
+const calendarName = 0
+/** Another edit of the calendar, so that a page brings it without a calendar. */
+const RENAMED_ELSEWHERE = [type(1, "elsewhere", calendarName), sync(1)]
+/** The student adds the calendar again while a page is on its way. */
+const addAgainDuring = (d: number): Action => ({
+  a: "slow",
+  d,
+  e: d,
+  does: "addAgain",
+  minutes: 0,
+  kind: 0,
+  n: 0,
+  field: 0,
+  fate: "ok",
+})
+
+const ADDED_AGAIN: readonly Case[] = [
+  define(
+    "again: a missing calendar is added again on one device",
+    script([CALENDAR], 1, [loseCalendar, addAgain(0), sync(0), sync(1)]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a name typed offline, then the calendar added again: the account has both",
+    script([CALENDAR], 1, [
+      type(0, "mine", calendarName),
+      wait(1),
+      loseCalendar,
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), ends("calendar", "mine", "name")) },
+  ),
+  define(
+    "again: the name typed before keeps its own time, and a later one wins",
+    script([CALENDAR], 1, [
+      type(0, "mine", calendarName),
+      wait(1),
+      type(1, "later", calendarName),
+      wait(1),
+      loseCalendar,
+      addAgain(0),
+      sync(1),
+      sync(0),
+    ]),
+    { check: all(isLinked(), ends("calendar", "later", "name")) },
+  ),
+  define(
+    "again: a creation refused because the calendar was lost goes with the new link",
+    script([CALENDAR], 0, [
+      add(0),
+      type(0, "mine", calendarName),
+      loseCalendar,
+      sync(0),
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), ends("calendar", "mine", "name")) },
+  ),
+  define(
+    "again: on two devices with two links, the first to arrive stays",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    "again: a page without the calendar leaves the one whose link waits",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      ...RENAMED_ELSEWHERE,
+      addAgainDuring(0),
+      step(0, "loseRequest"),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), ends("calendar", "elsewhere", "name")) },
+  ),
+  define(
+    "again: in several pages, while the link waits",
+    script(
+      [CALENDAR, EVENT],
+      3,
+      [
+        loseCalendar,
+        add(1, 1),
+        ...RENAMED_ELSEWHERE,
+        add(1, 1),
+        sync(1),
+        addAgainDuring(0),
+        step(0),
+        step(0),
+        sync(0),
+        sync(1),
+      ],
+      { page: 1 },
+    ),
+    { check: isLinked() },
+  ),
+  define(
+    "again: signed out, and the comparison leaves the calendar whose link waits",
+    script([CALENDAR], 1, [
+      signOut(0),
+      loseCalendar,
+      ...RENAMED_ELSEWHERE,
+      addAgain(0),
+      signIn(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a restore takes the link, and no device sends it by itself",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    { check: holds("calendar", {}) },
+  ),
+  define(
+    "again: a restore takes the link, and the student adds the calendar once more",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(0),
+      sync(1),
+      loseCalendar,
+      addAgain(1),
+      sync(1),
+      sync(0),
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: the account lost the subscription too, so the device sends it whole",
+    script([CALENDAR], 0, [
+      add(0),
+      type(0, "mine", calendarName),
+      sync(0),
+      sync(1),
+      restoreServer,
+      loseCalendar,
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), ends("calendar", "mine", "name")) },
+  ),
+  define(
+    "again: a copied phone sends the same link once more",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      clone(0),
+      sync(0),
+      sync(2),
+      sync(1),
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a phone and its copy each add the calendar again",
+    script([CALENDAR], 1, [
+      clone(0),
+      loseCalendar,
+      addAgain(0),
+      addAgain(2),
+      sync(2),
+      sync(0),
+      sync(1),
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: the calendar is there under another subscription, and the two merge",
+    script([CALENDAR], 1, [
+      loseSeveral,
+      add(1),
+      sync(1),
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a chain of merges, with a name typed on the first subscription",
+    script([CALENDAR], 1, [
+      type(0, "mine", calendarName),
+      loseSeveral,
+      add(1),
+      sync(1),
+      addAgain(0),
+      loseSeveral,
+      add(1, 0, 0),
+      sync(1),
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      sync(1),
+      addAgain(1),
+      sync(1),
+      sync(0),
+    ]),
+    { check: isLinked() },
+  ),
+]
+
 /** Every script written by hand, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3242,4 +3529,5 @@ export const CASES: readonly Case[] = [
   ...RULES,
   ...GUARDS,
   ...FROM_RANDOM,
+  ...ADDED_AGAIN,
 ]

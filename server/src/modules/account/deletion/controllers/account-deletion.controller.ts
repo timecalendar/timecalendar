@@ -1,5 +1,7 @@
+import { RateLimit } from "@lyrolab/nest-shared/rate-limit"
 import { Body, Controller, Delete } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { ACCOUNT_RATE_LIMITS } from "modules/account/account-rate-limits"
 import {
   NamedAccount,
   NamedAccountRoute,
@@ -18,6 +20,7 @@ export class AccountDeletionController {
   constructor(private readonly deletion: AccountDeletionService) {}
 
   @Delete()
+  @RateLimit(ACCOUNT_RATE_LIMITS.delete)
   @NamedAccountRoute()
   @ApiOperation({
     summary: "Delete the account of the person signed in",

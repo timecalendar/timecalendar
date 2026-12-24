@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { InjectDataSource } from "@nestjs/typeorm"
 import { Account } from "modules/account/models/account.entity"
-import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import type { Login } from "modules/account/login-lock"
 import type { ItemName, SyncItem } from "modules/sync/engine/sync-item"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
@@ -56,10 +55,6 @@ export class SyncRepository {
       where: { id },
       lock: { mode: "pessimistic_write" },
     })
-  }
-
-  wasDeleted(manager: EntityManager, { issuer, subject }: Login) {
-    return manager.existsBy(ClosedAccount, { issuer, subject })
   }
 
   /** Writes at most once a day, and otherwise takes no lock. */
