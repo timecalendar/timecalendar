@@ -142,12 +142,15 @@ describe("the question about the account kept here", () => {
     expect(await tab.notes()).toEqual(["Of B"])
   })
 
-  it.each(["cancel", "remove"] as const)(
+  it.each([
+    ["cancel", () => tab.cancel()],
+    ["remove", () => tab.remove(1)],
+  ])(
     "only loads the page when the student came back meanwhile: %s",
-    async (answer) => {
+    async (_, answer) => {
       await tab.signIn("B")
       signInBrowser("A")
-      await tab[answer](1)
+      await answer()
       expect(server.session).toMatchObject({ person: "A" })
       expect([tab.student(), tab.state().isSignedIn]).toEqual(["A", true])
       expect(await tab.notes()).toEqual(["Of A"])
