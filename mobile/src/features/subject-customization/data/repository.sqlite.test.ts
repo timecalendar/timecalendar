@@ -86,7 +86,7 @@ describe("subject overrides repository (real SQLite)", () => {
     await expect(listSubjectOverrides()).resolves.toEqual([override()])
     expect(
       mockSqlite.database.prepare("SELECT * FROM subject_overrides").all(),
-    ).toEqual([
+    ).toMatchObject([
       {
         normalized_key: "inf3042_gr2_td_s1",
         raw_title: "INF3042_GR2_TD_S1",
@@ -527,5 +527,60 @@ describe("the full lifecycle of one customization", () => {
         .prepare("SELECT COUNT(*) AS n FROM subject_overrides")
         .get(),
     ).toEqual({ n: 0 })
+  })
+
+  // Until the write function handles these two (T43).
+  describe("a row that also holds marks", () => {
+    const mark = (key: string, hidden: number | null, exam: string | null) =>
+      mockSqlite.database
+        .prepare(
+          "UPDATE subject_overrides SET hidden = ?, exam = ? WHERE normalized_key = ?",
+        )
+        .run(hidden, exam, key)
+    const rows = () =>
+      mockSqlite.database
+        .prepare(
+          "SELECT normalized_key, raw_title, custom_title, custom_color, emoji, note, hidden, exam FROM subject_overrides ORDER BY 1",
+        )
+        .all()
+    const emptied = (
+      key: string,
+      hidden: number | null,
+      exam: string | null,
+    ) => ({
+      normalized_key: key,
+      raw_title: "INF3042_GR2_TD_S1",
+      custom_title: null,
+      custom_color: null,
+      emoji: null,
+      note: null,
+      hidden,
+      exam,
+    })
+
+    beforeEach(async () => {
+      for (const normalizedKey of ["exam", "hidden", "none"])
+        await upsertSubjectOverride(override({ normalizedKey }))
+      mark("exam", null, "forced")
+      mark("hidden", 0, null)
+    })
+
+    it("is emptied, and keeps its marks", async () => {
+      for (const key of ["exam", "hidden", "none"])
+        await deleteSubjectOverride(key)
+      expect(rows()).toEqual([
+        emptied("exam", null, "forced"),
+        emptied("hidden", 0, null),
+      ])
+      expect(toSubjectOverrideMap(await listSubjectOverrides()).size).toBe(0)
+    })
+
+    it("keeps them when every subject is reset", async () => {
+      await resetAllSubjectOverrides()
+      expect(rows()).toEqual([
+        emptied("exam", null, "forced"),
+        emptied("hidden", 0, null),
+      ])
+    })
   })
 })

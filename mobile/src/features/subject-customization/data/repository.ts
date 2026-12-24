@@ -1,4 +1,14 @@
-import { calendarEvents, db, eq, sql, subjectOverrides } from "@/db"
+import {
+  and,
+  calendarEvents,
+  db,
+  eq,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  subjectOverrides,
+} from "@/db"
 
 import { normalizeSubjectKey } from "./normalize"
 import type { SubjectOccurrenceRow } from "./subjects"
@@ -42,19 +52,39 @@ export async function upsertSubjectOverride(
     })
 }
 
+// A row can also hold the marks of the subject (hidden, exam), written by the
+// write function. Those stay: only the customization goes, and the row with it
+// when nothing else is in it.
+async function clearOverrides(where = sql`1 = 1`): Promise<void> {
+  const { hidden, exam, fieldStates } = subjectOverrides
+  await db
+    .update(subjectOverrides)
+    .set({
+      customTitle: null,
+      customColor: null,
+      emoji: null,
+      note: null,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        where,
+        or(isNotNull(hidden), isNotNull(exam), isNotNull(fieldStates)),
+      ),
+    )
+  await db
+    .delete(subjectOverrides)
+    .where(and(where, isNull(hidden), isNull(exam), isNull(fieldStates)))
+}
+
 export async function deleteSubjectOverride(
   normalizedKey: string,
 ): Promise<void> {
-  await db
-    .delete(subjectOverrides)
-    .where(eq(subjectOverrides.normalizedKey, normalizedKey))
+  await clearOverrides(eq(subjectOverrides.normalizedKey, normalizedKey))
 }
 
-// `1 = 1` rather than a WHERE-less DELETE: SQLite's truncate optimization would
-// skip the update hook, so live queries would keep showing the wiped rows (the
-// same reason as src/db/reset.ts).
 export async function resetAllSubjectOverrides(): Promise<void> {
-  await db.delete(subjectOverrides).where(sql`1 = 1`)
+  await clearOverrides()
 }
 
 /**

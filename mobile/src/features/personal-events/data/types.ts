@@ -16,7 +16,11 @@ import {
 // guarantee: eventToRow always writes a canonical UTC ISO-8601 string
 // (toISOString()), the property D4's TEXT range query relies on.
 
-type PersonalEventRow = typeof personalEvents.$inferSelect
+// Only what this mapper reads: the cloud sync columns belong to `@/db`.
+type PersonalEventRow = Omit<
+  typeof personalEvents.$inferSelect,
+  "exam" | "fieldStates"
+>
 type PersonalEventInsert = typeof personalEvents.$inferInsert
 
 export interface PersonalEvent {

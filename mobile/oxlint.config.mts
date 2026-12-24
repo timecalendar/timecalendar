@@ -746,7 +746,12 @@ export default defineConfig({
     // expo-sqlite / drizzle-orm. The real-SQLite repository harness builds a
     // Drizzle database for tests, so it reaches drizzle-orm directly too.
     importsBlock(
-      ["src/storage/**", "src/db/**", "src/test-support/drizzle-sqlite.ts"],
+      [
+        "src/storage/**",
+        "src/db/**",
+        "src/test-support/app-database.ts",
+        "src/test-support/drizzle-sqlite.ts",
+      ],
       restrictedImports([], { banStorageBackends: false }),
     ),
     // The app shell and the chrome seam reach each other by path.

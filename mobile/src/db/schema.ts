@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core"
@@ -42,6 +43,19 @@ export const legacyMigrationReportOutbox = sqliteTable(
   },
 )
 
+// FIELD STATES (cloud sync, D02). For an account, a field that was never set and
+// a field the student cleared are two different things, and a null column cannot
+// tell them apart. `field_states` holds what the columns leave out, as a JSON
+// object of field names (those of record-kinds.ts):
+//  - "cleared": emptied on purpose. Counts only while the column is null.
+//  - "unset": nobody chose this value, a NOT NULL column holds a stand-in. Counts
+//    only while the stand-in is there: an older build writes over it.
+// A null column without a state was never set. Null for every row of an older
+// build: nothing to say.
+//
+// Columns added after version 1 of a table are nullable, because an older build
+// can run on this database after an update is withdrawn, and does not fill them.
+
 // The first real feature schema — Personal events (TIM-132 / ADR 011).
 //
 // Columns mirror the Flutter PersonalEvent.toMap() wire format verbatim so the
@@ -62,6 +76,8 @@ export const legacyMigrationReportOutbox = sqliteTable(
 // This file imports drizzle-orm/sqlite-core (lint-banned outside src/db/**),
 // which is why the schema lives in the @/db seam dir.
 //  - Index `(starts_at, ends_at)` serves the calendar window's range scan.
+//  - `exam` ("forced" / "dismissed") is the mark the student put on this event. It
+//    belongs to no class, so it has no row in `class_marks`.
 export const personalEvents = sqliteTable(
   "personal_events",
   {
@@ -73,6 +89,8 @@ export const personalEvents = sqliteTable(
     exportedAt: text("exported_at").notNull(),
     location: text("location"),
     description: text("description"),
+    exam: text("exam"),
+    fieldStates: text("field_states"),
   },
   (t) => [index("personal_events_range_idx").on(t.startsAt, t.endsAt)],
 )
@@ -98,6 +116,13 @@ export const personalEvents = sqliteTable(
 //  - `schoolName` / `schoolId` are nullable (null↔undefined at the mapper edge).
 //  - `visible` is a boolean (SQLite has no boolean — Drizzle `mode: "boolean"`
 //    stores 0/1); default true mirrors Flutter's `visible = true`.
+//  - `subscriptionId` names this subscription in an account (cloud sync, D05). It
+//    is random and made on the device. `id` stays the id of the server's calendar,
+//    which can be replaced behind the same subscription.
+//  - `serverName` is the name every holder of this calendar shares. `name` is what
+//    this student sees: the same, until an account keeps a name of their own.
+//  - `unavailableSince`: when the server first answered that it no longer has this
+//    calendar. Null while it has it.
 export const userCalendars = sqliteTable("user_calendars", {
   id: text("id").primaryKey(),
   token: text("token").notNull(),
@@ -107,6 +132,11 @@ export const userCalendars = sqliteTable("user_calendars", {
   lastUpdatedAt: text("last_updated_at").notNull(),
   createdAt: text("created_at").notNull(),
   visible: integer("visible", { mode: "boolean" }).notNull().default(true),
+  subscriptionId: text("subscription_id").unique(),
+  color: text("color"),
+  serverName: text("server_name"),
+  unavailableSince: text("unavailable_since"),
+  fieldStates: text("field_states"),
 })
 
 // The third real feature schema — Calendar sync (ADR 021, building on ADR
@@ -209,6 +239,13 @@ export const calendarEvents = sqliteTable(
 //    it, and the read filters by `eventUid` ordered by `order` with NO
 //    `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
 //    would diverge from Flutter and silently change which items render.
+//  - `owner` is the class or the personal event this task belongs to, as JSON (cloud
+//    sync, D06), in the shape of the account: `{"class": …}` with a copy of the
+//    class, `{"classId": …}` when only its old id is known, or
+//    `{"personalEvent": …}`. Null for a task that an older build wrote: nothing says
+//    which of the two its `eventUid` names. `eventUid` keeps the id in every case.
+//  - `position` is a short text that always leaves room between two others. It is
+//    the order of the account. `order` follows it, for the readers that sort on it.
 //  - Index `event_uid` serves every per-event read and the window's progress read.
 export const checklistItems = sqliteTable(
   "checklist_items",
@@ -221,6 +258,9 @@ export const checklistItems = sqliteTable(
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
     deletedAt: text("deleted_at"),
+    owner: text("owner"),
+    position: text("position"),
+    fieldStates: text("field_states"),
   },
   (t) => [index("checklist_items_event_uid_idx").on(t.eventUid)],
 )
@@ -344,6 +384,8 @@ export const activityState = sqliteTable("activity_state", {
 //    four fields are all null is never written — the repository deletes instead.
 //  - `updatedAt` is a canonical UTC ISO-8601 string (ADR 011/D4 posture), the
 //    last-writer-wins stamp a future cross-device sync would merge on.
+//  - `exam` ("forced" / "dismissed") and `hidden` are the marks the student put on
+//    every class of this name (cloud sync, D06).
 //  - No FK and no index beyond the PK: the table is small (one row per course)
 //    and is read whole.
 export const subjectOverrides = sqliteTable("subject_overrides", {
@@ -354,4 +396,141 @@ export const subjectOverrides = sqliteTable("subject_overrides", {
   emoji: text("emoji"),
   note: text("note"),
   updatedAt: text("updated_at").notNull(),
+  exam: text("exam"),
+  hidden: integer("hidden", { mode: "boolean" }),
+  fieldStates: text("field_states"),
 })
+
+// The marks a student put on ONE class (cloud sync, D06): hidden, exam or not.
+// A row is emptied, never deleted.
+//  - `key` is the fingerprint of the class as it was when marked, or a key made
+//    from its id alone when the class was no longer known.
+//  - `class` is the copy of that class, as JSON. Written once.
+//  - `classUid` is the plain id behind a key made from an id alone: the key is a
+//    hash. Never sent to a server.
+export const classMarks = sqliteTable("class_marks", {
+  key: text("key").primaryKey(),
+  class: text("class"),
+  classUid: text("class_uid"),
+  hidden: integer("hidden", { mode: "boolean" }),
+  exam: text("exam"),
+  fieldStates: text("field_states"),
+})
+
+// The blocks of text already turned into rows (hidden classes, exam marks), as
+// they were read. The next start compares the block with this copy and applies
+// only what an older build changed since. Here and not in MMKV, so that a kill
+// cannot separate the copy from the rows it produced.
+export const importedTexts = sqliteTable("imported_texts", {
+  storageKey: text("storage_key").primaryKey(),
+  content: text("content").notNull(),
+  importedAt: text("imported_at").notNull(),
+})
+
+// ---------------------------------------------------------------------------
+// Cloud sync: what the storage of `client-core` (`sync/contract/storage.ts`) reads
+// and writes beside the student's data. All these tables stay empty without an
+// account, except for what was set aside. None holds a token of a session.
+//
+// `kind`, `record` and field names are those of the contract. They are plain text
+// without a check: a newer version may have written a kind this one does not know,
+// and it must stay.
+// ---------------------------------------------------------------------------
+
+// What the server has not received yet, by NAME (D03): a value is read from its
+// row when a request is built. A `QueueRow` of the contract, one column each.
+//  - `sequence` is the order of the queue. A row replaced under the same
+//    `changeId` keeps its place.
+//  - `fields`, `replaces` and `refused` are JSON lists.
+//  - `at`: null for a repair, which nobody typed.
+// No reference to the row it names: a deletion outlives it.
+export const syncQueue = sqliteTable(
+  "sync_queue",
+  {
+    sequence: integer("sequence").primaryKey({ autoIncrement: true }),
+    changeId: text("change_id").notNull().unique(),
+    kind: text("kind").notNull(),
+    record: text("record").notNull(),
+    action: text("action").notNull(),
+    fields: text("fields").notNull(),
+    at: text("at"),
+    seen: integer("seen").notNull(),
+    replaces: text("replaces").notNull(),
+    accepted: integer("accepted"),
+    refused: text("refused").notNull(),
+  },
+  (t) => [index("sync_queue_record_idx").on(t.kind, t.record)],
+)
+
+// Where this device stands with its account: ONE row, `id = 1`. A missing row
+// reads as "never had an account", like activity_state.
+//  - `memory` and `download` are the `SyncMemory` and the `Download` of the
+//    contract, as JSON. The engine always reads and writes them whole, so a name it
+//    adds later needs no migration.
+//  - `setAsideAt`: when the copy of `set_aside_rows` was made. Null without one.
+export const syncState = sqliteTable("sync_state", {
+  id: integer("id").primaryKey(),
+  memory: text("memory"),
+  download: text("download"),
+  setAsideAt: text("set_aside_at"),
+})
+
+// What a newer version wrote and this one cannot store in its own tables (D03).
+//  - `whole` false: fields unknown here, of a record that has its own row.
+//  - `whole` true: a record of an unknown kind, or one that lacks a field its table
+//    needs. It counts as an item of the account.
+export const syncUnknown = sqliteTable(
+  "sync_unknown",
+  {
+    kind: text("kind").notNull(),
+    record: text("record").notNull(),
+    fields: text("fields").notNull(),
+    whole: integer("whole", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.record] })],
+)
+
+// The records of a full download, held beside the data until its last page is
+// there. `content` is the record as received, whole: its version, its fields or
+// its deletion, and what the server adds about a calendar.
+export const syncDownloadRecords = sqliteTable(
+  "sync_download_records",
+  {
+    kind: text("kind").notNull(),
+    record: text("record").notNull(),
+    content: text("content").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.record] })],
+)
+
+// Texts thrown away by a deletion, offered back for 30 days (D02). An
+// `OfferedText` of the contract. A closed offer keeps its row, so that the same
+// deletion received again opens no second one.
+//  - `fields` is the item and `tasks` its tasks, as JSON.
+//  - `deletedHere`: the deletion was made on this device.
+export const offeredTexts = sqliteTable(
+  "offered_texts",
+  {
+    kind: text("kind").notNull(),
+    record: text("record").notNull(),
+    fields: text("fields").notNull(),
+    tasks: text("tasks").notNull(),
+    deletedHere: integer("deleted_here", { mode: "boolean" }).notNull(),
+    offeredAt: text("offered_at").notNull(),
+    closed: integer("closed", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.record] })],
+)
+
+// The data of the device before it joined an account, kept 30 days (D04): rows as
+// JSON, under the name of the table they came from. One shape for every table, so
+// a later column needs no change here.
+export const setAsideRows = sqliteTable(
+  "set_aside_rows",
+  {
+    tableName: text("table_name").notNull(),
+    rowKey: text("row_key").notNull(),
+    content: text("content").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tableName, t.rowKey] })],
+)

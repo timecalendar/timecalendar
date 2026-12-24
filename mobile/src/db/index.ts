@@ -6,6 +6,8 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
@@ -16,17 +18,8 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { resetBackendDatabaseWith } from "./reset"
-import {
-  activityLogs,
-  activityState,
-  calendarEvents,
-  checklistItems,
-  personalEvents,
-  subjectOverrides,
-  userCalendars,
-} from "./schema"
 import { subscribeToTableChanges } from "./table-changes"
+import { createRecordWriter } from "./write-records"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -50,21 +43,14 @@ expoDb.execSync("PRAGMA busy_timeout = 5000;")
 export const db = drizzle(expoDb)
 export const legacyMigrationRepository = createMigrationRepository(expoDb)
 
-/* istanbul ignore next -- native singleton wiring; reset.ts owns the tested transaction */
+// Every edit of the student goes through `writeStudentEdits`, and everything else
+// that writes the same data through `writeDeviceData`. The paths that use neither
+// yet are listed in write-paths.json.
+export const { writeStudentEdits, writeDeviceData, readRecord } =
+  createRecordWriter(db)
+
 export function resetBackendDatabase(): void {
-  resetBackendDatabaseWith(
-    db,
-    {
-      checklistItems,
-      activityLogs,
-      activityState,
-      calendarEvents,
-      userCalendars,
-      subjectOverrides,
-      personalEvents,
-    },
-    sql`1 = 1`,
-  )
+  writeDeviceData([{ do: "empty" }])
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -78,6 +64,7 @@ export function resetBackendDatabase(): void {
 // `asc` for the event-checklists ordered read (ADR 024), `desc` for the Activity
 // newest-first read, `lt` for its one-year age cutoff, `notInArray` for its
 // ownership prune, `inArray` for the event-checklist progress UID-set read, and
+// `isNull` and `isNotNull` for the subject rows that hold marks, and
 // `sql` for that read's unconditional always-false empty-set predicate and the
 // full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
@@ -90,6 +77,8 @@ export {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
@@ -105,10 +94,35 @@ export {
   activityState,
   calendarEvents,
   checklistItems,
+  classMarks,
+  importedTexts,
+  offeredTexts,
   personalEvents,
+  setAsideRows,
   subjectOverrides,
+  syncDownloadRecords,
+  syncQueue,
+  syncState,
+  syncUnknown,
   userCalendars,
 } from "./schema"
+
+export type {
+  CalendarOnServer,
+  ExamMark,
+  ItemKind,
+  RecordDetails,
+  RecordFields,
+  RecordKind,
+  SavedClass,
+} from "./record-kinds"
+export type {
+  DeviceWrite,
+  StudentEdit,
+  Transaction,
+  WriteOptions,
+  WriteResult,
+} from "./write-records"
 
 // The seam's single uid generator for device-local record identities (D2/D7/ADR
 // 024 folded into one) — feature code makes ids through @/db, never expo-crypto.
