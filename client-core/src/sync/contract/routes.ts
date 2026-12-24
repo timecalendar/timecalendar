@@ -110,7 +110,9 @@ export type ClosedAccountAnswer = { readonly closed: boolean }
 
 /**
  * Who signed in, without saying who: made from the `iss` and `sub` of the token.
- * Never logged, and never kept on a device after joining.
+ * `person` is never logged. A phone does not keep it after joining. A browser
+ * that keeps an account keeps it beside that account and in the readable cookie,
+ * to recognise the student who returns (D08).
  */
 export const getPerson = (issuer: string, subject: string): string =>
   sha256Hex(`${issuer}\n${subject}`).slice(0, 32)

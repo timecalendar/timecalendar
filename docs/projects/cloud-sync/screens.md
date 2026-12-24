@@ -346,6 +346,7 @@ its first line is the address that was just used.
 | Other devices signed out | Vos autres appareils seront déconnectés dans 5 minutes au plus. | Your other devices will be signed out within 5 minutes. |
 | That failed | Vos autres appareils sont peut-être encore connectés. Réessayez. | Your other devices may still be signed in. Try again. |
 | Another account took its place in another tab | **Un autre compte est connecté** Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte. [Ouvrir le calendrier] | **Another account is signed in** This page no longer shows the previous account. To get it back, sign in with that account again. [Open the calendar] |
+| The session is over, box unticked | **Vous êtes déconnecté.** Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte. | **You are signed out.** Without "Stay signed in", a session lasts 12 hours at most. Your data stays in your account. |
 | After a sign-out, when the browser held a calendar before | Le calendrier affichera ce que ce navigateur contenait avant votre connexion. | The calendar will show what this browser held before you signed in. |
 | First line of the account, once the sign-in has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
 | A deletion without an answer | Nous ne savons pas si votre compte a été supprimé. Réessayez. | We do not know whether your account was deleted. Try again. |

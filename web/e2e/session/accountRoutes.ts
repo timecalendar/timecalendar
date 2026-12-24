@@ -29,6 +29,7 @@ export async function startAccountRoutes() {
   const accounts = new Map<string, string>()
   const deletions: Deletion[] = []
   const tokens = new Set<string>()
+  let received = ""
   let isOffered = true
 
   const personOf = (token: string) => {
@@ -80,6 +81,7 @@ export async function startAccountRoutes() {
       for await (const chunk of request) chunks.push(chunk as Buffer)
       return Buffer.concat(chunks).toString()
     }
+    received += JSON.stringify([request.url, request.headers])
     const token = request.headers.authorization?.replace("Bearer ", "")
     void answer(request.method, token, readBody).then(([status, body]) => {
       response.writeHead(status, { "content-type": "application/json" })
@@ -95,6 +97,8 @@ export async function startAccountRoutes() {
     deletions,
     /** Every access token that arrived. */
     tokens,
+    /** The address and the headers of every request. */
+    received: () => received,
     personOf,
     open: (person: string) => {
       const id = crypto.randomUUID()

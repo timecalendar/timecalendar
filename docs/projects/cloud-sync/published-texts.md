@@ -179,7 +179,7 @@ do not change.
 | PP69 | `privacyPolicy.rights.withoutAccount` | Without an account, we cannot identify you without your help: write to hello@timecalendar.app with the email address you used in the contact form or the calendar concerned. | True today: `server/src/scripts/delete-calendar.test.ts` |
 | PP70 | `privacyPolicy.rights.withoutAccount` | You can also turn notifications off or uninstall the app. | True today: `notification-subscription.controller.test.ts` |
 | PP71 | `privacyPolicy.cookies.bodyWithAccount` | The app uses no cookies. | True today |
-| PP72 | `privacyPolicy.cookies.bodyWithAccount` | If you sign in on the website, a cookie keeps your session open, and the sign-in page uses the cookies it needs to work. | D08. T34 and T44 the cookie, T39 the sign-in page |
+| PP72 | `privacyPolicy.cookies.bodyWithAccount` | If you sign in on the website, cookies keep your session open and tell the page which account is signed in, and the sign-in page uses the cookies it needs to work. | D08. `web/src/lib/session/signIn.server.test.ts`: both cookies, set and cleared together, last as long, and the one that the page reads holds no address and no name of the login server. T39 the sign-in page |
 | PP73 | `privacyPolicy.cookies.bodyWithAccount` | None is used for advertising. | D08, D10: no cookie has another use |
 | PP74 | `privacyPolicy.cookies.bodyWithAccount` | The app and the website can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies. | True today, sentence kept |
 | PP75 | `privacyPolicy.children.bodyWithAccount` | TimeCalendar is meant for pupils and students. | True today, sentences kept. With an account, T36 deletes it |

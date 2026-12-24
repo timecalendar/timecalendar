@@ -7,6 +7,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test"
+import { PERSON_COOKIE, findSignedIn } from "../src/lib/session/signedIn"
 import { PASSWORD, newAddress } from "../../server/keycloak/tokens.mjs"
 import { hasLoginServer, startSite, type Site } from "./session/site"
 
@@ -122,8 +123,28 @@ const leaveSignInHalfway = async (
   await page.waitForTimeout(1100)
 }
 
-const sessionCookie = async (context: BrowserContext) =>
-  (await context.cookies()).find(({ name }) => name === SESSION_COOKIE)
+const cookieOf = async (context: BrowserContext, wanted: string) =>
+  (await context.cookies()).find(({ name }) => name === wanted)
+
+/** Both cookies say the same and end together. Returns when, in seconds. */
+const expectCookiesOf = async (context: BrowserContext, person: string) => {
+  const session = await cookieOf(context, SESSION_COOKIE)
+  const readable = await cookieOf(context, PERSON_COOKIE)
+  const attributes = { secure: true, sameSite: "Lax", path: "/" }
+  expect(session).toMatchObject({ ...attributes, httpOnly: true })
+  expect(readable).toMatchObject({ ...attributes, httpOnly: false })
+  const signedIn = findSignedIn(`${PERSON_COOKIE}=${readable?.value}`)
+  const expires = session?.expires ?? 0
+  expect(signedIn).toMatchObject({ person, isLong: expires !== -1 })
+  // Whole seconds, in one answer.
+  expect(Math.abs((readable?.expires ?? 0) - expires)).toBeLessThanOrEqual(1)
+  return expires
+}
+/** Those of our server. The login server has its own. */
+const ownCookies = async (context: BrowserContext) =>
+  (await context.cookies()).filter(({ name }) => name.startsWith("__Host-tc_"))
+const expectNoCookies = async (context: BrowserContext) =>
+  expect(await ownCookies(context)).toEqual([])
 
 const deleteWithoutApple = async (page: Page) => {
   await deleteButton(page).click()
@@ -152,7 +173,7 @@ test("signs in, deletes the account after two questions, and is signed out", asy
     account: student.account,
     confirmedBy: null,
   })
-  expect(await sessionCookie(context)).toBeUndefined()
+  await expectNoCookies(context)
   await page.reload()
   await expect(signInLink(page)).toBeVisible()
 })
@@ -167,18 +188,16 @@ test("ends the session 12 hours after the sign-in", async ({
   await site.setClock(-11 * HOUR)
   await signIn(page, student.email)
   // A cookie without a date ends with the browser.
-  expect(await sessionCookie(context)).toMatchObject({
-    expires: -1,
-    httpOnly: true,
-    secure: true,
-    sameSite: "Lax",
-  })
+  expect(await expectCookiesOf(context, student.person)).toBe(-1)
   await site.setClock(0)
   await page.reload()
   await expect(signOutButton(page)).toBeVisible()
+  // The token was renewed.
+  expect(await expectCookiesOf(context, student.person)).toBe(-1)
   await site.setClock(HOUR)
   await page.reload()
   await expect(signInLink(page)).toBeVisible()
+  await expectNoCookies(context)
 })
 
 test("lasts 30 days without use when the student stays signed in", async ({
@@ -201,7 +220,7 @@ test("lasts 30 days without use when the student stays signed in", async ({
   }
   await signInFor(-29 * DAY)
   await expect(signOutButton(page)).toBeVisible()
-  expect((await sessionCookie(context))?.expires).toBeGreaterThan(
+  expect(await expectCookiesOf(context, student.person)).toBeGreaterThan(
     Date.now() / 1000 + 30 * 24 * 3600,
   )
   await signOutButton(page).click()
@@ -209,6 +228,7 @@ test("lasts 30 days without use when the student stays signed in", async ({
 
   await signInFor(-30 * DAY)
   await expect(signInLink(page)).toBeVisible()
+  await expectNoCookies(context)
 })
 
 test("signs out here and at the login server", async ({
@@ -217,17 +237,35 @@ test("signs out here and at the login server", async ({
   student,
 }) => {
   await signIn(page, student.email)
-  const before = await sessionCookie(context)
+  const before = await ownCookies(context)
   await signOutButton(page).click()
   await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
-  expect(await sessionCookie(context)).toBeUndefined()
+  await expectNoCookies(context)
 
-  // The old cookie opens nothing.
-  if (before) await context.addCookies([before])
+  // The old cookies open nothing.
+  await context.addCookies(before)
   await page.reload()
   await signInLink(page).click()
   // The login server asks who it is: nobody is signed in there any more.
   await expect(page.locator("input[name=password]")).toBeVisible()
+})
+
+test("the next request ends a session that a page left without network", async ({
+  page,
+  context,
+  student,
+}) => {
+  await signIn(page, student.email)
+  const before = await ownCookies(context)
+  await page.evaluate((name) => {
+    document.cookie = `${name}=; Path=/; Max-Age=0; Secure; SameSite=Lax`
+  }, PERSON_COOKIE)
+  expect(await cookieOf(context, SESSION_COOKIE)).toBeDefined()
+  await page.goto("/")
+  await expectNoCookies(context)
+  await context.addCookies(before)
+  await page.goto("/account-deletion")
+  await expect(signInLink(page)).toBeVisible()
 })
 
 test("a tab that stayed open neither signs out nor deletes the next student", async ({
@@ -558,6 +596,7 @@ test("gives no token to the browser, and writes none in its log", async ({
     ])
   })
   const cookies = JSON.stringify(await context.cookies(site.origin))
+  const readable = await cookieOf(context, PERSON_COOKIE)
   await signOutButton(page).click()
   await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
   await Promise.all(reads)
@@ -573,6 +612,15 @@ test("gives no token to the browser, and writes none in its log", async ({
   for (const text of [elsewhere.join("\n"), kept, cookies, site.output()])
     expect(text).not.toContain(name)
   expect(new Set(stored)).toEqual(new Set(["no-store"]))
+
+  // Who is signed in goes to the page alone: not to a log, nor to our API.
+  const [, number = "none"] = readable?.value.split(".") ?? []
+  expect(kept).toContain(number)
+  for (const text of [site.output(), site.accounts.received()]) {
+    expect(text).not.toContain(PERSON_COOKIE)
+    expect(text).not.toContain(number)
+    expect(text).not.toContain(student.person)
+  }
 })
 
 test("says when Redis is away, and goes on when it is back", async ({

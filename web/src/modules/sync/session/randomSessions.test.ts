@@ -1022,7 +1022,7 @@ describe("the pages and the students of one browser, at random", () => {
           pause(25_000).then(() => Promise.reject(new Error("It hangs"))),
         ])
       } catch (error) {
-        const steps = log.slice(-(Number(env.VITE_RANDOM_LOG) || 60)).join("\n")
+        const steps = log.slice(-60).join("\n")
         throw new Error(`${String(error)}\n${steps}`, { cause: error })
       } finally {
         for (const { tab, wakeUp } of pages) {

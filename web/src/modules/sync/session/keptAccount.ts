@@ -48,7 +48,8 @@ import { dropSignal, hasAccountSignal, raiseSignal } from "./accountMarker"
 // comes after, and what a page that closed left before is removed.
 
 const PREFIX = "tc-account-"
-const ASIDE_MS = 30 * 24 * 60 * 60 * 1000
+const ASIDE_DAYS = 30
+const ASIDE_MS = ASIDE_DAYS * 24 * 60 * 60 * 1000
 
 export const createStore = (
   rows: Backend<AccountRows>,
