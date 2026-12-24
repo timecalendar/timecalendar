@@ -84,3 +84,15 @@ featureFlags:
   url: http://flipt.lyrolab-flipt.svc.cluster.local:8080
   # Quote a name that YAML would read as a number.
   environment: ""
+
+# Student accounts. None of these is secret. Empty, a setting is not passed to
+# the server, and while one of the three is missing the server accepts nobody.
+# The settings of each environment are described in server/README.md.
+account:
+  oidc:
+    # Address of the realm, as written in the tokens.
+    issuer: ""
+    # Audience a token must name.
+    audience: ""
+    # Clients a person signs in with, separated by commas.
+    clients: ""
