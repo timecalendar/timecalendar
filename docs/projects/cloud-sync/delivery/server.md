@@ -9,19 +9,20 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T51 | none | merged at `692bb9a0`, all 23 checks green | 1 | #745 | `b0d4eeb9` | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
 | T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
-| T19 | T50 | building from `0920a76a` | 1 | | | R2 |
+| Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
+| T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
+| T19, add a missing calendar again | #780 | building from `a998a42f` | 1 | | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
-| T17 | T51, T53 | building from `a5b84a02` | 1 | | | R2 |
-| T21 | T50, T51 | building from `61ee40937` | 1 | | | R2 |
-| T36 | T51 | waiting | | | | R8. Its platform part before its merge |
-| T54 | T19, T42, T16, T20, T21 | waiting. The half with the model follows T19 and T42 | | | | Its own, before the merge |
+| T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
+| T21 | T50, T51 | in checks, code read by the orchestrator at `a21a6be5` | 1 | #797 | | R2 |
+| T36 | T51 | waiting for a free place | | | | R8. Its platform part before its merge |
+| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server after T21 | 1 | | | Its own, before the merge |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** check T17 and T19 when they return, then start T36, and the half of T54 with the model once T19 is merged. R2 reads the group
-when its six tickets are merged. T21 must be merged before sync is switched on anywhere.
+**Next action:** merge T21, then start T36 and R2. R2 reads the group when its six tickets are merged. T21 must be merged before sync is switched on anywhere.
 
 ## Code only
 
@@ -87,6 +88,10 @@ the thread "Sign-in setup".
 - Corrections C1 to C10 of the sync contract: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
   cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0920a76a`. All edits taken. Two
   proposals changed: a deletion of a merged calendar is not redirected, and edits are applied on the last page only.
+- Adding again a calendar that the server no longer has: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24. Recorded in D02, D05 and `design.md` by #794.
+- Four findings of the simulator (pages, sent again, damaged device, two copies): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24. Recorded in the same documents by #780.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
 
 ## Notes from T51 for the tickets after it
@@ -108,6 +113,12 @@ the thread "Sign-in setup".
   second time. An account erased by a restore is known only by `stopped.reason`. The engine checks `memory.server` itself. Rows moved to a merged
   calendar use `newId` until T19 exports its id function. Closing an offer once its event is back is done in T54. Speed on a real phone is not
   measured: 10,000 items took 107 to 537 ms with `node --jitless`.
+- R2, from T17: after a long pause, an account already warned can be deleted at the first run. After a restore of the database, the job for
+  unused logins could erase the login of an account that the restore lost.
+- R2, from T21: the yearly job deletes links of removed calendars. Look at its locks beside a deletion of an account.
+- T36, from T17: call `AccountDeletionService.finish(id)` and `deleteNow({ id, issuer, subject })`.
+- T36, from T21: to bring back a removed calendar, clear `deletedAt` on the record and on its `account_calendar` row, under the lock of the
+  account, within 30 days. The unique index refuses it if the same calendar was added again. When the calendar left the server, the item shows none.
 - R2, from T42: edge case 6 (one group through two links) has no test of its own. It gives two calendars, as case 7.
 - T36: two accounts can have the same support code. The command shows both and asks for more.
 - T27, phone thread: the generated client loses `Retry-After`.
