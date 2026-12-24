@@ -97,6 +97,13 @@ export type Action =
    * judge has no rule for what a student deletes with the account.
    */
   | { a: "deleteAccount"; d: number; account: number }
+  /**
+   * The student deletes the account from this device. The others hear it at their
+   * next sync. Nobody signs in to it again: its student gets a new login (D10).
+   */
+  | { a: "endAccount"; d: number }
+  /** The app starts, and the student closes the message about the deletion. */
+  | { a: "closeMessage"; d: number }
   /** The app is killed at its nth next step. */
   | { a: "kill"; d: number; after: number }
   /** A copy of the device, at once or from the last backup. */
@@ -307,6 +314,9 @@ const DRAWS: {
       0,
       (random) => ({ ...device(random), account: random.upTo(1) }),
     ],
+    // Drawn by `drawOffers` only: a weight here would change every seed.
+    endAccount: [0, device],
+    closeMessage: [0, device],
     kill: [4, (random) => ({ ...device(random), after: random.upTo(12) })],
     clone: [1, device],
     backUp: [2, device],
@@ -424,6 +434,135 @@ export function drawScript(
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
     actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
+  }
+}
+
+const drawOne = (random: Random, names: readonly ActionName[]): Action => {
+  const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
+  let left = random.next() * total
+  const name =
+    names.find((one) => (left -= DRAWS[one][0]) < 0) ?? ("sync" as const)
+  return { a: name, ...DRAWS[name][1](random) } as Action
+}
+
+/**
+ * A device offers a text, then its account ends or changes. Chance alone almost
+ * never brings an offer to a joining.
+ */
+export function drawOffers(seed: number): Script {
+  const random = createRandom(seed)
+  const names = Object.keys(DRAWS) as ActionName[]
+  const [mine, other] = random.isTrue() ? [0, 1] : [1, 0]
+  const kind = random.upTo(1)
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const signIn = (
+    d: number,
+    account: number,
+    choice: SignIn["choice"],
+  ): Action => ({ a: "signIn", d, account, choice })
+  const signOut: Action = { a: "signOut", d: mine, mode: "keep" }
+  const isErased = random.isTrue(0.25)
+  const begin: Action[] = isErased
+    ? [
+        ...Array.from({ length: 2 + random.upTo(1) }, (_, n): Action => ({
+          a: "add",
+          d: mine,
+          kind: n,
+          n: 0,
+        })),
+        signIn(mine, 0, "add"),
+        sync(mine),
+        signIn(other, 0, "add"),
+        sync(other),
+      ]
+    : []
+  const offer = (): Action[] => [
+    { a: "edit", d: mine, kind, n: 0, field: random.pick([0, 3]) },
+    { a: "delete", d: other, kind, n: 0 },
+    sync(other),
+    sync(mine),
+    ...(random.isTrue(0.3)
+      ? [{ a: "closeOffer", d: mine, n: 0 } as const]
+      : []),
+  ]
+  const empty = random.isTrue(0.4)
+    ? [0, 0, 1, 1].map((one): Action => ({
+        a: "delete",
+        d: mine,
+        kind: one,
+        n: 0,
+      }))
+    : []
+  const close: Action[] = random.isTrue()
+    ? [{ a: "closeMessage", d: mine }]
+    : []
+  const ends = (): { steps: Action[]; accounts: readonly number[] } => {
+    if (isErased)
+      return {
+        steps: [
+          { a: "restoreServer" },
+          sync(mine),
+          ...(random.isTrue(0.4) ? [signIn(other, 0, "add"), sync(other)] : []),
+          ...(random.isTrue(0.3) ? [signOut] : []),
+        ],
+        accounts: [0, 0, 1],
+      }
+    const how = random.pick(["here", "elsewhere", "leaves"] as const)
+    if (how === "leaves") return { steps: [signOut], accounts: [0, 1] }
+    return {
+      steps:
+        how === "here"
+          ? [{ a: "endAccount", d: mine }, ...close]
+          : [{ a: "endAccount", d: other }, sync(mine), ...close],
+      accounts: [1],
+    }
+  }
+  const { steps, accounts } = ends()
+  const account = random.pick(accounts)
+  const choice = random.pick(["add", "doNotAdd", "cancel"] as const)
+  const back: Action = {
+    a: "restoreOffer",
+    d: mine,
+    n: 0,
+    ...(random.isTrue(0.3) && { closed: true }),
+  }
+  // The other person may have an account already, with data in it.
+  const theirs: Action[] =
+    account === 1 && random.isTrue(0.5)
+      ? [
+          { a: "signOut", d: 2, mode: "remove" },
+          signIn(2, 1, "add"),
+          { a: "add", d: 2, kind, n: 0 },
+          sync(2),
+        ]
+      : []
+  const all: Action[] = [
+    ...begin,
+    ...theirs,
+    ...offer(),
+    ...(random.isTrue(0.3) ? offer() : []),
+    ...empty,
+    ...(empty.length > 0 ? [sync(mine)] : []),
+    ...steps,
+    ...(random.isTrue(0.2) ? [back] : []),
+    signIn(mine, account, choice),
+    ...(choice === "cancel"
+      ? [signIn(mine, account, random.pick(["add", "doNotAdd"] as const))]
+      : []),
+    sync(mine),
+    ...(random.isTrue() ? [back, sync(mine)] : []),
+  ]
+  return {
+    devices: theirs.length > 0 ? 3 : 2,
+    signedIn: !isErased,
+    oldApp: false,
+    accounts: 2,
+    kinds: random.isTrue() ? [1, 2] : [1, 0, 5],
+    shared: isErased ? 0 : 2 + random.upTo(2),
+    page: random.pick([2, 1000]),
+    actions: all.flatMap((step) =>
+      random.isTrue(0.12) ? [drawOne(random, names), step] : [step],
+    ),
   }
 }
 

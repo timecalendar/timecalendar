@@ -5,6 +5,7 @@ import { EXCEPTIONS, type Exception } from "../sync/simulator/judge"
 import {
   type ActionName,
   describeScript,
+  drawOffers,
   drawScript,
   shorten,
 } from "../sync/simulator/script"
@@ -17,6 +18,7 @@ import { runScript } from "../sync/simulator/world"
 //   pnpm simulate                         for two minutes, from a new seed
 //   pnpm simulate --seed 1234             this one, shortened, step by step
 //   pnpm simulate --from 1 --scripts 500  these ones
+//   pnpm simulate --offers                about offers when the account changes
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
 //   pnpm simulate --minutes 60 --failures folder
@@ -30,6 +32,8 @@ const { values } = parseArgs({
     from: { type: "string" },
     scripts: { type: "string" },
     minutes: { type: "string", default: "2" },
+    /** Goes with `--seed` too: the seeds of these scripts are their own. */
+    offers: { type: "boolean", default: false },
     without: { type: "string", default: "" },
     /** A folder: one text for each rule that a script broke, named after it. */
     failures: { type: "string" },
@@ -46,6 +50,8 @@ const print = (text: string) => {
 const options = {
   without: values.without.split(",").filter(Boolean) as ActionName[],
 }
+const drawSeed = (seed: number) =>
+  values.offers ? drawOffers(seed) : drawScript(seed, options)
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 
@@ -61,14 +67,14 @@ function keepFailure(folder: string, rule: string, text: string) {
 }
 
 async function getShortest(seed: number, rule: string) {
-  return shorten(drawScript(seed, options), async (candidate) => {
+  return shorten(drawSeed(seed), async (candidate) => {
     const { failure } = await runScript(candidate)
     return failure !== null && ruleOf(failure) === rule
   })
 }
 
 async function replay(seed: number) {
-  const drawn = drawScript(seed, options)
+  const drawn = drawSeed(seed)
   const { failure } = await runScript(drawn)
   const script =
     failure && !values.whole ? await getShortest(seed, ruleOf(failure)) : drawn
@@ -106,14 +112,19 @@ async function runMany() {
   const start = performance.now()
   const end = start + Number(values.minutes) * 60_000
   const used = new Map<Exception, number>()
+  const met = { kept: 0, ended: 0 }
   let failures = 0
   let done = 0
   while (done < most && failures < Number(values.most)) {
     if (values.scripts === undefined && performance.now() > end) break
     const seed = from + done
-    const { failure, used: usedNow } = await runScript(
-      drawScript(seed, options),
-    )
+    const {
+      failure,
+      used: usedNow,
+      offersMet,
+    } = await runScript(drawSeed(seed))
+    met.kept += offersMet.kept
+    met.ended += offersMet.ended
     for (const [name, count] of usedNow)
       used.set(name, (used.get(name) ?? 0) + count)
     done += 1
@@ -124,7 +135,7 @@ async function runMany() {
     const text = [
       `Seed ${seed}: ${last?.message}`,
       describeScript(shortest),
-      `Again: pnpm simulate --seed ${seed}`,
+      `Again: pnpm simulate${values.offers ? " --offers" : ""} --seed ${seed}`,
     ].join("\n")
     print(`${text}\n`)
     if (values.failures) keepFailure(values.failures, ruleOf(failure), text)
@@ -133,6 +144,7 @@ async function runMany() {
   print(
     `${done} scripts, seeds ${from} to ${from + done - 1}, in ${seconds} s: ${failures} failed`,
   )
+  print(`  offers at a joining: ${met.kept} stayed, ${met.ended} ended`)
   for (const [name, text] of Object.entries(EXCEPTIONS))
     print(`  accepted ${used.get(name as Exception) ?? 0} times. ${text}`)
   if (failures > 0) process.exitCode = 1

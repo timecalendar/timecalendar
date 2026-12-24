@@ -67,6 +67,9 @@ Everything below happens in **one local transaction**. A crash leaves the device
   compare them.
 - A field the account has cleared on purpose stays cleared.
 - Tasks that existed only on the device go after the account's tasks, in their own order.
+- The texts thrown away by a deletion that this device still offers stay on it when the same person joins, or when the
+  answer is [Ajouter]. Otherwise they end ([D02](D02-conflict-rules.md), loss 11). They open no sheet, are not counted
+  on it, and enter the account only with [Restaurer].
 
 ### The copy set aside
 
@@ -76,7 +79,8 @@ It is never sent to our server and never merged by itself. It can be part of the
 phone. The app erases it at the first start after 30 days, also
 on a phone restored from a backup. The sign-out screen offers to put it back. Putting it back happens after signing
 out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
-question again. It never changes the account. It ends the offers of this device, so it asks like "remove".
+question again. It never changes the account. The copy does not hold the texts that a deletion threw away. Putting it
+back ends the offers of this device, so it asks like "remove".
 
 ### Leaving
 
@@ -87,7 +91,8 @@ question again. It never changes the account. It ends the offers of this device,
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
 | Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
 | Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
-| Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
+| The account was deleted, from this device or another | A phone or tablet keeps its data and the texts it still offers. What waited to be sent is not sent any more. A browser removes its copy ([D10](D10-privacy-deletion-retention.md)) | Everything is erased |
+| Sign in with another account after keeping | The sheet, with its "another account" title. A text still offered stays only with [Ajouter] | Only what the student adds |
 
 **Every request names its account,** and the server refuses it when the session belongs to another person. An old
 browser tab of one student can therefore never write into the account of the next. Work that started before a sign-out
@@ -129,3 +134,6 @@ registration cannot write into the next session.
 - D04, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
+- D04, amendment (what a joining and a deleted account do to the offers): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

@@ -156,8 +156,9 @@ function join({
 const isFromOther = (memory: SyncMemory | null, person: string) =>
   memory !== null && memory.status !== "deleted" && memory.person !== person
 
+/** The engine decides about the offers: the input holds only those that stay. */
 const replaceBy = ({ live }: InAccount): SyncOperation[] => [
-  { do: "erase", parts: ["records", "queue", "offers"] },
+  { do: "erase", parts: ["records", "queue"] },
   ...[...live.values()].map(({ kind, record, fields, calendar }) => ({
     do: "put" as const,
     kind,

@@ -83,8 +83,11 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
-Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
-([D04](D04-joining-and-leaving.md)).
+A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
+after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
+somebody else joins, the offers stay only with [Ajouter]. Nothing of an offer enters an account before [Restaurer].
+Signing out with "remove", or putting back the copy set aside, ends the offers of that device, and the student is told
+first ([D04](D04-joining-and-leaving.md)). A browser that removes its copy ends them too.
 
 **An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
 all. A task deleted for itself is offered alone.
@@ -128,6 +131,9 @@ all. A task deleted for itself is offered alone.
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
    and removed its data before it heard of the restore.
+11. The texts that a device still offers, when somebody else joins an account on it and does not answer [Ajouter]: they
+    answer [Ne pas ajouter], or no sheet appears because the account lacks nothing. A student who deleted their account
+    and comes back with a new login counts as somebody else. The copy set aside does not hold these texts.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -185,3 +191,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
+- D02, amendment (the offers follow the data of the device, and an eleventh loss): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

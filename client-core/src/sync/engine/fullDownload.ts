@@ -19,11 +19,15 @@ const isDataOf = (
   memory.server === server
 
 /**
- * The queue and the offers of another account mean nothing in this one. The
- * comparison knows accounts and not servers: the same account of another server
- * is another account.
+ * The queue of another account means nothing in this one. The offers follow the
+ * data of the device: they stay for the same person, and for another one only
+ * with the data that they add (D02, 11). The comparison knows accounts and not
+ * servers: the same account of another server is another account.
  */
-function leaveOther(device: Snapshot): {
+function leaveOther(
+  device: Snapshot,
+  areOffersKept: boolean,
+): {
   device: Snapshot
   operations: readonly SyncOperation[]
 } {
@@ -33,13 +37,13 @@ function leaveOther(device: Snapshot): {
       ...device,
       memory: memory && { ...memory, account: "" },
       queue: [],
-      offers: [],
+      offers: areOffersKept ? offers : [],
     },
     operations: [
       ...(queue.length > 0
         ? [{ do: "unqueue" as const, ids: queue.map(({ id }) => id) }]
         : []),
-      ...offers.map(({ kind, record }) => ({
+      ...(areOffersKept ? [] : offers).map(({ kind, record }) => ({
         do: "dropOffer" as const,
         offer: { kind, record },
       })),
@@ -63,6 +67,7 @@ export function meetAccount(
     download,
     server,
     format,
+    isAdded,
     ...input
   }: Pick<
     ComparisonInput,
@@ -71,6 +76,8 @@ export function meetAccount(
     readonly download: Download
     readonly server: string
     readonly format: number
+    /** The student answered [Ajouter]. Without a sheet nobody answered. */
+    readonly isAdded: boolean
   },
 ): Met {
   const { account, epoch, position, restores } = download
@@ -78,7 +85,7 @@ export function meetAccount(
   const isOurs = isDataOf(memory, { account, server })
   const { device, operations } = isOurs
     ? { device: input.device, operations: [] }
-    : leaveOther(input.device)
+    : leaveOther(input.device, isAdded || memory?.person === input.person)
   const comparison = compare({ ...input, device, download, account: "open" })
   const next: SyncMemory = {
     status: "on",

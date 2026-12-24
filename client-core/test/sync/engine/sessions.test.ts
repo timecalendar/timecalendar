@@ -6,6 +6,7 @@ import type {
   ErrorCode,
   Fields,
   JoinStep,
+  LocalRecord,
   NetworkAnswer,
   OfferedText,
   QueueRow,
@@ -1116,41 +1117,25 @@ describe("joining an account", () => {
   it.each([
     ["another account", { account: OTHER_ACCOUNT }],
     ["the same account of another server", { server: "https://other.test" }],
-  ])("leaves the queue and the offers of %s behind", async (_, of) => {
-    const offer: OfferedText = {
-      ...task("Thrown away"),
-      tasks: [],
-      deletedHere: false,
-      offeredAt: iso(NOW),
-      closed: false,
-    }
+  ])("leaves the queue of %s behind", async (_, of) => {
     const compare = vi.fn(realCompare)
-    const device = await createDevice(
-      [
-        ...joined(
-          { ...of, person: "b".repeat(32), status: "kept" },
-          [event()],
-          [row({})],
-        ),
-        { do: "offer", offer },
-      ],
-      { compare, network: { readAccount: readAccount(ok(OPEN)) } },
-    )
+    const memory = { ...of, person: "b".repeat(32), status: "kept" } as const
+    const device = await createDevice(joined(memory, [event()], [row({})]), {
+      compare,
+      network: { readAccount: readAccount(ok(OPEN)) },
+    })
     device.answer(inAccount)
     const sheet = await askStep(device.client.beginJoin(IDENTITY))
     expect(sheet.isFromOtherAccount).toBe(true)
     const seen = compare.mock.lastCall?.[0]
-    expect(seen?.device).toMatchObject({ queue: [], offers: [] })
+    expect(seen?.device).toMatchObject({ queue: [] })
     expect(seen?.device.memory?.account).not.toBe(ACCOUNT)
-    // Still there until the student answers.
-    expect((await device.read()).offers).toEqual([offer])
 
     device.answer(inAccount)
     await device.client.answerJoin("add")
-    const { queue, offers, memory } = await device.read()
-    expect(queue).toMatchObject([{ action: "create", at: null }])
-    expect(offers).toEqual([])
-    expect(memory).toMatchObject({ account: ACCOUNT, server: SERVER })
+    const after = await device.read()
+    expect(after.queue).toMatchObject([{ action: "create", at: null }])
+    expect(after.memory).toMatchObject({ account: ACCOUNT, server: SERVER })
   })
 
   it("says when there is no room for the copy, and changes nothing", async () => {
@@ -1317,6 +1302,309 @@ function makeSlow(storage: SyncStorage, steps: number): void {
 }
 
 // The website closes its database for the account on these.
+// Offers follow the data of the device, not the account (D02, and loss 11).
+describe("the texts still offered when the account ends or changes", () => {
+  const SOMEBODY = "b".repeat(32)
+  const TEXT = "Thrown away"
+  const [GONE, CLOSED] = ["gone", "closed"] as const
+  const HERE = event({ title: "Still here" }, "here")
+  const RESTORED = getRestoredId({ kind: "personalEvent", record: GONE })
+  const offer = (record: string, closed = false): OfferedText => ({
+    ...event({ title: TEXT }, record),
+    tasks: [],
+    deletedHere: false,
+    offeredAt: iso(NOW),
+    closed,
+  })
+  const OFFERS = [offer(GONE), offer(CLOSED, true)]
+  const offers = OFFERS.map((one) => ({ do: "offer", offer: one }) as const)
+  const inAccount = (...records: readonly LocalRecord[]) =>
+    page({
+      restores: [],
+      records: records.map((one) => live(one, 3)),
+      position: 3,
+      count: records.length,
+    })
+  const NO_ACCOUNT = { person: PERSON, status: "none", account: null } as const
+  const KEPT = { account: OTHER_ACCOUNT, status: "kept" } as const
+  const WHO = {
+    same: { ...KEPT, person: PERSON },
+    another: { ...KEPT, person: SOMEBODY },
+  }
+  type Memory = Partial<SyncMemory> | null
+
+  /** The phone holds two offers, and joins the account of `PERSON`. */
+  const phoneOf = (memory: Memory, records: readonly LocalRecord[] = [HERE]) =>
+    createDevice(
+      [
+        ...joined(memory ?? {}, records).filter(
+          (one) => memory || one.do !== "remember",
+        ),
+        ...offers,
+      ],
+      { network: { readAccount: readAccount(ok(OPEN)) } },
+    )
+  type Device = Awaited<ReturnType<typeof phoneOf>>
+  /** With an answer there is a sheet, and without one there is none. */
+  const join = async (
+    device: Device,
+    choice: "add" | "doNotAdd" | null,
+    account: SyncAnswer = inAccount(task("of the account")),
+  ) => {
+    device.answer(account)
+    if (choice) {
+      await askStep(device.client.beginJoin(IDENTITY))
+      expect((await device.read()).offers).toEqual(OFFERS)
+      device.answer(account)
+    }
+    const step = await (choice
+      ? device.client.answerJoin(choice)
+      : device.client.beginJoin(IDENTITY))
+    expect(step.step).toBe("done")
+    const { memory, offers: left } = await device.read()
+    expect(memory).toMatchObject({ account: ACCOUNT, person: PERSON })
+    return left
+  }
+  const sentText = ({ requests }: Device) =>
+    requests
+      .flatMap(({ changes }) => changes)
+      .filter((one) => JSON.stringify(one).includes(TEXT))
+  /** The server takes every change, and then holds `count` items. */
+  const accept =
+    (count: number) =>
+    ({ changes }: SyncRequest) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({ id, status: "ok", version: 4 })),
+          position: 4,
+          count,
+        }),
+      )
+  const deleteElsewhere = async (device: Device) => {
+    device.answer(() => ({
+      status: "error",
+      code: "ACCOUNT_DELETED",
+      retryAfter: null,
+    }))
+    await device.client.syncNow()
+  }
+
+  it.each<[string, (device: Device) => Promise<unknown>]>([
+    ["from this phone", ({ client }) => client.accountDeleted()],
+    ["from another device", deleteElsewhere],
+  ])("keeps them when the account is deleted %s", async (_, end) => {
+    const device = await phoneOf({}, [HERE])
+    await device.save([{ do: "change", ...HERE, fields: { color: "#445566" } }])
+    await end(device)
+    const after = await device.read()
+    expect(after.memory).toMatchObject({ status: "deleted" })
+    expect(after.queue).toEqual([])
+    expect(after.offers).toEqual(OFFERS)
+    expect(await device.client.listOffers()).toMatchObject(OFFERS)
+  })
+
+  it("keeps them once the message is closed, and ends them after 30 days", async () => {
+    const device = await phoneOf({})
+    await device.client.accountDeleted()
+    await device.client.closeAccountDeleted()
+    device.setNow(NOW + 30 * DAY)
+    await device.client.start()
+    const kept = await device.read()
+    expect(kept.memory).toBeNull()
+    expect(kept.offers).toEqual(OFFERS)
+    device.setNow(NOW + 30 * DAY + 1)
+    await device.client.start()
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it.each([
+    ["the message is shown", false],
+    ["the message is closed", true],
+  ])("brings one back while %s, and sends it once", async (_, isClosed) => {
+    const device = await phoneOf({})
+    await device.client.accountDeleted()
+    if (isClosed) await device.client.closeAccountDeleted()
+    await device.client.restoreOffer(offer(GONE))
+    const here = await device.read()
+    expect(here.offers).toEqual([offer(CLOSED, true)])
+    expect(here.records).toContainEqual(event({ title: TEXT }, RESTORED))
+    expect(sentText(device)).toEqual([])
+
+    device.answer(inAccount())
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(inAccount())
+    await device.client.answerJoin("add")
+    device.answer(accept(2), accept(2))
+    await device.client.syncNow()
+    await device.client.syncNow()
+    expect(sentText(device)).toMatchObject([
+      { kind: "personalEvent", record: RESTORED, set: { title: TEXT } },
+    ])
+  })
+
+  it.each<[string, Memory, "add" | "doNotAdd" | null]>([
+    ["the same person adds", WHO.same, "add"],
+    ["the same person does not add", WHO.same, "doNotAdd"],
+    ["the same person sees no sheet", WHO.same, null],
+    ["another person adds", WHO.another, "add"],
+    ["somebody unknown adds", null, "add"],
+    [
+      "the same person adds, from another server",
+      { person: PERSON, server: "https://other.test" },
+      "add",
+    ],
+  ])("keeps them when %s", async (_, memory, choice) => {
+    const device = await phoneOf(memory)
+    const account = choice ? undefined : inAccount(HERE)
+    expect(await join(device, choice, account)).toEqual(OFFERS)
+  })
+
+  it.each<[string, Memory, "doNotAdd" | null]>([
+    ["another person does not add", WHO.another, "doNotAdd"],
+    ["another person sees no sheet", WHO.another, null],
+    ["somebody unknown does not add", null, "doNotAdd"],
+    ["somebody unknown sees no sheet", null, null],
+    [
+      "another person of another server does not add",
+      { person: SOMEBODY, server: "https://other.test" },
+      "doNotAdd",
+    ],
+  ])("ends them when %s", async (_, memory, choice) => {
+    const device = await phoneOf(memory)
+    const account = choice ? undefined : inAccount(HERE)
+    expect(await join(device, choice, account)).toEqual([])
+    expect(await device.client.listOffers()).toEqual([])
+    // Nor in what the student may put back.
+    expect(JSON.stringify(await device.read())).not.toContain(TEXT)
+  })
+
+  it.each<[string, Memory]>([
+    ["another person", WHO.another],
+    ["somebody unknown", null],
+  ])(
+    "keeps them when %s adds an empty phone to a new account",
+    async (_, memory) => {
+      const stored = [...(memory ? joined(memory, []) : []), ...offers]
+      const device = await createDevice(stored, {
+        network: {
+          readAccount: readAccount(ok(NO_ACCOUNT)),
+          startAccount: () => Promise.resolve(ok(OPEN)),
+        },
+      })
+      const sheet = await askStep(device.client.beginJoin(IDENTITY))
+      expect(sheet).toMatchObject({ account: "notStarted" })
+      device.answer(inAccount())
+      const step = await device.client.answerJoin("add")
+      expect(step).toMatchObject({ step: "done" })
+      expect((await device.read()).offers).toEqual(OFFERS)
+    },
+  )
+
+  it("asks again when the sheet changed, and the last answer counts", async () => {
+    const device = await phoneOf(WHO.another)
+    device.answer(inAccount())
+    await askStep(device.client.beginJoin(IDENTITY))
+    await device.save([{ do: "create", ...event({}, "new") }])
+    device.answer(inAccount())
+    await askStep(device.client.answerJoin("add"))
+    expect((await device.read()).offers).toEqual(OFFERS)
+    device.answer(inAccount())
+    await device.client.answerJoin("doNotAdd")
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it.each(["add", "doNotAdd"] as const)(
+    "closes one that another device brought back, after `%s`",
+    async (choice) => {
+      const device = await phoneOf(WHO.same)
+      const restored = event({ title: TEXT }, RESTORED)
+      await join(device, choice, inAccount(restored))
+      device.answer(accept(choice === "add" ? 2 : 1))
+      await device.client.syncNow()
+      expect((await device.read()).offers).toEqual([offer(CLOSED, true)])
+    },
+  )
+
+  it.each<[string, Memory]>(Object.entries(WHO))(
+    "changes nothing when the join of %s is cancelled",
+    async (_, memory) => {
+      const device = await phoneOf(memory)
+      const before = await device.read()
+      device.answer(inAccount(task("of the account")))
+      await askStep(device.client.beginJoin(IDENTITY))
+      await device.client.cancelJoin()
+      const { revision: _then, ...is } = await device.read()
+      const { revision: _now, ...was } = before
+      expect(is).toEqual(was)
+    },
+  )
+
+  it("sends nothing of them before the student brings one back", async () => {
+    const device = await phoneOf(WHO.another)
+    await join(device, "add")
+    device.answer(accept(2))
+    await device.client.syncNow()
+    const sent = device.requests.flatMap(({ changes }) => changes)
+    expect(sent.map(({ record }) => record)).toEqual(["here"])
+    expect(JSON.stringify(device.requests)).not.toContain(TEXT)
+
+    await device.client.restoreOffer(offer(GONE))
+    device.answer(accept(3))
+    await device.client.syncNow()
+    expect(sentText(device)).toMatchObject([{ record: RESTORED }])
+  })
+
+  it("erases everything in a browser when the account ends", async () => {
+    const device = await createDevice([...joined(), ...offers], {
+      whenDeleted: "removeData",
+    })
+    await device.client.accountDeleted()
+    const { records, queue, offers: left } = await device.read()
+    expect([records, queue, left]).toEqual([[], [], []])
+  })
+
+  it("asks about them when the data is removed after another join", async () => {
+    const device = await phoneOf(WHO.same)
+    await join(device, "doNotAdd")
+    device.answer(page({ position: 3 }))
+    const list = await device.client.prepareSignOut()
+    expect(list).toMatchObject({ waiting: [], offered: OFFERS, count: 2 })
+    expect(await device.client.signOut("remove", "old")).toMatchObject({
+      step: "ask",
+    })
+    await device.client.signOut("remove", list.revision)
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it("asks about them before the copy is put back", async () => {
+    const device = await createDevice([
+      { do: "put", ...HERE },
+      { do: "setAside", savedAt: iso(NOW) },
+      ...joined({}, []),
+      ...offers,
+    ])
+    await device.client.accountDeleted()
+    await device.client.closeAccountDeleted()
+    const step = await device.client.putBack("old")
+    expect(step).toMatchObject({ step: "ask", list: { offered: OFFERS } })
+    const { revision } = await device.read()
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it("opens no sheet for them, and does not count them", async () => {
+    const alone = await phoneOf(null, [])
+    expect(await join(alone, null)).toEqual([])
+    const device = await phoneOf(WHO.same)
+    device.answer(inAccount(task("of the account")))
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet).toMatchObject({
+      onDevice: { personalEvents: 1, tasks: 0 },
+      added: { personalEvents: 1, tasks: 0 },
+    })
+  })
+})
+
 describe("whose data an erased account leaves", () => {
   const SOMEBODY_ELSE = "b".repeat(32)
   const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }

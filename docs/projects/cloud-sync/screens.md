@@ -29,7 +29,7 @@ These places, and no others. An automated test holds this list.
 | Phone, first launch only, school picker, under "Je ne trouve pas mon établissement" | A fresh install | "J'ai déjà un compte TimeCalendar" / "I already have a TimeCalendar account" |
 | Phone, Home, next to the last update time | Signed in, and the student must act: session ended, or app too old | "Mis à jour à 8:12 · Synchronisation en pause" / "Updated at 8:12 · Sync paused" |
 | Phone and web, calendar deletion | Signed in | The sentence about the other devices |
-| Phone and web, one line at the next opening | Signed in | A text thrown away by a deletion, with [Restaurer] |
+| Phone and web, one line at the next opening | The device still offers the text: signed in, or on a phone or tablet that kept its data after a sign-out or after the account was deleted | A text thrown away by a deletion, with [Restaurer] |
 | Phone and web, on the item itself | Signed in | "Trop long pour être synchronisé" |
 | Phone and web, one line at the next opening | Was signed in, account deleted from another device | "Ce compte a été supprimé" |
 | Web, toolbar menu, above the theme | Everyone | "Compte et synchronisation" |
@@ -206,6 +206,9 @@ The device that deleted the item shows this sentence. On every other device its 
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
 itself when the item was restored from another device.
+
+On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and
+in "Compte et synchronisation". [Restaurer] then brings the item back on this device.
 
 ## Deleting a calendar, an event or a task
 
