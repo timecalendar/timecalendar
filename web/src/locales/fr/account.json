@@ -137,7 +137,7 @@
   "delete": {
     "open": "Supprimer mon compte",
     "title": "Supprimer votre compte ?",
-    "servers": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sécurité disparaissent en 30 jours au plus.",
+    "servers": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus.",
     "devices": "Vos données seront aussi retirées de ce navigateur. Vos téléphones et tablettes gardent les leurs. Les autres navigateurs retirent leur copie.",
     "apple": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
     "withoutApple": "Supprimer sans cette étape",
