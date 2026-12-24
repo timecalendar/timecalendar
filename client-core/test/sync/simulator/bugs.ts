@@ -764,6 +764,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "lateDeletion",
+    what: "a late answer about a deleted account ends the account that came after it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "({ account }) => session === this.#session && account === asked.account,",
+        "() => true,",
+      ],
+    ],
+  },
+  {
     name: "silentRestore",
     what: "nothing happens when the student brings back a task whose event is gone",
     research: [],

@@ -36,6 +36,8 @@ const SUBJECT = 5
 const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
+/** Of an event. */
+const exam = 4
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
@@ -3524,6 +3526,19 @@ const ADDED_AGAIN: readonly Case[] = [
 /** What the review of the finished engine found. */
 const REVIEWED: readonly Case[] = [
   define(
+    "review: an account is deleted, and the answer comes after another tab joined the next one",
+    script(
+      [EVENT],
+      0,
+      [signIn(0), { a: "deleteAccount", d: 0, account: 1 }, sync(0)],
+      { signedIn: false, accounts: 2 },
+    ),
+    {
+      check: ({ accounts: [, next = []] }) =>
+        demand(next.length === 1, "the item in the next account", next),
+    },
+  ),
+  define(
     "review: an answer is lost, then 501 edits offline, and the clock is changed before they leave",
     script([EVENT], 1, [
       type(0, "old"),
@@ -3535,6 +3550,18 @@ const REVIEWED: readonly Case[] = [
       sync(1),
     ]),
     { check: ends("personalEvent", "last") },
+  ),
+  define(
+    "review: the exam of an event goes back to automatic, on both devices",
+    script([EVENT], 1, [
+      edit(0, exam),
+      sync(0),
+      sync(1),
+      { a: "clear", d: 1, kind: 0, n: 0, field: exam },
+      sync(1),
+      sync(0),
+    ]),
+    { check: holds("personalEvent", { exam: null }) },
   ),
 ]
 

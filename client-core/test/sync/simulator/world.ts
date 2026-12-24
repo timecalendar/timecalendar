@@ -57,7 +57,10 @@ export const KIND_CHOICES: readonly {
   readonly fields: readonly string[]
 }[] = [
   { kind: "calendar", fields: ["name", "visible", "color"] },
-  { kind: "personalEvent", fields: ["title", "color", "time", "description"] },
+  {
+    kind: "personalEvent",
+    fields: ["title", "color", "time", "description", "exam"],
+  },
   { kind: "task", fields: ["text", "done"] },
   { kind: "classMark", fields: ["hidden"] },
   { kind: "classMark", fields: ["exam"] },
@@ -446,8 +449,11 @@ export class World {
       this.#trace(`      -> ${JSON.stringify(served)}`)
       await this.#step(device, process)
       if (fate === "loseAnswer") return lost
-      if ("error" in served)
-        throw new Error(`The server answers ${served.error}`)
+      if ("error" in served) {
+        if (served.error !== "ACCOUNT_DELETED")
+          throw new Error(`The server answers ${served.error}`)
+        return { status: "error", code: served.error, retryAfter: null }
+      }
       return { status: "ok", answer: served.answer }
     }
     return {
@@ -1203,6 +1209,7 @@ export class World {
         const field = choice.fields[action.field % choice.fields.length] ?? ""
         const canBeCleared =
           choice.kind === "subject" ||
+          field === "exam" ||
           (choice.kind === "personalEvent" && field === "description")
         if (!canBeCleared || !this.#canEdit(device, choice.kind, field)) return
         return this.#edit(
@@ -1309,6 +1316,17 @@ export class World {
         return device.isWithoutQueue
           ? undefined
           : this.#signOut(device, action.mode)
+      case "deleteAccount": {
+        const { session } = device
+        if (session === null) return
+        device.onTheWay = async () => {
+          this.server.deleteAccount(String(session))
+          await this.#signOut(device, "remove")
+          await this.#signIn(device, action.account, "add")
+          await this.#add(device, this.#kindOf(0), 0)
+        }
+        return this.#syncWith(device, [], { tab: 1 })
+      }
       case "kill":
         device.killAfter = action.after
         return
