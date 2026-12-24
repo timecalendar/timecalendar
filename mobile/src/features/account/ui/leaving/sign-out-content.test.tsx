@@ -174,7 +174,13 @@ it("offers no copy when there is none", async () => {
 })
 
 describe("closed while the changes are sent", () => {
-  const NOTHING_LEFT = { waiting: [], refused: [], count: 0, revision: 0 }
+  const NOTHING_LEFT = {
+    waiting: [],
+    refused: [],
+    offered: [],
+    count: 0,
+    revision: 0,
+  }
 
   /** [Remove] was pressed, and the answer comes when the test says so. */
   async function openSending() {
