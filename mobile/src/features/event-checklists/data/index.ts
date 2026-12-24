@@ -1,31 +1,34 @@
-// The event-checklists feature's data sub-barrel — the public surface: the domain
-// type + pure mappers, the repository functions, and the reactive read + write-
-// controller hooks. The ui/ component consumes this sibling sub-barrel directly
-// (never the feature barrel — the no-self-barrel-cycle rule, B-2). The uid
-// generator now lives on the @/db seam (newId) — no per-feature re-export.
+// What the other features use of the tasks. The ui/ of this feature reads this file,
+// never the feature barrel (no import cycle).
+export { replaceTimetable, saveTaskOwnersAtStart } from "./class-copies"
 export {
   type ChecklistActions,
   useChecklist,
   useChecklistActions,
 } from "./hooks"
+export { type ImportedTask, importTasks } from "./import"
 export {
-  aggregateChecklistProgress,
   type ChecklistProgress,
   type ChecklistProgressMap,
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
-export { trimmedChecklistEventUid } from "./owner-uid"
 export {
-  add,
-  findByEvent,
-  remove,
-  reorder,
-  setChecked,
-  setContent,
+  addTask,
+  attachTask,
+  removeTask,
+  reorderTasks,
+  setTaskDone,
+  setTaskText,
+  type TaskUndo,
+  undoTaskEdit,
 } from "./repository"
 export {
-  type ChecklistItem,
-  checklistItemToRow,
-  rowToChecklistItem,
-} from "./types"
+  readTasks,
+  type Task,
+  type TaskBook,
+  type TaskPlace,
+  type TasksSnapshot,
+  useTasks,
+} from "./tasks"
+export type { ChecklistItem } from "./types"

@@ -46,8 +46,9 @@ export function useCalendarSync() {
   useEffect(() => {
     if (query.data)
       void workspaceActions.applySyncResults(
-        query.data.results,
+        query.data.calendars,
         query.data.syncedAt,
+        query.data.missing,
       )
   }, [query.data])
 

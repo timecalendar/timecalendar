@@ -10,11 +10,13 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
+import { missingSince, saveMissing, type Verdicts } from "./missingAt"
 import { newId } from "./workspaceEdits"
 import {
   keyOf,
   type ItemTable,
   type SupportTable,
+  type CalendarRow,
   type TimetableRow,
   type WorkspaceRows,
   type WorkspaceTable,
@@ -227,13 +229,18 @@ const searches = new WeakMap<WorkspaceBackend, string>()
 
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
- * Rejects, with nothing saved, on failure. `withTimetables: false` makes room:
- * the server can send the timetables again, and nothing else.
+ * Rejects, with nothing saved, on failure. `verdicts` is what the page heard of
+ * the calendars: which ones are missing is saved first, so that `work` and every
+ * other page know it too. `withTimetables: false` makes room: the server can send
+ * the timetables again, except those of the calendars that it no longer has.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
   work: WorkspaceWork<R>,
-  { withTimetables = true } = {},
+  {
+    withTimetables = true,
+    verdicts = () => ({}),
+  }: { withTimetables?: boolean; verdicts?: () => Verdicts } = {},
 ) {
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
@@ -243,6 +250,7 @@ export async function writeWorkspace<R>(
       let comparison = isAccount
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))
+      await saveMissing(verdicts())(unrecorded)
       const search = await fillClassCopies(unrecorded, searches.get(backend))
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes, isAccount))
@@ -263,10 +271,18 @@ export async function writeWorkspace<R>(
       if (!isAccount)
         await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
-      if (!withTimetables)
-        for (const { token } of calendars)
+      const timetables = withTimetables
+        ? []
+        : await unrecorded.all("timetables")
+      // Every read is over: nothing is waited for from here to the last write, so
+      // what the page heard during the reads counts too.
+      const heard = verdicts()
+      const isMissing = (row: CalendarRow) =>
+        row.missingAt || missingSince(row, heard)
+      const spared = new Set(calendars.filter(isMissing).map((c) => c.token))
+      for (const { token, ofReplaced } of timetables)
+        if (!ofReplaced && !spared.has(token))
           draft.write("timetables", token, null)
-      // Every read is over: nothing is waited for between two writes.
       await tables.save(draft.writes, {
         order: draft.order,
         copies: new Set(copies.map(({ key }) => key)),

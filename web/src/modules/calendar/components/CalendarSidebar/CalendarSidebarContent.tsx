@@ -34,6 +34,7 @@ export type CalendarSidebarContentProps = {
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
+  onAddAgain: (calendar: SavedCalendar) => void
   onOpenSubjects: () => void
   onOpenHidden: () => void
   onOpenTasks: () => void
@@ -54,6 +55,7 @@ export function CalendarSidebarContent({
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
+  onAddAgain,
   onOpenSubjects,
   onOpenHidden,
   onOpenTasks,
@@ -90,7 +92,11 @@ export function CalendarSidebarContent({
         onSelectDate={closing(onSelectDate)}
       />
       <Divider />
-      <CalendarList calendars={calendars} onAdd={closing(onAddCalendar)} />
+      <CalendarList
+        calendars={calendars}
+        onAdd={closing(onAddCalendar)}
+        onAddAgain={closing(onAddAgain)}
+      />
       <AppButton
         variant="soft"
         size="small"

@@ -94,12 +94,14 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
         schoolId: calendar?.schoolId ?? local?.schoolId ?? null,
         schoolName: calendar?.schoolName ?? local?.schoolName ?? null,
         ...(local?.lastSyncedAt && { lastSyncedAt: local.lastSyncedAt }),
+        ...(local?.missingAt && { missingAt: local.missingAt }),
       }
     },
     toAccount: ({
       id: _,
       position,
       lastSyncedAt,
+      missingAt,
       token,
       schoolId,
       schoolName,
@@ -110,6 +112,7 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
         Object.entries({
           position,
           lastSyncedAt,
+          missingAt,
           token,
           schoolId,
           schoolName,
@@ -209,3 +212,19 @@ export const calendarFromHere = (
   lastUpdatedAt: now,
   createdAt: now,
 })
+
+/**
+ * The calendar behind a subscription, once a screen put another one there
+ * because the server no longer had it. The account still links to the old one.
+ */
+export const calendarAfter = (
+  { record, calendar, local: before }: RecordRow,
+  local: LocalPart = {},
+  now: string,
+): CalendarOnServer | null | undefined => {
+  if (!calendar || !local.token || local.token === calendar.token)
+    return calendar
+  const { name, schoolId, schoolName } = calendar
+  const known = { ...before, schoolId, schoolName, ...local }
+  return calendarFromHere(record, { name }, known, now)
+}

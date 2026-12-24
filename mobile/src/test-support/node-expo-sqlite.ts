@@ -2,8 +2,9 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 
 // `expo-sqlite` over Node's own SQLite: the part of it that Drizzle's expo driver
 // and src/db/ call. With it a test runs the app's real `@/db`, its real driver and
-// its real transactions, which are synchronous. Node has no update hook, so live
-// queries hear nothing: test-support/fake-db.ts stays the tool for those.
+// its real transactions, which are synchronous. Node has no update hook: a write
+// tells the name of its table at once, from the text of the statement, and once
+// however many rows it changed. Statements given to `sqlite` itself tell nothing.
 //
 // A test file needs the node environment and three lines before its imports:
 //
@@ -13,6 +14,17 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 //     jest.unmock("drizzle-orm/expo-sqlite/migrator")
 //
 // then `await migrateAppDatabase()` of test-support/app-database.ts.
+
+type ChangeListener = (event: { tableName: string }) => void
+const listeners = new Set<ChangeListener>()
+
+const WRITTEN_TABLE = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)"?/iu
+
+function announce(source: string, changes: number): void {
+  const tableName = WRITTEN_TABLE.exec(source)?.[1]
+  if (tableName && changes > 0)
+    for (const listener of [...listeners]) listener({ tableName })
+}
 
 /** Rows can be read once, as with the real one: it asks for a reset first. */
 function readOnce<T>(rows: T[]) {
@@ -46,9 +58,11 @@ class NodeExpoStatement {
           "SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowId",
         )
         .get() as { changes: number; lastInsertRowId: number }
+      announce(this.source, written.changes)
       return { ...written, ...readOnce(rows) }
     }
     const { changes, lastInsertRowid } = statement.run(...params)
+    announce(this.source, Number(changes))
     return {
       changes: Number(changes),
       lastInsertRowId: Number(lastInsertRowid),
@@ -110,4 +124,7 @@ export class NodeExpoDatabase {
 /** Always a new database in memory, whatever the name. */
 export const openDatabaseSync = (): NodeExpoDatabase => new NodeExpoDatabase()
 
-export const addDatabaseChangeListener = () => ({ remove() {} })
+export function addDatabaseChangeListener(listener: ChangeListener) {
+  listeners.add(listener)
+  return { remove: () => void listeners.delete(listener) }
+}

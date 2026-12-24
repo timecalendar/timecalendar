@@ -81,6 +81,20 @@
       "done": "Done"
     }
   },
+  "missingCalendar": {
+    "message": "This calendar is no longer available",
+    "addAgain": "Add again",
+    "addAgainLabel": "Add again {name}",
+    "remove": "Remove",
+    "removeLabel": "Remove {name}",
+    "dialogTitle": "Add “{name}” again",
+    "dialogBody": "The calendar keeps its name and its color.",
+    "showPanelLabel": "Show the side panel (a calendar is no longer available)",
+    "undo": "Undo",
+    "availableAgain": "This calendar is available again. Nothing was replaced.",
+    "notReplaced": "This calendar has changed in the meantime. Nothing was replaced.",
+    "notRemoved": "This calendar has changed in the meantime. Nothing was removed."
+  },
   "sidebar": {
     "label": "Calendars and navigation",
     "subjects": "{count, plural, =0 {Colors & subjects} other {Subjects ({count} customized)}}"

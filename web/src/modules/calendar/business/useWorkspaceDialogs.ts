@@ -1,9 +1,11 @@
 import { useState } from "react"
-import type { AddCalendarTab } from "../types"
+import type { AddCalendarTab, SavedCalendar } from "../types"
 
 export type AddDialogState = {
   open: boolean
   tab: AddCalendarTab
+  /** The missing calendar to add again. */
+  replaces: SavedCalendar | null
   /** Remounts the dialog (fresh forms) each time it opens. */
   session: number
 }
@@ -18,6 +20,7 @@ export function useWorkspaceDialogs() {
   const [addDialog, setAddDialog] = useState<AddDialogState>({
     open: false,
     tab: "school",
+    replaces: null,
     session: 0,
   })
 
@@ -38,10 +41,14 @@ export function useWorkspaceDialogs() {
     openTasks: () => setTasksOpen(true),
     closeTasks: () => setTasksOpen(false),
     addDialog,
-    openAddDialog: (tab: AddCalendarTab = "school") =>
+    openAddDialog: (
+      tab: AddCalendarTab = "school",
+      replaces: SavedCalendar | null = null,
+    ) =>
       setAddDialog((current) => ({
         open: true,
         tab,
+        replaces,
         session: current.session + 1,
       })),
     closeAddDialog: () =>

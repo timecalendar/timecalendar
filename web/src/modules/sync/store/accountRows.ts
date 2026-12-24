@@ -23,6 +23,7 @@ export type LocalPart = {
   /** Of a calendar. */
   position?: number
   lastSyncedAt?: string
+  missingAt?: string | null
   token?: string
   schoolId?: string | null
   schoolName?: string | null

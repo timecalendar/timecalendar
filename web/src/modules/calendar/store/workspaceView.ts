@@ -17,10 +17,11 @@ export const toSavedCalendars = (
 ): SavedCalendar[] =>
   [...rows]
     .sort((a, b) => a.position - b.position)
-    .map(({ position: _, schoolId, schoolName, ...calendar }) => ({
+    .map(({ position: _, schoolId, schoolName, missingAt, ...calendar }) => ({
       ...calendar,
       ...(schoolId ? { schoolId } : {}),
       ...(schoolName ? { schoolName } : {}),
+      ...(missingAt ? { missingAt } : {}),
     }))
 
 const toSubjectRule = (row: SubjectRow): SubjectRule | null => {

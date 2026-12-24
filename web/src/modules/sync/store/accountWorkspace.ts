@@ -34,7 +34,12 @@ import {
   type RecordRow,
   toRecord,
 } from "./accountRows"
-import { calendarFromHere, setFields, translationOf } from "./workspaceRecords"
+import {
+  calendarAfter,
+  calendarFromHere,
+  setFields,
+  translationOf,
+} from "./workspaceRecords"
 
 // The workspace of the screens, read from the rows of an account and saved into
 // them. Each edit is saved with its rows of the queue, in one transaction.
@@ -207,8 +212,10 @@ async function saveItem(
     })
   if (Object.keys(others).length > 0)
     await queue(draft, context, change(others), [present], { isRepair })
+  const calendar = calendarAfter(present, local, context.now())
   putRow({
     ...present,
+    ...(calendar !== undefined && { calendar }),
     fields: { ...present.fields, ...fields },
     local: { ...present.local, ...local },
   })

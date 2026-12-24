@@ -47,7 +47,7 @@ export const sanitizedOutgoingHttpAttributes = (
 /**
  * The same bounded attributes for requests made with Node's global `fetch`,
  * which runs on undici and bypasses instrumentation-http. The request path can
- * carry a credential (Cotto's feedback webhook token), so it never reaches a
+ * carry a credential (the token of the feedback webhook), so it never reaches a
  * span. This hook must not throw: undici's instrumentation would then keep its
  * raw URL attributes.
  */

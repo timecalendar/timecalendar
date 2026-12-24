@@ -1,3 +1,4 @@
+import type { SyncOperation } from "@timecalendar/client-core/sync"
 import {
   and,
   asc,
@@ -18,8 +19,9 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { subscribeToTableChanges } from "./table-changes"
-import { createRecordWriter } from "./write-records"
+import { createSyncOperationWriter } from "./sync-operations"
+import { subscribeToTableChanges, trackTableChanges } from "./table-changes"
+import { createRecordWriter, type WriteOptions } from "./write-records"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -41,13 +43,29 @@ const expoDb = openDatabaseSync("timecalendar.db", {
 expoDb.execSync("PRAGMA busy_timeout = 5000;")
 
 export const db = drizzle(expoDb)
-export const legacyMigrationRepository = createMigrationRepository(expoDb)
+export const legacyMigrationRepository = createMigrationRepository(
+  expoDb,
+  (task) => db.transaction(task),
+)
 
 // Every edit of the student goes through `writeStudentEdits`, and everything else
 // that writes the same data through `writeDeviceData`. The paths that use neither
 // yet are listed in write-paths.json.
 export const { writeStudentEdits, writeDeviceData, readRecord } =
   createRecordWriter(db)
+
+const writeOperations = createSyncOperationWriter({ writeDeviceData })
+
+/**
+ * What the sync engine decided, in order and in one transaction: all of it, or
+ * nothing. The storage of the engine compares its revision in the same one.
+ */
+export function writeSyncOperations(
+  operations: readonly SyncOperation[],
+  { tx, now = new Date() }: WriteOptions = {},
+): void {
+  ;(tx ?? db).transaction((open) => writeOperations(open, operations, now))
+}
 
 export function resetBackendDatabase(): void {
   writeDeviceData([{ do: "empty" }])
@@ -68,7 +86,8 @@ export function resetBackendDatabase(): void {
 // `sql` for that read's unconditional always-false empty-set predicate and the
 // full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
-// owns its reads (the calendar window store) instead of one live query per range.
+// owns its reads (the calendar window store) instead of one live query per range,
+// and `trackTableChanges` tells whether such a read is still true.
 export {
   and,
   asc,
@@ -84,6 +103,7 @@ export {
   or,
   sql,
   subscribeToTableChanges,
+  trackTableChanges,
   useLiveQuery,
 }
 

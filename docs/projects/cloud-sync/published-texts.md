@@ -54,7 +54,7 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE15 | Proof of deletion | 40 days | D10 today. Outside, by hand: platform repository (T37) |
 | RE16 | Sign-in identifier of a deleted account | 1 day | D10 today. Constant of T17 |
 | RE17 | Sign-in that never started an account | 30 days | D04 today. Constant of T17 |
-| RE18 | Data set aside on a device | 30 days | D04 today. Constant of T28 |
+| RE18 | Data set aside on a device | 30 days | Compared today: `SET_ASIDE_DAYS` of the phone. D04 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
 | RE20 | Session in a browser, kept | 30 days | D08 today. Outside, by hand: sign-in service (T39) |
 | RE21 | Session in a browser, not kept | 12 hours | D08 today. Constant of T34 |
@@ -155,7 +155,7 @@ do not change.
 | SU04 | `support.lostNotes.intro` | Uninstalling the app, or clearing the site’s data in your browser, erases them. | True today for the phone and the web, except the phone's own backup (PP09). T27, T45: no sync without an account |
 | SU05 | `support.lostNotes.intro` | We have no copy. | True today for the phone and the web, except the phone's own backup (PP09). T27, T45: no sync without an account |
 | SU06 | `support.lostNotes.intro` | With an account, check these points: | Introduces the list |
-| SU07 | `support.lostNotes.items.sameAccount` | On each device, open Settings → Account and sync and compare the method and the address. | screens.md, account screen. T25, T44 |
+| SU07 | `support.lostNotes.items.sameAccount` | On each device, open Account and sync, in the app’s settings or in the calendar menu on the website, and compare the method and the address. | screens.md, account screen. T25, T44 |
 | SU08 | `support.lostNotes.items.sameAccount` | Another sign-in method may open another account. | D04, D07: accounts are not merged. T28 the message for an empty account |
 | SU09 | `support.lostNotes.items.waiting` | The same screen shows the changes waiting to be sent. | D03. T26, T27, T45, and T30 for the screen |
 | SU10 | `support.lostNotes.items.waiting` | They leave when the device is online. | D03. T26, T27, T45, and T30 for the screen |
@@ -175,7 +175,7 @@ do not change.
 | SU24 | `support.signIn.items.forgotten` | Check your spam folder. | screens.md. T22 |
 | SU25 | `support.signIn.items.clock` | Check your device’s date and time. | D07: a sign-in is refused when the clock is wrong. T25 |
 | SU26 | `support.signIn.items.lostPhone` | Phone lost or stolen? | D07. T17 the route, T29 and T44 the button |
-| SU27 | `support.signIn.items.lostPhone` | From another device, open Settings → Account and sync and tap Sign out my other devices. | D07. T17 the route, T29 and T44 the button |
+| SU27 | `support.signIn.items.lostPhone` | From another device, open Account and sync, in the app’s settings or in the calendar menu on the website, and tap Sign out my other devices. | D07. T17 the route, T29 and T44 the button |
 | SU28 | `support.signIn.help` | Still stuck? | T36: support finds the account from its address |
 | SU29 | `support.signIn.help` | Write to hello@timecalendar.app with the account’s email address, never your password. | T36: support finds the account from its address |
 | SU30 | `support.deletion.items.inApp` | In the app: open Settings → Account and sync, then tap Delete my account. | screens.md. T29 |

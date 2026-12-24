@@ -24,6 +24,15 @@ import {
   readPreferences,
   savePreferences,
 } from "./preferences"
+import {
+  mergeVerdicts,
+  newsOf,
+  type Refresh,
+  type Verdicts,
+  verdictsOf,
+  withVerdicts,
+} from "./missingAt"
+import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
 import * as taskEdits from "./taskEdits"
 import {
@@ -107,6 +116,13 @@ type ShownWorkspace = {
 /** `turn` tells apart the workspaces that this page showed one after another. */
 type OpenWorkspace = ShownWorkspace & { turn: number }
 
+/**
+ * The latest that this page heard of each calendar, saved or not. Every screen
+ * and every write of that workspace knows it, and no other workspace does.
+ */
+const heardVerdicts = new WeakMap<WorkspaceBackend, Verdicts>()
+const heardOf = (backend: WorkspaceBackend) => heardVerdicts.get(backend) ?? {}
+
 let turns = 0
 let opened: Promise<OpenWorkspace> | null = null
 /** An account that the student did not ask to keep in this browser. */
@@ -135,7 +151,10 @@ function mirror(backend: WorkspaceBackend) {
         readFailed: unread.size > 0,
       }
       if (all || changed === "calendars")
-        next.calendars = toSavedCalendars(calendars)
+        next.calendars = withVerdicts(
+          toSavedCalendars(calendars),
+          heardOf(backend),
+        )
       if (all || changed === "subjects")
         next.subjects = toSubjectRules(subjects)
       if (all || changed === "subjects")
@@ -193,18 +212,23 @@ function mirror(backend: WorkspaceBackend) {
 
 /**
  * The write of every edit, refresh and import; refused on an outdated page.
- * When the storage is full, all of it is tried again without the timetables.
+ * When the storage is full, all of it is tried again without the timetables that
+ * the server can send again. Those of missing calendars are never given up.
  */
 async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   if (getState().outdated) throw new OutdatedPageError()
+  const turn = turns
+  const attempt = (withTimetables: boolean) =>
+    writeWorkspace(backend, work, {
+      withTimetables,
+      verdicts: () => heardOf(backend),
+    })
   try {
-    const written = await writeWorkspace(backend, work).catch(
-      (error: unknown) => {
-        if (failureOf(error) !== "full") throw error
-        return writeWorkspace(backend, work, { withTimetables: false })
-      },
-    )
-    setState({ importFailed: written.isBlockMissing })
+    const written = await attempt(true).catch((error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      return attempt(false)
+    })
+    if (turn === turns) setState({ importFailed: written.isBlockMissing })
     return written
   } catch (error) {
     // The page can become outdated in the middle of a write.
@@ -431,21 +455,23 @@ export async function saveEdit<R>(
   const { backend, turn } = await openWorkspace()
   try {
     const { value, changes } = await write(backend, work)
-    const takeBack = undoWork(changes)
-    return {
-      value,
-      undo: async () => {
-        // Never into the workspace of somebody else.
-        if ((await openWorkspace()).turn === turn) await saveEdit(takeBack)
-      },
-    }
+    return { value, undo: undoIn(turn, undoWork(changes)) }
   } catch (error) {
-    if (error instanceof edits.CalendarLimitError) throw error
+    if (
+      error instanceof edits.CalendarLimitError ||
+      error instanceof edits.CalendarChangedError
+    )
+      throw error
     const reason = failureOf(error)
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })
     return null
   }
+}
+
+const undoIn = (turn: number, takeBack: WorkspaceWork<void>) => async () => {
+  // Never into the workspace of somebody else.
+  if ((await openWorkspace()).turn === turn) await saveEdit(takeBack)
 }
 
 /** Refuses, and says so, an edit that would reach the server and not this page. */
@@ -455,24 +481,39 @@ export function refuseWhenOutdated(): boolean {
   return outdated
 }
 
-/** Saves a refresh. Even when that fails, this page shows its timetables. */
+/** Saves a refresh. Even when that fails, this page shows what it says. */
 async function applySyncResults(
   results: readonly SyncedCalendar[],
   syncedAt: string,
+  /** The tokens of the calendars that the server no longer has. */
+  missing: readonly string[] = [],
 ) {
-  const { backend } = await openWorkspace()
+  const { backend, turn } = await openWorkspace()
+  const refresh: Refresh = {
+    calendars: [...results],
+    missing: [...missing],
+    syncedAt,
+  }
+  // Before any wait: a write under way that makes room then spares them too.
+  const heard = mergeVerdicts(heardOf(backend), verdictsOf(refresh))
+  heardVerdicts.set(backend, heard)
+  setState(({ calendars }) => ({ calendars: withVerdicts(calendars, heard) }))
+  // On its own first, as the rest may not fit. The write below tries it again.
+  if (missing.length > 0)
+    await write(backend, () => Promise.resolve()).catch(() => undefined)
   try {
-    const { withTimetables } = await write(
+    const { withTimetables, value } = await write(
       backend,
-      edits.applySyncResults(results, syncedAt),
+      applyRefresh(refresh),
     )
-    if (!withTimetables) hold(results, syncedAt)
+    if (!withTimetables && turn === turns) hold(value, syncedAt)
   } catch (error) {
-    hold(results, syncedAt)
+    if (turn === turns) hold(newsOf(refresh, getState().calendars), syncedAt)
     if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
   }
 }
 
+/** Shows on this page the timetables that are not saved. */
 const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
   setState(({ eventCache, calendars }) => ({
     eventCache: mergeTimetables(
@@ -486,6 +527,23 @@ const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
     ),
   }))
 
+/**
+ * Puts a calendar imported again in the place of the missing one that the
+ * student saw; `undo` is null when there was nothing to replace.
+ */
+async function replaceMissingCalendar(
+  seen: Pick<SavedCalendar, "id" | "token">,
+  input: NewCalendarInput,
+  synced?: { result: SyncedCalendar; syncedAt: string },
+) {
+  const { turn } = await openWorkspace()
+  const { eventCache } = getState()
+  const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
+  if (!saved) return null
+  const { calendar, undo } = saved.value
+  return { value: calendar, undo: undo && undoIn(turn, undo) }
+}
+
 /** The workspace actions; a stable object, safe in effect dependencies. */
 export const workspaceActions = {
   /** Adds (or shows again) a calendar; rejects when the workspace is full. */
@@ -494,12 +552,14 @@ export const workspaceActions = {
     synced?: { result: SyncedCalendar; syncedAt: string },
   ): Promise<SavedEdit<SavedCalendar> | null> =>
     saveEdit(edits.addCalendar(input, synced)),
+  replaceCalendar: replaceMissingCalendar,
   renameCalendar: (id: string, name: string) =>
     saveEdit(edits.renameCalendar(id, name)),
   toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),
   recolorCalendar: (id: string, color: string) =>
     saveEdit(edits.recolorCalendar(id, color)),
-  removeCalendar: (id: string) => saveEdit(edits.removeCalendar(id)),
+  removeCalendar: (id: string, seenToken?: string) =>
+    saveEdit(edits.removeCalendar(id, seenToken)),
   applySyncResults,
   setPreferences: (patch: Partial<WorkspacePreferences>) => {
     const preferences = { ...getState().preferences, ...patch }

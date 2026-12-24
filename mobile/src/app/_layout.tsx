@@ -38,6 +38,7 @@ import {
   useClassRemindersSync,
 } from "@/features/class-reminders"
 import { EnvironmentRuntimeGate } from "@/features/environment"
+import { saveTaskOwnersAtStart } from "@/features/event-checklists"
 import {
   BootstrapGate,
   createBootstrapStage,
@@ -82,7 +83,12 @@ export const ErrorBoundary = RootErrorBoundary
 // fires; bind its managers to expo-network and AppState before any query runs.
 startQueryManagers()
 
-const initializeSchema = createBootstrapStage(runMigrations)
+const initializeSchema = createBootstrapStage(async () => {
+  await runMigrations()
+  // Before anything can replace the timetable: a task of an older version takes a
+  // copy of its class while that class is still there.
+  saveTaskOwnersAtStart()
+})
 
 // Sync needs QueryClient context and must mount after durable migration settles.
 function StartupSync() {
@@ -372,6 +378,13 @@ export default function RootLayout() {
                     <Stack.Screen name="account/index" />
                     <Stack.Screen
                       name="account/joining"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
+                      name="account/differences"
                       options={sheetRoute({
                         detent: "large",
                         android: "modal",

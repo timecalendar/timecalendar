@@ -81,6 +81,20 @@
       "done": "Terminé"
     }
   },
+  "missingCalendar": {
+    "message": "Ce calendrier n’est plus disponible",
+    "addAgain": "Ajouter à nouveau",
+    "addAgainLabel": "Ajouter à nouveau {name}",
+    "remove": "Supprimer",
+    "removeLabel": "Supprimer {name}",
+    "dialogTitle": "Ajouter à nouveau « {name} »",
+    "dialogBody": "Le calendrier garde son nom et sa couleur.",
+    "showPanelLabel": "Afficher le panneau latéral (un calendrier n’est plus disponible)",
+    "undo": "Annuler",
+    "availableAgain": "Ce calendrier est de nouveau disponible. Rien n’a été remplacé.",
+    "notReplaced": "Ce calendrier a changé entre-temps. Rien n’a été remplacé.",
+    "notRemoved": "Ce calendrier a changé entre-temps. Rien n’a été supprimé."
+  },
   "sidebar": {
     "label": "Calendriers et navigation",
     "subjects": "{count, plural, =0 {Couleurs & matières} other {Matières ({count} perso)}}"
