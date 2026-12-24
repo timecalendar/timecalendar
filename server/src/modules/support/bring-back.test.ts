@@ -48,8 +48,15 @@ describe("bringing back what a student deleted", () => {
   const event = (record: string) => eventChange(newId(), record)
   const add = (record: string, { token }: Calendar) =>
     calendarChange(newId(), record, token)
-  const nameOf = (kind: string, recordId: string) =>
-    referenceOf(student.id, { kind, recordId })
+  /** As deleted-items gives it now. */
+  const nameOf = async (kind: string, recordId: string) => {
+    const [{ version }] = await test.db.query(
+      `SELECT "version" FROM "sync_record"
+       WHERE "accountId" = $1 AND "kind" = $2 AND "recordId" = $3`,
+      [student.id, kind, recordId],
+    )
+    return referenceOf(student.id, { kind, recordId, version: Number(version) })
+  }
   const bringBack = (...items: string[]) =>
     test.change(
       "bring-back",
@@ -82,7 +89,7 @@ describe("bringing back what a student deleted", () => {
 
     const list = await test.run(["deleted-items", "--account", student.id])
     expect(list.output).toContain(
-      `${nameOf("personalEvent", "e1")}, personalEvent, deleted`,
+      `${await nameOf("personalEvent", "e1")}, personalEvent, deleted`,
     )
     expect(list.output).toContain(
       "2 tasks went with it, 1 tasks of it were deleted apart",
@@ -95,13 +102,13 @@ describe("bringing back what a student deleted", () => {
       "--account",
       student.id,
       "--item",
-      nameOf("personalEvent", "e1"),
+      await nameOf("personalEvent", "e1"),
     ])
     expect(preview.output).toContain("Brings back 3 items")
     expect(preview.output).toContain("1 other deleted tasks")
     expect(await live()).toEqual(before)
 
-    const done = await bringBack(nameOf("personalEvent", "e1"))
+    const done = await bringBack(await nameOf("personalEvent", "e1"))
     expect(done).toMatchObject({ code: 0 })
     expect(done.output).toContain("Items brought back: 3")
     expect(await live()).toEqual(["e1", "e2", "t1", "t3", "t4"])
@@ -114,7 +121,9 @@ describe("bringing back what a student deleted", () => {
     )
 
     // Now its event is there, the operator can name the last one.
-    expect(await bringBack(nameOf("task", "t2"))).toMatchObject({ code: 0 })
+    expect(await bringBack(await nameOf("task", "t2"))).toMatchObject({
+      code: 0,
+    })
     expect(await live()).toContain("t2")
   })
 
@@ -126,7 +135,7 @@ describe("bringing back what a student deleted", () => {
     await device.sync()
     expect(await live()).toEqual([])
 
-    await bringBack(nameOf("personalEvent", "e1"))
+    await bringBack(await nameOf("personalEvent", "e1"))
     await device.sync()
     expect((await device.read()).records).toHaveLength(2)
     // The next edit is accepted as usual.
@@ -151,13 +160,33 @@ describe("bringing back what a student deleted", () => {
     await send(event("e1"), task("t1", "e1"))
     await send(remove("task", "t1"))
     await send(remove("personalEvent", "e1"))
-    const { code, output } = await bringBack(nameOf("task", "t1"))
+    const { code, output } = await bringBack(await nameOf("task", "t1"))
     expect(code).toBe(1)
     expect(output).toContain("bring the event back with it")
     expect(await live()).toEqual([])
-    const both = [nameOf("task", "t1"), nameOf("personalEvent", "e1")]
+    const both = [
+      await nameOf("task", "t1"),
+      await nameOf("personalEvent", "e1"),
+    ]
     expect(await bringBack(...both)).toMatchObject({ code: 0 })
     expect(await live()).toEqual(["e1", "t1"])
+  })
+
+  it("does nothing when it is sent again after another deletion", async () => {
+    await send(event("e1"))
+    await send(remove("personalEvent", "e1"))
+    const first = await nameOf("personalEvent", "e1")
+    expect(await bringBack(first)).toMatchObject({ code: 0 })
+    // Support saw no answer. Since then the student deleted it on purpose.
+    await send(remove("personalEvent", "e1"))
+
+    const again = await bringBack(first)
+    expect(again.code).toBe(1)
+    expect(again.output).toContain("names no item that can come back")
+    expect(await live()).toEqual([])
+    expect(await bringBack(await nameOf("personalEvent", "e1"))).toMatchObject({
+      code: 0,
+    })
   })
 
   it("gives back a calendar with its link", async () => {
@@ -166,7 +195,9 @@ describe("bringing back what a student deleted", () => {
     await send(remove("calendar", "c1"))
     expect(await links()).toEqual([{ subscriptionId: "c1", isLive: false }])
 
-    expect(await bringBack(nameOf("calendar", "c1"))).toMatchObject({ code: 0 })
+    expect(await bringBack(await nameOf("calendar", "c1"))).toMatchObject({
+      code: 0,
+    })
     expect(await links()).toEqual([{ subscriptionId: "c1", isLive: true }])
     const { records } = await test.sync(student, [], { position: 2 })
     expect(records).toMatchObject([
@@ -184,8 +215,8 @@ describe("bringing back what a student deleted", () => {
     await send(remove("calendar", "c1"), remove("personalEvent", "e1"))
     await send(add("c2", calendar))
     const { code, output } = await bringBack(
-      nameOf("personalEvent", "e1"),
-      nameOf("calendar", "c1"),
+      await nameOf("personalEvent", "e1"),
+      await nameOf("calendar", "c1"),
     )
     expect(code).toBe(1)
     expect(output).toContain("already added this calendar again")
@@ -203,7 +234,7 @@ describe("bringing back what a student deleted", () => {
       await send(remove("calendar", "c1"))
       await test.db.query(sql)
 
-      const { code, output } = await bringBack(nameOf("calendar", "c1"))
+      const { code, output } = await bringBack(await nameOf("calendar", "c1"))
       expect(code).toBe(0)
       expect(output).toContain("no longer has: 1")
       const { records } = await test.sync(student, [], { position: 2 })
@@ -231,10 +262,10 @@ describe("bringing back what a student deleted", () => {
     now = subDays(new Date(), 30)
     await send(remove("personalEvent", "old"))
     const references = [
-      nameOf("personalEvent", "old"),
-      nameOf("personalEvent", "live"),
-      nameOf("personalEvent", "never-seen"),
-      nameOf("calendar", "c2"),
+      await nameOf("personalEvent", "old"),
+      await nameOf("personalEvent", "live"),
+      await nameOf("personalEvent", "never-seen"),
+      await nameOf("calendar", "c2"),
       "0123456789ab",
     ]
     const refuseAll = async () => {
@@ -256,7 +287,7 @@ describe("bringing back what a student deleted", () => {
     await send(event("e1"))
     await send(remove("personalEvent", "e1"))
     await test.db.query(`UPDATE "account" SET "liveRecords" = 10000`)
-    const full = await bringBack(nameOf("personalEvent", "e1"))
+    const full = await bringBack(await nameOf("personalEvent", "e1"))
     expect(full.output).toContain("The account is full")
     await test.db.query(`UPDATE "account" SET "liveRecords" = 0`)
 
@@ -270,7 +301,7 @@ describe("bringing back what a student deleted", () => {
     await send(
       ...calendars.slice(1).map((one, index) => add(`c${index + 1}`, one)),
     )
-    const many = await bringBack(nameOf("calendar", "c0"))
+    const many = await bringBack(await nameOf("calendar", "c0"))
     expect(many.output).toContain("more than 30 calendars")
     expect(await live()).toHaveLength(30)
   })
@@ -278,11 +309,15 @@ describe("bringing back what a student deleted", () => {
   it("waits for a sync that holds the account", async () => {
     await send(event("e1"))
     await send(remove("personalEvent", "e1"))
+    const reference = await nameOf("personalEvent", "e1")
     const runner = test.db.createQueryRunner()
     await runner.startTransaction()
-    await runner.query(`SELECT 1 FROM "account" FOR UPDATE`)
+    // What that sync gives out: the command must count from there.
+    const [[{ version }]] = await runner.query(
+      `UPDATE "account" SET "version" = "version" + 10 RETURNING "version"`,
+    )
     let isDone = false
-    const command = bringBack(nameOf("personalEvent", "e1")).then((run) => {
+    const command = bringBack(reference).then((run) => {
       isDone = true
       return run
     })
@@ -293,5 +328,13 @@ describe("bringing back what a student deleted", () => {
     expect(await command).toMatchObject({ code: 0 })
     expect(+now).toBeLessThan(Date.now() - HOUR)
     expect(await live()).toEqual(["e1"])
+    expect(
+      await test.db.query(
+        `SELECT "account"."version" AS "account", "sync_record"."version" AS "item"
+         FROM "account" JOIN "sync_record" ON "accountId" = "account"."id"`,
+      ),
+    ).toEqual([
+      { account: `${Number(version) + 1}`, item: `${Number(version) + 1}` },
+    ])
   })
 })

@@ -18,14 +18,16 @@ export type DeletedItem = SyncItem & { deletedAt: Date }
 
 /**
  * How the operator names an item. The id of an item comes from a device, and a
- * device may put any text there: it is never printed.
+ * device may put any text there: it is never printed. The version makes it the
+ * name of this deletion: the command sent again brings nothing back that the
+ * student deleted once more since.
  */
 export const referenceOf = (
   accountId: string,
-  item: Pick<SyncItem, "kind" | "recordId">,
+  item: Pick<SyncItem, "kind" | "recordId" | "version">,
 ): string =>
   createHash("sha256")
-    .update(`${accountId}\n${keyOf(item)}`)
+    .update(`${accountId}\n${item.version}\n${keyOf(item)}`)
     .digest("hex")
     .slice(0, 12)
 

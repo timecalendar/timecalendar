@@ -1,6 +1,7 @@
 import { addDays, subDays, subMonths } from "date-fns"
 import { UnusedAccountsService } from "modules/account/deletion/services/unused-accounts.service"
 import type { Account } from "modules/account/models/account.entity"
+import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { startNewEpochs } from "modules/support/new-epoch"
 import { setAccountSwitches } from "test-utils/account/account-switches"
 import { eventChange } from "test-utils/sync/sync-state"
@@ -56,6 +57,42 @@ describe("a new epoch for every account", () => {
     // The next restore has a run of its own, and adds a second line.
     await test.run(["new-epoch", "--confirm", await announce()])
     expect((await accounts())[0].restores).toHaveLength(2)
+  })
+
+  it("never goes back to the epoch of an earlier run", async () => {
+    await test.addStudent()
+    const [first, second] = [await announce(), await announce()]
+    await test.run(["new-epoch", "--confirm", first])
+    await test.run(["new-epoch", "--confirm", second])
+    const after = await accounts()
+
+    const again = await test.run(["new-epoch", "--confirm", first])
+    expect(again.output).toContain("Accounts with a new epoch: 0")
+    expect(await accounts()).toEqual(after)
+  })
+
+  it("says first which database this is, and how recent", async () => {
+    const student = await test.addStudent()
+    const [{ name }] = await test.db.query(
+      `SELECT current_database() AS "name"`,
+    )
+    await test.db.query(`DELETE FROM "calendar"`)
+    await test.db.query(`DELETE FROM "sync_accepted"`)
+    const { output: empty } = await test.run(["new-epoch"])
+    expect(empty).toContain(
+      `Database: ${name}\nLast refresh of a calendar in it: none\nLast change of an account in it: none`,
+    )
+
+    const refreshed = new Date("2026-10-06T00:59:00.000Z")
+    await calendarFactory().create({ lastUpdatedAt: subDays(refreshed, 1) })
+    await calendarFactory().create({ lastUpdatedAt: refreshed })
+    const now = subDays(new Date(), 1)
+    await test.sync(student, [eventChange("1", "e1")], { now })
+    const { output } = await test.run(["new-epoch"])
+    expect(output).toContain(
+      `Last refresh of a calendar in it: ${refreshed.toISOString()}`,
+    )
+    expect(output).toMatch(/Last change of an account in it: 20\d\d-/)
   })
 
   it("does the accounts that a run left, and not the others", async () => {

@@ -56,7 +56,11 @@ describe("what support reads", () => {
   const confirmed = () => [...one(), "--confirm", student.id]
   const item = () => [
     "--item",
-    referenceOf(student.id, { kind: "personalEvent", recordId: `${MARK} e2` }),
+    referenceOf(student.id, {
+      kind: "personalEvent",
+      recordId: `${MARK} e2`,
+      version: 4,
+    }),
   ]
   /** What each command is called with, in an order that keeps the account. */
   const CASES: Record<string, () => [args: string[], input?: string][]> = {

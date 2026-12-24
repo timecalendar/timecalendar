@@ -10,6 +10,7 @@ import { deletionSettingsFromEnv } from "modules/account/deletion/deletion-setti
 import { DeletionRecords } from "modules/account/deletion/outside/deletion-records"
 import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
+import { describeDatabase } from "modules/support/describe-database"
 import { DataSource } from "typeorm"
 
 export interface ReplayCounts {
@@ -54,6 +55,11 @@ export const replayDeletions = async (
   const missed = records.filter(({ account }) => !closed.has(account))
 
   if (apply) {
+    // The copy was made between a deletion and its record. Written again, the
+    // record would be kept 40 days more.
+    for (const { id, recordWrittenAt } of await repository.findUnfinished())
+      if (!recordWrittenAt && byAccount.has(id))
+        await repository.setRecordWritten(id)
     // With the person, so the job erases the login too if it was restored.
     for (const { account, record } of toDelete)
       await repository.close(account, ({ id }) => id === account.id, {
@@ -90,6 +96,7 @@ const main = async () => {
     logging: false,
   }).initialize()
   try {
+    for (const line of await describeDatabase(dataSource)) console.log(line)
     const counts = await replayDeletions(
       new AccountDeletionRepository(dataSource),
       storage,
