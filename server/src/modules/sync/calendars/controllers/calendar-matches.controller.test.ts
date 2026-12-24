@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { NestExpressApplication } from "@nestjs/platform-express"
+import { AccountModule } from "modules/account/account.module"
 import { ACCOUNT_ERRORS } from "modules/account/errors/account-error.model"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -31,7 +32,8 @@ describe("POST /v1/account/calendar-matches", () => {
 
   beforeAll(async () => {
     app = await createTestApp(
-      { imports: [SyncModule] },
+      // As in the server: both have routes with a limit.
+      { imports: [AccountModule, SyncModule] },
       { overrides: [tokens.override] },
     )
     dataSource = app.get(DataSource)
@@ -150,6 +152,9 @@ describe("POST /v1/account/calendar-matches", () => {
     const refused = await ask([]).expect(429)
     expect(refused.body.code).toBe("TOO_MANY_REQUESTS")
     expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0)
+
+    // Another student of the same school, behind the same address.
+    await ask([], await createAccount(dataSource, randomUUID())).expect(200)
   })
 
   it("pauses with the sync", async () => {

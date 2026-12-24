@@ -1,4 +1,3 @@
-import { SharedRateLimitModule } from "@lyrolab/nest-shared/rate-limit"
 import { Module } from "@nestjs/common"
 import { AccountIdentityModule } from "modules/account/identity/account-identity.module"
 import { SyncCalendarsModule } from "modules/sync/calendars/sync-calendars.module"
@@ -10,14 +9,9 @@ import { SyncRepository } from "modules/sync/repositories/sync.repository"
 import { SyncCleanupRepository } from "modules/sync/repositories/sync-cleanup.repository"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncMetrics } from "modules/sync/report/sync-metrics.service"
-import { identifyPerson } from "modules/sync/sync-rate-limit"
 
 @Module({
-  imports: [
-    AccountIdentityModule,
-    SyncCalendarsModule,
-    SharedRateLimitModule.forRoot({ identify: identifyPerson }),
-  ],
+  imports: [AccountIdentityModule, SyncCalendarsModule],
   controllers: [SyncController],
   providers: [
     SyncService,
