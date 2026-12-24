@@ -82,10 +82,11 @@ export function meetAccount(
 ): Met {
   const { account, epoch, position, restores } = download
   const { memory } = input.device
+  const isSamePerson = memory?.person === input.person
   const isOurs = isDataOf(memory, { account, server })
   const { device, operations } = isOurs
     ? { device: input.device, operations: [] }
-    : leaveOther(input.device, isAdded || memory?.person === input.person)
+    : leaveOther(input.device, isAdded || isSamePerson)
   const comparison = compare({ ...input, device, download, account: "open" })
   const next: SyncMemory = {
     status: "on",

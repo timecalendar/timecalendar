@@ -1039,24 +1039,14 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "the texts still offered go when the same student joins again",
     research: [],
     patches: [
-      [
-        `${ENGINE}/fullDownload.ts`,
-        "isAdded || memory?.person === input.person",
-        "isAdded",
-      ],
+      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
     ],
   },
   {
     name: "offersStayForOther",
     what: "somebody who did not add the data still reads the texts offered here",
     research: [],
-    patches: [
-      [
-        `${ENGINE}/fullDownload.ts`,
-        "isAdded || memory?.person === input.person",
-        "true",
-      ],
-    ],
+    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
   },
 ]
 
