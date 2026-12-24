@@ -22,7 +22,10 @@ export class AccountService {
     return this.accounts.find(identity)
   }
 
-  /** Never creates anything. */
+  /**
+   * Never creates anything. Ignores a pause and a block by support: a student
+   * who leaves reads here which account they delete.
+   */
   async getState(identity: AccountIdentity): Promise<AccountState> {
     const person = getPerson(identity)
     const found = await this.accounts.find(identity)
@@ -42,13 +45,13 @@ export class AccountService {
       identity,
       await this.switches.areNewAccountsOn(),
     )
+    // Blocked by support: the person sees a pause.
+    if (account.blockedAt) throw new AccountException("SYNC_PAUSED")
     return this.use(account, person)
   }
 
   private async use(account: Account, person: string): Promise<AccountState> {
     await this.accounts.markUsed(account.id)
-    // Blocked by support: the person sees a pause.
-    if (account.blockedAt) throw new AccountException("SYNC_PAUSED")
     return {
       status: "open",
       account: { id: account.id, createdAt: account.createdAt.toISOString() },

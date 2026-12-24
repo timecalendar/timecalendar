@@ -212,10 +212,10 @@ describe("/v1/account", () => {
     })
   })
 
-  it("shows a pause to an account blocked by support", async () => {
-    await start().expect(200)
+  it("shows a pause to an account blocked by support, which can still be read", async () => {
+    const { body } = await start().expect(200)
     await changeRow(`"blockedAt" = now()`)
-    expect((await read().expect(503)).body.code).toBe("SYNC_PAUSED")
+    expect((await read().expect(200)).body).toEqual(body)
     expect((await start().expect(503)).body.code).toBe("SYNC_PAUSED")
   })
 
@@ -225,10 +225,11 @@ describe("/v1/account", () => {
       await setAccountSwitches(values)
     }
 
-    it("pauses when sync is off", async () => {
-      await start().expect(200)
+    it("starts nobody when sync is off, and still reads", async () => {
+      const { body } = await start().expect(200)
       await setOff({ sync: false })
-      expect((await read().expect(503)).body.code).toBe("SYNC_PAUSED")
+      expect((await read().expect(200)).body).toEqual(body)
+      expect((await start().expect(503)).body.code).toBe("SYNC_PAUSED")
       expect((await start(bob, "bob").expect(503)).body.code).toBe(
         "SYNC_PAUSED",
       )
@@ -237,7 +238,15 @@ describe("/v1/account", () => {
 
     it("pauses without a row", async () => {
       await db.query(`DELETE FROM "feature_flag"`)
-      expect((await read().expect(503)).body.code).toBe("SYNC_PAUSED")
+      expect((await start().expect(503)).body.code).toBe("SYNC_PAUSED")
+    })
+
+    it("pauses a start before it reads the token", async () => {
+      await setOff({ sync: false })
+      const { body } = await request(app.getHttpServer())
+        .post("/v1/account")
+        .expect(503)
+      expect(body.code).toBe("SYNC_PAUSED")
     })
 
     it("starts nobody when new accounts are off, and keeps the others", async () => {

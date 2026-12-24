@@ -43,6 +43,7 @@ export const getAccountControllerGetAccountUrl = () => {
 }
 
 /**
+ * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
  * @summary Say whether the person signed in has an account
  */
 export const accountControllerGetAccount = async (

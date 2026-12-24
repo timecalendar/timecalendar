@@ -50,7 +50,10 @@ export type ClientConfiguration = {
 
 export type Account = { readonly id: string; readonly createdAt: Instant }
 
-/** `GET /v1/account`, and `POST /v1/account`, which answers `open`. */
+/**
+ * `GET /v1/account`, and `POST /v1/account`, which answers `open`. The first also
+ * answers during a pause and for a blocked account: deleting needs this id.
+ */
 export type AccountAnswer = {
   /** `getPerson` of the token. */
   readonly person: string
