@@ -310,8 +310,12 @@ describe("a storage that is full", () => {
               work({
                 ...tables,
                 save: async (writes) => {
-                  const added = writes.get("timetables")?.values() ?? []
-                  if (isFull && [...added].some((row) => row !== null))
+                  const present = await tables.all("timetables")
+                  const rows = new Map<string, object | null>([
+                    ...present.map((row) => [row.token, row] as const),
+                    ...(writes.get("timetables") ?? []),
+                  ])
+                  if (isFull && rows.get("one"))
                     throw new DOMException("full", "QuotaExceededError")
                   await tables.save(writes)
                 },
@@ -320,7 +324,11 @@ describe("a storage that is full", () => {
         },
         { keeps, queueEdit },
       )
-      const timetable = { token: "one", events: [], syncedAt: "" }
+      const timetables = [
+        { token: "one", events: [], syncedAt: "" },
+        { token: "missing", events: [], syncedAt: "" },
+        { token: "again", events: [], syncedAt: "", ofReplaced: true },
+      ]
       const calendar = {
         id: "calendar-1",
         token: "one",
@@ -329,21 +337,42 @@ describe("a storage that is full", () => {
         visible: true,
         position: 0,
       }
+      const calendars = [
+        calendar,
+        { ...calendar, id: "calendar-2", token: "missing", missingAt: "2026" },
+        { ...calendar, id: "calendar-3", token: "again" },
+      ]
+      /** The two that the server cannot send again. */
+      const spared = [
+        expect.objectContaining({ token: "again", ofReplaced: true }),
+        expect.objectContaining({ token: "missing" }),
+      ]
+      const saved = async () => {
+        const kept = await workspace.transaction(({ all }) => all("timetables"))
+        return kept.toSorted((a, b) => (a.token < b.token ? -1 : 1))
+      }
       isFull = true
       await begin(
         new Map<"calendars" | "timetables", Map<string, object>>([
-          ["calendars", new Map([["calendar-1", calendar]])],
-          ["timetables", new Map([["one", timetable]])],
+          ["calendars", new Map(calendars.map((row) => [row.id, row]))],
+          ["timetables", new Map(timetables.map((row) => [row.token, row]))],
         ]),
       )
+      expect(await saved()).toEqual(spared)
+
+      isFull = false
+      await workspace.transaction(({ save }) =>
+        save(new Map([["timetables", new Map([["one", timetables[0]!]])]])),
+      )
+      isFull = true
       const { revision, records } = await storage.read("all")
-      expect(records).toMatchObject([{ record: "calendar-1" }])
-      expect(
-        await workspace.transaction(({ all }) => all("timetables")),
-      ).toEqual([])
+      expect(records.map(({ record }) => record)).toEqual(
+        calendars.map(({ id }) => id),
+      )
       expect(
         await storage.apply([{ do: "remember", memory: JOINED }], revision),
       ).toBe("applied")
+      expect(await saved()).toEqual(spared)
     },
   )
 })

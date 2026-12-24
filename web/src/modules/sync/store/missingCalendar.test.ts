@@ -5,9 +5,13 @@ import {
   replaceCalendar,
 } from "../../calendar/store/missingCalendars"
 import type { WorkspaceBackend } from "../../calendar/store/workspaceBackend"
-import { addCalendar } from "../../calendar/store/workspaceEdits"
+import {
+  addCalendar,
+  renameCalendar,
+} from "../../calendar/store/workspaceEdits"
 import { writeWorkspace } from "../../calendar/store/workspaceWriter"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
+import { JOINED } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
 import { openAccountDatabase } from "./accountDatabase"
 import { createAccountStore } from "./accountStore"
@@ -54,6 +58,8 @@ async function openMissing() {
     }))
   return { screen, storage, id: value.id, before, queued, rows }
 }
+
+type Opened = Awaited<ReturnType<typeof openMissing>>
 
 describe("a missing calendar in an account", () => {
   it("is known in this browser only, and nothing of it is sent", async () => {
@@ -106,5 +112,85 @@ describe("a missing calendar in an account", () => {
     ])
     await writeWorkspace(screen, value.undo!)
     expect(await rows()).toEqual(missing)
+  })
+
+  describe("that the account has", () => {
+    /** The rows to send, with the link that each one would carry. */
+    const linksOf = async ({ storage }: Pick<Opened, "storage">) => {
+      const { queue, records } = await storage.read("all")
+      return queue.map(({ kind, record, action, fields }) => ({
+        kind,
+        record,
+        action,
+        fields: fields.toSorted(),
+        link: records.find((one) => one.record === record)?.calendar?.token,
+      }))
+    }
+
+    /** Joined, and everything sent. */
+    const openSent = async (calendar?: null) => {
+      const opened = await openMissing()
+      const { storage, id } = opened
+      const { queue, revision } = await storage.read("all")
+      await storage.apply(
+        [
+          { do: "remember", memory: JOINED },
+          { do: "unqueue", ids: queue.map((row) => row.id) },
+          ...(calendar === null
+            ? ([
+                {
+                  do: "put",
+                  kind: "calendar",
+                  record: id,
+                  fields: {},
+                  calendar,
+                },
+              ] as const)
+            : []),
+        ],
+        revision,
+      )
+      return opened
+    }
+    const addAgain = ({ screen, id }: Pick<Opened, "id" | "screen">) =>
+      writeWorkspace(
+        screen,
+        replaceCalendar(
+          { id, token: "old-token" },
+          { token: "new-token", name: "L3" },
+          { result: answerOf("new-token"), syncedAt: at(2) },
+        ),
+      )
+
+    it.each([undefined, null])(
+      "sends its new link, and the old one after an undo (%s)",
+      async (calendar) => {
+        const opened = await openSent(calendar)
+        const { id, screen, rows } = opened
+        const missing = await rows()
+        const sent = { kind: "calendar", record: id, action: "create" }
+
+        const { value } = await addAgain(opened)
+        expect(await linksOf(opened)).toEqual([
+          { ...sent, fields: ["visible"], link: "new-token" },
+        ])
+
+        await writeWorkspace(screen, value.undo!)
+        expect(await linksOf(opened)).toEqual([
+          { ...sent, fields: ["visible"], link: "old-token" },
+        ])
+        expect(await rows()).toEqual(missing)
+      },
+    )
+
+    it("sends the name that waited with its new link", async () => {
+      const opened = await openSent()
+      await writeWorkspace(opened.screen, renameCalendar(opened.id, "Maths"))
+      await addAgain(opened)
+      expect(await linksOf(opened)).toMatchObject([
+        { action: "create", fields: ["name", "visible"], link: "new-token" },
+      ])
+      expect((await opened.rows()).calendars).toMatchObject([{ name: "Maths" }])
+    })
   })
 })

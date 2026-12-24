@@ -7,6 +7,7 @@ import {
   type QueueEdit,
   type RecordRef,
 } from "@timecalendar/client-core/sync"
+import { canComeAgain } from "../../calendar/store/missingAt"
 import type {
   TableWrites,
   WriteHistory,
@@ -35,8 +36,8 @@ import {
   toRecord,
 } from "./accountRows"
 import {
-  calendarAfter,
   calendarFromHere,
+  calendarWithLink,
   setFields,
   translationOf,
 } from "./workspaceRecords"
@@ -44,7 +45,7 @@ import {
 // The workspace of the screens, read from the rows of an account and saved into
 // them. Each edit is saved with its rows of the queue, in one transaction.
 
-export const isSupport = (table: WorkspaceTable): table is SupportTable =>
+const isSupport = (table: WorkspaceTable): table is SupportTable =>
   table === "timetables" || table === "meta"
 
 /** The table of the account that holds a table of the workspace. */
@@ -68,6 +69,14 @@ export async function readWorkspace<T extends WorkspaceTable>(
   const source = sourceOf(table)
   await draft.load(source)
   return rowsForScreens(table, draft.rowsOf(source))
+}
+
+/** Makes room in a full storage, without what the server cannot send again. */
+export async function dropTimetables(draft: AccountDraft) {
+  const calendars = await readWorkspace(draft, "calendars")
+  const timetables = await readWorkspace(draft, "timetables")
+  for (const { token } of timetables.filter(canComeAgain(calendars)))
+    draft.write("timetables", token, null)
 }
 
 const isTaskOf =
@@ -215,6 +224,31 @@ function changesOf(shown: Record<string, unknown>, row: object): JsonFields {
   return Object.fromEntries([...cleared, ...changed])
 }
 
+/**
+ * Another link behind a calendar of the account. Only a creation carries one, so
+ * the calendar is sent as one again, with what the student changed in it: the
+ * values that nobody changed here may be newer in the account.
+ */
+async function creationOf(
+  draft: AccountDraft,
+  item: LocalRecord,
+  changed: readonly string[],
+): Promise<Edit> {
+  await draft.load("queue")
+  const waiting = queueOf(draft).filter(
+    ({ kind, record, accepted }) =>
+      kind === item.kind && record === item.record && accepted === null,
+  )
+  const names = new Set([
+    // A change has at least one field.
+    "visible",
+    ...changed,
+    ...waiting.flatMap(({ fields }) => fields),
+  ])
+  const fields = Object.entries(item.fields).filter(([name]) => names.has(name))
+  return { do: "create", ...item, fields: Object.fromEntries(fields) }
+}
+
 /** Saves the fields of `row` that the account does not hold yet. */
 async function saveItem(
   draft: AccountDraft,
@@ -256,15 +290,21 @@ async function saveItem(
     await queue(draft, context, change({ class: copy }), [present], {
       isRepair: true,
     })
-  if (Object.keys(others).length > 0)
-    await queue(draft, context, change(others), [present], { isRepair })
-  const calendar = calendarAfter(present, local, context.now())
-  putRow({
+  const isNewLink = local?.token !== undefined
+  const saved: RecordRow = {
     ...present,
-    ...(calendar !== undefined && { calendar }),
+    ...(isNewLink && {
+      calendar: calendarWithLink(present, local, context.now()),
+    }),
     fields: { ...present.fields, ...fields },
     local: { ...present.local, ...local },
-  })
+  }
+  if (isNewLink) {
+    const edit = await creationOf(draft, toRecord(saved), Object.keys(others))
+    await queue(draft, context, edit, [present])
+  } else if (Object.keys(others).length > 0)
+    await queue(draft, context, change(others), [present], { isRepair })
+  putRow(saved)
 }
 
 const taskRows = async (

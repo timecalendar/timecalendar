@@ -213,18 +213,18 @@ export const calendarFromHere = (
   createdAt: now,
 })
 
-/**
- * The calendar behind a subscription, once a screen put another one there
- * because the server no longer had it. The account still links to the old one.
- */
-export const calendarAfter = (
+/** The calendar behind a subscription, once a screen put another one there. */
+export const calendarWithLink = (
   { record, calendar, local: before }: RecordRow,
-  local: LocalPart = {},
+  local: LocalPart,
   now: string,
-): CalendarOnServer | null | undefined => {
-  if (!calendar || !local.token || local.token === calendar.token)
-    return calendar
-  const { name, schoolId, schoolName } = calendar
-  const known = { ...before, schoolId, schoolName, ...local }
-  return calendarFromHere(record, { name }, known, now)
+): CalendarOnServer => {
+  const name = calendar?.name
+  const { schoolId, schoolName } = { ...before, ...calendar }
+  return calendarFromHere(
+    record,
+    name === undefined ? {} : { name },
+    { schoolId, schoolName, ...local },
+    now,
+  )
 }

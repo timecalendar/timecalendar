@@ -5,6 +5,18 @@ import type { WorkspaceWork } from "./workspaceWriter"
 // Whether the server still has a calendar, from the dates of what it said. The
 // latest answer wins, whichever is saved last.
 
+/**
+ * What a full storage may let go: the server sends the other timetables again.
+ * Not those of a missing calendar, nor the last classes of a replaced one.
+ */
+export function canComeAgain(calendars: readonly Dated[]) {
+  const missing = new Set(
+    calendars.filter(({ missingAt }) => missingAt).map(({ token }) => token),
+  )
+  return ({ token, ofReplaced }: { token: string; ofReplaced?: boolean }) =>
+    !ofReplaced && !missing.has(token)
+}
+
 /** An answer of the server on the saved calendars, dated when it was asked. */
 export type Refresh = CalendarRefresh & { syncedAt: string }
 

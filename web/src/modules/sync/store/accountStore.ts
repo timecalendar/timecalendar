@@ -36,8 +36,8 @@ import {
   toRecord,
 } from "./accountRows"
 import {
+  dropTimetables,
   type EditContext,
-  isSupport,
   noteUnsendable,
   readWorkspace,
   rowsForScreens,
@@ -134,7 +134,7 @@ function openStorage(
         const { run } = openOperations(draft)
         for (const operation of operations) await run(operation)
         forgetTimetables(draft, before)
-        if (!withTimetables) await clearTables(draft, ["timetables"])
+        if (!withTimetables) await dropTimetables(draft)
         await noteUnsendable(draft, context)
         const ending = stateOf(draft, "memory") ? null : endingOf(operations)
         if (ending) setState(draft, "closed", ending)
@@ -189,7 +189,6 @@ function openStorage(
       apply(operations, revision, { withTimetables: true }).catch(
         (error: unknown) => {
           if (failureOf(error) !== "full") throw error
-          // The server can send the timetables again, and nothing else.
           return apply(operations, revision, { withTimetables: false })
         },
       ),
@@ -265,19 +264,21 @@ export function createAccountStore(
       close,
     },
     begin: async (writes) => {
-      const begin = (given: TableWrites) =>
+      const begin = (given: TableWrites, { isFull }: { isFull: boolean }) =>
         rows.transaction(async (tables) => {
           const draft = openAccountDraft(tables)
           await saveWorkspace(draft, context, given)
+          if (isFull) await dropTimetables(draft)
           bumpRevision(draft)
           await tables.save(draft.writes)
         })
-      await begin(writes).catch((error: unknown) => {
+      await begin(writes, { isFull: false }).catch((error: unknown) => {
         if (failureOf(error) !== "full") throw error
-        // The server can send the timetables again, and nothing else.
-        return begin(
-          new Map([...writes].filter(([table]) => !isSupport(table))),
+        // The history of the import stays with what this browser had before.
+        const others = new Map(
+          [...writes].filter(([table]) => table !== "meta"),
         )
+        return begin(others, { isFull: true })
       })
     },
     readStatus: () => withState((draft) => Promise.resolve(statusOf(draft))),

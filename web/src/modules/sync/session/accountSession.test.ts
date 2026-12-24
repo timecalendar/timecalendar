@@ -610,6 +610,33 @@ describe("what this browser held before the account", () => {
     expect(workspace().eventCache.one?.events).toHaveLength(1)
   })
 
+  it("keeps the last classes of a calendar that the server no longer has", async () => {
+    const miss = (token: string, day: number) =>
+      workspaceActions.applySyncResults([], `2026-12-${day}T08:00:00.000Z`, [
+        token,
+      ])
+    const isWhole = () =>
+      vi.waitFor(() => {
+        expect(workspace().calendars).toMatchObject([
+          { token: "new", missingAt: "2026-12-16T08:00:00.000Z" },
+        ])
+        expect(workspace().eventCache.new?.events).toHaveLength(1)
+      })
+    await miss("one", 15)
+    await workspaceActions.replaceCalendar(workspace().calendars[0]!, {
+      token: "new",
+      name: "L3",
+    })
+    await miss("new", 16)
+    await isWhole()
+    await signIn()
+    await isWhole()
+    await signOut("putBack")
+    await closeLeft()
+    await isWhole()
+    expect(await readBrowserStorage()).toContain('"ofReplaced":true')
+  })
+
   it("comes back with the edits of an account that stayed in memory", async () => {
     const setItem = vi
       .spyOn(Storage.prototype, "setItem")
