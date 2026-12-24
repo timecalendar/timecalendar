@@ -223,12 +223,13 @@ describe.each(["device", "nothing"] as const)(
         revision,
       )
       const { records } = await storage.read("all")
+      const expected: LocalRecord[] = [
+        kept,
+        { ...task, fields: { ...fields, owner } },
+      ]
       expect(records).toHaveLength(2)
-      expect(records).toEqual(
-        expect.arrayContaining([
-          kept,
-          { ...task, fields: { ...fields, owner } },
-        ]),
+      expect(new Map(records.map((one) => [one.record, one]))).toEqual(
+        new Map(expected.map((one) => [one.record, one])),
       )
     })
   },
