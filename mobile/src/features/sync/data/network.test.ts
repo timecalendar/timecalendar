@@ -21,7 +21,7 @@ const REQUEST: SyncRequest = {
   changes: [],
 }
 const ANSWER: SyncAnswer = {
-  epoch: REQUEST.epoch,
+  epoch: REQUEST.epoch!,
   restart: false,
   restores: null,
   results: [],
