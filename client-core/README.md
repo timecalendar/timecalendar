@@ -1,0 +1,204 @@
+# @timecalendar/client-core
+
+The rules the website and the phone app share, so both give the same answer.
+Consumed as TypeScript source (`workspace:*`, no build step).
+
+| Import                               | What it holds                                                    |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks |
+| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning      |
+| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                 |
+| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                      |
+| `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
+| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
+
+`web/` uses it. `mobile/` still has its own copy of these rules, and does not
+depend on the package yet.
+
+- The source is plain TypeScript: no React, storage, schema library, DOM,
+  network, or regular expression with Unicode classes. `test/purity.test.ts`
+  keeps it that way.
+- `examples/rules.json` is the table of examples. It runs on the package, on the
+  website (`web/src/modules/calendar/business/sharedRules.test.ts`) and on the
+  phone's files (`test/phone.test.ts`). `examples/classes.json` runs on the
+  package and on the website (`sharedClasses.test.ts`). Change a rule in both copies at once,
+  and add its example.
+- Students' saved customizations are stored under the subject key: a change to
+  `normalizeSubjectKey` loses them. Compute it once, from a raw title, and use a
+  stored key as it is: the key of a key can be the key of another subject. The
+  `SubjectKey` type tells the two apart.
+
+## Account sync
+
+The messages and the rules are in
+[design.md](../docs/projects/cloud-sync/design.md), "Data and contracts". This
+package gives them types, examples, and the interfaces between the parts. The
+engine itself is not written yet, and no app uses any of it.
+
+| Folder               | Import               | What it holds                                                                                          | Filled by |
+| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| `sync/contract`      | `sync`               | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
+| `sync/testing`       | `sync/testing`       | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
+| `sync/engine`        | `sync/engine`        | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
+| `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
+| `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+
+The last three folders do not exist yet: each ticket creates its own, with an
+`index.ts`, and changes nothing in `package.json`. A change of the contract is a
+pull request of its own.
+
+### A storage
+
+A storage does not decide anything. The engine calls `read`, decides, then hands
+`apply` a list of finished operations and the `revision` it had read. The storage
+writes the list in one transaction, or nothing.
+
+- **Why a list, and not a transaction the engine runs.** An IndexedDB transaction
+  closes as soon as something else is awaited, and one of SQLite is synchronous on
+  the phone. A list needs no wait, so both databases can write it at once. A page
+  and its position, a deletion and the text to offer back, the end of a download
+  and the data it replaces are each one list.
+- **Why a revision.** The student writes while the engine thinks, or in another
+  tab. `apply` compares the revision inside its transaction: when it changed, it
+  writes nothing and answers `stale`, and the engine reads and decides again. So a
+  late answer never writes over an edit, nor after a sign-out. A counter in memory
+  is enough for the phone, where one process writes. The website keeps it in the
+  database, because every tab writes.
+- **The student's edits** do not go through `apply`. The write function of each
+  app saves the item and the rows given by `QueueEdit` in one transaction, and
+  changes the revision.
+- Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
+- A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
+  `"no"` in the account: the storage of each app translates.
+
+Run the same cases on every storage, with Jest or Vitest:
+
+```ts
+import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
+
+for (const { name, run } of STORAGE_CASES)
+  it(name, async () => {
+    const { storage, save } = await openEmptyStorage()
+    await run({ storage, save })
+  })
+```
+
+### A screen
+
+```ts
+import {
+  createStandInClient,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
+
+const client = createStandInClient({ state: STATES.waiting })
+client.show({ state: STATES.offline }) // the screens are told
+```
+
+`SHEETS`, `DIFFERENCES`, `OFFERS`, `REFUSED`, `NOT_IN_ACCOUNT` and `IDENTITIES`
+hold the other contents of the screens.
+
+### The examples
+
+`examples/sync.json` is `{ format, examples }`. Every example has a `name`, what it
+shows (`about`), a `route` and a `status`, and says what it is:
+
+- `exchange`: the server in the state `before`, given `request`, gives `answer`.
+  The server runs it whole. The engine sends the request and applies the answer.
+- `pair`: a request and its answer, without the state.
+- `answer`: an answer alone, sometimes with `headers`.
+
+In `before`, each field has its value, its version and the time it was typed (1970
+for a repair). `accepted` lists the changes already known, `calendars` those of the
+server: two with one `address` show the same school link. `newer: true` marks an
+example that holds something this version does not know.
+
+The examples are written in `test/sync/examples/`, where the compiler checks them.
+Change them there, then run `pnpm run examples`. The tests run each exchange on a
+small model of the rules, and compare the first one with design.md.
+
+## Finding a class again
+
+Schools change the ids of their classes. So an edit on a class (hidden, exam,
+task) stores a copy of that class, and `findClass` says which class of today's
+timetable it is, or that it cannot be found.
+
+```ts
+import {
+  copyClass,
+  findClass,
+  getClassMarkKey,
+  indexTimetable,
+  matchClassMarks,
+} from "@timecalendar/client-core/classes"
+
+// Once per refresh, with every class of every calendar, and the student's own
+// list of calendars.
+const timetable = indexTimetable(events, savedCalendars)
+
+// A task: store the copy, then look for its class at each display.
+const owner = copyClass(event, timetable)
+const match = findClass(owner, timetable) // { rule, events } or null
+
+// Marks: read them all at once.
+const { marksOf, notFound } = matchClassMarks(records, timetable)
+const isHidden = marksOf(event)?.hidden === true
+
+// Change a mark in every record of the class, or create the first one.
+const keys = marksOf(event)?.records.map(({ key }) => key)
+const newRecord = {
+  key: getClassMarkKey(event),
+  class: copyClass(event, timetable),
+  hidden: true,
+}
+```
+
+The rules, the closest first:
+
+1. same id, title and start;
+2. same title and start, and the only one in the same place;
+3. same title and start, the only one, and it had no twin (a class with its title
+   and start) when it was copied. Several of them: not found;
+4. same id, with the same title or the same start, moved by 120 days or less.
+
+- Give the school's own title, whole, and never the name the student chose. Give
+  the classes of the calendars the student switched off too: a class that is only
+  out of sight is not lost.
+- `savedCalendars` is the list the student manages, whole: also the calendars that
+  are empty, switched off, still loading or that failed to refresh. Never build it
+  from the classes, nor from the answers of the server. A calendar missing from it
+  counts as removed, and an edit on one of its classes may then go to a class of
+  another calendar. While a calendar loads, its edits are
+  only not found: store nothing because of that.
+- A start is an ISO instant with its offset. `copyClass` and `getClassMarkKey`
+  return null for a class without a usable id or start: it cannot be marked.
+- Never rewrite a copy after a match, and keep an edit whose class is not found:
+  a cancelled class that returns finds its edits again.
+- Two events with the same id, title and start are one class, even in two
+  calendars: `events` holds both, and they share their marks. Two different
+  classes with one id each keep their own.
+- After rule 1, only the calendar of the copy is searched while the student has it,
+  and every calendar once it is removed. An id such as "1" means nothing in
+  another calendar.
+- When several records match one class, each field comes from the closest rule
+  that carries it, then from the smallest key. An absent field was never set, a
+  null one was cleared and counts.
+- The key of a record is the SHA-256, in lower-case hexadecimal, of four lines
+  joined by a line break: the word `class`, the trimmed id, the title key, and the
+  start in UTC to the second. `getIdOnlyMarkKey` makes the key of a mark saved
+  before copies existed, whose class is no longer known: the word `id`, then the
+  trimmed id. `examples/classes.json` freezes both: another key for the same class
+  would rename records in every account.
+- Half an emoji in an id, a title or a place is read as U+FFFD everywhere: in the
+  timetable, in the copy and in the key.
+- Known limits, kept in the examples: two classes of one course that swap their
+  times keep the edit on the date, and a twin in the same room, or without room
+  like the marked class, takes the edit when that class moves or is cancelled.
+- SHA-256 is written in the package: WebCrypto only answers with a promise, on
+  secure pages, and the phone's engine does not have it. The tests compare it
+  with Node's.
+
+`pnpm run replay` follows classes through the public histories of real timetables
+listed in `test/tools/histories.ts`, and fails when a result is worse than the
+research. It fetches them into a temporary folder and deletes them: they name
+teachers, never commit them. `pnpm run speed` measures 500 marks on 5,000 classes.

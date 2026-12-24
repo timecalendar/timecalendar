@@ -1,0 +1,245 @@
+import {
+  importLegacyBlock,
+  rememberEdits,
+  type Comparison,
+} from "./legacyImport"
+import type {
+  TableAccess,
+  TableWrites,
+  WorkspaceBackend,
+} from "./workspaceBackend"
+import {
+  keyOf,
+  type ItemTable,
+  type SupportTable,
+  type WorkspaceRows,
+  type WorkspaceTable,
+} from "./workspaceRows"
+
+// The only way to write to the store. Every write first brings in what the old
+// block holds, in the same transaction: an edit is then newer than all of it,
+// and no comparison can come after the edit.
+//
+// A change names the fields it changes, so two tabs that edit different fields
+// of one item both keep their edit. What was done to the items is recorded,
+// which gives an undo of that edit alone.
+
+type Fields = Record<string, unknown>
+
+// `null`, not a missing field, when there was nothing before: taking an edit
+// back clears a field, it does not pretend that it was never set.
+
+export type ItemChange = { table: ItemTable; key: string } & (
+  | { type: "add"; row: Fields }
+  | { type: "remove"; row: Fields }
+  | { type: "set"; before: Fields; after: Fields }
+)
+
+/** What a write can do. Everything it does is saved, or nothing is. */
+export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
+  get: <T extends WorkspaceTable>(
+    table: T,
+    key: string,
+  ) => Promise<WorkspaceRows[T] | undefined>
+  /** Adds an item; does nothing when its key is taken. */
+  add: <T extends ItemTable>(table: T, row: WorkspaceRows[T]) => Promise<void>
+  /**
+   * Changes fields of an item: `null` clears one. A missing item is made from
+   * `created`, or left missing without it: another tab removed it. An undo
+   * clears the fields of an item made this way and keeps the item.
+   */
+  set: <T extends ItemTable>(
+    table: T,
+    key: string,
+    fields: Partial<WorkspaceRows[T]>,
+    created?: WorkspaceRows[T],
+  ) => Promise<void>
+  /** Removes an item. */
+  remove: (table: ItemTable, key: string) => Promise<void>
+  /** Saves what can be fetched or computed again: never part of an undo. */
+  keep: <T extends SupportTable>(
+    table: T,
+    row: WorkspaceRows[T],
+  ) => Promise<void>
+  forget: (table: SupportTable, key: string) => Promise<void>
+}
+
+export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
+
+const same = (a: unknown, b: unknown) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * The tables with the changes of this transaction, which are sent at its end.
+ * Every operation waits for `load` once, then reads and writes in one go: those
+ * made on a table at the same time run in the order they were called. One that
+ * only writes does not start a read of the table, but waits for one under way.
+ */
+function openDraft(tables: TableAccess) {
+  const writes: TableWrites = new Map()
+  /** Read once per transaction: nobody else can write meanwhile. */
+  const rows = new Map<WorkspaceTable, Map<string, object | null>>()
+  const loads = new Map<WorkspaceTable, Promise<void>>()
+  const read = async (table: WorkspaceTable) => {
+    const saved = await tables.all(table)
+    rows.set(
+      table,
+      new Map([
+        ...saved.map((row) => [keyOf(table, row), row] as const),
+        ...(writes.get(table) ?? []),
+      ]),
+    )
+  }
+  return {
+    writes,
+    load: (table: WorkspaceTable) => {
+      const load = loads.get(table) ?? read(table)
+      loads.set(table, load)
+      return load
+    },
+    loading: (table: WorkspaceTable) => loads.get(table),
+    rowsOf: <T extends WorkspaceTable>(table: T) =>
+      [...(rows.get(table)?.values() ?? [])].filter(
+        (row) => row !== null,
+      ) as WorkspaceRows[T][],
+    rowOf: <T extends WorkspaceTable>(table: T, key: string) =>
+      (rows.get(table)?.get(key) ?? undefined) as WorkspaceRows[T] | undefined,
+    write: (table: WorkspaceTable, key: string, row: object | null) => {
+      const written = writes.get(table) ?? new Map<string, object | null>()
+      writes.set(table, written.set(key, row))
+      rows.get(table)?.set(key, row)
+    },
+  }
+}
+
+type Draft = ReturnType<typeof openDraft>
+
+const recordInto = (
+  { load, loading, rowOf, rowsOf, write }: Draft,
+  changes: ItemChange[],
+): WorkspaceTransaction => ({
+  get: async (table, key) => {
+    await load(table)
+    return rowOf(table, key)
+  },
+  all: async (table) => {
+    await load(table)
+    return rowsOf(table)
+  },
+  add: async (table, row) => {
+    await load(table)
+    const key = keyOf(table, row)
+    if (rowOf(table, key)) return
+    write(table, key, row)
+    changes.push({ type: "add", table, key, row })
+  },
+  set: async (table, key, fields, created) => {
+    await load(table)
+    const row: Fields | undefined = rowOf(table, key)
+    if (!row && !created) return
+    const names = Object.keys(fields) as (keyof typeof fields & string)[]
+    const changed = names.filter(
+      (name) => !row || !same(row[name], fields[name]),
+    )
+    if (row && changed.length === 0) return
+    const before: Fields = {}
+    const after: Fields = {}
+    for (const name of changed) {
+      before[name] = row?.[name] ?? null
+      after[name] = fields[name]
+    }
+    write(table, key, { ...(row ?? created), ...after })
+    changes.push({ type: "set", table, key, before, after })
+  },
+  remove: async (table, key) => {
+    await load(table)
+    const row = rowOf(table, key)
+    if (!row) return
+    write(table, key, null)
+    changes.push({ type: "remove", table, key, row })
+  },
+  keep: async (table, row) => {
+    const load = loading(table)
+    if (load) await load
+    write(table, keyOf(table, row), row)
+  },
+  forget: async (table, key) => {
+    const load = loading(table)
+    if (load) await load
+    write(table, key, null)
+  },
+})
+
+/** What this page last compared the old block with, by database. */
+const comparisons = new WeakMap<WorkspaceBackend, Comparison>()
+
+/**
+ * Brings in what the old block holds, then runs `work`, in one transaction.
+ * Rejects, with nothing saved, on failure. `withTimetables: false` makes room:
+ * the server can send the timetables again, and nothing else.
+ */
+export async function writeWorkspace<R>(
+  backend: WorkspaceBackend,
+  work: WorkspaceWork<R>,
+  { withTimetables = true } = {},
+) {
+  const { comparison, ...result } = await backend.transaction(
+    async (tables) => {
+      const draft = openDraft(tables)
+      const unrecorded = recordInto(draft, [])
+      let comparison = await importLegacyBlock(
+        unrecorded,
+        comparisons.get(backend),
+      )
+      const changes: ItemChange[] = []
+      const value = await work(recordInto(draft, changes))
+      // The edit can make room for a calendar of the same block.
+      if (comparison?.isWaiting)
+        comparison = await importLegacyBlock(
+          unrecorded,
+          comparison,
+          comparison.raw,
+        )
+      await rememberEdits(unrecorded, changes, comparison !== null)
+      const calendars = await unrecorded.all("calendars")
+      if (!withTimetables)
+        for (const { token } of calendars)
+          draft.write("timetables", token, null)
+      // Every read is over: nothing is waited for between two writes.
+      await tables.save(draft.writes)
+      return {
+        comparison,
+        value,
+        changes,
+        withTimetables,
+        /** The old block cannot be read, and may hold calendars. */
+        isBlockMissing: !comparison && calendars.length === 0,
+      }
+    },
+  )
+  if (comparison) comparisons.set(backend, comparison)
+  return result
+}
+
+/**
+ * The work that takes `changes` back. Only fields that still hold what the edit
+ * wrote are restored: what was changed since, here or in another tab, stays.
+ */
+export const undoWork =
+  (changes: readonly ItemChange[]): WorkspaceWork<void> =>
+  async (tx) => {
+    for (const change of [...changes].reverse()) {
+      const { table, key } = change
+      const row: Fields | undefined = await tx.get(table, key)
+      if (change.type === "remove") {
+        await tx.add(table, change.row as WorkspaceRows[typeof table])
+      } else if (change.type === "add") {
+        if (same(row, change.row)) await tx.remove(table, key)
+      } else if (row) {
+        const restored = Object.entries(change.before).filter(([name]) =>
+          same(row[name], change.after[name]),
+        )
+        await tx.set(table, key, Object.fromEntries(restored))
+      }
+    }
+  }

@@ -3,48 +3,58 @@ kind: ticket
 id: T44
 epic: E04
 status: planned
-traces-to: [P03, P04, P05, D07, D08, D12]
-depends-on: [T34, T11, T18]
+traces-to: [P02, P03, P04, P05, P06, D02, D04, D07, D08, D10, D11, D12]
+depends-on: [T50, T11]
 size: L
 confidence: medium
 ---
 
-# T44: [timecalendar] Sign in on the web calendar, on my computer or a shared one
+# T44: [timecalendar] Every account screen of the website
 
 ## Outcome
 
-From the menu of the calendar, a student signs in. "Rester connecté sur cet ordinateur" is unticked. Without it, nothing is stored and the session ends after 12 hours at most.
+From the menu of the calendar, a student signs in, joins the data of the browser, sees the state of sync, signs out and deletes the account, with the same words as on the phone.
 
 ## Scope
 
-- Menu item, line on the empty calendar, page before sign-in, account state in the menu. Texts from [screens.md](../../screens.md).
-- Session of 30 days without use when ticked, 12 hours enforced by our server when not. `offline_access` in both cases.
-- Ticked: a database of its own for the account. Unticked: memory only, and what the browser held stays hidden until sign-out.
-- Sign-out clears the rows, then removes the account's database, with what this browser had given to the account, the block of the old version included, and says that Google or Apple may still be signed in. The other tabs are told: they empty their memory, let go of the database and show the signed-out page.
-- A test proves that a tab holding the database open cannot keep the rows.
-- A test holds the list of places allowed to mention the account on the website.
-- The entry appears only when the website's value of the sign-in switch is on. It stays off in production until the last stage of the roadmap.
-- Shows "nothing yet" until T45: no data moves in this ticket.
+*Sign in*
 
-**Depends on:** it extends the session of T34, uses the store of T11 and the offer of T18.
+- Menu item, line on the empty calendar, page before sign-in with "Rester connecté sur cet ordinateur" unticked, account state in the menu. Texts from [screens.md](../../screens.md).
+- The entry appears only when the website's value of the sign-in switch is on. It stays off in production until the last stage of the roadmap.
+- A test holds the list of places allowed to mention the account on the website.
+
+*Joining*
+
+- With the box ticked, the same question as on the phone, with names and counts, its variants and the list of differences. With the box unticked nothing is offered: the browser's data stays aside.
+
+*States and leaving*
+
+- The states of [screens.md](../../screens.md): last sync, what waits, paused, session ended, deleted, items refused, too long.
+- Sign out, with the warning that counts everything that is not in the account, refused items included, and the sentence that Google or Apple may still be signed in. Sign out the other devices. Delete the account.
+- Warning before closing a tab with unsent edits, only when nothing is stored.
+- The text thrown away by a deletion, saved by T45, is offered back with [Restaurer], as on the phone. Removing or renaming a calendar while signed in uses the same dialog.
+
+**Depends on:** the states and the stand-in of T50, and the store and menu of T11. T57 connects the session of T34 and the sync of T45.
 
 ## Definition of done
 
-- Unticked, the storage of the browser is the same before sign-in and after sign-out.
+- Every state has a story, in both languages and both themes, that passes the accessibility checks.
+- With the switch off, the website shows no difference.
 
 ## Acceptance and verification
 
-- Playwright in three browsers: both choices, tabs restored, 12 hours passed, sign-out in another tab, a tab woken after the end of the session.
+- Interaction tests of each dialog with the stand-in, with the keyboard, at 390 pixels.
 
 ## Product QA
 
-QA: required, because it changes the public calendar page. On preprod, both choices.
+QA: deferred-to-epic E04. Nothing is offered before T57.
 
 ## Likely work sites and reading
 
+- `web/src/modules/account/` (new), `design/` for the sheet
 - `web/src/modules/calendar/components/CalendarSidebar/`, `WelcomeEmptyState/`
-- [X03](../../research/X03-web-store-and-parity.md) part 2, [D08](../../decisions/D08-web-session-and-storage.md)
+- [D04](../../decisions/D04-joining-and-leaving.md), [D08](../../decisions/D08-web-session-and-storage.md)
 
 ## Size and confidence drivers
 
-Two ways of storing behind one interface. The session exists.
+Many states, all written. No data moves here.

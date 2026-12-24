@@ -1,13 +1,21 @@
-import type { ExamResolution } from "./examDetection"
+import type {
+  ExamResolution,
+  SubjectExamOverride,
+} from "@timecalendar/client-core/exams"
+import {
+  SUBJECT_NOTE_MAX_LENGTH,
+  SUBJECT_TITLE_MAX_LENGTH,
+} from "@timecalendar/client-core/limits"
+import {
+  cleanText,
+  normalizeHexColor,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
+import { cutTitle, subjectKeyOf } from "./longTitles"
 
 // Local-first subject customization (zero backend): keyed by normalized raw
 // feed title so custom names, OKLCH-resolved colors, emojis and notes survive
 // every ADE / Celcat / Hyperplanning sync.
-
-export const SUBJECT_TITLE_MAX_LENGTH = 80
-export const SUBJECT_NOTE_MAX_LENGTH = 500
-
-export type SubjectExamRule = "auto" | "forced" | "dismissed"
 
 export type SubjectRule = {
   /** One original feed title, shown even when the course is no longer in cache. */
@@ -60,38 +68,6 @@ export const SUBJECT_EMOJIS = [
   { emoji: "📝", name: "writing" },
 ] as const
 
-const ZERO_WIDTH = /[\u200B\u200C\u2060\uFEFF]/gu
-const HEX_RE = /^#?([0-9a-f]{6})$/i
-
-/** Normalizes a course feed title to a stable cross-sync key. */
-export function normalizeSubjectKey(rawTitle: string | undefined): string {
-  if (!rawTitle) return ""
-  return rawTitle
-    .normalize("NFC")
-    .replace(ZERO_WIDTH, "")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .toLowerCase()
-}
-
-export function normalizeHexColor(
-  value: string | null | undefined,
-): string | undefined {
-  if (typeof value !== "string") return undefined
-  const match = HEX_RE.exec(value.trim())
-  return match?.[1] ? `#${match[1].toUpperCase()}` : undefined
-}
-
-function cleanText(
-  value: string | null | undefined,
-  maxLength: number,
-): string | undefined {
-  if (typeof value !== "string") return undefined
-  const trimmed = value.trim()
-  if (!trimmed) return undefined
-  return Array.from(trimmed).slice(0, maxLength).join("").trimEnd() || undefined
-}
-
 export function normalizeSubjectEmoji(
   value: string | null | undefined,
 ): string | undefined {
@@ -103,22 +79,18 @@ export function normalizeSubjectEmoji(
 
 /** Builds a clean `SubjectRule` or `null` if nothing is customized. */
 export function buildSubjectRule(input: SubjectRuleInput): SubjectRule | null {
-  const key = normalizeSubjectKey(input.rawTitle)
-  if (!key) return null
-  const rawTitle = input.rawTitle.trim()
+  if (!subjectKeyOf(input.rawTitle)) return null
+  const rawTitle = cutTitle(input.rawTitle)
   const customTitle = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
+  const customColor = normalizeHexColor(input.customColor)
+  const emoji = normalizeSubjectEmoji(input.emoji)
+  const note = cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH)
   const rule: SubjectRule = {
     rawTitle,
     ...(customTitle && customTitle !== rawTitle ? { customTitle } : {}),
-    ...(normalizeHexColor(input.customColor)
-      ? { customColor: normalizeHexColor(input.customColor) }
-      : {}),
-    ...(normalizeSubjectEmoji(input.emoji)
-      ? { emoji: normalizeSubjectEmoji(input.emoji) }
-      : {}),
-    ...(cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH)
-      ? { note: cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH) }
-      : {}),
+    ...(customColor ? { customColor } : {}),
+    ...(emoji ? { emoji } : {}),
+    ...(note ? { note } : {}),
   }
   const hasCustomization =
     rule.customTitle !== undefined ||
@@ -138,14 +110,14 @@ export function formatSubjectDisplayTitle(
 }
 
 export type DistinctSubject = {
-  key: string
+  key: SubjectKey
   rawTitle: string
   displayTitle: string
   feedColor: string
   effectiveColor: string
   occurrences: number
   rule?: SubjectRule
-  examRule: SubjectExamRule
+  examRule: SubjectExamOverride
   isCustomized: boolean
 }
 

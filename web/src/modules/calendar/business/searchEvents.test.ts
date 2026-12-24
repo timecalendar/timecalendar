@@ -224,3 +224,24 @@ describe("searchEvents", () => {
     expect(results).toContain(other)
   })
 })
+
+describe("long titles", () => {
+  it("does not take two long titles that look the same for one course", () => {
+    const start = `Droit ${"public, ".repeat(40)}`
+    const shown = `${start.slice(0, 299)}…`
+    const session = (originalTitle: string, day: number) =>
+      makeEvent({
+        title: shown,
+        originalTitle,
+        start: `2026-12-${day}T08:00:00.000Z`,
+      })
+    // Enough lectures to fill the places of one course.
+    const lectures = Array.from({ length: 14 }, (_, day) =>
+      session(`${start}CM`, 12 + day),
+    )
+    const tutorial = session(`${start}TD`, 28)
+    expect(searchEvents([...lectures, tutorial], "droit", NOW)).toContain(
+      tutorial,
+    )
+  })
+})

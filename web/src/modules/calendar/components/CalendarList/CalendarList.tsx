@@ -6,8 +6,10 @@ import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { useWorkspaceActions } from "../../store/calendarStore"
+import { useSavedMessage } from "../../business/useSavedMessage"
+import { workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
+import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
 import { CalendarListItemUI } from "./CalendarListItemUI"
 import { CalendarMenuUI } from "./CalendarMenuUI"
 import { RemoveCalendarSheetUI } from "./RemoveCalendarSheetUI"
@@ -20,6 +22,7 @@ export type CalendarListProps = {
 
 type PendingAction =
   | { type: "rename"; calendar: SavedCalendar }
+  | { type: "recolor"; calendar: SavedCalendar }
   | { type: "remove"; calendar: SavedCalendar }
 
 type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
@@ -27,7 +30,7 @@ type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
 export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const { t } = useTranslation("calendar")
-  const actions = useWorkspaceActions()
+  const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [lastRemoveName, setLastRemoveName] = useState("")
@@ -40,13 +43,20 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
     closeMenu()
   }
 
-  const confirmRemove = () => {
-    if (pending?.type === "remove") {
-      actions.removeCalendar(pending.calendar.id)
-      toast.success(t("calendarList.removed", { name: pending.calendar.name }))
-    }
+  const confirmRemove = async () => {
     setPending(null)
     requestAnimationFrame(() => addButtonRef.current?.focus())
+    if (pending?.type !== "remove") return
+    const { id, name } = pending.calendar
+    if (await workspaceActions.removeCalendar(id))
+      toast.success(savedMessage(t("calendarList.removed", { name })))
+  }
+
+  const saveName = async (id: string, name: string) => {
+    setPending(null)
+    if (await workspaceActions.renameCalendar(id, name))
+      // The server has the new name too: it lasts, whatever this browser can do.
+      toast.success(t("calendarList.renamed", { name }))
   }
 
   return (
@@ -65,7 +75,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
             key={calendar.id}
             calendar={calendar}
             menuOpen={menu?.calendar.id === calendar.id}
-            onToggle={() => actions.toggleCalendar(calendar.id)}
+            onToggle={() => void workspaceActions.toggleCalendar(calendar.id)}
             onOpenMenu={(anchor) => setMenu({ anchor, calendar })}
           />
         ))}
@@ -88,6 +98,9 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         onRename={fromMenu((calendar) =>
           setPending({ type: "rename", calendar }),
         )}
+        onRecolor={fromMenu((calendar) =>
+          setPending({ type: "recolor", calendar }),
+        )}
         onRemove={fromMenu((calendar) => {
           setLastRemoveName(calendar.name)
           setPending({ type: "remove", calendar })
@@ -97,11 +110,20 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
       <RenameCalendarSheet
         calendar={pending?.type === "rename" ? pending.calendar : null}
         onClose={() => setPending(null)}
-        onRenamed={(id, name) => {
-          actions.renameCalendar(id, name)
-          setPending(null)
-          toast.success(t("calendarList.renamed", { name }))
-        }}
+        onRenamed={(id, name) => void saveName(id, name)}
+      />
+
+      <CalendarColorSheetUI
+        calendar={
+          calendars.find(
+            ({ id }) =>
+              pending?.type === "recolor" && id === pending.calendar.id,
+          ) ?? null
+        }
+        onClose={() => setPending(null)}
+        onChange={(id, color) =>
+          void workspaceActions.recolorCalendar(id, color)
+        }
       />
 
       <RemoveCalendarSheetUI
@@ -110,7 +132,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
           pending?.type === "remove" ? pending.calendar.name : lastRemoveName
         }
         onCancel={() => setPending(null)}
-        onConfirm={confirmRemove}
+        onConfirm={() => void confirmRemove()}
       />
     </Box>
   )

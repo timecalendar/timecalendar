@@ -9,6 +9,8 @@ name: CI build & deploy
 # and its tests, the web image, its E2E and its Storybook tests, and the Helm
 # chart each run only when one of their inputs changed. The cheap repository
 # checks (disclosure scan, hooks, GHCR retention, e2e lifecycle) always run.
+# The shared rules (client-core/) are also checked when the phone's copy of them
+# changes.
 # The nightly schedule and a manual dispatch run everything. The server and
 # web static checks (format, lint, typecheck: native Oxfmt, Oxlint and
 # TypeScript 7, a few seconds after install) follow the same server/web scope
@@ -61,6 +63,7 @@ jobs:
     outputs:
       server: ${{ steps.scope.outputs.server }}
       web: ${{ steps.scope.outputs.web }}
+      client_core: ${{ steps.scope.outputs.client_core }}
       chart: ${{ steps.scope.outputs.chart }}
     steps:
 
@@ -96,7 +99,7 @@ jobs:
         esac
         if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
           echo "No usable base ($EVENT_NAME $GITHUB_REF): running every job."
-          for area in server web chart; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
+          for area in server web client_core chart; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
           exit 0
         fi
         changed="$(git diff --no-renames --name-only "$base" HEAD)"
@@ -105,17 +108,21 @@ jobs:
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
-        web="$(touches "^(web/|design/|openapi/)|$shared")"
+        web="$(touches "^(web/|design/|client-core/|openapi/)|$shared")"
+        # The phone's files that client-core/test/phone.test.ts reads.
+        phone_rules='mobile/src/features/(calendar/data/(exam-detection|exam-overrides)|subject-customization/data/(normalize|types|emojis)|onboarding/draft/types)\.ts$'
+        client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then
           echo "Main push touching the server or the web: building both images in lock-step."
           server=true
           web=true
         fi
-        echo "server=$server web=$web chart=$chart"
+        echo "server=$server web=$web client_core=$client_core chart=$chart"
         {
           echo "server=$server"
           echo "web=$web"
+          echo "client_core=$client_core"
           echo "chart=$chart"
         } >> "$GITHUB_OUTPUT"
 
@@ -178,8 +185,8 @@ jobs:
         cache: pnpm
         cache-dependency-path: pnpm-lock.yaml
 
-    # web and its workspace:* dependencies (design/, openapi/javascript), from
-    # the root lockfile.
+    # web and its workspace:* dependencies (design/, client-core/,
+    # openapi/javascript), from the root lockfile.
     - name: Install dependencies
       run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
 
@@ -224,6 +231,43 @@ jobs:
     - name: Audit dependencies
       run: pnpm --filter @timecalendar/web... audit --audit-level=high
 
+  # @timecalendar/client-core (client-core/), the rules web shares with the
+  # phone: its own checks, and its table of examples run on the phone's copy.
+  client-core:
+    name: Shared rules checks
+    needs: scope
+    if: needs.scope.outputs.client_core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/client-core
+
+    - name: Check formatting
+      run: pnpm --filter @timecalendar/client-core run format:check
+
+    - name: Lint
+      run: pnpm --filter @timecalendar/client-core run lint:check
+
+    - name: Typecheck
+      run: pnpm --filter @timecalendar/client-core run typecheck
+
+    - name: Unit tests
+      run: pnpm --filter @timecalendar/client-core run test
+
   # Playwright against the production build (`pree2e` builds it) and a mock
   # backend (web/e2e/mock-backend.ts); no image or services.
   web-e2e:
@@ -261,12 +305,12 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox-webkit
 
     # With a cache hit the browser download is skipped; the system
     # dependencies are not cached and always install.
-    - name: Install Playwright Chromium
-      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium
+    - name: Install Playwright browsers
+      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
 
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e
@@ -642,6 +686,7 @@ jobs:
       - scope
       - server-static
       - web-static
+      - client-core
       - web-e2e
       - web-storybook
       - test-ghcr-retention

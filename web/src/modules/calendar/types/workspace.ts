@@ -1,4 +1,4 @@
-import type { ExamOverrides } from "../business/examDetection"
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
 import type { SubjectRule } from "../business/subjectOverrides"
 import type {
   CalendarEventData,
@@ -16,16 +16,16 @@ export type CachedCalendarEvents = {
   syncedAt: string
 }
 
-/** The student's workspace, as this browser stores it. */
+/** The student's workspace, as the screens read it. */
 export type WorkspaceState = {
   calendars: SavedCalendar[]
   preferences: WorkspacePreferences
   /** The last synced events of each calendar, by token. */
   eventCache: Record<string, CachedCalendarEvents>
-  /** Local-first subject rules keyed by `normalizeSubjectKey(rawTitle)`. */
+  /** The student's changes to a subject, by subject key. */
   subjects: Record<string, SubjectRule>
-  /** Local-first tri-state exam overrides (occurrence and subject scope). */
-  examOverrides: ExamOverrides
+  /** The student's exam marks, on one class or a whole subject. */
+  examOverrides: ExamOverridesSet
 }
 
 export type NewCalendarInput = {
@@ -34,9 +34,4 @@ export type NewCalendarInput = {
   schoolId?: string | null
   schoolName?: string | null
   color?: string
-}
-
-export type SubjectRulesSnapshot = {
-  subjects: Record<string, SubjectRule>
-  examOverrides: ExamOverrides
 }

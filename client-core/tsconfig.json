@@ -1,0 +1,9 @@
+{
+  "extends": "@lyrolab/frontend-shared/tsconfig",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": [],
+    "exactOptionalPropertyTypes": true
+  },
+  "include": ["src"]
+}

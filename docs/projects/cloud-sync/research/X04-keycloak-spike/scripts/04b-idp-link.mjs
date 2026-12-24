@@ -2,8 +2,9 @@
 import { createRealm, createUser, admin, App, Browser, claims, brief, reporter, nextSocialUser, updateClient, PASSWORD } from "./lib.mjs"
 const r = reporter("04b-idp-link")
 const where = (p) => (p.status === 0 ? `back in the app: ${p.url.replace(/(code|state|session_state|iss)=[^&]*/g, "$1=..")}` : `${p.status} "${p.text.slice(0, 260)}" fields=${JSON.stringify(p.visibleFields)}`)
+const realms = {}
 const run = async (name, { fullScope, mapRole, userRole = true }) => {
-  const realm = await createRealm(`tc-aia-${name}`), app = new App(realm), email = "a@example.test", uid = await createUser(realm, email)
+  const realm = (realms[name] = await createRealm(`tc-aia-${name}`)), app = new App(realm), email = "a@example.test", uid = await createUser(realm, email)
   const c = await updateClient(realm, "timecalendar-mobile", (c) => { c.fullScopeAllowed = fullScope })
   const [acc] = await admin("GET", `/${realm}/clients?clientId=account`)
   const role = await admin("GET", `/${realm}/clients/${acc.id}/roles/manage-account-links`)
@@ -31,7 +32,7 @@ for (const [n, L] of res) { r.h(n); L.forEach(([k, v]) => r.log(k, v)) }
 
 r.h("Apple identity already used by another TimeCalendar account")
 {
-  const realm = "tc-aia-nofull-role", app = new App(realm), b = new Browser()
+  const realm = realms["nofull-role"], app = new App(realm), b = new Browser()
   await nextSocialUser({ sub: "ap-taken", email: "taken@relay.example.test", email_verified: true })
   const l = await b.go(app.authUrl()); const second = await b.go(new URL(l.link("broker/apple"), l.url).href); r.log("second account through Apple", where(second))
   const uid = await createUser(realm, "owner@example.test"), b2 = new Browser()

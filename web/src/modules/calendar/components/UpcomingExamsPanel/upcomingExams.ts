@@ -1,14 +1,11 @@
 import { differenceInCalendarDays } from "date-fns"
 import type { TFunction } from "i18next"
 import { eventInterval } from "../../business/dateHelpers"
-import { normalizeSubjectKey } from "../../business/subjectOverrides"
+import { subjectKeyOfEvent } from "../../business/longTitles"
 import type { WorkspaceEvent } from "../../types"
 
 const UPCOMING_EXAM_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_SIDEBAR_EXAMS = 5
-
-export const subjectKeyOf = (event: WorkspaceEvent) =>
-  normalizeSubjectKey(event.originalTitle ?? event.title)
 
 /** "Auj.", "Dem." or `J-<days>` until `start`. */
 export function countdownLabel(
@@ -50,7 +47,7 @@ export function collectUpcomingExams(
     const isExam = resolution ? resolution.isExam : event.type === "exam"
     if (isExam) {
       active.push(event)
-      const key = subjectKeyOf(event)
+      const key = subjectKeyOfEvent(event)
       if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
     } else if (resolution?.autoDetected) {
       hidden.push(event)

@@ -67,17 +67,15 @@ export class CalendarV1Controller {
   @Post("delete")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: "Delete a calendar",
+    summary: "Accept that a device removed a calendar",
     description:
-      "Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.",
+      "Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.",
   })
-  @ApiNoContentResponse({
-    description: "Calendar deleted (or already absent)",
-  })
+  @ApiNoContentResponse({ description: "Request accepted, known token or not" })
   @ApiBadRequestResponse({
     description: "The token is missing or not a non-empty string",
   })
-  async deleteCalendar(@Body() body: DeleteCalendarDto): Promise<void> {
-    await this.calendarService.deleteCalendar(body.token)
-  }
+  // The body is still validated: a wrong one keeps its 400.
+  // oxlint-disable-next-line no-unused-vars
+  deleteCalendar(@Body() _body: DeleteCalendarDto): void {}
 }

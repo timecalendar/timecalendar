@@ -2,7 +2,7 @@
 kind: ticket
 id: T03
 epic: E01
-status: in-progress
+status: done
 traces-to: [P08, D06]
 depends-on: []
 size: M
@@ -32,6 +32,12 @@ When a school recreates its classes with new ids, or when an id moves to another
 
 - Replay of the public histories listed in [the notes of X02](../../research/X02-event-identity/README.md), fetched into a temporary folder and never committed, before and after, with numbers in the pull request.
 - The existing tests of change detection pass, or the pull request explains each one that changed.
+
+## Known limit
+
+When one message combines several refreshes, `merge-calendar-changes.ts` keeps the last change of each id, so a change can
+be missing from the message when a school gives an id to another class. The activity list is complete. This is older than
+the ticket and is described in the [receipt](../../delivery-receipt.md#found-on-the-way-outside-these-tickets).
 
 ## Product QA
 

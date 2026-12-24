@@ -4,7 +4,7 @@ id: T36
 epic: E03
 status: planned
 traces-to: [P06, P09, D10, D11]
-depends-on: [T21, T17]
+depends-on: [T51]
 size: M
 confidence: medium
 ---
@@ -21,7 +21,7 @@ From an email address or a support code, the operator sees the state of an accou
 - Protected workflows in the platform repository to run them. They record who ran what. The copy goes to an encrypted file, never to a log.
 - Written procedures: lost notes, impossible sign-in, deletion request, copy of data, incident.
 
-**Depends on:** the commands act on the tables of T21 and T17.
+**Depends on:** the commands act on the tables of T51. Restarting a deletion calls T17: whichever merges second connects them.
 
 ## Definition of done
 
@@ -30,7 +30,7 @@ From an email address or a support code, the operator sees the state of an accou
 ## Acceptance and verification
 
 - A test of each command. The marked text test covers their output.
-- The scripts of the workflows are tested on the pull request. GitHub starts a new workflow by hand only once it is on the default branch, so each one runs once on preprod after the merge, and the links are added to the pull request.
+- The scripts of the workflows are tested on the pull request. GitHub starts a new workflow by hand only once it is on the default branch, so the setup thread runs each one once on preprod after the merge and adds the links to the pull request. The ticket does not wait for these runs.
 
 ## Product QA
 

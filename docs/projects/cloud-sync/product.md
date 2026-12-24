@@ -43,16 +43,14 @@ Labels used below: **observed** (seen in code, stores or live systems, with the 
 **What the current code would do if sync were simply added on top** (observed, 2026-12-23)
 
 - Removing a calendar on one phone erases the server copy that the student's other devices would
-  use. This is on `main` and not in production yet, so it can still be corrected before an
-  installed app depends on it.
+  use. This is in production since 2026-12-23.
 - Tasks, hidden classes and exam marks point to a class by its position in the school's file. When
   the school moves the class, they can detach from it.
 - Several sentences we publish would become false. The store page says that the student's data
   "restent sur votre appareil" and that there is "aucun compte".
 
 The second hurts students who will never have an account. The first must be fixed before two
-devices share a calendar, and before that server change reaches production. Both are part of this
-project.
+devices share a calendar. Both are part of this project.
 
 ## Users and desired outcomes
 
@@ -226,7 +224,7 @@ only copy of someone's work deserves.
 
 ## Appetite and constraints
 
-**Appetite.** One full project of an estimated 45 to 50 agent-sized pull requests, of which about a
+**Appetite.** One full project of an estimated 55 agent-sized pull requests, setup included, of which about a
 third are P07 and P08 and need no account. About eight hours of the owner, for consoles, checks on
 real devices and release decisions. If the build grows beyond this, cut in this order: the list of
 tasks on the website beyond those without a class, the comforts of web parity (creating an event
@@ -244,8 +242,8 @@ rehearsal.
 - Web parity belongs to this project.
 - No new paid subscription. A new service only if self-hosted on the Lyro Lab cluster.
 - Real time is not needed. Conflicts follow established sync practice.
-- The standalone app (version 4) ships first and never waits for this project
-  ([strategy](../../local-cloud-sync-sharing-strategy.md)).
+- Version 4.0.0 waits for this project. It is not urgent and can go out in a few weeks, so sync is built before it, with as
+  many agents side by side as is useful.
 - Standard server storage, no end-to-end encryption, deletion in one step
   ([strategy](../../local-cloud-sync-sharing-strategy.md)).
 
@@ -255,13 +253,12 @@ rehearsal.
   Google Play requires a deletion page that works without the app.
 - An app version stays installed for years. What it sends to the server cannot be corrected later,
   so the parts that cannot change must be right before the first student signs in.
-- Two things are cheap only before version 4 is submitted: the version header and the native parts sign-in needs. They ship
-  with version 4, in their own project
-  ([Before version 4](../v4-launch/README.md)). This project starts after that launch, except for the tickets that its
-  [README](README.md) names.
+- No version of the new app is public yet. The format of the data on the phone can therefore still change, and the students of
+  the Flutter app move their data once, straight to the final format.
 - September, October and January are when students need their timetable most. Opening to everyone
   happens between February and June. If that window is missed, volunteers keep the feature and the
-  general opening waits for the next quiet period. It never falls in September, October or January.
+  general opening waits for the next quiet period. It never falls in September, October or January. 4.0.0 can be public
+  before that with sign-in hidden.
 
 ## Scope
 
@@ -306,8 +303,8 @@ The simulated interviews found confusing wording and wrong predictions. They say
 many students want this, and nobody should quote them as demand.
 
 The weakest premise is 1 combined with 3: that enough students both have something to carry and
-find an option nobody mentions. The owner accepts that risk by deciding to build. The order of the
-work limits it: everything useful without an account ships first.
+find an option nobody mentions. The owner accepts that risk by deciding to build before 4.0.0 is public, so before anything can be counted. About a third of
+the work is useful without an account, and the freeze rule below limits what follows.
 
 ## Alternatives
 
@@ -327,20 +324,23 @@ work limits it: everything useful without an account ships first.
 | Risk | What limits it |
 | --- | --- |
 | A bug deletes data on every device at once | Absence never means deletion, deleted content is kept 30 days, random tests, pause from the server, opening in steps |
-| The feature costs attention that import reliability needs | The order of the work, and the third condition below |
+| The feature costs attention that import reliability needs | No volunteer is invited while a bug blocks imports, and the count four weeks after 4.0.0 |
+| 4.0.0 changes much at once: a new app, new storage and accounts | Everything about accounts is switched off by default, two weeks with the team, two with volunteers, then a staged release |
 | A shared Keycloak serves other Lyro Lab apps. A change for us can hurt them | A realm of our own, one careful change at a time, the outage case of P06. |
 | One person operates it | Few alerts, written procedures, no service to run beyond our API |
 | A student under 15 signs up | No date of birth asked, a plain sentence at sign-up, the full app without an account |
 | An unpromoted option is found by almost nobody | Accepted. A small number of accounts is never a reason to add prompts. The freeze rule limits what we spend on it |
 
-**Stop before building the account if**
+**No volunteer is invited while**
+
+- a bug that loses data or blocks imports is open, or
+- account deletion does not work end to end on preprod.
+
+**Four weeks after 4.0.0 is public,** the freeze rule below applies at once if
 
 - the migration reports show that fewer than one upgrading phone in ten holds any personal event,
-  task or hidden class (one query, four weeks after launch. If the account is built earlier, the
-  same number is checked before volunteers are invited), or
-- version 4 has not been public in both stores for four weeks, or has an open bug that loses data
-  or blocks imports, or
-- in the first eight weeks of version 4, more than half of new reviews and support messages are
+  task or hidden class (one query), or
+- more than half of new reviews and support messages are
   about import or refresh, counted on at least ten of them. Below ten, the owner decides from
   failed imports on the server.
 
@@ -366,17 +366,14 @@ Sign-ups are counted and never targeted, because a target would push towards pro
 
 ## Recommendation
 
-`go`, in this order:
+`go`, built at once and opened in steps:
 
-1. **Better for everyone:** what the phone and the server need whether or not accounts ever ship
-   (P08), and the web parity (P07). The website and server parts start as soon as version 4 is out, except
-   for the tickets that the [README](README.md) names, which start earlier.
-   The parts that move data on the phone wait until it is stable.
-2. **Accounts and sync,** opened to the team, then to volunteers, then to everyone in steps,
-   between February and June, once version 4 is public and stable.
+1. **Built in parallel, before 4.0.0:** what everybody gains (P07, P08) and the account side by side. Each part is on `main` as
+   soon as it is ready, and accounts are switched off everywhere. Preprod is switched on when the code of sign-in and of the server is reviewed.
+2. **Opened** to the team, then to volunteers, then to everyone with 4.0.0, between February and June.
 
-Stage 1 is worth its cost on its own, and stage 2 can be stopped before it starts or removed later
-with notice. That makes a feature with modest proven demand a reasonable bet.
+What everybody gains is worth its cost on its own. Accounts can stay hidden, or be removed later with notice. That makes a feature
+with modest proven demand a reasonable bet.
 
 Two texts show the account outside Settings. The owner confirmed both:
 
@@ -398,3 +395,8 @@ Two texts show the account outside Settings. The owner confirmed both:
   confirmed): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "yes it can carry three small additions" and
   "yes i'm fine"; evidence `product.md` body sha256 `853a28be45f6`
+- Product, amendment (4.0.0 waits for the project, conditions before volunteers, freeze rule, order of opening): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

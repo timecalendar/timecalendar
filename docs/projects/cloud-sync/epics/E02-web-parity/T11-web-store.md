@@ -2,7 +2,7 @@
 kind: ticket
 id: T11
 epic: E02
-status: planned
+status: in-progress
 traces-to: [P07, D08, D09]
 depends-on: [T04]
 size: L
@@ -26,6 +26,10 @@ Edits made in two tabs are both kept, a full storage is announced, and a student
 - Errors of the store are reported without content.
 
 **Depends on:** limits and text cleaning come from the package of T04.
+
+**Known limit:** the website cuts titles and class ids at 300 characters, and an edit keeps the key made from the cut
+text, as today. Two long titles that start the same share their edits. The timetable keeps the whole texts. T45 converts
+the subjects before anything is sent.
 
 ## Definition of done
 

@@ -1,9 +1,11 @@
-import { Injectable, Optional } from "@nestjs/common"
+import { Injectable, Logger, Optional } from "@nestjs/common"
 import { USER_SYNC_CONCURRENCY } from "modules/calendar-sync/calendar-sync.constants"
 import {
   CalendarSyncContext,
   CalendarSyncAbortError,
+  isCalendarSyncAbort,
 } from "modules/calendar-sync/models/calendar-sync-context"
+import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -16,12 +18,15 @@ import {
   SerializedCalendarsPayload,
 } from "modules/calendar/services/calendar.service"
 import { School } from "modules/school/models/school.entity"
+import { toErrorType } from "modules/shared/utils/to-error-type"
 import { withCalendarSyncSpan } from "modules/calendar-sync/calendar-sync-tracing"
 import {
   CalendarSyncMetricsService,
   CalendarSyncOutcome,
 } from "./calendar-sync-metrics.service"
 import { ActiveUsersMetricsService } from "./active-users-metrics.service"
+
+const logger = new Logger("CalendarSyncAllService")
 
 const metadataRowToSyncCalendar = (row: CalendarSyncMetadataRow): Calendar =>
   ({
@@ -132,7 +137,7 @@ export class CalendarSyncAllService {
   }
 
   /**
-   * Fast HTTP path for `POST /calendars/sync`:
+   * Fast HTTP path of the two calendar sync routes:
    *  1. One lightweight metadata query checks due status AND reads `ctid` versions
    *     without touching megabytes of `calendar_content.events`.
    *  2. Only due calendars run upstream fetch/parse/diff/persist.
@@ -142,7 +147,7 @@ export class CalendarSyncAllService {
   async syncAllForUserSerialized(
     { tokens }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
-    wantsGzip = false,
+    { wantsGzip = false, withStatuses = false } = {},
   ): Promise<SerializedCalendarsPayload> {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
       const startedAt = performance.now()
@@ -150,8 +155,6 @@ export class CalendarSyncAllService {
       let counts = { selected: 0, started: 0, completed: 0 }
       try {
         const now = new Date()
-        const metadataEvictionGeneration =
-          this.calendarService.getCacheEvictionGeneration?.()
         const metadata = await withCalendarSyncSpan(
           "calendar_sync.candidate_selection",
           () =>
@@ -230,11 +233,8 @@ export class CalendarSyncAllService {
               this.calendarService.findCalendarsForPublicSerialized(tokens, {
                 preloadedMetadata:
                   dueCalendars.length === 0 ? metadata : undefined,
-                evictionGeneration:
-                  dueCalendars.length === 0
-                    ? metadataEvictionGeneration
-                    : undefined,
                 wantsGzip,
+                withStatuses,
               }),
             ),
           ),
@@ -268,8 +268,14 @@ export const runBoundedCalendarSync = async <T>(
       const index = nextIndex++
       if (index >= calendars.length) return
       started++
-      await sync(calendars[index]).catch(() => {
-        /* A single stale upstream must not fail the user's whole batch. */
+      await sync(calendars[index]).catch((error: unknown) => {
+        // One calendar that cannot be refreshed must not fail the user's whole
+        // batch: the answer carries the classes saved before.
+        if (error instanceof CalendarSyncFailure || isCalendarSyncAbort(error))
+          return
+        // Our fault, not the school's. The type only: a database message can
+        // quote the classes.
+        logger.error(`Refresh of a calendar failed: ${toErrorType(error)}`)
       })
       completed++
     }

@@ -1,173 +1,467 @@
-import { describe, expect, it, vi } from "vitest"
-import type { CalendarEventData, SyncedCalendar } from "../types"
-import { createWorkspaceStore, selectWorkspaceState } from "./calendarStore"
-import { parseWorkspace } from "./workspacePersistence"
-import { EMPTY_WORKSPACE, WORKSPACE_STORAGE_KEY } from "./workspaceReducers"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest"
+import {
+  makeEventData,
+  makeSynced,
+  openTestWorkspace,
+} from "../testing/workspace"
+import {
+  closeWorkspace,
+  openWorkspace,
+  saveEdit,
+  useWorkspaceStore,
+  workspaceActions,
+} from "./calendarStore"
+import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
+import { requestPersistentStorage } from "./persistentStorage"
+import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
+import type { PersonalEventRow, TaskRow } from "./workspaceRows"
+import { writeWorkspace } from "./workspaceWriter"
 
-const event = (
-  overrides: Partial<CalendarEventData> = {},
-): CalendarEventData => ({
-  uid: "evt-1",
-  title: "Réseaux",
-  start: "2026-12-14T08:30:00.000Z",
-  end: "2026-12-14T10:30:00.000Z",
-  allDay: false,
-  type: "cm",
-  color: "#0EA5E9",
-  location: "Amphi B",
-  description: null,
-  teachers: [],
-  tags: [],
-  canceled: false,
-  ...overrides,
-})
+const state = () => useWorkspaceStore.getState()
 
-const memoryStorage = (initial: Record<string, string> = {}) => {
-  const data = new Map(Object.entries(initial))
+const quotaError = () =>
+  Object.assign(new Error("Secret title of a class"), {
+    name: "QuotaExceededError",
+  })
+
+/** A browser without room for `isTooMuch`. */
+const fullStorage = (
+  isTooMuch: (table: string) => boolean,
+): WorkspaceBackend => {
+  const backend = createMemoryBackend()
   return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: vi.fn((key: string, value: string) => {
-      data.set(key, value)
-    }),
-    removeItem: (key: string) => {
-      data.delete(key)
-    },
+    ...backend,
+    transaction: (work) =>
+      backend.transaction((tables) =>
+        work({
+          ...tables,
+          save: (writes) =>
+            [...writes].some(
+              ([table, rows]) =>
+                isTooMuch(table) && [...rows.values()].some(Boolean),
+            )
+              ? Promise.reject(quotaError())
+              : tables.save(writes),
+        }),
+      ),
   }
 }
 
-describe("createWorkspaceStore", () => {
-  it("persists every change and reads it back", () => {
-    const storage = memoryStorage()
-    const store = createWorkspaceStore(storage)
-    const listener = vi.fn()
-    store.subscribe(listener)
-    const { actions } = store.getState()
-    const calendar = actions.addCalendar({ token: "token-one", name: "A" })
-    actions.setPreferences({ view: "agenda" })
-    expect(listener).toHaveBeenCalledTimes(2)
+let reported: MockInstance<typeof console.error>
+beforeEach(async () => {
+  await closeWorkspace()
+  localStorage.clear()
+  reported = vi.spyOn(console, "error").mockReturnValue()
+})
+afterEach(() => vi.restoreAllMocks())
 
-    const reopened = createWorkspaceStore(storage)
-    expect(reopened.getState().calendars[0]?.id).toBe(calendar.id)
-    expect(reopened.getState().preferences.view).toBe("agenda")
-  })
-
-  it("loads a workspace saved before the Zustand store as it is", () => {
-    const legacy = {
-      calendars: [{ id: "1", token: "token-one", name: "A", color: "#3B82F6" }],
-      preferences: { view: "day", sidebarOpen: false },
-      eventCache: {},
-    }
-    const storage = memoryStorage({
-      [WORKSPACE_STORAGE_KEY]: JSON.stringify(legacy),
-    })
-    const state = createWorkspaceStore(storage).getState()
-    expect(state.calendars[0]).toMatchObject({ id: "1", name: "A" })
-    expect(state.preferences).toEqual({ view: "day", sidebarOpen: false })
-    // The stored JSON keeps its bare shape: no persist envelope.
-    const saved: unknown = JSON.parse(
-      storage.data.get(WORKSPACE_STORAGE_KEY) ?? "{}",
-    )
-    expect(saved).toHaveProperty("calendars")
-    expect(saved).not.toHaveProperty("state")
-  })
-
-  it("starts empty from a corrupted entry and survives a throwing storage", () => {
-    const corrupted = memoryStorage({ [WORKSPACE_STORAGE_KEY]: "{oops" })
-    expect(
-      selectWorkspaceState(createWorkspaceStore(corrupted).getState()),
-    ).toEqual(EMPTY_WORKSPACE)
-
-    const throwing = {
-      getItem: () => {
-        throw new Error("SecurityError")
-      },
-      setItem: () => {
-        throw new Error("QuotaExceededError")
-      },
-      removeItem: () => {},
-    }
-    const store = createWorkspaceStore(throwing)
-    expect(selectWorkspaceState(store.getState())).toEqual(EMPTY_WORKSPACE)
-    store.getState().actions.addCalendar({ token: "token-one", name: "A" })
-    expect(store.getState().calendars).toHaveLength(1)
-  })
-
-  it("drops the event cache when the storage is over quota", () => {
-    const storage = memoryStorage()
-    let calls = 0
-    storage.setItem.mockImplementation((key: string, value: string) => {
-      calls += 1
-      if (value.includes('"events":[{')) throw new Error("QuotaExceededError")
-      storage.data.set(key, value)
-    })
-    const store = createWorkspaceStore(storage)
-    store.getState().actions.addCalendar({ token: "token-one", name: "A" })
-    const synced: SyncedCalendar = {
-      calendar: {
-        id: "srv",
+describe("openWorkspace", () => {
+  it("is loading until everything is read, and only then shows calendars", async () => {
+    const backend = createMemoryBackend()
+    await writeWorkspace(backend, (tx) =>
+      tx.add("calendars", {
+        id: "c1",
         token: "token-one",
-        name: "A",
-        schoolId: null,
-        schoolName: null,
-        lastUpdatedAt: null,
-      },
-      events: [event()],
-    }
-    store
-      .getState()
-      .actions.applySyncResults([synced], "2026-12-11T10:00:00.000Z")
-    expect(calls).toBeGreaterThan(2)
-    expect(store.getState().eventCache["token-one"]?.events).toHaveLength(1)
-    const saved = parseWorkspace(
-      storage.data.get(WORKSPACE_STORAGE_KEY) ?? null,
+        name: "L3",
+        color: "#E91E63",
+        visible: true,
+        position: 0,
+      }),
     )
-    expect(saved.calendars).toHaveLength(1)
-    expect(saved.eventCache).toEqual({})
+    const seen: [string, number][] = []
+    const stop = useWorkspaceStore.subscribe(({ status, calendars }) =>
+      seen.push([status, calendars.length]),
+    )
+    expect(state().status).toBe("loading")
+    await openWorkspace(() => Promise.resolve(backend))
+    stop()
+    expect(seen.filter(([status]) => status === "ready")[0]).toEqual([
+      "ready",
+      1,
+    ])
+    expect(seen).not.toContainEqual(["ready", 0])
   })
 
-  it("persists synced calendar name convergence and maps cleared server names to the default label", () => {
-    const storage = memoryStorage()
-    const store = createWorkspaceStore(storage)
-    store.getState().actions.addCalendar({ token: "token-one", name: "L3" })
+  it("keeps the old block's calendars in memory when the browser blocks its database", async () => {
+    const raw = JSON.stringify({
+      calendars: [{ id: "c1", token: "token-one", name: "L3" }],
+    })
+    localStorage.setItem(LEGACY_STORAGE_KEY, raw)
+    // jsdom has no IndexedDB.
+    await openWorkspace()
+    expect(state()).toMatchObject({
+      status: "ready",
+      storage: "blocked",
+      calendars: [{ id: "c1" }],
+    })
+    await workspaceActions.renameCalendar("c1", "M1")
+    expect(state().calendars[0]?.name).toBe("M1")
+    expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw)
+    expect(reported).toHaveBeenCalledOnce()
+  })
+})
 
-    store.getState().actions.applySyncResults(
-      [
-        {
-          calendar: {
-            id: "srv",
-            token: "token-one",
-            name: "Master 1",
-            schoolId: null,
-            schoolName: null,
-            lastUpdatedAt: null,
-          },
-          events: [event()],
+const calendar = { id: "c1", token: "token-one", name: "L3" }
+const leave = (block: object) =>
+  localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(block))
+/** Opens the page once more; the rows outlive it. */
+const reopen = async (backend: WorkspaceBackend) => {
+  await closeWorkspace()
+  return openWorkspace(() => Promise.resolve({ ...backend, close: () => {} }))
+}
+/** Every state seen while `run` runs. */
+const watchReady = async (run: () => Promise<unknown>) => {
+  const seen: number[] = []
+  const stop = useWorkspaceStore.subscribe(({ status, calendars }) => {
+    if (status === "ready") seen.push(calendars.length)
+  })
+  await run()
+  stop()
+  return seen
+}
+
+describe("the first comparison with the old block", () => {
+  it("ends before the page is ready, after a return to the old version", async () => {
+    const backend = createMemoryBackend()
+    leave({ calendars: [] })
+    await reopen(backend)
+    leave({ calendars: [calendar] })
+    const seen = await watchReady(() => reopen(backend))
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).not.toContain(0)
+  })
+
+  it("brings the calendars in without their timetables when those do not fit", async () => {
+    const backend = fullStorage((table) => table === "timetables")
+    leave({ calendars: [] })
+    await reopen(backend)
+    leave({
+      calendars: [calendar],
+      subjects: { algo: { rawTitle: "Algo", note: "PC" } },
+      eventCache: {
+        "token-one": {
+          syncedAt: "2026-12-11T10:00:00.000Z",
+          events: [makeEventData()],
         },
-      ],
+      },
+    })
+    await reopen(backend)
+    expect(state().calendars).toHaveLength(1)
+    expect(state().subjects.algo?.note).toBe("PC")
+    expect(state()).toMatchObject({ storage: "saved", importFailed: false })
+  })
+
+  it("says so when it fails, and once a later one worked, no longer", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    leave({ calendars: [calendar] })
+    await reopen(backend)
+    expect(state().importFailed).toBe(false)
+    full = true
+    leave({
+      calendars: [calendar, { ...calendar, id: "c2", token: "token-two" }],
+    })
+    await reopen(backend)
+    expect(state()).toMatchObject({ status: "ready", importFailed: true })
+    expect(state().calendars).toHaveLength(1)
+    full = false
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: LEGACY_STORAGE_KEY }),
+    )
+    await vi.waitFor(() => expect(state().calendars).toHaveLength(2))
+    expect(state().importFailed).toBe(false)
+  })
+
+  it("shows the old calendars in memory when none can be saved", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    leave({ calendars: [] })
+    await reopen(backend)
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "Neuve" })
+    full = true
+    leave({ calendars: [calendar] })
+    const seen = await watchReady(() => reopen(backend))
+    expect(seen).not.toContain(0)
+    expect(state()).toMatchObject({ status: "ready", storage: "full" })
+    expect(state().calendars).toHaveLength(1)
+    // What is only in the database is shown too.
+    expect(state().subjects.algo?.note).toBe("Neuve")
+  })
+
+  it("never gives an empty workspace when the rows cannot be read", async () => {
+    const memory = createMemoryBackend()
+    await openWorkspace(() =>
+      Promise.resolve({
+        ...memory,
+        watch: (_table, _onRows, onError) => {
+          onError(new Error("no"))
+          return () => {}
+        },
+      }),
+    )
+    expect(state()).toMatchObject({ status: "loading", storage: "saved" })
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      "[calendar store] read: Error",
+    )
+  })
+
+  it("does not say that an outdated page has no calendar", async () => {
+    leave({ calendars: [calendar] })
+    await openWorkspace(() => {
+      useWorkspaceStore.setState({ outdated: true })
+      return Promise.resolve(createMemoryBackend())
+    })
+    expect(state()).toMatchObject({ status: "loading", outdated: true })
+  })
+})
+
+describe("a personal event and its tasks", () => {
+  const personalEvent: PersonalEventRow = {
+    id: "event-1",
+    title: "Dentiste",
+    color: "#E91E63",
+    time: {
+      start: "2026-12-14T08:30:00.000Z",
+      end: "2026-12-14T09:00:00.000Z",
+    },
+  }
+  const task = (position: number): TaskRow => ({
+    id: `task-${position}`,
+    owner: "event-1",
+    text: `Task ${position}`,
+    done: false,
+    position,
+  })
+  const tasks = [task(0), task(1)]
+  const saveAll = () =>
+    saveEdit(async (tx) => {
+      await tx.add("personalEvents", personalEvent)
+      for (const row of tasks) await tx.add("tasks", row)
+    })
+
+  it("are removed, and brought back, in one edit", async () => {
+    await openTestWorkspace()
+    await saveAll()
+    expect(state()).toMatchObject({ personalEvents: [personalEvent], tasks })
+    const removed = await saveEdit((tx) =>
+      Promise.all([
+        tx.remove("personalEvents", "event-1"),
+        ...tasks.map(({ id }) => tx.remove("tasks", id)),
+      ]),
+    )
+    expect(state()).toMatchObject({ personalEvents: [], tasks: [] })
+    await removed?.undo()
+    expect(state().personalEvents).toEqual([personalEvent])
+    expect(state().tasks).toHaveLength(2)
+    expect(state().tasks).toEqual(expect.arrayContaining(tasks))
+  })
+
+  it("are shown in a visit that cannot save", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    await reopen(backend)
+    await saveAll()
+    full = true
+    leave({ calendars: [calendar] })
+    await reopen(backend)
+    expect(state()).toMatchObject({
+      storage: "full",
+      personalEvents: [personalEvent],
+      tasks,
+    })
+  })
+})
+
+it("stays in loading while another tab keeps the import waiting", async () => {
+  leave({ calendars: [calendar] })
+  const backend = createMemoryBackend()
+  let free = () => {}
+  const waiting = new Promise<void>((resolve) => (free = resolve))
+  const opening = openWorkspace(() =>
+    Promise.resolve({
+      ...backend,
+      transaction: (work) => waiting.then(() => backend.transaction(work)),
+    }),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(state().status).toBe("loading")
+  const seen = await watchReady(async () => {
+    free()
+    await opening
+  })
+  expect(seen).not.toContain(0)
+  expect(state().calendars).toHaveLength(1)
+})
+
+describe("rows that cannot be read again", () => {
+  it("are told to the student until a read works", async () => {
+    const memory = createMemoryBackend()
+    let fail = () => {}
+    await openTestWorkspace({
+      ...memory,
+      watch: (table, onRows, onError) => {
+        if (table === "calendars") fail = () => onError(new Error("no"))
+        return memory.watch(table, onRows, onError)
+      },
+    })
+    fail()
+    expect(state().readFailed).toBe(true)
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "PC" })
+    expect(state().readFailed).toBe(true)
+    await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
+    expect(state().readFailed).toBe(false)
+  })
+})
+
+describe("saveEdit", () => {
+  it("shows what another tab saves, and takes back its own edit only", async () => {
+    const backend = await openTestWorkspace()
+    const added = await workspaceActions.addCalendar({
+      token: "token-one",
+      name: "L3",
+    })
+    const { id } = added!.value
+    const renamed = await workspaceActions.renameCalendar(id, "M1")
+    await writeWorkspace(backend, (tx) =>
+      tx.set("calendars", id, { color: "#10B981" }),
+    )
+    expect(state().calendars[0]).toMatchObject({
+      name: "M1",
+      color: "#10B981",
+    })
+    await renamed?.undo()
+    expect(state().calendars[0]).toMatchObject({
+      name: "L3",
+      color: "#10B981",
+    })
+  })
+
+  it("does not show an edit that does not fit, and says so without its content", async () => {
+    await openTestWorkspace(fullStorage((table) => table === "subjects"))
+    const saved = await workspaceActions.saveSubject({
+      rawTitle: "Algo",
+      note: "Secret note",
+    })
+    expect(saved).toBeNull()
+    expect(state().subjects).toEqual({})
+    expect(state().failure).toEqual({ reason: "full" })
+    expect(reported.mock.calls).toEqual([
+      ["[calendar store] edit: QuotaExceededError"],
+    ])
+  })
+
+  it("tells the student each time, and not that it is full for another reason", async () => {
+    await openTestWorkspace()
+    const fail = () => saveEdit(() => Promise.reject(new Error("no")))
+    expect(await fail()).toBeNull()
+    const first = state().failure
+    expect(first).toEqual({ reason: "failed" })
+    await fail()
+    expect(state().failure).not.toBe(first)
+  })
+
+  it("makes room by dropping the timetables, which the open page keeps", async () => {
+    let full = false
+    const memory = createMemoryBackend()
+    const backend: WorkspaceBackend = {
+      ...memory,
+      transaction: (work) =>
+        memory.transaction(async (tables) => {
+          const result = await work(tables)
+          const kept = await tables.all("timetables")
+          if (full && kept.length > 0) throw quotaError()
+          return result
+        }),
+    }
+    await openTestWorkspace(backend)
+    await workspaceActions.addCalendar(
+      { token: "token-one", name: "L3" },
+      {
+        result: makeSynced("token-one", "L3", [makeEventData()]),
+        syncedAt: "2026-12-11T10:00:00.000Z",
+      },
+    )
+    full = true
+    const saved = await workspaceActions.saveSubject({
+      rawTitle: "Algo",
+      note: "PC",
+    })
+    expect(saved).not.toBeNull()
+    expect(state().subjects.algo?.note).toBe("PC")
+    expect(state().eventCache["token-one"]?.events).toHaveLength(1)
+
+    // The next refresh does not fit either: it is shown, and its time is kept.
+    await workspaceActions.applySyncResults(
+      [makeSynced("token-one", "L3", [])],
+      "2026-12-11T11:00:00.000Z",
+    )
+    expect(state().eventCache["token-one"]?.events).toEqual([])
+    expect(state().calendars[0]?.lastSyncedAt).toBe("2026-12-11T11:00:00.000Z")
+    expect(state().failure).toBeNull()
+  })
+
+  it("refuses every write once the page is outdated", async () => {
+    await openTestWorkspace()
+    await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
+    useWorkspaceStore.setState({ outdated: true })
+    expect(await workspaceActions.resetAllSubjects()).toBeNull()
+    expect(state().failure).toEqual({ reason: "outdated" })
+    await workspaceActions.applySyncResults(
+      [makeSynced("token-one", "M1", [makeEventData()])],
       "2026-12-11T10:00:00.000Z",
     )
-    expect(store.getState().calendars[0]?.name).toBe("Master 1")
+    expect(state().calendars[0]?.name).toBe("L3")
+    // The answer is still shown.
+    expect(state().eventCache["token-one"]?.events).toHaveLength(1)
+    expect(reported).not.toHaveBeenCalled()
+  })
+})
 
-    store.getState().actions.applySyncResults(
-      [
-        {
-          calendar: {
-            id: "srv",
-            token: "token-one",
-            name: "   ",
-            schoolId: null,
-            schoolName: null,
-            lastUpdatedAt: null,
-          },
-          events: [event()],
-        },
-      ],
-      "2026-12-11T10:05:00.000Z",
-    )
-    expect(store.getState().calendars[0]?.name).toBe("Mon emploi du temps")
+describe("requestPersistentStorage", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "storage")
+  const setStorage = (descriptor: PropertyDescriptor) =>
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      ...descriptor,
+    })
 
-    const reopened = createWorkspaceStore(storage)
-    expect(reopened.getState().calendars[0]?.name).toBe("Mon emploi du temps")
+  afterEach(() => {
+    if (original) Object.defineProperty(navigator, "storage", original)
+    else Reflect.deleteProperty(navigator, "storage")
+  })
+
+  it("asks the browser, as a method of its storage", () => {
+    const storage = {
+      persist: vi.fn(function (this: unknown) {
+        return Promise.resolve(this === storage)
+      }),
+    }
+    setStorage({ value: storage })
+    requestPersistentStorage()
+    expect(storage.persist.mock.contexts).toEqual([storage])
+  })
+
+  it("stays silent when the browser cannot, throws or refuses", async () => {
+    setStorage({ value: undefined })
+    expect(requestPersistentStorage).not.toThrow()
+    setStorage({
+      get: () => {
+        throw new Error("SecurityError")
+      },
+    })
+    expect(requestPersistentStorage).not.toThrow()
+    const persist = vi.fn(() => Promise.reject(new Error("Denied")))
+    setStorage({ value: { persist } })
+    expect(requestPersistentStorage).not.toThrow()
+    expect(persist).toHaveBeenCalledOnce()
+    await Promise.resolve()
   })
 })

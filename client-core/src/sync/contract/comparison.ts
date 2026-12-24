@@ -1,0 +1,74 @@
+import type { Instant, Json, KindName } from "./kinds"
+import type { AnyRecord } from "./messages"
+import type { AccountAnswer, CalendarMatch } from "./routes"
+import type { Download, Snapshot, SyncOperation } from "./storage"
+
+// Comparing the data of a device with a full download (T42), and what the sheet
+// that joins an account needs to show.
+
+/** What one side holds: "L3 Info · 4 personal events, 7 tasks". */
+export type Contents = {
+  /** The names of the calendars, in the order of the app. */
+  readonly calendars: readonly string[]
+  readonly personalEvents: number
+  readonly tasks: number
+  /** Subjects with a name, colour, emoji, note or mark of the student. */
+  readonly subjects: number
+  readonly classMarks: number
+}
+
+export type JoiningSheet = {
+  /**
+   * `notStarted` and `empty` say that the account is empty. With an empty
+   * device as well, the sheet has no "add" question.
+   */
+  readonly account: "notStarted" | "empty" | "full"
+  /** "This data comes from another account." */
+  readonly isFromOtherAccount: boolean
+  readonly onDevice: Contents
+  readonly inAccount: Contents
+  /** The part of `onDevice` that the account lacks: what [Add] adds. */
+  readonly added: Contents
+}
+
+/** Both sides had a value. The one of the account was kept. */
+export type FieldDifference = {
+  readonly kind: KindName
+  readonly record: string
+  /** What the student calls the item: a subject, an event, a calendar. */
+  readonly name: string
+  readonly field: string
+  readonly onDevice: Json
+  readonly inAccount: Json
+}
+
+export type ComparisonInput = {
+  /** Read with every record. */
+  readonly device: Snapshot
+  /** Null when the account does not exist yet. */
+  readonly download: Download | null
+  readonly downloaded: readonly AnyRecord[]
+  readonly account: AccountAnswer["status"]
+  /** The calendars of this device that the account already has. */
+  readonly calendarMatches: readonly CalendarMatch[]
+  readonly now: Instant
+  readonly newId: () => string
+}
+
+/**
+ * The same comparison serves the first sign-in, an update, a restore and a count
+ * that differs. The operations are about `records`, `queue` and `setAside`: the
+ * engine adds the end of the download and what the device remembers.
+ */
+export type Comparison = {
+  /** Null when there is nothing to ask: `add` is applied at once. */
+  readonly sheet: JoiningSheet | null
+  readonly differences: readonly FieldDifference[]
+  /** One set of data, and rows for what the account lacks. */
+  readonly add: readonly SyncOperation[]
+  /** The device's data set aside, the account's in its place. */
+  readonly doNotAdd: readonly SyncOperation[]
+}
+
+/** Filled by T42. Applying its result, then comparing again, changes nothing. */
+export type Compare = (input: ComparisonInput) => Comparison

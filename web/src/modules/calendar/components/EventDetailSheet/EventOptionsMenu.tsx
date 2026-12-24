@@ -10,12 +10,10 @@ import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import type { ExamResolution } from "../../business/examDetection"
-import {
-  useWorkspaceActions,
-  useWorkspaceStore,
-} from "../../store/calendarStore"
-import type { ExamScope } from "../../store/subjectReducers"
+import type { ExamResolution } from "@timecalendar/client-core/exams"
+import { useSavedMessage } from "../../business/useSavedMessage"
+import { workspaceActions } from "../../store/calendarStore"
+import type { ExamScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
 
@@ -41,8 +39,7 @@ export function EventOptionsMenu({
   onCustomizeSubject,
 }: EventOptionsMenuProps) {
   const { t } = useTranslation("calendar")
-  const examOverrides = useWorkspaceStore((state) => state.examOverrides)
-  const actions = useWorkspaceActions()
+  const savedMessage = useSavedMessage()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   // Frozen while the dialog is open so its title survives the status change.
   const [prompt, setPrompt] = useState({ open: false, makeExam: true })
@@ -54,10 +51,14 @@ export function EventOptionsMenu({
   const rawTitle = event.originalTitle ?? event.title
   const asksScope = occurrenceCount > 1 && rawTitle.trim() !== ""
 
-  const apply = (makeExam: boolean, scope: ExamScope) => {
-    const snapshot = examOverrides
-    actions.setEventExamStatus(event, makeExam, scope)
+  const apply = async (makeExam: boolean, scope: ExamScope) => {
     setPrompt({ open: false, makeExam })
+    const saved = await workspaceActions.setEventExamStatus(
+      event,
+      makeExam,
+      scope,
+    )
+    if (!saved) return
     const all = scope === "subject"
     const message = makeExam
       ? all
@@ -66,10 +67,10 @@ export function EventOptionsMenu({
       : all
         ? t("examMenu.toast.allRemoved")
         : t("examMenu.toast.removed")
-    toast.success(message, {
+    toast.success(savedMessage(message), {
       action: {
         label: t("examMenu.toast.undo"),
-        onClick: () => actions.restoreExamOverrides(snapshot),
+        onClick: () => void saved.undo(),
       },
     })
   }
@@ -112,7 +113,7 @@ export function EventOptionsMenu({
             onClick={() => {
               setAnchor(null)
               if (asksScope) setPrompt({ open: true, makeExam: makeExamNow })
-              else apply(makeExamNow, "occurrence")
+              else void apply(makeExamNow, "occurrence")
             }}
           >
             <ListItemIcon>
@@ -126,7 +127,7 @@ export function EventOptionsMenu({
         open={prompt.open}
         title={labelFor(prompt.makeExam)}
         onCancel={() => setPrompt((current) => ({ ...current, open: false }))}
-        onConfirm={(scope) => apply(prompt.makeExam, scope)}
+        onConfirm={(scope) => void apply(prompt.makeExam, scope)}
       />
     </>
   )

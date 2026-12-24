@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 23, 2026",
+    "updated": "Last updated: December 24, 2026",
     "switchLanguage": "Lire en français"
   },
   "summary": {
@@ -12,7 +12,7 @@
       "noAccount": "No account: the app never asks for your name or a password.",
       "noAds": "No ads, no advertising tracking, no sale of data.",
       "onDevice": "Your personal events, checklists, hidden events and preferences stay on your device.",
-      "serverMinimum": "Our servers only receive what they need to sync your calendars and send you notifications."
+      "serverMinimum": "Our servers only receive what they need to refresh your calendars and send you notifications."
     },
     "scope": "This policy covers the TimeCalendar app (iPhone, iPad and Android) and the timecalendar.app website."
   },
@@ -32,7 +32,7 @@
     "id": "server",
     "title": "Data processed by our servers",
     "calendars": {
-      "title": "Synced calendars",
+      "title": "Your calendars",
       "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
     },
     "notifications": {
@@ -58,7 +58,7 @@
     "items": {
       "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs."
     },
-    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar sync requests using ephemeral rotating salts, without storing device or personal identifiers."
+    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers."
   },
   "camera": {
     "id": "camera",
@@ -82,7 +82,7 @@
     "id": "legal-bases",
     "title": "Purposes and legal bases",
     "items": {
-      "sync": "Syncing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
+      "sync": "Refreshing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
       "messages": "Answering your messages: your request, through the contact form.",
       "diagnostics": "Diagnostics and the migration report: legitimate interest in running and fixing the app."
     }
@@ -92,7 +92,7 @@
     "title": "Retention",
     "items": {
       "local": "On-device data: until you delete it or uninstall the app.",
-      "identifiers": "Calendars, change logs and notification tokens: deleting a calendar in the app deletes it from our servers; inactive calendars and calendar change logs are deleted automatically after 1 year. Sync failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
+      "identifiers": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device. Our copy is deleted automatically after 1 year without use, or on request. Change logs are deleted after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
       "messages": "Messages sent through the contact form: as long as needed to handle your request.",
       "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics."
     }
