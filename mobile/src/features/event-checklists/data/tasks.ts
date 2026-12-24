@@ -1,4 +1,8 @@
-import { type ClassRule, findClass } from "@timecalendar/client-core/classes"
+import {
+  type ClassRule,
+  findClass,
+  type SavedClass,
+} from "@timecalendar/client-core/classes"
 import { useSyncExternalStore } from "react"
 
 import {
@@ -7,7 +11,6 @@ import {
   db,
   inArray,
   personalEvents,
-  type SavedClass,
   sql,
   subscribeToTableChanges,
   trackTableChanges,
