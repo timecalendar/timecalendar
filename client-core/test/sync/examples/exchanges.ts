@@ -234,6 +234,7 @@ const reading: Exchange[] = [
         stored("personalEvent", EVENT, 6, {
           ...DENTIST,
           description: "Deuxième étage",
+          exam: "yes",
         }),
         stored("task", EVENT_TASK, 7, VITALE),
         stored("task", CLASS_TASK, 8, REPORT),
@@ -291,7 +292,7 @@ const reading: Exchange[] = [
           kind: "personalEvent",
           record: EVENT,
           version: 6,
-          fields: { ...DENTIST, description: "Deuxième étage" },
+          fields: { ...DENTIST, description: "Deuxième étage", exam: "yes" },
         },
         { kind: "task", record: EVENT_TASK, version: 7, fields: VITALE },
         { kind: "task", record: CLASS_TASK, version: 8, fields: REPORT },

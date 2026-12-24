@@ -41,7 +41,7 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description"],
+  personalEvent: ["location", "description", "exam"],
   task: [],
 }
 

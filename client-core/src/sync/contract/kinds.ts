@@ -69,6 +69,7 @@ export type FieldsByKind = {
     time: EventTime
     location: string | null
     description: string | null
+    exam: ExamChoice | null
   }
   task: {
     owner: TaskOwner
@@ -119,7 +120,7 @@ export const KINDS: { readonly [K in KindName]: KindRules<K> } = {
     deletable: false,
   },
   personalEvent: {
-    fields: ["title", "color", "time", "location", "description"],
+    fields: ["title", "color", "time", "location", "description", "exam"],
     required: ["title", "color", "time"],
     offeredBack: ["title", "time", "location", "description"],
     deletable: true,
