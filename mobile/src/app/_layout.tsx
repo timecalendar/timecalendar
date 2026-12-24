@@ -378,6 +378,13 @@ export default function RootLayout() {
                       })}
                     />
                     <Stack.Screen
+                      name="account/differences"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
                       name="account/sign-out"
                       options={sheetRoute({
                         detent: "large",

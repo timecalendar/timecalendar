@@ -16,6 +16,7 @@ const repository = join(import.meta.dirname, "../../../..")
 const read = (path: string) => readFileSync(join(repository, path), "utf8")
 
 const serverConstants = read("server/src/config/constants.ts")
+const phoneConstants = read("mobile/src/db/sync-operations.ts")
 const DECISIONS = "docs/projects/cloud-sync/decisions"
 
 const UNITS = {
@@ -33,6 +34,8 @@ type Source =
   | { constant: string }
   /** Compared today with a constant of the website, in milliseconds. */
   | { milliseconds: number; decision: string; written: string }
+  /** Compared today with a constant of `mobile/src/db/sync-operations.ts`. */
+  | { phoneConstant: string; decision: string; written: string }
   /**
    * The constant does not exist yet: this ticket brings it. When it is merged,
    * replace `waitsFor` by `constant`.
@@ -198,7 +201,7 @@ const PERIODS: Period[] = [
     amount: 30,
     unit: "day",
     source: {
-      waitsFor: "T28",
+      phoneConstant: "SET_ASIDE_DAYS",
       decision: D04,
       written: "device's data on that device, for 30 days",
     },
@@ -257,6 +260,10 @@ const serverConstant = (name: string) => {
   return value === undefined ? undefined : Number(value)
 }
 
+/** The value of `const NAME = 30`. */
+const phoneConstant = (name: string) =>
+  Number(phoneConstants.match(new RegExp(`^const ${name} = (\\d+)$`, "m"))?.[1])
+
 const title = (period: Period) =>
   `${period.items.join(" and ")}: ${phrase(period, "en")}`
 
@@ -265,13 +272,18 @@ const compared = PERIODS.flatMap((period) =>
     ? [{ period, constant: period.source.constant }]
     : [],
 )
-const ownPeriods = PERIODS.flatMap((period) =>
-  "milliseconds" in period.source
-    ? [{ period, milliseconds: period.source.milliseconds }]
-    : [],
+const comparedWithWebsite = PERIODS.flatMap((period) =>
+  "milliseconds" in period.source ? [{ period, source: period.source }] : [],
 )
+const comparedWithPhone = PERIODS.flatMap((period) =>
+  "phoneConstant" in period.source ? [{ period, source: period.source }] : [],
+)
+/** Only the decision to compare with: the two lists above check theirs. */
 const decided = PERIODS.flatMap((period) =>
-  "decision" in period.source && period.source.decision
+  "decision" in period.source &&
+  period.source.decision &&
+  !("milliseconds" in period.source) &&
+  !("phoneConstant" in period.source)
     ? [{ period, source: period.source }]
     : [],
 )
@@ -280,6 +292,11 @@ const waiting = PERIODS.flatMap((period) =>
     ? [`${title(period)}, waits for ${period.source.waitsFor}`]
     : [],
 )
+
+const expectDecision = (source: { decision?: string; written?: string }) =>
+  expect(read(source.decision ?? "").replace(/\s+/g, " ")).toContain(
+    source.written,
+  )
 
 describe("the retention periods of the privacy policy", () => {
   it.each(compared.map((entry) => [entry.constant, entry] as const))(
@@ -291,22 +308,32 @@ describe("the retention periods of the privacy policy", () => {
     },
   )
 
-  it.each(ownPeriods.map((entry) => [title(entry.period), entry] as const))(
-    "equal the website's constant, %s",
-    (_, { period, milliseconds }) => {
-      expect(milliseconds / 3_600_000).toBe(
+  it.each(
+    comparedWithWebsite.map((entry) => [title(entry.period), entry] as const),
+  )(
+    "equal the website's constant and the decision, %s",
+    (_, { period, source }) => {
+      expect(source.milliseconds / 3_600_000).toBe(
         period.amount * (UNITS[period.unit].hours ?? 0),
       )
+      expectDecision(source)
     },
   )
 
+  it.each(
+    comparedWithPhone.map(
+      (entry) => [entry.source.phoneConstant, entry] as const,
+    ),
+  )("equal the phone's %s and the decision", (name, { period, source }) => {
+    expect({ days: phoneConstant(name) }).toEqual({
+      days: period.unit === "day" ? period.amount : undefined,
+    })
+    expectDecision(source)
+  })
+
   it.each(decided.map((entry) => [title(entry.period), entry] as const))(
     "equal the decision, %s",
-    (_, { source }) => {
-      expect(read(source.decision ?? "").replace(/\s+/g, " ")).toContain(
-        source.written,
-      )
-    },
+    (_, { source }) => expectDecision(source),
   )
 
   it.each(["fr", "en"] as const)(

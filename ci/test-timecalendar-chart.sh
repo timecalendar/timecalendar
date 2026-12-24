@@ -486,6 +486,42 @@ assert_feature_flags_roll_server() {
   fi
 }
 
+# By default no account setting is rendered, so the server accepts nobody. Each
+# setting is passed only when it has a value.
+assert_account_settings_absent() {
+  local rendered
+  rendered="$(render_configmap "$@")"
+
+  if grep -qE '^[[:space:]]*(OIDC_|ACCOUNT_)' <<<"$rendered"; then
+    echo "Expected no account setting in the server ConfigMap without a value" >&2
+    return 1
+  fi
+}
+
+assert_login_server_settings() {
+  local -a all=(
+    --set-string account.oidc.issuer=https://login.example.test/realms/students
+    --set-string account.oidc.audience=app
+    --set-string 'account.oidc.clients=app\,phone'
+  )
+  assert_configmap_line 'OIDC_ISSUER: "https://login.example.test/realms/students"' "${all[@]}"
+  assert_configmap_line 'OIDC_AUDIENCE: "app"' "${all[@]}"
+  assert_configmap_line 'OIDC_CLIENTS: "app,phone"' "${all[@]}"
+
+  local rendered
+  rendered="$(render_configmap --set-string account.oidc.audience=app)"
+  if [[ "$(grep -c '^[[:space:]]*OIDC_' <<<"$rendered")" -ne 1 ]]; then
+    echo "Expected only the login server setting that has a value" >&2
+    return 1
+  fi
+
+  # The switches of accounts are flags. Their default must stay a local setting.
+  if render_configmap "${all[@]}" | grep -q 'ACCOUNT_SWITCHES_DEFAULT'; then
+    echo "Expected ACCOUNT_SWITCHES_DEFAULT to stay out of the ConfigMap" >&2
+    return 1
+  fi
+}
+
 assert_queue_concurrency 10 --set timecalendar.queueConcurrency=10
 assert_queue_concurrency 100
 assert_queue_concurrency 100 --set-string timecalendar.queueConcurrency=
@@ -531,3 +567,9 @@ assert_web_probes_and_graceful_shutdown
 assert_web_public_env
 
 echo "TimeCalendar chart web resources, probes, shutdown and env renders passed"
+
+assert_account_settings_absent
+assert_account_settings_absent --set-string account.oidc.issuer= --set-string account.oidc.clients=
+assert_login_server_settings
+
+echo "TimeCalendar chart account settings renders passed"
