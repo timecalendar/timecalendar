@@ -255,8 +255,8 @@ jobs:
           ref: ${{ needs.prepare.outputs.target_sha }}
 
       # JDK for Maestro (JVM-based). GitHub's macOS arm64 image already holds a
-      # Java 17, so nothing is downloaded: setup-java does not find that copy and
-      # asks api.adoptium.net, which refused every request from 2026-12-24.
+      # Java 17, so nothing is downloaded: setup-java did not use that copy and
+      # asked api.adoptium.net, which answered HTTP 403 on 2026-12-24.
       # No fallback: the image's default Java is another version.
       - name: Use the Java 17 of the macOS image
         run: |
@@ -274,8 +274,8 @@ jobs:
             echo "::error::The Java of the macOS image does not start: $java_version" >&2
             exit 1
           }
-          java_17='version "17[."]'
-          [[ "$java_version" =~ $java_17 ]] || {
+          # Anchored: Java can print other lines before its version.
+          grep -qE '^(openjdk|java) version "17[."]' <<< "$java_version" || {
             echo "::error::Expected Java 17 in $java_home, found: $java_version" >&2
             exit 1
           }
