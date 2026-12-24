@@ -42,6 +42,7 @@ jest.mock("@/features/account/data/leaving/leaving", () => ({
 }))
 
 const KEEP = "sign-out-keep"
+const NEW_EDIT = { kind: "subject", record: "maths" } as const
 const REMOVE = "sign-out-remove"
 const ONE_REFUSED = {
   waiting: [],
@@ -127,10 +128,7 @@ it("asks again when an edit was made between the question and the answer", async
     client.show({
       notInAccount: {
         ...NOT_IN_ACCOUNT,
-        waiting: [
-          ...NOT_IN_ACCOUNT.waiting,
-          { kind: "subject", record: "maths" },
-        ],
+        waiting: [...NOT_IN_ACCOUNT.waiting, NEW_EDIT],
         count: 4,
       },
     }),
@@ -270,6 +268,56 @@ describe("something was written after the question, and nothing new is lost", ()
       expect(router.dismiss).toHaveBeenCalledTimes(1)
     },
   )
+
+  // The engine answers "keep" with no question today. Its contract allows one.
+  it.each([
+    ["goes on with one more text thrown away", { offered: OFFERS }, null],
+    [
+      "asks about one more edit that waits",
+      { waiting: [...NOT_IN_ACCOUNT.waiting, NEW_EDIT] },
+      /^4 changes are not in your account yet/,
+    ],
+  ] satisfies [string, Partial<SignOutList>, RegExp | null][])(
+    "[Keep] %s",
+    async (_name, more, question) => {
+      const { client } = await open({
+        notInAccount: NOT_IN_ACCOUNT,
+        offers: OFFERS.slice(1),
+      })
+      const list = await client.prepareSignOut()
+      jest.spyOn(client, "signOut").mockResolvedValueOnce({
+        step: "ask",
+        list: { ...list, ...more, count: list.count + 1 },
+      })
+      await press(KEEP)
+      await press("sign-out-go-on")
+      if (question) expect(screen.getByText(question)).toBeOnTheScreen()
+      expect(client.getState().status).toBe(question ? "upToDate" : "signedOut")
+    },
+  )
+
+  it("stops after three tries when the phone writes at each one", async () => {
+    const { client } = await open({ offers: OFFERS })
+    const list = await client.prepareSignOut()
+    let { revision } = list
+    const signOut = jest.spyOn(client, "signOut").mockImplementation(() =>
+      Promise.resolve({
+        step: "ask",
+        list: { ...list, revision: ++revision },
+      }),
+    )
+    await press(REMOVE)
+    await press("sign-out-go-on")
+    expect(signOut).toHaveBeenCalledTimes(3)
+    expect(
+      screen.getByText(/^Sign-out did not go through\. Your data is still/),
+    ).toBeOnTheScreen()
+
+    signOut.mockRestore()
+    await press(REMOVE)
+    await press("sign-out-go-on")
+    expect(client.getState().status).toBe("signedOut")
+  })
 
   it("asks once when one of the items has left meanwhile", async () => {
     const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })

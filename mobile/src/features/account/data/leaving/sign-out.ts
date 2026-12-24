@@ -46,6 +46,9 @@ export type SignOut = Pick<Flow<SignOutState>, "getState" | "subscribe"> & {
   readonly isTooLate: () => boolean
 }
 
+/** Each try fails only when the phone writes at the same moment. */
+const MAX_TRIES = 3
+
 export function createSignOut(client: SyncClient): SignOut {
   const flow = createFlow<SignOutState>({ step: "choose", hasFailed: false })
   const waiting = createWaiting()
@@ -65,16 +68,17 @@ export function createSignOut(client: SyncClient): SignOut {
     return leaveData(() => client.putBack(revision))
   }
 
-  async function goOn(choice: SignOutChoice, list: SignOutList) {
+  async function goOn(choice: SignOutChoice, list: SignOutList, tries = 1) {
     flow.show({ step: "leaving" })
     try {
       const answer = await ask(choice, list)
       if (answer.step === "done") flow.show({ step: "done" })
       // Something was written since the list was read. The student is asked again
       // only about an item that they were not told of.
-      else if (hasUnshown(answer.list, list))
+      else if (hasUnshown(choice, answer.list, list))
         flow.show({ step: "warn", choice, list: answer.list })
-      else await goOn(choice, answer.list)
+      else if (tries < MAX_TRIES) await goOn(choice, answer.list, tries + 1)
+      else fail(new Error("The phone writes at each try of a sign-out"))
     } catch (error) {
       fail(error)
     }

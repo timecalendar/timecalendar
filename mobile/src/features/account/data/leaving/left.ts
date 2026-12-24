@@ -16,15 +16,20 @@ export const countLeft = (
   { count, waiting, refused }: SignOutList,
 ): number => (choice === "keep" ? toKeys(waiting, refused).size : count)
 
+const toLeft = (choice: SignOutChoice, list: SignOutList) =>
+  toKeys(list.waiting, list.refused, choice === "keep" ? [] : list.offered)
+
 /**
- * Whether `now` has an item that the student was not told of. The revision cannot
- * say it: a refresh of the timetable changes it too.
+ * Whether this choice leaves out an item of `now` that the student was not told of.
+ * The revision cannot say it: a refresh of the timetable changes it too.
  */
-export function hasUnshown(now: SignOutList, shown: SignOutList): boolean {
-  const told = toKeys(shown.waiting, shown.refused, shown.offered)
-  return [...toKeys(now.waiting, now.refused, now.offered)].some(
-    (key) => !told.has(key),
-  )
+export function hasUnshown(
+  choice: SignOutChoice,
+  now: SignOutList,
+  shown: SignOutList,
+): boolean {
+  const told = toLeft(choice, shown)
+  return [...toLeft(choice, now)].some((key) => !told.has(key))
 }
 
 /** One row for each item: a refused one is in the list of the refused already. */
