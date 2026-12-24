@@ -1,10 +1,16 @@
-import { describe, expect, it } from "vitest"
-import { createWorkspaceStore } from "../store/calendarStore"
-import { parseWorkspace } from "../store/workspacePersistence"
-import { WORKSPACE_STORAGE_KEY } from "../store/workspaceReducers"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { EMPTY_EXAM_OVERRIDES } from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import {
+  closeWorkspace,
+  openWorkspace,
+  useWorkspaceStore,
+  workspaceActions,
+} from "../store/calendarStore"
+import { LEGACY_STORAGE_KEY } from "../store/legacyWorkspace"
+import { createMemoryBackend } from "../store/workspaceBackend"
 import type { WorkspaceEvent } from "../types"
-import { EMPTY_EXAM_OVERRIDES } from "./examDetection"
-import { buildSubjectRule, normalizeSubjectKey } from "./subjectOverrides"
+import { buildSubjectRule } from "./subjectOverrides"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,
@@ -32,20 +38,98 @@ function makeEvent(overrides: Partial<WorkspaceEvent> = {}): WorkspaceEvent {
   }
 }
 
-function memoryStorage() {
-  const data = new Map<string, string>()
-  return {
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      data.set(key, value)
+describe("a workspace with two subjects an invisible character apart", () => {
+  // The key of the first title, normalised again, is the key of the second.
+  const FIRST = "E\u200B\u0301conomie"
+  const SECOND = "Économie"
+  const firstKey = normalizeSubjectKey(FIRST)
+  const secondKey = normalizeSubjectKey(SECOND)
+  // As the website stored it before it used the shared rules.
+  const saved = {
+    calendars: [],
+    preferences: { view: "week", sidebarOpen: true },
+    eventCache: {},
+    subjects: {
+      "e\u0301conomie": { rawTitle: FIRST, emoji: "📊", note: "Amphi A" },
+      économie: { rawTitle: SECOND, customColor: "#2E7D32" },
     },
-    removeItem: (key: string) => {
-      data.delete(key)
+    examOverrides: {
+      forcedUids: [],
+      dismissedUids: [],
+      forcedSubjects: ["e\u0301conomie"],
+      dismissedSubjects: ["économie"],
     },
   }
-}
+  const events = [
+    makeEvent({ uid: "first", title: FIRST }),
+    makeEvent({ uid: "second", title: SECOND, type: "exam" }),
+  ]
+  const state = () => useWorkspaceStore.getState()
+  const listed = () =>
+    new Map(
+      collectDistinctSubjects(
+        events,
+        state().subjects,
+        state().examOverrides,
+      ).map((subject) => [subject.key, subject]),
+    )
 
-describe("web subjectOverrides & store persistence", () => {
+  beforeEach(async () => {
+    await closeWorkspace()
+    localStorage.clear()
+    localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(saved))
+    const backend = createMemoryBackend()
+    // Every subject must be there before the test edits one.
+    await openWorkspace(() => Promise.resolve(backend))
+    await vi.waitFor(() => expect(state().subjects).not.toEqual({}))
+  })
+
+  it("keeps each one's style and exam mark", () => {
+    expect([firstKey, secondKey]).toEqual(Object.keys(saved.subjects))
+    expect(state().subjects).toEqual(saved.subjects)
+    expect(state().examOverrides).toEqual(saved.examOverrides)
+    const shown = applyWorkspaceOverrides(
+      events,
+      state().subjects,
+      state().examOverrides,
+    )
+    expect(shown).toMatchObject([
+      { type: "exam", subjectNote: "Amphi A", title: `📊 ${FIRST}` },
+      { type: "class", color: "#2E7D32", title: SECOND },
+    ])
+    expect(listed().get(firstKey)?.examRule).toBe("forced")
+    expect(listed().get(secondKey)?.examRule).toBe("dismissed")
+  })
+
+  it("saves the first one again under its own key", async () => {
+    const subject = listed().get(firstKey)
+    if (!subject) throw new Error("The subject is not listed")
+    await workspaceActions.saveSubject({
+      key: subject.key,
+      rawTitle: subject.rawTitle,
+      emoji: "📊",
+      note: "Amphi B",
+      examRule: "forced",
+    })
+    await workspaceActions.setEventExamStatus(events[0]!, true, "subject")
+    expect(state().subjects).toEqual({
+      ...saved.subjects,
+      [firstKey]: { rawTitle: FIRST, emoji: "📊", note: "Amphi B" },
+    })
+    expect(state().examOverrides).toEqual(saved.examOverrides)
+  })
+
+  it("resets the first one alone", async () => {
+    await workspaceActions.resetSubject(firstKey)
+    expect(state().subjects).toEqual({ économie: saved.subjects.économie })
+    expect(state().examOverrides).toMatchObject({
+      forcedSubjects: [],
+      dismissedSubjects: ["économie"],
+    })
+  })
+})
+
+describe("web subjectOverrides", () => {
   it("normalizes subject keys consistently across cosmetic feed drift", () => {
     expect(normalizeSubjectKey("  INF3042   TD\u200B ")).toBe("inf3042 td")
     expect(normalizeSubjectKey("E\u0301conomie")).toBe("économie")
@@ -110,85 +194,27 @@ describe("web subjectOverrides & store persistence", () => {
     })
   })
 
-  it("persists subjects and exam overrides in localStorage and recovers cleanly", () => {
-    const storage = memoryStorage()
-    const store = createWorkspaceStore(storage)
-
-    store.getState().actions.saveSubjectRule({
-      rawTitle: "INF3042_TD_G2",
-      customTitle: "Algo",
-      customColor: "#6A1B9A",
-      emoji: "💻",
-      note: "Bâtiment Nautibus",
-      examRule: "forced",
-    })
-    store.getState().actions.markExamByUid("ev-9")
-
-    const reloaded = parseWorkspace(storage.getItem(WORKSPACE_STORAGE_KEY))
-    expect(reloaded.subjects.inf3042_td_g2).toEqual({
-      rawTitle: "INF3042_TD_G2",
-      customTitle: "Algo",
-      customColor: "#6A1B9A",
-      emoji: "💻",
-      note: "Bâtiment Nautibus",
-    })
-    expect(reloaded.examOverrides.forcedSubjects).toEqual(["inf3042_td_g2"])
-    expect(reloaded.examOverrides.forcedUids).toEqual(["ev-9"])
-
+  it("lists a customized subject that has no class any more", () => {
     const distinct = collectDistinctSubjects(
       [makeEvent({ title: "Maths" })],
-      reloaded.subjects,
-      reloaded.examOverrides,
+      {
+        inf3042_td_g2: {
+          rawTitle: "INF3042_TD_G2",
+          customTitle: "Algo",
+          emoji: "💻",
+        },
+      },
+      { ...EMPTY_EXAM_OVERRIDES, forcedSubjects: ["inf3042_td_g2"] },
     )
-    expect(distinct[0]).toMatchObject({
-      key: "inf3042_td_g2",
-      displayTitle: "💻 Algo",
-      occurrences: 0,
-      examRule: "forced",
-      isCustomized: true,
-    })
-    expect(distinct[1]).toMatchObject({
-      key: "maths",
-      occurrences: 1,
-      isCustomized: false,
-    })
-
-    store.getState().actions.resetSubjectRule("INF3042_TD_G2")
-    expect(store.getState().subjects).toEqual({})
-    expect(store.getState().examOverrides.forcedSubjects).toEqual([])
-  })
-
-  it("clears subject exam rules on resetAllSubjectRules and preserves >200-char rawTitle keys", () => {
-    const storage = memoryStorage()
-    const store = createWorkspaceStore(storage)
-    const longTitle = `${"UE-INF-".repeat(35)}LONG-TITLE`
-    store.getState().actions.saveSubjectRule({
-      rawTitle: longTitle,
-      customTitle: "Court",
-      examRule: "forced",
-    })
-    store.getState().actions.markExamByUid("ev-keep")
-
-    const reloaded = parseWorkspace(storage.getItem(WORKSPACE_STORAGE_KEY))
-    expect(reloaded.subjects[normalizeSubjectKey(longTitle)]?.customTitle).toBe(
-      "Court",
-    )
-
-    const beforeReset = store.getState()
-    store.getState().actions.resetAllSubjectRules()
-    expect(store.getState().subjects).toEqual({})
-    expect(store.getState().examOverrides.forcedSubjects).toEqual([])
-    expect(store.getState().examOverrides.forcedUids).toEqual(["ev-keep"])
-
-    store.getState().actions.restoreSubjectRulesSnapshot({
-      subjects: beforeReset.subjects,
-      examOverrides: beforeReset.examOverrides,
-    })
-    expect(
-      store.getState().subjects[normalizeSubjectKey(longTitle)]?.customTitle,
-    ).toBe("Court")
-    expect(store.getState().examOverrides.forcedSubjects).toEqual([
-      normalizeSubjectKey(longTitle),
+    expect(distinct).toMatchObject([
+      {
+        key: "inf3042_td_g2",
+        displayTitle: "💻 Algo",
+        occurrences: 0,
+        examRule: "forced",
+        isCustomized: true,
+      },
+      { key: "maths", occurrences: 1, isCustomized: false },
     ])
   })
 })

@@ -18,8 +18,8 @@
       "body": "Les horaires, salles, groupes et matières sont mis en forme dans une vue claire, personnalisable par couleur et consultable hors ligne."
     },
     "sync": {
-      "title": "Synchronisation et notifications",
-      "body": "Les mises à jour publiées par votre établissement sont synchronisées automatiquement, avec des notifications et un historique d'activité lors d'un changement."
+      "title": "Mises à jour et notifications",
+      "body": "Les changements publiés par votre établissement arrivent automatiquement, avec des notifications et un historique d'activité lors d'un changement."
     }
   },
   "openSource": {

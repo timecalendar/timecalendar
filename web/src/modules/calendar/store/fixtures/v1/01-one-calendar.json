@@ -1,0 +1,194 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"7099be34-9241-470a-a83c-ad5ee9764583\",\"token\":\"tok_first_1\",\"name\":\"L3 Informatique\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{\"tok_first_1\":{\"events\":[{\"uid\":\"a-1\",\"title\":\"Algorithmique\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-2\",\"title\":\"Algorithmique\",\"start\":\"2026-11-10T08:00:00.000Z\",\"end\":\"2026-11-10T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-3\",\"title\":\"DS Physique\",\"start\":\"2026-11-12T08:00:00.000Z\",\"end\":\"2026-11-12T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-4\",\"title\":\"Anglais\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"td\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":true}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "7099be34-9241-470a-a83c-ad5ee9764583",
+        "token": "tok_first_1",
+        "name": "L3 Informatique",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_first_1": {
+        "events": [
+          {
+            "uid": "a-1",
+            "title": "Algorithmique",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-2",
+            "title": "Algorithmique",
+            "start": "2026-11-10T08:00:00.000Z",
+            "end": "2026-11-10T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-3",
+            "title": "DS Physique",
+            "start": "2026-11-12T08:00:00.000Z",
+            "end": "2026-11-12T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-4",
+            "title": "Anglais",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "td",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": true
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {},
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": [
+    {
+      "uid": "a-1",
+      "title": "Algorithmique",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "7099be34-9241-470a-a83c-ad5ee9764583:a-1:2026-11-03T08:00:00.000Z",
+      "calendarId": "7099be34-9241-470a-a83c-ad5ee9764583",
+      "calendarName": "L3 Informatique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-4",
+      "title": "Anglais",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "td",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": true,
+      "key": "7099be34-9241-470a-a83c-ad5ee9764583:a-4:2026-11-04T08:00:00.000Z",
+      "calendarId": "7099be34-9241-470a-a83c-ad5ee9764583",
+      "calendarName": "L3 Informatique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-2",
+      "title": "Algorithmique",
+      "start": "2026-11-10T08:00:00.000Z",
+      "end": "2026-11-10T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "7099be34-9241-470a-a83c-ad5ee9764583:a-2:2026-11-10T08:00:00.000Z",
+      "calendarId": "7099be34-9241-470a-a83c-ad5ee9764583",
+      "calendarName": "L3 Informatique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-3",
+      "title": "DS Physique",
+      "start": "2026-11-12T08:00:00.000Z",
+      "end": "2026-11-12T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "7099be34-9241-470a-a83c-ad5ee9764583:a-3:2026-11-12T08:00:00.000Z",
+      "calendarId": "7099be34-9241-470a-a83c-ad5ee9764583",
+      "calendarName": "L3 Informatique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "keyword",
+        "autoDetected": true,
+        "isOverridden": false,
+        "matchedKeyword": "ds"
+      }
+    }
+  ]
+}

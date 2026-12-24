@@ -2,14 +2,14 @@
   "addCalendar": {
     "title": "Ajouter un calendrier",
     "added": "« {name} » ajouté",
-    "limitReached": "Vous avez atteint la limite de {max} calendriers synchronisés. Supprimez-en un dans la barre latérale pour en ajouter un nouveau.",
+    "limitReached": "Vous avez atteint la limite de {max} calendriers. Supprimez-en un dans la barre latérale pour en ajouter un nouveau.",
     "tabsLabel": "Source du calendrier",
     "tabs": {
       "school": "Établissement",
       "ical": "Lien iCal"
     },
     "importError": "Une erreur est survenue. Réessayez.",
-    "nameMax": "120 caractères au maximum.",
+    "nameMax": "100 caractères au maximum.",
     "assistant": {
       "usesTool": "Votre établissement utilise {tool}.",
       "getLink": "Récupérez votre lien iCal.",
@@ -58,6 +58,7 @@
     "options": "Options de {name}",
     "menu": {
       "rename": "Renommer",
+      "color": "Couleur",
       "remove": "Supprimer"
     },
     "removeSheet": {
@@ -74,6 +75,10 @@
       "nameRequired": "Donnez un nom à ce calendrier.",
       "nameMax": "100 caractères au maximum.",
       "errorFallback": "Impossible de renommer ce calendrier pour le moment. Réessayez plus tard."
+    },
+    "colorSheet": {
+      "title": "Couleur de « {name} »",
+      "done": "Terminé"
     }
   },
   "sidebar": {
@@ -92,17 +97,17 @@
     "next": "Période suivante",
     "nextTooltip": "Période suivante (→)",
     "menu": "Menu",
-    "menuSyncFailed": "Menu (synchronisation échouée)",
-    "sync": "Synchroniser",
-    "syncFailed": "Échec de la synchronisation",
+    "menuSyncFailed": "Menu (échec de l’actualisation)",
+    "sync": "Actualiser",
+    "syncFailed": "Échec de l’actualisation",
     "print": "Imprimer",
     "shortcuts": "Raccourcis clavier"
   },
   "syncStatus": {
-    "fetching": "Synchronisation…",
-    "error": "Synchronisation échouée — cliquez pour réessayer",
-    "syncedAt": "Synchronisé à {time}",
-    "idle": "Synchroniser"
+    "fetching": "Actualisation…",
+    "error": "Échec de l’actualisation. Cliquez pour réessayer.",
+    "syncedAt": "Actualisé à {time}",
+    "idle": "Actualiser"
   },
   "eventTypes": {
     "cm": "CM",
@@ -179,6 +184,30 @@
     "subject": "Toutes les séances",
     "cancel": "Annuler",
     "confirm": "OK"
+  },
+  "hiddenClasses": {
+    "hide": "Masquer",
+    "notAlone": "Cet événement ne peut pas être masqué seul. Vous pouvez masquer tous ceux qui portent ce nom.",
+    "button": "{count, plural, =0 {Événements masqués} other {Événements masqués (#)}}",
+    "title": "Événements masqués",
+    "byName": "Masqués par nom",
+    "oneByOne": "Masqués un par un",
+    "gone": "Absents de votre emploi du temps",
+    "goneHint": "S’ils reviennent, ils seront de nouveau masqués.",
+    "sessions": "{count, plural, =0 {Aucune séance dans les calendriers affichés} one {# séance} other {# séances}}",
+    "show": "Afficher",
+    "showLabel": "Afficher {title}, {detail}",
+    "forget": "Ne plus masquer",
+    "forgetLabel": "Ne plus masquer {title}, {detail}",
+    "empty": "Aucun événement masqué",
+    "emptyHint": "Masquez un événement depuis ses détails pour le retirer de votre calendrier.",
+    "toast": {
+      "hidden": "Événement masqué",
+      "allHidden": "Tous les événements qui portent ce nom sont masqués",
+      "shown": "De nouveau affiché",
+      "forgotten": "Ne sera plus masqué",
+      "undo": "Annuler"
+    }
   },
   "shortcuts": {
     "title": "Raccourcis clavier",
@@ -320,6 +349,7 @@
     "ignored": "Examens ignorés ({count})",
     "restore": "Rétablir",
     "restoreLabel": "Rétablir {title} dans les examens",
+    "gone": "Absents de votre emploi du temps",
     "scope": {
       "label": "Portée du retrait d’examen",
       "title": "Retirer des examens ?",
@@ -330,7 +360,21 @@
     }
   },
   "storage": {
-    "browserOnly": "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications. Chaque appareil reste indépendant pour le moment."
+    "browserOnly": "Enregistré uniquement dans ce navigateur. Vider les données du site efface vos modifications.",
+    "blocked": "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture.",
+    "full": "Le stockage de ce navigateur est plein. Vos modifications disparaîtront à la fermeture.",
+    "outdated": "Cette page n’est plus à jour. Rechargez-la pour continuer à modifier votre emploi du temps.",
+    "notAllShown": "Certains de vos changements récents ne sont pas encore affichés. Rechargez la page pour réessayer.",
+    "reload": "Recharger",
+    "dismiss": "Fermer",
+    "keptUntilClose": "Modification gardée jusqu’à la fermeture de la page.",
+    "notSaved": {
+      "full": "Le stockage de ce navigateur est plein. Votre modification n’a pas été enregistrée.",
+      "failed": "Votre modification n’a pas été enregistrée. Réessayez.",
+      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page."
+    },
+    "loading": "Ouverture de votre emploi du temps",
+    "slowLoading": "L’ouverture prend plus de temps que prévu. Rechargez la page."
   },
   "welcome": {
     "title": "Ajoutez votre emploi du temps",

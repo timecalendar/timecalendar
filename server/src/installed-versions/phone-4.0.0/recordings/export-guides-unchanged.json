@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/export-guides?locale=fr&clientSchema=1",
+    "headers": {
+      "accept": "application/json",
+      "if-none-match": "\"7e991fe361422e5d4e6058c95bdfb4ea05ad87d2f7e0992caa6108d51423b550\"",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    }
+  },
+  "answer": {
+    "status": 304,
+    "headers": {
+      "content-language": "fr",
+      "etag": "\"7e991fe361422e5d4e6058c95bdfb4ea05ad87d2f7e0992caa6108d51423b550\""
+    }
+  }
+}

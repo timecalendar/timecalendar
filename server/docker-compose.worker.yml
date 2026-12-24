@@ -1,8 +1,9 @@
-# Shared Postgres and Redis for `pnpm worker up` (worker.config.mjs). Every
-# worktree's env gets its own database and Redis key prefix on these two
-# servers. Same images and host ports as docker-compose.yml, without nginx (it
-# needs the local TLS certificates): when docker-compose.yml already serves
-# these ports, worker-env uses it and starts nothing.
+# Shared servers for `pnpm worker up` (worker.config.mjs): Postgres, Redis, and
+# the local login server of the profile `login`. Every worktree's env gets its
+# own database and Redis key prefix on the first two. These have the images and
+# host ports of docker-compose.yml, without nginx (it needs the local TLS
+# certificates): when docker-compose.yml already serves them, worker-env uses
+# its containers and starts only the login server.
 services:
   postgres:
     image: postgres:14
@@ -33,6 +34,56 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # The local login server: server/README.md. worker.config.mjs turns the
+  # profile on, so a checkout that does not know it starts none of this.
+  #
+  # No health check, on purpose: `pnpm worker up` would wait for it, and Keycloak
+  # needs a minute that most work does not. No volume either: the realm file
+  # makes the realm again in a new container. A running container never reads the
+  # file twice (`node server/keycloak/tokens.mjs --reset-realm` does it).
+  keycloak:
+    profiles: [login]
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: always
+    command: start-dev --import-realm --features=identity-brokering-api:v2
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # One issuer for the browser, the server and the phone.
+      KC_HOSTNAME: 'http://localhost:${TIMECALENDAR_KEYCLOAK_PORT:-37293}'
+      JAVA_OPTS_KC_HEAP: '-Xms128m -Xmx384m'
+      # Read by the realm file.
+      STAND_INS_PORT: '${TIMECALENDAR_STAND_INS_PORT:-37295}'
+    mem_limit: 900m
+    ports:
+      - '127.0.0.1:${TIMECALENDAR_KEYCLOAK_PORT:-37293}:8080'
+    volumes:
+      - ./keycloak/realm:/opt/keycloak/data/import:ro
+    depends_on:
+      - mailbox
+      - stand-ins
+  # Shows every email of the login server.
+  mailbox:
+    profiles: [login]
+    image: axllent/mailpit:v1.32.0
+    restart: always
+    mem_limit: 128m
+    ports:
+      - '127.0.0.1:${TIMECALENDAR_MAILBOX_PORT:-37294}:8025'
+  # Plays Google and Apple.
+  stand-ins:
+    profiles: [login]
+    image: node:24.22.1-alpine
+    restart: always
+    command: node /stand-ins.mjs
+    environment:
+      PUBLIC_URL: 'http://localhost:${TIMECALENDAR_STAND_INS_PORT:-37295}'
+    mem_limit: 128m
+    ports:
+      - '127.0.0.1:${TIMECALENDAR_STAND_INS_PORT:-37295}:8080'
+    volumes:
+      - ./keycloak/stand-ins.mjs:/stand-ins.mjs:ro
 
 volumes:
   postgres_data:

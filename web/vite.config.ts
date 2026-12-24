@@ -23,7 +23,11 @@ export default defineConfig(({ mode }) => {
   // NEXT_PUBLIC_* ones): the server reads them from process.env at request
   // time, exactly like the container does in Kubernetes, so the dev server
   // copies them there.
-  const fileEnv = loadEnv(mode, import.meta.dirname, ["VITE_", "NEXT_PUBLIC_"])
+  const fileEnv = loadEnv(mode, import.meta.dirname, [
+    "VITE_",
+    "NEXT_PUBLIC_",
+    "OIDC_",
+  ])
   for (const [key, value] of Object.entries(fileEnv)) process.env[key] ??= value
 
   return {
@@ -31,11 +35,12 @@ export default defineConfig(({ mode }) => {
     resolve: { tsconfigPaths: true, dedupe: SHARED_SINGLETONS },
     // The generated API client is CommonJS: pre-bundle it for the browser.
     optimizeDeps: { include: ["@timecalendar/api-client"] },
-    // @timecalendar/design ships TypeScript source: compile it like app code.
+    // @timecalendar/design and @timecalendar/client-core ship TypeScript source:
+    // compile them like app code.
     // @timecalendar/api-client is a workspace CommonJS build: load it through
     // Node in SSR dev rather than Vite's ESM runner (`exports is not defined`).
     ssr: {
-      noExternal: ["@timecalendar/design"],
+      noExternal: ["@timecalendar/design", "@timecalendar/client-core"],
       external: ["@timecalendar/api-client"],
     },
     plugins: [

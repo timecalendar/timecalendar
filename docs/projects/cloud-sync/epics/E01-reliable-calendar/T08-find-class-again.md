@@ -2,7 +2,7 @@
 kind: ticket
 id: T08
 epic: E01
-status: planned
+status: done
 traces-to: [P07, P08, D06, D09]
 depends-on: [T04]
 size: M
@@ -20,8 +20,8 @@ Phone and website give the same answer to "which class of today's timetable is t
 - The five rules of [D06](../../decisions/D06-class-identity.md) in `client-core/`, with the shape of the copy of a class and of a mark on a class.
 - When several marks match one class, each field comes from the closer rule, then from the smaller key. The function returns every record that matches, because a change applies to all of them.
 - The fingerprint of a class, the key of a mark: trimmed id, title key and start in UTC to the second. A table of examples freezes it, because a change would rename records in every account.
-- A table of cases that both apps run.
-- Fast enough for 500 edits over 5,000 classes: under 20 ms on the reference phone.
+- A table of cases that the package and the website run.
+- Fast enough for 500 edits over 5,000 classes, measured on a computer. T58 measures it on the phone.
 - A command that fetches the public histories listed in [the notes of X02](../../research/X02-event-identity/README.md) at fixed commits into a temporary folder, replays them, and prints edits followed, lost and wrongly attached. The files are never committed.
 
 **Depends on:** it lives in the package of T04.

@@ -11,6 +11,7 @@ Name | Type | Description | Notes
 **schoolId** | **string** |  | [optional] [default to undefined]
 **schoolName** | **string** |  | [optional] [default to undefined]
 **gradeName** | **string** |  | [optional] [default to undefined]
+**calendarName** | **string** |  | [optional] [default to undefined]
 **deviceInfo** | **string** |  | [optional] [default to undefined]
 **calendarUrl** | **string** |  | [optional] [default to undefined]
 
@@ -26,6 +27,7 @@ const instance: SendMessageDto = {
     schoolId,
     schoolName,
     gradeName,
+    calendarName,
     deviceInfo,
     calendarUrl,
 };

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "ADE60496e76656e7465323032362d323030312d302d30",
+    "title": "Droit des contrats",
+    "start": "2026-09-07T06:00:00.000Z",
+    "end": "2026-09-07T08:00:00.000Z",
+    "place": "Salle 101 (40)"
+  },
+  {
+    "id": "td-salle-fb3dfd39-df62-5ae1-9b37-b267b885339c@timecalendar.app",
+    "title": "Droit des contrats",
+    "start": "2026-09-07T08:15:00.000Z",
+    "end": "2026-09-07T09:45:00.000Z",
+    "place": "Salle 102 (30)"
+  },
+  {
+    "id": "ADE60496e76656e7465323032362d323030322d302d30",
+    "title": "Conférence, ouverte à tous",
+    "start": "2026-09-10T12:00:00.000Z",
+    "end": "2026-09-10T14:00:00.000Z",
+    "place": "Amphi A,Amphi B"
+  }
+]

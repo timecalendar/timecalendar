@@ -1,15 +1,13 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
-import { MAX_CALENDARS } from "../store/workspaceReducers"
+import { MAX_CALENDARS } from "../store/workspaceDefaults"
 
 // Input schemas of the calendar server functions. Their inputs come from the
 // browser: they are checked again on the server before reaching the API.
 
 const SCHOOL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
-
-/** Maximum calendar name length accepted by `PATCH /v1/calendars/:token`. */
-export const CALENDAR_NAME_MAX_LENGTH = 100
 
 const schoolId = z.string().regex(SCHOOL_ID_RE)
 
@@ -36,7 +34,11 @@ const calendarToken = z.string().refine(isValidCalendarToken)
 
 export const syncCalendarsInput = z
   .object({
-    tokens: z.array(calendarToken).min(1).max(MAX_CALENDARS),
+    // Undoing a removal can bring a workspace over its limit.
+    tokens: z
+      .array(calendarToken)
+      .min(1)
+      .max(2 * MAX_CALENDARS),
   })
   .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
 
@@ -47,10 +49,10 @@ export const renameCalendarInput = z.object({
 
 export const createCalendarInput = z.object({
   url: icalUrl,
-  name: optionalText(120),
+  name: optionalText(CALENDAR_NAME_MAX_LENGTH),
   schoolId: schoolId.optional(),
   schoolName: optionalText(200),
-  gradeName: optionalText(120),
+  gradeName: optionalText(CALENDAR_NAME_MAX_LENGTH),
 })
 
 export const findSchoolGroupsInput = z.object({ schoolId })

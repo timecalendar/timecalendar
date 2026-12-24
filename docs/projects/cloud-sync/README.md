@@ -2,9 +2,9 @@
 kind: project
 id: cloud-sync
 profile: full
-status: shaping
+status: implementable
 decision: go
-autonomy: off
+autonomy: end
 ---
 
 # Cloud sync
@@ -15,17 +15,40 @@ A student can sign in to TimeCalendar with Google, Apple or an email and passwor
 from then on finds the same timetable, with every personal edit, on each of their devices.
 The app keeps working in full without an account and without a network.
 
-This project starts when version 4 is out. What has to happen before that launch is in
-[Before version 4](../v4-launch/README.md).
+Version 4.0.0, the first public version of the new app, waits for this project and contains it. The four tickets that prepare the
+launch itself are in [Before version 4](../v4-launch/README.md).
 
 ## State
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D12
-- Roadmap: `approved`, 4 epics and 49 tickets
-- Readiness: `not-implementable`. The plan is complete. What is missing is the setup of [roadmap.md](roadmap.md),
-  which needs the owner
-- Can start as soon as version 4 is out: T01 to T07, T11, T13 and T49
+- Roadmap: `approved`, 4 epics and 44 tickets
+- Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
+- Merged: T03, T04 and T08. In delivery: T05, with [Before version 4](../v4-launch/README.md), and T11
+- Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
+  for all of it
+
+## Delivery
+
+Four threads on T3 Code write the code, each with its own receipt. A fifth one, with the owner, does everything that touches the
+real world. [roadmap.md](roadmap.md#parallel-work) has the order, the owner of each shared file, the hand-over and the reviews.
+
+| Thread | Tickets, in order | Agents at most | Receipt |
+| --- | --- | --- | --- |
+| Engine and server | T50, T51, then T19, T42, T20, T16, T17, T21, T36, then T54 | 3 | `delivery/server.md` |
+| Phone | T52, T58, then T09, T10, T43, T25, T26, T27, T28, T29, T30, then T55, T56, T40 | 4 | `delivery/phone.md` |
+| Website, the thread "Web parity" | T11, then T12, T13, T34, T44, T45, T48, then T14, then T57 | 3 | [delivery-receipt.md](delivery-receipt.md) |
+| Login, operations, texts | T53, then T22, T02, T49, T35, T37 | 2 | `delivery/operations.md` |
+| Sign-in setup, with the owner | The [setup](roadmap.md#setup-before-delivery), what the other threads hand over, then T39 | 1 | `delivery/setup.md` |
+
+T05 stays with the thread of [Before version 4](../v4-launch/README.md).
+
+**The mandate** is `auto until the end` for these tickets. It covers merges to `main` and what they start by themselves: preprod and
+the preview app. It does not cover production deploys, store builds, spending, secrets, external publication, mailboxes or
+production data. The building threads never do or ask any of these. The setup thread asks the owner for each one.
+
+**Every merge leaves a working app.** The preview app and preprod receive each merge at once. No unfinished screen is visible after
+any single merge. Accounts stay hidden everywhere, preprod included, until T39 turns them on there.
 
 ## Approval log
 
@@ -99,6 +122,75 @@ This project starts when version 4 is out. What has to happen before that launch
   `2313dddcfa08`, files of `epics/` in order of path sha256 `6109d8889d90`
 - D05, product, design and roadmap, amendment (T49, removing a calendar leaves it on the other devices, comes after version 4
   and before accounts): approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- Delivery mandate for eight tickets (T03, T04, T08, T11 to T13, and the two about tasks that T14 holds): given by human (owner), 2026-12-23, stage `end`, on T3
+  Code; thread "Local vs. Cloud Sync". First, about the four tickets of [Before version 4](../v4-launch/README.md): "ok you
+  remember the 4 tickets? can you dispatch them in a new orchestrator thread opus 5.6 high that will dispatch itself sub
+  agents to dispatch the tickets? auto until the end". Then, the same day: "also what tickets are about web parity? can we
+  dispatch them now also?". The dispatching thread reads "also" as the same mode, `auto until the end`, for the web parity
+  tickets and the three they depend on. It covers merges to `main` and what they start by themselves. It does not cover
+  production deploys, store builds, spending, secrets, external publication, mailboxes or production data
+- T03, merging #727 with the older limit of combined notifications: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-T03-merge-r1, round 1), 2026-12-23; mandate: "auto until the end"; evidence head `e9d0d8fb`.
+  Edits: repeat the product QA on that head, state the limit in the pull request and the ticket, and propose a separate
+  ticket for notifications to the owner without starting it
+
+- T11, edits on titles longer than 300 characters keep today's key: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-T11-long-titles-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence head
+  `d750e72b` of #735. Edits: one function for each key, the conversion of subjects written in T45, the rules for old marks
+  written in T12
+- Direction for the roadmap: given by human (owner), 2026-12-24; T3 Code thread "Local vs. Cloud Sync". "actually we do want
+  to develop the sync system before 4.0.0 [...] to what extent can we dev it and parallelize tasks?". Then, on the first answer:
+  "can we build a strategy or rework the roadmap so we have less tickets, more tickets in parallel, and more "reconciliation
+  tickets" because we code in parallel?", "for reviews i guess we can do 1 code review every few tickets", and about 4.0.0 "no
+  worries! it can be released in a few weeks"
+- Login address, sender and Cloudflare R2: approved by human (owner), 2026-12-24, same thread: "yes i approve" and "ok"
+- Delivery mandate for the whole project: given by human (owner), 2026-12-24, stage `end`, on T3 Code, same thread. The proposal
+  was to start the delivery threads "in auto until the end mode, and still ask you before any production deploy". The answer:
+  "just rework on the roadmap before", with the computer left on for the night. This thread reads it as: the roadmap
+  first, then the start. The owner can stop it with one word
+- Roadmap, amendment (four threads write code only, the setup thread alone touches production, secrets and the shared login
+  server, and delivers T39): approved by human (owner), 2026-12-24; T3 Code thread "Local vs. Cloud Sync": "can we do that all
+  in the sign in setup? so agents write code only"
+- Roadmap, with 4 epics and 44 tickets built in parallel before 4.0.0: approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- Product, amendment (4.0.0 waits for the project, conditions before volunteers, freeze rule, order of opening): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- Design, amendment (built and opened before 4.0.0, dates of an account, table of minimum versions): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D03, amendment (no public build while one write path avoids the queue): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D05, amendment (one fact: the present removal is in production): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D09, amendment (three parts of web parity instead of a fixed order): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D11, amendment (no separate update channel, 4.0.0 contains the queue, minimum versions in a table): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- How the edit about sign-in on preprod is applied: the sign-in code of the phone, the website and the pages has one review
+  together (R7), and T39 turns preprod on after it. Decided by the planning thread, 2026-12-24, inside the advisor's edit
+- D07, design and roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
 
 ## Owner constraints
 
@@ -114,11 +206,19 @@ Answered by the owner on 2026-12-23, in the same thread:
 6. Signing out on a phone asks whether to keep the data on that phone or remove it.
 7. Real-time updates are not needed. Conflict handling is delegated, with a preference for
    established sync practice over invention.
-8. Version 4 carries three small additions: the version header, secure storage and the sign-in address. The work before the
-   launch has [its own project](../v4-launch/README.md).
+8. The version header, secure storage and the sign-in address are small additions of their own, in
+   [Before version 4](../v4-launch/README.md).
 9. The two texts outside Settings are confirmed: "J'ai déjà un compte TimeCalendar" on the first launch, and
    "Synchronisation en pause" on Home for a signed-in student.
 10. The move to the latest Postgres version is a project of its own.
+
+Answered on 2026-12-24, in the same thread:
+
+11. Sync is built before 4.0.0, which is not urgent and can be released in a few weeks.
+12. Fewer tickets, more of them at the same time, and tickets whose work is to join what was built in parallel.
+13. One code review for a few tickets is enough.
+14. The login address, the sender and Cloudflare R2 are confirmed.
+15. The building threads write code only. Production and secrets are handled in one place, the setup thread.
 
 Working instruction, same date: research runs until 04:00 UTC on 2026-12-23 before any planning
 gate starts, and the research folder keeps plenty of material documentation.
@@ -129,21 +229,21 @@ gate starts, and the research folder keeps plenty of material documentation.
 
 | Failure | What the plan does about it |
 | --- | --- |
-| E03 outgrows its size and stalls around T26 and T27. Eleven tickets are in a row | The two largest slices are split (T42, T43). The check before E03 counts pull requests, and the cuts apply above 18 |
+| Parts built side by side do not fit when they meet, and T54 or T55 grows | One contract with example messages that both sides run, stand-ins for the rest, one owner for each shared file, and five tickets whose only work is to join. T55 may start with the kinds of data that are ready |
 | A check that no agent can run, so a ticket is closed on weak proof | School changes and switches are tested on a local environment. iPhone journeys still need the simulators of the Mac mini, or the owner |
-| Outside systems stop the setup: Apple extension on the shared login server, Apple and Google consoles, version 4 not stable | Setup comes before delivery, with a proof on real credentials. E01 and E02 wait only for version 4 |
+| Outside systems stop the setup: Apple extension on the shared login server, Apple and Google consoles | Everything is built against a local login server. Only T39 waits, and email with a password alone is an acceptable opening |
 
 **What an implementer still has to find out**
 
 | Ticket | Question |
 | --- | --- |
 | T02 | Which tool records and replays the requests of installed versions |
-| T23 | Who approves the visual check of the other products' sign-in pages |
-| T26 | How CI recognises a build of the channel with accounts that lacks the queue |
-| T32 | How the phone comes back from the browser after the Apple confirmation |
-| T33 | Whether one offline session can be ended alone. The ticket has a fallback |
+| T26 | How the release and update workflows read the list of write paths that avoid the queue |
+| T29 | How the phone comes back from the browser after the Apple confirmation |
+| T17 | Whether one offline session can be ended alone. The ticket has a fallback |
+| T39 | Who approves the visual check of the other products' sign-in pages |
 | T40 | Whether one CI runner can hold two emulators and a login server |
-| T44 | How to simulate restored tabs in three browsers |
+| T45 | How to simulate restored tabs in three browsers |
 
 **Low confidence:** T40. No documented way exists to make two devices wait for each other. It begins with a short search
 that decides.
@@ -153,14 +253,17 @@ that decides.
 - Production settings, read from the repositories and never on the live system.
 - Any real Apple or Google credential. Both are proven in the setup.
 - Demand from real students. The interviews in `research/` are simulated.
-- That the calendars students use have ids as stable as the public histories of
-  [X02](research/X02-event-identity.md). One count in the setup answers it.
+- The share of students who have something to sync. It can only be read four weeks after 4.0.0 is public, so the project is built
+  before it is known.
 
 **Accepted**
 
-- About 60 pull requests, more than the 45 to 50 estimated in [product.md](product.md).
+- About 55 pull requests, setup included.
+- One review for a group of tickets, after they are merged to `main`. Preprod and the preview app can hold a fault for a few hours,
+  on the phones of testers included. What cannot be undone is read before its merge, and production receives nothing unread.
+- Tickets are larger than one screen or one route. Fewer, larger tickets make the longest chain five instead of eleven.
 - A hidden class can still send an alert.
 - After a restore of the server, when two devices hold different values of one field, the first one to sync decides.
-- Releases stay from `main`. Once the version with accounts has its own channel, an urgent correction of v4.0 takes
-  longer, because it needs a store build.
-- If Flipt is enabled for TimeCalendar, the switches of T18 must exist there first.
+- Releases stay from `main`. 4.0.0 changes much at once for a student of the Flutter app. The stages of the opening and the staged
+  release limit it.
+- If Flipt is enabled for TimeCalendar, the switches of T16 must exist there first.

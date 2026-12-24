@@ -1,4 +1,4 @@
-import type { ExamResolution } from "../business/examDetection"
+import type { ExamResolution } from "@timecalendar/client-core/exams"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
@@ -66,6 +66,12 @@ export type SyncedCalendarInfo = {
 export type SyncedCalendar = {
   calendar: SyncedCalendarInfo
   events: CalendarEventData[]
+}
+
+/** A calendar just created by the server, with its first sync. */
+export type CreatedCalendar = {
+  token: string
+  synced: SyncedCalendar[]
 }
 
 /** A calendar the student added to the workspace. */

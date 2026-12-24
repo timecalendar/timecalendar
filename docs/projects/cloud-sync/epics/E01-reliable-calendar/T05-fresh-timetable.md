@@ -2,7 +2,7 @@
 kind: ticket
 id: T05
 epic: E01
-status: planned
+status: in-progress
 traces-to: [P08, D12]
 depends-on: []
 size: S
@@ -10,6 +10,9 @@ confidence: high
 ---
 
 # T05: [timecalendar] Opening the app again shows an up-to-date timetable
+
+> Goes before version 4 and ships in 4.0.0 (owner, 2026-12-23). Delivered by the run of
+> [Before version 4](../../../v4-launch/README.md).
 
 ## Outcome
 

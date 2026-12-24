@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common"
 import { TypeOrmModule } from "@nestjs/typeorm"
 import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
 import { CalendarSyncController } from "modules/calendar-sync/controllers/calendar-sync.controller"
+import { CalendarSyncV1Controller } from "modules/calendar-sync/controllers/calendar-sync-v1.controller"
 import { LegacySchedulerCleanupService } from "modules/calendar-sync/jobs/legacy-scheduler-cleanup.service"
 import { SyncCalendarJob } from "modules/calendar-sync/jobs/sync-calendar.job"
 import { SyncCalendarsFanoutJob } from "modules/calendar-sync/jobs/sync-calendars-fanout.job"
@@ -37,6 +38,6 @@ import { ActiveUsersMetricsService } from "./services/active-users-metrics.servi
     CalendarSyncMetricsService,
     ActiveUsersMetricsService,
   ],
-  controllers: [CalendarSyncController],
+  controllers: [CalendarSyncController, CalendarSyncV1Controller],
 })
 export class CalendarSyncModule {}

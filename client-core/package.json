@@ -1,0 +1,51 @@
+{
+  "name": "@timecalendar/client-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, limits, and the contract of the account sync.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./classes": "./src/classes/index.ts",
+    "./subjects": "./src/subjects/index.ts",
+    "./exams": "./src/exams/index.ts",
+    "./limits": "./src/limits/index.ts",
+    "./sync": "./src/sync/contract/index.ts",
+    "./sync/*": "./src/sync/*/index.ts",
+    "./examples/classes.json": "./examples/classes.json",
+    "./examples/rules.json": "./examples/rules.json",
+    "./examples/sync.json": "./examples/sync.json"
+  },
+  "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --fix",
+    "lint:check": "oxlint",
+    "typecheck": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit -p test",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "examples": "node test/tools/run.mjs examples && oxfmt examples/sync.json",
+    "replay": "node test/tools/run.mjs replay",
+    "speed": "node test/tools/run.mjs speed"
+  },
+  "lint-staged": {
+    "*.{js,jsx,mjs,cjs,ts,tsx,mts}": [
+      "oxlint --fix",
+      "oxfmt --no-error-on-unmatched-pattern"
+    ],
+    "*.{json,md}": [
+      "oxfmt --no-error-on-unmatched-pattern"
+    ]
+  },
+  "devDependencies": {
+    "@lyrolab/frontend-shared": "^1.6.0",
+    "@types/node": "^24.19.4",
+    "lint-staged": "^17.7.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript7": "npm:typescript@7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.3"
+  }
+}

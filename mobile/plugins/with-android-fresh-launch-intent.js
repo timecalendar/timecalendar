@@ -8,6 +8,16 @@ const { withMainActivity } = require("expo/config-plugins")
 // screen. The intent is swapped for a plain launcher intent before
 // super.onCreate, except for the expo-development-client URL (the dev launcher
 // needs it on every recreation) and share intents.
+//
+// The opposite case: Android stopped the process but kept the task. It recreates
+// the activity with the old launch intent, then hands the tapped link or
+// notification to onNewIntent, before the activity resumes. In release builds
+// expo-updates delays the load, and ReactActivityDelegateWrapper ignores that call
+// until the load ends: this can be after the activity resumed, and it is the same
+// when a push message already started React without a screen. The new intent then
+// becomes the activity's intent, which JS reads when its screen starts. Once the
+// app is left, it goes back to a plain launcher intent, because an update reloads
+// JS in the same activity and would read it again.
 const PLUGIN = "withAndroidFreshLaunchIntent"
 const EXTRA_CONSUMED = "fr.samuelprak.timecalendar.LAUNCH_INTENT_CONSUMED"
 const STATE_CONSUMED = "fr.samuelprak.timecalendar.STATE_LAUNCH_INTENT_CONSUMED"
@@ -16,6 +26,7 @@ const LAUNCH_INTENT_METHODS = `
   // Drops a replayed deep-link or notification intent when launched from Recents
   // or recreated after JS already consumed it; added by ${PLUGIN}.
   private var launchIntentConsumed = false
+  private var hasResumed = false
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
@@ -40,11 +51,49 @@ const LAUNCH_INTENT_METHODS = `
       return
     }
     launchIntentConsumed = true
+    setPlainLauncherIntent()
+  }
+
+  private fun setPlainLauncherIntent() {
     setIntent(
       Intent(Intent.ACTION_MAIN)
         .addCategory(Intent.CATEGORY_LAUNCHER)
         .putExtra("${EXTRA_CONSUMED}", true),
     )
+  }
+
+  override fun onResume() {
+    super.onResume()
+    hasResumed = true
+  }
+
+  override fun onStop() {
+    super.onStop()
+    // JS has read the intent by now: a later reload must not read it again.
+    if (launchIntentConsumed && reactActivityDelegate.reactHost?.currentReactContext != null) {
+      setPlainLauncherIntent()
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    keepNewIntentUntilReactStarts(intent)
+    super.onNewIntent(intent)
+  }
+
+  private fun keepNewIntentUntilReactStarts(newIntent: Intent) {
+    // A running app receives the intent as an event, so it must not be kept as
+    // well. Expo sets reactDelegate when its delayed load ends, and drops the
+    // events before that, even in a resumed activity with React running.
+    val receivesEvents =
+      hasResumed &&
+        reactDelegate != null &&
+        reactActivityDelegate.reactHost?.currentReactContext != null
+    if (receivesEvents) return
+    if (newIntent.data?.host == "expo-development-client") return
+    setIntent(newIntent)
+    // JS reads this intent once: neither it nor the launch intent it replaces may
+    // come back when the activity is recreated.
+    launchIntentConsumed = true
   }
 `
 
@@ -80,6 +129,12 @@ function transformMainActivity(contents) {
       )
     }
     return contents
+  }
+  const existing = contents.match(/\bfun\s+(onNewIntent|onResume|onStop)\s*\(/)
+  if (existing) {
+    throw new Error(
+      `${PLUGIN}: MainActivity already has its own ${existing[1]}; merge it with this plugin's own before running expo prebuild.`,
+    )
   }
   let next = addImport(contents, "import android.content.Intent")
   next = insertAfter(

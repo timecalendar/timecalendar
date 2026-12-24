@@ -1,7 +1,14 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
+import { cutText } from "../../business/cutText"
 import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
 import { useImportSchoolGroupsMutation } from "../../data/queries/calendars"
-import { useWorkspaceActions } from "../../store/calendarStore"
-import type { FlatSchoolGroup, FormHelpers, SchoolOption } from "../../types"
+import { workspaceActions } from "../../store/calendarStore"
+import type {
+  CreatedCalendar,
+  FlatSchoolGroup,
+  FormHelpers,
+  SchoolOption,
+} from "../../types"
 import { importErrorMessage, type CalendarAddedHandler } from "./addCalendarTab"
 import {
   GroupPickerForm,
@@ -21,7 +28,6 @@ export function GroupImport({
   onDone: CalendarAddedHandler
 }) {
   const { t } = useTranslation("calendar")
-  const actions = useWorkspaceActions()
   const mutation = useImportSchoolGroupsMutation()
 
   const submit = (
@@ -31,27 +37,30 @@ export function GroupImport({
     const picked = new Set(values.groups)
     const name =
       values.name ||
-      groups
-        .filter((group) => picked.has(group.value))
-        .map((group) => group.text)
-        .join(", ")
-        .slice(0, 120)
+      cutText(
+        groups
+          .filter((group) => picked.has(group.value))
+          .map((group) => group.text)
+          .join(", "),
+        CALENDAR_NAME_MAX_LENGTH,
+      )
+    const save = async (created: CreatedCalendar) => {
+      try {
+        const saved = await saveSyncedCalendar(
+          workspaceActions,
+          created.token,
+          created.synced,
+          { name, schoolId: school.id, schoolName: school.name },
+        )
+        if (saved) onDone(saved.calendar, saved.result)
+      } catch (error) {
+        setError("root", { message: importErrorMessage(error, t) })
+      }
+    }
     mutation.mutate(
       { schoolId: school.id, groups: values.groups, name },
       {
-        onSuccess: (created) => {
-          try {
-            const saved = saveSyncedCalendar(
-              actions,
-              created.token,
-              created.synced,
-              { name, schoolId: school.id, schoolName: school.name },
-            )
-            onDone(saved.calendar, saved.result)
-          } catch (error) {
-            setError("root", { message: importErrorMessage(error, t) })
-          }
-        },
+        onSuccess: (created) => void save(created),
         onError: (error) =>
           setError("root", { message: importErrorMessage(error, t) }),
       },

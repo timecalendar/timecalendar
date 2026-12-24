@@ -23,6 +23,7 @@ import { FeatureFlagModule } from "modules/feature-flag/feature-flag.module"
 import { ObservabilityLifecycleService } from "config/observability/observability-lifecycle.service"
 import { LivenessController } from "health/liveness.controller"
 import { E2eIcalFixtureController } from "e2e/e2e-ical-fixture.controller"
+import { testFeedModules } from "e2e/test-feed/test-feed.module"
 import { ExportGuideModule } from "modules/export-guide/export-guide.module"
 import { MigrationReportModule } from "modules/migration-report/migration-report.module"
 import { DataRetentionModule } from "modules/data-retention/data-retention.module"
@@ -68,6 +69,7 @@ export const e2eFixtureControllers = (
     ExportGuideModule,
     MigrationReportModule,
     DataRetentionModule,
+    ...testFeedModules(),
   ],
   controllers: [LivenessController, ...e2eFixtureControllers()],
   providers: [ObservabilityLifecycleService],

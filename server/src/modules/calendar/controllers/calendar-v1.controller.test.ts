@@ -5,10 +5,10 @@ import { CalendarModule } from "modules/calendar/calendar.module"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
-import { CalendarService } from "modules/calendar/services/calendar.service"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import createTestApp from "test-utils/create-test-app"
+import { assertChanges } from "test-utils/typeorm/assert-changes"
 import { DataSource } from "typeorm"
 
 describe("CalendarV1Controller", () => {
@@ -135,91 +135,45 @@ describe("CalendarV1Controller", () => {
   })
 
   describe("POST /v1/calendars/delete", () => {
-    it("hard-deletes the calendar, cascades related rows, and evicts caches", async () => {
-      const otherCalendar = await calendarFactory().create()
+    const remove = (token: string) =>
+      request(app).post("/v1/calendars/delete").send({ token })
 
+    it("leaves the calendar and everything attached to it in place", async () => {
       await dataSource.getRepository(CalendarSubject).save({
         calendar,
         subjects: [{ name: "maths", color: "#ff0000" }],
       })
       await dataSource.getRepository(CalendarLog).save({
         calendar,
-        calendarChange: {
-          oldItems: [],
-          newItems: [],
-          changedItems: [],
-        },
+        calendarChange: { oldItems: [], newItems: [], changedItems: [] },
       })
-      const subscription = await notificationSubscriptionFactory()
-        .withCalendars([calendar, otherCalendar])
-        .create()
+      await notificationSubscriptionFactory().withCalendars([calendar]).create()
+      const before = await findCalendar(calendar.id)
 
-      // Warm the serialized caches before deletion
-      const calendarService = app.get(CalendarService)
-      await calendarService.findCalendarsForPublicSerialized([calendar.token])
-      await calendarService.findCalendarsForPublicSerialized([
-        calendar.token,
-        otherCalendar.token,
-      ])
-
-      await request(app)
-        .post("/v1/calendars/delete")
-        .send({ token: calendar.token })
-        .expect(204)
-
-      expect(
-        await dataSource
-          .getRepository(Calendar)
-          .findOne({ where: { id: calendar.id }, withDeleted: true }),
-      ).toBeNull()
-      expect(
-        await dataSource
-          .getRepository(CalendarContent)
-          .count({ where: { calendar: { id: calendar.id } } }),
-      ).toBe(0)
-      expect(
-        await dataSource
-          .getRepository(CalendarSubject)
-          .count({ where: { calendar: { id: calendar.id } } }),
-      ).toBe(0)
-      expect(
-        await dataSource
-          .getRepository(CalendarLog)
-          .count({ where: { calendar: { id: calendar.id } } }),
-      ).toBe(0)
-
-      // Other calendar and the subscription's link to it survive
-      expect(
-        await dataSource
-          .getRepository(Calendar)
-          .findOneBy({ id: otherCalendar.id }),
-      ).not.toBeNull()
-      const joinRows: { calendarId: string }[] = await dataSource.query(
-        `SELECT "calendarId" FROM "calendar_notification_subscription" WHERE "notificationSubscriptionId" = $1`,
-        [subscription.id],
+      await assertChanges(
+        dataSource,
+        [
+          [Calendar, 0],
+          [CalendarContent, 0],
+          [CalendarSubject, 0],
+          [CalendarLog, 0],
+          ["calendar_notification_subscription", 0],
+        ],
+        () => remove(calendar.token).expect(204),
       )
-      expect(joinRows.map((r) => r.calendarId)).toEqual([otherCalendar.id])
 
-      // Serialized sync no longer returns the deleted calendar
-      const afterPayload =
-        await calendarService.findCalendarsForPublicSerialized([
-          calendar.token,
-          otherCalendar.token,
-        ])
-      const parsed = JSON.parse(afterPayload.body.toString("utf8")) as Array<{
-        calendar: { id: string }
-      }>
-      expect(parsed.map((c) => c.calendar.id)).toEqual([otherCalendar.id])
+      // Not even its dates: a request to remove is not an opening.
+      expect(await findCalendar(calendar.id)).toEqual(before)
     })
 
-    it("is idempotent and returns 204 for an unknown token", async () => {
-      await request(app)
-        .post("/v1/calendars/delete")
-        .send({ token: "unknown-token" })
-        .expect(204)
+    // Installed apps keep a removal in a queue until it is accepted, so these
+    // answers may not change.
+    it("answers a known, a repeated and an unknown token alike", async () => {
+      for (const token of [calendar.token, calendar.token, "unknown-token"]) {
+        const response = await remove(token).expect(204)
 
-      // Existing calendar is untouched
-      expect(await findCalendar(calendar.id)).toBeDefined()
+        expect(response.text).toBe("")
+      }
     })
 
     it.each([

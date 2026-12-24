@@ -2,11 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore } from "../../store/calendarStore"
-import { EMPTY_WORKSPACE } from "../../store/workspaceReducers"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
+import { createMemoryBackend } from "../../store/workspaceBackend"
+import { openTestWorkspace } from "../../testing/workspace"
 import type { AddCalendarTab } from "../../types"
 import { AddCalendarDialog } from "./AddCalendarDialog"
 
@@ -46,9 +48,8 @@ const renderDialog = (initialTab: AddCalendarTab) => {
   return { onAdded, onClose, user: userEvent.setup() }
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+beforeEach(async () => {
+  await openTestWorkspace()
   pointApiAtTestServer()
 })
 
@@ -120,6 +121,34 @@ describe("AddCalendarDialog — iCal link", () => {
     expect(eventCache.newtoken123?.events).toHaveLength(1)
   })
 
+  it("stays open, with what was typed, when the browser cannot save", async () => {
+    vi.spyOn(console, "error").mockReturnValue()
+    const backend = createMemoryBackend()
+    await openTestWorkspace(backend)
+    backend.transaction = () =>
+      Promise.reject(new DOMException("full", "QuotaExceededError"))
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, () =>
+        HttpResponse.json({ token: "newtoken123" }),
+      ),
+      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+    )
+    const { user, onAdded, onClose } = renderDialog("ical")
+    const link = screen.getByRole("textbox", { name: /Lien iCal/ })
+    await user.type(link, "https://ent.example.com/cal.ics")
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().failure).toEqual({ reason: "full" }),
+    )
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(link).toHaveValue("https://ent.example.com/cal.ics")
+    expect(useWorkspaceStore.getState().calendars).toEqual([])
+  })
+
   it("shows the API failure in an alert", async () => {
     server.use(
       http.post(`${TEST_API_URL}/calendars`, () =>
@@ -159,8 +188,8 @@ describe("AddCalendarDialog tabs", () => {
 })
 
 describe("AddCalendarDialog — school", () => {
-  it("imports the groups picked in a school's list", async () => {
-    let icalBody: unknown = null
+  const importGroup = async (text: string) => {
+    const sent = { ical: null as unknown, calendar: null as unknown }
     server.use(
       http.get(`${TEST_API_URL}/schools`, () =>
         HttpResponse.json({
@@ -182,7 +211,7 @@ describe("AddCalendarDialog — school", () => {
             {
               text: "L3",
               value: "l3",
-              children: [{ text: "TD 1", value: "td1", children: [] }],
+              children: [{ text, value: "td1", children: [] }],
             },
           ],
         }),
@@ -190,13 +219,14 @@ describe("AddCalendarDialog — school", () => {
       http.post(
         `${TEST_API_URL}/schools/univ-x/school-group/ical`,
         async ({ request }) => {
-          icalBody = await request.json()
+          sent.ical = await request.json()
           return HttpResponse.json({ url: "https://ent.example.com/td1.ics" })
         },
       ),
-      http.post(`${TEST_API_URL}/calendars`, () =>
-        HttpResponse.json({ token: "grouptoken1" }),
-      ),
+      http.post(`${TEST_API_URL}/calendars`, async ({ request }) => {
+        sent.calendar = await request.json()
+        return HttpResponse.json({ token: "grouptoken1" })
+      }),
       http.post(`${TEST_API_URL}/calendars/sync`, () =>
         HttpResponse.json([syncedCalendar("grouptoken1", "TD 1")]),
       ),
@@ -207,16 +237,29 @@ describe("AddCalendarDialog — school", () => {
       await screen.findByRole("button", { name: /Université X/ }),
     )
     const groups = await screen.findByRole("list", { name: "Groupes" })
-    await user.click(within(groups).getByRole("checkbox", { name: /TD 1/ }))
+    await user.click(
+      within(groups).getByRole("checkbox", { name: new RegExp(text, "u") }),
+    )
     await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
 
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
-    expect(icalBody).toEqual({ groups: ["td1"] })
+    return sent
+  }
+
+  it("imports the groups picked in a school's list", async () => {
+    const sent = await importGroup("TD 1")
+    expect(sent.ical).toEqual({ groups: ["td1"] })
     expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
       token: "grouptoken1",
       name: "TD 1",
       schoolId: "univ-x",
       schoolName: "Université X",
     })
+  })
+
+  it("names the calendar after its groups without cutting an emoji", async () => {
+    const start = "a".repeat(CALENDAR_NAME_MAX_LENGTH - 1)
+    const sent = await importGroup(`${start}🧪 TD`)
+    expect(sent.calendar).toMatchObject({ name: start })
   })
 })

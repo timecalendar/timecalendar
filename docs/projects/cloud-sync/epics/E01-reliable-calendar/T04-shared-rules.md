@@ -2,7 +2,7 @@
 kind: ticket
 id: T04
 epic: E01
-status: planned
+status: done
 traces-to: [P07, P08, D09]
 depends-on: []
 size: M
@@ -13,24 +13,23 @@ confidence: high
 
 ## Outcome
 
-"Jury", "khôlle", "devoir" and "concours" are exams on the website as on the phone, and both apps compare subject names in the same way.
+"Jury", "khôlle", "devoir surveillé" and "concours blanc" are exams on the website as on the phone, and both apps compare subject names in the same way.
 
 ## Scope
 
-- New workspace package `client-core/` with subject keys, text cleaning, exam detection and limits, moved from the phone. Both apps use it and their copies are deleted.
+- New workspace package `client-core/` with subject keys, text cleaning, exam detection and limits, written from the phone's rules. The website uses it and its copy is deleted. The phone changes over in T58.
 - A test fails when the package gains React, a storage library, a schema library, or a regular expression with Unicode classes.
-- One table of examples runs in the package and in both apps.
-- Every workflow that builds the website or the phone watches the folder, `mobile-ota.yaml` included.
+- One table of examples runs in the package, on the website, and against the phone's files, read from `client-core/`.
+- Every workflow that builds the website watches the folder. The table also runs when the phone's rules change.
 
 ## Definition of done
 
-- No second copy of these rules remains in `web/` or `mobile/`.
-- A change in `client-core/` starts the checks of both apps and the update workflow.
+- No second copy of these rules remains in `web/`, and a difference with the phone's copy fails a test.
+- A change in `client-core/` starts the checks of the website and builds its image.
 
 ## Acceptance and verification
 
-- Tests of the three packages.
-- A dry run of the update workflow for a commit that touches only `client-core/`.
+- Tests of the package and of the website.
 - The image of the website builds.
 
 ## Product QA

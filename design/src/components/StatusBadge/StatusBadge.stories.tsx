@@ -6,7 +6,7 @@ import { StatusBadge } from "./StatusBadge"
 const meta = {
   title: "Components/StatusBadge",
   component: StatusBadge,
-  args: { label: "Synchronisé", tone: "success" },
+  args: { label: "À jour", tone: "success" },
 } satisfies Meta<typeof StatusBadge>
 
 export default meta
@@ -19,7 +19,7 @@ export const Tones: Story = {
     <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
       <StatusBadge {...args} tone="neutral" label="Brouillon" />
       <StatusBadge {...args} tone="accent" label="Nouveau" />
-      <StatusBadge {...args} tone="success" label="Synchronisé" />
+      <StatusBadge {...args} tone="success" label="À jour" />
       <StatusBadge {...args} tone="warning" label="Modifié" />
       <StatusBadge {...args} tone="danger" label="Annulé" />
       <StatusBadge {...args} tone="info" label="Information" />

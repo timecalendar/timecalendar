@@ -1,0 +1,211 @@
+import type {
+  AnyRecord,
+  Fields,
+  Instant,
+  LocalRecord,
+  OfferedText,
+  QueueRow,
+  RecordRef,
+  Snapshot,
+} from "../contract"
+import { isKnownKind, KINDS } from "../contract"
+import { groupTasks, type InAccount, type Plan } from "./plan"
+import { getEventOf, has, keyOf, textsOf } from "./values"
+
+const eventKey = (record: string) => keyOf({ kind: "personalEvent", record })
+
+/** An item that goes away here, or that this device had deleted. */
+type Lost = RecordRef & {
+  /** The values to offer back. */
+  readonly fields: Fields
+  readonly deletedHere: boolean
+  /** The deletion threw away a text that its author may not have seen. */
+  readonly isUnseen: boolean
+}
+
+type Context = {
+  readonly plan: Plan
+  readonly account: InAccount
+  readonly device: Snapshot
+  readonly now: Instant
+  /**
+   * What this device held may never have reached the account that deleted it:
+   * when joining, and after a restore when the deletion is newer than it.
+   */
+  readonly isUnseenAt: (version: number) => boolean
+}
+
+/** False for what is emptied and never deleted, and for a waiting newer kind. */
+const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
+  isKnownKind(kind) ? KINDS[kind].deletable : rows.length === 0
+
+/** The last text of the account, with what was typed here and never sent. */
+function getLastText(
+  item: LocalRecord | undefined,
+  rows: readonly QueueRow[],
+  marker: AnyRecord | undefined,
+): Fields {
+  const names = rows.flatMap(({ fields }) => fields)
+  const typedHere = Object.entries(item?.fields ?? {}).filter(([name]) =>
+    names.includes(name),
+  )
+  return {
+    ...item?.fields,
+    ...marker?.discarded,
+    ...Object.fromEntries(typedHere),
+  }
+}
+
+/** Two texts for one item that is gone: the one of the account is offered. */
+function sayOtherText(
+  plan: Plan,
+  item: LocalRecord,
+  rows: readonly QueueRow[],
+  discarded: Fields,
+) {
+  for (const [name, value] of Object.entries(item.fields)) {
+    const inAccount = discarded[name]
+    if (inAccount === undefined) continue
+    if (rows.some(({ fields }) => fields.includes(name))) continue
+    plan.addDifference(item, name, value, inAccount, discarded)
+  }
+}
+
+const isDeletion = ({ action }: QueueRow) => action === "delete"
+
+/**
+ * A deletion wins over what this device holds (D02), and a task goes with its
+ * event. The text it throws away is offered back when somebody typed it without
+ * the deletion knowing.
+ */
+export function applyDeletions(context: Context) {
+  const lost: Lost[] = []
+  const { plan, account } = context
+  if (account.deleted.size === 0) return
+  const isGoneWithEvent = (item: LocalRecord) => {
+    const event = getEventOf(item.kind, item.fields)
+    return (
+      event !== null &&
+      account.deleted.has(eventKey(event)) &&
+      !account.live.has(keyOf(item))
+    )
+  }
+  for (const item of plan.listRecords()) {
+    const key = keyOf(item)
+    const rows = plan.rowsOf(key)
+    const marker = account.deleted.get(key)
+    if (!marker && !isGoneWithEvent(item)) continue
+    if (!canBeRemoved(item.kind, rows)) continue
+    if (marker?.discarded && context.isUnseenAt(marker.version))
+      sayOtherText(plan, item, rows, marker.discarded)
+    lost.push({
+      kind: item.kind,
+      record: item.record,
+      fields: getLastText(item, rows, marker),
+      deletedHere: rows.some(isDeletion),
+      isUnseen:
+        rows.length > 0 ||
+        !marker ||
+        marker.discarded !== undefined ||
+        context.isUnseenAt(marker.version),
+    })
+    plan.remove(key)
+  }
+  // Deleted here and in the account: the rows have nothing left to say.
+  for (const [key, rows] of plan.rows) {
+    const marker = account.deleted.get(key)
+    if (!marker || plan.records.has(key)) continue
+    const { kind, record, discarded } = marker
+    if (discarded && rows.some(isDeletion))
+      lost.push({
+        kind,
+        record,
+        fields: discarded,
+        deletedHere: true,
+        isUnseen: true,
+      })
+    plan.rows.delete(key)
+  }
+  offerBack(context, lost)
+}
+
+/** One line for an event with all its tasks, one for a task deleted alone. */
+function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
+  if (!lost.some(({ isUnseen }) => isUnseen)) return
+  const events = new Map(
+    lost.flatMap((item) =>
+      item.kind === "personalEvent" ? [[item.record, item]] : [],
+    ),
+  )
+  const tasksHere = groupTasks(lost, ({ fields }) => fields)
+  const tasksThrownAway = groupTasks(
+    account.deleted.values(),
+    ({ discarded }) => discarded,
+  )
+  const offers = new Map(device.offers.map((offer) => [keyOf(offer), offer]))
+  const openTaskOffers = groupTasks(
+    device.offers.filter(({ closed }) => !closed),
+    ({ fields }) => fields,
+  )
+
+  const offerItem = (
+    item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
+    tasks: readonly LocalRecord[],
+  ) => {
+    const { kind, record, fields } = item
+    const old = offers.get(keyOf(item))
+    plan.offer({
+      kind,
+      record,
+      fields: { ...old?.fields, ...fields },
+      tasks,
+      deletedHere: item.deletedHere || old?.deletedHere === true,
+      offeredAt: old?.offeredAt ?? now,
+      closed: old?.closed ?? false,
+    })
+  }
+
+  const offered = new Set<string>()
+  const offerEvent = (event: string) => {
+    if (offered.has(event)) return true
+    const old: OfferedText | undefined = offers.get(eventKey(event))
+    const own = events.get(event)
+    const marker = account.deleted.get(eventKey(event))
+    const fields = own?.fields ?? old?.fields ?? marker?.discarded
+    if (!fields || !marker) return false
+    offered.add(event)
+    const tasks = new Map<string, LocalRecord>()
+    const add = ({ kind, record }: RecordRef, content: Fields) =>
+      tasks.set(keyOf({ kind, record }), { kind, record, fields: content })
+    for (const task of old?.tasks ?? []) add(task, task.fields)
+    for (const offer of openTaskOffers.get(event) ?? []) {
+      add(offer, offer.fields)
+      plan.dropOffer(offer)
+    }
+    // A task deleted for itself before its event was not part of it any more.
+    const isPartOfIt = (task: RecordRef) => {
+      const own = account.deleted.get(keyOf(task))
+      return !own || own.version > marker.version
+    }
+    for (const task of tasksThrownAway.get(event) ?? [])
+      if (isPartOfIt(task)) add(task, task.discarded ?? {})
+    for (const task of tasksHere.get(event) ?? [])
+      if (task.isUnseen || isPartOfIt(task)) add(task, task.fields)
+    const deletedHere = own?.deletedHere === true
+    const item = { kind: "personalEvent", record: event, fields, deletedHere }
+    offerItem(item, [...tasks.values()])
+    return true
+  }
+
+  for (const item of lost) {
+    if (!item.isUnseen) continue
+    // Only a kind with a text to lose has something to offer.
+    if (!textsOf(item.kind).some((name) => has(item.fields, name))) continue
+    const event =
+      item.kind === "personalEvent"
+        ? item.record
+        : getEventOf(item.kind, item.fields)
+    if (event !== null && offerEvent(event)) continue
+    offerItem(item, [])
+  }
+}

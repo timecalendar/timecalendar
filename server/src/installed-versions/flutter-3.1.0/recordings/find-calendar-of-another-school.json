@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/calendars/by-token/invented-token-without-school",
+    "headers": {
+      "user-agent": "Dart/3.11 (dart:io)",
+      "accept-encoding": "gzip"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"dd-6pXJ9mPy8lzh99qE45PhiXGg2Jw\""
+    },
+    "body": {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "token": "invented-token-without-school",
+      "name": "Atelier du soir",
+      "schoolName": "Ecole du Vent",
+      "lastUpdatedAt": "2026-12-24T10:33:39.227Z",
+      "createdAt": "2026-12-24T10:33:39.447Z"
+    }
+  }
+}

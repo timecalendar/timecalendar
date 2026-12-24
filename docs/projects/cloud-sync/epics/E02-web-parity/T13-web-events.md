@@ -17,7 +17,7 @@ A student adds, changes and removes a personal event on the website, with undo, 
 
 ## Scope
 
-- Form with title, start, end, place, description and colour. The rules and defaults of the phone move to `client-core/`.
+- Form with title, start, end, place, description and colour. The rules and defaults of the phone are written in `client-core/`. The phone changes over in T55.
 - "New event" button, details view, removal with undo.
 - Personal events appear in the grid, the agenda, the search and the printed page.
 - A workspace with only personal events opens on the calendar, not on the welcome screen.
@@ -31,7 +31,7 @@ A student adds, changes and removes a personal event on the website, with undo, 
 
 ## Acceptance and verification
 
-- One table of examples for the form rules in both apps.
+- One table of examples for the form rules, on the website and against the phone's files.
 - Playwright: create without a calendar, edit, remove, undo, reload. Change of hour in March and October.
 
 ## Product QA

@@ -1,0 +1,670 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"9c377bab-d796-48a3-9c81-384e78ea1b8b\",\"token\":\"tok_twelve_0\",\"name\":\"Calendrier 1\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"3df8a880-1792-40b0-9714-fbec17c5758e\",\"token\":\"tok_twelve_1\",\"name\":\"Calendrier 2\",\"color\":\"#3B82F6\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"069f2d5e-9879-4a80-82f3-41107e0e72f8\",\"token\":\"tok_twelve_2\",\"name\":\"Calendrier 3\",\"color\":\"#10B981\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"bb5fb4b9-0197-4984-9d09-61f5ab95b978\",\"token\":\"tok_twelve_3\",\"name\":\"Calendrier 4\",\"color\":\"#F59E0B\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"1e618b7d-0d32-4c30-822d-29cd38678e78\",\"token\":\"tok_twelve_4\",\"name\":\"Calendrier 5\",\"color\":\"#8B5CF6\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"640e6090-ea80-4436-a607-dc689c8bf828\",\"token\":\"tok_twelve_5\",\"name\":\"Calendrier 6\",\"color\":\"#06B6D4\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"1f33dd8b-ca10-410b-8cf6-b5d5d027e63b\",\"token\":\"tok_twelve_6\",\"name\":\"Calendrier 7\",\"color\":\"#EF4444\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"b3bd808e-a9ef-4416-a09e-ba5b3a3148dd\",\"token\":\"tok_twelve_7\",\"name\":\"Calendrier 8\",\"color\":\"#84CC16\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"4f8e834a-0588-4d19-afba-07a7a3fdb24f\",\"token\":\"tok_twelve_8\",\"name\":\"Calendrier 9\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"0f186237-414e-4991-9b60-57a283a9eb45\",\"token\":\"tok_twelve_9\",\"name\":\"Calendrier 10\",\"color\":\"#3B82F6\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"a825c733-45ac-4918-80ec-345cc6244aaa\",\"token\":\"tok_twelve_10\",\"name\":\"Calendrier 11\",\"color\":\"#10B981\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"7da319ae-8606-4c4f-8c50-9749fb814069\",\"token\":\"tok_twelve_11\",\"name\":\"Calendrier 12\",\"color\":\"#F59E0B\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{\"tok_twelve_0\":{\"events\":[{\"uid\":\"t0\",\"title\":\"Matière 0\",\"start\":\"2026-11-02T08:00:00.000Z\",\"end\":\"2026-11-02T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_1\":{\"events\":[{\"uid\":\"t1\",\"title\":\"Matière 1\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_2\":{\"events\":[{\"uid\":\"t2\",\"title\":\"Matière 2\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_3\":{\"events\":[{\"uid\":\"t3\",\"title\":\"Matière 3\",\"start\":\"2026-11-05T08:00:00.000Z\",\"end\":\"2026-11-05T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_4\":{\"events\":[{\"uid\":\"t4\",\"title\":\"Matière 4\",\"start\":\"2026-11-06T08:00:00.000Z\",\"end\":\"2026-11-06T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_5\":{\"events\":[{\"uid\":\"t5\",\"title\":\"Matière 5\",\"start\":\"2026-11-07T08:00:00.000Z\",\"end\":\"2026-11-07T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_6\":{\"events\":[{\"uid\":\"t6\",\"title\":\"Matière 6\",\"start\":\"2026-11-08T08:00:00.000Z\",\"end\":\"2026-11-08T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_7\":{\"events\":[{\"uid\":\"t7\",\"title\":\"Matière 7\",\"start\":\"2026-11-09T08:00:00.000Z\",\"end\":\"2026-11-09T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_8\":{\"events\":[{\"uid\":\"t8\",\"title\":\"Matière 8\",\"start\":\"2026-11-10T08:00:00.000Z\",\"end\":\"2026-11-10T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_9\":{\"events\":[{\"uid\":\"t9\",\"title\":\"Matière 9\",\"start\":\"2026-11-11T08:00:00.000Z\",\"end\":\"2026-11-11T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_10\":{\"events\":[{\"uid\":\"t10\",\"title\":\"Matière 10\",\"start\":\"2026-11-12T08:00:00.000Z\",\"end\":\"2026-11-12T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_twelve_11\":{\"events\":[{\"uid\":\"t11\",\"title\":\"Matière 11\",\"start\":\"2026-11-13T08:00:00.000Z\",\"end\":\"2026-11-13T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "9c377bab-d796-48a3-9c81-384e78ea1b8b",
+        "token": "tok_twelve_0",
+        "name": "Calendrier 1",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "3df8a880-1792-40b0-9714-fbec17c5758e",
+        "token": "tok_twelve_1",
+        "name": "Calendrier 2",
+        "color": "#3B82F6",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "069f2d5e-9879-4a80-82f3-41107e0e72f8",
+        "token": "tok_twelve_2",
+        "name": "Calendrier 3",
+        "color": "#10B981",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "bb5fb4b9-0197-4984-9d09-61f5ab95b978",
+        "token": "tok_twelve_3",
+        "name": "Calendrier 4",
+        "color": "#F59E0B",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "1e618b7d-0d32-4c30-822d-29cd38678e78",
+        "token": "tok_twelve_4",
+        "name": "Calendrier 5",
+        "color": "#8B5CF6",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "640e6090-ea80-4436-a607-dc689c8bf828",
+        "token": "tok_twelve_5",
+        "name": "Calendrier 6",
+        "color": "#06B6D4",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "1f33dd8b-ca10-410b-8cf6-b5d5d027e63b",
+        "token": "tok_twelve_6",
+        "name": "Calendrier 7",
+        "color": "#EF4444",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "b3bd808e-a9ef-4416-a09e-ba5b3a3148dd",
+        "token": "tok_twelve_7",
+        "name": "Calendrier 8",
+        "color": "#84CC16",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "4f8e834a-0588-4d19-afba-07a7a3fdb24f",
+        "token": "tok_twelve_8",
+        "name": "Calendrier 9",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "0f186237-414e-4991-9b60-57a283a9eb45",
+        "token": "tok_twelve_9",
+        "name": "Calendrier 10",
+        "color": "#3B82F6",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "a825c733-45ac-4918-80ec-345cc6244aaa",
+        "token": "tok_twelve_10",
+        "name": "Calendrier 11",
+        "color": "#10B981",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "7da319ae-8606-4c4f-8c50-9749fb814069",
+        "token": "tok_twelve_11",
+        "name": "Calendrier 12",
+        "color": "#F59E0B",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_twelve_0": {
+        "events": [
+          {
+            "uid": "t0",
+            "title": "Matière 0",
+            "start": "2026-11-02T08:00:00.000Z",
+            "end": "2026-11-02T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_1": {
+        "events": [
+          {
+            "uid": "t1",
+            "title": "Matière 1",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_2": {
+        "events": [
+          {
+            "uid": "t2",
+            "title": "Matière 2",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_3": {
+        "events": [
+          {
+            "uid": "t3",
+            "title": "Matière 3",
+            "start": "2026-11-05T08:00:00.000Z",
+            "end": "2026-11-05T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_4": {
+        "events": [
+          {
+            "uid": "t4",
+            "title": "Matière 4",
+            "start": "2026-11-06T08:00:00.000Z",
+            "end": "2026-11-06T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_5": {
+        "events": [
+          {
+            "uid": "t5",
+            "title": "Matière 5",
+            "start": "2026-11-07T08:00:00.000Z",
+            "end": "2026-11-07T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_6": {
+        "events": [
+          {
+            "uid": "t6",
+            "title": "Matière 6",
+            "start": "2026-11-08T08:00:00.000Z",
+            "end": "2026-11-08T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_7": {
+        "events": [
+          {
+            "uid": "t7",
+            "title": "Matière 7",
+            "start": "2026-11-09T08:00:00.000Z",
+            "end": "2026-11-09T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_8": {
+        "events": [
+          {
+            "uid": "t8",
+            "title": "Matière 8",
+            "start": "2026-11-10T08:00:00.000Z",
+            "end": "2026-11-10T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_9": {
+        "events": [
+          {
+            "uid": "t9",
+            "title": "Matière 9",
+            "start": "2026-11-11T08:00:00.000Z",
+            "end": "2026-11-11T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_10": {
+        "events": [
+          {
+            "uid": "t10",
+            "title": "Matière 10",
+            "start": "2026-11-12T08:00:00.000Z",
+            "end": "2026-11-12T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_twelve_11": {
+        "events": [
+          {
+            "uid": "t11",
+            "title": "Matière 11",
+            "start": "2026-11-13T08:00:00.000Z",
+            "end": "2026-11-13T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {},
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": [
+    {
+      "uid": "t0",
+      "title": "Matière 0",
+      "start": "2026-11-02T08:00:00.000Z",
+      "end": "2026-11-02T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "9c377bab-d796-48a3-9c81-384e78ea1b8b:t0:2026-11-02T08:00:00.000Z",
+      "calendarId": "9c377bab-d796-48a3-9c81-384e78ea1b8b",
+      "calendarName": "Calendrier 1",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t1",
+      "title": "Matière 1",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "3df8a880-1792-40b0-9714-fbec17c5758e:t1:2026-11-03T08:00:00.000Z",
+      "calendarId": "3df8a880-1792-40b0-9714-fbec17c5758e",
+      "calendarName": "Calendrier 2",
+      "calendarColor": "#3B82F6",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t2",
+      "title": "Matière 2",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "069f2d5e-9879-4a80-82f3-41107e0e72f8:t2:2026-11-04T08:00:00.000Z",
+      "calendarId": "069f2d5e-9879-4a80-82f3-41107e0e72f8",
+      "calendarName": "Calendrier 3",
+      "calendarColor": "#10B981",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t3",
+      "title": "Matière 3",
+      "start": "2026-11-05T08:00:00.000Z",
+      "end": "2026-11-05T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "bb5fb4b9-0197-4984-9d09-61f5ab95b978:t3:2026-11-05T08:00:00.000Z",
+      "calendarId": "bb5fb4b9-0197-4984-9d09-61f5ab95b978",
+      "calendarName": "Calendrier 4",
+      "calendarColor": "#F59E0B",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t4",
+      "title": "Matière 4",
+      "start": "2026-11-06T08:00:00.000Z",
+      "end": "2026-11-06T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "1e618b7d-0d32-4c30-822d-29cd38678e78:t4:2026-11-06T08:00:00.000Z",
+      "calendarId": "1e618b7d-0d32-4c30-822d-29cd38678e78",
+      "calendarName": "Calendrier 5",
+      "calendarColor": "#8B5CF6",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t5",
+      "title": "Matière 5",
+      "start": "2026-11-07T08:00:00.000Z",
+      "end": "2026-11-07T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "640e6090-ea80-4436-a607-dc689c8bf828:t5:2026-11-07T08:00:00.000Z",
+      "calendarId": "640e6090-ea80-4436-a607-dc689c8bf828",
+      "calendarName": "Calendrier 6",
+      "calendarColor": "#06B6D4",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t6",
+      "title": "Matière 6",
+      "start": "2026-11-08T08:00:00.000Z",
+      "end": "2026-11-08T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "1f33dd8b-ca10-410b-8cf6-b5d5d027e63b:t6:2026-11-08T08:00:00.000Z",
+      "calendarId": "1f33dd8b-ca10-410b-8cf6-b5d5d027e63b",
+      "calendarName": "Calendrier 7",
+      "calendarColor": "#EF4444",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t7",
+      "title": "Matière 7",
+      "start": "2026-11-09T08:00:00.000Z",
+      "end": "2026-11-09T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "b3bd808e-a9ef-4416-a09e-ba5b3a3148dd:t7:2026-11-09T08:00:00.000Z",
+      "calendarId": "b3bd808e-a9ef-4416-a09e-ba5b3a3148dd",
+      "calendarName": "Calendrier 8",
+      "calendarColor": "#84CC16",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t8",
+      "title": "Matière 8",
+      "start": "2026-11-10T08:00:00.000Z",
+      "end": "2026-11-10T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "4f8e834a-0588-4d19-afba-07a7a3fdb24f:t8:2026-11-10T08:00:00.000Z",
+      "calendarId": "4f8e834a-0588-4d19-afba-07a7a3fdb24f",
+      "calendarName": "Calendrier 9",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t9",
+      "title": "Matière 9",
+      "start": "2026-11-11T08:00:00.000Z",
+      "end": "2026-11-11T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "0f186237-414e-4991-9b60-57a283a9eb45:t9:2026-11-11T08:00:00.000Z",
+      "calendarId": "0f186237-414e-4991-9b60-57a283a9eb45",
+      "calendarName": "Calendrier 10",
+      "calendarColor": "#3B82F6",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t10",
+      "title": "Matière 10",
+      "start": "2026-11-12T08:00:00.000Z",
+      "end": "2026-11-12T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a825c733-45ac-4918-80ec-345cc6244aaa:t10:2026-11-12T08:00:00.000Z",
+      "calendarId": "a825c733-45ac-4918-80ec-345cc6244aaa",
+      "calendarName": "Calendrier 11",
+      "calendarColor": "#10B981",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "t11",
+      "title": "Matière 11",
+      "start": "2026-11-13T08:00:00.000Z",
+      "end": "2026-11-13T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "7da319ae-8606-4c4f-8c50-9749fb814069:t11:2026-11-13T08:00:00.000Z",
+      "calendarId": "7da319ae-8606-4c4f-8c50-9749fb814069",
+      "calendarName": "Calendrier 12",
+      "calendarColor": "#F59E0B",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    }
+  ]
+}

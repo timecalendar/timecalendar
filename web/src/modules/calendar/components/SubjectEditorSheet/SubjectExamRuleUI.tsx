@@ -3,15 +3,15 @@ import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import type { SubjectExamRule } from "../../business/subjectOverrides"
+import type { SubjectExamOverride } from "@timecalendar/client-core/exams"
 
 /** Auto, always or never an exam, for every session of the subject. */
 export function SubjectExamRuleUI({
   value,
   onChange,
 }: {
-  value: SubjectExamRule
-  onChange: (rule: SubjectExamRule) => void
+  value: SubjectExamOverride
+  onChange: (rule: SubjectExamOverride) => void
 }) {
   const { t } = useTranslation("calendar")
   return (
@@ -29,7 +29,7 @@ export function SubjectExamRuleUI({
         size="small"
         aria-label={t("subjects.editor.examRuleLabel")}
         value={value}
-        onChange={(_event, rule: SubjectExamRule | null) => {
+        onChange={(_event, rule: SubjectExamOverride | null) => {
           if (rule) onChange(rule)
         }}
       >

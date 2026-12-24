@@ -1,3 +1,5 @@
+import { isExamType } from "@timecalendar/client-core/exams"
+import { MAX_TITLE_LENGTH } from "../../business/longTitles"
 import {
   EVENT_TYPES,
   type CalendarEventData,
@@ -9,13 +11,12 @@ import {
 
 // The sync endpoint relays timetables scraped from school systems: every field
 // is treated as untrusted. Malformed events are dropped (never the whole
-// calendar), strings are trimmed and bounded, and colours must be opaque
+// calendar), strings are bounded and, unless they identify a class, trimmed, and colours must be opaque
 // `#RRGGBB` hex before they can reach a style.
 
 export const DEFAULT_EVENT_COLOR = "#64748B"
 
 const MAX_EVENTS_PER_CALENDAR = 5000
-const MAX_TITLE = 300
 const MAX_TEXT = 4000
 const MAX_SHORT = 300
 const MAX_LIST = 30
@@ -50,6 +51,10 @@ const text = (value: unknown, max: number): string | null => {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed
 }
 
+/** What identifies a class is not even trimmed; null when blank. */
+const asReceived = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value : null
+
 /** A valid ISO instant, normalised, or null. */
 export const parseInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length > 64) return null
@@ -77,16 +82,18 @@ const parseTags = (value: unknown): CalendarEventTag[] =>
         .slice(0, MAX_LIST)
     : []
 
-const parseType = (value: unknown): CalendarEventType =>
-  EVENT_TYPES.includes(value as CalendarEventType)
+const parseType = (value: unknown): CalendarEventType => {
+  if (typeof value === "string" && isExamType(value)) return "exam"
+  return EVENT_TYPES.includes(value as CalendarEventType)
     ? (value as CalendarEventType)
     : "class"
+}
 
 /** One untrusted event, or null when it lacks a uid, a title or a valid range. */
 export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   if (!isRecord(raw)) return null
-  const uid = text(raw.uid, MAX_SHORT)
-  const title = text(raw.title, MAX_TITLE)
+  const uid = asReceived(raw.uid)
+  const title = asReceived(raw.title)
   const start = parseInstant(raw.startsAt)
   const end = parseInstant(raw.endsAt)
   if (!uid || !title || !start || !end) return null
@@ -94,7 +101,8 @@ export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   const fields = isRecord(raw.fields) ? raw.fields : {}
   return {
     uid,
-    title,
+    title:
+      title.length > MAX_TITLE_LENGTH ? text(title, MAX_TITLE_LENGTH)! : title,
     start,
     // A zero-length event still gets a visible block.
     end:
@@ -112,6 +120,12 @@ export function parseCalendarEvent(raw: unknown): CalendarEventData | null {
   }
 }
 
+/**
+ * Longest calendar name this browser keeps. Above the limit for a new name
+ * (`CALENDAR_NAME_MAX_LENGTH`), so names saved before it applied stay whole.
+ */
+export const STORED_CALENDAR_NAME_MAX_LENGTH = 120
+
 function parseCalendarInfo(raw: unknown): SyncedCalendarInfo | null {
   if (!isRecord(raw)) return null
   const id = text(raw.id, 100)
@@ -120,7 +134,7 @@ function parseCalendarInfo(raw: unknown): SyncedCalendarInfo | null {
   return {
     id,
     token,
-    name: text(raw.name, 120) ?? "",
+    name: text(raw.name, STORED_CALENDAR_NAME_MAX_LENGTH) ?? "",
     schoolId: text(raw.schoolId, 100),
     schoolName: text(raw.schoolName, 200),
     lastUpdatedAt: parseInstant(raw.lastUpdatedAt),

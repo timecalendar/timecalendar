@@ -1,0 +1,37 @@
+[
+  {
+    "id": "maths-7652439b-21ac-5d12-aeb0-6f49360d03f8@timecalendar.app",
+    "title": "Maths",
+    "start": "2026-09-07T06:00:00.000Z",
+    "end": "2026-09-07T08:00:00.000Z",
+    "place": "Room 1"
+  },
+  {
+    "id": "maths-6df2c08c-3cce-5267-a04c-e00bc1ed4d90@timecalendar.app",
+    "title": "Maths",
+    "start": "2026-09-14T06:00:00.000Z",
+    "end": "2026-09-14T08:00:00.000Z",
+    "place": "Room 1"
+  },
+  {
+    "id": "all-day-1",
+    "title": "Open day",
+    "start": "2026-09-11T00:00:00.000Z",
+    "end": "2026-09-12T00:00:00.000Z",
+    "place": ""
+  },
+  {
+    "id": "length-1",
+    "title": "Physics, part 1",
+    "start": "2026-10-26T08:00:00.000Z",
+    "end": "2026-10-26T09:30:00.000Z",
+    "place": "Room 2"
+  },
+  {
+    "id": "weekly-1",
+    "title": "Sport",
+    "start": "2026-09-09T12:00:00.000Z",
+    "end": "2026-09-09T14:00:00.000Z",
+    "place": "Gym"
+  }
+]

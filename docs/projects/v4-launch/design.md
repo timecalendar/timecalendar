@@ -7,6 +7,9 @@ status: approved
 
 ## Why the launch depends on the server
 
+> Update of 2026-12-23: production now runs `9aeadaf5`, which contains #706, so both routes below exist there. What
+> follows describes the state before that promotion. T01 and T03 need one more promotion.
+
 Production runs the server of 2026-12-11 (`c7e9d910`). The app on `main` needs a newer one:
 
 | What v4 says or does | Server on `main` | Server in production |
@@ -30,7 +33,7 @@ Measured on a copy of `main` ([N01](research/N01-native-parts.md)):
   misses it.
 - **`expo-secure-store` changes nothing a student or a reviewer can see:** no Face ID text, no biometric permission, and
   our backup rules stay in place.
-- **The version with accounts can still have its own update channel** when both apps hold the same native parts. One
+- **Two versions with the same native parts can still have separate update channels,** if one is needed one day. One
   configuration file separates them, on the real project.
 
 Merging T02 changes the native fingerprint, so preview testers receive a new build instead of an update.
@@ -48,3 +51,8 @@ version, without any identifier.
   `f0b96b5b9ebd`
 - Amendment (the ticket about removing a calendar belongs to Cloud sync): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- Amendment (4.0.0 contains Cloud sync and waits for it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

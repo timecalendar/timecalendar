@@ -1,8 +1,9 @@
 # TimeCalendar
 
 One pnpm workspace: `web/` (TanStack Start web app), `design/` (its design
-system), `server/` (NestJS API), `mobile/` (Expo app), `openapi/` (generated API
-clients) and `app/` (legacy Flutter app).
+system), `client-core/` (the rules web and mobile share), `server/` (NestJS API),
+`mobile/` (Expo app), `openapi/` (generated API clients) and `app/` (legacy
+Flutter app).
 
 ## Running the dev environment
 
@@ -24,6 +25,10 @@ the same ports as `server/docker-compose.yml`; when that stack already runs,
 worker-env uses it. The backend uses a throwaway Firebase key and the local
 `feature_flag` table. Configuration lives in `worker.config.mjs`.
 
+It also starts a local login server that every checkout shares (Keycloak, a
+mailbox, stand-ins for Google and Apple) and does not wait for it. Students,
+tokens for tests and how to leave it out: `server/README.md`.
+
 Mobile work still needs `pnpm run setup:worktree` (it links the Expo and
 Firebase secrets from the main checkout and installs the git hooks); see
 `mobile/AGENTS.md`.
@@ -34,6 +39,9 @@ Firebase secrets from the main checkout and installs the git hooks); see
   `web/node_modules/@lyrolab/frontend-shared/GUIDELINES.md` before changing them.
 - `server/` builds on `@lyrolab/nest-shared` (database, Redis, BullMQ queues,
   health): see `server/node_modules/@lyrolab/nest-shared/README.md`.
+- `client-core/` holds exam detection, subject keys, limits and the function that
+  finds a class again. `web/` uses it; `mobile/` still has its own copy, compared
+  by its tests. Read `client-core/README.md` before changing a rule on either side.
 - `web/` reaches the API through `@timecalendar/api-client`
   (`openapi/javascript`), generated from the server's OpenAPI document.
 
@@ -43,10 +51,10 @@ Run from the repository root:
 
 | Command               | What it runs                                                 |
 | --------------------- | ------------------------------------------------------------ |
-| `pnpm typecheck`      | TypeScript over server, design and web                       |
-| `pnpm lint:check`     | oxlint over server, design and web                           |
-| `pnpm format:check`   | oxfmt over server, design and web                            |
-| `pnpm test`           | server, design and web test suites                           |
+| `pnpm typecheck`      | TypeScript over server, design, client-core and web          |
+| `pnpm lint:check`     | oxlint over server, design, client-core and web              |
+| `pnpm format:check`   | oxfmt over server, design, client-core and web               |
+| `pnpm test`           | server, design, client-core and web test suites              |
 | `pnpm web:test`       | web unit tests (Vitest)                                      |
 | `pnpm storybook`      | Storybook for web and design on port 6006                    |
 | `pnpm test-storybook` | Storybook interaction tests (needs `pnpm storybook` running) |

@@ -5,19 +5,21 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**assistant** | [**SchoolAssistant**](SchoolAssistant.md) |  | [default to undefined]
-**fallbackAssistant** | [**SchoolAssistant**](SchoolAssistant.md) |  | [optional] [default to undefined]
 **id** | **string** |  | [default to undefined]
 **code** | **string** |  | [default to undefined]
 **name** | **string** |  | [default to undefined]
 **seoUrl** | **string** | The URL of the school landing page for SEO purposes | [optional] [default to undefined]
 **siteUrl** | **string** |  | [default to undefined]
 **imageUrl** | **string** |  | [default to undefined]
+**imageUrlDark** | **string** |  | [default to undefined]
 **intranetUrl** | **string** |  | [default to undefined]
 **visible** | **boolean** |  | [default to undefined]
 **createdAt** | **string** |  | [default to undefined]
 **updatedAt** | **string** |  | [default to undefined]
 **deletedAt** | **string** |  | [optional] [default to undefined]
+**assistant** | [**SchoolAssistant**](SchoolAssistant.md) |  | [default to undefined]
+**fallbackAssistant** | [**SchoolAssistant**](SchoolAssistant.md) |  | [optional] [default to undefined]
+**exportGuide** | [**SchoolExportGuideRefV1**](SchoolExportGuideRefV1.md) |  | [default to undefined]
 
 ## Example
 
@@ -25,19 +27,21 @@ Name | Type | Description | Notes
 import { SchoolForList } from './api';
 
 const instance: SchoolForList = {
-    assistant,
-    fallbackAssistant,
     id,
     code,
     name,
     seoUrl,
     siteUrl,
     imageUrl,
+    imageUrlDark,
     intranetUrl,
     visible,
     createdAt,
     updatedAt,
     deletedAt,
+    assistant,
+    fallbackAssistant,
+    exportGuide,
 };
 ```
 

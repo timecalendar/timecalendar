@@ -1,7 +1,7 @@
 ---
 kind: epic
 id: E02
-status: planned
+status: in-progress
 traces-to: [P02]
 depends-on: []
 ---
@@ -26,7 +26,8 @@ QA: required, on this epic, after its tickets are merged.
 | Import of three real school links, one of them with a redirect, then a refresh | T03 |
 | A new student imports a timetable, adds an event and restarts the app | T04 |
 
-Run on preprod with an Android emulator and the website.
+Run on preprod with an Android emulator and the website. On the website, at least one of the three links goes through the
+iCal tab without a school.
 
 ## Definition of done
 

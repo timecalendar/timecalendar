@@ -1,0 +1,164 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/calendar-logs/search",
+    "headers": {
+      "user-agent": "Dart/3.11 (dart:io)",
+      "content-type": "application/json",
+      "accept-encoding": "gzip"
+    },
+    "body": {
+      "tokens": [
+        "invented-token-of-a-school",
+        "invented-token-without-school"
+      ]
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"b3e6-xu6HatR1MAVYWs1tj9eIDJfxlm8\""
+    },
+    "body": [
+      {
+        "id": "44444444-4444-4444-8444-000000000000",
+        "calendarId": "22222222-2222-4222-8222-222222222222",
+        "calendarToken": "invented-token-of-a-school",
+        "calendarName": "Licence Brume",
+        "calendarChange": {
+          "oldItems": [
+            {
+              "uid": "gone",
+              "title": "Cours supprime",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "newItems": [
+            {
+              "uid": "new",
+              "title": "Nouveau cours",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "changedItems": [
+            {
+              "previousItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-02T08:00:00.000Z",
+                "endsAt": "2030-09-02T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              },
+              "newItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-03T08:00:00.000Z",
+                "endsAt": "2030-09-03T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              }
+            }
+          ]
+        },
+        "createdAt": "2025-08-31T06:00:00.000Z",
+        "updatedAt": "2025-08-31T06:00:00.000Z"
+      },
+      {
+        "id": "44444444-4444-4444-8444-000000000001",
+        "calendarId": "22222222-2222-4222-8222-222222222222",
+        "calendarToken": "invented-token-of-a-school",
+        "calendarName": "Licence Brume",
+        "calendarChange": {
+          "oldItems": [
+            {
+              "uid": "gone",
+              "title": "Cours supprime",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "newItems": [
+            {
+              "uid": "new",
+              "title": "Nouveau cours",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "changedItems": [
+            {
+              "previousItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-02T08:00:00.000Z",
+                "endsAt": "2030-09-02T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              },
+              "newItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-03T08:00:00.000Z",
+                "endsAt": "2030-09-03T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              }
+            }
+          ]
+        },
+        "createdAt": "2025-08-30T06:00:00.000Z",
+        "updatedAt": "2025-08-30T06:00:00.000Z"
+      },
+      {
+        "id": "44444444-4444-4444-8444-000000000002",
+        "calendarId": "22222222-2222-4222-8222-222222222222",
+        "calendarToken": "invented-token-of-a-school",
+        "calendarName": "Licence Brume",
+        "calendarChange": {
+          "oldItems": [
+            {
+              "uid": "gone",
+              "title": "Cours supprime",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "newItems": [
+            {
+              "uid": "new",
+              "title": "Nouveau cours",
+              "startsAt": "2030-09-02T08:00:00.000Z",
+              "endsAt": "2030-09-02T10:00:00.000Z",
+              "location": "Salle Cumulus"
+            }
+          ],
+          "changedItems": [
+            {
+              "previousItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-02T08:00:00.000Z",
+                "endsAt": "2030-09-02T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              },
+              "newItem": {
+                "uid": "moved",
+                "title": "Cours deplace",
+                "startsAt": "2030-09-03T08:00:00.000Z",
+                "endsAt": "2030-09-03T10:00:00.000Z",
+                "location": "Salle Cumulus"
+              }
+            }
+          ]
+        },
+        "createdAt": "2025-08-29T06:00:00.000Z",
+        "updatedAt": "2025-08-29T06:00:00.000Z"
+      }
+    ]
+  }
+}

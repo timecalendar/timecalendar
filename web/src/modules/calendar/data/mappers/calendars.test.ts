@@ -62,10 +62,10 @@ describe("sanitizeHexColor", () => {
 })
 
 describe("parseCalendarEvent", () => {
-  it("keeps a valid event, trimmed and sanitized", () => {
+  it("keeps a valid event, sanitized, with its title as received", () => {
     expect(parseCalendarEvent(rawEvent())).toEqual({
       uid: "evt-1",
-      title: "Bases de données",
+      title: "  Bases de données  ",
       start: "2026-12-14T08:30:00.000Z",
       end: "2026-12-14T10:30:00.000Z",
       allDay: false,
@@ -111,9 +111,27 @@ describe("parseCalendarEvent", () => {
     expect(event?.end).toBe("2026-12-14T09:00:00.000Z")
   })
 
+  it("reads an exam type whatever its case and spaces", () => {
+    expect(parseCalendarEvent(rawEvent({ type: " Exam " }))?.type).toBe("exam")
+  })
+
+  it("keeps an id and a title as received", () => {
+    const received = { uid: " C-1 ", title: ` ${"x".repeat(1000)} ` }
+    expect(parseCalendarEvent(rawEvent(received))).toMatchObject(received)
+  })
+
   it("bounds very long strings", () => {
-    const event = parseCalendarEvent(rawEvent({ title: "x".repeat(1000) }))
-    expect(event?.title.length).toBeLessThanOrEqual(300)
+    const event = parseCalendarEvent(
+      rawEvent({ title: "x".repeat(5000), location: "x".repeat(5000) }),
+    )
+    expect(event?.title).toHaveLength(2000)
+    expect(event?.location).toHaveLength(300)
+  })
+
+  // A cut id must stay above the limit: under it, it would name another class.
+  it("keeps an id of any length", () => {
+    const uid = "é".repeat(5000)
+    expect(parseCalendarEvent(rawEvent({ uid }))?.uid).toBe(uid)
   })
 })
 
