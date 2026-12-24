@@ -74,15 +74,16 @@ test("every backend-bound SQLite table is wiped by the backend reset", () => {
   ].map((match) => match[1])
   // Tables that must survive an environment switch.
   const durable = new Set(["legacyMigrationRun", "legacyMigrationReportOutbox"])
-  const resetBody = reset.slice(reset.indexOf("interface BackendResetTables"))
+  const resetList = /const BACKEND_BOUND_TABLES = \[([^\]]*)\]/.exec(reset)?.[1]
+  assert.ok(resetList, "BACKEND_BOUND_TABLES not found in reset.ts")
   const missing = tables.filter(
     (table) =>
-      !durable.has(table) && !new RegExp(`\\b${table}\\b`).test(resetBody),
+      !durable.has(table) && !new RegExp(`\\b${table}\\b`).test(resetList),
   )
   assert.ok(tables.length > durable.size, "schema.ts tables not found")
   assert.deepEqual(
     missing,
     [],
-    "Add the table to BackendResetTables and resetBackendDatabase(), or list it as durable here.",
+    "Add the table to BACKEND_BOUND_TABLES, or list it as durable here.",
   )
 })
