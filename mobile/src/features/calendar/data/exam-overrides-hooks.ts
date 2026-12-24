@@ -1,57 +1,56 @@
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+
+import {
+  type MarkUndo,
+  removeLostExam,
+  setClassExam,
+  setSubjectExam,
+  undoMarks,
+} from "@/features/class-marks/data"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
-import { useParsedStoredString } from "@/storage"
 
-import {
-  EXAM_OVERRIDES_KEYS,
-  type ExamOverridesSet,
-  parseExamOverrides,
-} from "./exam-overrides"
-import {
-  clearExamBySubject,
-  clearExamByUid,
-  dismissExamBySubject,
-  dismissExamByUid,
-  markExamBySubject,
-  markExamByUid,
-  restoreExamOverrides,
-} from "./exam-overrides-store"
-
-/** Reactive local exam overrides over the @/storage MMKV seam. */
-export function useExamOverrides(): ExamOverridesSet {
-  return useParsedStoredString(EXAM_OVERRIDES_KEYS.set, parseExamOverrides)
-}
+/** What takes the action back, nothing when it was not saved. */
+type Saved = MarkUndo | undefined
 
 export interface ExamOverrideActions {
-  markByUid: (uid: string) => boolean
-  dismissByUid: (uid: string) => boolean
-  clearByUid: (uid: string) => boolean
-  markBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
-  dismissBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
-  clearBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
-  restoreSnapshot: (snapshot: ExamOverridesSet) => boolean
+  markByUid: (uid: string) => Saved
+  dismissByUid: (uid: string) => Saved
+  /** The class follows its subject again, then the detection. */
+  clearByUid: (uid: string) => Saved
+  /** `uidToClear`: the class it was done from loses the mark of its own. */
+  markBySubject: (key: SubjectKey, uidToClear?: string) => Saved
+  dismissBySubject: (key: SubjectKey, uidToClear?: string) => Saved
+  clearBySubject: (key: SubjectKey, uidToClear?: string) => Saved
+  /** `key`: the record of a mark whose class is gone. */
+  removeLost: (key: string) => Saved
+  /** Takes back one action, and leaves every mark made since. */
+  undo: (edits: MarkUndo) => boolean
   failed: boolean
 }
 
+/** What a screen does with the exam marks. A failure is reported here. */
 export function useExamOverrideActions(): ExamOverrideActions {
   const { run, failed } = useRecordedAction("exam-overrides")
-
+  const save = (action: string, write: () => MarkUndo): Saved => {
+    let edits: Saved
+    run(action, () => {
+      edits = write()
+    })
+    return edits
+  }
   return {
-    markByUid: (uid: string) => run("markByUid", () => markExamByUid(uid)),
-    dismissByUid: (uid: string) =>
-      run("dismissByUid", () => dismissExamByUid(uid)),
-    clearByUid: (uid: string) => run("clearByUid", () => clearExamByUid(uid)),
-    markBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("markBySubject", () => markExamBySubject(rawTitleOrKey, uidToClear)),
-    dismissBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("dismissBySubject", () =>
-        dismissExamBySubject(rawTitleOrKey, uidToClear),
-      ),
-    clearBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("clearBySubject", () =>
-        clearExamBySubject(rawTitleOrKey, uidToClear),
-      ),
-    restoreSnapshot: (snapshot: ExamOverridesSet) =>
-      run("restoreSnapshot", () => restoreExamOverrides(snapshot)),
+    markByUid: (uid) => save("markByUid", () => setClassExam(uid, "forced")),
+    dismissByUid: (uid) =>
+      save("dismissByUid", () => setClassExam(uid, "dismissed")),
+    clearByUid: (uid) => save("clearByUid", () => setClassExam(uid, null)),
+    markBySubject: (key, uid) =>
+      save("markBySubject", () => setSubjectExam(key, "forced", uid)),
+    dismissBySubject: (key, uid) =>
+      save("dismissBySubject", () => setSubjectExam(key, "dismissed", uid)),
+    clearBySubject: (key, uid) =>
+      save("clearBySubject", () => setSubjectExam(key, null, uid)),
+    removeLost: (key) => save("removeLost", () => removeLostExam(key)),
+    undo: (edits) => run("undo", () => undoMarks(edits)),
     failed,
   }
 }

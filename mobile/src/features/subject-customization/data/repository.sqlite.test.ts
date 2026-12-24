@@ -1,47 +1,49 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { openDrizzleTestDatabase } from "@/test-support/drizzle-sqlite"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
-import type { SubjectOverride } from "./types"
+import { db, subjectOverrides, writeSyncOperations } from "@/db"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
-// The subject_overrides repository against REAL SQLite (the committed
-// migrations on node:sqlite, through Drizzle's sqlite-proxy driver): the
-// upsert's conflict target, the delete, the `1 = 1` reset and the GROUP BY
-// occurrence read all execute as SQL. The headline proof is the sync story: a
-// customization survives calendar_events being dropped and replaced with new
-// rows (new uids) for the same course, and applies to every occurrence.
-
-const mockSqlite = openDrizzleTestDatabase()
-
-jest.mock("@/db", () => ({
-  ...jest.requireActual<object>("@/db/schema"),
-  ...jest.requireActual<object>("drizzle-orm"),
-  ...jest.requireActual<object>("@/db/mappers"),
-  db: mockSqlite.db,
-}))
-
-// Required lazily so the hoisted @/db mock sees `mockSqlite` assigned.
-const {
+import { applySubjectOverride, toSubjectOverrideMap } from "./apply"
+import {
   deleteSubjectOverride,
   listSubjectOccurrences,
   listSubjectOverrides,
   resetAllSubjectOverrides,
   saveSubjectOverride,
-  upsertSubjectOverride,
-} =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./repository") as typeof import("./repository")
-const { applySubjectOverride, toSubjectOverrideMap } =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./apply") as typeof import("./apply")
-const { buildSubjectList } =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./subjects") as typeof import("./subjects")
+} from "./repository"
+import { buildSubjectList } from "./subjects"
+import type { SubjectOverride } from "./types"
+
+// The subject_overrides repository against REAL SQLite. The headline proof is the
+// sync story: a customization survives calendar_events being dropped and replaced
+// with new rows (new uids) for the same course, and applies to every occurrence.
+
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+
+beforeEach(() => {
+  clearAppDatabase(database)
+})
 
 const NOW = new Date("2026-12-11T08:00:00.000Z")
 
 function insertEvent(uid: string, title: string, color = "#1E88E5"): void {
-  mockSqlite.database
+  database.sqlite
     .prepare(
       `INSERT INTO calendar_events (uid, title, color, group_color, starts_at, ends_at, exported_at, location, description, all_day, teachers, tags, fields, type, user_calendar_id)
        VALUES (?, ?, ?, '#0D47A1', '2026-12-14T08:00:00.000Z', '2026-12-14T10:00:00.000Z', '2026-12-11T07:00:00.000Z', NULL, NULL, 0, '[]', '[]', NULL, 'td', 'cal-1')`,
@@ -53,7 +55,7 @@ function insertEvent(uid: string, title: string, color = "#1E88E5"): void {
 function replaceCalendarEvents(
   events: readonly { uid: string; title: string; color?: string }[],
 ): void {
-  mockSqlite.database.exec("DELETE FROM calendar_events WHERE 1 = 1")
+  database.sqlite.exec("DELETE FROM calendar_events WHERE 1 = 1")
   for (const event of events) insertEvent(event.uid, event.title, event.color)
 }
 
@@ -70,98 +72,120 @@ function override(partial: Partial<SubjectOverride> = {}): SubjectOverride {
   }
 }
 
-beforeEach(() => {
-  mockSqlite.database.exec("DELETE FROM subject_overrides WHERE 1 = 1")
-  mockSqlite.database.exec("DELETE FROM calendar_events WHERE 1 = 1")
-})
+const LATER = new Date("2026-12-12T08:00:00.000Z")
 
-afterAll(() => {
-  mockSqlite.database.close()
-})
+const rows = () =>
+  db
+    .select()
+    .from(subjectOverrides)
+    .orderBy(subjectOverrides.normalizedKey)
+    .all()
+
+function seedOverride(
+  partial: Partial<SubjectOverride> = {},
+  marks: { hidden?: boolean; exam?: string } = {},
+): void {
+  const { updatedAt, ...fields } = override(partial)
+  db.insert(subjectOverrides)
+    .values({ ...fields, ...marks, updatedAt: updatedAt.toISOString() })
+    .run()
+}
 
 describe("subject overrides repository (real SQLite)", () => {
-  it("round-trips an override through the row mappers", async () => {
-    await upsertSubjectOverride(override())
-
-    await expect(listSubjectOverrides()).resolves.toEqual([override()])
-    expect(
-      mockSqlite.database.prepare("SELECT * FROM subject_overrides").all(),
-    ).toMatchObject([
+  it("saves an edit, cleaned, and reads it back", async () => {
+    await saveSubjectOverride(
       {
-        normalized_key: "inf3042_gr2_td_s1",
-        raw_title: "INF3042_GR2_TD_S1",
-        custom_title: "Algorithmique",
-        custom_color: "#1565C0",
+        key: "inf3042_gr2_td_s1",
+        rawTitle: "  INF3042_GR2_TD_S1 ",
+        customTitle: " Algorithmique ",
+        customColor: "#1565c0",
         emoji: "💻",
         note: "Bât. Nautibus, apporter PC",
-        updated_at: "2026-12-11T08:00:00.000Z",
       },
-    ])
-  })
-
-  it("upserts on the normalized key instead of inserting a duplicate", async () => {
-    await upsertSubjectOverride(override())
-    await upsertSubjectOverride(
-      override({
-        customTitle: "Algo avancée",
-        customColor: undefined,
-        emoji: undefined,
-        updatedAt: new Date("2026-12-12T08:00:00.000Z"),
-      }),
+      NOW,
     )
-
-    const rows = await listSubjectOverrides()
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({
-      customTitle: "Algo avancée",
-      customColor: undefined,
-      emoji: undefined,
-      note: "Bât. Nautibus, apporter PC",
-    })
-    expect(rows[0]?.updatedAt.toISOString()).toBe("2026-12-12T08:00:00.000Z")
-  })
-
-  it("deletes one override and resets all of them", async () => {
-    await upsertSubjectOverride(override())
-    await upsertSubjectOverride(
-      override({ normalizedKey: "mat101", rawTitle: "MAT101" }),
-    )
-
-    await deleteSubjectOverride("mat101")
-    expect((await listSubjectOverrides()).map((o) => o.normalizedKey)).toEqual([
-      "inf3042_gr2_td_s1",
-    ])
-
-    await resetAllSubjectOverrides()
-    await expect(listSubjectOverrides()).resolves.toEqual([])
-  })
-
-  it("saveSubjectOverride writes a customization and clears an empty one", async () => {
-    await expect(
-      saveSubjectOverride(
-        { rawTitle: "  INF3042_GR2_TD_S1 ", customTitle: " Algorithmique " },
-        NOW,
-      ),
-    ).resolves.toBe("saved")
-    expect(await listSubjectOverrides()).toEqual([
+    expect(await listSubjectOverrides()).toEqual([override()])
+    expect(rows()).toMatchObject([
       {
         normalizedKey: "inf3042_gr2_td_s1",
         rawTitle: "INF3042_GR2_TD_S1",
-        customTitle: "Algorithmique",
-        customColor: undefined,
-        emoji: undefined,
-        note: undefined,
-        updatedAt: NOW,
+        customColor: "#1565C0",
+        updatedAt: NOW.toISOString(),
       },
     ])
+  })
 
-    await expect(
-      saveSubjectOverride(
-        { rawTitle: "INF3042_GR2_TD_S1", customTitle: "  ", note: "" },
-        NOW,
-      ),
-    ).resolves.toBe("cleared")
-    await expect(listSubjectOverrides()).resolves.toEqual([])
+  it("saves only the fields an edit names", async () => {
+    seedOverride()
+    await saveSubjectOverride(
+      {
+        key: "inf3042_gr2_td_s1",
+        rawTitle: "INF3042_GR2_TD_S1 ",
+        customTitle: "Algo avancée",
+        emoji: undefined,
+      },
+      LATER,
+    )
+    expect(await listSubjectOverrides()).toEqual([
+      override({
+        customTitle: "Algo avancée",
+        emoji: undefined,
+        updatedAt: LATER,
+      }),
+    ])
+  })
+
+  it("saves an edit on the row it opened, when the title now gives another key", async () => {
+    seedOverride({ normalizedKey: "old key" })
+    await saveSubjectOverride({
+      key: "old key",
+      rawTitle: "INF3042_GR2_TD_S1",
+      note: "Salle 4",
+    })
+    expect(rows()).toMatchObject([
+      { normalizedKey: "old key", note: "Salle 4" },
+    ])
+  })
+
+  it("does not start a row for an edit that fills nothing", async () => {
+    await saveSubjectOverride({ key: "mat101", rawTitle: "MAT101", note: " " })
+    expect(toSubjectOverrideMap(await listSubjectOverrides()).size).toBe(0)
+  })
+
+  it("resets one subject, then all of them", async () => {
+    seedOverride()
+    seedOverride({ normalizedKey: "mat101", rawTitle: "MAT101" })
+
+    await deleteSubjectOverride("mat101")
+    expect([
+      ...toSubjectOverrideMap(await listSubjectOverrides()).keys(),
+    ]).toEqual(["inf3042_gr2_td_s1"])
+
+    await resetAllSubjectOverrides()
+    expect(toSubjectOverrideMap(await listSubjectOverrides()).size).toBe(0)
+  })
+
+  it("case 40: resets only the subjects known here, while another device adds one", async () => {
+    seedOverride()
+    seedOverride({ normalizedKey: "mat101", rawTitle: "MAT101" })
+    const added = { title: "Chimie", color: "#2E7D32", note: "Blouse" }
+    const reset = resetAllSubjectOverrides()
+    writeSyncOperations([
+      { do: "put", kind: "subject", record: "chi201", fields: added },
+    ])
+    await reset
+
+    const known = { customTitle: null, customColor: null, emoji: null }
+    expect(rows()).toMatchObject([
+      {
+        normalizedKey: "chi201",
+        customTitle: "Chimie",
+        customColor: "#2E7D32",
+        note: "Blouse",
+      },
+      { normalizedKey: "inf3042_gr2_td_s1", ...known, note: null },
+      { normalizedKey: "mat101", ...known, note: null },
+    ])
   })
 
   it("counts occurrences per (title, color) with one GROUP BY read", async () => {
@@ -189,6 +213,7 @@ describe("survival across a calendar_events drop+replace sync", () => {
     insertEvent("sync1-b", "INF3042_GR2_TD_S1")
     await saveSubjectOverride(
       {
+        key: "inf3042_gr2_td_s1",
         rawTitle: "INF3042_GR2_TD_S1",
         customTitle: "Algorithmique",
         customColor: "#1565C0",
@@ -211,7 +236,7 @@ describe("survival across a calendar_events drop+replace sync", () => {
     expect(overrides).toHaveLength(1)
     const map = toSubjectOverrideMap(overrides)
 
-    const events = mockSqlite.database
+    const events = database.sqlite
       .prepare("SELECT uid, title, color FROM calendar_events ORDER BY uid")
       .all() as { uid: string; title: string; color: string }[]
     const effective = events.map((event) => ({
@@ -245,7 +270,11 @@ describe("survival across a calendar_events drop+replace sync", () => {
   it("keeps an override whose course left the feed, listed so it can be reset", async () => {
     insertEvent("a", "INF3042_GR2_TD_S1")
     await saveSubjectOverride(
-      { rawTitle: "INF3042_GR2_TD_S1", customTitle: "Algorithmique" },
+      {
+        key: "inf3042_gr2_td_s1",
+        rawTitle: "INF3042_GR2_TD_S1",
+        customTitle: "Algorithmique",
+      },
       NOW,
     )
 
@@ -277,7 +306,7 @@ function insertRawOverride(row: {
   note?: string | null
   updatedAt?: string
 }): void {
-  mockSqlite.database
+  database.sqlite
     .prepare(
       `INSERT INTO subject_overrides (normalized_key, raw_title, custom_title, custom_color, emoji, note, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -327,11 +356,19 @@ describe("a semester-sized feed (real SQLite)", () => {
   it("folds 560 drifted occurrences into exactly 80 subjects, in a stable order", async () => {
     seedSemester("forward")
     await saveSubjectOverride(
-      { rawTitle: code(42), customTitle: "Zoologie" },
+      {
+        key: normalizeSubjectKey(code(42)),
+        rawTitle: code(42),
+        customTitle: "Zoologie",
+      },
       NOW,
     )
     await saveSubjectOverride(
-      { rawTitle: code(7), customColor: "#2E7D32" },
+      {
+        key: normalizeSubjectKey(code(7)),
+        rawTitle: code(7),
+        customColor: "#2E7D32",
+      },
       NOW,
     )
 
@@ -464,10 +501,14 @@ describe("corrupt stored overrides (real SQLite)", () => {
 })
 
 describe("the full lifecycle of one customization", () => {
-  const FEED = { title: "INF3042_GR2_TD_S1", color: "#1E88E5" }
+  const FEED = {
+    key: "inf3042_gr2_td_s1",
+    title: "INF3042_GR2_TD_S1",
+    color: "#1E88E5",
+  }
 
   async function effectiveOf(uid: string) {
-    const row = mockSqlite.database
+    const row = database.sqlite
       .prepare("SELECT title, color FROM calendar_events WHERE uid = ?")
       .get(uid) as { title: string; color: string }
     return applySubjectOverride(
@@ -479,7 +520,12 @@ describe("the full lifecycle of one customization", () => {
   it("creates, survives a sync, updates, then deletes back to the exact feed values", async () => {
     insertEvent("sync1", FEED.title, FEED.color)
     await saveSubjectOverride(
-      { rawTitle: FEED.title, customTitle: "Algorithmique", emoji: "💻" },
+      {
+        key: FEED.key,
+        rawTitle: FEED.title,
+        customTitle: "Algorithmique",
+        emoji: "💻",
+      },
       NOW,
     )
     expect(await effectiveOf("sync1")).toMatchObject({
@@ -495,10 +541,12 @@ describe("the full lifecycle of one customization", () => {
       emoji: "💻",
     })
 
-    // An edit from the editor replaces every field (the emoji is cleared).
+    // An edit that names three fields: the emoji is cleared.
     await saveSubjectOverride(
       {
+        key: FEED.key,
         rawTitle: FEED.title,
+        emoji: undefined,
         customTitle: "Algo avancée",
         customColor: "#6a1b9a",
       },
@@ -522,64 +570,53 @@ describe("the full lifecycle of one customization", () => {
       originalTitle: FEED.title,
       key: "inf3042_gr2_td_s1",
     })
-    expect(
-      mockSqlite.database
-        .prepare("SELECT COUNT(*) AS n FROM subject_overrides")
-        .get(),
-    ).toEqual({ n: 0 })
   })
 
-  // Until the write function handles these two (T43).
   describe("a row that also holds marks", () => {
-    const mark = (key: string, hidden: number | null, exam: string | null) =>
-      mockSqlite.database
-        .prepare(
-          "UPDATE subject_overrides SET hidden = ?, exam = ? WHERE normalized_key = ?",
-        )
-        .run(hidden, exam, key)
-    const rows = () =>
-      mockSqlite.database
-        .prepare(
-          "SELECT normalized_key, raw_title, custom_title, custom_color, emoji, note, hidden, exam FROM subject_overrides ORDER BY 1",
-        )
-        .all()
     const emptied = (
-      key: string,
-      hidden: number | null,
+      normalizedKey: string,
+      hidden: boolean | null,
       exam: string | null,
     ) => ({
-      normalized_key: key,
-      raw_title: "INF3042_GR2_TD_S1",
-      custom_title: null,
-      custom_color: null,
+      normalizedKey,
+      rawTitle: "INF3042_GR2_TD_S1",
+      customTitle: null,
+      customColor: null,
       emoji: null,
       note: null,
       hidden,
       exam,
     })
+    const reset = [
+      emptied("exam", null, "forced"),
+      emptied("hidden", false, null),
+    ]
 
-    beforeEach(async () => {
-      for (const normalizedKey of ["exam", "hidden", "none"])
-        await upsertSubjectOverride(override({ normalizedKey }))
-      mark("exam", null, "forced")
-      mark("hidden", 0, null)
+    beforeEach(() => {
+      seedOverride({ normalizedKey: "exam" }, { exam: "forced" })
+      seedOverride({ normalizedKey: "hidden" }, { hidden: false })
     })
 
     it("is emptied, and keeps its marks", async () => {
-      for (const key of ["exam", "hidden", "none"])
-        await deleteSubjectOverride(key)
-      expect(rows()).toEqual([
-        emptied("exam", null, "forced"),
-        emptied("hidden", 0, null),
-      ])
+      for (const key of ["exam", "hidden"]) await deleteSubjectOverride(key)
+      expect(rows()).toMatchObject(reset)
       expect(toSubjectOverrideMap(await listSubjectOverrides()).size).toBe(0)
     })
 
     it("keeps them when every subject is reset", async () => {
       await resetAllSubjectOverrides()
-      expect(rows()).toEqual([
-        emptied("exam", null, "forced"),
-        emptied("hidden", 0, null),
+      expect(rows()).toMatchObject(reset)
+    })
+
+    it("keeps them when a field is saved", async () => {
+      await saveSubjectOverride({
+        key: "exam",
+        rawTitle: "INF3042_GR2_TD_S1",
+        note: undefined,
+      })
+      expect(rows()).toMatchObject([
+        { normalizedKey: "exam", note: null, exam: "forced" },
+        { normalizedKey: "hidden", hidden: false },
       ])
     })
   })

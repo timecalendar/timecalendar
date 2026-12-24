@@ -1,27 +1,23 @@
 import {
-  and,
   calendarEvents,
   db,
-  eq,
-  isNotNull,
-  isNull,
-  or,
+  readRecord,
   sql,
+  type StudentEdit,
   subjectOverrides,
+  writeStudentEdits,
 } from "@/db"
 
-import { normalizeSubjectKey } from "./normalize"
 import type { SubjectOccurrenceRow } from "./subjects"
 import {
-  buildSubjectOverride,
+  cleanSubjectFields,
   rowToSubjectOverride,
+  type SubjectEdit,
   type SubjectOverride,
-  type SubjectOverrideInput,
-  subjectOverrideToRow,
 } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions (R-2, like the
-// event-checklists repository). The ONLY @/db write site for subject_overrides.
+// event-checklists repository). The write site of the name, color, emoji and note.
 // The table is never touched by the calendar sync: calendar_events is dropped
 // and replaced, subject_overrides is keyed by normalized title and applied at
 // read time, so an override outlives every sync by construction.
@@ -31,78 +27,61 @@ export async function listSubjectOverrides(): Promise<SubjectOverride[]> {
   return rows.map(rowToSubjectOverride)
 }
 
-/** Insert or replace the override stored under its normalized key. */
-export async function upsertSubjectOverride(
-  override: SubjectOverride,
-): Promise<void> {
-  const row = subjectOverrideToRow(override)
-  await db
-    .insert(subjectOverrides)
-    .values(row)
-    .onConflictDoUpdate({
-      target: subjectOverrides.normalizedKey,
-      set: {
-        rawTitle: row.rawTitle,
-        customTitle: row.customTitle,
-        customColor: row.customColor,
-        emoji: row.emoji,
-        note: row.note,
-        updatedAt: row.updatedAt,
-      },
-    })
-}
-
-// A row can also hold the marks of the subject (hidden, exam), written by the
-// write function. Those stay: only the customization goes, and the row with it
-// when nothing else is in it.
-async function clearOverrides(where = sql`1 = 1`): Promise<void> {
-  const { hidden, exam, fieldStates } = subjectOverrides
-  await db
-    .update(subjectOverrides)
-    .set({
-      customTitle: null,
-      customColor: null,
-      emoji: null,
-      note: null,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(
-      and(
-        where,
-        or(isNotNull(hidden), isNotNull(exam), isNotNull(fieldStates)),
-      ),
-    )
-  await db
-    .delete(subjectOverrides)
-    .where(and(where, isNull(hidden), isNull(exam), isNull(fieldStates)))
-}
+/** The edit of a reset. The exam and hidden marks of the subject stay. */
+const reset = (record: string): StudentEdit => ({
+  do: "change",
+  kind: "subject",
+  record,
+  fields: { title: null, color: null, emoji: null, note: null },
+})
 
 export async function deleteSubjectOverride(
   normalizedKey: string,
 ): Promise<void> {
-  await clearOverrides(eq(subjectOverrides.normalizedKey, normalizedKey))
+  writeStudentEdits([reset(normalizedKey)])
 }
 
+/** Every subject this phone knows, and no other one of the account. */
 export async function resetAllSubjectOverrides(): Promise<void> {
-  await clearOverrides()
+  db.transaction((tx) => {
+    const rows = tx
+      .select({ key: subjectOverrides.normalizedKey })
+      .from(subjectOverrides)
+      .all()
+    writeStudentEdits(
+      rows.map(({ key }) => reset(key)),
+      { tx },
+    )
+  })
 }
 
-/**
- * Persist an editor submission: write the override, or delete the row when the
- * submission customizes nothing (so a cleared form leaves no empty row behind).
- */
+/** Saves the fields that the edit names, and leaves the others as they are now. */
 export async function saveSubjectOverride(
-  input: SubjectOverrideInput,
+  { key, ...input }: SubjectEdit,
   now: Date = new Date(),
-): Promise<"saved" | "cleared"> {
-  const override = buildSubjectOverride(input, now)
-  if (override === null) {
-    // A blank title also builds null; deleting the "" key is a harmless no-op.
-    await deleteSubjectOverride(normalizeSubjectKey(input.rawTitle))
-    return "cleared"
-  }
-  await upsertSubjectOverride(override)
-  return "saved"
+): Promise<void> {
+  const fields = cleanSubjectFields(input)
+  const isFilled = Object.values(fields).some((value) => value !== null)
+  db.transaction((tx) => {
+    // The feed's title is kept once, for a course that leaves the feed.
+    const isTitleKnown =
+      readRecord("subject", key, { tx })?.rawTitle !== undefined
+    writeStudentEdits(
+      [
+        {
+          do: "change",
+          kind: "subject",
+          record: key,
+          fields: {
+            ...fields,
+            ...(isFilled &&
+              !isTitleKnown && { rawTitle: input.rawTitle.trim() }),
+          },
+        },
+      ],
+      { tx, now },
+    )
+  })
 }
 
 // The (title, color) groups of the synced cache, counted — the manager's input.

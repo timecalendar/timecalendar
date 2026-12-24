@@ -36,6 +36,11 @@ jest.mock("@/features/school-selection/data", () => ({
   useSchools: jest.fn(),
 }))
 
+const mockOffersSignIn = jest.fn(() => false)
+jest.mock("@/features/account", () => ({
+  useOffersFirstLaunchSignIn: () => mockOffersSignIn(),
+}))
+
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "light"),
 }))
@@ -123,6 +128,7 @@ const ready = (
 beforeEach(() => {
   mockInsets = { top: 0, right: 0, bottom: 0, left: 0 }
   mockUseColorScheme.mockReturnValue("light")
+  mockOffersSignIn.mockReturnValue(false)
   mockPush.mockClear()
   mockDismiss.mockClear()
   mockUseLocalSearchParams.mockReturnValue({})
@@ -265,6 +271,41 @@ describe("SchoolPickerScreen", () => {
     )
     fireEvent.press(action)
     expect(mockPush).toHaveBeenCalledWith("/onboarding/institution-name")
+  })
+
+  it("offers a student who has an account to sign in, under the missing school", async () => {
+    mockOffersSignIn.mockReturnValue(true)
+    mockUseSchools.mockReturnValue(
+      ready([{ id: "a", name: "Alpha University", imageUrl: "" }]),
+    )
+    const view = await render(<SchoolPickerScreen />)
+    expect(
+      view
+        .getAllByRole("button")
+        .map((button) => button.props.accessibilityLabel),
+    ).toEqual([
+      expect.stringContaining("I can't find my school"),
+      "I already have a TimeCalendar account",
+      "Alpha University",
+    ])
+    await fireEvent.press(view.getByTestId("onboarding-school-account"))
+    expect(mockPush).toHaveBeenCalledWith("/account")
+  })
+
+  it.each([
+    ["the server or the installation says no", false, {}],
+    ["opened from Home", true, { source: "home" }],
+    ["opened to add a calendar", true, { source: "calendar-management" }],
+  ])("has no line about an account when %s", async (_name, offers, params) => {
+    mockOffersSignIn.mockReturnValue(offers)
+    mockUseLocalSearchParams.mockReturnValue(params)
+    mockUseSchools.mockReturnValue(
+      ready([{ id: "a", name: "Alpha University", imageUrl: "" }]),
+    )
+    const view = await render(<SchoolPickerScreen />)
+    expect(view.getByTestId("onboarding-school-missing")).toBeOnTheScreen()
+    expect(view.queryByTestId("onboarding-school-account")).toBeNull()
+    expect(view.queryByText(/account/i)).toBeNull()
   })
 
   describe.each(["ios", "android"] as const)("rhythm on %s", (os) => {

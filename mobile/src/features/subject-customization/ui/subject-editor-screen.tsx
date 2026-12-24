@@ -1,4 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
@@ -16,16 +17,20 @@ import { SubjectEditor } from "./subject-editor"
 // its form would start empty and a Save would erase the customization. While
 // pending, on a failed read, or for a key that matches nothing, a status page
 // with its own Cancel stands in (the personal-event form's G3-M11 posture).
-// The editor's key carries the override's stamp, so a write landing from
-// elsewhere re-seeds the form instead of being overwritten by stale state.
+// It then stays as it opened, whatever arrives: the student keeps what is typed,
+// and a save writes only the fields they changed. That holds for a course that
+// leaves the calendars meanwhile.
 export function SubjectEditorScreen() {
   const { t } = useTranslation()
   const params = useLocalSearchParams<{ key?: string | string[] }>()
   const key = firstParam(params.key) ?? ""
   const { subjects, loaded, error } = useDistinctSubjects()
-  const entry = loaded
+  const found = loaded
     ? subjects.find((candidate) => candidate.key === key)
     : undefined
+  const [opened, setOpened] = useState(found)
+  if (found !== undefined && found.key !== opened?.key) setOpened(found)
+  const entry = found ?? (opened?.key === key ? opened : undefined)
 
   return (
     <>
@@ -47,10 +52,7 @@ export function SubjectEditorScreen() {
       >
         {(layout) =>
           entry !== undefined ? (
-            <SubjectEditor
-              key={`${entry.key}@${entry.override?.updatedAt.toISOString() ?? "none"}`}
-              entry={entry}
-            />
+            <SubjectEditor key={entry.key} entry={entry} />
           ) : (
             <View style={[layout.laneStyle, styles.statusLane]}>
               {error !== undefined ? (

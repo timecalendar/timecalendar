@@ -233,9 +233,32 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     },
   },
   {
+    name: "keeps a task whose event leaves, when it gets another event",
+    run: async ({ storage }) => {
+      await apply(storage, { do: "put", ...EVENT }, { do: "put", ...TASK })
+      const other: LocalRecord = {
+        ...EVENT,
+        record: "77777777-7777-4777-8777-777777777777",
+      }
+      const owner = { personalEvent: other.record }
+      // Two equal events become one, in the order that a comparison gives.
+      await apply(
+        storage,
+        { do: "remove", kind: EVENT.kind, record: EVENT.record },
+        { do: "put", ...other },
+        { do: "put", kind: TASK.kind, record: TASK.record, fields: { owner } },
+      )
+      const { records } = await storage.read("all")
+      expectSame("records", byRecord(records), [
+        { ...TASK, fields: { ...TASK.fields, owner } },
+        other,
+      ])
+    },
+  },
+  {
     name: "keeps the kinds and the fields of a newer version as they came",
     run: async ({ storage }) => {
-      const newer = [
+      const newer: readonly LocalRecord[] = [
         { ...EVENT, fields: { ...EVENT.fields, mood: { value: [1, null] } } },
         { kind: "grade", record: "algèbre", fields: { value: 15.5 } },
       ]
@@ -370,6 +393,18 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("answers", answers.toSorted(), ["applied", "stale"])
       const { records } = await storage.read("all")
       expectSame("records", records, [answers[0] === "applied" ? EVENT : TASK])
+    },
+  },
+  {
+    name: "reads what was written just before, when nobody waited for the write",
+    run: async ({ storage }) => {
+      const before = await storage.read([])
+      const written = storage.apply([{ do: "put", ...EVENT }], before.revision)
+      const after = await storage.read("all")
+      expectSame("records", after.records, [EVENT])
+      if (after.revision === before.revision)
+        throw new Error("revision: the same after a write")
+      expectSame("apply", await written, "applied")
     },
   },
   {

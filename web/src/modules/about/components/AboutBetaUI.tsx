@@ -4,6 +4,7 @@ import Container from "@mui/material/Container"
 import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { DarkCtaBandUI } from "@/components/ui/DarkCtaBandUI"
@@ -28,7 +29,14 @@ const linkSx = {
   "&:hover": { color: "accent.fg" },
 } as const
 
-export function AboutBetaUI() {
+export type AboutBetaUIProps = {
+  /** Whether the text mentions the optional account. */
+  withAccount?: boolean
+}
+
+export function AboutBetaUI({
+  withAccount = accountTextsArePublic(),
+}: AboutBetaUIProps) {
   const { t, i18n } = useTranslation("about")
   const openSourceId = useId()
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
@@ -75,7 +83,11 @@ export function AboutBetaUI() {
                   lineHeight: 1.65,
                 }}
               >
-                {t("openSource.body")}
+                {t(
+                  withAccount
+                    ? "openSource.bodyWithAccount"
+                    : "openSource.body",
+                )}
               </Typography>
               <Stack
                 direction="row"

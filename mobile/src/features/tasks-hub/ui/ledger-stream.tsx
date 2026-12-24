@@ -10,7 +10,13 @@ import {
   ListSectionHeader,
   ThemedText,
 } from "@/design"
-import type { HubTask, TasksHub, UpcomingExam } from "@/features/tasks-hub/data"
+import type {
+  HubTask,
+  LostExam,
+  TasksHub,
+  TaskWithoutClass,
+  UpcomingExam,
+} from "@/features/tasks-hub/data"
 import { ListGeometry, PageRhythm } from "@/theme"
 
 import {
@@ -24,32 +30,44 @@ import {
   LedgerAddRow,
   LedgerDismissedExamRow,
   LedgerExamRow,
+  LedgerExamWithoutClassRow,
   type LedgerFormat,
   LedgerTaskRow,
+  LedgerTaskWithoutClassRow,
 } from "./ledger-rows"
 
 // The hub body once there is something to show (states A, B, C, C′):
 // optional filter, then Upcoming exams in its own card (distinct from tasks so
-// checkboxes can actually reach zero), then each non-empty task bucket card,
-// then the folded Completed row, then State B's one-line exam fact.
+// checkboxes can actually reach zero), the exams whose class is gone, then each
+// non-empty task bucket card, the tasks without a class, then the folded
+// Completed row, then State B's one-line exam fact.
+
+export type TaskWithItem = Pick<HubTask, "item">
 
 export interface LedgerStreamProps {
   hub: Pick<TasksHub, "groups" | "exams" | "dismissedExams" | "now" | "zone">
+  examsWithoutClass: readonly LostExam[]
   format: LedgerFormat
-  onToggle: (task: HubTask) => void
-  onDelete: (task: HubTask) => void
+  onToggle: (task: TaskWithItem) => void
+  onDelete: (task: TaskWithItem) => void
+  /** Changes a task without a class, or attaches it to one. */
+  onEdit: (task: TaskWithoutClass) => void
   onDismissExam?: ((exam: UpcomingExam) => void) | undefined
   onRestoreExam?: ((exam: UpcomingExam) => void) | undefined
+  onRemoveExam: (exam: LostExam) => void
   onAdd: () => void
 }
 
 export function LedgerStream({
   hub,
+  examsWithoutClass,
   format,
   onToggle,
   onDelete,
+  onEdit,
   onDismissExam,
   onRestoreExam,
+  onRemoveExam,
   onAdd,
 }: LedgerStreamProps) {
   const { t } = useTranslation()
@@ -59,12 +77,13 @@ export function LedgerStream({
   const [showAllOverdue, setShowAllOverdue] = useState(false)
   const { groups, exams } = hub
   const dismissedExams = hub.dismissedExams ?? []
-  const state = streamState(groups, exams)
+  const state = streamState(groups, exams, examsWithoutClass)
   // A filter left on Tasks or Exams never outlives the control showing it.
   const filter = state.showFilter ? selectedFilter : "all"
   const stream = buildDeadlineStream({
     groups,
     exams,
+    examsWithoutClass,
     now: hub.now,
     zone: hub.zone,
     filter,
@@ -88,7 +107,7 @@ export function LedgerStream({
         <LedgerFilter
           filter={filter}
           tasks={groups.openCount}
-          exams={exams.length}
+          exams={exams.length + examsWithoutClass.length}
           onChange={setSelectedFilter}
         />
       ) : null}
@@ -100,6 +119,12 @@ export function LedgerStream({
           format={format}
         />
       ) : null}
+
+      <ExamsWithoutClassSection
+        exams={stream.examsWithoutClass}
+        onRemove={onRemoveExam}
+        format={format}
+      />
 
       {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
       {!state.hasTasks && filter !== "exams" ? (
@@ -137,6 +162,14 @@ export function LedgerStream({
           renderTask={renderTask}
         />
       ))}
+
+      <WithoutClassSection
+        tasks={stream.withoutClass}
+        onToggle={onToggle}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        format={format}
+      />
 
       {stream.completed.length > 0 ? (
         <ListSection testID="tasks-hub-completed">
@@ -184,6 +217,105 @@ export function LedgerStream({
   )
 }
 
+function SectionHeader({
+  title,
+  count,
+  testID,
+}: {
+  title: string
+  count: number
+  testID: string
+}) {
+  const { t } = useTranslation()
+  return (
+    <View style={styles.sectionHeader}>
+      <ListSectionHeader
+        title={title}
+        style={styles.sectionTitle}
+        testID={`${testID}-title`}
+      />
+      <ThemedText
+        type="footnote"
+        tone="secondary"
+        accessibilityLabel={t("tasksHub.section.count", { count })}
+        style={styles.sectionCount}
+        testID={`${testID}-count`}
+      >
+        {String(count)}
+      </ThemedText>
+    </View>
+  )
+}
+
+function WithoutClassSection({
+  tasks,
+  onToggle,
+  onDelete,
+  onEdit,
+  format,
+}: Pick<LedgerStreamProps, "onToggle" | "onDelete" | "onEdit" | "format"> & {
+  tasks: readonly TaskWithoutClass[]
+}) {
+  const { t } = useTranslation()
+  if (tasks.length === 0) return null
+  return (
+    <View testID="tasks-hub-without-class">
+      <SectionHeader
+        title={t("tasksHub.withoutClass.title")}
+        count={tasks.length}
+        testID="tasks-hub-without-class"
+      />
+      <ListSection testID="tasks-hub-without-class-card">
+        {tasks.map((task) => (
+          <LedgerTaskWithoutClassRow
+            key={task.item.uuid}
+            task={task}
+            onToggle={() => onToggle(task)}
+            onDelete={() => onDelete(task)}
+            onEdit={() => onEdit(task)}
+            {...format}
+          />
+        ))}
+      </ListSection>
+    </View>
+  )
+}
+
+export function ExamsWithoutClassSection({
+  exams,
+  onRemove,
+  format,
+}: {
+  exams: readonly LostExam[]
+  onRemove: (exam: LostExam) => void
+  format: LedgerFormat
+}) {
+  const { t } = useTranslation()
+  if (exams.length === 0) return null
+  return (
+    <View testID="tasks-hub-exams-without-class">
+      <SectionHeader
+        title={t("tasksHub.examsWithoutClass.title")}
+        count={exams.length}
+        testID="tasks-hub-exams-without-class"
+      />
+      <ListSection
+        footer={t("tasksHub.examsWithoutClass.footer")}
+        testID="tasks-hub-exams-without-class-card"
+      >
+        {exams.map((exam) => (
+          <LedgerExamWithoutClassRow
+            key={exam.key}
+            exam={exam}
+            onRemove={() => onRemove(exam)}
+            {...format}
+          />
+        ))}
+      </ListSection>
+    </View>
+  )
+}
+
 function ExamsSection({
   exams,
   onDismissExam,
@@ -196,24 +328,11 @@ function ExamsSection({
   const { t } = useTranslation()
   return (
     <View testID="tasks-hub-exams">
-      <View style={styles.sectionHeader}>
-        <ListSectionHeader
-          title={t("home.exams.title")}
-          style={styles.sectionTitle}
-          testID="tasks-hub-exams-title"
-        />
-        <ThemedText
-          type="footnote"
-          tone="secondary"
-          accessibilityLabel={t("tasksHub.section.count", {
-            count: exams.length,
-          })}
-          style={styles.sectionCount}
-          testID="tasks-hub-exams-count"
-        >
-          {String(exams.length)}
-        </ThemedText>
-      </View>
+      <SectionHeader
+        title={t("home.exams.title")}
+        count={exams.length}
+        testID="tasks-hub-exams"
+      />
       <ListSection testID="tasks-hub-exams-card">
         {exams.map((exam) => (
           <LedgerExamRow
@@ -288,24 +407,11 @@ function LedgerSection({
   const id = `tasks-hub-bucket-${section.key}`
   return (
     <View testID={id}>
-      <View style={styles.sectionHeader}>
-        <ListSectionHeader
-          title={t(`tasksHub.bucket.${section.key}`)}
-          style={styles.sectionTitle}
-          testID={`${id}-title`}
-        />
-        <ThemedText
-          type="footnote"
-          tone="secondary"
-          accessibilityLabel={t("tasksHub.section.count", {
-            count: section.count,
-          })}
-          style={styles.sectionCount}
-          testID={`${id}-count`}
-        >
-          {String(section.count)}
-        </ThemedText>
-      </View>
+      <SectionHeader
+        title={t(`tasksHub.bucket.${section.key}`)}
+        count={section.count}
+        testID={id}
+      />
       <ListSection testID={`${id}-card`}>
         {section.tasks.map((task) =>
           renderTask(task, section.key === "overdue"),

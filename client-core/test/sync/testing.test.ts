@@ -17,12 +17,12 @@ import {
   STATES,
   STORAGE_CASES,
 } from "../../src/sync/testing"
-import { queueEdit as leastQueueEdit } from "./queueEdit"
+import { queueEdit as engineQueueEdit } from "../../src/sync/engine"
 
 /** A storage in memory as `STORAGE_CASES` need it, closed and opened again. */
 function openStorage(
   keeps: "device" | "nothing",
-  queueEdit: QueueEdit = leastQueueEdit,
+  queueEdit: QueueEdit = engineQueueEdit,
 ) {
   let isFailing = false
   const storage = createMemoryStorage({
@@ -126,7 +126,7 @@ describe("the cases of a write function", () => {
     const failed = await failuresOf(() => {
       const whole = new Map<Edit, Edit>()
       const opened = openStorage("nothing", (edit, context) =>
-        leastQueueEdit(whole.get(edit) ?? edit, context),
+        engineQueueEdit(whole.get(edit) ?? edit, context),
       )
       const save = (edits: readonly Edit[]) =>
         opened.save(
@@ -157,7 +157,7 @@ describe("the cases of a write function", () => {
   it("fail when the open offers are not given to the engine", async () => {
     const failed = await failuresOf(() =>
       openStorage("nothing", (edit, context) =>
-        leastQueueEdit(edit, { ...context, offers: [] }),
+        engineQueueEdit(edit, { ...context, offers: [] }),
       ),
     )
     expect(failed).toEqual([

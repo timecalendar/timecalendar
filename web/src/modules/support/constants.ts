@@ -1,3 +1,4 @@
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { i18n } from "@/lib/i18n"
 
 export type SupportLanguage = "fr" | "en"
@@ -23,21 +24,26 @@ export const SUPPORT_SECTION_KEYS = [
   "contact",
 ] as const
 
-export type SupportSectionKey = (typeof SUPPORT_SECTION_KEYS)[number]
+/** The answers about the account, shown once its texts are public. */
+export const ACCOUNT_SECTION_KEYS = ["lostNotes", "signIn", "deletion"] as const
 
-const sectionsIn = (lang: SupportLanguage) => {
+export type SupportSectionKey =
+  | (typeof SUPPORT_SECTION_KEYS)[number]
+  | (typeof ACCOUNT_SECTION_KEYS)[number]
+
+const sectionKeys = (withAccount: boolean): SupportSectionKey[] =>
+  SUPPORT_SECTION_KEYS.flatMap((key) =>
+    withAccount && key === "version4" ? [...ACCOUNT_SECTION_KEYS, key] : [key],
+  )
+
+/** Each section's anchor and title in one language, from the `support` catalogs. */
+export const supportSections = (
+  lang: SupportLanguage,
+  withAccount: boolean = accountTextsArePublic(),
+) => {
   const t = i18n.getFixedT(lang, "support")
-  return SUPPORT_SECTION_KEYS.map((key) => ({
+  return sectionKeys(withAccount).map((key) => ({
     id: t(`sections.${key}.id`),
     title: t(`sections.${key}.title`),
   }))
 }
-
-/** Each section's anchor and title, per language, from the `support` catalogs. */
-export const SUPPORT_SECTIONS = {
-  fr: sectionsIn("fr"),
-  en: sectionsIn("en"),
-} as const satisfies Record<
-  SupportLanguage,
-  ReadonlyArray<{ id: string; title: string }>
->

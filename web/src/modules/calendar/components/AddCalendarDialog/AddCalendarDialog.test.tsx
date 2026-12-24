@@ -6,6 +6,7 @@ import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore } from "../../store/calendarStore"
+import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import { createMemoryBackend } from "../../store/workspaceBackend"
 import { openTestWorkspace } from "../../testing/workspace"
@@ -83,8 +84,10 @@ describe("AddCalendarDialog — iCal link", () => {
         createdBody = await request.json()
         return HttpResponse.json({ token: "newtoken123" })
       }),
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("newtoken123", "Mon L3", "")]),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(
+          refreshAnswer([syncedCalendar("newtoken123", "Mon L3", "")]),
+        ),
       ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
@@ -131,7 +134,9 @@ describe("AddCalendarDialog — iCal link", () => {
       http.post(`${TEST_API_URL}/calendars`, () =>
         HttpResponse.json({ token: "newtoken123" }),
       ),
-      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(refreshAnswer([])),
+      ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
     const link = screen.getByRole("textbox", { name: /Lien iCal/ })
@@ -174,6 +179,31 @@ describe("AddCalendarDialog — iCal link", () => {
 })
 
 describe("AddCalendarDialog tabs", () => {
+  it.each(["", "a b", "../calendars"])(
+    "saves nothing when the server gives the calendar the token %j",
+    async (token) => {
+      server.use(
+        http.post(`${TEST_API_URL}/calendars`, () =>
+          HttpResponse.json({ token }),
+        ),
+      )
+      const { user, onAdded } = renderDialog("ical")
+      await user.type(
+        screen.getByRole("textbox", { name: /Lien iCal/ }),
+        "https://ent.example.com/cal.ics",
+      )
+      await user.click(
+        screen.getByRole("button", { name: "Importer le calendrier" }),
+      )
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible d'importer ce calendrier pour le moment.",
+      )
+      expect(onAdded).not.toHaveBeenCalled()
+      expect(useWorkspaceStore.getState().calendars).toEqual([])
+    },
+  )
+
   it("offers only school and iCal tabs with no shared link tab", () => {
     renderDialog("school")
     const tabs = screen.getAllByRole("tab")
@@ -227,8 +257,10 @@ describe("AddCalendarDialog — school", () => {
         sent.calendar = await request.json()
         return HttpResponse.json({ token: "grouptoken1" })
       }),
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("grouptoken1", "TD 1")]),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(
+          refreshAnswer([syncedCalendar("grouptoken1", "TD 1")]),
+        ),
       ),
     )
     const { user, onAdded } = renderDialog("school")

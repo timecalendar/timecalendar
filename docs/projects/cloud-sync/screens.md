@@ -88,7 +88,7 @@ the TimeCalendar theme.
 | Step | FR | EN |
 | --- | --- | --- |
 | Sign in | Adresse e-mail, mot de passe, [Se connecter], [Première fois ? Créer un compte], [Mot de passe oublié ?] | Email address, password, [Sign in], [First time? Create an account], [Forgot password?] |
-| Create | Votre adresse e-mail. Une adresse personnelle est préférable : celle d'une école peut être fermée. Vous avez 15 ans ou plus, ou un parent est d'accord. [Recevoir le lien] | Your email address. A personal one is better: a school address may be closed. You are 15 or older, or a parent agrees. [Send me the link] |
+| Create | Votre adresse e-mail. Une adresse personnelle est préférable : celle d'une école peut être fermée. [Recevoir le lien] | Your email address. A personal one is better: a school address may be closed. [Send me the link] |
 | Wait | **Ouvrez le mail envoyé à {adresse}.** Choisissez votre mot de passe, puis revenez ici. [C'est fait] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Open the email sent to {address}.** Choose your password, then come back here. [Done] Nothing yet? Check your spam folder. [Send again] [Change address] |
 | In the browser, after the link | Confirmez votre adresse : {adresse} [Continuer], then: Choisissez un mot de passe pour TimeCalendar. [Enregistrer] | Confirm your address: {address} [Continue], then: Choose a password for TimeCalendar. [Save] |
 | End, in the browser | **C'est prêt.** Retournez dans TimeCalendar et entrez ce mot de passe. | **All set.** Go back to TimeCalendar and enter this password. |
@@ -225,6 +225,18 @@ Deleting an event or a task keeps the message with [Annuler] that exists today f
 name and date of the class it came from, and can be edited, ticked, deleted or attached to another
 class with [Rattacher à un cours] / [Attach to a class].
 
+**Examens sans cours** / **Exams without a class.** A group of the page "Tâches", right under "Examens à venir", shown
+under "Tout" and "Examens". It lists each exam the student marked whose class is not found, until its end. No countdown
+and no link to a class. It never feeds Home, the next exam, reminders, widgets or search.
+
+| | French | English |
+| --- | --- | --- |
+| Under the name | Était prévu : {{when}} | Was planned: {{when}} |
+| Footer | Le cours n’est plus dans votre calendrier. L’examen a peut-être été déplacé ou annulé : vérifiez auprès de votre établissement. | The class is no longer in your calendar. The exam may have been moved or cancelled: check with your school. |
+| Button | Retirer | Remove |
+| Button, spoken | Retirer {{title}} des examens | Remove {{title}} from exams |
+| After removal | Retiré des examens, [Annuler] | Removed from exams, [Undo] |
+
 ## Signing out
 
 **On a phone or tablet**
@@ -266,6 +278,15 @@ data from before 12 March". It replaces what the phone shows, so it uses the sam
 
 The last sentence appears for students who used Google or Apple.
 
+When our server cannot be reached, "La déconnexion n'est pas terminée" / "Sign-out is not finished" replaces "Vous êtes
+déconnecté." until the sign-out is finished: "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé,
+réessayez avant de partir." / "Your data was removed from this browser. On a shared computer, try again before you
+leave."
+
+When other tabs that keep nothing are open: "TimeCalendar est ouvert dans d'autres onglets. Ils seront vidés aussi, et ce
+qu'ils n'ont pas encore envoyé sera perdu." / "TimeCalendar is open in other tabs. They will be emptied too, and anything
+they have not sent yet will be lost."
+
 **Everywhere:** "Déconnecter mes autres appareils" / "Sign out my other devices", at the bottom of the
 account screen. "Vos autres appareils ne recevront plus rien. Ce qu'ils contiennent déjà y reste." /
 "Your other devices will receive nothing more. What they already hold stays on them."
@@ -286,13 +307,54 @@ Before the three buttons, an unticked box:
 | Box unticked | Session temporaire. Rien n'est gardé sur cet ordinateur. | Temporary session. Nothing is kept on this computer. |
 | Storage blocked | Ce navigateur bloque l'enregistrement. Vos modifications disparaîtront à la fermeture. | This browser blocks storage. Your changes will disappear when you close it. |
 
-With the box unticked, whatever the browser already held is neither shown nor joined nor touched. It
-comes back after sign-out.
+With the box unticked, the calendar this browser held without an account is neither shown nor joined nor touched. It
+comes back after sign-out. If it keeps another account, the question about that account comes first.
+
+**Another account is kept in this browser.** This page replaces the calendar. It shows nothing of the first account, and
+its first line is the address that was just used.
+
+> **Ce navigateur garde déjà un autre compte**
+> Pour continuer, retirez d'abord ses données de ce navigateur. Elles restent dans l'autre compte.
+> [Annuler] Rien n'est retiré, et vous êtes déconnecté.
+> [Retirer et continuer]
+
+> **This browser already keeps another account**
+> To continue, first remove its data from this browser. It stays in the other account.
+> [Cancel] Nothing is removed, and you are signed out.
+> [Remove and continue]
+
+| Moment | FR | EN |
+| --- | --- | --- |
+| Changes not in the first account. The button is then the one of signing out with a loss | 2 modifications ne sont pas dans l'autre compte. Si vous continuez, elles seront perdues. Pour les garder, annulez, puis reconnectez-vous avec l'autre compte. | 2 changes are not in the other account. If you continue, they will be lost. To keep them, cancel, then sign in with the other account. |
+| Their number is not known. Same button | Nous ne savons pas si toutes ses modifications sont dans l'autre compte. Si vous continuez, certaines seront peut-être perdues. | We do not know whether all its changes are in the other account. If you continue, some may be lost. |
+| A button did nothing | Cela n'a pas abouti. Rien n'a changé. Réessayez. | That did not go through. Nothing changed. Try again. |
+| The removal stopped halfway, here or at a sign-out | Des données sont peut-être encore dans ce navigateur. Réessayez. | Some data may still be in this browser. Try again. |
+| In a tab that another one emptied | 1 modification faite dans cet onglet n'avait pas été envoyée. Elle est perdue. | 1 change made in this tab had not been sent. It is lost. |
+
+**Other moments on the web**
+
+| Moment | FR | EN |
+| --- | --- | --- |
+| New accounts are paused | La création de comptes est en pause. Rien n'a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard. | New accounts are paused. Nothing changed, and TimeCalendar works without an account. Try again later. |
+| No space, while joining | Le stockage de ce navigateur est plein. Rien n'a changé. Libérez de la place, puis réessayez. | This browser's storage is full. Nothing changed. Free up some space, then try again. |
+| Network lost, while joining | Hors ligne. Rien n'a changé. Réessayez une fois en ligne. | Offline. Nothing changed. Try again when you are back online. |
+| Items refused for another reason than their length | 2 éléments ne sont pas synchronisés. [Voir] | 2 items are not synced. [View] |
+| One of them | Non synchronisé. Modifiez-le pour réessayer. | Not synced. Edit it to try again. |
+| One of them, the account is full | Votre compte est plein. Supprimez d'autres éléments, puis modifiez celui-ci pour réessayer. | Your account is full. Delete other items, then edit this one to try again. |
+| One of them, too many calendars | Votre compte contient déjà 30 calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer. | Your account already has 30 calendars. Delete another one, then edit this one to try again. |
+| Other devices signed out | Vos autres appareils seront déconnectés dans 5 minutes au plus. | Your other devices will be signed out within 5 minutes. |
+| That failed | Vos autres appareils sont peut-être encore connectés. Réessayez. | Your other devices may still be signed in. Try again. |
+| Another account took its place in another tab | **Un autre compte est connecté** Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte. [Ouvrir le calendrier] | **Another account is signed in** This page no longer shows the previous account. To get it back, sign in with that account again. [Open the calendar] |
+| After a sign-out, when the browser held a calendar before | Le calendrier affichera ce que ce navigateur contenait avant votre connexion. | The calendar will show what this browser held before you signed in. |
+| First line of the account, once the sign-in has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
+| A deletion without an answer | Nous ne savons pas si votre compte a été supprimé. Réessayez. | We do not know whether your account was deleted. Try again. |
+| A deletion, while the browser is cleaned | Compte supprimé. Nous retirons vos données de ce navigateur. | Account deleted. Your data is being removed from this browser. |
+| A deletion, when that failed | Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez. | Account deleted. Some data may still be in this browser. Try again. |
 
 ## Deleting the account
 
 > **Supprimer votre compte ?**
-> Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sécurité
+> Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sauvegarde
 > disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et
 > tablettes gardent les leurs. Les navigateurs retirent leur copie.
 > [Supprimer mon compte] [Annuler]

@@ -5,6 +5,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { matchMarks } from "../business/classMarks"
 import { collectGoneClasses, hiddenTest } from "../business/hiddenClasses"
+import { MAX_TITLE_LENGTH } from "../business/longTitles"
 import { mergeVisibleEvents } from "../business/workspaceEvents"
 import {
   makeEventData,
@@ -188,7 +189,8 @@ describe("an exam mark known by its id receives the copy of its class", () => {
 
   it.each([
     ["title", { title: `${"t".repeat(299)}…` }],
-    ["long title", { title: `${"t".repeat(1999)}…` }],
+    ["long title", { title: `${"t".repeat(MAX_TITLE_LENGTH - 1)}…` }],
+    ["long title of before", { title: `${"t".repeat(1999)}…` }],
   ])("not from a cut %s", async (_, texts) => {
     await refresh({ a: [{ ...algo, ...texts }] })
     await oldTab.mark("algo-1")

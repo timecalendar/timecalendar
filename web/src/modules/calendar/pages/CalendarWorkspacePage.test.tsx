@@ -12,6 +12,7 @@ import {
   workspaceActions,
 } from "../store/calendarStore"
 import { createMemoryBackend } from "../store/workspaceBackend"
+import { refreshAnswer } from "../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
 import { openTestWorkspace } from "../testing/workspace"
 import { CalendarWorkspacePage } from "./CalendarWorkspacePage"
@@ -115,7 +116,9 @@ describe("CalendarWorkspacePage", () => {
 
   it("shows the browser-only storage notice in the sidebar footer when calendars exist", async () => {
     server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(refreshAnswer([])),
+      ),
     )
     await saveCalendar()
     await renderPage()
@@ -126,21 +129,23 @@ describe("CalendarWorkspacePage", () => {
   it("syncs the saved calendars in the background", async () => {
     let requested: unknown = null
     server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, async ({ request }) => {
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
         requested = await request.json()
-        return HttpResponse.json([
-          {
-            calendar: { id: "srv", token: TOKEN, name: "Serveur" },
-            events: [
-              {
-                uid: "algo",
-                title: "Algorithmique",
-                startsAt: "2026-12-14T08:30:00.000Z",
-                endsAt: "2026-12-14T10:00:00.000Z",
-              },
-            ],
-          },
-        ])
+        return HttpResponse.json(
+          refreshAnswer([
+            {
+              calendar: { id: "srv", token: TOKEN, name: "Serveur" },
+              events: [
+                {
+                  uid: "algo",
+                  title: "Algorithmique",
+                  startsAt: "2026-12-14T08:30:00.000Z",
+                  endsAt: "2026-12-14T10:00:00.000Z",
+                },
+              ],
+            },
+          ]),
+        )
       }),
     )
     await saveCalendar()
@@ -160,7 +165,7 @@ describe("CalendarWorkspacePage", () => {
   it("keeps the cached calendars when the sync fails", async () => {
     server.use(
       http.post(
-        `${TEST_API_URL}/calendars/sync`,
+        `${TEST_API_URL}/v1/calendars/sync`,
         () => new HttpResponse(null, { status: 500 }),
       ),
     )
@@ -186,24 +191,28 @@ describe("CalendarWorkspacePage — rename & sync convergence", () => {
     })
 
     server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, async () => {
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async () => {
         syncCall += 1
         if (syncCall === 1) {
           firstSyncStarted()
           await firstSyncGate
-          return HttpResponse.json([
+          return HttpResponse.json(
+            refreshAnswer([
+              {
+                calendar: { id: "srv", token: TOKEN, name: "" },
+                events: [],
+              },
+            ]),
+          )
+        }
+        return HttpResponse.json(
+          refreshAnswer([
             {
-              calendar: { id: "srv", token: TOKEN, name: "" },
+              calendar: { id: "srv", token: TOKEN, name: "Nouveau" },
               events: [],
             },
-          ])
-        }
-        return HttpResponse.json([
-          {
-            calendar: { id: "srv", token: TOKEN, name: "Nouveau" },
-            events: [],
-          },
-        ])
+          ]),
+        )
       }),
       http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () =>
         HttpResponse.json({ id: "srv", token: TOKEN, name: "Nouveau" }),
@@ -264,30 +273,34 @@ describe("CalendarWorkspacePage — rename & sync convergence", () => {
     })
 
     server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, async ({ request }) => {
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
         const body = (await request.json()) as { tokens: string[] }
         if (body.tokens.length === 1 && body.tokens[0] === TOKEN) {
           firstSyncCalls += 1
           if (firstSyncCalls === 1) {
             firstSyncStarted()
             await delayedFirstSyncGate
-            return HttpResponse.json([
-              {
-                calendar: { id: "srv-1", token: TOKEN, name: "Ancien nom" },
-                events: [],
-              },
-            ])
+            return HttpResponse.json(
+              refreshAnswer([
+                {
+                  calendar: { id: "srv-1", token: TOKEN, name: "Ancien nom" },
+                  events: [],
+                },
+              ]),
+            )
           }
         }
         return HttpResponse.json(
-          body.tokens.map((token) => ({
-            calendar: {
-              id: `srv-${token}`,
-              token,
-              name: token === TOKEN ? serverNameForFirst : "Second",
-            },
-            events: [],
-          })),
+          refreshAnswer(
+            body.tokens.map((token) => ({
+              calendar: {
+                id: `srv-${token}`,
+                token,
+                name: token === TOKEN ? serverNameForFirst : "Second",
+              },
+              events: [],
+            })),
+          ),
         )
       }),
     )
@@ -335,7 +348,9 @@ describe("CalendarWorkspacePage: opening and saving", () => {
   it("never welcomes a returning student while their calendars are read", async () => {
     await saveCalendar()
     server.use(
-      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(refreshAnswer([])),
+      ),
     )
     const { calendars } = useWorkspaceStore.getState()
     await closeWorkspace()
@@ -383,8 +398,8 @@ describe("CalendarWorkspacePage: opening and saving", () => {
     async (storage) => {
       await saveCalendar()
       server.use(
-        http.post(`${TEST_API_URL}/calendars/sync`, () =>
-          HttpResponse.json([]),
+        http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+          HttpResponse.json(refreshAnswer([])),
         ),
       )
       await renderPage()

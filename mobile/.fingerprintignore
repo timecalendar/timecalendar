@@ -12,3 +12,6 @@ dist/
 *.tsbuildinfo
 store/
 perf/
+# app.config.ts reads the date of the published texts here. What it changes in
+# the app (the iOS privacy manifest) is in the resolved config, which stays hashed.
+../client-core/**

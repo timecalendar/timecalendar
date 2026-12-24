@@ -2,9 +2,10 @@ import { recordError as crashlyticsRecordError } from "@react-native-firebase/cr
 import { act, renderHook } from "@testing-library/react-native"
 
 import {
+  change,
+  create,
   getById,
   remove as removeEvent,
-  upsert,
 } from "@/features/personal-events/data"
 
 import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
@@ -15,12 +16,14 @@ import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
 // suite-wide by setup-firebase.ts — so asserting that mock proves the error
 // reaches the observability seam.
 jest.mock("@/features/personal-events/data", () => ({
-  upsert: jest.fn(),
+  create: jest.fn(),
+  change: jest.fn(),
   remove: jest.fn(),
   getById: jest.fn(),
 }))
 
-const mockUpsert = upsert as jest.MockedFunction<typeof upsert>
+const mockCreate = create as jest.MockedFunction<typeof create>
+const mockChange = change as jest.MockedFunction<typeof change>
 const mockRemove = removeEvent as jest.MockedFunction<typeof removeEvent>
 const mockGetById = getById as jest.MockedFunction<typeof getById>
 const mockRecordError = crashlyticsRecordError as jest.Mock
@@ -37,48 +40,71 @@ const sampleEvent = {
 }
 
 beforeEach(() => {
-  mockUpsert.mockReset().mockResolvedValue(undefined)
+  mockCreate.mockReset().mockResolvedValue(undefined)
+  mockChange.mockReset().mockResolvedValue(undefined)
   mockRemove.mockReset().mockResolvedValue(undefined)
   mockGetById.mockReset().mockResolvedValue(undefined)
   mockRecordError.mockClear()
 })
 
 describe("useSaveEvent", () => {
-  it("calls repository.upsert on success and reports no failure", async () => {
+  it("creates an event and reports no failure", async () => {
     const { result } = await renderHook(() => useSaveEvent())
 
     let ok = false
     await act(async () => {
-      ok = await result.current.save(sampleEvent)
+      ok = await result.current.create(sampleEvent)
     })
 
     expect(ok).toBe(true)
-    expect(mockUpsert).toHaveBeenCalledWith(sampleEvent)
+    expect(mockCreate).toHaveBeenCalledWith(sampleEvent)
     expect(result.current.failed).toBe(false)
     expect(mockRecordError).not.toHaveBeenCalled()
   })
 
-  it("records a rejected upsert through @/firebase and sets the failure flag", async () => {
-    const failure = new Error("write boom")
-    mockUpsert.mockRejectedValueOnce(failure)
+  it("changes only the fields it is given", async () => {
     const { result } = await renderHook(() => useSaveEvent())
 
-    let ok = true
+    let ok = false
     await act(async () => {
-      ok = await result.current.save(sampleEvent)
+      ok = await result.current.change("u1", { title: "Dinner" })
     })
 
-    expect(ok).toBe(false)
-    expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
-    expect(result.current.failed).toBe(true)
+    expect(ok).toBe(true)
+    expect(mockChange).toHaveBeenCalledWith("u1", { title: "Dinner" })
+    expect(mockCreate).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["create", mockCreate],
+    ["change", mockChange],
+  ] as const)(
+    "records a failed %s through @/firebase and sets the failure flag",
+    async (action, mock) => {
+      const failure = new Error("write boom")
+      mock.mockRejectedValueOnce(failure)
+      const { result } = await renderHook(() => useSaveEvent())
+
+      let ok = true
+      await act(async () => {
+        ok =
+          action === "create"
+            ? await result.current.create(sampleEvent)
+            : await result.current.change("u1", { title: "Dinner" })
+      })
+
+      expect(ok).toBe(false)
+      expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
+      expect(result.current.failed).toBe(true)
+    },
+  )
+
   it("wraps a non-Error rejection before recording it", async () => {
-    mockUpsert.mockRejectedValueOnce("string failure")
+    mockCreate.mockRejectedValueOnce("string failure")
     const { result } = await renderHook(() => useSaveEvent())
 
     await act(async () => {
-      await result.current.save(sampleEvent)
+      await result.current.create(sampleEvent)
     })
 
     expect(mockRecordError).toHaveBeenCalledWith(

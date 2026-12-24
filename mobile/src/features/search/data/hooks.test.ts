@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react-native"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import type { TasksSnapshot } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   checklistRow,
@@ -14,16 +15,12 @@ import { useSearchIndex } from "./hooks"
 // Each table reads through the seam's live query; the mock answers per table.
 const mockReads = new Map<unknown, { data: unknown[]; error?: Error }>()
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/db", () => ({
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
-  checklistItems: {
-    name: "checklist_items",
-    eventUid: "eventUid",
-    content: "content",
-    isChecked: "isChecked",
-    order: "order",
-  },
   db: {
     select: () => ({ from: (table: unknown) => ({ table }) }),
   },
@@ -35,6 +32,13 @@ jest.mock("@/db", () => ({
       updatedAt: read ? new Date(0) : undefined,
     }
   },
+}))
+type SearchTask = ReturnType<typeof checklistRow>
+let mockTasks: Pick<TasksSnapshot, "ready" | "error"> & {
+  byEvent: Map<string, { item: SearchTask }[]>
+}
+jest.mock("@/features/event-checklists/data", () => ({
+  useTasks: () => mockTasks,
 }))
 jest.mock("@/features/hidden-events/data", () => ({
   ...jest.requireActual("@/features/hidden-events/data"),
@@ -56,14 +60,13 @@ jest.mock("@/features/subject-customization/data", () => ({
 }))
 
 const mockTables =
-  jest.requireMock<
-    Record<"calendarEvents" | "personalEvents" | "checklistItems", unknown>
-  >("@/db")
+  jest.requireMock<Record<"calendarEvents" | "personalEvents", unknown>>("@/db")
 const mockHidden = jest.mocked(useHiddenEvents)
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 
 beforeEach(() => {
   mockReads.clear()
+  mockTasks = { byEvent: new Map(), ready: true, error: undefined }
   mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
   mockCalendars.mockReturnValue({
@@ -79,9 +82,13 @@ beforeEach(() => {
 describe("useSearchIndex", () => {
   it("is not ready until every table has been read", async () => {
     mockReads.set(mockTables.calendarEvents, { data: [] })
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result, rerender } = await renderHook(() => useSearchIndex())
     expect(result.current.ready).toBe(false)
     expect(result.current.documents).toEqual([])
+    mockReads.set(mockTables.personalEvents, { data: [] })
+    mockTasks = { ...mockTasks, ready: false }
+    await rerender({})
+    expect(result.current.ready).toBe(false)
   })
 
   it("builds documents from every source, honouring hidden events and calendar visibility", async () => {
@@ -93,9 +100,9 @@ describe("useSearchIndex", () => {
       ],
     })
     mockReads.set(mockTables.personalEvents, { data: [personalRow()] })
-    mockReads.set(mockTables.checklistItems, {
-      data: [checklistRow({ eventUid: "shown" })],
-    })
+    mockTasks.byEvent.set("shown", [
+      { item: checklistRow({ eventUid: "shown" }) },
+    ])
     mockHidden.mockReturnValue({
       uidHiddenEvents: ["hidden"],
       namedHiddenEvents: [],
@@ -124,7 +131,6 @@ describe("useSearchIndex", () => {
       error,
     })
     mockReads.set(mockTables.personalEvents, { data: [] })
-    mockReads.set(mockTables.checklistItems, { data: [] })
 
     const { result } = await renderHook(() => useSearchIndex())
 
@@ -142,7 +148,6 @@ describe("useSearchIndex", () => {
     } as unknown as ReturnType<typeof useUserCalendarsSnapshot>)
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })
-    mockReads.set(mockTables.checklistItems, { data: [] })
 
     const { result } = await renderHook(() => useSearchIndex())
 
@@ -156,7 +161,6 @@ describe("useSearchIndex", () => {
     const error = new Error("no such table")
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })
-    mockReads.set(mockTables.checklistItems, { data: [] })
     mockSubjects = { map: new Map(), ready: true, signature: "", error }
 
     const { result } = await renderHook(() => useSearchIndex())
@@ -168,7 +172,6 @@ describe("useSearchIndex", () => {
   it("is not ready until the subject overrides are read", async () => {
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })
-    mockReads.set(mockTables.checklistItems, { data: [] })
     mockSubjects = { map: new Map(), ready: false, signature: "" }
 
     const { result } = await renderHook(() => useSearchIndex())
@@ -181,7 +184,6 @@ describe("useSearchIndex", () => {
       data: [syncedRow({ title: "INF3042_GR2_TD_S1", color: "#112233" })],
     })
     mockReads.set(mockTables.personalEvents, { data: [] })
-    mockReads.set(mockTables.checklistItems, { data: [] })
     mockSubjects = {
       map: subjectOverrides({
         rawTitle: "INF3042_GR2_TD_S1",

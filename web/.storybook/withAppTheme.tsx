@@ -7,12 +7,15 @@ import { i18n } from "../src/lib/i18n"
 
 export type Scheme = "light" | "dark"
 
-// Stories follow the toolbar scheme without touching storage, and render the
-// app's French catalogs through its i18next instance.
+const english = i18n.cloneInstance({ lng: "en" })
+
+// Stories follow the toolbar scheme and language without touching storage. The
+// app itself is in French.
 export const withAppTheme: Decorator = (Story, { globals }) => {
   const scheme: Scheme = globals.scheme === "dark" ? "dark" : "light"
+  const instance = globals.language === "en" ? english : i18n
   return (
-    <I18nextProvider i18n={i18n}>
+    <I18nextProvider i18n={instance}>
       <ThemeProvider
         key={scheme}
         theme={theme}

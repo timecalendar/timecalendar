@@ -1,7 +1,16 @@
-import { dateToIso, type subjectOverrides } from "@/db"
+import {
+  SUBJECT_NOTE_MAX_LENGTH,
+  SUBJECT_TITLE_MAX_LENGTH,
+} from "@timecalendar/client-core/limits"
+import {
+  cleanText,
+  normalizeHexColor,
+  normalizeSubjectKey,
+} from "@timecalendar/client-core/subjects"
+
+import type { RecordFields, subjectOverrides } from "@/db"
 
 import { normalizeSubjectEmoji } from "./emojis"
-import { normalizeSubjectKey } from "./normalize"
 
 // One student customization of a synced course, keyed by its normalized title
 // (src/db/schema.ts explains why). Every styling field is optional: undefined
@@ -18,7 +27,7 @@ export interface SubjectOverride {
   updatedAt: Date
 }
 
-/** What the editor submits — the key is derived, the stamp is the writer's. */
+/** What the student changed: a field that is named and empty was emptied. */
 export interface SubjectOverrideInput {
   rawTitle: string
   customTitle?: string | undefined
@@ -27,64 +36,14 @@ export interface SubjectOverrideInput {
   note?: string | undefined
 }
 
+/** The key is the stored one: the key of a key can be another subject. */
+export type SubjectEdit = SubjectOverrideInput & { key: string }
+
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
 export type SubjectOverrideRow = Omit<
   typeof subjectOverrides.$inferSelect,
   "exam" | "hidden" | "fieldStates"
 >
-
-export const SUBJECT_TITLE_MAX_LENGTH = 80
-export const SUBJECT_NOTE_MAX_LENGTH = 500
-
-const HEX_COLOR = /^#?([0-9a-f]{6})$/iu
-
-/** `#RRGGBB` (upper-case) for a valid 6-digit hex, otherwise undefined. */
-export function normalizeHexColor(
-  value: string | null | undefined,
-): string | undefined {
-  const match =
-    value === null || value === undefined ? null : HEX_COLOR.exec(value.trim())
-  return match?.[1] === undefined ? undefined : `#${match[1].toUpperCase()}`
-}
-
-// Code points that only extend the one before them: the zero-width joiner of
-// an emoji sequence ("👨‍💻"), the emoji presentation selector (VS16), the skin
-// tone modifiers and the combining accents. Ranges by code point — no `\p{…}`
-// property escape (Hermes; the tools/eslint-rules source contract).
-const ZWJ = 0x200d
-
-function extendsPrevious(code: number | undefined): boolean {
-  if (code === undefined) return false
-  return (
-    code === ZWJ ||
-    code === 0xfe0f ||
-    (code >= 0x1f3fb && code <= 0x1f3ff) ||
-    (code >= 0x0300 && code <= 0x036f)
-  )
-}
-
-// Cut at a code-point boundary, never inside a surrogate pair, and backed off
-// to the start of a joined sequence: a cap landing inside "👨‍💻" or "⚖️" drops
-// the whole emoji rather than leaving "👨" plus a dangling joiner.
-function cleanText(
-  value: string | null | undefined,
-  maxLength: number,
-): string | undefined {
-  const trimmed = value?.trim() ?? ""
-  if (trimmed === "") return undefined
-  const codePoints = Array.from(trimmed)
-  if (codePoints.length <= maxLength) return trimmed
-  let end = maxLength
-  while (
-    end > 0 &&
-    (extendsPrevious(codePoints[end]?.codePointAt(0)) ||
-      codePoints[end - 1]?.codePointAt(0) === ZWJ)
-  ) {
-    end -= 1
-  }
-  const cut = codePoints.slice(0, end).join("").trimEnd()
-  return cut === "" ? undefined : cut
-}
 
 // Total decoding: a hand-edited or future row with a blank field, a malformed
 // color or an unparseable stamp degrades to "no customization" for that field
@@ -102,40 +61,47 @@ export function rowToSubjectOverride(row: SubjectOverrideRow): SubjectOverride {
   }
 }
 
-export function subjectOverrideToRow(
-  override: SubjectOverride,
-): SubjectOverrideRow {
-  return {
-    normalizedKey: override.normalizedKey,
-    rawTitle: override.rawTitle,
-    customTitle: override.customTitle ?? null,
-    customColor: override.customColor ?? null,
-    emoji: override.emoji ?? null,
-    note: override.note ?? null,
-    updatedAt: dateToIso(override.updatedAt),
-  }
-}
+type SubjectFields = Pick<
+  RecordFields["subject"],
+  "color" | "emoji" | "note" | "title"
+>
 
 /**
- * Normalize an editor submission into the override to persist, or `null` when
- * nothing is left to customize (the caller deletes instead of writing an empty
- * row). A custom title that only restates the feed title is not a rename.
+ * What an edit saves, for the fields it names only: null when nothing is left. A
+ * custom title that only restates the feed title is not a rename.
  */
+export function cleanSubjectFields(
+  input: SubjectOverrideInput,
+): Partial<SubjectFields> {
+  const title = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
+  const fields: Partial<SubjectFields> = {}
+  if ("customTitle" in input)
+    fields.title =
+      title === undefined || title === input.rawTitle.trim() ? null : title
+  if ("customColor" in input)
+    fields.color = normalizeHexColor(input.customColor) ?? null
+  if ("emoji" in input)
+    fields.emoji = normalizeSubjectEmoji(input.emoji) ?? null
+  if ("note" in input)
+    fields.note = cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH) ?? null
+  return fields
+}
+
+/** What an edit of a subject that had nothing gives, null when it is nothing. */
 export function buildSubjectOverride(
   input: SubjectOverrideInput,
   now: Date,
 ): SubjectOverride | null {
   const normalizedKey = normalizeSubjectKey(input.rawTitle)
   if (normalizedKey === "") return null
-  const rawTitle = input.rawTitle.trim()
-  const customTitle = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
+  const fields = cleanSubjectFields(input)
   const override: SubjectOverride = {
     normalizedKey,
-    rawTitle,
-    customTitle: customTitle === rawTitle ? undefined : customTitle,
-    customColor: normalizeHexColor(input.customColor),
-    emoji: normalizeSubjectEmoji(input.emoji),
-    note: cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH),
+    rawTitle: input.rawTitle.trim(),
+    customTitle: fields.title ?? undefined,
+    customColor: fields.color ?? undefined,
+    emoji: fields.emoji ?? undefined,
+    note: fields.note ?? undefined,
     updatedAt: now,
   }
   return hasCustomization(override) ? override : null

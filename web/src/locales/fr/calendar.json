@@ -81,6 +81,20 @@
       "done": "Terminé"
     }
   },
+  "missingCalendar": {
+    "message": "Ce calendrier n’est plus disponible",
+    "addAgain": "Ajouter à nouveau",
+    "addAgainLabel": "Ajouter à nouveau {name}",
+    "remove": "Supprimer",
+    "removeLabel": "Supprimer {name}",
+    "dialogTitle": "Ajouter à nouveau « {name} »",
+    "dialogBody": "Le calendrier garde son nom et sa couleur.",
+    "showPanelLabel": "Afficher le panneau latéral (un calendrier n’est plus disponible)",
+    "undo": "Annuler",
+    "availableAgain": "Ce calendrier est de nouveau disponible. Rien n’a été remplacé.",
+    "notReplaced": "Ce calendrier a changé entre-temps. Rien n’a été remplacé.",
+    "notRemoved": "Ce calendrier a changé entre-temps. Rien n’a été supprimé."
+  },
   "sidebar": {
     "label": "Calendriers et navigation",
     "subjects": "{count, plural, =0 {Couleurs & matières} other {Matières ({count} perso)}}"
@@ -116,7 +130,8 @@
     "tp2": "TP",
     "project": "Projet",
     "exam": "Examen",
-    "class": "Cours"
+    "class": "Cours",
+    "personal": "Personnel"
   },
   "event": {
     "canceled": "Annulé",
@@ -233,6 +248,92 @@
     "forward": "Aller à la semaine du {date}"
   },
   "nextCourse": "Prochain cours",
+  "personalEvents": {
+    "groupName": "Événements personnels",
+    "new": "Nouvel événement",
+    "next": "Prochain événement",
+    "noCalendar": "Votre emploi du temps ne contient que vos événements personnels.",
+    "addCalendar": "Ajouter un calendrier",
+    "copyPlace": "Copier le lieu",
+    "copyPlaceLabel": "Copier le lieu {place}",
+    "placeCopied": "Lieu copié",
+    "edit": "Modifier",
+    "remove": "Supprimer",
+    "undo": "Annuler",
+    "added": "Événement ajouté",
+    "changed": "Événement modifié",
+    "removed": "Événement supprimé",
+    "form": {
+      "newTitle": "Nouvel événement",
+      "editTitle": "Modifier l’événement",
+      "title": "Titre",
+      "startDate": "Date de début",
+      "startTime": "Heure de début",
+      "endDate": "Date de fin",
+      "endTime": "Heure de fin",
+      "color": "Couleur",
+      "currentColor": "Couleur actuelle",
+      "location": "Lieu",
+      "description": "Notes",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "titleRequired": "Un titre est requis.",
+      "endBeforeStart": "La fin doit être après le début.",
+      "dateMissing": "Indiquez une date et une heure.",
+      "goneHelp": "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau."
+    },
+    "discard": {
+      "title": "Abandonner les modifications ?",
+      "body": "Les modifications apportées à cet événement seront perdues.",
+      "keep": "Continuer la modification",
+      "confirm": "Abandonner"
+    },
+    "colors": {
+      "pink": "Rose",
+      "purple": "Violet",
+      "indigo": "Indigo",
+      "lightBlue": "Bleu clair",
+      "teal": "Sarcelle",
+      "green": "Vert",
+      "orange": "Orange",
+      "brown": "Marron"
+    }
+  },
+  "tasks": {
+    "title": "Tâches",
+    "button": "{count, plural, =0 {Tâches} other {Tâches (#)}}",
+    "count": "Tâches terminées : {done} sur {total}",
+    "new": "Nouvelle tâche",
+    "add": "Ajouter la tâche",
+    "added": "Tâche ajoutée",
+    "notYet": "Vous ne pouvez pas encore ajouter de tâche à ce cours. Actualisez votre emploi du temps.",
+    "textLabel": "Tâche",
+    "save": "Enregistrer la tâche",
+    "textRequired": "Écrivez une tâche.",
+    "textTooLong": "{max, number} caractères au maximum.",
+    "tooLongKept": "Une tâche est trop longue et n’est pas enregistrée. Son texte reste dans son champ jusqu’à la fermeture de cette page.",
+    "edit": "Modifier : {text}",
+    "remove": "Supprimer : {text}",
+    "removed": "Tâche supprimée",
+    "undo": "Annuler",
+    "moveUp": "Monter : {text}",
+    "moveDown": "Descendre : {text}",
+    "moved": "{text} : place {rank} sur {total}",
+    "upcoming": "À venir",
+    "past": "Passées",
+    "hidden": "Masqué",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir {title}, {date}",
+    "withoutClass": "Tâches sans cours",
+    "withoutClassHint": "Leur cours n’est plus dans votre emploi du temps. S’il revient, elles le retrouveront.",
+    "attach": "Rattacher à un cours",
+    "attachLabel": "Rattacher à un cours : {text}",
+    "chooseClass": "Choisir un cours",
+    "attached": "Tâche rattachée à « {title} »",
+    "empty": "Aucune tâche",
+    "emptyHint": "Ajoutez une tâche depuis les détails d’un cours ou d’un événement.",
+    "ofCalendar": "{count, plural, one {# tâche liée à ses cours restera dans « Tâches sans cours ».} other {# tâches liées à ses cours resteront dans « Tâches sans cours ».}}"
+  },
   "miniMonth": {
     "previous": "Mois précédent",
     "next": "Mois suivant"
@@ -386,6 +487,10 @@
     "ical": {
       "title": "Importer un lien iCal",
       "description": "Collez le lien .ics exporté depuis votre ENT."
+    },
+    "event": {
+      "title": "Créer un événement",
+      "description": "Notez une révision ou un rendez-vous, même sans calendrier."
     },
     "preview": {
       "algorithms": {

@@ -76,13 +76,16 @@ jest.mock("@/api/query-managers", () => ({
 }))
 
 const mockHideByUid = jest.fn()
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/hidden-events/data", () => ({
   ...jest.requireActual("@/features/hidden-events/data"),
   useHideActions: () => ({
     hideByUid: mockHideByUid,
     hideByName: jest.fn(),
-    unhideUid: jest.fn(),
-    unhideName: jest.fn(),
+    showAgain: jest.fn(),
+    undo: jest.fn(),
     failed: false,
   }),
 }))
@@ -136,7 +139,7 @@ const mockUseTaskActions = useTaskActions as jest.Mock
 const mockSync = jest.fn()
 const mockSetChecked = jest.fn()
 const mockRemoveTask = jest.fn()
-const mockRestoreTask = jest.fn()
+const mockUndoEdit = jest.fn()
 const mockPush = router.push as jest.Mock
 const mockNavigate = router.navigate as jest.Mock
 
@@ -238,11 +241,11 @@ beforeEach(async () => {
   mockUseIsOnline.mockReturnValue(true)
   mockSetChecked.mockResolvedValue(true)
   mockRemoveTask.mockResolvedValue(true)
-  mockRestoreTask.mockResolvedValue(true)
+  mockUndoEdit.mockResolvedValue(true)
   mockUseTaskActions.mockReturnValue({
     setChecked: mockSetChecked,
     removeTask: mockRemoveTask,
-    restoreTask: mockRestoreTask,
+    undoEdit: mockUndoEdit,
     failed: false,
   })
   mockUseTasksHub.mockReturnValue(makeHub(new Date(2026, 11, 11, 15, 6)))

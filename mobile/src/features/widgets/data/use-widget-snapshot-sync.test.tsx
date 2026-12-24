@@ -14,6 +14,9 @@ import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
 import type { WidgetSnapshotV1 } from "./snapshot"
 import { useWidgetSnapshotSync } from "./use-widget-snapshot-sync"
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data"),
   useCalendarEventsSnapshot: jest.fn(),

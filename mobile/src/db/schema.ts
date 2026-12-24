@@ -370,7 +370,7 @@ export const activityState = sqliteTable("activity_state", {
 //    would silently orphan the student's customization. Two genuinely different
 //    codes ("…_GR1_…" vs "…_GR2_…") stay two subjects; the key never guesses.
 //  - Normalization (NFC, trim, collapse whitespace, lowercase — see
-//    features/subject-customization/data/normalize.ts) absorbs the cosmetic
+//    `@timecalendar/client-core/subjects`) absorbs the cosmetic
 //    drift feeds produce between exports (trailing spaces, double spaces,
 //    case changes, decomposed accents) without merging distinct codes.
 //

@@ -22,15 +22,16 @@ export type CalendarRow = {
   schoolId?: string | null
   schoolName?: string | null
   lastSyncedAt?: string
+  /** The last refresh that said that the server no longer has this calendar. */
+  missingAt?: string | null
 }
 
 export type SubjectRow = {
   /**
-   * The key that `subjectKeyOf` gave to the title, never normalised again. Two
-   * titles with the same first 299 characters share it.
+   * The key that `subjectKeyOf` gave to the title, never normalised again.
    */
   key: string
-  /** Cut at 300 characters (`cutTitle`). */
+  /** Whole, or cut at 300 characters by the versions before (`cutKeyOf`). */
   rawTitle?: string
   title?: string | null
   color?: string | null
@@ -59,7 +60,7 @@ export type ClassMarkRow = {
   hidden?: boolean | null
 }
 
-/** An event of the student's own. No screen writes one yet. */
+/** An event of the student's own. */
 export type PersonalEventRow = {
   id: string
   title: string
@@ -70,14 +71,19 @@ export type PersonalEventRow = {
   description?: string | null
 }
 
-/** No screen writes one yet. */
+/** One thing to do for a class or an event of the student's own. */
 export type TaskRow = {
   id: string
-  /** A copy of its class, or the id of its personal event. */
-  owner: ClassCopy | string
+  /**
+   * A copy of its class, never rewritten, or the id of its personal event. The id
+   * of a class alone comes from a phone that did not know its class: it finds
+   * none, until the student gives the task to one.
+   */
+  owner: ClassCopy | string | { classId: string }
   text: string
   done: boolean
-  position: number
+  /** The order in the list: compared as a text, then by id. */
+  position: string
 }
 
 /**
@@ -88,6 +94,11 @@ export type TimetableRow = {
   token: string
   events: CalendarEventData[]
   syncedAt: string
+  /**
+   * The last classes of the calendar that this one replaces, until its first
+   * refresh: the server cannot send them again.
+   */
+  ofReplaced?: true
 }
 
 /** One value of the store's own bookkeeping. */
@@ -125,6 +136,12 @@ export const WORKSPACE_TABLES = Object.keys(TABLE_KEYS) as WorkspaceTable[]
 export const keyOf = (table: WorkspaceTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
 
+const OF_THIS_BROWSER = "id:"
+
+/** Whether a mark has a key of this browser: no account can take it. */
+export const staysInBrowser = (markKey: string) =>
+  markKey.startsWith(OF_THIS_BROWSER)
+
 const HALF_CHARACTER = /[\ud800-\udfff]/u
 
 /**
@@ -137,5 +154,5 @@ const HALF_CHARACTER = /[\ud800-\udfff]/u
 export const classMarkOf = (classId: string): ClassMarkRow => {
   const uid = cutClassId(classId)
   const accountKey = HALF_CHARACTER.test(uid) ? null : getIdOnlyMarkKey(uid)
-  return { key: accountKey ?? `id:${uid}`, uid }
+  return { key: accountKey ?? `${OF_THIS_BROWSER}${uid}`, uid }
 }

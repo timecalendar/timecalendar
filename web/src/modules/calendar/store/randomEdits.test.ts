@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeEventData, makeSynced } from "../testing/workspace"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { DATABASE_NAME } from "./localDatabase"
+import type { ClassCopy } from "@timecalendar/client-core/classes"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { SaveSubjectInput } from "./workspaceEdits"
 import {
@@ -11,7 +12,13 @@ import {
   type TableWrites,
   type WorkspaceBackend,
 } from "./workspaceBackend"
-import { keyOf, WORKSPACE_TABLES, type WorkspaceTable } from "./workspaceRows"
+import {
+  keyOf,
+  WORKSPACE_TABLES,
+  type PersonalEventRow,
+  type TaskRow,
+  type WorkspaceTable,
+} from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
 // Two tabs of this version and one of the version before, at random, with a
@@ -31,6 +38,10 @@ const SUBJECTS = ["algo", "maths"]
 const MARK = "ev-1"
 /** A class of every refresh, which this version alone can hide. */
 const HIDEABLE = makeEventData({ uid: "ev-hide", title: "Hideable" })
+/** The fields of a personal event, by "event:<id>.title"… */
+const EVENT_FIELDS = ["exists", "title", "color", "time", "location"]
+/** The fields of a task, by "task:<id>.text"… */
+const TASK_FIELDS = ["exists", "text", "done", "position", "owner"]
 const CALENDAR_FIELDS = ["exists", "name", "color", "visible"]
 const TEXTS = { title: "customTitle", note: "note", emoji: "emoji" } as const
 type TextField = keyof typeof TEXTS
@@ -136,6 +147,41 @@ const readRows = async () => {
   return new Map(rows)
 }
 
+/** As text: the values are compared by identity. */
+const timeText = ({ start, end }: PersonalEventRow["time"]) =>
+  `${start} to ${end}`
+
+const eventValuesOf = (rows: readonly PersonalEventRow[]): Values =>
+  Object.fromEntries(
+    rows.flatMap((row) => {
+      const values: Record<string, unknown> = {
+        ...row,
+        exists: true,
+        time: timeText(row.time),
+      }
+      return EVENT_FIELDS.map((field) => [
+        `event:${String(values.id)}.${field}`,
+        values[field] ?? null,
+      ])
+    }),
+  )
+
+const taskValuesOf = (rows: readonly TaskRow[]): Values =>
+  Object.fromEntries(
+    rows.flatMap((row) => {
+      const owner = JSON.stringify(row.owner)
+      const values: Record<string, unknown> = { ...row, exists: true, owner }
+      return TASK_FIELDS.map((field) => [
+        `task:${row.id}.${field}`,
+        values[field],
+      ])
+    }),
+  )
+
+/** What a removal leaves of an item. */
+const goneValuesOf = (item: string, fields: readonly string[]): Values =>
+  Object.fromEntries(fields.map((field) => [`${item}.${field}`, undefined]))
+
 /** What a database shows, field by field. */
 const valuesOf = (rows: Map<WorkspaceTable, object[]>): Values => {
   const values: Values = {}
@@ -156,6 +202,11 @@ const valuesOf = (rows: Map<WorkspaceTable, object[]>): Values => {
     items("classMarks").find(({ uid }) => uid === MARK)?.exam ?? null
   values["class.hidden"] =
     items("classMarks").find(({ uid }) => uid === HIDEABLE.uid)?.hidden ?? null
+  Object.assign(
+    values,
+    eventValuesOf((rows.get("personalEvents") ?? []) as PersonalEventRow[]),
+    taskValuesOf((rows.get("tasks") ?? []) as TaskRow[]),
+  )
   return values
 }
 
@@ -203,8 +254,15 @@ async function nextVisit() {
 
 /** What a tab shows, field by field. */
 const screenOf = (tab: Tab): Values => {
-  const { calendars, subjects, examOverrides, hiddenSubjects, classMarks } =
-    tab.useWorkspaceStore.getState()
+  const {
+    calendars,
+    subjects,
+    examOverrides,
+    hiddenSubjects,
+    classMarks,
+    personalEvents,
+    tasks,
+  } = tab.useWorkspaceStore.getState()
   const examOf = (key: string, forced: string[], dismissed: string[]) =>
     forced.includes(key)
       ? "forced"
@@ -237,7 +295,11 @@ const screenOf = (tab: Tab): Values => {
     examOverrides.forcedUids,
     examOverrides.dismissedUids,
   )
-  return values
+  return {
+    ...values,
+    ...eventValuesOf(personalEvents),
+    ...taskValuesOf(tasks),
+  }
 }
 
 type Random = ReturnType<typeof randomOf>
@@ -286,13 +348,177 @@ function editOld(
   return [`${key}.${field}`, isCleared ? null : value]
 }
 
+const tabNames = new WeakMap<Tab, string>()
+/** Two tabs never write the same text. */
+const tabName = (tab: Tab) => {
+  const name = tabNames.get(tab) ?? crypto.randomUUID()
+  tabNames.set(tab, name)
+  return name
+}
+
+type NewEdit = {
+  changes: Values
+  /** It adds an item, which an undo keeps when one field of it changed since. */
+  isWhole?: boolean
+  run: () => Promise<{ value: unknown; undo: () => Promise<void> } | null>
+}
+
+/** A tab adds, changes or removes a personal event. */
+function editEvent({ pick }: Random, tab: Tab, step: number): NewEdit {
+  const { workspaceActions } = tab
+  const { personalEvents, tasks } = tab.useWorkspaceStore.getState()
+  const start = Date.UTC(2026, 11, 1 + (step % 28), 9)
+  const time = {
+    startsAt: new Date(start),
+    endsAt: new Date(start + 60 * 60_000),
+  }
+  const savedTime = {
+    start: time.startsAt.toISOString(),
+    end: time.endsAt.toISOString(),
+  }
+  const kind = pick(["add", "title", "time", "location", "clear", "remove"])
+  if (personalEvents.length === 0 || (kind === "add" && step % 2 === 0)) {
+    const fields = {
+      title: `Event ${step}`,
+      color: "#E91E63",
+      location: "Gymnase",
+    }
+    const edit: NewEdit = {
+      changes: {},
+      isWhole: true,
+      run: async () => {
+        const saved = await workspaceActions.addPersonalEvent({
+          ...fields,
+          time,
+          description: null,
+        })
+        // Its id is known once it is saved.
+        if (saved)
+          edit.changes = eventValuesOf([
+            { id: saved.value, ...fields, time: savedTime },
+          ])
+        return saved
+      },
+    }
+    return edit
+  }
+  const { id } = pick(personalEvents)
+  if (kind === "remove" || kind === "add")
+    return {
+      // Its tasks go with it.
+      changes: Object.assign(
+        goneValuesOf(`event:${id}`, EVENT_FIELDS),
+        ...tasks
+          .filter(({ owner }) => owner === id)
+          .map((task) => goneValuesOf(`task:${task.id}`, TASK_FIELDS)),
+      ) as Values,
+      run: () => workspaceActions.removePersonalEvent(id),
+    }
+  const change = {
+    title: { title: `Title ${step}` },
+    time: { time },
+    location: { location: `Place ${step}` },
+    clear: { location: null },
+  }[kind]!
+  const [[field, value]] = Object.entries(change) as [[string, unknown]]
+  return {
+    changes: {
+      [`event:${id}.${field}`]: field === "time" ? timeText(savedTime) : value,
+    },
+    run: () => workspaceActions.changePersonalEvent(id, change),
+  }
+}
+
+const readTasks = async () => (await readRows()).get("tasks") as TaskRow[]
+
+/** A tab adds, changes, moves or removes a task of a class or of an event. */
+function editTask({ pick }: Random, tab: Tab, text: string): NewEdit {
+  const { workspaceActions } = tab
+  const { personalEvents, tasks } = tab.useWorkspaceStore.getState()
+  const kind = pick("add add text done move attach remove".split(" "))
+  const personalId = pick([undefined, ...personalEvents.map(({ id }) => id)])
+  const target = { ...HIDEABLE, ...(personalId && { personalId }) }
+  /** Its place, and its id when it is new, are known once it is saved. */
+  const reading = (
+    changes: Values,
+    run: NewEdit["run"],
+    changesIn: (rows: TaskRow[]) => Values,
+  ): NewEdit => {
+    const edit: NewEdit = {
+      changes,
+      run: async () => {
+        const saved = await run()
+        if (saved) Object.assign(edit.changes, changesIn(await readTasks()))
+        return saved
+      },
+    }
+    return edit
+  }
+  const added = (rows: TaskRow[]) =>
+    taskValuesOf(rows.filter((row) => row.text === text))
+  if (tasks.length === 0 || kind === "add") {
+    const edit = reading(
+      {},
+      () => workspaceActions.addTask(target, text),
+      added,
+    )
+    return Object.assign(edit, { isWhole: true })
+  }
+  const row = pick(tasks)
+  const { id, owner, done } = row
+  if (kind === "remove")
+    return {
+      changes: goneValuesOf(`task:${id}`, TASK_FIELDS),
+      run: () => workspaceActions.removeTask(id),
+    }
+  if (kind === "done")
+    return {
+      changes: { [`task:${id}.done`]: !done },
+      run: () => workspaceActions.setTaskDone(id, !done),
+    }
+  if (kind === "text") {
+    const shown = typeof owner === "string" ? { personalEvent: owner } : null
+    const task = { ...row, owner: shown ?? { class: owner as ClassCopy } }
+    return reading(
+      { [`task:${id}.text`]: text },
+      () => workspaceActions.saveTaskText(task, text),
+      // Under a new id when the other tab removed it at the same time.
+      (rows) => added(rows.filter((other) => other.id !== id)),
+    )
+  }
+  const places = (rows: TaskRow[]) => {
+    const before = taskValuesOf(tasks)
+    const after = Object.entries(taskValuesOf(rows))
+    const changed = after.filter(
+      ([field, value]) =>
+        /(position|owner)$/.test(field) &&
+        field in before &&
+        !Object.is(before[field], value),
+    )
+    return Object.fromEntries(changed)
+  }
+  if (kind === "attach")
+    return reading({}, () => workspaceActions.attachTask(id, target), places)
+  const list = typeof owner === "string" ? { personalId: owner } : {}
+  const direction = pick(["down", "up"] as const)
+  return reading(
+    {},
+    () => workspaceActions.moveTask({ ...HIDEABLE, ...list }, id, direction),
+    places,
+  )
+}
+
 /** An edit of a tab: what it changes, and how to make it. */
 function editNew(
-  { chance, pick }: Random,
-  { workspaceActions, ...tab }: Tab,
+  random: Random,
+  tab: Tab,
   serverNames: Record<string, string>,
   step: number,
-) {
+): NewEdit {
+  const { chance, pick } = random
+  const { workspaceActions } = tab
+  if (chance(0.25)) return editEvent(random, tab, step)
+  if (chance(0.3)) return editTask(random, tab, `Task ${step} ${tabName(tab)}`)
   const { calendars } = tab.useWorkspaceStore.getState()
   const kind = pick(
     "calendar subject subject exam mark list hide hide show".split(" "),
@@ -402,7 +628,7 @@ function editNew(
  * The values each field can have once these edits, made together, are saved.
  * None listed: any value is right.
  */
-function expectedAfter(edits: ReturnType<typeof editNew>[], shown: Values) {
+function expectedAfter(edits: NewEdit[], shown: Values) {
   const expected: Record<string, unknown[]> = {}
   for (const { changes } of edits)
     for (const [field, value] of Object.entries(changes)) {
@@ -420,6 +646,14 @@ function expectedAfter(edits: ReturnType<typeof editNew>[], shown: Values) {
     if (isOneEdit || edits.length > 1)
       for (const field of free) expected[`${id}.${field}`] = []
   }
+  // An event removed in one tab takes the tasks that it has at that time.
+  const isEventRemoved = Object.entries(expected).some(
+    ([field, values]) =>
+      /^event:.*exists$/.test(field) && !values.every(Boolean),
+  )
+  if (edits.length > 1 && isEventRemoved)
+    for (const [field, values] of Object.entries(expected))
+      if (field.startsWith("task:")) values.push(undefined, shown[field])
   return expected
 }
 
@@ -557,6 +791,9 @@ async function checkStep(
   log: string,
 ) {
   const { shown } = await nextVisit()
+  expect(Object.keys(allowed), log).toEqual(
+    expect.arrayContaining(Object.keys(shown)),
+  )
   for (const [field, values] of Object.entries(allowed)) {
     if (values.length === 0) continue
     expect(values, `${log}: ${field}`).toContainEqual(shown[field])
@@ -573,6 +810,29 @@ async function checkStep(
     )
   }
   return shown
+}
+
+const newCounts = () => ({
+  edits: 0,
+  refused: 0,
+  undos: 0,
+  old: 0,
+  broken: 0,
+  /** Of the edits: classes hidden, personal events and tasks edited. */
+  hidden: 0,
+  events: 0,
+  tasks: 0,
+})
+
+function countSaved(counts: ReturnType<typeof newCounts>, saved: NewEdit[]) {
+  counts.edits += saved.length
+  for (const { changes } of saved) {
+    const fields = Object.keys(changes)
+    if (fields.some((field) => field.endsWith(".hidden") && changes[field]))
+      counts.hidden += 1
+    if (fields.some((field) => field.startsWith("event:"))) counts.events += 1
+    if (fields.some((field) => field.startsWith("task:"))) counts.tasks += 1
+  }
 }
 
 async function run(seed: number) {
@@ -599,7 +859,7 @@ async function run(seed: number) {
   let { saved: truth } = await nextVisit()
   /** What the server calls each calendar: a refresh brings it. */
   const serverNames: Record<string, string> = { c1: "Name c1", c2: "Name c2" }
-  const counts = { edits: 0, refused: 0, undos: 0, old: 0, broken: 0 }
+  const counts = newCounts()
 
   let undo: Undo | null = null
 
@@ -710,8 +970,8 @@ async function run(seed: number) {
         const saved = edits.filter((_, index) => results[index])
         for (const [index, { changes }] of edits.entries())
           log += ` ${JSON.stringify(changes)} ${results[index] ? "saved" : "refused"}`
-        counts.edits += saved.length
         counts.refused += edits.length - saved.length
+        countSaved(counts, saved)
         const expected = expectedAfter(saved, shown)
         Object.assign(allowed, expected)
         for (const [field, values] of Object.entries(expected)) {
@@ -759,6 +1019,10 @@ describe("random edits in two tabs and the old version", () => {
       vi.spyOn(console, "error").mockReturnValue()
       const counts = await run(seed)
       expect(counts.edits).toBeGreaterThan(STEPS / 5)
+      // Both in the same run: neither disturbs the other.
+      expect(counts.hidden).toBeGreaterThan(0)
+      expect(counts.events).toBeGreaterThan(0)
+      expect(counts.tasks).toBeGreaterThan(0)
       if (env.VITE_RANDOM_STEPS) console.info(seed, STEPS, counts)
     },
     STEPS * 500,

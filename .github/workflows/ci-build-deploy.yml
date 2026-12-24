@@ -9,8 +9,6 @@ name: CI build & deploy
 # and its tests, the web image, its E2E and its Storybook tests, and the Helm
 # chart each run only when one of their inputs changed. The cheap repository
 # checks (disclosure scan, hooks, GHCR retention, e2e lifecycle) always run.
-# The shared rules (client-core/) are also checked when the phone's copy of them
-# changes.
 # The nightly schedule and a manual dispatch run everything. The server and
 # web static checks (format, lint, typecheck: native Oxfmt, Oxlint and
 # TypeScript 7, a few seconds after install) follow the same server/web scope
@@ -107,10 +105,13 @@ jobs:
         echo "$changed" | sed 's/^/  /'
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
-        server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
-        web="$(touches "^(web/|design/|client-core/|openapi/)|$shared")"
-        # The phone's files that client-core/test/phone.test.ts reads.
-        phone_rules='mobile/src/features/(calendar/data/(exam-detection|exam-overrides)|subject-customization/data/(normalize|types|emojis)|onboarding/draft/types)\.ts$'
+        # client-core: the server tests compare it with the server.
+        server="$(touches "^(server/|openapi/|client-core/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
+        # constants.ts: web compares the privacy policy with its retention periods.
+        # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
+        web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
+        # The phone's files that client-core/test/{events,tasks}.test.ts read.
+        phone_rules='mobile/src/features/(personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)|event-checklists/ui/reorder-math)\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then
@@ -244,7 +245,7 @@ jobs:
       run: pnpm --filter @timecalendar/web... audit --audit-level=high
 
   # @timecalendar/client-core (client-core/), the rules web shares with the
-  # phone: its own checks, and its table of examples run on the phone's copy.
+  # phone: its own checks. ci-mobile.yml runs the phone's.
   client-core:
     name: Shared rules checks
     needs: scope
@@ -280,8 +281,14 @@ jobs:
     - name: Unit tests
       run: pnpm --filter @timecalendar/client-core run test
 
+    # The same seeds each time, so a failure comes from the change. The log gives
+    # the command that plays it again. nightly-sync-simulation.yml runs new seeds.
+    - name: Two minutes of random sync scripts
+      run: pnpm --filter @timecalendar/client-core run simulate --minutes 2 --from 1
+
   # Playwright against the production build (`pree2e` builds it) and a mock
-  # backend (web/e2e/mock-backend.ts); no image or services.
+  # backend (web/e2e/mock-backend.ts), with Redis and the local login server for
+  # the sign-in tests (web/e2e/web-session.spec.ts).
   web-e2e:
     name: Web E2E
     needs: scope
@@ -292,6 +299,10 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+
+    # Keycloak needs about a minute: it starts while the browsers install.
+    - name: Start Redis and the login server
+      run: docker compose -f server/docker-compose.worker.yml --profile login up -d redis keycloak
 
     - name: Set up pnpm
       uses: pnpm/action-setup@v6
@@ -323,6 +334,9 @@ jobs:
     # dependencies are not cached and always install.
     - name: Install Playwright browsers
       run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
+
+    - name: Wait for the login server
+      run: curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:37293/realms/timecalendar
 
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e
@@ -588,7 +602,8 @@ jobs:
         retention-days: 1
 
   # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
-  # deploys without waiting for tests or other CI checks.
+  # deploys without waiting for tests or other CI checks. One exception: once
+  # the texts about the account have a date, the image waits for its two tests.
   build-web:
     name: Build web image
     needs: scope
@@ -603,6 +618,35 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+
+    # These texts are public as soon as the image runs, and a wrong date
+    # publishes promises that are not true yet. While the line is exactly this
+    # one there is no date, so nothing to check and nothing to install.
+    - name: Look for a date on the texts about the account
+      id: account-texts
+      run: |
+        if ! grep -Fqx 'export const ACCOUNT_TEXTS_DATE: string = ""' client-core/src/published-texts/index.ts; then
+          echo "dated=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up pnpm
+      if: steps.account-texts.outputs.dated == 'true'
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      if: steps.account-texts.outputs.dated == 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Check the date of the texts about the account
+      if: steps.account-texts.outputs.dated == 'true'
+      run: |
+        pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
+        pnpm --filter @timecalendar/client-core exec vitest run test/published-texts.test.ts
+        pnpm --filter @timecalendar/web exec vitest run src/modules/privacy-policy/retention.test.ts
 
     # Same reason as build-server: a full layer-cache hit would otherwise
     # reuse an older `created` time, and newest-build would never advance.
@@ -658,7 +702,11 @@ jobs:
       run: docker compose --env-file ./ci/.env.test -f server/docker-compose.yml up -d postgres redis
 
     - name: Run tests
-      run: docker run --env-file="./ci/.env.test" -e CI=true --network host ghcr.io/timecalendar/timecalendar:${{ github.sha }} npm run test
+      # The image has no client-core, which some tests compare with the server.
+      run: |
+        docker run --env-file="./ci/.env.test" -e CI=true --network host \
+          -v "$PWD/client-core:/usr/src/client-core:ro" \
+          ghcr.io/timecalendar/timecalendar:${{ github.sha }} npm run test
 
     # The in-process Nest HTTP smoke (`server/test/*.e2e-spec.ts`). It has no
     # backing-service dependency; `ci/e2e-server.sh` still owns the real

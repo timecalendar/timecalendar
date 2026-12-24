@@ -97,7 +97,9 @@
   },
   "privacy": {
     "title": "Gratuit, sans compte et open source",
-    "body": "TimeCalendar est gratuit et fonctionne sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels, listes de tâches et préférences restent sur votre appareil.",
+    "body": "TimeCalendar est gratuit et fonctionne sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels et vos listes de tâches restent sur votre appareil.",
+    "titleWithAccount": "Gratuit, compte facultatif et open source",
+    "bodyWithAccount": "TimeCalendar est gratuit et fonctionne entièrement sans compte, sans publicité et sans suivi publicitaire. Vos événements personnels et vos tâches restent sur votre appareil, sauf si vous choisissez de les synchroniser.",
     "github": "Code source sur GitHub",
     "status": "Statut des services"
   },

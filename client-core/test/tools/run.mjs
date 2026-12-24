@@ -3,12 +3,13 @@
 // node test/tools/run.mjs speed
 // node test/tools/run.mjs compareSpeed [runs]
 // node test/tools/run.mjs examples
+// node test/tools/run.mjs simulate [--seed number]
 import { runnerImport } from "vite"
 
 const [, , asked] = process.argv
-const tool = ["speed", "compareSpeed", "examples"].includes(asked)
-  ? asked
-  : "replay"
+const tools = ["speed", "compareSpeed", "examples", "simulate"]
+const tool = tools.includes(asked) ? asked : "replay"
+if (tool === "simulate") process.argv.splice(2, 1)
 await runnerImport(`${import.meta.dirname}/${tool}.ts`, {
   configFile: false,
   logLevel: "error",

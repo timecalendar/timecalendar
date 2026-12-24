@@ -1,0 +1,778 @@
+import { readClassId } from "../../../src/classes/identity"
+import { ACCOUNT_LIMITS } from "../../../src/limits"
+import type {
+  AccountAnswer,
+  AnyChange,
+  AnyRecord,
+  CalendarMatchesAnswer,
+  CalendarMatchesRequest,
+  CalendarOnServer,
+  ChangeResult,
+  ErrorCode,
+  Fields,
+  KindName,
+  Refusal,
+  RefusalReason,
+  Restore,
+  StartAccountRequest,
+  SyncAnswer,
+  SyncRequest,
+} from "../../../src/sync/contract"
+import { isKnownKind, KINDS } from "../../../src/sync/contract"
+import type { Course } from "./commonPoint"
+
+// The rules of the server, in memory: design.md, D02 and D11. It keeps its state
+// from one request to the next, cuts its answers into pages, and can be restored
+// from a backup. T54 puts the real server in its place: see `SimulatedServer`.
+
+/** What the simulator asks of a server. The time is the one of the world. */
+export type SimulatedServer = {
+  sync: (person: string, request: SyncRequest<AnyChange>) => Answer<SyncAnswer>
+  readAccount: (person: string) => Answer<AccountAnswer>
+  startAccount: (
+    person: string,
+    request: StartAccountRequest,
+  ) => Answer<AccountAnswer>
+  matchCalendars: (
+    person: string,
+    request: CalendarMatchesRequest,
+  ) => Answer<CalendarMatchesAnswer>
+  deleteAccount: (person: string) => void
+  /** A school link the server knows, for the creation of a calendar. */
+  addCalendar: (address: string, calendar: CalendarOnServer) => void
+  backUp: () => void
+  /**
+   * Puts the last backup back, then gives every account a new epoch. False when
+   * there is none, or when an account is younger than it: see T54.
+   */
+  restore: () => boolean
+  /** The epochs of an account, and where it is in the present one. */
+  getCourse: (person: string) => Course | null
+  /** The change ids are kept 180 days. */
+  forgetChanges: () => void
+  /** The live records of a person, for the judge. */
+  read: (person: string) => readonly AnyRecord[]
+}
+
+type Answer<T> = { answer: T } | { error: ErrorCode }
+
+type Field = { value: Fields[string]; version: number; typed: number }
+type Live = {
+  kind: string
+  record: string
+  version: number
+  fields: Record<string, Field>
+  calendar?: string | null
+}
+type Deleted = {
+  kind: string
+  record: string
+  version: number
+  deletedAt: number
+  discarded?: Fields
+  mergedInto?: string
+}
+export type Stored = Live | Deleted
+
+/** The first result of a change, and what it really wrote. */
+export type Known = {
+  result: ChangeResult
+  wrote: {
+    kind: string
+    record: string
+    versions: Record<string, number>
+  } | null
+}
+
+export type StoredAccount = {
+  id: string
+  epoch: string
+  version: number
+  restores: Restore[]
+  records: Map<string, Stored>
+  known: Map<string, Known>
+}
+
+/** Without the id of its change. */
+type Outcome<R = ChangeResult> = R extends ChangeResult ? Omit<R, "id"> : never
+type Applied = { outcome: Outcome; wrote?: Known["wrote"] }
+
+const DAY = 24 * 60 * 60 * 1000
+const keyOf = (kind: string, record: string) => `${kind}/${record}`
+export const isLive = (stored: Stored | undefined): stored is Live =>
+  stored !== undefined && "fields" in stored
+
+const CAN_BE_NULL: Record<string, readonly string[]> = {
+  calendar: ["color"],
+  subject: ["title", "color", "emoji", "note", "exam", "hidden"],
+  classMark: ["hidden", "exam"],
+  personalEvent: ["location", "description"],
+  task: [],
+}
+
+/** Once cleaned: the id of a class that is gone may not be empty. */
+const isOwner = (value: Fields[string]) =>
+  typeof value === "object" &&
+  value !== null &&
+  (!("classId" in value) || value.classId !== "")
+
+function whyRefused(
+  kind: KindName,
+  field: string,
+  value: Fields[string],
+): RefusalReason | null {
+  const known: readonly string[] = KINDS[kind].fields
+  if (!known.includes(field)) return "unknown_field"
+  if (value === null)
+    return CAN_BE_NULL[kind]?.includes(field) ? null : "invalid"
+  const isFlag = ["visible", "done", "hidden"].includes(field)
+  if (isFlag !== (typeof value === "boolean")) return "invalid"
+  const isWrong =
+    (field === "color" && !/^#[\dA-F]{6}$/iu.test(value as string)) ||
+    (field === "exam" && value !== "yes" && value !== "no") ||
+    (field === "owner" && !isOwner(value))
+  if (isWrong) return "invalid"
+  const texts: Record<string, Record<string, number>> = ACCOUNT_LIMITS.texts
+  const limit = texts[kind]?.[field]
+  return typeof value === "string" && limit && Array.from(value).length > limit
+    ? "too_long"
+    : null
+}
+
+/** The value that is stored. */
+function clean(value: Fields[string]): Fields[string] {
+  if (typeof value === "string")
+    return value
+      .replaceAll("\0", "")
+      .replace(/[\ud800-\udfff]/gu, "")
+      .normalize("NFC")
+  const hasClassId =
+    typeof value === "object" && value !== null && "classId" in value
+  return hasClassId ? { classId: readClassId(value.classId) } : value
+}
+
+const valuesOf = ({ fields }: Live): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).map(([name, { value }]) => [name, value]),
+  )
+
+const ownerEventOf = (fields: Fields) =>
+  (fields as { owner?: { personalEvent?: string } }).owner?.personalEvent
+
+const refuse = (refused: readonly Refusal[]): Applied => ({
+  outcome: { status: "refused", refused },
+})
+const refuseAll = (reason: RefusalReason) => refuse([{ field: null, reason }])
+
+/** One request, applied to one account. */
+class Exchange {
+  readonly #account: StoredAccount
+  readonly #calendars: ServerCalendars
+  readonly #request: SyncRequest<AnyChange>
+  readonly #now: number
+  /** What the changes of this request wrote, new or repeated. */
+  readonly #written = new Map<string, number>()
+
+  constructor(
+    account: StoredAccount,
+    calendars: ServerCalendars,
+    request: SyncRequest<AnyChange>,
+    now: number,
+  ) {
+    this.#account = account
+    this.#calendars = calendars
+    this.#request = request
+    this.#now = now
+  }
+
+  #find(kind: string, record: string) {
+    return this.#account.records.get(keyOf(kind, record))
+  }
+
+  #store(stored: Stored) {
+    this.#account.records.set(keyOf(stored.kind, stored.record), stored)
+  }
+
+  /** Only what the replaced edits wrote themselves, on this same field. */
+  #seenOf(change: AnyChange, kind: string, record: string, field: string) {
+    const name = `${keyOf(kind, record)}.${field}`
+    let seen = Math.max(change.seen, this.#written.get(name) ?? 0)
+    for (const id of (change.replaces ?? []).slice(-500)) {
+      const wrote = this.#account.known.get(id)?.wrote
+      if (wrote?.kind === kind && wrote.record === record)
+        seen = Math.max(seen, wrote.versions[field] ?? 0)
+    }
+    return seen
+  }
+
+  #isOlder(change: AnyChange, record: Live, field: string, typed: number) {
+    const present = record.fields[field]
+    if (!present) return false
+    if (field === "class") return true
+    const seen = this.#seenOf(change, record.kind, record.record, field)
+    return (
+      present.version > seen && (change.at === null || present.typed > typed)
+    )
+  }
+
+  /** When the student typed it, on the clock of the server. */
+  #typedAt({ at }: AnyChange): number {
+    if (at === null) return 0
+    const age = Date.parse(this.#request.sentAt) - Date.parse(at)
+    return Math.min(this.#now, this.#now - age)
+  }
+
+  /** Writes the fields that win, and says which ones do not. */
+  #write(change: AnyChange, record: Live, fields: Fields) {
+    const typed = this.#typedAt(change)
+    const names = Object.keys(fields)
+    const older = names.filter((name) =>
+      this.#isOlder(change, record, name, typed),
+    )
+    const winning = names.filter((name) => !older.includes(name))
+    if (winning.length === 0 && names.length > 0) return { older, wrote: null }
+    const version = ++this.#account.version
+    const written = winning.map((name) => {
+      const least = (record.fields[name]?.typed ?? -1) + 1
+      const value = fields[name] ?? null
+      return [name, { value, version, typed: Math.max(typed, least) }] as const
+    })
+    this.#store({
+      ...record,
+      version,
+      fields: { ...record.fields, ...Object.fromEntries(written) },
+    })
+    return {
+      older,
+      wrote: {
+        kind: record.kind,
+        record: record.record,
+        version,
+        versions: Object.fromEntries(winning.map((name) => [name, version])),
+      },
+    }
+  }
+
+  #remove(change: AnyChange, kind: KindName, record: string): number {
+    const items = [this.#find(kind, record)]
+    if (kind === "personalEvent")
+      items.push(
+        ...[...this.#account.records.values()]
+          .filter(
+            (task) =>
+              isLive(task) &&
+              task.kind === "task" &&
+              ownerEventOf(valuesOf(task)) === record,
+          )
+          .toSorted((a, b) => (a.record < b.record ? -1 : 1)),
+      )
+    const live = items.filter(isLive)
+    const hasUnseenText = live.some((item) =>
+      (KINDS[item.kind as KindName].offeredBack as readonly string[]).some(
+        (name) =>
+          (item.fields[name]?.version ?? 0) >
+          this.#seenOf(change, item.kind, item.record, name),
+      ),
+    )
+    const mark = (kindOf: string, id: string, discarded?: Fields) =>
+      this.#store({
+        kind: kindOf,
+        record: id,
+        version: ++this.#account.version,
+        deletedAt: this.#now,
+        ...(discarded && hasUnseenText && { discarded }),
+      })
+    // A marker, also for an item that the server never knew.
+    if (live.length === 0 || !isLive(items[0])) mark(kind, record)
+    const version = this.#account.version + (isLive(items[0]) ? 1 : 0)
+    for (const item of live) mark(item.kind, item.record, valuesOf(item))
+    return version
+  }
+
+  #delete(change: AnyChange, kind: KindName): Applied {
+    if (!KINDS[kind].deletable) return refuseAll("not_deletable")
+    const present = this.#find(kind, change.record)
+    const version =
+      present && !isLive(present)
+        ? present.version
+        : this.#remove(change, kind, change.record)
+    return { outcome: { status: "ok", version } }
+  }
+
+  /** The living calendar of this account that shows the same one. */
+  #findSame(own: Live, source: string): Live | undefined {
+    return [...this.#account.records.values()].find(
+      (other): other is Live =>
+        isLive(other) &&
+        other.kind === "calendar" &&
+        other.record !== own.record &&
+        this.#calendars.sourceOf(other.calendar) === source,
+    )
+  }
+
+  /** The one that stays receives what it never had, `own` with the change. */
+  #merge(
+    change: AnyChange,
+    kept: Live,
+    own: Live,
+    fields: Fields,
+    refused: readonly Refusal[],
+  ): Applied {
+    const typed = this.#typedAt(change)
+    const isTaken = (name: string) =>
+      !(name in kept.fields) && !this.#isOlder(change, own, name, typed)
+    const taken = Object.keys(fields).filter(isTaken)
+    const older = Object.keys(fields).filter((name) => !isTaken(name))
+    const version = this.#account.version + 1
+    const left = Object.entries(own.fields).filter(
+      ([name]) => !(name in kept.fields) && !taken.includes(name),
+    )
+    const filled = {
+      ...kept,
+      fields: {
+        ...kept.fields,
+        ...Object.fromEntries(
+          left.map(([name, field]) => [name, { ...field, version }]),
+        ),
+      },
+    }
+    const { wrote } =
+      taken.length > 0
+        ? this.#write(
+            change,
+            filled,
+            Object.fromEntries(
+              taken.map((name) => [name, fields[name] ?? null]),
+            ),
+          )
+        : { wrote: null }
+    if (taken.length === 0 && left.length > 0) {
+      this.#account.version = version
+      this.#store({ ...filled, version })
+    }
+    this.#store({
+      kind: "calendar",
+      record: change.record,
+      version: ++this.#account.version,
+      deletedAt: this.#now,
+      mergedInto: kept.record,
+    })
+    return {
+      outcome: {
+        status: "merged",
+        into: kept.record,
+        ...(older.length > 0 && { older }),
+        ...(refused.length > 0 && { refused }),
+      },
+      wrote,
+    }
+  }
+
+  /**
+   * A calendar that the server no longer has takes the one of the link. Null
+   * when the link is ignored: a living calendar, or a link that finds none.
+   */
+  #addAgain(
+    change: AnyChange,
+    present: Live,
+    fields: Fields,
+    refused: readonly Refusal[],
+  ): Applied | null {
+    const known = this.#calendars.byToken.get(change.link ?? "")
+    const isAlive = this.#calendars.byId.has(present.calendar ?? "")
+    if (present.kind !== "calendar" || isAlive || !known) return null
+    const same = this.#findSame(present, known.source)
+    if (same) return this.#merge(change, same, present, fields, refused)
+    const linked = { ...present, calendar: known.calendar.id }
+    const { older, wrote } = this.#write(change, linked, fields)
+    if (!wrote) this.#store({ ...linked, version: ++this.#account.version })
+    return {
+      outcome: {
+        status: "ok",
+        version: this.#account.version,
+        ...(older.length > 0 && { older }),
+        ...(refused.length > 0 && { refused }),
+      },
+      wrote,
+    }
+  }
+
+  #set(change: AnyChange, kind: KindName): Applied {
+    const { record, link } = change
+    const present = this.#find(kind, record)
+    if (present && !isLive(present))
+      return {
+        outcome: present.mergedInto
+          ? { status: "merged", into: present.mergedInto }
+          : { status: "gone", version: present.version },
+      }
+
+    const fields: Fields = Object.fromEntries(
+      Object.entries(change.set ?? {}).map(([name, one]) => [name, clean(one)]),
+    )
+    const required: readonly string[] = KINDS[kind].required
+    const isWhole =
+      required.every((name) => name in fields) &&
+      (kind !== "calendar" || link !== undefined)
+    if (!present && !isWhole) return refuseAll("incomplete")
+
+    const refused = Object.entries(fields).flatMap(
+      ([field, value]): Refusal[] => {
+        const reason = whyRefused(kind, field, value)
+        return reason ? [{ field, reason }] : []
+      },
+    )
+    const isRefused = (name: string) =>
+      refused.some(({ field }) => field === name)
+    const valid = Object.fromEntries(
+      Object.entries(fields).filter(([name]) => !isRefused(name)),
+    )
+    const isCreatedCalendar = !present && kind === "calendar"
+    const known = this.#calendars.byToken.get(link ?? "")
+    if (isCreatedCalendar && !known)
+      return refuse([{ field: null, reason: "calendar_not_found" }, ...refused])
+    const isNothingLeft = refused.length > 0 && Object.keys(valid).length === 0
+    if (isNothingLeft || (!present && required.some(isRefused)))
+      return refuse(refused)
+
+    const added = present && this.#addAgain(change, present, valid, refused)
+    if (added) return added
+
+    const target: Live = present ?? { kind, record, version: 0, fields: {} }
+    if (isCreatedCalendar && known) {
+      target.calendar = known.calendar.id
+      const same = this.#findSame(target, known.source)
+      if (same) return this.#merge(change, same, target, valid, refused)
+    }
+    const event = this.#find("personalEvent", ownerEventOf(valid) ?? "")
+    if (!present && event && !isLive(event))
+      return {
+        outcome: {
+          status: "gone",
+          version: this.#remove(change, kind, record),
+        },
+      }
+
+    const { older, wrote } = this.#write(change, target, valid)
+    const rest = refused.length > 0 && { refused }
+    if (!wrote) {
+      const versions = older.map((name) => target.fields[name]?.version ?? 0)
+      const version = Math.max(0, ...versions)
+      return { outcome: { status: "older", version, ...rest } }
+    }
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0
+    return {
+      outcome: {
+        status: "ok",
+        version: wrote.version,
+        ...(isSeveral && { older }),
+        ...rest,
+      },
+      wrote,
+    }
+  }
+
+  #decide(change: AnyChange): Applied {
+    const { kind } = change
+    if (!isKnownKind(kind)) return refuseAll("unknown_kind")
+    return change.delete ? this.#delete(change, kind) : this.#set(change, kind)
+  }
+
+  /** The result, and whether the present state of the item goes with it. */
+  #apply(change: AnyChange): { result: ChangeResult; isShown: boolean } {
+    const { known } = this.#account
+    const first = known.get(change.id)
+    const { outcome, wrote = null } = first
+      ? { outcome: first.result, wrote: first.wrote }
+      : this.#decide(change)
+    if (wrote)
+      for (const [name, version] of Object.entries(wrote.versions))
+        this.#written.set(`${keyOf(wrote.kind, wrote.record)}.${name}`, version)
+    const result = { id: change.id, ...outcome } as ChangeResult
+    if (!first && result.status !== "refused") {
+      known.set(change.id, { result, wrote })
+      // An edit of a merged calendar has no version: the one of the marker.
+      const version =
+        "version" in result
+          ? result.version
+          : (this.#find(change.kind, change.record)?.version ?? 0)
+      const status = change.delete ? "gone" : "older"
+      for (const id of change.replaces ?? [])
+        if (!known.has(id))
+          known.set(id, { result: { id, status, version }, wrote: null })
+    }
+    const isShown =
+      first !== undefined ||
+      ["older", "gone", "merged"].includes(result.status) ||
+      "older" in result
+    return { result, isShown }
+  }
+
+  #show(stored: Stored): AnyRecord {
+    const { kind, record, version } = stored
+    if (isLive(stored))
+      return {
+        kind,
+        record,
+        version,
+        fields: valuesOf(stored),
+        ...(kind === "calendar" && {
+          calendar: this.#calendars.byId.get(stored.calendar ?? "") ?? null,
+        }),
+      }
+    const { deletedAt, discarded, mergedInto } = stored
+    return {
+      kind,
+      record,
+      version,
+      deleted: true,
+      ...(discarded && this.#now - deletedAt <= 30 * DAY && { discarded }),
+      ...(mergedInto !== undefined && { mergedInto }),
+    }
+  }
+
+  answer(newEpoch: () => string, pageSize: number): SyncAnswer {
+    const account = this.#account
+    const { epoch, position, changes } = this.#request
+    const isSameEpoch = epoch === null || epoch === account.epoch
+    if (!isSameEpoch || position > account.version) {
+      // A restore that nobody declared.
+      if (isSameEpoch) startEpoch(account, newEpoch())
+      return {
+        epoch: account.epoch,
+        restart: true,
+        restores: account.restores,
+        results: [],
+        records: [],
+        position: 0,
+        more: false,
+        count: null,
+      }
+    }
+    const getAbove = () =>
+      [...account.records.values()]
+        .filter(({ version }) => version > position)
+        .toSorted((a, b) => a.version - b.version)
+    const head = {
+      epoch: account.epoch,
+      restart: false,
+      restores: position === 0 ? [...account.restores] : null,
+    } as const
+    const page = getAbove()
+    const last = page[pageSize - 1]
+    if (last && page.length > pageSize)
+      return {
+        ...head,
+        results: [],
+        records: page.slice(0, pageSize).map((stored) => this.#show(stored)),
+        position: last.version,
+        more: true,
+        count: null,
+      }
+
+    const results: ChangeResult[] = []
+    let shown = new Map(page.map((stored) => [stored, stored]))
+    const accompanying = new Set<string>()
+    for (const change of changes) {
+      if (results.length > 0 && shown.size >= pageSize) break
+      const { result, isShown } = this.#apply(change)
+      results.push(result)
+      if (isShown) {
+        accompanying.add(keyOf(change.kind, change.record))
+        if (result.status === "merged")
+          accompanying.add(keyOf(change.kind, result.into))
+      }
+      const others = [...accompanying].flatMap(
+        (key) => account.records.get(key) ?? [],
+      )
+      shown = new Map([...getAbove(), ...others].map((one) => [one, one]))
+    }
+    const records = [...shown.keys()].toSorted((a, b) => a.version - b.version)
+    // One deletion can fill more than a page: the rest follows.
+    const fitting = records.slice(0, pageSize)
+    const isCut = fitting.length < records.length
+    const answer = {
+      ...head,
+      results,
+      records: fitting.map((stored) => this.#show(stored)),
+      position: isCut
+        ? Math.max(position, fitting.at(-1)?.version ?? 0)
+        : account.version,
+    }
+    return isCut || results.length < changes.length
+      ? { ...answer, more: true, count: null }
+      : {
+          ...answer,
+          more: false,
+          count: [...account.records.values()].filter(isLive).length,
+        }
+  }
+}
+
+function startEpoch(account: StoredAccount, epoch: string) {
+  const { epoch: ended, version: position } = account
+  account.restores = [...account.restores, { epoch: ended, position }]
+  account.epoch = epoch
+}
+
+export class ServerCalendars {
+  readonly byToken = new Map<
+    string,
+    { source: string; calendar: CalendarOnServer }
+  >()
+  readonly byId = new Map<string, CalendarOnServer>()
+  readonly #sources = new Map<string, string>()
+
+  /** The address, the school and the import settings: all three count. */
+  add(address: string, calendar: CalendarOnServer, settings?: Fields | null) {
+    const source = JSON.stringify([address, calendar.schoolId, settings])
+    this.byToken.set(calendar.token, { source, calendar })
+    this.byId.set(calendar.id, calendar)
+    this.#sources.set(calendar.id, source)
+  }
+
+  sourceOf = (id: string | null | undefined) => this.#sources.get(id ?? "")
+}
+
+/** One request on one account, for the examples of the contract. */
+export const exchange = (
+  account: StoredAccount,
+  calendars: ServerCalendars,
+  request: SyncRequest<AnyChange>,
+  {
+    now,
+    newEpoch,
+    pageSize = Number.POSITIVE_INFINITY,
+  }: { now: number; newEpoch: () => string; pageSize?: number },
+): SyncAnswer =>
+  new Exchange(account, calendars, request, now).answer(newEpoch, pageSize)
+
+const copy = (account: StoredAccount): StoredAccount => ({
+  ...account,
+  // The values inside are never changed, only replaced.
+  records: new Map(account.records),
+  known: new Map(account.known),
+})
+
+export function createModel({
+  now,
+  newId,
+  pageSize,
+}: {
+  now: () => number
+  newId: () => string
+  pageSize: number
+}): SimulatedServer {
+  const calendars = new ServerCalendars()
+  let accounts = new Map<string, StoredAccount>()
+  const closed = new Set<string>()
+  let backup: Map<string, StoredAccount> | null = null
+  const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
+    new Map([...all].map(([person, account]) => [person, copy(account)]))
+
+  const open = (
+    person: string,
+    asked: string,
+  ): { account: StoredAccount } | { error: ErrorCode } => {
+    const account = accounts.get(person)
+    if (!account)
+      return {
+        error: closed.has(person) ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
+      }
+    return account.id === asked ? { account } : { error: "OTHER_ACCOUNT" }
+  }
+  const describe = (
+    person: string,
+    { id }: StoredAccount,
+  ): { answer: AccountAnswer } => ({
+    answer: {
+      person,
+      status: "open",
+      account: { id, createdAt: "2026-09-01T08:00:00Z" },
+    },
+  })
+
+  return {
+    sync(person, request) {
+      const found = open(person, request.account)
+      if ("error" in found) return found
+      return {
+        answer: exchange(found.account, calendars, request, {
+          now: now(),
+          newEpoch: newId,
+          pageSize,
+        }),
+      }
+    },
+    readAccount(person) {
+      const account = accounts.get(person)
+      if (account) return describe(person, account)
+      const status = closed.has(person) ? "closed" : "none"
+      return { answer: { person, status, account: null } }
+    },
+    startAccount(person, request) {
+      if (request.person !== person) return { error: "OTHER_ACCOUNT" }
+      const account = accounts.get(person) ?? {
+        id: newId(),
+        epoch: newId(),
+        version: 0,
+        restores: [],
+        records: new Map(),
+        known: new Map(),
+      }
+      accounts.set(person, account)
+      closed.delete(person)
+      return describe(person, account)
+    },
+    matchCalendars(person, { account: asked, tokens }) {
+      const found = open(person, asked)
+      if ("error" in found) return found
+      const live = [...found.account.records.values()]
+        .filter(isLive)
+        .filter(({ kind }) => kind === "calendar")
+      const matches = tokens.flatMap((token) => {
+        const source = calendars.byToken.get(token)?.source
+        const same = live.find(
+          ({ calendar }) => calendars.sourceOf(calendar) === source,
+        )
+        return same ? [{ token, subscription: same.record }] : []
+      })
+      return { answer: { matches } }
+    },
+    deleteAccount(person) {
+      if (accounts.delete(person)) closed.add(person)
+    },
+    addCalendar: (address, calendar) => calendars.add(address, calendar),
+    backUp() {
+      backup = copyAll(accounts)
+    },
+    restore() {
+      const { size } = accounts
+      if (!backup || backup.size < size) return false
+      accounts = copyAll(backup)
+      for (const account of accounts.values()) startEpoch(account, newId())
+      return true
+    },
+    getCourse(person) {
+      const account = accounts.get(person)
+      if (!account) return null
+      const { epoch, version: position, restores } = account
+      return { epoch, position, restores }
+    },
+    forgetChanges() {
+      for (const account of accounts.values()) account.known.clear()
+    },
+    read: (person) =>
+      [...(accounts.get(person)?.records.values() ?? [])]
+        .filter(isLive)
+        .map(({ kind, record, version, fields, calendar }) => ({
+          kind,
+          record,
+          version,
+          fields: valuesOf({ kind, record, version, fields }),
+          ...(kind === "calendar" && {
+            calendar: calendars.byId.get(calendar ?? "") ?? null,
+          }),
+        })),
+  }
+}

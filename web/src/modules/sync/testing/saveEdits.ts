@@ -1,0 +1,53 @@
+import type { Edit, KindName } from "@timecalendar/client-core/sync"
+import type {
+  Backend,
+  TableWrites,
+} from "../../calendar/store/workspaceBackend"
+import {
+  type ItemTable,
+  keyOf,
+  type WorkspaceRows,
+} from "../../calendar/store/workspaceRows"
+import { recordKey } from "../store/accountRows"
+import { translationOf } from "../store/workspaceRecords"
+
+const TABLES: Record<KindName, ItemTable> = {
+  calendar: "calendars",
+  subject: "subjects",
+  classMark: "classMarks",
+  personalEvent: "personalEvents",
+  task: "tasks",
+}
+
+/** Saves edits as the screens do: rows of the workspace, in one transaction. */
+export const saveEdits = (
+  workspace: Backend<WorkspaceRows>,
+  edits: readonly Edit[],
+) =>
+  workspace.transaction(async ({ all, save }) => {
+    const writes: TableWrites = new Map()
+    const order: [ItemTable, string][] = []
+    for (const edit of edits) {
+      const table = TABLES[edit.kind as KindName]
+      const { toRow } = translationOf(table)
+      const { kind, record } = edit
+      const fields = edit.do === "delete" ? {} : edit.fields
+      const row = toRow({ kind, record, fields, key: recordKey(edit) })
+      const key = keyOf(table, row)
+      const present = (await all(table)).find((it) => keyOf(table, it) === key)
+      const written = writes.get(table) ?? new Map<string, object | null>()
+      const names = new Set(Object.keys(fields))
+      const changes = Object.fromEntries(
+        Object.entries(row).filter(([name]) => !present || names.has(name)),
+      )
+      order.push([table, key])
+      writes.set(
+        table,
+        written.set(
+          key,
+          edit.do === "delete" ? null : { ...present, ...changes },
+        ),
+      )
+    }
+    await save(writes, { order, copies: new Set() })
+  })

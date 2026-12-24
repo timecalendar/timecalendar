@@ -3,9 +3,10 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
+import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
-import { cutTitle, subjectKeyOf } from "../business/longTitles"
+import { subjectKeyOf } from "../business/longTitles"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -21,7 +22,7 @@ import {
   MAX_CALENDARS,
   pickCalendarColor,
 } from "./workspaceDefaults"
-import type { CalendarRow, SubjectRow } from "./workspaceRows"
+import type { CalendarRow, PersonalEventRow, SubjectRow } from "./workspaceRows"
 import { type EventCache, isLater, toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -31,6 +32,17 @@ import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 /** The workspace already holds `MAX_CALENDARS` calendars. */
 export class CalendarLimitError extends Error {
   override name = "CalendarLimitError"
+}
+
+/** The calendar is no longer the one that the student saw: nothing is saved. */
+export class CalendarChangedError extends Error {
+  override name = "CalendarChangedError"
+  constructor(
+    /** The server has the calendar that is there now. */
+    readonly isAvailable: boolean,
+  ) {
+    super()
+  }
 }
 
 export const newId = () =>
@@ -61,8 +73,11 @@ export const applySyncResults =
       if (syncedAt !== calendar.lastSyncedAt)
         await tx.keep("timetables", { token: synced.token, events, syncedAt })
       await tx.set("calendars", calendar.id, {
-        name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME,
+        ...(tx.isAccount
+          ? {}
+          : { name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME }),
         lastSyncedAt: syncedAt,
+        ...(calendar.missingAt ? { missingAt: null } : {}),
         ...(synced.schoolId ? { schoolId: synced.schoolId } : {}),
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
@@ -125,12 +140,17 @@ export const recolorCalendar =
       })
   }
 
-/** Removes a calendar and its saved events. */
+/**
+ * Removes a calendar and its saved events. Rejects with `CalendarChangedError`
+ * when it no longer has the token that the student saw.
+ */
 export const removeCalendar =
-  (id: string): WorkspaceWork<void> =>
+  (id: string, seenToken?: string): WorkspaceWork<void> =>
   async (tx) => {
     const calendar = await tx.get("calendars", id)
     if (!calendar) return
+    if (seenToken !== undefined && calendar.token !== seenToken)
+      throw new CalendarChangedError(!calendar.missingAt)
     await tx.remove("calendars", id)
     await tx.forget("timetables", calendar.token)
   }
@@ -162,7 +182,7 @@ export const saveSubject =
       ...("note" in changes ? { note: rule?.note ?? null } : {}),
       ...(examRule ? { exam: examRule === "auto" ? null : examRule } : {}),
     }
-    const created = { key, rawTitle: cutTitle(rawTitle) }
+    const created = { key, rawTitle: rawTitle.trim() }
     await tx.set("subjects", key, fields, created)
   }
 
@@ -213,7 +233,7 @@ export const setEventExamStatus =
     held?: EventCache,
   ): WorkspaceWork<void> =>
   async (tx) => {
-    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const rawTitle = (event.originalTitle ?? event.title).trim()
     const key = subjectKeyOf(rawTitle)
     if (scope === "subject" && key) {
       // An explicit mark: sibling sessions may not share this one's detection.
@@ -241,7 +261,7 @@ export const hideClass =
     held?: EventCache,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
-    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const rawTitle = (event.originalTitle ?? event.title).trim()
     const key = subjectKeyOf(rawTitle)
     if (scope === "occurrence" || !key)
       return markClass(tx, event, { hidden: true }, held)
@@ -260,3 +280,62 @@ export const showSubject =
   (key: SubjectKey): WorkspaceWork<void> =>
   (tx) =>
     tx.set("subjects", key, { hidden: null })
+
+const rowTime = ({
+  startsAt,
+  endsAt,
+}: EventFields["time"]): PersonalEventRow["time"] => ({
+  start: startsAt.toISOString(),
+  end: endsAt.toISOString(),
+})
+
+/** Adds an event of the student's own, from a valid form. Gives its id. */
+export const addPersonalEvent =
+  ({
+    title,
+    color,
+    time,
+    location,
+    description,
+  }: EventFields): WorkspaceWork<string> =>
+  async (tx) => {
+    const id = newId()
+    await tx.add("personalEvents", {
+      id,
+      title,
+      color,
+      time: rowTime(time),
+      ...(location === null ? {} : { location }),
+      ...(description === null ? {} : { description }),
+    })
+    return id
+  }
+
+/** Changes fields of an event. False when it no longer exists. */
+export const changePersonalEvent =
+  (
+    id: string,
+    { time, ...changes }: Partial<EventFields>,
+  ): WorkspaceWork<boolean> =>
+  async (tx) => {
+    if (!(await tx.get("personalEvents", id))) return false
+    await tx.set("personalEvents", id, {
+      ...changes,
+      ...(time ? { time: rowTime(time) } : {}),
+    })
+    return true
+  }
+
+/**
+ * Removes an event with its tasks, in one edit: one undo brings back all of them.
+ * False when it no longer exists.
+ */
+export const removePersonalEvent =
+  (id: string): WorkspaceWork<boolean> =>
+  async (tx) => {
+    if (!(await tx.get("personalEvents", id))) return false
+    for (const task of await tx.all("tasks"))
+      if (task.owner === id) await tx.remove("tasks", task.id)
+    await tx.remove("personalEvents", id)
+    return true
+  }

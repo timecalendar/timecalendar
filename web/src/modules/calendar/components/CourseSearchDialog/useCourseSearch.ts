@@ -25,6 +25,8 @@ export function useCourseSearch(events: readonly WorkspaceEvent[], now: Date) {
     [search, deferredQuery, now],
   )
 
+  const activeIndex = Math.min(active, Math.max(results.length - 1, 0))
+
   return {
     query,
     setQuery: (value: string) => {
@@ -37,7 +39,10 @@ export function useCourseSearch(events: readonly WorkspaceEvent[], now: Date) {
       setActive(0)
     },
     results,
-    activeIndex: Math.min(active, Math.max(results.length - 1, 0)),
+    activeIndex,
+    /** What Enter picks: the results on screen can be those of a shorter query. */
+    findActive: () =>
+      (query === deferredQuery ? results : search(query, now))[activeIndex],
     setActive,
     hasQuery: deferredQuery.trim().length > 0,
   }

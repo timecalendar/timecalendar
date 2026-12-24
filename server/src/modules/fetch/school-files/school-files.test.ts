@@ -5,6 +5,7 @@ import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import { parseIcal } from "modules/fetch/parsers/parse-ical"
 import strategies from "modules/fetch/schools/schools"
 import { FetchService } from "modules/fetch/services/fetch.service"
+import { isAsked } from "test-utils/is-asked"
 import { changedClasses, SavedClass } from "./changed-classes"
 
 /** One file per system, and the school whose rules read it. */
@@ -50,7 +51,7 @@ describe("classes read from the files of schools", () => {
       const classes = await readSchoolFile(file, school)
       const expectedFile = join(__dirname, `${file}.expected.json`)
 
-      if (process.env.UPDATE_SCHOOL_FILES)
+      if (isAsked(process.env.UPDATE_SCHOOL_FILES))
         writeFileSync(expectedFile, `${JSON.stringify(classes, null, 2)}\n`)
 
       const expected = JSON.parse(

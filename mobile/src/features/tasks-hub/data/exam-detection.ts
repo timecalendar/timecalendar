@@ -1,16 +1,19 @@
 import {
-  type CalendarEvent,
   type ExamOverridesInput,
   type ExamResolution,
   foldExamText,
   hasExamKeyword,
+} from "@timecalendar/client-core/exams"
+
+import {
+  type CalendarEvent,
   isExamCalendarEvent,
   resolveExamCalendarEvent,
 } from "@/features/calendar/data"
 
 // The countdown strip's exam test is the canonical detector (local overrides
 // first, then server type for a synced event, then unambiguous keywords in the
-// title or a tag): see @/features/calendar/data/exam-detection.
+// title or a tag): see client-core/src/exams.
 
 export { hasExamKeyword }
 

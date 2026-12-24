@@ -1,6 +1,8 @@
 import { RecordedAnswer } from "installed-versions/exchange"
+import phone400 from "installed-versions/phone-4.0.0/reads"
 import {
   fields,
+  identity,
   judge,
   maybe,
   oneOf,
@@ -74,6 +76,37 @@ describe("judge", () => {
     ])
   })
 
+  describe("things the app finds again", () => {
+    const classes: RouteReads = {
+      answer: [fields({ uid: identity("text"), startsAt: identity("date") })],
+    }
+    const first = { uid: "a", startsAt: "2030-09-02T08:00:00.000Z" }
+    const second = { uid: "b", startsAt: "2030-09-03T08:00:00.000Z" }
+    const judgeClasses = (...now: object[]) =>
+      judge(classes, answer([first, second]), answer(now))
+    const lost = ({ uid, startsAt }: typeof first) =>
+      `[] with uid "${uid}", startsAt "${startsAt}" is not in the answer any more`
+
+    it("accepts another order, one more, and the same instant", () => {
+      expect(
+        judgeClasses(
+          { ...second, startsAt: "2030-09-03T10:00:00+02:00" },
+          { ...first, uid: "c" },
+          first,
+        ),
+      ).toEqual([])
+    })
+
+    it("names each one that got another id, or the id of another", () => {
+      expect(judgeClasses({ ...first, uid: "c" }, second)).toEqual([
+        lost(first),
+      ])
+      expect(
+        judgeClasses({ ...first, uid: "b" }, { ...second, uid: "a" }),
+      ).toEqual([lost(first), lost(second)])
+    })
+  })
+
   it("refuses an error, and an answer that is not JSON", () => {
     expect(
       judge(reads, answer([lesson]), answer({ message: "no" }, 400)),
@@ -105,6 +138,44 @@ describe("judge", () => {
       "the header ETag is missing or weak",
       "the header Content-Language is en, it was fr",
     ])
+  })
+})
+
+describe("the phone app, before it reads a field", () => {
+  const refusal = (
+    text: string,
+    { status = 200, type = "application/json", route = "POST /contact" } = {},
+  ) =>
+    phone400.refuses?.(route, {
+      status,
+      headers: { "content-type": type },
+      text,
+    })
+  const guides = "GET /v1/export-guides"
+
+  it("accepts nothing, JSON, and the text of an error", () => {
+    expect(refusal("")).toBeUndefined()
+    expect(refusal("{}")).toBeUndefined()
+    expect(refusal("Bad gateway", { status: 502 })).toBeUndefined()
+  })
+
+  it.each([
+    ["a text", "OK", {}, "neither empty nor JSON"],
+    ["HTML, even empty", "", { type: "text/html; charset=utf-8" }, "HTML"],
+    [
+      "the text of an error of the guides",
+      "Bad gateway",
+      { status: 502, route: guides },
+      "neither empty nor JSON",
+    ],
+    [
+      "guides that are too long",
+      JSON.stringify("é".repeat(256 * 1024)),
+      { route: guides },
+      "longer than 524288 bytes",
+    ],
+  ])("refuses %s", (_, text, options, reason) => {
+    expect(refusal(text, options)).toContain(reason)
   })
 })
 

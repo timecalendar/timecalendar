@@ -1,46 +1,81 @@
-import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
+import type { WorkspaceRows } from "./workspaceRows"
 
 // Where the rows live: the browser's database (`localDatabase.ts`), or memory
 // when the browser refuses one.
 
+type TableOf<Rows> = keyof Rows & string
+
 /** The rows to save, by table and key; `null` removes one. */
-export type TableWrites = Map<WorkspaceTable, Map<string, object | null>>
+export type TableWrites<Rows = WorkspaceRows> = Map<
+  TableOf<Rows>,
+  Map<string, object | null>
+>
+
+/** How the writes of one transaction came to be. Only an account asks for it. */
+export type WriteHistory<Rows = WorkspaceRows> = {
+  /** Every row written, in the order of the edits. */
+  order: readonly (readonly [table: TableOf<Rows>, key: string])[]
+  /** The subjects that `copyCutSubjects` made: nobody edited them now. */
+  copies: ReadonlySet<string>
+}
 
 /** The tables inside one transaction. */
-export type TableAccess = {
-  all: <T extends WorkspaceTable>(table: T) => Promise<WorkspaceRows[T][]>
+export type TableAccess<Rows = WorkspaceRows> = {
+  all: <T extends TableOf<Rows>>(table: T) => Promise<Rows[T][]>
   /**
    * The last thing a transaction does. Asks for every write at once: a page that
    * closes leaves all or nothing.
    */
-  save: (writes: TableWrites) => Promise<void>
+  save: (
+    writes: TableWrites<Rows>,
+    history?: WriteHistory<Rows>,
+  ) => Promise<void>
 }
 
-export type WorkspaceBackend = {
+export type Backend<Rows> = {
   /**
    * Runs `work` alone: no other tab writes meanwhile, and all of it is saved or
    * nothing is. `work` must only wait for the tables it is given.
    */
-  transaction: <R>(work: (tables: TableAccess) => Promise<R>) => Promise<R>
+  transaction: <R>(
+    work: (tables: TableAccess<Rows>) => Promise<R>,
+  ) => Promise<R>
   /** Calls back with a table's rows now, then after every change of any tab. */
-  watch: <T extends WorkspaceTable>(
+  watch: <T extends TableOf<Rows>>(
     table: T,
-    onRows: (rows: WorkspaceRows[T][]) => void,
+    onRows: (rows: Rows[T][]) => void,
     onError: (error: Error) => void,
   ) => () => void
   close: () => void
 }
 
+/** The workspace of this browser, or the one of an account (`modules/sync`). */
+export type WorkspaceBackend = Backend<WorkspaceRows> & {
+  /**
+   * Set for an account. The old block then stays out, and a calendar has the
+   * name that the student gave it, not the one of the server.
+   */
+  account?: {
+    /** Nothing may be written in this browser, preferences included. */
+    leavesNoTrace: boolean
+    /** The database of the account kept in this browser when it was opened. */
+    keptIn: string | null
+    /** Called when another page signed out: this one shows nothing more. */
+    leave: () => void
+  }
+}
+
 /** Rows kept for this visit only. */
-export function createMemoryBackend(): WorkspaceBackend {
-  const saved = new Map<WorkspaceTable, Map<string, object>>()
-  const watchers = new Set<{ table: WorkspaceTable; notify: () => void }>()
+export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
+  type Name = TableOf<Rows>
+  const saved = new Map<Name, Map<string, object>>()
+  const watchers = new Set<{ table: Name; notify: () => void }>()
   let previous: Promise<unknown> = Promise.resolve()
 
-  const rowsOf = <T extends WorkspaceTable>(table: T) =>
-    [...(saved.get(table)?.values() ?? [])] as WorkspaceRows[T][]
+  const rowsOf = <T extends Name>(table: T) =>
+    [...(saved.get(table)?.values() ?? [])] as Rows[T][]
 
-  const tables: TableAccess = {
+  const tables: TableAccess<Rows> = {
     all: (table) => Promise.resolve(rowsOf(table)),
     save: (writes) => {
       for (const [table, rows] of writes) {

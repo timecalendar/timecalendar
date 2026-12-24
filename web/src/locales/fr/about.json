@@ -24,7 +24,8 @@
   },
   "openSource": {
     "title": "Gratuit, indépendant et open source",
-    "body": "TimeCalendar est développé pour les étudiants, sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels, listes de tâches et préférences restent sur votre appareil.",
+    "body": "TimeCalendar est développé pour les étudiants, sans création de compte, sans publicité et sans suivi publicitaire. Vos événements personnels et vos listes de tâches restent sur votre appareil.",
+    "bodyWithAccount": "TimeCalendar est développé pour les étudiants. Il fonctionne entièrement sans compte, sans publicité et sans suivi publicitaire. Vos événements personnels et vos tâches restent sur votre appareil, sauf si vous choisissez de les synchroniser.",
     "github": "Code source sur GitHub",
     "status": "Statut des services",
     "contact": "Écrire à hello@timecalendar.app",

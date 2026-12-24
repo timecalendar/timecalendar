@@ -36,7 +36,8 @@ export function useCalendarSync() {
   const calendars = useWorkspaceStore((state) => state.calendars)
   const eventCache = useWorkspaceStore((state) => state.eventCache)
   const tokens = useMemo(
-    () => [...new Set(calendars.map((c) => c.token))].sort(),
+    // One that the server no longer has can be without a token.
+    () => [...new Set(calendars.flatMap((c) => c.token || []))].sort(),
     [calendars],
   )
 
@@ -45,8 +46,9 @@ export function useCalendarSync() {
   useEffect(() => {
     if (query.data)
       void workspaceActions.applySyncResults(
-        query.data.results,
+        query.data.calendars,
         query.data.syncedAt,
+        query.data.missing,
       )
   }, [query.data])
 

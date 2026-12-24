@@ -1,0 +1,217 @@
+import type {
+  Download,
+  RecordRef,
+  SetAside,
+  StoredPart,
+  SyncMemory,
+  SyncOperation,
+} from "@timecalendar/client-core/sync"
+import type { TableAccess } from "../../calendar/store/workspaceBackend"
+import { openDraft } from "../../calendar/store/workspaceWriter"
+import {
+  accountKeyOf,
+  type AccountRows,
+  type AccountTable,
+  type LocalPart,
+  RECORD_TABLES,
+  recordKey,
+  type RecordRow,
+  type StateKey,
+  tableOf,
+} from "./accountRows"
+
+// What each operation of the engine does to the rows, inside one transaction.
+// Everything is written at its end, or nothing is.
+
+export const openAccountDraft = (tables: TableAccess<AccountRows>) =>
+  openDraft(tables, accountKeyOf)
+export type AccountDraft = ReturnType<typeof openAccountDraft>
+
+type StateValues = {
+  revision: number
+  memory: SyncMemory
+  download: Download
+  setAside: SetAside
+}
+
+export const stateOf = <K extends StateKey>(draft: AccountDraft, key: K) =>
+  (draft.rowOf("state", key)?.value ?? null) as StateValues[K] | null
+const setState = <K extends StateKey>(
+  { write }: AccountDraft,
+  key: K,
+  value: StateValues[K] | null,
+) => write("state", key, value === null ? null : { key, value })
+
+/** Tells the engine, and every tab, that what it read is no longer there. */
+export const bumpRevision = (draft: AccountDraft) =>
+  setState(draft, "revision", (stateOf(draft, "revision") ?? 0) + 1)
+
+/** The rows of the queue, the oldest edit first. */
+export const queueOf = (draft: AccountDraft) =>
+  draft.rowsOf("queue").toSorted((a, b) => a.order - b.order)
+
+export async function clearTables(
+  { load, rowsOf, write }: AccountDraft,
+  tables: readonly AccountTable[],
+) {
+  for (const table of tables) {
+    await load(table)
+    for (const row of rowsOf(table))
+      write(table, accountKeyOf(table, row), null)
+  }
+}
+
+export async function findRecord(draft: AccountDraft, ref: RecordRef) {
+  const table = tableOf(ref.kind)
+  await draft.load(table)
+  return draft.rowOf(table, recordKey(ref))
+}
+
+const TABLES_OF = {
+  records: RECORD_TABLES,
+  queue: ["queue"],
+  memory: [],
+  download: ["downloaded"],
+  offers: ["offers"],
+  setAside: ["aside"],
+} as const satisfies Record<StoredPart, readonly AccountTable[]>
+
+/** Runs the operations of one list, in order. */
+export function openOperations(draft: AccountDraft) {
+  const { load, rowsOf, write } = draft
+  /**
+   * What this browser knew of the items erased by this list: a download that
+   * takes the place of the records brings most of them back.
+   */
+  const known = new Map<string, LocalPart>()
+
+  const removeRow = (row: RecordRow) => {
+    if (row.local) known.set(row.key, row.local)
+    write(tableOf(row.kind), row.key, null)
+  }
+
+  const putRow = (row: RecordRow) => {
+    const local = { ...known.get(row.key), ...row.local }
+    if (row.kind === "calendar") {
+      const positions = rowsOf("calendar")
+        .filter(({ key }) => key !== row.key)
+        .map(({ local: other }) => other?.position ?? 0)
+      local.position ??= Math.max(-1, ...positions) + 1
+      if (row.calendar) local.token = row.calendar.token
+    }
+    write(tableOf(row.kind), row.key, {
+      ...row,
+      ...(Object.keys(local).length > 0 && { local }),
+    })
+  }
+
+  const erase = async (parts: readonly StoredPart[]) => {
+    for (const part of parts) {
+      for (const table of TABLES_OF[part]) {
+        await load(table)
+        if (part === "records")
+          for (const row of rowsOf(table) as RecordRow[]) removeRow(row)
+      }
+      await clearTables(draft, TABLES_OF[part])
+      if (part === "memory" || part === "download" || part === "setAside")
+        setState(draft, part, null)
+    }
+  }
+
+  const loadRecords = async () => {
+    for (const table of RECORD_TABLES) await load(table)
+    return RECORD_TABLES.flatMap((table) => rowsOf(table))
+  }
+
+  const run = async (operation: SyncOperation): Promise<void> => {
+    switch (operation.do) {
+      case "put": {
+        const { kind, record, fields, calendar } = operation
+        const present = await findRecord(draft, operation)
+        return putRow({
+          ...present,
+          key: recordKey(operation),
+          kind,
+          record,
+          fields: { ...present?.fields, ...fields },
+          ...(calendar !== undefined && { calendar }),
+        })
+      }
+      case "remove": {
+        const present = await findRecord(draft, operation)
+        if (present) removeRow(present)
+        return
+      }
+      case "moveCalendar": {
+        const { from, to } = operation
+        const kind = "calendar"
+        const old = await findRecord(draft, { kind, record: from })
+        if (!old) return
+        removeRow(old)
+        const key = recordKey({ kind, record: to })
+        if (!draft.rowOf(kind, key)) putRow({ ...old, record: to, key })
+        return
+      }
+      case "queue": {
+        await load("queue")
+        const { row } = operation
+        const queue = queueOf(draft)
+        const order =
+          draft.rowOf("queue", row.id)?.order ?? (queue.at(-1)?.order ?? 0) + 1
+        return write("queue", row.id, { ...row, order })
+      }
+      case "unqueue":
+        return operation.ids.forEach((id) => write("queue", id, null))
+      case "remember":
+        return setState(draft, "memory", operation.memory)
+      case "hold":
+        setState(draft, "download", operation.download)
+        for (const record of operation.records) {
+          const key = recordKey(record)
+          write("downloaded", key, { key, record })
+        }
+        return
+      case "offer": {
+        const key = recordKey(operation.offer)
+        return write("offers", key, { key, offer: operation.offer })
+      }
+      case "dropOffer":
+        return write("offers", recordKey(operation.offer), null)
+      case "setAside": {
+        await clearTables(draft, ["aside"])
+        for (const row of await loadRecords()) write("aside", row.key, row)
+        return setState(draft, "setAside", { savedAt: operation.savedAt })
+      }
+      case "putBack": {
+        if (!stateOf(draft, "setAside"))
+          throw new Error("There is no copy to put back")
+        await load("aside")
+        const aside = rowsOf("aside")
+        await erase(Object.keys(TABLES_OF) as StoredPart[])
+        return aside.forEach(putRow)
+      }
+      case "erase":
+        return erase(operation.parts)
+      default:
+        // One of a newer engine: writing the rest would be half of a decision.
+        throw new Error(
+          `Unknown operation ${(operation satisfies never as { do: string }).do}`,
+        )
+    }
+  }
+
+  return { run, putRow, removeRow }
+}
+
+/** Drops the timetables of the calendars that these operations took away. */
+export function forgetTimetables(
+  draft: AccountDraft,
+  before: readonly RecordRow[],
+) {
+  const tokens = new Set(
+    draft.rowsOf("calendar").map(({ local }) => local?.token),
+  )
+  for (const { local } of before)
+    if (local?.token && !tokens.has(local.token))
+      draft.write("timetables", local.token, null)
+}

@@ -12,7 +12,9 @@ clients are generated from it.
 | `released/`   | The API that installed apps talk to today       | By hand, see [its page](released/README.md) | Yes     |
 
 After a change of the API, run the first three in this order and commit the
-result. `generate-web-client.sh` needs Docker and nothing else.
+result: `pnpm generate:api-clients`, from the root, does that. The first one
+needs Postgres, Redis and a Firebase key (`ci/generate-dummy-firebase-key.sh`
+makes one). `generate-web-client.sh` needs Docker and nothing else.
 
 `./openapi/check-released.sh` says whether `openapi.json` still works for the
 apps that are installed. It needs Docker too, and takes a few seconds.
@@ -25,3 +27,6 @@ Maven and Flutter:
 ```sh
 cd openapi && ./generate-openapi-client.sh -t dart
 ```
+
+It writes no other client, and refuses an argument it does not know, `-t js`
+included.

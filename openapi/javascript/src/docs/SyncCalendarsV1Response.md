@@ -5,7 +5,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**calendars** | [**Array&lt;CalendarWithContent&gt;**](CalendarWithContent.md) | The calendars that were found. | [default to undefined]
+**calendars** | [**Array&lt;CalendarWithContent&gt;**](CalendarWithContent.md) | The calendars that were found and whose classes were saved. | [default to undefined]
 **statuses** | [**Array&lt;CalendarStatus&gt;**](CalendarStatus.md) | One status per distinct token, in the order of the request. | [default to undefined]
 
 ## Example

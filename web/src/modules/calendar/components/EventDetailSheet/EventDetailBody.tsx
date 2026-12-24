@@ -1,5 +1,6 @@
 import EventRounded from "@mui/icons-material/EventRounded"
 import Stack from "@mui/material/Stack"
+import type { ReactNode } from "react"
 import { EventColorChip } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
 import { DetailRowUI } from "./DetailRowUI"
@@ -10,12 +11,15 @@ export type EventDetailBodyProps = {
   event: WorkspaceEvent
   /** Opens the subject editor from the subject note. */
   onEditSubject?: () => void
+  /** Its tasks. */
+  tasks?: ReactNode
 }
 
 /** Everything known about one course. */
 export function EventDetailBody({
   event,
   onEditSubject,
+  tasks,
 }: EventDetailBodyProps) {
   return (
     <Stack spacing={4} sx={{ pb: 2 }}>
@@ -27,6 +31,7 @@ export function EventDetailBody({
           color={event.calendarColor}
         />
       </DetailRowUI>
+      {tasks}
     </Stack>
   )
 }

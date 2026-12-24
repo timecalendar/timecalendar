@@ -10,6 +10,7 @@ import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import { applySyncResults } from "../../store/workspaceEdits"
 import { writeWorkspace } from "../../store/workspaceWriter"
+import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import { makeSynced, openTestWorkspace } from "../../testing/workspace"
 import { WorkspaceToolbar } from "./WorkspaceToolbar"
@@ -39,18 +40,19 @@ const synced = (token: string) => makeSynced(token, token)
 
 let backend: WorkspaceBackend
 
-function Page() {
+function Page({ sidebarOpen = true }) {
   return (
     <WorkspaceToolbar
-      hasCalendars
+      hasTimetable
       mobile={false}
       view="week"
-      sidebarOpen
+      sidebarOpen={sidebarOpen}
       navigation={navigation}
       onToggleSidebar={vi.fn()}
       onChangeView={vi.fn()}
       onShowShortcuts={vi.fn()}
       onSearch={vi.fn()}
+      onNewEvent={vi.fn()}
     />
   )
 }
@@ -120,12 +122,12 @@ beforeEach(async () => {
   responseDelay = 0
   visibility = "visible"
   server.use(
-    http.post(`${TEST_API_URL}/calendars/sync`, async ({ request }) => {
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
       const { tokens } = (await request.json()) as { tokens: string[] }
       requests.push(tokens)
       await delay(responseDelay)
       if (serverDown) return new HttpResponse(null, { status: 503 })
-      return HttpResponse.json(tokens.map(synced))
+      return HttpResponse.json(refreshAnswer(tokens.map(synced)))
     }),
   )
   await workspaceActions.addCalendar({ token: TOKEN, name: "L3" })
@@ -293,4 +295,17 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
       expect(requests).toHaveLength(expected)
     },
   )
+})
+
+it("says that a calendar is missing while the panel that tells it is closed", async () => {
+  await workspaceActions.applySyncResults([], new Date().toISOString(), [TOKEN])
+  server.use(
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+      HttpResponse.json(refreshAnswer([], [TOKEN])),
+    ),
+  )
+  const label = /^Afficher le panneau latéral \(un calendrier/
+  renderWithProviders(<Page sidebarOpen={false} />, { route: "/" })
+  expect(await screen.findByRole("button", { name: label })).toBeVisible()
+  await settled()
 })

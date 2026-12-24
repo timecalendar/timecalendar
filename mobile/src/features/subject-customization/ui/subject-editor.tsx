@@ -1,3 +1,16 @@
+import {
+  getSubjectExamOverride,
+  hasExamKeyword,
+  type SubjectExamOverride,
+} from "@timecalendar/client-core/exams"
+import {
+  SUBJECT_NOTE_MAX_LENGTH,
+  SUBJECT_TITLE_MAX_LENGTH,
+} from "@timecalendar/client-core/limits"
+import {
+  normalizeHexColor,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import { router } from "expo-router"
 import { type ComponentProps, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -26,18 +39,13 @@ import {
   TextField,
 } from "@/design"
 import {
-  getSubjectExamOverride,
-  hasExamKeyword,
-  type SubjectExamOverride,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
 import {
-  normalizeHexColor,
   SUBJECT_EMOJIS,
-  SUBJECT_NOTE_MAX_LENGTH,
-  SUBJECT_TITLE_MAX_LENGTH,
   type SubjectEntry,
+  type SubjectOverrideInput,
   useSubjectActions,
 } from "@/features/subject-customization/data"
 import { Spacing } from "@/theme"
@@ -73,26 +81,22 @@ function initialValues(
   }
 }
 
-function isDirty(values: EditorValues, initial: EditorValues): boolean {
-  return (
-    values.customTitle.trim() !== initial.customTitle.trim() ||
-    values.color !== initial.color ||
-    values.emoji !== initial.emoji ||
-    values.note.trim() !== initial.note.trim() ||
-    values.examRule !== initial.examRule
-  )
-}
-
-function subjectFieldsChanged(
+/** The fields the student changed since the form opened: all that a save writes. */
+function changedSubjectFields(
   values: EditorValues,
   initial: EditorValues,
-): boolean {
-  return (
-    values.customTitle.trim() !== initial.customTitle.trim() ||
-    values.color !== initial.color ||
-    values.emoji !== initial.emoji ||
-    values.note.trim() !== initial.note.trim()
-  )
+  feedColor: string,
+): Omit<SubjectOverrideInput, "rawTitle"> {
+  const { customTitle, color, emoji, note } = values
+  return {
+    ...(customTitle.trim() !== initial.customTitle.trim() && { customTitle }),
+    // Picking the feed's own color back is "no custom color".
+    ...(color !== initial.color && {
+      customColor: color === "" || color === feedColor ? undefined : color,
+    }),
+    ...(emoji !== initial.emoji && { emoji }),
+    ...(note.trim() !== initial.note.trim() && { note }),
+  }
 }
 
 function previewMetadata(entry: SubjectEntry, values: EditorValues) {
@@ -112,12 +116,12 @@ function previewMetadata(entry: SubjectEntry, values: EditorValues) {
 
 function applySubjectExamRule(
   rule: SubjectExamOverride,
-  key: string,
+  key: SubjectKey,
   actions: ReturnType<typeof useExamOverrideActions>,
 ): boolean {
-  if (rule === "forced") return actions.markBySubject(key)
-  if (rule === "dismissed") return actions.dismissBySubject(key)
-  return actions.clearBySubject(key)
+  if (rule === "forced") return actions.markBySubject(key) !== undefined
+  if (rule === "dismissed") return actions.dismissBySubject(key) !== undefined
+  return actions.clearBySubject(key) !== undefined
 }
 
 function SubjectTilePreview({
@@ -283,20 +287,23 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
   const { t } = useTranslation()
   const examOverrides = useExamOverrides()
   const examActions = useExamOverrideActions()
-  const initialExamRule = getSubjectExamOverride(examOverrides, entry.key)
+  // A key already, stored or made from the feed title: never compute it again.
+  const subjectKey = entry.key as SubjectKey
+  const initialExamRule = getSubjectExamOverride(examOverrides, subjectKey)
   const [initial] = useState(() => initialValues(entry, initialExamRule))
   const [values, setValues] = useState(initial)
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
   const { save, reset, failed } = useSubjectActions()
-  const dirty = isDirty(values, initial)
-
   const update = <K extends keyof EditorValues>(
     key: K,
     value: EditorValues[K],
   ) => setValues((previous) => ({ ...previous, [key]: value }))
 
   const feedColor = canonicalColor(entry.feedColor)
+  const changed = changedSubjectFields(values, initial, feedColor)
+  const isSubjectChanged = Object.keys(changed).length > 0
+  const dirty = isSubjectChanged || values.examRule !== initial.examRule
   const swatches: ColorSwatchOption[] = [
     ...(feedColor !== "" && !SUBJECT_PALETTE.some((hex) => hex === feedColor)
       ? [{ color: feedColor, label: t("subjects.editor.colorOriginal") }]
@@ -325,22 +332,12 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
 
   const onSave = () =>
     void write(async () => {
-      const subjectOk = subjectFieldsChanged(values, initial)
-        ? await save({
-            rawTitle: entry.rawTitle,
-            customTitle: values.customTitle,
-            // Picking the feed's own color back is "no custom color".
-            customColor:
-              values.color === "" || values.color === feedColor
-                ? undefined
-                : values.color,
-            emoji: values.emoji,
-            note: values.note,
-          })
+      const subjectOk = isSubjectChanged
+        ? await save({ key: entry.key, rawTitle: entry.rawTitle, ...changed })
         : true
       if (!subjectOk) return false
       if (values.examRule !== initial.examRule) {
-        return applySubjectExamRule(values.examRule, entry.key, examActions)
+        return applySubjectExamRule(values.examRule, subjectKey, examActions)
       }
       return true
     })
@@ -359,7 +356,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
             void write(async () => {
               const ok = await reset(entry.key)
               if (ok && initialExamRule !== "auto") {
-                return examActions.clearBySubject(entry.key)
+                return examActions.clearBySubject(subjectKey) !== undefined
               }
               return ok
             }),

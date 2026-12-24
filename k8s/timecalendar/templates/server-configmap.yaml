@@ -63,6 +63,16 @@ data:
   # OTEL
   OTEL_ENABLED: {{ .Values.timecalendar.otel.enabled | quote }}
   OTEL_EXPORTER_URL: {{ .Values.timecalendar.otel.exporterUrl }}
+  {{- /* Login server. An empty value is left out: while one of the three is missing, the server accepts nobody. */}}
+  {{- with .Values.account.oidc.issuer }}
+  OIDC_ISSUER: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.account.oidc.audience }}
+  OIDC_AUDIENCE: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.account.oidc.clients }}
+  OIDC_CLIENTS: {{ . | quote }}
+  {{- end }}
   {{- if .Values.featureFlags.enabled }}
   {{- $fliptEnvironment := .Values.featureFlags.environment | default "" | toString | trim }}
   {{- if not $fliptEnvironment }}

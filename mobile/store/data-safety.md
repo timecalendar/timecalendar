@@ -7,23 +7,29 @@ Answers for Play Console → App content → Data safety, written from the code 
 - Does your app collect or share any of the required user data types: Yes.
 - Is all of the user data collected by your app encrypted in transit: Yes. The app talks to the TimeCalendar API and to Firebase over HTTPS only (the production build has no cleartext exception).
 - Which of the following methods of account creation does your app support: None. The app has no account and no sign-in, so Google's account deletion requirement does not apply and no account deletion URL is entered.
-- Do you provide a way for users to request that their data is deleted: Yes. Users write to hello@timecalendar.app about their notification token, the calendar link they added or a message they sent; they can also remove calendars in the app (which takes them off this device; our copy is deleted after a year without use, or when they write to us), turn notifications off (which deletes the token from both server and device), or uninstall the app, which removes everything stored on the device.
+- Do you provide a way for users to request that their data is deleted: Yes. Users write to hello@timecalendar.app about their notification token, the calendar link they added or a message they sent; they can also remove calendars in the app (which takes them off this device; our copy is deleted after a year without use, or when they write to us), turn notifications off (which deletes the token from both server and device, the next time the app is open and online), or uninstall the app, which removes everything stored on the device.
 
 ## Sharing
 
-TimeCalendar shares no data with third parties in Google's sense. Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt) and Cloudflare R2 (update delivery) act on the developer's behalf, as the privacy policy lists. Every type below is therefore collected and not shared.
+Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt) and Cloudflare (traffic to our servers, update delivery) act on the developer's behalf, as the privacy policy lists. What only they receive is therefore collected and not shared.
+
+Two types are shared: "Email address" and "Other in-app messages", for Developer communications and App functionality. The feedback tool that keeps the contact messages is published by a separate company, and it gives the text of a message to AI providers. No confirmed agreement makes them service providers yet, so the exemption does not cover them. An address is shared only when the user sends a message.
 
 ## Data types
 
-For each type: collected, not shared, not processed ephemerally. "Optional" is Google's "Users can choose whether this data is collected".
+For each type: collected, not processed ephemerally, and not shared unless it says so. "Optional" is Google's "Users can choose whether this data is collected".
 
 ### Personal info → Email address
 
-The address typed in the contact form so the developer can reply. Optional: collected only when the user sends a message. Purpose: Developer communications.
+The address typed in the contact form so the developer can reply. Shared: see "Sharing". Optional: collected only when the user sends a message. Purposes: Developer communications and App functionality.
 
 ### Messages → Other in-app messages
 
-The contact form message, sent with the calendar identifiers, a device description and, for a failed import, the calendar link and school name. Optional. Purpose: Developer communications and App functionality.
+The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. That link stays on our server; the feedback tool receives only the site name. The tool receives the message as it was written, so also a link pasted in it, with a name made from the address. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
+
+### App activity → Other user-generated content
+
+The calendars the user adds: the link, the name and the school of each one. Our servers keep them to refresh the timetable. A link can contain a personal identifier that the school gave to the student. Required: the app shows nothing without a calendar. Purpose: App functionality.
 
 ### App info and performance → Crash logs
 
@@ -31,11 +37,11 @@ Crash and error reports sent to Firebase Crashlytics. Required. Purposes: App fu
 
 ### App info and performance → Diagnostics
 
-The one-time version 3 → version 4 migration report: counts per category, duration, outcome, platform, versions and calendar identifiers, with no event content, name or email. Required. Purpose: App functionality.
+The version 3 → version 4 migration report: counts per category, duration, outcome, platform, versions and calendar identifiers, with no event content, name or email. A later check that finds a problem sends a second report, without calendar identifiers. Required. Purpose: App functionality.
 
 ### Device or other IDs → Device or other IDs
 
-The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings and calendar identifiers only after the user allows notifications (and deleted from both server and device if notifications are disabled or permission is revoked); and the Crashlytics installation UUID / Firebase installation ID generated by Firebase Crashlytics and the Firebase Installations SDK for crash reporting. Required (Crashlytics runs on every install). Purposes: App functionality and Analytics.
+The Firebase Cloud Messaging token of the device, generated and sent to the TimeCalendar server with the notification settings, the language, the time zone and the calendar identifiers only after the user allows notifications (and deleted from both server and device, the next time the app is open and online, if notifications are disabled or permission is revoked); and the Crashlytics installation UUID / Firebase installation ID generated by Firebase Crashlytics and the Firebase Installations SDK for crash reporting. Required (Crashlytics runs on every install). Purposes: App functionality and Analytics.
 
 ## Not collected
 
@@ -44,7 +50,7 @@ The Firebase Cloud Messaging token of the device, generated and sent to the Time
 - Contacts, calendar of the device, photos and videos, audio, files and docs: not read. The camera is used only to read a QR code; the image is neither saved nor sent.
 - App interactions, in-app search history, installed apps: not collected. The app does not include any third-party usage analytics SDK.
 - Financial info, health and fitness, web browsing: not collected.
-- Personal events, checklists, hidden events and preferences: stored on the device only, never sent, so not collected in Google's sense.
+- Personal events, checklists and hidden events: stored on the device only, never sent, so not collected in Google's sense. The notification settings, the language and the time zone are sent with the notification token: see "Device or other IDs".
 
 ## Advertising ID
 

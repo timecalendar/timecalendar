@@ -23,7 +23,8 @@ A class hidden or marked as an exam stays so when the school moves it. When it c
 - The import remembers the text it read and applies only differences at the next start. The old text is never written or deleted.
 - Every mark goes through the write function. Undo restores what one action changed, not the whole set.
 - The screen of hidden classes lists those not found with their old name, and says that alerts can still arrive for a hidden class.
-- Writing 1,000 marks stays under 100 ms on the reference phone.
+- A marked exam whose class is not found is listed under "Examens sans cours" until its date, with a way to remove it. Texts from [screens.md](../../screens.md). Second pull request.
+- On the reference phone (OnePlus 6), in a release build with 5,000 classes and 100 marks (the full phone of [P01](../../product.md)): one more mark is on screen in less than 100 ms, and "show all", its undo and the first start after the update each add less than 500 ms. With 1,000 marks nothing is lost, and the times are written down without a limit. Measured in T55. #778 has the times on an emulator.
 
 **Depends on:** the table and the write function of T52, and the function of T08 on the phone (T58).
 

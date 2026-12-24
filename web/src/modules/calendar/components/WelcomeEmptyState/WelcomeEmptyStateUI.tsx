@@ -1,3 +1,4 @@
+import EventRounded from "@mui/icons-material/EventRounded"
 import InfoOutlined from "@mui/icons-material/InfoOutlined"
 import LinkRounded from "@mui/icons-material/LinkRounded"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
@@ -6,21 +7,25 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { AddCalendarTab } from "../../types"
 import { ActionCardUI } from "./ActionCardUI"
 import { WelcomePreviewUI } from "./WelcomePreviewUI"
 
 export type WelcomeEmptyStateUIProps = {
   onAdd: (tab: AddCalendarTab) => void
+  onNewEvent: () => void
   storageStatus: ReactNode
 }
 
-/** The first visit: how to bring a timetable in. */
+/** The first visit: how to bring a timetable in, or start without one. */
 export function WelcomeEmptyStateUI({
   onAdd,
+  onNewEvent,
   storageStatus,
 }: WelcomeEmptyStateUIProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   return (
     <Box sx={{ height: "100%", overflowY: "auto" }}>
       <Box
@@ -65,6 +70,13 @@ export function WelcomeEmptyStateUI({
               description={t("welcome.ical.description")}
               onClick={() => onAdd("ical")}
             />
+            <ActionCardUI
+              icon={<EventRounded />}
+              title={t("welcome.event.title")}
+              description={t("welcome.event.description")}
+              onClick={onNewEvent}
+            />
+            {account && <account.AccountWelcomeLink />}
           </Stack>
           <Stack
             direction="row"

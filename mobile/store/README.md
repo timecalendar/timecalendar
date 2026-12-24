@@ -4,23 +4,42 @@ What the App Store and Google Play ask for as text or an image, ready to paste o
 
 ## Files
 
-| File                                | Console and field                                                                                       |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app-store/en-US.md`                | App Store Connect, English (U.S.) localization and App Information: one `##` heading per field          |
-| `app-store/fr-FR.md`                | App Store Connect, French (France) localization                                                         |
-| `google-play/en-US.md`              | Play Console → Grow → Main store listing, English (United States), and the 4.0.0 release notes          |
-| `google-play/fr-FR.md`              | Play Console → Main store listing, French (France), and the 4.0.0 release notes                         |
-| `review-notes.md`                   | App Store Connect → App Review Information → Notes, and Play Console → App content → App access         |
-| `app-privacy.md`                    | App Store Connect → App Privacy                                                                         |
-| `data-safety.md`                    | Play Console → App content → Data safety (and Advertising ID)                                           |
-| `ratings-and-compliance.md`         | Age rating, IARC content rating, target audience, export compliance, ads, content rights, trader status |
-| `graphics/play-icon-512.png`        | Play Console → Main store listing → App icon: 512 × 512, opaque, from `assets/images/icon.png`          |
-| `graphics/feature-graphic.png`      | Play Console → Main store listing → Feature graphic: 1024 × 500, opaque, one image for both languages   |
-| `scripts/render-store-graphics.mjs` | Draws the two graphics and frames every raw screenshot capture                                          |
-| `scripts/png.mjs`                   | The PNG reader and writer the render script uses (no image package needed)                              |
-| `scripts/chrome.mjs`                | Draws an HTML page into a PNG with headless Chromium, for the feature graphic and the brand images      |
-| `scripts/capture-screenshot.sh`     | Saves a simulator or Android screen as a raw capture, with a clean status bar                           |
-| `store.test.ts`                     | The Jest checks above                                                                                   |
+| File                                     | Console and field                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `app-store/en-US.md`                     | App Store Connect, English (U.S.) localization and App Information: one `##` heading per field          |
+| `app-store/fr-FR.md`                     | App Store Connect, French (France) localization                                                         |
+| `google-play/en-US.md`                   | Play Console → Grow → Main store listing, English (United States), and the 4.0.0 release notes          |
+| `google-play/fr-FR.md`                   | Play Console → Main store listing, French (France), and the 4.0.0 release notes                         |
+| `review-notes.md`                        | App Store Connect → App Review Information → Notes, and Play Console → App content → App access         |
+| `app-privacy.md`                         | App Store Connect → App Privacy                                                                         |
+| `data-safety.md`                         | Play Console → App content → Data safety (and Advertising ID)                                           |
+| `ratings-and-compliance.md`              | Age rating, IARC content rating, target audience, export compliance, ads, content rights, trader status |
+| `with-account/app-privacy.md`            | App Privacy, with the optional account                                                                  |
+| `with-account/data-safety.md`            | Data safety, with the optional account                                                                  |
+| `with-account/review-notes.md`           | Review notes and App access, with the optional account                                                  |
+| `with-account/ratings-and-compliance.md` | The two compliance answers that change with the optional account                                        |
+| `with-account/listings.md`               | The two lines of each description that change with the optional account                                 |
+| `graphics/play-icon-512.png`             | Play Console → Main store listing → App icon: 512 × 512, opaque, from `assets/images/icon.png`          |
+| `graphics/feature-graphic.png`           | Play Console → Main store listing → Feature graphic: 1024 × 500, opaque, one image for both languages   |
+| `scripts/render-store-graphics.mjs`      | Draws the two graphics and frames every raw screenshot capture                                          |
+| `scripts/png.mjs`                        | The PNG reader and writer the render script uses (no image package needed)                              |
+| `scripts/chrome.mjs`                     | Draws an HTML page into a PNG with headless Chromium, for the feature graphic and the brand images      |
+| `scripts/capture-screenshot.sh`          | Saves a simulator or Android screen as a raw capture, with a clean status bar                           |
+| `store.test.ts`                          | The Jest checks above                                                                                   |
+
+## With the optional account
+
+The files outside `with-account/` describe the app without an account: use them while `ACCOUNT_TEXTS_DATE` is empty (`client-core/src/published-texts/index.ts`). From the day it is set, use the files of `with-account/` in their place. `docs/projects/cloud-sync/published-texts.md` says what makes each answer true and what to check before setting the date.
+
+The day it is set, in this order:
+
+1. The website shows the new privacy policy and the support answers. https://timecalendar.app/account-deletion opens.
+2. Play Console → App content: Data safety with the account deletion URL, and App access with the review account. Google's form covers closed tests, so do this before the first closed test with accounts.
+3. A new store build of each platform: the date changes the iOS privacy manifest, so the build fingerprint of both platforms, and older builds stop receiving updates over the air.
+4. App Store Connect: App Privacy, the age rating answer, the Notes, and Sign-in required on with the review account. Then submit the new build.
+5. Both stores: replace the two lines of `with-account/listings.md` in each description.
+
+Once every build in the stores can sign in, move these files over the older ones and delete the folder.
 
 ## Public pages
 
@@ -40,7 +59,7 @@ The app's About screen opens the French privacy policy for French users and the 
 1. Open the app, then the 4.0.0 version. For each localization (English (U.S.), French), paste `Promotional text`, `Description`, `Keywords`, `What's New`, `Support URL` and `Marketing URL` from `app-store/<locale>.md`.
 2. App Information: paste `Name`, `Subtitle` and `Privacy policy URL` per localization. Set the categories (Education, then Productivity), the content rights and the age rating from `ratings-and-compliance.md`.
 3. App Privacy: answer from `app-privacy.md`, then publish the answers.
-4. App Review Information: turn Sign-in required off and paste the Notes of `review-notes.md`. Copyright goes in the version's General section.
+4. App Review Information: turn Sign-in required off (on, with the review account, once `with-account/` applies) and paste the Notes of `review-notes.md`. Copyright goes in the version's General section.
 5. Export compliance is pre-answered by the build (`ITSAppUsesNonExemptEncryption = false`): no prompt appears.
 
 ## Updating Google Play Console
@@ -74,5 +93,5 @@ Commit the raw captures with the framed images, so a later change to the framing
 ## Open points
 
 - **Screenshots.** Capture and frame them once the UI work lands (see above). Until then the screenshot checks pass with nothing to check.
-- **Privacy manifest.** `app-privacy.md` must list the same data types and purposes as `IOS_PRIVACY_MANIFESTS` in `app.config.ts`; `store.test.ts` fails otherwise. Change both, and `data-safety.md` and the privacy policy, in the same pull request.
+- **Privacy manifest.** `app-privacy.md` must list the same data types and purposes as `iosPrivacyManifests` in `app.config.ts`, in both states; `store.test.ts` fails otherwise. Change both, and `data-safety.md` and the privacy policy, in the same pull request.
 - **Trader status.** The owner decides whether to declare trader status in each console (see `ratings-and-compliance.md`).

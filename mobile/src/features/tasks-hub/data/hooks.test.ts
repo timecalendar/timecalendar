@@ -1,16 +1,14 @@
+/** @jest-environment ./jest/node-environment.js */
+
 import { act, renderHook } from "@testing-library/react-native"
 
+import { calendarEvents, checklistItems, db, eq, personalEvents } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   type CalendarEvent,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
-import {
-  add,
-  findByEvent,
-  remove,
-  setChecked,
-} from "@/features/event-checklists/data"
+import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   type SubjectOverride,
@@ -18,74 +16,47 @@ import {
   useSubjectOverrideSnapshot,
 } from "@/features/subject-customization/data"
 import { recordUnknownError } from "@/firebase"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  insertCalendars,
+  insertOldTask,
+  ownerOf,
+  readTaskRows,
+  screensToFollow,
+} from "@/test-support/task-database"
 import { timedEvent } from "@/test-support/tasks-hub-fixtures"
 
-import { useTaskActions, useTasksHub } from "./hooks"
+import {
+  type TaskActions,
+  type TasksHubOptions,
+  useTask,
+  useTaskActions,
+  useTasksHub,
+} from "./hooks"
 
-// The hub hook joins the three tables through the @/db seam: a fake query
-// builder records which table (and whether a projection) each live query reads,
-// and the fake useLiveQuery answers from per-table rows. The calendar window
-// read, the hidden set and the calendar list are their features' hooks, mocked
+// The tasks, their classes and their events are read from a real SQLite. The calendar
+// window read, the hidden set and the calendar list are their features' hooks, mocked
 // at the barrel; the decoders and selectors run for real.
+
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 
 const mockZone = "Europe/Paris"
 const ZONE = mockZone
 const mockNow = new Date("2026-12-14T09:00:00Z")
-
-type FakeQuery = { table?: unknown; projected: boolean }
-
-const mockRows = {
-  checklist: [] as unknown[],
-  synced: [] as unknown[],
-  personal: [] as unknown[],
-  examTypes: [] as unknown[],
-}
-// Owner tables whose live query has not answered yet (updatedAt undefined).
-const mockPending = new Set<"synced" | "personal">()
-const mockFailed = new Set<"synced" | "personal">()
-
-jest.mock("@/db", () => {
-  const actual = jest.requireActual("@/db")
-  const select = (fields?: unknown) => {
-    const query: FakeQuery & Record<string, unknown> = {
-      projected: fields !== undefined,
-    }
-    query.from = (table: unknown) => {
-      query.table = table
-      return query
-    }
-    query.where = () => query
-    return query
-  }
-  return {
-    ...actual,
-    db: { select },
-    newId: jest.fn(() => "new-uuid"),
-    useLiveQuery: (query: FakeQuery) => {
-      const owner =
-        query.table === actual.personalEvents
-          ? "personal"
-          : query.table === actual.calendarEvents && !query.projected
-            ? "synced"
-            : undefined
-      if (owner !== undefined && mockFailed.has(owner)) {
-        return { data: [], error: new Error("read"), updatedAt: undefined }
-      }
-      if (owner !== undefined && mockPending.has(owner)) {
-        return { data: [], error: undefined, updatedAt: undefined }
-      }
-      const rows =
-        query.table === actual.checklistItems
-          ? mockRows.checklist
-          : query.table === actual.personalEvents
-            ? mockRows.personal
-            : query.projected
-              ? mockRows.examTypes
-              : mockRows.synced
-      return { data: rows, error: undefined, updatedAt: new Date(0) }
-    },
-  }
-})
 
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data"),
@@ -105,23 +76,12 @@ jest.mock("@/features/subject-customization/data", () => ({
 jest.mock("@/features/settings/prefs", () => ({
   useDisplayZone: () => mockZone,
 }))
-jest.mock("@/features/event-checklists/data", () => ({
-  ...jest.requireActual("@/features/event-checklists/data"),
-  add: jest.fn(),
-  findByEvent: jest.fn(),
-  remove: jest.fn(),
-  setChecked: jest.fn(),
-}))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 
 const mockSnapshot = useCalendarEventsSnapshot as jest.Mock
 const mockCalendars = useUserCalendarsSnapshot as jest.Mock
 const mockHidden = useHiddenEvents as jest.Mock
 const mockSubjects = useSubjectOverrideSnapshot as jest.Mock
-const mockAdd = add as jest.Mock
-const mockFindByEvent = findByEvent as jest.Mock
-const mockSetChecked = setChecked as jest.Mock
-const mockRemove = remove as jest.Mock
 const mockRecord = recordUnknownError as jest.Mock
 
 function syncedRow(
@@ -163,30 +123,50 @@ function personalRow(uid: string, startsAt: string, endsAt: string) {
   }
 }
 
-function itemRow(uuid: string, eventUid: string, isChecked = false) {
-  return {
-    uuid,
-    eventUid,
-    content: `Task ${uuid}`,
-    isChecked,
-    order: 1,
-    createdAt: null,
-    updatedAt: null,
-    deletedAt: null,
+type SeedTask = [uuid: string, eventUid: string, isChecked: boolean]
+
+const itemRow = (
+  uuid: string,
+  eventUid: string,
+  isChecked = false,
+): SeedTask => [uuid, eventUid, isChecked]
+
+function seedTasks(tasks: SeedTask[]): void {
+  for (const [index, [uuid, eventUid, isChecked]] of tasks.entries()) {
+    insertOldTask(uuid, eventUid, index + 1)
+    if (isChecked)
+      db.update(checklistItems)
+        .set({ isChecked })
+        .where(eq(checklistItems.uuid, uuid))
+        .run()
   }
+}
+
+const seedClasses = (rows: ReturnType<typeof syncedRow>[]) =>
+  void db.insert(calendarEvents).values(rows).run()
+
+const seedEvents = (rows: ReturnType<typeof personalRow>[]) =>
+  void db.insert(personalEvents).values(rows).run()
+
+/** The hub of an app that just started on these rows. */
+function renderHub(options?: TasksHubOptions) {
+  saveTaskOwnersAtStart()
+  return renderHook(() => useTasksHub(options))
 }
 
 function snapshot(events: CalendarEvent[], ready = true) {
   return { events, ready }
 }
 
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+
 beforeEach(() => {
-  mockRows.checklist = []
-  mockRows.synced = []
-  mockRows.personal = []
-  mockRows.examTypes = []
-  mockPending.clear()
-  mockFailed.clear()
+  clearAppDatabase(database)
+  insertCalendars("cal-1")
   mockSubjects.mockReturnValue({
     map: new Map(),
     ready: true,
@@ -205,14 +185,12 @@ beforeEach(() => {
     uidHiddenEvents: ["hidden-uid"],
     namedHiddenEvents: ["Hidden by name"],
   })
-  for (const mock of [mockAdd, mockFindByEvent, mockSetChecked, mockRecord]) {
-    mock.mockReset()
-  }
+  mockRecord.mockReset()
 })
 
 describe("useTasksHub", () => {
   it("joins tasks to visible owners and buckets them", async () => {
-    mockRows.checklist = [
+    seedTasks([
       itemRow("overdue", "past"),
       itemRow("today", "today"),
       itemRow("personal", "mine"),
@@ -221,8 +199,8 @@ describe("useTasksHub", () => {
       itemRow("hidden-name-task", "hidden-name"),
       itemRow("off-task", "off"),
       itemRow("orphan", "deleted"),
-    ]
-    mockRows.synced = [
+    ])
+    seedClasses([
       syncedRow("past", "2026-12-10T08:00:00Z", "2026-12-10T09:00:00Z"),
       syncedRow("today", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
       syncedRow("hidden-uid", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
@@ -232,12 +210,12 @@ describe("useTasksHub", () => {
       syncedRow("off", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z", {
         userCalendarId: "cal-off",
       }),
-    ]
-    mockRows.personal = [
+    ])
+    seedEvents([
       personalRow("mine", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
-    ]
+    ])
 
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
 
     expect(result.current.ready).toBe(true)
     expect(
@@ -253,24 +231,25 @@ describe("useTasksHub", () => {
     expect(
       result.current.groups.completed.map((task) => task.item.uuid),
     ).toEqual(["done"])
+    // Those of a hidden class come back with it: they did not lose it.
+    expect(
+      result.current.groups.withoutClass.map((task) => task.item.uuid),
+    ).toEqual(["orphan"])
     expect(result.current.summary).toMatchObject({
       overdue: 1,
       today: 1,
-      open: 3,
+      open: 4,
     })
     expect(result.current.zone).toBe(ZONE)
   })
 
   it("joins a task to a legacy whitespace-padded personal owner by its trimmed uid", async () => {
-    // The owner read matches trim(uid) (proved on real SQLite in
-    // hooks.sqlite.test.ts); the join then keys the owner by the decoder's
-    // trimmed id, so the task is not orphaned.
-    mockRows.checklist = [itemRow("padded-task", "pers-1")]
-    mockRows.personal = [
+    seedTasks([itemRow("padded-task", "pers-1")])
+    seedEvents([
       personalRow("  pers-1  ", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
-    ]
+    ])
 
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
 
     expect(result.current.ready).toBe(true)
     const tasks = result.current.groups.open.flatMap((bucket) => bucket.tasks)
@@ -280,12 +259,12 @@ describe("useTasksHub", () => {
 
   it("joins a legacy whitespace-padded checklist item to its owner", async () => {
     // legacy-migration can leave checklist_items.event_uid padded.
-    mockRows.checklist = [itemRow("padded-item", "  pers-1  ")]
-    mockRows.personal = [
+    seedTasks([itemRow("padded-item", "  pers-1  ")])
+    seedEvents([
       personalRow("pers-1", "2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z"),
-    ]
+    ])
 
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
 
     const tasks = result.current.groups.open.flatMap((bucket) => bucket.tasks)
     expect(tasks.map((task) => task.item.uuid)).toEqual(["padded-item"])
@@ -319,9 +298,13 @@ describe("useTasksHub", () => {
       },
     )
     mockSnapshot.mockReturnValue(snapshot([keyword, plain, typed]))
-    mockRows.examTypes = [{ uid: "typed" }]
+    seedClasses([
+      syncedRow("typed", "2026-12-15T07:30:00Z", "2026-12-15T09:30:00Z", {
+        type: "exam",
+      }),
+    ])
 
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
 
     expect(result.current.exams.map((exam) => exam.event.id)).toEqual([
       "typed",
@@ -353,9 +336,7 @@ describe("useTasksHub", () => {
       ),
     )
     mockSnapshot.mockReturnValue(snapshot(many))
-    const { result } = await renderHook(() =>
-      useTasksHub({ pinnedEventUid: "e44" }),
-    )
+    const { result } = await renderHub({ pinnedEventUid: "e44" })
     expect(result.current.pickerEvents.at(-1)?.id).toBe("e44")
   })
 
@@ -374,13 +355,13 @@ describe("useTasksHub", () => {
       ready: true,
       signature: "s",
     })
-    mockRows.checklist = [itemRow("t1", "exam")]
-    mockRows.synced = [
+    seedTasks([itemRow("t1", "exam")])
+    seedClasses([
       syncedRow("exam", "2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z", {
         title: "Partiel INF3042",
       }),
-    ]
-    const { result } = await renderHook(() => useTasksHub())
+    ])
+    const { result } = await renderHub()
     const owner = result.current.groups.open[0]?.tasks[0]?.owner
     expect(owner?.title).toBe("Algorithmique")
     expect(owner?.color).toBe("#1565C0")
@@ -393,133 +374,112 @@ describe("useTasksHub", () => {
       ready: false,
       signature: "",
     })
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
     expect(result.current.ready).toBe(false)
-  })
-
-  it.each(["synced", "personal"] as const)(
-    "is not ready while the %s owner query is in flight",
-    async (table) => {
-      mockRows.checklist = [itemRow("t1", "today")]
-      mockRows.synced = [
-        syncedRow("today", "2026-12-14T12:30:00Z", "2026-12-14T14:00:00Z"),
-      ]
-      mockPending.add(table)
-      const { result } = await renderHook(() => useTasksHub())
-      expect(result.current.ready).toBe(false)
-    },
-  )
-
-  it("does not wait on owner queries when no task exists", async () => {
-    mockPending.add("synced")
-    mockPending.add("personal")
-    const { result } = await renderHook(() => useTasksHub())
-    expect(result.current.ready).toBe(true)
-  })
-
-  it("settles when an owner query fails instead of loading forever", async () => {
-    mockRows.checklist = [itemRow("t1", "today")]
-    mockFailed.add("personal")
-    const { result } = await renderHook(() => useTasksHub())
-    expect(result.current.ready).toBe(true)
   })
 
   it("is not ready until the calendar window is", async () => {
     mockSnapshot.mockReturnValue(snapshot([], false))
-    const { result } = await renderHook(() => useTasksHub())
+    const { result } = await renderHub()
     expect(result.current.ready).toBe(false)
   })
 })
 
 describe("useTaskActions", () => {
-  it("ticks a task through the checklist repository", async () => {
-    mockSetChecked.mockResolvedValue(undefined)
+  const LOST = "lost"
+
+  /** Runs one edit as a screen does, and gives its answer. */
+  async function edit<T>(run: (actions: TaskActions) => Promise<T>) {
     const { result } = await renderHook(() => useTaskActions())
-    let ok: boolean | undefined
+    let answer: T | undefined
     await act(async () => {
-      ok = await result.current.setChecked("u-1", true)
+      answer = await run(result.current)
+      await screensToFollow()
     })
-    expect(ok).toBe(true)
-    expect(mockSetChecked).toHaveBeenCalledWith("u-1", true)
-    expect(result.current.failed).toBe(false)
+    return { answer, failed: result.current.failed }
+  }
+
+  beforeEach(() => {
+    seedClasses([
+      syncedRow("ev-1", "2026-12-15T08:00:00Z", "2026-12-15T10:00:00Z"),
+    ])
+    seedTasks([itemRow("a", "ev-1"), itemRow(LOST, "gone")])
+    saveTaskOwnersAtStart()
   })
 
-  it("appends a trimmed task after the event's existing items", async () => {
-    mockFindByEvent.mockResolvedValue([{ uuid: "a" }, { uuid: "b" }])
-    mockAdd.mockResolvedValue(undefined)
-    const { result } = await renderHook(() => useTaskActions())
-    let ok: boolean | undefined
-    await act(async () => {
-      ok = await result.current.addTask("ev-1", "  Réviser le chapitre 3  ")
-    })
-    expect(ok).toBe(true)
-    expect(mockFindByEvent).toHaveBeenCalledWith("ev-1")
-    const item = mockAdd.mock.calls[0]?.[0]
-    expect(item).toMatchObject({
-      uuid: "new-uuid",
-      eventUid: "ev-1",
-      content: "Réviser le chapitre 3",
-      isChecked: false,
-      order: 3,
-      deletedAt: undefined,
-    })
-    expect(item.createdAt).toBeInstanceOf(Date)
-    expect(item.updatedAt).toBe(item.createdAt)
+  it("ticks a task", async () => {
+    const { answer, failed } = await edit((actions) =>
+      actions.setChecked("a", true),
+    )
+    expect(answer).toBe(true)
+    expect(failed).toBe(false)
+    expect(readTaskRows().get("a")?.isChecked).toBe(true)
   })
 
-  it("deletes a task, then restores it exactly as it was", async () => {
-    mockRemove.mockResolvedValue(undefined)
-    mockAdd.mockResolvedValue(undefined)
-    const item = {
-      uuid: "u-1",
+  it("adds a trimmed task after those of the class", async () => {
+    await edit((actions) =>
+      actions.addTask("ev-1", "  Réviser le chapitre 3  "),
+    )
+    const added = [...readTaskRows().values()].find(
+      ({ content }) => content === "Réviser le chapitre 3",
+    )
+    expect(added).toMatchObject({ eventUid: "ev-1", order: 2 })
+  })
+
+  it("deletes a task, then puts it back as it was", async () => {
+    const before = readTaskRows().get("a")
+    const { answer } = await edit((actions) => actions.removeTask("a"))
+    expect(readTaskRows().has("a")).toBe(false)
+    await edit((actions) => actions.undoEdit(answer!))
+    expect(readTaskRows().get("a")).toMatchObject({
+      content: before!.content,
+      owner: before!.owner,
+      createdAt: before!.createdAt,
+    })
+  })
+
+  it("changes the text of a task without a class, which stays there", async () => {
+    await edit((actions) =>
+      actions.changeTask(LOST, { content: " Rendre le TP " }),
+    )
+    expect(readTaskRows().get(LOST)?.content).toBe("Rendre le TP")
+    expect(ownerOf(LOST)).toEqual({ classId: "gone" })
+  })
+
+  it("attaches a task to a class, and takes the text and the class back at once", async () => {
+    const { result } = await renderHook(() => useTask(LOST))
+    const { answer } = await edit((actions) =>
+      actions.changeTask(LOST, { content: "Rendre le TP", eventUid: "ev-1" }),
+    )
+    expect(ownerOf(LOST)).toMatchObject({ class: { uid: "ev-1" } })
+    expect(result.current).toMatchObject({
       eventUid: "ev-1",
       content: "Rendre le TP",
-      isChecked: false,
-      order: 2,
-      createdAt: new Date("2026-12-01T08:00:00Z"),
-      updatedAt: new Date("2026-12-02T08:00:00Z"),
-      deletedAt: undefined,
+    })
+    await edit((actions) => actions.undoEdit(answer!))
+    expect(ownerOf(LOST)).toEqual({ classId: "gone" })
+    expect(result.current?.content).toBe("Task lost")
+  })
+
+  it("records a write that failed under the name of the edit, and says so", async () => {
+    database.onExecute = (source) => {
+      if (/^(insert|update|delete)/iu.test(source)) throw new Error("disk full")
     }
-    const { result } = await renderHook(() => useTaskActions())
-    let removed: boolean | undefined
-    let restored: boolean | undefined
-    await act(async () => {
-      removed = await result.current.removeTask("u-1")
-    })
-    expect(removed).toBe(true)
-    expect(mockRemove).toHaveBeenCalledWith("u-1")
-    await act(async () => {
-      restored = await result.current.restoreTask(item)
-    })
-    expect(restored).toBe(true)
-    expect(mockAdd).toHaveBeenCalledWith(item)
-  })
-
-  it("records a failed delete under its own context", async () => {
-    mockRemove.mockRejectedValue(new Error("locked"))
-    const { result } = await renderHook(() => useTaskActions())
-    let ok: boolean | undefined
-    await act(async () => {
-      ok = await result.current.removeTask("u-1")
-    })
-    expect(ok).toBe(false)
-    expect(mockRecord).toHaveBeenCalledWith(
-      expect.any(Error),
-      "tasks-hub/remove",
-    )
-    expect(result.current.failed).toBe(true)
-  })
-
-  it("records a failed write and flips the failure flag", async () => {
-    mockFindByEvent.mockResolvedValue([])
-    mockAdd.mockRejectedValue(new Error("disk full"))
-    const { result } = await renderHook(() => useTaskActions())
-    let ok: boolean | undefined
-    await act(async () => {
-      ok = await result.current.addTask("ev-1", "Task")
-    })
-    expect(ok).toBe(false)
-    expect(mockRecord).toHaveBeenCalledWith(expect.any(Error), "tasks-hub/add")
-    expect(result.current.failed).toBe(true)
+    const edits = {
+      setChecked: (actions: TaskActions) => actions.setChecked("a", true),
+      add: (actions: TaskActions) => actions.addTask("ev-1", "Task"),
+      change: (actions: TaskActions) =>
+        actions.changeTask(LOST, { eventUid: "ev-1" }),
+      remove: (actions: TaskActions) => actions.removeTask("a"),
+    }
+    for (const [name, run] of Object.entries(edits)) {
+      const { answer, failed } = await edit<unknown>(run)
+      expect(answer).toBeFalsy()
+      expect(failed).toBe(true)
+      expect(mockRecord).toHaveBeenLastCalledWith(
+        expect.any(Error),
+        `tasks-hub/${name}`,
+      )
+    }
   })
 })

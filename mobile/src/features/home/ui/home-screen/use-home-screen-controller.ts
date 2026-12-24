@@ -1,3 +1,4 @@
+import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
 import { router } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -17,7 +18,6 @@ import {
   personalEventFormRoute,
   resolveLocale,
   startOfDayInZone,
-  toExamOverridesLookup,
   useCalendarClock,
   useCalendarEventsSnapshot,
   useExamOverrides,

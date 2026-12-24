@@ -1,10 +1,13 @@
 import Box from "@mui/material/Box"
 import { useMemo, useState } from "react"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import { collectGoneExams } from "../../business/hiddenClasses"
 import { useEventSelection } from "../../business/useEventSelection"
 import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
 import { useIsMobile } from "../../business/useIsMobile"
 import { useNow } from "../../business/useNow"
+import { usePersonalEventForm } from "../../business/usePersonalEventForm"
+import { useTaskEditing } from "../../business/useTaskEditing"
 import { useTimetableNavigation } from "../../business/useTimetableNavigation"
 import { useTimetableShortcuts } from "../../business/useTimetableShortcuts"
 import { useWorkspaceDialogs } from "../../business/useWorkspaceDialogs"
@@ -15,6 +18,9 @@ import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import type { CalendarViewMode } from "../../types"
 import { CalendarSidebar } from "../CalendarSidebar/CalendarSidebar"
 import { CalendarViewportUI } from "../CalendarViewportUI"
+import { NoCalendarNoticeUI } from "../PersonalEvents/NoCalendarNoticeUI"
+import { NewEventFabUI } from "../PersonalEvents/NewEventFabUI"
+import { PersonalEventDialogs } from "../PersonalEvents/PersonalEventDialogs"
 import { PrintScheduleViewUI } from "../PrintScheduleView/PrintScheduleViewUI"
 import { StorageStatus } from "../StorageStatus"
 import { TimetableScreenUI } from "../TimetableScreenUI"
@@ -25,12 +31,15 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar"
 
 /** The workspace once it is read: the timetable, or the first visit. */
 export function OpenedWorkspace() {
+  const account = useAccountScreens()
   const mobile = useIsMobile()
   const now = useNow()
   const preferences = useWorkspaceStore((state) => state.preferences)
   const { setPreferences } = workspaceActions
-  const workspace = useWorkspaceEvents()
-  const { events, calendars, hidden, marks, showCalendarNames } = workspace
+  const taskEditing = useTaskEditing()
+  const workspace = useWorkspaceEvents(taskEditing.edited)
+  const { events, calendars, hidden, marks, hasTimetable, showCalendarNames } =
+    workspace
   const goneExams = useMemo(() => collectGoneExams(marks, now), [marks, now])
   const navigation = useTimetableNavigation({
     events,
@@ -40,31 +49,32 @@ export function OpenedWorkspace() {
   const selection = useEventSelection(events, navigation.goTo)
   const subjects = useWorkspaceSubjects(workspace.distinctSubjects)
   const dialogs = useWorkspaceDialogs()
+  const personalEventForm = usePersonalEventForm()
   const { onAdded } = useWorkspaceOnboarding(navigation)
   const { timetableRef, onHidden } = useFocusAfterHiding(events, selection)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
-  const hasCalendars = calendars.length > 0
   const sidebarOpen = mobile ? mobileSidebarOpen : preferences.sidebarOpen
   const setView = (view: CalendarViewMode) => setPreferences({ view })
   const toggleSidebar = () => {
     if (mobile) setMobileSidebarOpen((open) => !open)
     else setPreferences({ sidebarOpen: !preferences.sidebarOpen })
   }
+  const newEvent = () => personalEventForm.openNew(navigation.anchor)
 
   useTimetableShortcuts({
     navigation,
     setView,
     openSearch: dialogs.openSearch,
     openHelp: dialogs.openShortcuts,
-    enabled: hasCalendars,
+    enabled: hasTimetable,
   })
 
   return (
     <>
       <TimetableScreenUI>
         <WorkspaceToolbar
-          hasCalendars={hasCalendars}
+          hasTimetable={hasTimetable}
           mobile={mobile}
           view={preferences.view}
           sidebarOpen={sidebarOpen}
@@ -73,10 +83,17 @@ export function OpenedWorkspace() {
           onChangeView={setView}
           onShowShortcuts={dialogs.openShortcuts}
           onSearch={dialogs.openSearch}
+          onNewEvent={newEvent}
         />
-        <WorkspaceNotices withoutStorage={!hasCalendars} />
+        <WorkspaceNotices withoutStorage={!hasTimetable} />
+        {account && <account.AccountNotice />}
+        {hasTimetable && calendars.length === 0 && (
+          <NoCalendarNoticeUI
+            onAddCalendar={() => dialogs.openAddDialog("school")}
+          />
+        )}
         <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
-          {hasCalendars && (
+          {hasTimetable && (
             <CalendarSidebar
               mobile={mobile}
               open={sidebarOpen}
@@ -91,17 +108,31 @@ export function OpenedWorkspace() {
               onSelectDate={navigation.goTo}
               onOpenEvent={selection.revealEvent}
               onAddCalendar={() => dialogs.openAddDialog("school")}
+              onAddAgain={(calendar) =>
+                dialogs.openAddDialog(
+                  calendar.schoolId ? "school" : "ical",
+                  calendar,
+                )
+              }
               onOpenSubjects={dialogs.openSubjects}
               onOpenHidden={dialogs.openHidden}
+              taskCount={workspace.openTaskCount}
+              onOpenTasks={dialogs.openTasks}
             />
           )}
           <Box
             component="main"
             ref={timetableRef}
             tabIndex={-1}
-            sx={{ flex: 1, minWidth: 0, minHeight: 0, outline: "none" }}
+            sx={{
+              position: "relative",
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+              outline: "none",
+            }}
           >
-            {hasCalendars ? (
+            {hasTimetable ? (
               <CalendarViewportUI
                 events={events}
                 view={navigation.timelineView}
@@ -115,9 +146,11 @@ export function OpenedWorkspace() {
             ) : (
               <WelcomeEmptyStateUI
                 onAdd={(tab) => dialogs.openAddDialog(tab)}
+                onNewEvent={newEvent}
                 storageStatus={<StorageStatus />}
               />
             )}
+            {hasTimetable && mobile && <NewEventFabUI onClick={newEvent} />}
           </Box>
         </Box>
         <WorkspaceDialogs
@@ -127,13 +160,24 @@ export function OpenedWorkspace() {
           distinctSubjects={workspace.distinctSubjects}
           hidden={hidden}
           events={events}
+          tasks={workspace.tasks}
+          taskEvents={workspace.taskEvents}
+          taskEditing={taskEditing}
           now={now}
           showCalendarNames={showCalendarNames}
           onAdded={onAdded}
           onHidden={onHidden}
         />
+        <PersonalEventDialogs
+          selection={selection}
+          form={personalEventForm}
+          onPlaced={navigation.goTo}
+          mainRef={timetableRef}
+          tasks={workspace.tasks}
+          taskEditing={taskEditing}
+        />
       </TimetableScreenUI>
-      {hasCalendars && (
+      {hasTimetable && (
         <PrintScheduleViewUI
           title={workspace.workspaceName}
           events={events}

@@ -1,15 +1,16 @@
+import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
 import { useRouter } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
+import { isRemovingData } from "@/config/data-removal"
 import {
   addDaysInZone,
   dayKey,
   eventRoute,
   resolveLocale,
   startOfDayInZone,
-  toExamOverridesLookup,
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -71,6 +72,7 @@ function apply(
   channelCopy: { name: string; description: string },
 ): void {
   running = running.then(async () => {
+    if (isRemovingData()) return
     const plan = build(new Date())
     const signature = signatureOf(plan)
     if (signature === lastAppliedSignature) return

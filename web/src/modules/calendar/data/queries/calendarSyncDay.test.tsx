@@ -10,7 +10,7 @@ import { openTestWorkspace } from "../../testing/workspace"
 const sync = vi.hoisted(() => vi.fn())
 // A whole day passes on false timers, so the request itself is replaced: a
 // real HTTP answer would need the real ones.
-vi.mock("../calendarServerFns", () => ({ syncCalendarsFn: sync }))
+vi.mock("../calendarServerFns", () => ({ refreshCalendarsFn: sync }))
 
 const MINUTE = 60_000
 
@@ -59,8 +59,9 @@ beforeEach(async () => {
   await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
   sync.mockReset()
   sync.mockImplementation(({ data }: { data: { tokens: string[] } }) =>
-    Promise.resolve(
-      data.tokens.map((token) => ({
+    Promise.resolve({
+      missing: [],
+      calendars: data.tokens.map((token) => ({
         calendar: {
           id: token,
           token,
@@ -71,7 +72,7 @@ beforeEach(async () => {
         },
         events: [],
       })),
-    ),
+    }),
   )
 })
 

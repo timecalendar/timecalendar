@@ -11,7 +11,7 @@ import {
   normalizeHexColor,
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
-import { cutTitle, subjectKeyOf } from "./longTitles"
+import { subjectKeyOf } from "./longTitles"
 
 // Local-first subject customization (zero backend): keyed by normalized raw
 // feed title so custom names, OKLCH-resolved colors, emojis and notes survive
@@ -80,7 +80,7 @@ export function normalizeSubjectEmoji(
 /** Builds a clean `SubjectRule` or `null` if nothing is customized. */
 export function buildSubjectRule(input: SubjectRuleInput): SubjectRule | null {
   if (!subjectKeyOf(input.rawTitle)) return null
-  const rawTitle = cutTitle(input.rawTitle)
+  const rawTitle = input.rawTitle.trim()
   const customTitle = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
   const customColor = normalizeHexColor(input.customColor)
   const emoji = normalizeSubjectEmoji(input.emoji)

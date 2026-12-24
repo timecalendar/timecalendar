@@ -17,9 +17,12 @@ Production runs the server of 2026-12-11 (`c7e9d910`). The app on `main` needs a
 | Removing a calendar "deletes them from our servers" (`mobile/store/data-safety.md`) | `POST /v1/calendars/delete`, since #706 | No such route |
 | Turning notifications off "deletes the token from both server and device" | `POST /notification-subscription/unsubscribe`, since #706 | No such route |
 
-So the server is promoted before v4.0 is submitted. From then on, removing a calendar deletes our copy at once, as both
-texts say. That is right while each calendar has one owner: every import creates a copy of its own, and nothing shares it.
-[Cloud sync](../cloud-sync/README.md) changes the rule before several devices use one copy.
+So the server is promoted before v4.0 is submitted.
+
+> Update of 2026-12-24: removing a calendar no longer deletes our copy at once. Since #744 the app removes it from the device
+> only, because several devices may use one copy ([Cloud sync](../cloud-sync/README.md)). Our copy goes after 365 days without
+> use, or when support deletes it (`server/src/scripts/delete-calendar.ts`). The policy and the store files say so. The first
+> line of the table above quotes the text of before.
 
 The promotion also starts the daily job that deletes calendars nobody opened for 365 days, which the privacy policy
 announces. Each refresh from the phone, the website or the Flutter app counts as an opening. Setting `DATA_RETENTION_CRON`

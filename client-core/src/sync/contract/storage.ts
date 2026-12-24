@@ -22,7 +22,8 @@ export type QueueRow = RecordRef & {
   readonly id: string
   readonly action: "create" | "set" | "delete"
   /**
-   * One name for `set`, every field of a new item for `create`, else none. An
+   * One name for `set`, every field of a new item for `create`, else none. A
+   * calendar added again is a `create` too: the row that sends the link. An
    * accepted `create` keeps only the fields really written: those of `older`
    * leave it, and each refused one becomes a refused `set` row with a new id.
    */
@@ -54,6 +55,7 @@ export type SyncMemory = {
   /** The address of our server: another one never receives this queue. */
   readonly server: string
   readonly epoch: string
+  /** Everything up to it was read. */
   readonly position: number
   /** The last list received. */
   readonly restores: readonly Restore[]
@@ -168,6 +170,10 @@ export type SyncOperation =
   | { readonly do: "putBack" }
   | { readonly do: "erase"; readonly parts: readonly StoredPart[] }
 
+/**
+ * Calls take effect in the order they were made: a `read` or an `apply` called
+ * after an `apply` sees its result, also when that one was not awaited.
+ */
 export type SyncStorage = {
   /** What a closed page or app leaves behind: all of it, or nothing. */
   readonly keeps: "device" | "nothing" | "blocked"

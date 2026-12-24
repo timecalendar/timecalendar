@@ -14,12 +14,15 @@ export type CourseSearchDialogProps = {
   onPick: (event: WorkspaceEvent) => void
   /** Shows each result's calendar (several calendars are visible). */
   showCalendar?: boolean
+  /** Names the dialog and its field when the class is not searched to be shown. */
+  label?: string
 }
 
 /** The ⌘K command palette over the visible courses. */
 export function CourseSearchDialog({
   open,
   onClose,
+  label,
   ...panel
 }: CourseSearchDialogProps) {
   const { t } = useTranslation("calendar")
@@ -34,7 +37,7 @@ export function CourseSearchDialog({
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" } }}
       slotProps={{
         paper: {
-          "aria-label": t("search.label"),
+          "aria-label": label ?? t("search.label"),
           sx: phone
             ? {}
             : {
@@ -47,7 +50,12 @@ export function CourseSearchDialog({
       }}
     >
       {/* Mounted only while open: every opening starts from an empty query. */}
-      <SearchPanel {...panel} onClose={onClose} phone={phone} />
+      <SearchPanel
+        {...panel}
+        label={label ?? t("search.label")}
+        onClose={onClose}
+        phone={phone}
+      />
     </Dialog>
   )
 }

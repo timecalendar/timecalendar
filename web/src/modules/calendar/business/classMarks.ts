@@ -1,6 +1,8 @@
 import {
   type ClassCopy,
+  copyClass,
   type ExamMark,
+  findClass,
   getClassMarkKey,
   indexTimetable,
   matchClassMarks,
@@ -65,6 +67,22 @@ export const readTimetable = (
 ): Timetable<SchoolClass> =>
   indexTimetable(classesOf(calendars, timetables), calendars)
 
+/**
+ * The class of the timetable that `shown` is now: the screen can be older than a
+ * refresh that moved it. `shown` itself when it is no longer there.
+ */
+export function findClassNow(
+  shown: ReturnType<typeof asSchoolGives>,
+  timetable: Timetable<SchoolClass>,
+) {
+  const now = findClass(copyClass(shown, timetable), timetable)?.events
+  return (
+    now?.find(({ calendarId }) => calendarId === shown.calendarId) ??
+    now?.[0] ??
+    shown
+  )
+}
+
 export type CopiedMark = ClassMarkRow & { class: ClassCopy }
 
 export const hasCopy = (mark: ClassMarkRow): mark is CopiedMark =>
@@ -96,6 +114,8 @@ export type ExamOfClass = (event: TimetableClass) => ExamMark | null | undefined
 const CUT_LENGTHS: readonly number[] = [
   MAX_CLASS_ID_LENGTH,
   MAX_DISPLAYED_TITLE_LENGTH,
+  // Where the versions before cut the title in a timetable.
+  2000,
   MAX_TITLE_LENGTH,
 ]
 const mayBeCut = (text: string) =>

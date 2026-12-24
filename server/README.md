@@ -2,7 +2,7 @@
 
 The NestJS API. Setup, commands and the dev environment are in the
 [root README](../README.md) and in [AGENTS.md](../AGENTS.md). This page is about
-the local login server, deleting a calendar on request, and the apps that are
+the local login server, contact messages, deleting a calendar on request, and the apps that are
 already installed.
 
 ## The local login server
@@ -92,25 +92,49 @@ the same name.
 
 - **iPhone simulator**: nothing to do, it shares the network of the Mac.
 
+### The pages of TimeCalendar
+
+The shared login server shows the plain pages of Keycloak. The pages and emails
+of TimeCalendar come from [keycloak-theme](../keycloak-theme/README.md). To see
+them, start a login server of your own:
+
+```sh
+pnpm --filter @timecalendar/keycloak-theme run login-server
+```
+
+The shared one does without them for two reasons: the theme takes minutes to
+build, and its pages are drawn by the browser, so `check.mjs` and `tokens.mjs`,
+which read them without one, cannot sign in there.
+
 ### Settings of each environment
 
 None of these is secret. Nothing reads them at start, and an environment without
 them works as before.
 
-| Setting              | Local                                        | Preprod                                                      | Production                                                      |
-| -------------------- | -------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| `OIDC_ISSUER`        | `http://localhost:37293/realms/timecalendar` | `https://sso.timecalendar.app/realms/timecalendarpreprod` | `https://sso.timecalendar.app/realms/timecalendarproduction` |
-| `OIDC_AUDIENCE`      | `app`                                        | `app`                                                        | `app`                                                           |
-| `KEYCLOAK_ADMIN_URL` | `http://localhost:37293`                     | `https://sso.timecalendar.app`                               | `https://sso.timecalendar.app`                                  |
-| `OIDC_CLIENT_ID`     | `app`                                        | `app`                                                        | `app`                                                           |
+| Setting                    | Local                                        | Preprod                                                   | Production                                                   |
+| -------------------------- | -------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| `OIDC_ISSUER`              | `http://localhost:37293/realms/timecalendar` | `https://sso.timecalendar.app/realms/timecalendarpreprod` | `https://sso.timecalendar.app/realms/timecalendarproduction` |
+| `OIDC_AUDIENCE`            | `app`                                        | `app`                                                     | `app`                                                        |
+| `OIDC_CLIENTS`             | `app,timecalendar-mobile`                    | `app,timecalendar-mobile`                                 | `app,timecalendar-mobile`                                    |
+| `KEYCLOAK_ADMIN_URL`       | `http://localhost:37293`                     | `https://sso.timecalendar.app`                            | `https://sso.timecalendar.app`                               |
+| `KEYCLOAK_ADMIN_CLIENT_ID` | `account-deletion`                           | `account-deletion`                                        | `account-deletion`                                           |
+| `OIDC_CLIENT_ID`           | `app`                                        | `app`                                                     | `app`                                                        |
 
-- **Server**: the first three, in `src/config/constants.ts`.
+- **Server**: the first five, in `src/config/constants.ts`. The other settings of accounts, with their format, are in
+  [the README of accounts](src/modules/account/README.md#settings).
 - **Website**: `OIDC_ISSUER` and `OIDC_CLIENT_ID`, in `web/src/lib/oidc-env.ts`.
+  A sign-in needs four more settings, in [web/README.md](../web/README.md#runtime-configuration).
 - **Phone**: the issuer follows the backend environment, and the client is
-  `timecalendar-mobile`, in `mobile/src/config/oidc.ts`.
+  `timecalendar-mobile`, in `mobile/src/config/oidc.ts`. For local work only,
+  `EXPO_PUBLIC_OIDC_ISSUER` names another local realm, read when the app is
+  bundled.
 
 Locally, `worker.config.mjs` sets them. The deployment sets the values of preprod
 and production, which are not there yet.
+
+The ID token of the phone says in `identity_provider` how the student signed in:
+`google`, `apple`, or no such claim for a password. The student can choose Google
+or Apple on the page for an email address, so only this claim is sure.
 
 Two clients have a secret. The local values, for the settings that will hold them:
 
@@ -149,6 +173,18 @@ docker compose -p my-login --profile login down --volumes
 
 `check.mjs`, `tokens.mjs` and `pnpm worker up` read the same three variables.
 
+## The calendar link of a contact message
+
+When a student reports an import that fails, the app sends the link of the calendar. That link can open their timetable,
+so it stays in our database: the feedback tool only receives the name of the site and a "Link reference". Support reads
+the link there, for 90 days:
+
+```sql
+SELECT "url", "createdAt" FROM "calendar_failure" WHERE "id" = '<link reference>';
+```
+
+A message without a reference had no link, or the link could not be saved: ask the person for it.
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
@@ -179,6 +215,34 @@ bring them back. A device that still holds the calendar no longer receives its c
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
 
+## After restoring the database
+
+A restored copy brings back the accounts that were deleted after it was made. Delete them again **before** the server opens. Each
+deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
+
+1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
+   `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`).
+2. Count. This changes nothing:
+
+   ```sh
+   npm run accounts:replay-deletions
+   ```
+
+3. Read the counts: the records, the accounts to delete again, and the deletions the copy does not know. More accounts to delete than
+   deletions since the copy was made means that something is wrong: stop there.
+4. Delete them:
+
+   ```sh
+   npm run accounts:replay-deletions -- --apply
+   ```
+
+5. Run the first command again. It must count 0 accounts and 0 deletions to remember.
+
+It can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
+it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
+
+The command prints counts, never an id.
+
 ## Installed versions
 
 An installed app cannot be corrected. `src/installed-versions/` holds, for each
@@ -186,7 +250,9 @@ version, the requests that the app's own code sent and the answers it got. The
 test `installed-versions.test.ts` sends the requests again to the server of each
 commit, and reads the answers like the app does. A field that the app needs fails
 when it is gone, null or of another type, and the failure names it. A new field
-is fine.
+is fine. An app keeps notes, hidden classes and exam marks under the id, the title
+and the start of a class: the test also fails when a class of the recording is not
+in the answer any more under the same three values.
 
 | Version         | App                  | Its code       |
 | --------------- | -------------------- | -------------- |
@@ -213,8 +279,10 @@ comparison of the documents: see [the released API](../openapi/released/README.m
 
 ### Add the recordings of a new version
 
-Do it before each release of the phone app, on the commit you release. When the
-version was already recorded but not released yet, record it again.
+Do it before each release of the phone app, on the commit you release. The
+recorder refuses a version that already has recordings, because they are the proof
+of what a released app got. When that version is not released yet, record it again
+with `RECORD_AGAIN=1`.
 
 1. Start the recorder, with the test database (`docker compose up -d postgres redis`,
    then as for the other tests of the server). The name is `phone-` and the
@@ -240,7 +308,9 @@ version was already recorded but not released yet, record it again.
 
 3. Copy `reads.ts` of the version before to the new folder. Change its name, and
    its fields when the app reads others: follow the answer in the code of the app.
-   `maybe` is a field that may be null or absent. `neverFilled` is one that the
+   `identity` is a field under which the app keeps something of its own, and
+   `refuses` is what the app does with a body before it reads a field. `maybe` is
+   a field that may be null or absent. `neverFilled` is one that the
    invented data never fills. Prefer to fill it in `world.ts`.
 4. Add the version to the list in `installed-versions.test.ts`, and run it:
 
@@ -252,7 +322,7 @@ version was already recorded but not released yet, record it again.
 5. Read the new files before you commit them: no real name, address, key or token.
 
 The Flutter app gets no new version. To record it again, start the recorder with
-`INSTALLED_VERSION=flutter-3.1.0`, then, from the root of the repository:
+`INSTALLED_VERSION=flutter-3.1.0` and `RECORD_AGAIN=1`, then, from the root of the repository:
 
 ```sh
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/repo \

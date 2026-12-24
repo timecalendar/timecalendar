@@ -6,15 +6,12 @@ import {
   resolveExamStatus,
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
-import {
-  normalizeSubjectKey,
-  type SubjectKey,
-} from "@timecalendar/client-core/subjects"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
 import { cutClassId } from "./classId"
 import type { ExamOfClass } from "./classMarks"
-import { cutTitle, subjectKeyOf } from "./longTitles"
+import { cutKeyOf, cutTitle, subjectKeyOf } from "./longTitles"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -23,28 +20,6 @@ import {
 
 // Derived, pure views of the workspace: the merged events of the visible
 // calendars, restyled by the student's local subject rules.
-
-/**
- * The shared rules read one title, to find an exam word and the choice made for
- * the subject. They get the whole one: a word that the cut leaves out counts,
- * and one that it breaks does not. This gives them, under the key of the whole
- * title, the choice that is saved under the key of the cut one.
- */
-function lookupForTitle(
-  lookup: ExamOverridesLookup,
-  rawTitle: string,
-): ExamOverridesLookup {
-  if (cutTitle(rawTitle) === rawTitle.trim()) return lookup
-  const key = subjectKeyOf(rawTitle)
-  const wholeKey = normalizeSubjectKey(rawTitle)
-  const ofTitle = (saved: ReadonlySet<string>) =>
-    new Set(saved.has(key) ? [wholeKey] : [])
-  return {
-    ...lookup,
-    forcedSubjects: ofTitle(lookup.forcedSubjects),
-    dismissedSubjects: ofTitle(lookup.dismissedSubjects),
-  }
-}
 
 const NO_CLASS: ReadonlySet<string> = new Set()
 
@@ -89,7 +64,7 @@ export function applyWorkspaceOverrides(
         title: rule?.customTitle ?? rawTitle,
         tags: event.tags.map((tag) => tag.name),
       },
-      withExamOfClass(lookupForTitle(lookup, rawTitle), exam, uid),
+      withExamOfClass(lookup, exam, uid),
     )
     const effectiveType = resolution.isExam
       ? "exam"
@@ -137,9 +112,15 @@ export function collectDistinctSubjects(
       })
     }
   }
+  // A subject saved under a cut title is shown as its whole titles.
+  const replaced = new Set(
+    [...byKey.values(), ...Object.values(subjects)].map(({ rawTitle }) =>
+      cutKeyOf(rawTitle),
+    ),
+  )
   for (const [storedKey, rule] of Object.entries(subjects)) {
     const key = storedKey as SubjectKey
-    if (!byKey.has(key)) {
+    if (!byKey.has(key) && !replaced.has(key)) {
       byKey.set(key, {
         rawTitle: rule.rawTitle,
         feedColor: rule.customColor ?? CALENDAR_COLORS[0],

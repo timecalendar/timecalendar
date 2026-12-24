@@ -169,6 +169,7 @@
       "highlights": {
         "free": "Gratuit",
         "noAccount": "Sans compte",
+        "optionalAccount": "Compte facultatif",
         "adFree": "Sans publicité",
         "platforms": "iOS, Android et Web"
       }

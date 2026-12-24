@@ -1,10 +1,11 @@
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import type { ConfigContext } from "expo/config"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 
 // app.config.ts sits at the mobile/ root, outside src/: no @/ alias reaches it.
 // eslint-disable-next-line no-restricted-imports
-import createConfig from "../app.config"
+import createConfig, { iosPrivacyManifests } from "../app.config"
 
 // The store compliance kit (mobile/store/README.md): the text pasted into App
 // Store Connect and the Play Console, checked against each console's limits,
@@ -99,6 +100,19 @@ const listings = (["app-store", "google-play"] as const).flatMap((store) =>
   })),
 )
 
+/**
+ * The answers exist twice: without an account, and with the optional account
+ * from the day ACCOUNT_TEXTS_DATE is set. Both are always checked, whatever the
+ * date says, so the second set cannot rot before that day.
+ */
+const states = [
+  { folder: "", withAccount: false },
+  { folder: "with-account/", withAccount: true },
+] as const
+
+// Served by a web route of T34. It may be missing only while no account text is public.
+const ACCOUNT_DELETION_URL = `${SITE}/account-deletion`
+
 function filesUnder(directory: string): string[] {
   return readdirSync(directory).flatMap((entry) => {
     const path = join(directory, entry)
@@ -146,12 +160,43 @@ function expectServedByWeb(url: string) {
   }
 }
 
+/** The lines of a listing that change with the account, from `listings.md`. */
+function replacementsOf(folder: string) {
+  const section = fieldsOf("with-account/listings.md")[folder] ?? ""
+  return [...section.matchAll(/^- Before: (.+)\n- After: (.+)$/gm)].map(
+    ([, before = "", after = ""]) => ({ before, after }),
+  )
+}
+
+/** The fields of a listing as they are pasted in the console, in one state. */
+function listingIn(path: string, folder: string, withAccount: boolean): Fields {
+  const fields = fieldsOf(path)
+  if (!withAccount) return fields
+  return Object.fromEntries(
+    Object.entries(fields).map(([field, value]) => [
+      field,
+      replacementsOf(folder).reduce(
+        (text, { before, after }) =>
+          text
+            .split("\n")
+            .map((line) => (line === before ? after : line))
+            .join("\n"),
+        value,
+      ),
+    ]),
+  )
+}
+
+const listingStates = listings.flatMap((listing) =>
+  states.map(({ withAccount }) => ({ ...listing, withAccount })),
+)
+
 describe("listings", () => {
-  for (const { store, locale, path } of listings) {
+  for (const { store, locale, folder, path, withAccount } of listingStates) {
     const limits = store === "app-store" ? appStoreLimits : googlePlayLimits
 
-    describe(path, () => {
-      const fields = fieldsOf(path)
+    describe(`${path}, ${withAccount ? "with" : "without"} the account`, () => {
+      const fields = listingIn(path, folder, withAccount)
 
       it("has exactly the console's fields", () => {
         expect(Object.keys(fields)).toEqual(Object.keys(limits))
@@ -206,6 +251,19 @@ describe("listings", () => {
     })
   }
 
+  it.each(listings)(
+    "replaces two lines of $path, each found once",
+    ({ folder, path }) => {
+      const lines = read(path).split("\n")
+      const replacements = replacementsOf(folder)
+      expect(replacements).toHaveLength(2)
+      for (const { before, after } of replacements) {
+        expect(lines.filter((line) => line === before)).toEqual([before])
+        expect(after).not.toBe(before)
+      }
+    },
+  )
+
   it("names the app the same everywhere", () => {
     const names = listings.map(({ store, path }) => {
       const fields = fieldsOf(path)
@@ -215,8 +273,8 @@ describe("listings", () => {
   })
 })
 
-describe("review-notes.md", () => {
-  const notes = read("review-notes.md")
+describe.each(states)("$folder review-notes.md", ({ folder, withAccount }) => {
+  const notes = read(`${folder}review-notes.md`)
 
   it("fits Apple's notes field", () => {
     const section = notes.split("## Notes")[1] ?? ""
@@ -235,7 +293,15 @@ describe("review-notes.md", () => {
   it("links only public pages of the site", () => {
     const urls = notes.match(/https?:\/\/[^\s)]+/g) ?? []
     expect(urls.length).toBeGreaterThan(0)
-    for (const url of urls) expectServedByWeb(url.replace(/[.,]$/, ""))
+    for (const url of urls.map((found) => found.replace(/[.,]$/, "")))
+      if (url !== ACCOUNT_DELETION_URL || accountTextsArePublic())
+        expectServedByWeb(url)
+  })
+
+  it("speaks of the account, and of its deletion, only in the texts with an account", () => {
+    expect(notes.includes("Settings → Account and sync")).toBe(withAccount)
+    expect(notes.includes(ACCOUNT_DELETION_URL)).toBe(withAccount)
+    expect(notes.includes("The app has no account")).toBe(!withAccount)
   })
 })
 
@@ -245,6 +311,9 @@ const manifestTypeOfLabel: Record<string, string> = {
   "Diagnostics → Performance Data": "NSPrivacyCollectedDataTypePerformanceData",
   "Usage Data → Product Interaction":
     "NSPrivacyCollectedDataTypeProductInteraction",
+  "Identifiers → User ID": "NSPrivacyCollectedDataTypeUserID",
+  "User Content → Other User Content":
+    "NSPrivacyCollectedDataTypeOtherUserContent",
   "Contact Info → Email Address": "NSPrivacyCollectedDataTypeEmailAddress",
   "User Content → Customer Support":
     "NSPrivacyCollectedDataTypeCustomerSupport",
@@ -275,10 +344,9 @@ function purposesOf(body: string): string[] {
     .sort()
 }
 
-describe("app-privacy.md", () => {
-  const answers = fieldsOf("app-privacy.md")
-  const config = productionConfig()
-  const manifest = config.ios?.privacyManifests
+describe.each(states)("$folder app-privacy.md", ({ folder, withAccount }) => {
+  const answers = fieldsOf(`${folder}app-privacy.md`)
+  const manifest = iosPrivacyManifests(withAccount)
 
   it("answers only with data types a privacy manifest knows", () => {
     expect(
@@ -288,10 +356,10 @@ describe("app-privacy.md", () => {
     ).toEqual([])
   })
 
-  it("matches the production privacy manifest, type by type and purpose by purpose", () => {
-    expect(manifest?.NSPrivacyTracking).toBe(false)
+  it("matches the privacy manifest, type by type and purpose by purpose", () => {
+    expect(manifest.NSPrivacyTracking).toBe(false)
     const declared = Object.fromEntries(
-      (manifest?.NSPrivacyCollectedDataTypes ?? []).map((entry) => [
+      manifest.NSPrivacyCollectedDataTypes.map((entry) => [
         entry.NSPrivacyCollectedDataType,
         {
           linked: entry.NSPrivacyCollectedDataTypeLinked,
@@ -303,11 +371,42 @@ describe("app-privacy.md", () => {
     const answered = Object.fromEntries(
       Object.entries(answers).map(([heading, body]) => [
         manifestTypeOfLabel[heading],
-        { linked: false, tracking: false, purposes: purposesOf(body) },
+        {
+          linked: /^Linked: Yes$/m.test(body),
+          tracking: false,
+          purposes: purposesOf(body),
+        },
       ]),
     )
 
     expect(answered).toEqual(declared)
+  })
+
+  it("says for each type whether it is linked", () => {
+    for (const [heading, body] of Object.entries(answers))
+      expect({
+        heading,
+        answers: body.match(/^Linked: (Yes|No)$/gm)?.length ?? 0,
+      }).toEqual({ heading, answers: 1 })
+  })
+})
+
+describe("the production build", () => {
+  const config = productionConfig()
+
+  it("carries the privacy manifest of the texts that are public", () => {
+    expect(config.ios?.privacyManifests).toEqual(
+      iosPrivacyManifests(accountTextsArePublic()),
+    )
+  })
+
+  // Crash reports are declared "not linked", in both states.
+  it("never gives Crashlytics a user identifier", () => {
+    const callers = filesUnder(join(mobileDirectory, "src"))
+      .filter((file) => /\.tsx?$/.test(file))
+      .filter((file) => /\bsetUserId\b/.test(readFileSync(file, "utf8")))
+      .map((file) => relative(mobileDirectory, file))
+    expect(callers).toEqual([])
   })
 
   it("keeps the build's export compliance answer", () => {
@@ -334,8 +433,29 @@ describe("app-privacy.md", () => {
   })
 })
 
-describe("data-safety.md", () => {
-  const safety = read("data-safety.md")
+const dataSafetyTypes = {
+  withoutAccount: [
+    "Personal info → Email address",
+    "Messages → Other in-app messages",
+    "App activity → Other user-generated content",
+    "App info and performance → Crash logs",
+    "App info and performance → Diagnostics",
+    "Device or other IDs → Device or other IDs",
+  ],
+  withAccount: [
+    "Personal info → Email address",
+    "Personal info → User IDs",
+    "Messages → Other in-app messages",
+    "Calendar → Calendar events",
+    "App activity → Other user-generated content",
+    "App info and performance → Crash logs",
+    "App info and performance → Diagnostics",
+    "Device or other IDs → Device or other IDs",
+  ],
+}
+
+describe.each(states)("$folder data-safety.md", ({ folder, withAccount }) => {
+  const safety = read(`${folder}data-safety.md`)
 
   it("omits dropped Firebase Analytics declarations and stays aligned with app-privacy.md", () => {
     expect(safety).not.toMatch(/firebase analytics/i)
@@ -347,13 +467,9 @@ describe("data-safety.md", () => {
     const headings = [...dataTypesSection.matchAll(/^### (.+)$/gm)].map(
       ([, heading]) => heading?.trim(),
     )
-    expect(headings).toEqual([
-      "Personal info → Email address",
-      "Messages → Other in-app messages",
-      "App info and performance → Crash logs",
-      "App info and performance → Diagnostics",
-      "Device or other IDs → Device or other IDs",
-    ])
+    expect(headings).toEqual(
+      dataSafetyTypes[withAccount ? "withAccount" : "withoutAccount"],
+    )
     const deviceIdsSection =
       dataTypesSection.split(
         "### Device or other IDs → Device or other IDs",
@@ -361,15 +477,33 @@ describe("data-safety.md", () => {
     expect(deviceIdsSection).toContain("Required")
     expect(deviceIdsSection).toContain("Crashlytics")
   })
+  it("gives the deletion page of the account, and nothing about one without it", () => {
+    expect(safety.includes(ACCOUNT_DELETION_URL)).toBe(withAccount)
+    expect(safety.includes("The app has no account")).toBe(!withAccount)
+  })
+
+  it("declares as optional what only an account holds", () => {
+    const sections = fieldsOf(`${folder}data-safety.md`)["Data types"] ?? ""
+    for (const type of [
+      "Personal info → User IDs",
+      "Calendar → Calendar events",
+    ]) {
+      const [, body = ""] = sections.split(`### ${type}\n`)
+      expect({ type, optional: /^[^#]*Optional: /.test(body) }).toEqual({
+        type,
+        optional: withAccount,
+      })
+    }
+  })
 })
 
 describe("the app's own privacy link", () => {
   it("opens localized privacy policy pages that web/ serves", () => {
-    const about = readFileSync(
-      join(mobileDirectory, "src/features/about/ui/about-screen.tsx"),
+    const source = readFileSync(
+      join(mobileDirectory, "src/features/about/data/privacy-url.ts"),
       "utf8",
     )
-    const block = about.match(/const PRIVACY_URLS = \{([\s\S]*?)\}/)?.[1] ?? ""
+    const block = source.match(/const PRIVACY_URLS = \{([\s\S]*?)\}/)?.[1] ?? ""
     const frUrl = block.match(/fr:\s*"([^"]+)"/)?.[1]
     const enUrl = block.match(/en:\s*"([^"]+)"/)?.[1]
     expect(frUrl).toBe(PRIVACY_URL.fr)
@@ -552,6 +686,11 @@ describe("README.md", () => {
 
   it("lists exactly the files of the folder", () => {
     expect([...listed].sort()).toEqual([...files].sort())
+  })
+
+  it("says which set applies", () => {
+    expect(readme).toContain("ACCOUNT_TEXTS_DATE")
+    expect(readme).toContain("## With the optional account")
   })
 
   it("links both privacy policy pages and both support pages", () => {

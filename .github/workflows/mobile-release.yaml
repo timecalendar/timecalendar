@@ -176,6 +176,20 @@ jobs:
 
           echo "ref=$sha" >> "$GITHUB_OUTPUT"
 
+      # From the revision of this workflow, not from the commit it checks.
+      - name: Checkout the release check
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: mobile/scripts
+
+      - name: Require what this channel needs of the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.target.outputs.ref }}
+          CHANNEL: ${{ inputs.profile }}
+        run: node mobile/scripts/check-release.js --commit "$COMMIT" --channel "$CHANNEL"
+
   release-ios:
     if: inputs.platform == 'all' || inputs.platform == 'ios'
     needs: target

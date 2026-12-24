@@ -42,6 +42,9 @@ export interface NotificationSyncRuntimeDependencies {
   disableMessaging?: () => Promise<void>
   isPendingNativeDelete?: () => boolean
   setPendingNativeDelete?: (pending: boolean) => void
+  /** The registration of the data that was removed from this phone. */
+  hasRegistrationToEnd?: () => boolean
+  endRegistration?: (signal: AbortSignal) => Promise<void>
   isLegacyCleanupDone?: () => boolean
   markLegacyCleanupDone?: () => void
   recordError: (error: unknown, context: string) => void
@@ -257,6 +260,24 @@ export function createNotificationSyncRuntime(
 
     const generation = dependencies.getGeneration()
     const capturedEpoch = epoch
+    if (dependencies.hasRegistrationToEnd?.()) {
+      // First: a new registration would be made with the token that has to go.
+      const requestController = new AbortController()
+      controller = requestController
+      try {
+        await dependencies.endRegistration?.(requestController.signal)
+        token = undefined
+      } catch {
+        handleFailure(generation, capturedEpoch)
+        return
+      } finally {
+        if (controller === requestController) controller = undefined
+      }
+      if (!identitiesMatch(generation, capturedEpoch)) {
+        drainRequested = dependencies.isDirty()
+        return
+      }
+    }
     const preferences = dependencies.getPreferences()
     const shouldSubscribe = permission === "authorized" && preferences.isActive
 

@@ -29,7 +29,7 @@ Un emploi du temps à votre image
 
 Respectueux de votre vie privée
 • Aucun compte, aucune publicité, aucun suivi publicitaire
-• Vos événements personnels, checklists et préférences restent sur votre appareil
+• Vos événements personnels et vos checklists restent sur votre appareil
 
 Une question, un établissement à ajouter ? Retrouvez l’aide sur https://timecalendar.app/support ou écrivez à hello@timecalendar.app.
 

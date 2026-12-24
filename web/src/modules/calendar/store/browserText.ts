@@ -17,3 +17,11 @@ export function writeBrowserText(key: string, text: string): void {
     // Blocked or full: the value lasts for this visit.
   }
 }
+
+export function removeBrowserText(key: string): void {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Blocked: there is nothing to remove.
+  }
+}

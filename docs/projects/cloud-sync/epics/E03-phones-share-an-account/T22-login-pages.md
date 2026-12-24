@@ -18,7 +18,7 @@ The pages of the login service carry the name and colours of TimeCalendar, in Fr
 ## Scope
 
 - Theme for sign-in, sign-up, email check, password reset, linking and errors. Flat colours. Texts from [screens.md](../../screens.md).
-- The sentence about age and the link to the privacy policy at sign-up.
+- The link to the privacy policy at sign-up. The policy holds the sentence about age ([D10](../../decisions/D10-privacy-deletion-retention.md)).
 - On the reset page, the box that signs out other devices, unticked, with a sentence that mentions a stolen phone.
 - Emails in both languages.
 - Published as a versioned package. The package exists already, empty.

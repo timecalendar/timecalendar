@@ -2,7 +2,10 @@ import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { mkdirSync, writeFileSync } from "fs"
 import { createServer, IncomingMessage } from "http"
 import { readAnswer, Recording, sendRaw } from "installed-versions/exchange"
-import { recordingsFolder } from "installed-versions/recordings"
+import {
+  recordingsFolder,
+  refuseToRecordAgain,
+} from "installed-versions/recordings"
 import { openWorld } from "installed-versions/world"
 import { AddressInfo } from "net"
 import { join } from "path"
@@ -64,6 +67,7 @@ it(
   async () => {
     if (!VERSION || !/^[\w.-]+$/.test(VERSION))
       throw new Error("Set INSTALLED_VERSION, for example phone-4.1.0")
+    refuseToRecordAgain(VERSION, process.env.RECORD_AGAIN)
     const folder = recordingsFolder(VERSION)
     mkdirSync(folder, { recursive: true })
     const world = await openWorld()

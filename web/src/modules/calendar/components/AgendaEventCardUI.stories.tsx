@@ -40,6 +40,16 @@ export const WithCalendarBadge: Story = {
   args: { showCalendar: true },
 }
 
+/** Two of its five tasks are done. */
+export const WithTasks: Story = {
+  args: { event: storyEvent({ taskCount: { done: 2, total: 5 } }) },
+}
+
+export const WithTasksEnglishDark: Story = {
+  ...WithTasks,
+  globals: { scheme: "dark", language: "en" },
+}
+
 export const AllDay: Story = {
   args: {
     event: storyEvent({
