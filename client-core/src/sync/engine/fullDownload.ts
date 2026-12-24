@@ -21,7 +21,7 @@ const isDataOf = (
 /**
  * The queue of another account means nothing in this one. The offers follow the
  * data of the device: they stay for the same person, and for another one only
- * with the data that they add (D02, 11). The comparison knows accounts and not
+ * with the data that they add (D02, 12). The comparison knows accounts and not
  * servers: the same account of another server is another account.
  */
 function leaveOther(

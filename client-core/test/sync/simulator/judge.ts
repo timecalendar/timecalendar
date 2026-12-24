@@ -27,7 +27,7 @@ export const EXCEPTIONS = {
   lostDevice:
     "D02, 4: not sent yet when the device was lost, or when its data was erased or damaged",
   joined:
-    "D02, 5, 11 and D04: not sent, or still offered, when the device joined another account or took the data of the account",
+    "D02, 5, 12 and D04: not sent, or still offered, when the device joined another account or took the data of the account",
   lateDevice:
     "D02, 6: a text of the account thrown away by a deletion more than 30 days ago",
   signedOut:

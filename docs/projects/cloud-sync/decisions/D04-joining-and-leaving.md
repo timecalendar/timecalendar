@@ -68,7 +68,7 @@ Everything below happens in **one local transaction**. A crash leaves the device
 - A field the account has cleared on purpose stays cleared.
 - Tasks that existed only on the device go after the account's tasks, in their own order.
 - The texts thrown away by a deletion that this device still offers stay on it when the same person joins, or when the
-  answer is [Ajouter]. Otherwise they end ([D02](D02-conflict-rules.md), loss 11). They open no sheet, are not counted
+  answer is [Ajouter]. Otherwise they end ([D02](D02-conflict-rules.md), loss 12). They open no sheet, are not counted
   on it, and enter the account only with [Restaurer].
 
 ### The copy set aside

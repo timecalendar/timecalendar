@@ -1384,7 +1384,7 @@ function makeSlow(storage: SyncStorage, steps: number): void {
 }
 
 // The website closes its database for the account on these.
-// Offers follow the data of the device, not the account (D02, and loss 11).
+// Offers follow the data of the device, not the account (D02, and loss 12).
 describe("the texts still offered when the account ends or changes", () => {
   const SOMEBODY = "b".repeat(32)
   const TEXT = "Thrown away"
