@@ -88,6 +88,21 @@ function toRecords(changes: readonly AnyChange[]): LocalRecord[] {
   return [...records.values()]
 }
 
+/** The edits of a new item go right behind its creation. */
+function toOrder(changes: readonly AnyChange[]): AnyChange[] {
+  const editsOf = (creation: AnyChange) =>
+    changes.filter(
+      (one) => nameOf(one) === nameOf(creation) && toRow(one).action === "set",
+    )
+  const creations = changes.filter((one) => toRow(one).action === "create")
+  const isBehind = new Set(creations.flatMap(editsOf))
+  return changes
+    .filter((one) => !isBehind.has(one))
+    .flatMap((one) =>
+      creations.includes(one) ? [one, ...editsOf(one)] : [one],
+    )
+}
+
 /**
  * What this version sends of them: a change it does not know waits for the
  * update, and the value is the one that the screen shows last.
@@ -96,7 +111,7 @@ function toSendable(changes: readonly AnyChange[]): AnyChange[] {
   const shown = new Map(
     toRecords(changes).map((one) => [nameOf(one), one.fields]),
   )
-  return changes
+  return toOrder(changes)
     .filter(
       ({ kind, set = {} }) =>
         isKnownKind(kind) &&

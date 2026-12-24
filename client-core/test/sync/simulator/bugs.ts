@@ -600,8 +600,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/request.ts`,
-        "[creation, ...(edits.get(placeOf(row)) ?? []), row]",
-        "[creation, row]",
+        "if (getRank(edit) === getRank(row)) sendable.add(edit)",
+        "if (edit === row) sendable.add(edit)",
       ],
     ],
   },
