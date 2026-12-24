@@ -399,13 +399,21 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "erasedLeft",
     what: "a device leaves an erased account without a word",
     research: [],
-    patches: [[`${ENGINE}/client.ts`, "!isAccountErased(memory) &&", ""]],
+    patches: [
+      [`${ENGINE}/client.ts`, "isAccountErased(memory) || isAcc", "isAcc"],
+    ],
   },
   {
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],
-    patches: [[`${ENGINE}/client.ts`, "!isRestoreUnread(snapshot) &&", ""]],
+    patches: [[`${ENGINE}/client.ts`, "!isRestoreUnread(snapshot)", "true"]],
+  },
+  {
+    name: "unreadDeletion",
+    what: "after an unread restore, a deletion that waits is not listed",
+    research: [],
+    patches: [[`${ENGINE}/client.ts`, "isInNoAccount ? [] : deletions", "[]"]],
   },
   {
     name: "unreadForgotten",

@@ -218,6 +218,8 @@ const RESTORES: readonly Case[] = [
       sync(1),
     ]),
     {
+      // For the judge a restore excuses this text. The check asks for more.
+      accepts: ["restore"],
       check: all(offers(1, "personalEvent", 0, "not sent"), offersNothing(0)),
     },
   ),
@@ -547,6 +549,16 @@ const ERASED: readonly Case[] = [
       ],
       { page: 1 },
     ),
+  ),
+  define(
+    "unread restore: only a deletion waits, and the device leaves",
+    script([EVENT], 1, [
+      restoreServer,
+      step(1),
+      remove(1),
+      leaveWith(1, "remove"),
+    ]),
+    { accepts: ["removed"] },
   ),
   define(
     "unread restore: signed out with its data, then the copy put back",

@@ -170,7 +170,9 @@ What an app has to know:
 
 `test/sync/simulator` plays scripts: devices and tabs that edit, lose requests, are
 killed between two steps, copied, restored from a backup, signed out, with wrong
-clocks, on a server that can be restored too. At the end every device must hold the
+clocks, on a server that can be restored too, several times and from an older backup.
+Devices join accounts, with every answer to the sheet, and `joining.ts` checks at each
+one what D04 promises. The comparison is the real one. At the end every device must hold the
 same as the account, and a judge looks for each text a student typed. It accepts what
 decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
 finding to report, never an exception to add so that a script passes.
@@ -183,14 +185,15 @@ pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
-- `cases.ts` holds the scripts written by hand. Each one names the exceptions it needs.
+- `cases.ts` holds the scripts written by hand about one account, `joiningCases.ts` those
+  about joining, merged calendars and several restores. `allCases.ts` lists them all.
+  Each one names the exceptions it needs.
 - `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
   find each of them. A new rule comes with its script and its bug.
 - `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
-- **The real comparison** takes the place of `compare.ts`, in one line of `world.ts`.
 
 ### The comparison
 
