@@ -73,8 +73,9 @@ export const image = {
   Image: { clearDiskCache: clearPictures, clearMemoryCache: clearPictures },
 }
 
-/** The files of the phone, by address. */
+/** The files of the phone, by address, and those of them that hold nothing. */
 export const files = new Set<string>()
+export const emptied = new Set<string>()
 
 export const fileSystem = {
   FileMode: { ReadOnly: "r" },
@@ -82,6 +83,12 @@ export const fileSystem = {
     constructor(private readonly uri: string) {}
     delete() {
       if (!files.delete(this.uri)) throw new Error("No such file")
+      emptied.delete(this.uri)
+    }
+    writeSync(content: string) {
+      if (content !== "") throw new Error("Nobody writes a file")
+      files.add(this.uri)
+      emptied.add(this.uri)
     }
   },
 }

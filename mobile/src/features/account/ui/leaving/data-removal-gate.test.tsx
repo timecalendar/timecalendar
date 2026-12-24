@@ -11,6 +11,7 @@ import { DataRemovalGate } from "./data-removal-gate"
 
 jest.mock("@/features/account/data/leaving", () => ({
   eraseEverything: jest.fn(() => Promise.resolve()),
+  hasCopiesLeft: () => false,
   mustEraseAtStart: jest.fn(() => false),
 }))
 
