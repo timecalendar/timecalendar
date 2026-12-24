@@ -62,12 +62,12 @@ them, and `setAccountSwitches()` of the same folder, because every switch is off
 
 ## Switches
 
-| Row of `feature_flag`   | Off means                                                                |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `account-sync`          | Every route of accounts and sync pauses, except signing out and deleting |
-| `account-creation`      | Existing accounts work, and nobody can start one                         |
-| `account-sign-in-phone` | A phone that is signed out does not show the account                     |
-| `account-sign-in-web`   | The same on the website                                                  |
+| Row of `feature_flag`   | Off means                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `account-sync`          | Every route of accounts and sync pauses, except signing out and deleting      |
+| `account-creation`      | Existing accounts work, and nobody can start one                              |
+| `account-sign-in-phone` | A phone that is signed out does not show the account                          |
+| `account-sign-in-web`   | The same on the website                                                       |
 
 Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
 and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log
