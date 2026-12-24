@@ -462,14 +462,14 @@ describe("leaving before the comparison that follows a restore", () => {
     device.answer(restart(EPOCH_B, RESTORES))
     return device
   }
-  const firstPage = page({
+  const onlyEvent = {
     epoch: EPOCH_B,
     restores: RESTORES,
     records: [live(event(), 40)],
     position: 40,
-    more: true,
-    count: null,
-  })
+  }
+  const cut = { more: true, count: null } as const
+  const firstPage = page({ ...onlyEvent, ...cut })
 
   it("lists every item when the network stops in the download", async () => {
     const device = await restored()
@@ -502,7 +502,7 @@ describe("leaving before the comparison that follows a restore", () => {
 
   it("lists what the server lost once the comparison is done", async () => {
     const device = await restored()
-    device.answer({ ...firstPage, more: false, count: 1 })
+    device.answer(page({ ...onlyEvent, count: 1 }))
     expect(await device.client.prepareSignOut()).toMatchObject({
       waiting: [{ kind: "task", record: TASK }],
       count: 1,
@@ -546,7 +546,7 @@ describe("leaving before the comparison that follows a restore", () => {
 
   it("trusts the queue in a download that has another reason", async () => {
     const device = await createDevice(joined({ format: 0 }))
-    device.answer({ ...firstPage, epoch: EPOCH_A })
+    device.answer(page({ ...onlyEvent, ...cut, epoch: EPOCH_A }))
     expect(await device.client.prepareSignOut()).toMatchObject({ count: 0 })
     expect((await device.read()).download).not.toBeNull()
   })
