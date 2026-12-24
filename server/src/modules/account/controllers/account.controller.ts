@@ -15,20 +15,18 @@ import { AccountService } from "modules/account/services/account.service"
 
 @Controller("v1/account")
 @ApiTags("Accounts")
-@RequiresSync({ anyVersion: true })
 export class AccountController {
   constructor(private readonly accounts: AccountService) {}
 
   @Get()
   @SignedInRoute()
-  @ApiOperation({ summary: "Say whether the person signed in has an account" })
+  @ApiOperation({
+    summary: "Say whether the person signed in has an account",
+    description:
+      "Also answers during a pause and for a blocked account: deleting needs this id, and always works.",
+  })
   @ApiOkResponse({ type: AccountState })
-  @ApiAccountErrors(
-    "UNAUTHENTICATED",
-    "TOO_MANY_REQUESTS",
-    "SYNC_PAUSED",
-    "NOT_OFFERED",
-  )
+  @ApiAccountErrors("UNAUTHENTICATED", "TOO_MANY_REQUESTS", "NOT_OFFERED")
   getAccount(@SignedInPerson() person: AccountIdentity): Promise<AccountState> {
     return this.accounts.getState(person)
   }
@@ -36,6 +34,8 @@ export class AccountController {
   @Post()
   @HttpCode(200)
   @SignedInRoute()
+  // Below the line above, so its guard runs first: a pause asks the login server nothing.
+  @RequiresSync({ anyVersion: true })
   @ApiOperation({
     summary: "Start the account of the person signed in",
     description:

@@ -1,0 +1,112 @@
+import Alert from "@mui/material/Alert"
+import Stack from "@mui/material/Stack"
+import Typography from "@mui/material/Typography"
+import { useEffect, useRef } from "react"
+import { useTranslation } from "react-i18next"
+import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import { signInAddress, type DeletionLanguage } from "../constants"
+
+export type DeletionStep = "confirm" | "apple"
+export type DeletionProblem = "failed" | "otherPerson"
+
+export type DeletionDialogUIProps = {
+  lang: DeletionLanguage
+  isOpen: boolean
+  step: DeletionStep
+  isAppleConfirmed: boolean
+  isDeleting: boolean
+  problem: DeletionProblem | null
+  onCancel: () => void
+  /** The first step is accepted. */
+  onConfirm: () => void
+  onSkipApple: () => void
+}
+
+/** Asks before deleting, then offers the confirmation with Apple. */
+export function DeletionDialogUI({
+  lang,
+  isOpen,
+  step,
+  isAppleConfirmed,
+  isDeleting,
+  problem,
+  onCancel,
+  onConfirm,
+  onSkipApple,
+}: DeletionDialogUIProps) {
+  const { t } = useTranslation("accountDeletion", { lng: lang })
+  const isApple = step === "apple"
+  const text = useRef<HTMLParagraphElement>(null)
+
+  // Both steps have their red button in the same place: a key held down on the
+  // first one must not press the second one.
+  useEffect(() => {
+    if (isApple) text.current?.focus()
+  }, [isApple])
+
+  return (
+    <ResponsiveSheet
+      open={isOpen}
+      onClose={onCancel}
+      dismissDisabled={isDeleting}
+      closeLabel={t("dialog.close")}
+      title={
+        <span lang={lang}>
+          {t(isApple ? "dialog.appleTitle" : "dialog.title")}
+        </span>
+      }
+      actions={
+        <Stack
+          lang={lang}
+          direction={{
+            xs: "column-reverse",
+            sm: isApple ? "column-reverse" : "row",
+          }}
+          sx={{
+            width: "100%",
+            gap: 2,
+            justifyContent: "flex-end",
+          }}
+        >
+          <AppButton variant="text" onClick={onCancel} disabled={isDeleting}>
+            {t("dialog.cancel")}
+          </AppButton>
+          <AppButton
+            color="error"
+            variant={isApple ? "outlined" : "contained"}
+            onClick={isApple ? onSkipApple : onConfirm}
+            loading={isDeleting}
+          >
+            {t(isApple ? "dialog.appleSkip" : "dialog.confirm")}
+          </AppButton>
+          {isApple && (
+            <AppButton
+              href={signInAddress(lang, { withApple: true })}
+              disabled={isDeleting}
+            >
+              {t("dialog.appleContinue")}
+            </AppButton>
+          )}
+        </Stack>
+      }
+    >
+      <Stack lang={lang} spacing={4}>
+        {problem && (
+          <Alert severity="error">
+            {t(problem === "failed" ? "result.failed" : "notice.otherPerson")}
+          </Alert>
+        )}
+        {!isApple && isAppleConfirmed && !problem && (
+          <Alert severity="info">{t("dialog.appleConfirmed")}</Alert>
+        )}
+        <Typography
+          ref={text}
+          tabIndex={-1}
+          sx={{ color: "text.secondary", outline: "none" }}
+        >
+          {t(isApple ? "dialog.appleBody" : "dialog.body")}
+        </Typography>
+      </Stack>
+    </ResponsiveSheet>
+  )
+}

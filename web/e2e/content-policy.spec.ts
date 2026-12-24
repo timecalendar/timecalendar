@@ -22,7 +22,7 @@ const EXAMPLES: Record<string, string[]> = {
   ],
 }
 /** Routes that never answer with a page. */
-const WITHOUT_PAGE = ["/csp-report"]
+const WITHOUT_PAGE = ["/csp-report", "/auth/sign-in", "/auth/callback"]
 
 // Read from the route tree that the build generates, so a new page is checked
 // without anyone adding it here.

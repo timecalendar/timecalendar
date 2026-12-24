@@ -993,7 +993,7 @@ export interface UpdateCalendarDto {
 export const AccountsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1230,7 +1230,7 @@ export const AccountsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = AccountsApiAxiosParamCreator(configuration)
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1316,7 +1316,7 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
     const localVarFp = AccountsApiFp(configuration)
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1382,7 +1382,7 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
  */
 export class AccountsApi extends BaseAPI {
     /**
-     * 
+     * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
      * @summary Say whether the person signed in has an account
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

@@ -21,11 +21,12 @@ true.
    regions of the database and of the emails. T37 and T39 hand them over.
 4. The steps of `mobile/store/README.md`, "With the optional account". Google's form covers closed tests, so the date and the
    form come before the first closed test with accounts.
-5. The policy says that contact messages are kept in a feedback tracking tool. From its settings, it runs on the same servers as ours,
-   in Frankfurt. Two answers are still missing: that its publisher is the publisher of TimeCalendar, and whether a contact message is
-   passed on to another company, for example an AI service or the sender of an email. Each company that receives it gets a line in the
-   list of providers, and an entry in "Sharing" in both `data-safety.md` files. If one is outside the European Union, the sentence on
-   transfers names it too. This one does not wait for the date: the contact form is used today.
+5. Contact messages. The texts say that a separate company keeps them and that an outside AI reads them. The AI is on by default in the
+   tool; the setting of our own space there was not read, so the texts take it as on. If the AI is turned
+   off for our messages, these texts go away: the sentences on the AI, the lines of OpenRouter, Anthropic and OpenAI, the end of the
+   sentences on transfers and on legal bases, the line in the contact form of the app (`feedback.aiNotice`), and the AI in both
+   `data-safety.md` files. If the publisher of TimeCalendar and that company confirm their processing agreement, both files say "not
+   shared" again.
 6. A new store build of each platform. The date changes the iOS privacy manifest, so the build fingerprint of both platforms: older
    builds no longer receive updates over the air.
 
@@ -39,7 +40,7 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | --- | --- | --- | --- |
 | RE01 | Calendar nobody uses | 1 year | Compared today: `RETENTION_INACTIVE_CALENDARS_DAYS` |
 | RE02 | Change log | 1 year | Compared today: `RETENTION_CALENDAR_LOGS_DAYS` |
-| RE03 | Refresh failures | 90 days | Compared today: `RETENTION_CALENDAR_FAILURES_DAYS` |
+| RE03 | Failed imports, with the link of the calendar | 90 days | Compared today: `RETENTION_CALENDAR_FAILURES_DAYS` |
 | RE04 | Inactive notification token | 90 days | Compared today: `RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS` |
 | RE05 | Migration report | 180 days | Compared today: `RETENTION_MIGRATION_REPORTS_DAYS` |
 | RE06 | Hash of a token turned off | 1 day | Compared today: `RETENTION_REVOKED_FCM_TOKENS_DAYS` |
@@ -78,6 +79,14 @@ do not change.
 | PP10 | `privacyPolicy.server.notifications.bodyWithAccount` | Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
 | PP11 | `privacyPolicy.server.notifications.bodyWithAccount` | The token is not stored in your account: it is used only to tell you when a class is added, changed or cancelled. | T51: no table of the account holds a push token. T16 reads the account's tables |
 | PP12 | `privacyPolicy.server.notifications.bodyWithAccount` | If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device. | True today: `notification-subscription.controller.test.ts`, `mobile/src/firebase/firebase.test.ts` |
+| PP79 | `privacyPolicy.server.contactForm.body` | The contact form is optional. | True today: `mobile/src/features/feedback/` |
+| PP80 | `privacyPolicy.server.contactForm.body` | If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). | True today: `use-send-feedback.ts`, `contact.controller.test.ts` |
+| PP81 | `privacyPolicy.server.contactForm.body` | When you report an import that fails, the calendar link, the school and the programme are sent too. | True today: `use-send-feedback.ts` |
+| PP82 | `privacyPolicy.server.contactForm.body` | We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. | Said by the owner on 2026-12-24, passed on by the sign-in setup |
+| PP83 | `privacyPolicy.server.contactForm.body` | This tool does not receive the full calendar link, only the name of the site it points to. | True today: `contact.service.test.ts` |
+| PP84 | `privacyPolicy.server.contactForm.body` | It has an AI analyse the text of the message and the attached information, to group similar requests. | The setup of the tool, read in its code on 2026-12-24. Goes away when the AI is turned off for our messages |
+| PP85 | `privacyPolicy.server.contactForm.body` | Your email address is not given to the AI, unless you write it in the message. | `feedback-webhook.client.test.ts`: an address is never in the text. The setup of the tool, read in its code on 2026-12-24 |
+| PP86 | `privacyPolicy.server.contactForm.body` | Please do not write health or other sensitive details there. | Advice |
 | PP13 | `privacyPolicy.server.migration.bodyWithAccount` | The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a single technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. | True today: `legacy-migration/data/report.contract.test.ts`, `migration-report.controller.test.ts` |
 | PP14 | `privacyPolicy.server.migration.bodyWithAccount` | The report contains no event content, no name and no email address, and it is not stored in your account. | True today for the content. T51: no table of the account holds a report |
 | PP15 | `privacyPolicy.server.logs.bodyWithAccount` | Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs, for security and troubleshooting. | True today: platform repository |
@@ -103,19 +112,29 @@ do not change.
 | PP34 | `privacyPolicy.account.deletion.body` | If you can no longer sign in, write to hello@timecalendar.app. | T36: deletion for somebody who cannot sign in |
 | PP35 | `privacyPolicy.diagnostics.notLinkedWithAccount` | These reports hold neither your account’s identifier nor your email address, and none is used to track you for advertising. | `mobile/store/store.test.ts`: no code calls `setUserId`. T20: marked text is searched in every output |
 | PP36 | `privacyPolicy.diagnostics.notLinkedWithAccount` | The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers. | True today: `active-users-metrics.service.test.ts` |
+| PP89 | `privacyPolicy.hosting.intro` | We do not sell your data. | True today: no advertising, no sale |
+| PP90 | `privacyPolicy.hosting.intro` | These providers receive all or part of it, for the following reasons: | The lines below |
+| PP91 | `privacyPolicy.hosting.providers.feedbackTool` | Publisher of our feedback tracking tool (a separate company that belongs to the publisher of TimeCalendar): storage of contact form messages in the European Union (Frankfurt, Germany). Write to us to know its name. | Said by the owner on 2026-12-24, passed on by the sign-in setup. Region: the setup of the tool, read in its code on 2026-12-24 |
+| PP92 | `privacyPolicy.hosting.providers.openRouter` | OpenRouter (United States): passes the text of these messages to the AI models the tool uses. | The setup of the tool, read in its code on 2026-12-24 |
+| PP93 | `privacyPolicy.hosting.providers.anthropic` | Anthropic: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). | The setup of the tool, read in its code on 2026-12-24. Hosts: https://openrouter.ai/models |
+| PP94 | `privacyPolicy.hosting.providers.openAi` | OpenAI: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. | The setup of the tool, read in its code on 2026-12-24 |
 | PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies |
 | PP38 | `privacyPolicy.hosting.providers.amazon` | Amazon Web Services (SES): sending the emails about your account, from the European Union (Frankfurt, Germany). | T39: the sign-in service sends through this provider. Region: platform repository |
 | PP39 | `privacyPolicy.hosting.providers.googleSignIn` | Google: sign-in, only if you choose “Continue with Google”. | D07. T39 |
 | PP40 | `privacyPolicy.hosting.providers.appleSignIn` | Apple: sign-in, only if you choose “Continue with Apple”. | D07. T39 |
 | PP41 | `privacyPolicy.hosting.transfersWithAccount` | Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework). | Policies of the three providers. Cloudflare: https://www.cloudflare.com/privacypolicy/ |
+| PP87 | `privacyPolicy.hosting.transfersWithAccount` | The messages you send with the contact form may also be processed in the United States by OpenRouter and by the companies that run the AI models. | The setup of the tool, read in its code on 2026-12-24 |
+| PP88 | `privacyPolicy.hosting.transfersWithAccount` | OpenRouter’s public terms provide for standard contractual clauses. | https://openrouter.ai/terms |
 | PP42 | `privacyPolicy.legalBases.items.account` | Keeping your data in an account and syncing it between your devices: performing the service you ask for when you create the account. | D10, legal basis |
 | PP43 | `privacyPolicy.retention.items.identifiersWithAccount` | Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. | Without an account: true today, #744. With one: D05, T21, T28 |
 | PP44 | `privacyPolicy.retention.items.identifiersWithAccount` | Our copy is deleted automatically after 1 year without use, or on request. | RE01. On request: `server/src/scripts/delete-calendar.test.ts` |
 | PP45 | `privacyPolicy.retention.items.identifiersWithAccount` | While a calendar is in an account, this copy is kept. | D05. T21, T17: the nightly job leaves a calendar that an account holds |
 | PP46 | `privacyPolicy.retention.items.identifiersWithAccount` | Change logs are deleted after 1 year. | RE02 |
-| PP47 | `privacyPolicy.retention.items.identifiersWithAccount` | Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. | RE03 and RE04. Dead tokens: `send-push.job.test.ts` |
+| PP47 | `privacyPolicy.retention.items.identifiersWithAccount` | Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. | RE03 and RE04. Dead tokens: `send-push.job.test.ts` |
 | PP48 | `privacyPolicy.retention.items.identifiersWithAccount` | The hash of a token you turned off is kept for 1 day. | RE06 |
 | PP49 | `privacyPolicy.retention.items.identifiersWithAccount` | Version 4 migration reports are deleted after 180 days. | RE05 |
+| PP95 | `privacyPolicy.retention.items.messages` | Messages sent through the contact form: until they are handled and used to improve the app, or until you ask us to delete them. | The tool deletes nothing by itself. On request: by hand |
+| PP96 | `privacyPolicy.retention.items.messages` | AI providers may keep a temporary copy under their own rules. | The rules of the providers |
 | PP50 | `privacyPolicy.retention.items.logs` | Server logs: 15 days. | RE08 |
 | PP51 | `privacyPolicy.retention.items.account` | Account and content: until you delete the account, or 24 months after its last use. | RE09 |
 | PP52 | `privacyPolicy.retention.items.account` | In that case we write to you 30 days before. | RE10. T17 sends the email |
@@ -142,7 +161,7 @@ do not change.
 | PP73 | `privacyPolicy.cookies.bodyWithAccount` | None is used for advertising. | D08, D10: no cookie has another use |
 | PP74 | `privacyPolicy.cookies.bodyWithAccount` | The app and the website can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies. | True today, sentence kept |
 | PP75 | `privacyPolicy.children.bodyWithAccount` | TimeCalendar is meant for pupils and students. | True today, sentences kept. With an account, T36 deletes it |
-| PP76 | `privacyPolicy.children.bodyWithAccount` | To create an account, you must be 15 or older, or have a parent’s agreement. | D10. T22: the sentence of the sign-up page |
+| PP76 | `privacyPolicy.children.bodyWithAccount` | To create an account, you must be 15 or older, or have a parent’s agreement. | D10. Said here only: the sign-up page does not repeat it |
 | PP77 | `privacyPolicy.children.bodyWithAccount` | If you are a parent or guardian and believe your child sent us data without your agreement, contact us and we will delete it. | True today, sentences kept. With an account, T36 deletes it |
 
 ## Support page

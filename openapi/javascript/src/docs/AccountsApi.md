@@ -14,6 +14,7 @@ All URIs are relative to *http://localhost*
 # **accountControllerGetAccount**
 > AccountState accountControllerGetAccount()
 
+Also answers during a pause and for a blocked account: deleting needs this id, and always works.
 
 ### Example
 
@@ -53,7 +54,7 @@ This endpoint does not have any parameters.
 |**200** |  |  -  |
 |**401** | &#x60;UNAUTHENTICATED&#x60; |  -  |
 |**429** | &#x60;TOO_MANY_REQUESTS&#x60; |  * Retry-After - Seconds to wait. <br>  |
-|**503** | &#x60;SYNC_PAUSED&#x60;, &#x60;NOT_OFFERED&#x60; |  -  |
+|**503** | &#x60;NOT_OFFERED&#x60; |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

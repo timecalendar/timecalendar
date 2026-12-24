@@ -107,7 +107,8 @@ jobs:
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         # constants.ts: web compares the privacy policy with its retention periods.
-        web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$)|$shared")"
+        # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
+        web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
         # The phone's files that client-core/test/{events,tasks}.test.ts read.
         phone_rules='mobile/src/features/(personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)|event-checklists/ui/reorder-math)\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
@@ -280,7 +281,8 @@ jobs:
       run: pnpm --filter @timecalendar/client-core run test
 
   # Playwright against the production build (`pree2e` builds it) and a mock
-  # backend (web/e2e/mock-backend.ts); no image or services.
+  # backend (web/e2e/mock-backend.ts), with Redis and the local login server for
+  # the sign-in tests (web/e2e/web-session.spec.ts).
   web-e2e:
     name: Web E2E
     needs: scope
@@ -291,6 +293,10 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+
+    # Keycloak needs about a minute: it starts while the browsers install.
+    - name: Start Redis and the login server
+      run: docker compose -f server/docker-compose.worker.yml --profile login up -d redis keycloak
 
     - name: Set up pnpm
       uses: pnpm/action-setup@v6
@@ -322,6 +328,9 @@ jobs:
     # dependencies are not cached and always install.
     - name: Install Playwright browsers
       run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
+
+    - name: Wait for the login server
+      run: curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:37293/realms/timecalendar
 
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e
