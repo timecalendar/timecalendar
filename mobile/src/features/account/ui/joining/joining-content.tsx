@@ -12,6 +12,7 @@ import {
 } from "@/features/account/data/joining"
 import { DEVICE_KIND } from "@/features/account/ui/shared/device"
 import { useSyncCalendars } from "@/features/calendar/data"
+import { getJoinedClasses } from "@/features/sync/data/arrivals"
 
 import { JoiningEnd } from "./end"
 import { JoiningFailed } from "./failure"
@@ -147,9 +148,10 @@ function LoadedEnd({
   useEffect(() => {
     if (isStarted.current) return
     isStarted.current = true
-    // The refresh of the app's start may have read the calendars before.
-    void sync({ freshAfterCurrent: true }).then(({ status }) =>
-      setClasses(status === "failed" ? "missing" : "ready"),
+    // Already asked by the joining itself, which goes on when this page closes.
+    const asked = getJoinedClasses() ?? sync({ freshAfterCurrent: true })
+    void asked.then((outcome) =>
+      setClasses(outcome?.status === "failed" ? "missing" : "ready"),
     )
   }, [sync])
   return (

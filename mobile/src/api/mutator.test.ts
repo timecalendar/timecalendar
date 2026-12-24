@@ -127,6 +127,28 @@ it.each([
   expect(sent[0]).toMatch(/^TimeCalendar\/\S+ \((ios|android)/)
 })
 
+it.each([
+  ["42", 42],
+  ["Sun, 04 Oct 2026 09:13:01 GMT", 30],
+  ["Sun, 04 Oct 2026 09:00:00 GMT", 0],
+  ["soon", null],
+  ["-5", null],
+  [undefined, null],
+])("reads how long to wait: %s", async (value, retryAfter) => {
+  jest.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 9, 4, 9, 12, 31))
+  try {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(429, {}, value ? { "Retry-After": value } : {}),
+    )
+    await expect(customFetch("/v1/sync", {})).rejects.toMatchObject({
+      status: 429,
+      retryAfter,
+    })
+  } finally {
+    jest.mocked(Date.now).mockRestore()
+  }
+})
+
 describe("customFetchResponse", () => {
   it("preserves status, Headers, and parsed data for every HTTP status", async () => {
     fetchMock

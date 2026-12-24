@@ -58,6 +58,7 @@ import {
 } from "@/features/notifications"
 import { persistOptions } from "@/features/school-selection"
 import { SplashScreen } from "@/features/splash/ui"
+import { SyncRuntime } from "@/features/sync"
 import { useWidgetSnapshotSync } from "@/features/widgets"
 import {
   useColorScheme,
@@ -251,6 +252,8 @@ export default function RootLayout() {
                 <LocaleSynchronizer />
                 <AppProviders>
                   <SessionEndingsRuntime />
+                  {/* Below the provider of the account, or it never sees one. */}
+                  <SyncRuntime />
                   <NativeLayoutObserver />
                   <WorkspaceContinuityCoordinator />
                   <ThemeProvider value={navTheme}>
