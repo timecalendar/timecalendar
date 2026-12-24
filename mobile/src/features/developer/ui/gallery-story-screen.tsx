@@ -5,13 +5,16 @@ import { findGalleryEntry, GalleryStoryContent } from "@/design/gallery"
 import { isDeveloperSurfaceEnabled } from "@/features/developer/access"
 
 import { useGalleryIndexAnchor } from "./gallery-anchor"
+import { developerGalleryEntries } from "./gallery-entries"
 
 export function GalleryStoryScreen() {
   const { t } = useTranslation()
   const { story } = useLocalSearchParams<{ story: string }>()
 
   const enabled = isDeveloperSurfaceEnabled()
-  const entry = enabled ? findGalleryEntry(story) : undefined
+  const entry = enabled
+    ? findGalleryEntry(developerGalleryEntries(), story)
+    : undefined
   useGalleryIndexAnchor(entry !== undefined)
 
   if (!enabled) return <Redirect href="/settings" />

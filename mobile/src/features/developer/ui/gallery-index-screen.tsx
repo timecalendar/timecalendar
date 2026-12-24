@@ -8,8 +8,10 @@ import {
   NativeListSection,
 } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
-import { availableGalleryEntries, type GalleryEntry } from "@/design/gallery"
+import type { GalleryEntry } from "@/design/gallery"
 import { isDeveloperSurfaceEnabled } from "@/features/developer/access"
+
+import { developerGalleryEntries } from "./gallery-entries"
 
 type Fixture = Pick<GalleryEntry, "metaId" | "title"> & {
   entries: GalleryEntry[]
@@ -50,7 +52,7 @@ export function GalleryIndexScreen() {
     needle === "" ||
     normalize(`${t(entry.title)} ${t(entry.name)}`).includes(needle)
   const galleryFixtures = groupByFixture(
-    availableGalleryEntries().filter(matches),
+    developerGalleryEntries().filter(matches),
   )
 
   return (
