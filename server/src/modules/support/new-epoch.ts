@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
 import { Account } from "modules/account/models/account.entity"
+import { describeDatabase } from "modules/support/describe-database"
 import type { SupportCommand } from "modules/support/support-command"
 import { SupportError } from "modules/support/support-error"
 import type { DataSource } from "typeorm"
@@ -43,7 +44,9 @@ const EPOCH = `overlay(overlay(
 
 /**
  * One statement, so all accounts or none. The former epoch goes to the list of
- * restores with the counter at that moment (D11).
+ * restores with the counter at that moment (D11). An epoch of that list never
+ * comes back, or a device that still has it would not notice the restore: the
+ * sentence of an earlier run does nothing after a later one.
  */
 export const startNewEpochs = async (
   { manager }: DataSource,
@@ -54,7 +57,8 @@ export const startNewEpochs = async (
        "restores" = "restores" || jsonb_build_array(
          jsonb_build_object('epoch', "epoch", 'position', "version")),
        "epoch" = ${EPOCH}
-     WHERE "epoch" <> ${EPOCH}`,
+     WHERE "epoch" <> ${EPOCH}
+       AND NOT "restores" @> jsonb_build_array(jsonb_build_object('epoch', ${EPOCH}))`,
     [run],
   )
   return changed
@@ -68,6 +72,7 @@ export const newEpoch: SupportCommand = {
     const now = new Date()
     const accounts = await dataSource.manager.count(Account)
     if (confirm === undefined) {
+      for (const line of await describeDatabase(dataSource)) print(line)
       print(`Gives a new epoch to all ${accounts} accounts of this database.`)
       print("Forgets the emails sent about unused accounts.")
       print(
