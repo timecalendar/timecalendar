@@ -68,7 +68,7 @@ export function openTimetable(
     timetables: Object.fromEntries(
       synced.map(({ calendar, events: own }) => [
         calendar.id,
-        { events: own, updatedAt: "" },
+        { events: own, syncedAt: "" },
       ]),
     ),
     events,
