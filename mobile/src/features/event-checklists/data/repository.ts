@@ -50,12 +50,13 @@ function writeOrdered(edits: readonly StudentEdit[]): TaskUndo {
   return writeStudentEdits(edits).undo
 }
 
-const place = ({ id, position }: PlacedTask): StudentEdit => ({
-  do: "change",
-  kind: "task",
-  record: id,
-  fields: { position },
-})
+const place = ({ id, position }: PlacedTask) =>
+  ({
+    do: "change",
+    kind: "task",
+    record: id,
+    fields: { position },
+  }) satisfies StudentEdit
 
 /** A task that only makes room: the student did not move it. */
 const makeRoom = (task: PlacedTask): StudentEdit => ({
