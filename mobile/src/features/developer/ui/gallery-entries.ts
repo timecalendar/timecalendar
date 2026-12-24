@@ -8,6 +8,7 @@ import {
 import * as accountScreen from "@/features/account/ui/account-content.gallery"
 import * as accountJoining from "@/features/account/ui/joining/joining.gallery"
 import * as accountLeaving from "@/features/account/ui/leaving/leaving.gallery"
+import * as accountTrouble from "@/features/account/ui/trouble/trouble.gallery"
 import * as examsWithoutClass from "@/features/tasks-hub/ui/exams-without-class.gallery"
 
 export const featureGalleryEntries = buildGalleryEntries([examsWithoutClass])
@@ -17,6 +18,7 @@ const unreleasedModules: readonly GalleryModule[] = [
   accountScreen,
   accountJoining,
   accountLeaving,
+  accountTrouble,
 ]
 
 export const unreleasedGalleryEntries = buildGalleryEntries(unreleasedModules)

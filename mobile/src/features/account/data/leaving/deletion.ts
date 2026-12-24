@@ -136,6 +136,10 @@ export function createDeletion({
     },
     leave: () => {
       turn += 1
+      // The sheet has said it: "This account was deleted" is for the other devices.
+      // Refused while the data is being removed, and nothing is left to say then.
+      if (flow.getState().step === "done")
+        void client.closeAccountDeleted().catch(() => undefined)
     },
   }
 }

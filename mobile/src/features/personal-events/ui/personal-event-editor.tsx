@@ -4,7 +4,8 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { SheetHeader } from "@/components/chrome"
-import { haptics, KeyboardSafeActionLayout } from "@/design"
+import { haptics, KeyboardSafeActionLayout, pageBlockStyle } from "@/design"
+import { AccountItemNotice } from "@/features/account/ui/trouble/item-notice"
 import {
   type AppLocale,
   atHourInZone,
@@ -185,6 +186,14 @@ export function PersonalEventEditor({
           values={values}
           errors={errors}
           failure={failure}
+          notice={
+            uid === undefined ? null : (
+              <AccountItemNotice
+                item={{ kind: "personalEvent", id: uid }}
+                style={pageBlockStyle}
+              />
+            )
+          }
           autoFocusTitle={uid === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}

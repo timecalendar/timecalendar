@@ -1,17 +1,15 @@
-import type { RefusedItem, SetAside } from "@timecalendar/client-core/sync"
-import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
+import type { SetAside } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 
-import { ListRow, ListSection, ThemedText } from "@/design"
+import { ThemedText } from "@/design"
 import type { SignOut, SignOutState } from "@/features/account/data/leaving"
 import { Choice } from "@/features/account/ui/shared/choice"
+import { useFormatDay } from "@/features/account/ui/shared/day"
 import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
-import { resolveLocale } from "@/features/calendar/data/format"
-import { useDisplayZone } from "@/features/settings/prefs"
+import { RefusedRows } from "@/features/account/ui/shared/refused-rows"
 
 import { Choices, LeavingPage, LeavingWait } from "./leaving-page"
 
@@ -77,8 +75,8 @@ function Choose({
   actions,
   device,
 }: StepProps<"choose"> & { setAside: SetAside | null }) {
-  const { t, i18n } = useTranslation()
-  const zone = useDisplayZone()
+  const { t } = useTranslation()
+  const formatDay = useFormatDay()
   const names = { device: useDeviceName(device) }
   return (
     <LeavingPage
@@ -108,9 +106,7 @@ function Choose({
           <Choice
             variant="outlined"
             label={t("account.leaving.putBack", {
-              date: formatInTimeZone(setAside.savedAt, zone, "d MMMM", {
-                locale: resolveLocale(i18n.language) === "fr" ? fr : enUS,
-              }),
+              date: formatDay(setAside.savedAt),
             })}
             consequence={t("account.leaving.putBack.result", names)}
             onPress={() => actions.choose("putBack")}
@@ -186,9 +182,6 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
   )
 }
 
-const isTooLong = ({ refused }: RefusedItem) =>
-  refused.length > 0 && refused.every(({ reason }) => reason === "too_long")
-
 function Refused({ state, actions }: Omit<StepProps<"refused">, "device">) {
   const { t } = useTranslation()
   return (
@@ -196,18 +189,7 @@ function Refused({ state, actions }: Omit<StepProps<"refused">, "device">) {
       title={t("account.leaving.refused.title")}
       testID="sign-out-refused"
     >
-      <ListSection>
-        {state.items.map((item) => (
-          <ListRow
-            key={`${item.kind} ${item.record}`}
-            label={item.name}
-            subtitle={
-              isTooLong(item) ? t("account.leaving.refused.tooLong") : undefined
-            }
-            testID={`sign-out-refused-${item.record}`}
-          />
-        ))}
-      </ListSection>
+      <RefusedRows items={state.items} testID="sign-out-refused" />
       <Choices>
         <Choice
           variant="filled"

@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native"
+import { REFUSED, STATES } from "@timecalendar/client-core/sync/testing"
 import { fromZonedTime } from "date-fns-tz"
 import { router, useLocalSearchParams } from "expo-router"
 import { Alert, BackHandler, StyleSheet } from "react-native"
@@ -17,6 +18,7 @@ import {
 } from "@/features/personal-events/form"
 import i18n from "@/i18n"
 import { renderHeaderSide } from "@/test-support/header-actions"
+import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { Colors, resolveResponsiveLayout } from "@/theme"
@@ -1039,4 +1041,25 @@ describe("PersonalEventFormScreen", () => {
       expect(titleInput(view)).toHaveProp("value", "Old")
     })
   })
+})
+
+it("says that the account refused this event, and no other", async () => {
+  const [refused] = REFUSED
+  const open = (uid: string) => {
+    mockUseLocalSearchParams.mockReturnValue({ uid })
+    mockUseEventToEdit.mockReturnValue(found({ ...editEvent, uid }))
+    return render(
+      inAccount(<PersonalEventFormScreen />, {
+        state: STATES.itemsRefused,
+        refused: REFUSED,
+      }),
+    )
+  }
+  const view = await open(refused!.record)
+  expect(await view.findByText(/^Too long to sync/)).toBeOnTheScreen()
+  await view.unmount()
+
+  const other = await open("another")
+  await act(async () => undefined)
+  expect(other.queryByTestId("account-item-notice")).toBeNull()
 })

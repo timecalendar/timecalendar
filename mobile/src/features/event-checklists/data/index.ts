@@ -24,6 +24,7 @@ export {
   undoTaskEdit,
 } from "./repository"
 export {
+  countTasksOnlyOn,
   readTasks,
   type Task,
   type TaskBook,

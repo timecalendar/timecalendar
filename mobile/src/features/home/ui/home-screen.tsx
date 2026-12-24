@@ -30,6 +30,10 @@ import {
   UndoBanner,
   useIsPane,
 } from "@/design"
+import {
+  HomeAccountLines,
+  useHomeAccountLines,
+} from "@/features/account/ui/trouble"
 import { formatClockTime } from "@/features/calendar/data"
 import {
   formatHomeDayName,
@@ -79,6 +83,20 @@ const STICKY_BAR_HEIGHT = 52
 const HEADER_ACTIONS_CLEARANCE =
   HEADER_ICON_BUTTON_SIZE * 2 + Spacing.one + Spacing.half + Spacing.two
 
+/** The setup fills the page and does not scroll, unless a line stands above it. */
+const isSetupAlone = (
+  { mode }: HomeScreenController,
+  lines: ReturnType<typeof useHomeAccountLines>,
+) => mode === "setup" && lines.isEmpty
+
+/** On iOS the header already keeps the page under the status bar. */
+const getTopInset = (safeTop: number, compactHeight: boolean) =>
+  Platform.OS === "ios"
+    ? compactHeight
+      ? Spacing.half
+      : Spacing.one
+    : safeTop + (compactHeight ? Spacing.one : Spacing.two)
+
 // The Home tab root:
 // Open clean arrival header + full-width real Calendar preview surface on top,
 // flowing into TimeCalendar's native grouped canvas (#F2F2F7 light / #000 dark)
@@ -123,7 +141,8 @@ export function HomeScreen() {
       },
     ],
   })
-  const setup = home.mode === "setup"
+  const accountLines = useHomeAccountLines()
+  const fillsPage = isSetupAlone(home, accountLines)
   const tasks = useHomeTaskUndo()
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
@@ -131,11 +150,7 @@ export function HomeScreen() {
   const compactHeight = !isPane && heightClass === "short"
   const topInset = isPane
     ? Spacing.two
-    : ios
-      ? compactHeight
-        ? Spacing.half
-        : Spacing.one
-      : safeInsets.top + (compactHeight ? Spacing.one : Spacing.two)
+    : getTopInset(safeInsets.top, compactHeight)
   const scrollsUnderHeader = !isPane && ios
   const [scrollY] = useState(() => new Animated.Value(0))
   const stickyOpacity = scrollY.interpolate({
@@ -178,8 +193,8 @@ export function HomeScreen() {
               {...headerScrollProps(scrollsUnderHeader)}
               testID="home-scroll"
               style={styles.scroll}
-              scrollEnabled={!setup}
-              bounces={!setup}
+              scrollEnabled={!fillsPage}
+              bounces={!fillsPage}
               onScroll={onScroll}
               scrollEventThrottle={16}
               contentContainerStyle={[
@@ -207,6 +222,10 @@ export function HomeScreen() {
                     { paddingTop: topInset },
                   ]}
                 >
+                  <HomeAccountLines
+                    lines={accountLines}
+                    updatedText={undefined}
+                  />
                   <HomeSetup
                     onImport={home.importCalendar}
                     onAddPersonalEvent={home.addEvent}
@@ -215,6 +234,7 @@ export function HomeScreen() {
               ) : home.mode === "agenda" ? (
                 <HomeAgendaPage
                   home={home}
+                  accountLines={accountLines}
                   appTitle={appTitle}
                   columns={columns}
                   laneStyle={laneStyle}
@@ -479,6 +499,7 @@ function HeaderIconButton({
 
 function HomeAgendaPage({
   home,
+  accountLines,
   appTitle,
   columns,
   laneStyle,
@@ -489,6 +510,7 @@ function HomeAgendaPage({
   onDeleteTask,
 }: {
   home: HomeScreenController
+  accountLines: ReturnType<typeof useHomeAccountLines>
   appTitle: string
   columns: AgendaColumns
   laneStyle: StyleProp<ViewStyle>
@@ -503,6 +525,8 @@ function HomeAgendaPage({
   const tasksHub = useTasksHub()
   const openTasksCount = tasksHub.ready ? tasksHub.summary.open : 0
   const summary = summaryInfo(t, home, openTasksCount)
+  const updatedText =
+    home.freshAt === undefined ? undefined : freshText(t, home, home.freshAt)
 
   const holidayMessage = t(
     home.hasTimetable
@@ -558,6 +582,7 @@ function HomeAgendaPage({
               isSyncing={home.isSyncing}
               onRetry={home.sync}
             />
+            <HomeAccountLines lines={accountLines} updatedText={updatedText} />
             {home.hideFailed ? (
               <ErrorNotice
                 compact
@@ -599,11 +624,8 @@ function HomeAgendaPage({
             nextDay={home.nextDay}
             finished={home.finished}
             holidayMessage={holidayMessage}
-            updatedText={
-              home.freshAt === undefined
-                ? undefined
-                : freshText(t, home, home.freshAt)
-            }
+            // Written once: with "Sync paused" when there is that to say.
+            updatedText={accountLines.isPaused ? undefined : updatedText}
             examIds={home.examIds}
             now={home.now}
             checklistProgress={home.checklistProgress}

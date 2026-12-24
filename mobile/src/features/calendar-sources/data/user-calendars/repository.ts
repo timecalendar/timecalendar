@@ -112,7 +112,7 @@ function edit(
  * The names belong to the student once an account held them, also after signing out.
  * Without one, a rename changes the name on the server, and everyone reads it there.
  */
-const hasOwnNames = (tx: Transaction): boolean =>
+export const hasOwnNames = (tx: Pick<Transaction, "select"> = db): boolean =>
   Boolean(tx.select({ memory: syncState.memory }).from(syncState).get()?.memory)
 
 /**
@@ -230,6 +230,16 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
     kind: "calendar",
     record,
     fields: { visible },
+  }))
+}
+
+/** The student's own name. The one everybody reads on the server stays. */
+export async function setOwnName(id: string, name: string): Promise<void> {
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { name },
   }))
 }
 

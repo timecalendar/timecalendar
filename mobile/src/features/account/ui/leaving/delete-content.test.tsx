@@ -98,6 +98,22 @@ it.each(["upToDate", "paused"] as const)(
   },
 )
 
+it("says it once: closing the sheet leaves no line for the other screens", async () => {
+  const { client, view } = await open()
+  await press("delete-account")
+  expect(client.getState().status).toBe("accountDeleted")
+  await view.unmount()
+  await act(async () => undefined)
+  expect(client.calls).toEqual([["accountDeleted"], ["closeAccountDeleted"]])
+  expect(client.getState().status).toBe("signedOut")
+})
+
+it("closes nothing when the student leaves without deleting", async () => {
+  const { client, view } = await open()
+  await view.unmount()
+  expect(client.calls).toEqual([])
+})
+
 it("lets the student remove the data after the deletion, with a confirmation", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
   await open()

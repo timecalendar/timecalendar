@@ -5,6 +5,9 @@ import {
   screen,
   type RenderResult,
 } from "@testing-library/react-native"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import { getSubjectRecordId } from "@timecalendar/client-core/sync"
+import { STATES } from "@timecalendar/client-core/sync/testing"
 import { router, useLocalSearchParams } from "expo-router"
 import { Alert, StyleSheet } from "react-native"
 
@@ -14,6 +17,7 @@ import {
 } from "@/features/subject-customization/data"
 import i18n from "@/i18n"
 import { getExams, resetMarks } from "@/test-support/class-marks"
+import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { customizedEntry, subjectEntry } from "@/test-support/subject-entries"
@@ -316,4 +320,22 @@ describe("SubjectEditorScreen", () => {
       ).toBe("100%")
     }
   })
+})
+
+it("says that the account refused this subject", async () => {
+  const record = getSubjectRecordId(subjectEntry().key as SubjectKey)!
+  const view = await render(
+    inAccount(<SubjectEditorScreen />, {
+      state: STATES.itemsRefused,
+      refused: [
+        {
+          kind: "subject",
+          record,
+          name: "MAT101",
+          refused: [{ field: "note", reason: "too_long" }],
+        },
+      ],
+    }),
+  )
+  expect(await view.findByText(/^Too long to sync/)).toBeOnTheScreen()
 })

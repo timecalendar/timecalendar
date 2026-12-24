@@ -13,6 +13,7 @@ import {
   getByToken,
   remove,
   saveSubscriptionsAtStart,
+  setOwnName,
   setVisible,
   updateName,
   updateNames,
@@ -204,6 +205,12 @@ describe("user-calendars repository", () => {
       calendar,
       { ...second, name: "L3 Informatique" },
     ])
+  })
+
+  it("keeps the student's own name next to the one the calendar shares", async () => {
+    await upsert(calendar)
+    await setOwnName("cal-1", "Mine")
+    expect(rows()).toMatchObject([{ name: "Mine", serverName: calendar.name }])
   })
 
   it("saveSubscriptionsAtStart gives one to each calendar that has none, once", () => {
