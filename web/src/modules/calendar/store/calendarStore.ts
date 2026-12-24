@@ -27,7 +27,6 @@ import {
   mergeVerdicts,
   newsOf,
   type Refresh,
-  stillHeld,
   type Verdicts,
   verdictsOf,
   withVerdicts,
@@ -88,11 +87,6 @@ export type WorkspaceStore = WorkspaceState & {
   importFailed: boolean
   /** The rows cannot be read again: the screens show what was there before. */
   readFailed: boolean
-  /**
-   * What the refreshes that could not be saved said of each calendar. It is
-   * already in `calendars`, and the next write saves it.
-   */
-  heldVerdicts: Verdicts
 }
 
 const INITIAL: WorkspaceStore = {
@@ -105,7 +99,6 @@ const INITIAL: WorkspaceStore = {
   failure: null,
   importFailed: false,
   readFailed: false,
-  heldVerdicts: {},
 }
 
 /** Select narrowly: `useWorkspaceStore((state) => state.calendars)`. */
@@ -120,6 +113,13 @@ type ShownWorkspace = {
 }
 /** `turn` tells apart the workspaces that this page showed one after another. */
 type OpenWorkspace = ShownWorkspace & { turn: number }
+
+/**
+ * The latest that this page heard of each calendar, saved or not. Every screen
+ * and every write of that workspace knows it, and no other workspace does.
+ */
+const heardVerdicts = new WeakMap<WorkspaceBackend, Verdicts>()
+const heardOf = (backend: WorkspaceBackend) => heardVerdicts.get(backend) ?? {}
 
 let turns = 0
 let opened: Promise<OpenWorkspace> | null = null
@@ -151,7 +151,7 @@ function mirror(backend: WorkspaceBackend) {
       if (all || changed === "calendars")
         next.calendars = withVerdicts(
           toSavedCalendars(calendars),
-          state.heldVerdicts,
+          heardOf(backend),
         )
       if (all || changed === "subjects")
         next.subjects = toSubjectRules(subjects)
@@ -215,23 +215,19 @@ function mirror(backend: WorkspaceBackend) {
  */
 async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   if (getState().outdated) throw new OutdatedPageError()
-  const attempt = async (withTimetables: boolean) => {
-    const verdicts = getState().heldVerdicts
-    const written = await writeWorkspace(backend, work, {
+  const turn = turns
+  const attempt = (withTimetables: boolean) =>
+    writeWorkspace(backend, work, {
       withTimetables,
-      verdicts,
+      verdicts: heardOf(backend),
     })
-    setState(({ heldVerdicts }) => ({
-      importFailed: written.isBlockMissing,
-      heldVerdicts: stillHeld(heldVerdicts, verdicts),
-    }))
-    return written
-  }
   try {
-    return await attempt(true).catch((error: unknown) => {
+    const written = await attempt(true).catch((error: unknown) => {
       if (failureOf(error) !== "full") throw error
       return attempt(false)
     })
+    if (turn === turns) setState({ importFailed: written.isBlockMissing })
+    return written
   } catch (error) {
     // The page can become outdated in the middle of a write.
     throw getState().outdated ? new OutdatedPageError() : error
@@ -490,54 +486,44 @@ async function applySyncResults(
   /** The tokens of the calendars that the server no longer has. */
   missing: readonly string[] = [],
 ) {
-  const { backend } = await openWorkspace()
+  const { backend, turn } = await openWorkspace()
   const refresh: Refresh = {
     calendars: [...results],
     missing: [...missing],
     syncedAt,
   }
+  // Before any wait: a write under way that makes room then spares them too.
+  const heard = mergeVerdicts(heardOf(backend), verdictsOf(refresh))
+  heardVerdicts.set(backend, heard)
+  setState(({ calendars }) => ({ calendars: withVerdicts(calendars, heard) }))
+  // On its own first, as the rest may not fit. The write below tries it again.
+  if (missing.length > 0)
+    await write(backend, () => Promise.resolve()).catch(() => undefined)
   try {
     const { withTimetables, value } = await write(
       backend,
       applyRefresh(refresh),
     )
-    settle(verdictsOf(refresh))
-    if (!withTimetables) hold(value, syncedAt)
+    if (!withTimetables && turn === turns) hold(value, syncedAt)
   } catch (error) {
-    hold(newsOf(refresh, getState().calendars), syncedAt, verdictsOf(refresh))
+    if (turn === turns) hold(newsOf(refresh, getState().calendars), syncedAt)
     if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
   }
 }
 
-/** Forgets what this page held and a saved refresh answers. */
-const settle = (saved: Verdicts) =>
-  setState(({ calendars, heldVerdicts }) => ({
-    heldVerdicts: stillHeld(heldVerdicts, saved),
-    calendars: withVerdicts(calendars, saved),
+/** Shows on this page the timetables that are not saved. */
+const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
+  setState(({ eventCache, calendars }) => ({
+    eventCache: mergeTimetables(
+      results.map(({ calendar, events }) => ({
+        token: calendar.token,
+        events,
+        syncedAt,
+      })),
+      eventCache,
+      calendars,
+    ),
   }))
-
-/** Shows on this page what is not saved. */
-const hold = (
-  results: readonly SyncedCalendar[],
-  syncedAt: string,
-  verdicts: Verdicts = {},
-) =>
-  setState(({ eventCache, calendars, heldVerdicts }) => {
-    const held = mergeVerdicts(heldVerdicts, verdicts)
-    return {
-      eventCache: mergeTimetables(
-        results.map(({ calendar, events }) => ({
-          token: calendar.token,
-          events,
-          syncedAt,
-        })),
-        eventCache,
-        calendars,
-      ),
-      heldVerdicts: held,
-      calendars: withVerdicts(calendars, held),
-    }
-  })
 
 /**
  * Puts a calendar imported again in the place of the missing one that the

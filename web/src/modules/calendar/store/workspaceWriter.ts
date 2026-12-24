@@ -10,7 +10,7 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
-import { saveVerdicts, type Verdicts } from "./missingAt"
+import { saveMissing, type Verdicts } from "./missingAt"
 import { newId } from "./workspaceEdits"
 import {
   keyOf,
@@ -228,8 +228,8 @@ const searches = new WeakMap<WorkspaceBackend, string>()
 
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
- * Rejects, with nothing saved, on failure. `verdicts` is what the page knows of
- * the calendars and could not save: it is saved first, so that `work` and every
+ * Rejects, with nothing saved, on failure. `verdicts` is what the page heard of
+ * the calendars: which ones are missing is saved first, so that `work` and every
  * other page know it too. `withTimetables: false` makes room: the server can send
  * the timetables again, except those of the calendars that it no longer has.
  */
@@ -249,7 +249,7 @@ export async function writeWorkspace<R>(
       let comparison = isAccount
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))
-      await saveVerdicts(verdicts)(unrecorded)
+      await saveMissing(verdicts)(unrecorded)
       const search = await fillClassCopies(unrecorded, searches.get(backend))
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes, isAccount))

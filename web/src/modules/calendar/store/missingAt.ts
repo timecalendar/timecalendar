@@ -32,23 +32,14 @@ export const verdictsOf = (refresh: Refresh): Verdicts => {
 }
 
 /** Both, and the latest one on each calendar. */
-export const mergeVerdicts = (held: Verdicts, next: Verdicts): Verdicts => ({
-  ...held,
+export const mergeVerdicts = (heard: Verdicts, next: Verdicts): Verdicts => ({
+  ...heard,
   ...Object.fromEntries(
     Object.entries(next).filter(([token, { syncedAt }]) =>
-      isAsRecent(syncedAt, held[token]?.syncedAt),
+      isAsRecent(syncedAt, heard[token]?.syncedAt),
     ),
   ),
 })
-
-/** The held ones that no `saved` one of the same time or later answers. */
-export const stillHeld = (held: Verdicts, saved: Verdicts): Verdicts =>
-  Object.fromEntries(
-    Object.entries(held).filter(([token, { syncedAt }]) => {
-      const verdict = saved[token]
-      return !verdict || !isAsRecent(verdict.syncedAt, syncedAt)
-    }),
-  )
 
 /** Since when a calendar is missing, once this is known too; null when it is not. */
 export function missingSince(
@@ -64,13 +55,17 @@ export function missingSince(
     : missingAt
 }
 
-export const saveVerdicts =
+/**
+ * Saves which calendars are missing. That one is found is saved with its classes
+ * only (`applySyncResults`): alone, an older answer could then empty it.
+ */
+export const saveMissing =
   (verdicts: Verdicts): WorkspaceWork<void> =>
   async (tx) => {
     for (const row of await tx.all("calendars")) {
+      if (!verdicts[row.token]?.missing) continue
       const missingAt = missingSince(row, verdicts)
-      if (missingAt !== (row.missingAt ?? null))
-        await tx.set("calendars", row.id, { missingAt })
+      if (missingAt) await tx.set("calendars", row.id, { missingAt })
     }
   }
 

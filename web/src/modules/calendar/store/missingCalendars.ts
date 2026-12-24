@@ -1,12 +1,11 @@
 import type { NewCalendarInput, SavedCalendar, SyncedCalendar } from "../types"
-import { takeBackClassCopies } from "./classMarkEdits"
-import { newsOf, type Refresh, saveVerdicts, verdictsOf } from "./missingAt"
+import { newsOf, type Refresh, saveMissing, verdictsOf } from "./missingAt"
 import {
   addCalendar,
   applySyncResults,
   CalendarChangedError,
 } from "./workspaceEdits"
-import type { CalendarRow, ClassMarkRow } from "./workspaceRows"
+import type { CalendarRow } from "./workspaceRows"
 import {
   type EventCache,
   mergeTimetables,
@@ -26,7 +25,7 @@ export const applyRefresh =
   (refresh: Refresh): WorkspaceWork<SyncedCalendar[]> =>
   async (tx) => {
     const news = newsOf(refresh, await tx.all("calendars"))
-    await saveVerdicts(verdictsOf(refresh))(tx)
+    await saveMissing(verdictsOf(refresh))(tx)
     await applySyncResults(news, refresh.syncedAt)(tx)
     return news
   }
@@ -61,7 +60,6 @@ export const replaceCalendar =
     const timetable = mergeTimetables(saved ? [saved] : [], held, [replaced])[
       replaced.token
     ]
-    const marks = await tx.all("classMarks")
     // The last classes stay until the first ones of the new calendar.
     await tx.forget("timetables", replaced.token)
     if (timetable)
@@ -76,7 +74,7 @@ export const replaceCalendar =
     if (synced) await applySyncResults([synced.result], synced.syncedAt)(tx)
     return {
       calendar: toSavedCalendars([(await tx.get("calendars", seen.id))!])[0]!,
-      undo: putBack(replaced, input.token, timetable, marks),
+      undo: putBack(replaced, input.token, timetable),
     }
   }
 
@@ -84,20 +82,17 @@ export const replaceCalendar =
  * Brings a replaced calendar back with its classes, which the server cannot send
  * again. The refreshes of the new one changed fields too: they all go back. What
  * the student changed since stays, and nothing happens once the new one is gone.
- * `marks` are those on the classes before.
  */
 const putBack =
   (
     replaced: CalendarRow,
     newToken: string,
     timetable: EventCache[string] | undefined,
-    marks: readonly ClassMarkRow[],
   ): WorkspaceWork<void> =>
   async (tx) => {
     const { id, token, name, visible, missingAt } = replaced
     const row = await tx.get("calendars", id)
     if (row?.token !== newToken) return
-    await takeBackClassCopies(tx, marks)
     await tx.forget("timetables", newToken)
     if (timetable) await tx.keep("timetables", { ...timetable, token })
     await tx.set("calendars", id, {

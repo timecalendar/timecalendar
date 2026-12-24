@@ -77,6 +77,7 @@ export const applySyncResults =
           ? {}
           : { name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME }),
         lastSyncedAt: syncedAt,
+        ...(calendar.missingAt ? { missingAt: null } : {}),
         ...(synced.schoolId ? { schoolId: synced.schoolId } : {}),
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })

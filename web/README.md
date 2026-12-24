@@ -64,11 +64,13 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - `missingAt` on a calendar is the last refresh that said that the server no
   longer has it (`missingCalendars.ts`). It keeps its last classes, which the
   server cannot send again: no write gives them up, even when the storage is
-  full, and a refresh asked for before that date does not replace them. Only an
-  answer that names every calendar once and does not contradict itself changes
-  anything. A calendar added again takes the place of the missing one, under the
-  same id, so what is marked on its classes stays. It is replaced or removed only
-  when it still has the token that the student saw.
+  full, and a refresh asked for before that date does not replace them. It is
+  saved before the rest of the refresh, and cleared only with the classes of a
+  later one. Only an answer that names every calendar once and does not
+  contradict itself changes anything. A calendar added again takes the place of
+  the missing one, under the same id, so what is marked on its classes stays.
+  It is replaced or removed only when it still has the token that the student
+  saw.
 - The versions before cut titles and class ids at 300 characters. A timetable
   holds them whole. Find a subject with `subjectKeyOf` (`business/longTitles.ts`)
   or `subjectKeyOfEvent`: its key comes from the whole title. A row under a cut
