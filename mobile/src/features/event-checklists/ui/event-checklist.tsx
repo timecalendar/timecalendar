@@ -254,6 +254,7 @@ function ChecklistRow({
   // A hold on the note being edited places the text cursor (Reminders), so the
   // focused row does not lift. Only gates the drag: the draft never reads it.
   const [editing, setEditing] = useState(false)
+  const canLift = canReorder && !editing
 
   // Auto-focus the newly-added item (D6) — focus once the live read renders the
   // new row, then hand the one-shot request back so the parent clears it. A
@@ -296,7 +297,7 @@ function ChecklistRow({
       drag={drag}
       committedDragId={committedDragId}
       reduceMotion={reduceMotion}
-      enabled={canReorder && !editing}
+      enabled={canLift}
       testID={`checklist-slot-${item.uuid}`}
     >
       <SwipeableRow
@@ -386,6 +387,24 @@ function ChecklistRow({
                 {text}
               </ThemedText>
             </TextInput>
+
+            {/* A text field of Android takes the touch as soon as the finger
+                lands, which cancels the drag of its row, then a hold selects a
+                word. So the touch of a row at rest never reaches the field: a
+                tap opens the note with the cursor at its end, a hold lifts. */}
+            {Platform.OS === "android" && canLift && (
+              <Pressable
+                accessible={false}
+                importantForAccessibility="no"
+                focusable={false}
+                onPress={() => {
+                  inputRef.current?.setSelection(text.length, text.length)
+                  inputRef.current?.focus()
+                }}
+                style={StyleSheet.absoluteFill}
+                testID={`checklist-open-${item.uuid}`}
+              />
+            )}
           </View>
           <AccountItemNotice
             item={{ kind: "task", id: item.uuid }}
@@ -460,6 +479,8 @@ const styles = StyleSheet.create({
   check: {
     minHeight: CHECK_SIZE,
     justifyContent: "center",
+    // Above the press area that covers the row on Android.
+    ...Platform.select({ android: { zIndex: 1 } }),
   },
   input: {
     flex: 1,
