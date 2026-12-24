@@ -271,10 +271,11 @@ const RESTORES: readonly Case[] = [
   ),
 ]
 
-export const AFTER_A_RESTORE =
-  "restore: two backups in the wrong order, after a restore that lost nothing"
+/** Its lost value was typed after the first restore: nothing had to be repaired. */
+export const TYPED_BETWEEN =
+  "restore: two backups in the wrong order, with a value typed between them"
 
-const WRONG_ORDER: readonly Case[] = [
+export const WRONG_ORDER: readonly Case[] = [
   define(
     "restore: two backups in the wrong order, and the phones sync in between",
     script([EVENT], 1, [
@@ -291,13 +292,48 @@ const WRONG_ORDER: readonly Case[] = [
   ),
   // With `noRepair`, the first restore loses "later": the judge must say so.
   define(
-    AFTER_A_RESTORE,
+    "restore: two backups in the wrong order, after a restore that lost nothing",
     script([EVENT], 1, [
       ...secondThenLater,
       restoreOlder,
       sync(0),
       sync(1),
       restoreOlder,
+      sync(0),
+      sync(1),
+      restoreServer,
+    ]),
+    {
+      accepts: ["wrongOrder"],
+      check: holds("personalEvent", { title: "second" }),
+    },
+  ),
+  define(
+    "restore: two backups in the wrong order, then the last one once more",
+    script([EVENT], 1, [
+      ...secondThenLater,
+      restoreOlder,
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(0),
+      restoreServer,
+    ]),
+    {
+      accepts: ["wrongOrder"],
+      check: holds("personalEvent", { title: "second" }),
+    },
+  ),
+  define(
+    TYPED_BETWEEN,
+    script([EVENT], 1, [
+      type(0, "second"),
+      sync(0),
+      backUpServer,
+      restoreOlder,
+      sync(0),
+      sync(1),
+      type(0, "later"),
       sync(0),
       sync(1),
       restoreServer,

@@ -109,7 +109,7 @@ all. A task deleted for itself is offered alone.
    changed before it sent the edit.
 3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
    restore command was forgotten, a value written since the restore can also be replaced. When the server is restored a
-   second time, from a newer backup than the first time, a device that synced in between gives back only what did not change
+   second time, from a newer backup than the time before, a device that synced in between gives back only what did not change
    between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
@@ -168,4 +168,7 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
 - D02, amendment (two restores in the wrong order in the third loss, and a ninth loss): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
+- D02, amendment (any two restores that follow each other, in the third loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   edits applied; mandate: "auto until the end"

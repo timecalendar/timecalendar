@@ -191,6 +191,8 @@ export type Holder = {
 type Restored = {
   readonly at: number
   readonly backUp: BackUp
+  /** What the account held until then. */
+  readonly before: Dump
   readonly holders: readonly Holder[]
 }
 
@@ -944,14 +946,14 @@ export class Judge {
     said: { told: ReadonlySet<string>; hasHeard: boolean } | null = null,
   ): void {
     const { writes, deletions } = this.#pendingOf(device)
+    // Two phones may hold one school link under two ids.
+    const told = new Set(
+      [...(said?.told ?? [])].map((key) => this.#names.get(key) ?? key),
+    )
+    const isSaid = ({ what }: Write) =>
+      !said || told.has(what.slice(0, what.lastIndexOf(".")))
     /** What a restore took, and only this device could give back. */
     const excuseTaken = (taken: readonly Write[]) => {
-      // Two phones may hold one school link under two ids.
-      const told = new Set(
-        [...(said?.told ?? [])].map((key) => this.#names.get(key) ?? key),
-      )
-      const isSaid = ({ what }: Write) =>
-        !said || told.has(what.slice(0, what.lastIndexOf(".")))
       this.#excuse(taken.filter(isSaid), reason)
       const unsaid = taken.filter((one) => !isSaid(one) && !one.excuse)
       if (!said?.hasHeard) return this.#excuse(unsaid, "unheard")
@@ -994,10 +996,14 @@ export class Judge {
       others.some(
         (other) => this.#pendingOf(other.id).writes.get(write.what) === write,
       )
-    this.#excuse(
-      [...writes.values()].filter((write) => !isElsewhere(write)),
-      reason,
-    )
+    const waiting = [...writes.values()].filter((write) => !isElsewhere(write))
+    const silent = waiting.find((one) => said && !isSaid(one) && !one.excuse)
+    if (silent)
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device} says nothing of ${silent.what}, which waits`,
+      )
+    this.#excuse(waiting, reason)
     for (const deletion of deletions) {
       if (others.some(({ id }) => this.#pendingOf(id).deletions.has(deletion)))
         continue
@@ -1085,7 +1091,7 @@ export class Judge {
     const side = this.#side(account)
     const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
     if (!backUp) throw new Error("A restore needs a backup")
-    side.restores.push({ at: this.#now(), backUp, holders })
+    side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -1319,8 +1325,15 @@ export class Judge {
       if (
         final === NOTHING &&
         !writes.some((write) => counts(write) && !isOfDeleted(write))
-      )
+      ) {
+        const last = writes.findLast(
+          (write) =>
+            write.account === account && !write.isFill && !isOfDeleted(write),
+        )
+        // D05: the student adds a calendar again, no device does it alone.
+        if (last?.excuse && !isLink(last)) this.#use(last.excuse)
         return
+      }
       if (
         writes.every(({ isFill }) => isFill) &&
         this.#isOfOriginal(this.#side(account), what, final)
@@ -1435,40 +1448,65 @@ export class Judge {
     return null
   }
 
-  /**
-   * The last two restores came in the wrong order (D02, 3). The devices went back
-   * to the first backup and forgot that they had known the second one. All must
-   * hold.
-   */
+  /** Two consecutive restores came in the wrong order (D02, 3). */
   #isWrongOrder(
     account: number,
     what: string,
     source: Write,
     lost: Write | undefined,
   ): boolean {
-    const [first, second] = this.#side(account).restores.slice(-2)
-    if (!lost || !first || !second) return false
-    const [older, newer] = [first.backUp, second.backUp]
-    const holders = [...first.holders, ...second.holders].filter(({ dump }) =>
-      this.#holds(dump, lost),
+    const { restores } = this.#side(account)
+    return (
+      lost !== undefined &&
+      restores.some(
+        (first, index) =>
+          index + 1 < restores.length &&
+          this.#isLostBetween(what, source, lost, [
+            first,
+            ...restores.slice(index + 1),
+          ]),
+      )
     )
+  }
+
+  /**
+   * The devices went back to the backup of the first of these restores, and forgot
+   * that they had known the one of the second. All must hold.
+   */
+  #isLostBetween(
+    what: string,
+    source: Write,
+    lost: Write,
+    [first, ...later]: readonly Restored[],
+  ): boolean {
+    const [second] = later
+    if (!first || !second) return false
+    const [older, newer] = [first.backUp, second.backUp]
+    const holds = ({ dump }: { dump: Dump }) => this.#holds(dump, lost)
     return (
       older.at < newer.at &&
       newer.at < first.at &&
-      // The value that stays is the one of the second backup.
-      this.#valueIn(newer.live, what) === source.value &&
+      // The value that stays is the one of the second backup, and of all those after.
+      later.every(
+        ({ backUp }) => this.#valueIn(backUp.live, what) === source.value,
+      ) &&
       source.acceptedAt.some((at) => at > older.at && at <= newer.at) &&
       // The lost one came after it.
-      this.#valueIn(newer.live, what) !== lost.value &&
+      source.value !== lost.value &&
       lost.acceptedAt.some((at) => at > newer.at) &&
       // Not lost by an earlier restore: a device held it until the first of the
       // two, or the account took it between them.
-      (lost.acceptedAt.some((at) => at > first.at) ||
-        first.holders.some(({ dump }) => this.#holds(dump, lost))) &&
+      (first.holders.some(holds) ||
+        lost.acceptedAt.some((at) => at > first.at && at < second.at)) &&
+      // Not lost between the two: what the devices gave back was still there.
+      (this.#holds(second.before, lost) ||
+        second.holders.some((one) => one.hasSynced && holds(one))) &&
       // Every device that held it had synced between the two restores.
-      holders.every(({ id }) =>
-        second.holders.some((one) => one.id === id && one.hasSynced),
-      ) &&
+      [...first.holders, ...second.holders]
+        .filter(holds)
+        .every(({ id }) =>
+          second.holders.some((one) => one.id === id && one.hasSynced),
+        ) &&
       this.#witnesses.every(
         ({ dump }) => this.#valueIn(dump, what) === source.value,
       )

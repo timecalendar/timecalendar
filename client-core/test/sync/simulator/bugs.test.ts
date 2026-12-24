@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { findBug, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
-import { AFTER_A_RESTORE } from "./joiningCases"
+import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 
 describe("the bugs planted in the engine and in the model", () => {
   it("are the 54 of the research, and those of newer rules", () => {
@@ -13,7 +13,11 @@ describe("the bugs planted in the engine and in the model", () => {
     const bug = RESEARCH_BUGS.find(({ name }) => name === "noRepair")
     if (!bug) throw new Error("No such bug")
     const found = await findBug(bug, { isAll: true })
-    expect(found).toContain(AFTER_A_RESTORE)
+    const scripts = WRONG_ORDER.map(({ name }) => name).filter(
+      (name) => name !== TYPED_BETWEEN,
+    )
+    expect(scripts).toHaveLength(4)
+    expect(found).toEqual(expect.arrayContaining(scripts))
   })
 
   // `pnpm simulate --bugs all` prints every script that finds each of them.
