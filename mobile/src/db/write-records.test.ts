@@ -1177,10 +1177,61 @@ describe("positions spread by the device", () => {
   })
 })
 
+describe("what an account adds to an edit", () => {
+  // The order of the calls, and what each one is given.
+  const calls: unknown[] = []
+  const { writeStudentEdits: save, writeDeviceData: put } = createRecordWriter(
+    db,
+    {
+      beforeEdit: ({ do: action, record, fields, isRepair }, { tx, rows }) => {
+        const count = tx.select().from(personalEvents).all().length
+        const ids = rows.map(({ row }) => row.uid ?? row.uuid)
+        calls.push([action, record, fields, ids, count, isRepair])
+        if (fields.title === "refused") throw new Error("disk full")
+      },
+    },
+  )
+  const rename = (title: string): StudentEdit => ({
+    do: "change",
+    kind: "personalEvent",
+    record: "pers-1",
+    fields: { title, color: eventFields.color },
+  })
+  beforeEach(() => calls.splice(0))
+
+  it("is given the fields that change, before the edit is written", () => {
+    save([newEvent("pers-1"), rename("New"), rename("New")])
+    expect(calls).toEqual([
+      ["create", "pers-1", eventFields, [], 0, undefined],
+      ["change", "pers-1", { title: "New" }, ["pers-1"], 1, undefined],
+    ])
+  })
+
+  it("sees the deletion of an event as one edit, with its tasks", () => {
+    student(newEvent("pers-1"), newTask("task-1"), newTask("task-2"))
+    save([{ do: "delete", kind: "personalEvent", record: "pers-1" }])
+    expect(calls).toEqual([
+      ["delete", "pers-1", {}, ["pers-1", "task-1", "task-2"], 1, undefined],
+    ])
+  })
+
+  it("is not called for what the student did not do", () => {
+    put([newEvent("pers-1"), rename("New")])
+    save([{ do: "delete", kind: "task", record: "gone" }])
+    expect(calls).toEqual([])
+  })
+
+  it("undoes the edit when it fails", () => {
+    student(newEvent("pers-1"))
+    expect(() => save([rename("New"), rename("refused")])).toThrow("disk full")
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+})
+
 describe("taking back a deletion the account already has", () => {
   it("gives a new id to the event and to its tasks, together", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      idOfRestored: (_, record) => `${record}-again`,
+      idOfRestored: ({ record }) => `${record}-again`,
     })
     save([newEvent("pers-1"), newTask("task-1")], { now })
     const { undo } = save([

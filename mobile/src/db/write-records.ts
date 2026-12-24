@@ -134,17 +134,46 @@ export interface WriteOptions {
 
 type Outcome = WriteResult["records"][number] & { undo?: StudentEdit[] }
 
-/**
- * The id of an item that an undo brings back. Today the same one, always. T26
- * answers another when the account already has the deletion.
- */
-type IdOfRestored = (kind: ItemKind, record: string, tx: Writer) => string
+/** An edit reduced to the fields that really change. */
+export interface ReducedEdit {
+  do: "create" | "change" | "delete"
+  kind: RecordKind
+  record: string
+  /** Empty for a deletion. */
+  fields: Fields
+  calendar?: CalendarOnServer | null | undefined
+  isRepair?: true | undefined
+}
+
+/** What an account adds inside these functions (T26). Nothing does today. */
+interface AccountHooks {
+  /**
+   * Runs before each edit of the student that changes something, in the same
+   * transaction. `rows` holds the item as it is, if it exists, and the tasks of an
+   * event that is deleted: that is one edit.
+   */
+  beforeEdit?: (
+    edit: ReducedEdit,
+    context: {
+      tx: Writer
+      now: string
+      rows: readonly { kind: RecordKind; row: Row }[]
+    },
+  ) => void
+  /**
+   * The id of an item that an undo brings back. The same one, except when the
+   * account already has its deletion, or that of the event which owns it.
+   */
+  idOfRestored?: (edit: Restored, tx: Writer) => string
+}
+
+type Restored = Extract<StudentEdit, { do: "create" }>
 
 interface Context {
   tx: Writer
   now: string
   byStudent: boolean
-  idOfRestored: IdOfRestored
+  hooks: AccountHooks
   /** Events that came back under another id. */
   restoredEvents: Map<string, string>
   /** Lists of tasks to number again, by the id of their class or event. */
@@ -305,12 +334,12 @@ type Save = Extract<StudentEdit, { do: "change" | "create" }>
 
 /** The id of the item, and the fields, after an undo that needed new ids. */
 function resolveRestored(context: Context, edit: Save) {
-  const { tx, idOfRestored, restoredEvents } = context
+  const { tx, hooks, restoredEvents } = context
   const fields: Fields = { ...edit.fields }
   let id = idOf(edit.kind, edit.record)
   if (edit.do === "create" && edit.isRestored) {
     const asked = id
-    id = idOfRestored(edit.kind, asked, tx)
+    id = hooks.idOfRestored?.(edit, tx) ?? asked
     if (edit.kind === "personalEvent") restoredEvents.set(asked, id)
   }
   if (edit.kind === "task" && edit.fields.owner) {
@@ -320,6 +349,14 @@ function resolveRestored(context: Context, edit: Save) {
     if (event) fields.owner = { personalEvent: event }
   }
   return { id, fields }
+}
+
+function announce(
+  { tx, now, byStudent, hooks }: Context,
+  edit: ReducedEdit,
+  rows: readonly { kind: RecordKind; row: Row }[],
+): void {
+  if (byStudent) hooks.beforeEdit?.(edit, { tx, now, rows })
 }
 
 function save(context: Context, edit: Save): Outcome {
@@ -337,6 +374,20 @@ function save(context: Context, edit: Save): Outcome {
       .where(eq(userCalendars.id, edit.calendar.id))
       .get()
   const beside = besideFields(edit, row, now)
+  const reduce = (
+    action: ReducedEdit["do"],
+    record: string,
+    before: Fields,
+  ): ReducedEdit => ({
+    do: action,
+    kind,
+    record,
+    fields: Object.fromEntries(
+      Object.keys(before).map((name) => [name, fields[name]]),
+    ),
+    calendar: edit.calendar,
+    isRepair: edit.do === "change" ? edit.isRepair : undefined,
+  })
 
   if (!row) {
     if (edit.do === "change" && !NATURAL_KINDS.has(kind))
@@ -346,6 +397,7 @@ function save(context: Context, edit: Save): Outcome {
     const { changed, patch, before } = diff(context, kind, { states }, fields)
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
+    if (changed) announce(context, reduce(edit.do, id, before), [])
     if (kind === "task") {
       openList(context, (patch.eventUid as string).trim())
       moved.set(id, beside.order as number | undefined)
@@ -373,6 +425,8 @@ function save(context: Context, edit: Save): Outcome {
     { row, states },
     fields,
   )
+  if (changed)
+    announce(context, reduce("change", record, before), [{ kind, row }])
   for (const double of doubles)
     tx.delete(table).where(eq(idColumn, double[idName])).run()
   if (kind === "personalEvent") rekeyTasks(tx, id)
@@ -474,19 +528,18 @@ function remove(
   if (rows.length === 0) return { record: id, outcome: "missing" }
 
   const undo: StudentEdit[] = []
+  let tasks: ReturnType<typeof tasksOf> = []
   if (kind === "personalEvent") {
     openList(context, id)
     // A class can have the same id: its tasks stay.
-    const owned = tasksOf(tx, id).filter((task) => {
+    tasks = tasksOf(tx, id).filter((task) => {
       const { owner } = fieldsOf(tx, "task", task) as RecordFields["task"]
       return "personalEvent" in owner
     })
     undo.push(
       undoDelete(tx, kind, id, rows[0]!),
-      ...owned.map((task) => undoDelete(tx, "task", task.uuid, task)),
+      ...tasks.map((task) => undoDelete(tx, "task", task.uuid, task)),
     )
-    for (const { uuid } of owned)
-      tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run()
   }
   if (kind === "task") {
     const list = (rows[0]!.eventUid as string).trim()
@@ -494,6 +547,12 @@ function remove(
     rows = findRows(tx, kind, id)
     undo.push(undoDelete(tx, kind, id, rows[0]!))
   }
+  announce(context, { do: "delete", kind, record: id, fields: {} }, [
+    { kind, row: rows[0]! },
+    ...tasks.map((row) => ({ kind: "task" as const, row })),
+  ])
+  for (const { uuid } of tasks)
+    tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run()
   if (kind === "calendar")
     for (const row of rows)
       tx.delete(calendarEvents)
@@ -615,9 +674,7 @@ function write(context: Context, change: DeviceWrite): Outcome {
  */
 export function createRecordWriter(
   database: ExpoSQLiteDatabase,
-  {
-    idOfRestored = (_, record) => record,
-  }: { idOfRestored?: IdOfRestored } = {},
+  hooks: AccountHooks = {},
 ) {
   const run = (
     changes: readonly DeviceWrite[],
@@ -632,7 +689,7 @@ export function createRecordWriter(
         tx: writer,
         now: now.toISOString(),
         byStudent,
-        idOfRestored,
+        hooks,
         restoredEvents: new Map(),
         lists: new Set(),
         moved: new Map(),
@@ -668,7 +725,7 @@ export function createRecordWriter(
     readRecord<K extends RecordKind>(
       kind: K,
       record: string,
-      { tx = database }: Pick<WriteOptions, "tx"> = {},
+      { tx = database }: { tx?: Writer } = {},
     ): Partial<RecordFields[K]> | undefined {
       const [row] = findRows(tx, kind, idOf(kind, record))
       return row && (fieldsOf(tx, kind, row) as Partial<RecordFields[K]>)
