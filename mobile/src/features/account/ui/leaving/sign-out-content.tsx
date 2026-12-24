@@ -28,7 +28,10 @@ export function SignOutContent({ client }: { client: SyncClient }) {
   useEffect(() => signOut.leave, [signOut])
 
   // Opened by a link, or the account was deleted elsewhere meanwhile.
-  const isSignedIn = "setAside" in account && account.status !== "signedOut"
+  const isSignedIn =
+    "setAside" in account &&
+    account.status !== "signedOut" &&
+    account.status !== "accountDeleted"
   const isOver =
     state.step === "done" || (state.step === "choose" && !isSignedIn)
   const end = useEffectEvent(() => {
