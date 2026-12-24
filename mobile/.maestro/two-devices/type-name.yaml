@@ -9,14 +9,20 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "user-calendar-rename-input"
     timeout: 30000
-# The form opens with the cursor before the text, where there is nothing to erase.
-- tapOn:
+# The form takes the focus and moves up for the keyboard a moment after it shows.
+# That puts the cursor back before the text, where there is nothing to erase.
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "user-calendar-rename-input"
+        text: "${NAME}"
+    commands:
+      - tapOn:
+          id: "user-calendar-rename-input"
+          point: "95%,50%"
+      - eraseText: 60
+      - inputText: ${NAME}
+- assertVisible:
     id: "user-calendar-rename-input"
-    point: "95%,50%"
-- eraseText: 60
-- inputText: ${NAME}
-- extendedWaitUntil:
-    visible:
-      id: "user-calendar-rename-input"
-      text: "${NAME}"
-    timeout: 15000
+    text: "${NAME}"

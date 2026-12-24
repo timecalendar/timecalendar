@@ -168,10 +168,12 @@ jobs:
           retention-days: 14
 
   ios-keycloak:
-    name: Keycloak from its archive (macOS)
-    # Still queued in run 51557837068.
-    if: false
-    runs-on: macos-26
+    name: Keycloak from its archive (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -188,7 +190,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/keycloak-26.8.4"
           export KC_BOOTSTRAP_ADMIN_USERNAME=admin KC_BOOTSTRAP_ADMIN_PASSWORD=admin
-          for home in "$JAVA_HOME_17_arm64" "$JAVA_HOME_21_arm64"; do
+          java17="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-}}"; java21="${JAVA_HOME_21_arm64:-${JAVA_HOME_21_X64:-}}"
+          for home in "$java17" "$java21"; do
             [ -n "$home" ] || { echo 'this Java is not on the image'; continue; }
             echo "== $("$home/bin/java" -version 2>&1 | head -1)"
             s=$SECONDS
@@ -206,7 +209,7 @@ jobs:
               ps -axo rss,args | grep '[q]uarkus' | awk '{print "keycloak memory: " int($1/1024) " MB"}'
             fi
             last=$ready
-            [ "$home" = "$JAVA_HOME_21_arm64" ] || { pkill -f quarkus || true; sleep 3; rm -rf data/h2; }
+            [ "$home" = "$java21" ] || { pkill -f quarkus || true; sleep 3; rm -rf data/h2; }
           done
           [ "$last" = 1 ]
       - name: Login page in the simulator
@@ -222,7 +225,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: x07-ios
+          name: x07-ios-${{ matrix.os }}
           path: |
             login-ios.png
             ${{ runner.temp }}/kc.log
