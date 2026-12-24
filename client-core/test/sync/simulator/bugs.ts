@@ -132,7 +132,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "      plan.rows.set(key, [repair, ...rows])\n",
+        "      plan.rows.set(key, [repair, ...edits])\n",
         "      plan.remove(key)\n",
       ],
     ],
@@ -142,7 +142,11 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     what: "a comparison creates again, under a new id, an item already waiting",
     research: inBoth("createId"),
     patches: [
-      [`${COMPARISON}/items.ts`, "    if (!creation) {", "    if (true) {"],
+      [
+        `${COMPARISON}/items.ts`,
+        "    if (!creation || isPart) {",
+        "    if (true) {",
+      ],
     ],
   },
   {
@@ -632,6 +636,18 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/answer.ts`,
         "calendar !== undefined && !isLinkWaiting",
         "calendar !== undefined",
+      ],
+    ],
+  },
+  {
+    name: "shownAsTyped",
+    what: "a comparison sends the name that a device shows with the time of the link",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '      const repair = plan.makeRepair(item, "create", names, refused)\n',
+        '      const repair = {\n        ...plan.makeRepair(item, "create", names, refused),\n        at: creation?.at ?? null,\n      }\n',
       ],
     ],
   },
