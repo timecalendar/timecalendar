@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { withRecordImport } from "@/features/legacy-migration/data/record-import"
 import {
   clearAppDatabase,
   dump,
@@ -169,13 +170,16 @@ const NOT_EDITS: [string, () => void][] = [
         ends_at: time.endsAt,
         exported_at: NOW.toISOString(),
       }
-      const outcome = legacyMigrationRepository.applyEntity({
-        store: "personal_events",
-        id: row.uid,
-        line: 1,
-        row,
-      } as Parameters<typeof legacyMigrationRepository.applyEntity>[0])
-      expect(outcome).toBe("imported")
+      const repository = withRecordImport(legacyMigrationRepository)
+      repository.transaction(() => {
+        const outcome = repository.applyEntity({
+          store: "personal_events",
+          id: row.uid,
+          line: 1,
+          row,
+        } as Parameters<typeof repository.applyEntity>[0])
+        expect(outcome).toBe("imported")
+      })
     },
   ],
   [

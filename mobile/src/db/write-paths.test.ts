@@ -9,7 +9,8 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { insertPersonalEvent } from "@/test-support/task-database"
 import { takeUnlistedWrites, WRITERS } from "@/test-support/write-guard"
 
-import { db, writeStudentEdits } from "."
+import { db, personalEvents, writeStudentEdits } from "."
+import { createStatements, type Statements } from "./statements"
 import writePaths from "./write-paths.json"
 
 jest.mock("expo-sqlite", () =>
@@ -115,6 +116,20 @@ describe("the triggers of a test database", () => {
     ).runInThisContext() as (client: NodeExpoDatabase) => void
     insertPersonalEvent("pers-1")
     save(clientOf(db))
+    expect(takeUnlistedWrites()).toEqual([`${file} save personal_events`])
+  })
+
+  it("find who gave a write to the prepared statements", () => {
+    const file = "src/features/new/data/repository.ts"
+    const save = new Script(
+      `(function save(statements, table) { statements.update(table, { title: "Mine" }, table.uid, "pers-2") })`,
+      { filename: join(ROOT, file) },
+    ).runInThisContext() as (
+      statements: Statements,
+      table: typeof personalEvents,
+    ) => void
+    insertPersonalEvent("pers-2")
+    save(createStatements(db), personalEvents)
     expect(takeUnlistedWrites()).toEqual([`${file} save personal_events`])
   })
 })
