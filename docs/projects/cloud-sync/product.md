@@ -147,7 +147,8 @@ expects, and only that.
   not sent, the student is told before confirming.
 - The account can be deleted in the app, on the web, and from a public page that works without the
   app. After deletion, the live database holds no account, no email address and nothing the student
-  typed. School calendars that their devices still use stay, with no link to the account. Each phone and tablet
+  typed. School calendars that their devices still use stay, with no link to the account. One that was added outside
+  the account keeps the name it was given there. Each phone and tablet
   keeps its own copy, a browser removes its copy, and each says that the account is gone if it comes back within 400
   days. For this the server keeps a random number and the date for that time, and the sign-in identity until one day
   after the sign-in is erased. The account does not come back when

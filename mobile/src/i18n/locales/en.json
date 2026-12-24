@@ -1453,6 +1453,7 @@
   "calendarSources.qrScan.reportHint": "Opens feedback with this failed calendar URL",
   "calendarSources.importFailure.checkStatus": "Check status",
   "calendarSources.importFailure.checkStatusHint": "Opens the TimeCalendar status page in the in-app browser",
+  "calendarSources.untitled": "My timetable",
   "gallery.listCell.storyTitle": "List cell",
   "gallery.listCell.story.groupedForm": "Grouped form",
   "gallery.listCell.story.longStrings": "Long strings",

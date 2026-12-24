@@ -42,6 +42,12 @@ jest.mock("@/features/activity/data", () => {
   }
 })
 
+const mockUseUserCalendarsSnapshot = jest.fn()
+jest.mock("@/features/calendar-sources/data", () => ({
+  ...jest.requireActual<object>("@/features/calendar-sources/data"),
+  useUserCalendarsSnapshot: () => mockUseUserCalendarsSnapshot(),
+}))
+
 const mockIsFocused = jest.fn(() => true)
 
 // The device's 12/24-hour preference; 24-hour unless a case flips it.
@@ -112,6 +118,7 @@ async function triggerRefresh() {
 beforeEach(async () => {
   await i18n.changeLanguage("en")
   mockUseActivityLogs.mockReturnValue({ logs: [], loaded: true })
+  mockUseUserCalendarsSnapshot.mockReturnValue({ calendars: [], ready: true })
   mockUseActivityState.mockReturnValue(state())
   mockUseActivityScreenRefresh.mockReturnValue({
     outcome: null,
@@ -235,6 +242,58 @@ describe.each([
     })
   },
 )
+
+describe("the name of the calendar above its changes", () => {
+  const openLog = async (calendarName: string, calendars: object[]) => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog({ calendarName })],
+      loaded: true,
+    })
+    mockUseUserCalendarsSnapshot.mockReturnValue({ calendars, ready: true })
+    await render(<ActivityScreen />)
+  }
+  const mine = { id: "calendar-1", name: "Mine" }
+  const other = { id: "calendar-2", name: "Another one" }
+
+  it.each([
+    ["imported in an account", "", [other, mine], "Mine"],
+    ["renamed in an account", "Computer Science", [other, mine], "Mine"],
+    [
+      "removed from this phone",
+      "Computer Science",
+      [other],
+      "Computer Science",
+    ],
+    ["whose name was emptied", "Old", [{ ...mine, name: " " }], "My timetable"],
+    ["removed, without a name", "", [other], "My timetable"],
+  ])("a calendar %s", async (_, onServer, calendars, shown) => {
+    await openLog(onServer, calendars)
+    expect(screen.getByText(shown)).toBeTruthy()
+    expect(
+      screen.getByTestId("activity-group-log-1").props.accessibilityLabel,
+    ).toContain(shown)
+  })
+
+  it("says it in French when there is none", async () => {
+    await i18n.changeLanguage("fr")
+    await openLog("", [])
+    expect(screen.getByText("Mon emploi du temps")).toBeTruthy()
+  })
+
+  it("waits for the calendars, so that no other name shows first", async () => {
+    mockUseActivityLogs.mockReturnValue({
+      logs: [populatedLog()],
+      loaded: true,
+    })
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      calendars: [],
+      ready: false,
+    })
+    await render(<ActivityScreen />)
+    expect(screen.getByTestId("activity-loading")).toBeTruthy()
+    expect(screen.queryByText("Computer Science")).toBeNull()
+  })
+})
 
 describe("ActivityScreen behavior", () => {
   it.each([

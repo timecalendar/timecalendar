@@ -18,6 +18,7 @@ import {
   usePaneContext,
 } from "@/design"
 import {
+  type ActivityLog,
   loadOlderPage,
   markActivityRead,
   markActivityReadFromCache,
@@ -25,6 +26,10 @@ import {
   useActivityScreenRefresh,
   useActivityState,
 } from "@/features/activity/data"
+import {
+  effectiveCalendarName,
+  useUserCalendarsSnapshot,
+} from "@/features/calendar-sources/data"
 import { resolveLocale } from "@/features/calendar/data/format"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { checkAccount } from "@/features/sync/data/pull"
@@ -64,7 +69,10 @@ export function ActivityView({
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
-  const { logs, loaded } = useActivityLogs()
+  const { logs, loaded: areLogsLoaded } = useActivityLogs()
+  const { calendars, ready: areCalendarsReady } = useUserCalendarsSnapshot()
+  // Without the calendars a header would show another name first.
+  const loaded = areLogsLoaded && areCalendarsReady
   const { lastReadAt, unreadCount, olderPageComplete } = useActivityState()
   const [now] = useState(() => getScreenshotClockOverride() ?? new Date())
   const [sessionReadWatermark, setSessionReadWatermark] = useState<Date | null>(
@@ -110,6 +118,15 @@ export function ActivityView({
     if (!isFocused || refreshedAsOf === undefined) return
     void markActivityRead(refreshedAsOf).catch(() => {})
   }, [isFocused, refreshedAsOf])
+
+  // The log has the name on the server: empty for a calendar imported in an account,
+  // and not the one of the student after a rename. It serves a calendar that is gone.
+  const calendarNames = new Map(calendars.map(({ id, name }) => [id, name]))
+  const nameOf = ({ calendarId, calendarName }: ActivityLog) =>
+    effectiveCalendarName(
+      calendarNames.get(calendarId) ?? calendarName,
+      t("userCalendars.namePlaceholder"),
+    )
 
   const loadOlder = async () => {
     if (olderPageComplete || olderInFlight.current || sections.length === 0) {
@@ -321,6 +338,7 @@ export function ActivityView({
                 styles.grow,
               ]}
               renderSectionHeader={({ section }) => {
+                const calendarName = nameOf(section.log)
                 const syncTime = formatActivitySyncTime(
                   section.log.createdAt,
                   locale,
@@ -348,10 +366,10 @@ export function ActivityView({
                     separated={section !== visibleSections[0]}
                     syncTime={syncTime}
                     unreadLabel={unreadLabel}
-                    calendarName={section.log.calendarName}
+                    calendarName={calendarName}
                     accessibilityLabel={joinRowName([
                       t("activity.group.accessibilityLabel", {
-                        calendar: section.log.calendarName,
+                        calendar: calendarName,
                         time: syncTime,
                       }),
                       unreadLabel,

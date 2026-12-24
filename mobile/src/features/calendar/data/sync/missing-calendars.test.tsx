@@ -627,7 +627,7 @@ describe("the name of a calendar", () => {
     joinAccount()
     rename()
     db.update(userCalendars).set({ serverName: null }).run()
-    await expect(nameToShare(subscriptionOf("a"))).resolves.toBeUndefined()
+    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe("")
   })
 
   it("is sent without an account, where everyone has the same", async () => {

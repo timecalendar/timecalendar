@@ -16,6 +16,7 @@ import * as repository from "./repository"
 // rejects + flips isError, so the screen records via @/firebase + surfaces a11y).
 jest.mock("@/api/mutator")
 jest.spyOn(repository, "upsert").mockResolvedValue(undefined)
+jest.spyOn(repository, "hasOwnNames").mockReturnValue(false)
 
 const mockFetch = customFetch as jest.Mock
 const mockUpsert = repository.upsert as jest.Mock
@@ -150,6 +151,7 @@ describe("useAddCalendar", () => {
       expect(addAgain).toHaveBeenCalledWith(
         "sub-1",
         expect.objectContaining({ id: "srv-id", token: "tok_123" }),
+        undefined,
       )
       expect(mockUpsert).not.toHaveBeenCalled()
     },

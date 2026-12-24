@@ -35,6 +35,9 @@ plus a link to the server calendar.**
   no longer exists.
 - **The student's name for a calendar belongs to the subscription.** Signed in, a rename works offline and follows
   the student. Without an account a rename still changes the shared name, as today.
+  Signed in, or on a phone that kept the data of an account, an import does not send the name the student typed: a new
+  calendar gets an empty shared name, and one that is added again keeps at most the shared name it had. A calendar
+  imported outside an account keeps the shared name it was given there.
 - **Same calendar, one subscription.** Two subscriptions of one account are the same when the cleaned
   address, the school and the import settings are all equal. The older one stays, and receives the name or colour it
   never had. The server answers with its id, and the device moves its local rows to it in one transaction. The
@@ -112,3 +115,5 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (removing the older of two copies of a calendar): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D05, amendment (the name typed at an import): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `20e5b6155`
