@@ -69,7 +69,7 @@ CREATE TABLE `sync_unknown` (
 	PRIMARY KEY(`kind`, `record`)
 );
 --> statement-breakpoint
-ALTER TABLE `checklist_items` ADD `owner_class` text;--> statement-breakpoint
+ALTER TABLE `checklist_items` ADD `owner` text;--> statement-breakpoint
 ALTER TABLE `checklist_items` ADD `position` text;--> statement-breakpoint
 ALTER TABLE `checklist_items` ADD `field_states` text;--> statement-breakpoint
 ALTER TABLE `personal_events` ADD `field_states` text;--> statement-breakpoint

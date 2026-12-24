@@ -102,6 +102,8 @@ export interface RecordDetails {
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
   task: {
+    /** Its place in its list, from 1, for a task that comes back. */
+    order?: number
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null
@@ -115,8 +117,11 @@ export type ItemKind = "calendar" | "personalEvent" | "task"
 export type Row = Record<string, unknown>
 export type Fields = Record<string, unknown>
 
+/** Is there a personal event with this id? Only a task of an older build asks. */
+type HasEvent = (uid: string) => boolean
+
 interface FieldColumns {
-  read: (row: Row) => unknown
+  read: (row: Row, hasEvent: HasEvent) => unknown
   write: (value: unknown) => Row
 }
 
@@ -125,6 +130,8 @@ interface KindTable {
   id: AnySQLiteColumn
   idColumn: string
   fields: Readonly<Record<string, FieldColumns>>
+  /** The value a column holds when nobody gave one, for a column that needs one. */
+  standIns?: Readonly<Record<string, (row: Row) => unknown>>
   /** Fields that always have a value once they are set. */
   neverCleared: ReadonlySet<string>
   details: readonly string[]
@@ -166,11 +173,30 @@ export function readJsonObject(value: unknown): Row | null {
   }
 }
 
+const INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/u
+
+/**
+ * One text per instant. The range queries compare these columns as text, and an
+ * account writes the same instant with or without its milliseconds.
+ */
+function toStoredInstant(value: unknown): unknown {
+  if (typeof value !== "string" || !INSTANT.test(value)) return value
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toISOString()
+}
+
 const time: FieldColumns = {
-  read: ({ startsAt, endsAt }) => ({ startsAt, endsAt }),
+  read: ({ startsAt, endsAt }) => ({
+    startsAt: toStoredInstant(startsAt),
+    endsAt: toStoredInstant(endsAt),
+  }),
   write: (value) => {
     const { startsAt, endsAt } = value as RecordFields["personalEvent"]["time"]
-    return { startsAt, endsAt }
+    return {
+      startsAt: toStoredInstant(startsAt),
+      endsAt: toStoredInstant(endsAt),
+    }
   },
 }
 
@@ -179,23 +205,30 @@ const classCopy: FieldColumns = {
   write: (value) => ({ class: canonicalJson(value) }),
 }
 
+type TaskOwner = RecordFields["task"]["owner"]
+
 const owner: FieldColumns = {
-  read: (row) => {
-    const copy = readJsonObject(row.ownerClass)
-    if (!copy) return { personalEvent: (row.eventUid as string).trim() }
-    return "classId" in copy ? copy : { class: copy }
+  read: (row, hasEvent) => {
+    const saved = readJsonObject(row.owner)
+    if (saved) return saved
+    const uid = (row.eventUid as string).trim()
+    return hasEvent(uid) ? { personalEvent: uid } : { classId: uid }
   },
   write: (value) => {
-    const task = value as RecordFields["task"]["owner"]
-    if ("personalEvent" in task)
-      return { eventUid: task.personalEvent.trim(), ownerClass: null }
-    // Readers of today, and an older build, still look a task up by id.
-    return "classId" in task
-      ? { eventUid: task.classId, ownerClass: canonicalJson(task) }
-      : {
-          eventUid: task.class.uid ?? "",
-          ownerClass: canonicalJson(task.class),
-        }
+    const task = value as TaskOwner
+    // Readers of today, and an older build, look a task up by this id.
+    const eventUid =
+      "personalEvent" in task
+        ? task.personalEvent.trim()
+        : "classId" in task
+          ? task.classId
+          : (task.class.uid ?? "")
+    return {
+      eventUid,
+      owner: canonicalJson(
+        "personalEvent" in task ? { personalEvent: eventUid } : task,
+      ),
+    }
   },
 }
 
@@ -225,6 +258,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       exam: column("exam"),
       hidden: column("hidden"),
     },
+    standIns: { rawTitle: (row) => row.normalizedKey },
     neverCleared: new Set(["rawTitle"]),
     details: ["updatedAt"],
   },
@@ -264,25 +298,44 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       done: column("isChecked"),
       position: column("position"),
     },
+    standIns: { done: () => false },
     neverCleared: new Set(["owner", "text", "done", "position"]),
-    details: ["createdAt", "updatedAt", "deletedAt"],
+    details: ["order", "createdAt", "updatedAt", "deletedAt"],
   },
 }
 
 export type FieldState = "cleared" | "unset"
 
-export const readFieldStates = (row: Row): Record<string, FieldState> =>
-  (readJsonObject(row.fieldStates) ?? {}) as Record<string, FieldState>
+/** What `field_states` says, without what an older build made untrue since. */
+export function readFieldStates(
+  kind: RecordKind,
+  row: Row,
+): Record<string, FieldState> {
+  const { fields, standIns } = KIND_TABLES[kind]
+  return Object.fromEntries(
+    Object.entries(readJsonObject(row.fieldStates) ?? {}).filter(
+      ([name, state]) => {
+        const value = fields[name]?.read(row, () => false)
+        return state === "unset"
+          ? value === standIns?.[name]?.(row)
+          : value === null
+      },
+    ),
+  ) as Record<string, FieldState>
+}
 
 /** The fields of a row: null for a cleared one, missing for one never set. */
-export function readFields(kind: RecordKind, row: Row): Fields {
-  const states = readFieldStates(row)
+export function readFields(
+  kind: RecordKind,
+  row: Row,
+  hasEvent: HasEvent,
+): Fields {
+  const states = readFieldStates(kind, row)
   const fields: Fields = {}
   for (const [name, field] of Object.entries(KIND_TABLES[kind].fields)) {
-    const value = field.read(row)
-    if (value === null) {
-      if (states[name] === "cleared") fields[name] = null
-    } else if (states[name] !== "unset") fields[name] = value
+    if (states[name] === "unset") continue
+    const value = field.read(row, hasEvent)
+    if (value !== null || states[name] === "cleared") fields[name] = value
   }
   return fields
 }
@@ -297,15 +350,3 @@ export const serverColumns = ({
   name,
   ...calendar
 }: Partial<CalendarOnServer>): Row => ({ ...calendar, serverName: name })
-
-/** The last thing the server said of a calendar, even when it is gone since. */
-export const readServerColumns = (row: Row): CalendarOnServer =>
-  ({
-    id: row.id,
-    token: row.token,
-    name: row.serverName ?? row.name,
-    schoolName: row.schoolName,
-    schoolId: row.schoolId,
-    lastUpdatedAt: row.lastUpdatedAt,
-    createdAt: row.createdAt,
-  }) as CalendarOnServer

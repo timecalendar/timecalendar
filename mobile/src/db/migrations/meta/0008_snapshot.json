@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c9e99889-e5f3-486b-a343-3c0a82c63509",
+  "id": "8b1ae826-d0f3-49f0-ad6d-647b6d22b8ff",
   "prevId": "de48039a-6b59-44bc-a136-69e79a009297",
   "tables": {
     "activity_logs": {
@@ -309,8 +309,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "owner_class": {
-          "name": "owner_class",
+        "owner": {
+          "name": "owner",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

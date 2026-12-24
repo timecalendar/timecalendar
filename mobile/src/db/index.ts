@@ -6,6 +6,8 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
@@ -62,6 +64,7 @@ export function resetBackendDatabase(): void {
 // `asc` for the event-checklists ordered read (ADR 024), `desc` for the Activity
 // newest-first read, `lt` for its one-year age cutoff, `notInArray` for its
 // ownership prune, `inArray` for the event-checklist progress UID-set read, and
+// `isNull` and `isNotNull` for the subject rows that hold marks, and
 // `sql` for that read's unconditional always-false empty-set predicate and the
 // full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
@@ -74,6 +77,8 @@ export {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
@@ -114,6 +119,7 @@ export type {
 export type {
   DeviceWrite,
   StudentEdit,
+  Transaction,
   WriteOptions,
   WriteResult,
 } from "./write-records"

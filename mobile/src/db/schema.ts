@@ -48,7 +48,8 @@ export const legacyMigrationReportOutbox = sqliteTable(
 // tell them apart. `field_states` holds what the columns leave out, as a JSON
 // object of field names (those of record-kinds.ts):
 //  - "cleared": emptied on purpose. Counts only while the column is null.
-//  - "unset": nobody chose this value. A NOT NULL column holds a stand-in.
+//  - "unset": nobody chose this value, a NOT NULL column holds a stand-in. Counts
+//    only while the stand-in is there: an older build writes over it.
 // A null column without a state was never set. Null for every row of an older
 // build: nothing to say.
 //
@@ -235,10 +236,11 @@ export const calendarEvents = sqliteTable(
 //    it, and the read filters by `eventUid` ordered by `order` with NO
 //    `deletedAt IS NULL`. Do NOT add a soft-delete filter "for correctness" — it
 //    would diverge from Flutter and silently change which items render.
-//  - `ownerClass` is the copy of the class this task was written on, as JSON
-//    (cloud sync, D06), or `{"classId": …}` when the class was already gone and
-//    only its old id is known. Null for a task of a personal event, and for a task
-//    that an older build wrote on a class. `eventUid` keeps the id in every case.
+//  - `owner` is the class or the personal event this task belongs to, as JSON (cloud
+//    sync, D06), in the shape of the account: `{"class": …}` with a copy of the
+//    class, `{"classId": …}` when only its old id is known, or
+//    `{"personalEvent": …}`. Null for a task that an older build wrote: nothing says
+//    which of the two its `eventUid` names. `eventUid` keeps the id in every case.
 //  - `position` is a short text that always leaves room between two others. It is
 //    the order of the account. `order` follows it, for the readers that sort on it.
 //  - Index `event_uid` serves every per-event read and the window's progress read.
@@ -253,7 +255,7 @@ export const checklistItems = sqliteTable(
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
     deletedAt: text("deleted_at"),
-    ownerClass: text("owner_class"),
+    owner: text("owner"),
     position: text("position"),
     fieldStates: text("field_states"),
   },

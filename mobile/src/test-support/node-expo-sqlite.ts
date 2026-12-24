@@ -14,6 +14,17 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 //
 // then `await migrateAppDatabase()` of test-support/app-database.ts.
 
+/** Rows can be read once, as with the real one: it asks for a reset first. */
+function readOnce<T>(rows: T[]) {
+  let isRead = false
+  const take = (): T[] => {
+    if (isRead) throw new Error("The SQLite cursor has been shifted")
+    isRead = true
+    return rows
+  }
+  return { getAllSync: take, getFirstSync: () => take()[0] ?? null }
+}
+
 class NodeExpoStatement {
   constructor(
     private readonly database: NodeExpoDatabase,
@@ -29,19 +40,19 @@ class NodeExpoStatement {
     const statement = this.prepare()
     if (statement.columns().length > 0) {
       const rows = statement.all(...params)
-      return {
-        changes: 0,
-        lastInsertRowId: 0,
-        getAllSync: () => rows,
-        getFirstSync: () => rows[0] ?? null,
-      }
+      // Those of the last write of the connection, as the real one gives.
+      const written = this.database.sqlite
+        .prepare(
+          "SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowId",
+        )
+        .get() as { changes: number; lastInsertRowId: number }
+      return { ...written, ...readOnce(rows) }
     }
     const { changes, lastInsertRowid } = statement.run(...params)
     return {
       changes: Number(changes),
       lastInsertRowId: Number(lastInsertRowid),
-      getAllSync: () => [],
-      getFirstSync: () => null,
+      ...readOnce([]),
     }
   }
 
@@ -49,8 +60,7 @@ class NodeExpoStatement {
     this.database.onExecute?.(this.source)
     const statement = this.prepare()
     statement.setReturnArrays(true)
-    const rows = statement.all(...params)
-    return { getAllSync: () => rows, getFirstSync: () => rows[0] ?? null }
+    return readOnce(statement.all(...params))
   }
 }
 

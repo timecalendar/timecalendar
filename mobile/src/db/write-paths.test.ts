@@ -20,27 +20,30 @@ const KIND_OF_TABLE: Record<string, string> = {
 
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8")
 
-/** Every write of these tables through Drizzle, as "file function kind". */
+const WRITE = new RegExp(
+  String.raw`\.(?:insert|update|delete)\(\s*(${Object.keys(KIND_OF_TABLE).join("|")})\b`,
+  "gu",
+)
+
+/** The writes of these tables through Drizzle, as "function kind". */
+const writesIn = (source: string): string[] =>
+  [...source.matchAll(WRITE)].map((match) => {
+    const name = [
+      ...source
+        .slice(0, match.index)
+        .matchAll(/^(?:export )?(?:async )?function (\w+)/gmu),
+    ].at(-1)?.[1]
+    return `${name} ${KIND_OF_TABLE[match[1]!]}`
+  })
+
 function writesFound(): string[] {
-  const write = new RegExp(
-    String.raw`\.(?:insert|update|delete)\(\s*(${Object.keys(KIND_OF_TABLE).join("|")})\b`,
-    "gu",
-  )
-  const found = new Set<string>()
+  const found: string[] = []
   for (const file of globSync("src/**/*.{ts,tsx}", { cwd: ROOT })) {
     if (WRITERS.has(file) || /\.test\.tsx?$|^src\/test-support\//u.test(file))
       continue
-    const source = read(file)
-    for (const match of source.matchAll(write)) {
-      const name = [
-        ...source
-          .slice(0, match.index)
-          .matchAll(/^(?:export )?(?:async )?function (\w+)/gmu),
-      ].at(-1)?.[1]
-      found.add(`${file} ${name} ${KIND_OF_TABLE[match[1]!]}`)
-    }
+    found.push(...writesIn(read(file)).map((write) => `${file} ${write}`))
   }
-  return [...found]
+  return found
 }
 
 const listed = new Set(
@@ -49,10 +52,16 @@ const listed = new Set(
   ),
 )
 
+it("recognizes a write", () => {
+  expect(
+    writesIn(
+      "export async function add() {\n  await db\n    .insert(\n checklistItems)\n db.select().from(classMarks) }",
+    ),
+  ).toEqual(["add task"])
+})
+
 it("finds no write that is not listed", () => {
-  const found = writesFound()
-  expect(found.length).toBeGreaterThan(0)
-  expect(found.filter((path) => !listed.has(path))).toEqual([])
+  expect(writesFound().filter((path) => !listed.has(path))).toEqual([])
 })
 
 it.each(writePaths)("$file still has $function", ({ file, function: name }) => {

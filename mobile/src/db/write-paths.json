@@ -78,8 +78,8 @@
     "removedBy": "T10"
   },
   {
-    "file": "src/features/legacy-migration/data/preferences.ts",
-    "function": "preferenceCandidates",
+    "file": "src/features/legacy-migration/data/engine.ts",
+    "function": "applyNative",
     "kinds": ["classMark", "subject"],
     "removedBy": "T10"
   },
@@ -109,13 +109,7 @@
   },
   {
     "file": "src/features/subject-customization/data/repository.ts",
-    "function": "deleteSubjectOverride",
-    "kinds": ["subject"],
-    "removedBy": "T43"
-  },
-  {
-    "file": "src/features/subject-customization/data/repository.ts",
-    "function": "resetAllSubjectOverrides",
+    "function": "clearOverrides",
     "kinds": ["subject"],
     "removedBy": "T43"
   },
