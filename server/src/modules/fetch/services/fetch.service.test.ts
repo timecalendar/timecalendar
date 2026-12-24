@@ -348,11 +348,6 @@ describe("FetchService", () => {
   })
 
   describe("url transformation with the real strategy list", () => {
-    // Registering univlyon1 took Lyon 1 urls out of transformUrl's
-    // "matched nothing -> apply every strategy's renamers" fallback. These two
-    // pin the consequence, which is otherwise invisible: `projectId` is now
-    // left as the user's export url carries it, instead of being rewritten to
-    // univstetienne's id 3.
     const service = new FetchService(schoolStrategies)
     const adeUrl = (host: string, dateWindow = "nbWeeks=4") =>
       `https://adelb.${host}/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=12345&projectId=-1&calType=ical&${dateWindow}`
@@ -378,16 +373,103 @@ describe("FetchService", () => {
       )
     })
 
-    it("still rewrites projectId for a url matching no strategy", async () => {
-      // The pre-existing fallback, unchanged by this strategy — kept here so
-      // whoever adds the next strategy sees what registering one turns off.
-      await fetchWith(adeUrl("unknown-school.example.com"))
+    // Le Mans sends links like this one and has no strategy.
+    it.each(["unknown-school.example.com", "univ-st-etienne.fr"])(
+      "keeps the project of a link of %s",
+      async (host) => {
+        expect(await fetchWith(adeUrl(host))).toContain("&projectId=-1&")
+      },
+    )
 
-      expect(icalFetcher.fetch).toHaveBeenLastCalledWith(
-        expect.stringContaining("&projectId=3&"),
-        {},
+    it("gives the Brest links without a project the one their server knows", async () => {
+      const url = adeUrl("univ-brest.fr").replace("adelb", "ade")
+
+      expect(await fetchWith(url)).toContain("&projectId=3&")
+      expect(await fetchWith(url, "ubo")).toContain("&projectId=3&")
+      expect(await fetchWith(url.replace("=-1&", "=%2D%31&"))).toContain(
+        "&projectId=3&",
+      )
+      expect(
+        await fetchWith(
+          `${url.replace("resources=12345", "note=a?projectId=-1")}#end`,
+        ),
+      ).toMatch(/\?note=a\?projectId=-1&projectId=3&.*#end$/)
+      expect(
+        await fetchWith(url.replace(/resources=12345&(projectId=-1)/, "$1")),
+      ).toContain("?projectId=3&")
+      expect(await fetchWith(url.replace("=-1&", "=7&"))).toContain(
+        "&projectId=7&",
       )
     })
+
+    it("keeps the project of a link that only mentions Brest", async () => {
+      const url = `${adeUrl("example.com")}&from=ade.univ-brest.fr`
+
+      expect(await fetchWith(url)).toContain("&projectId=-1&")
+      expect(await fetchWith(url, "ubo")).toContain("&projectId=-1&")
+    })
+
+    it.each([
+      ["https://adelb.univ-lyon1.fr/a.ics", "univlyon1"],
+      ["https://upplanning.appli.univ-poitiers.fr/a.ics", "univpoitiers"],
+      ["https://ade.univ-brest.fr/a.ics", "ubo"],
+      ["https://example.com/a.ics", "ubo"],
+    ])("gives %s of a Brest student the rules of %s", async (url, school) => {
+      icalFetcher.fetch.mockResolvedValueOnce([
+        fetcherCalendarEventFactory.build(),
+      ])
+      const debug: Record<string, unknown> = {}
+      await service.fetchEvents({ url }, "ubo", debug)
+      expect(debug.strategy).toBe(school)
+    })
+
+    it("reads webcal in capitals", async () => {
+      expect(await fetchWith("WebCal://plannings.ube.fr/a.ics")).toBe(
+        "https://plannings.ube.fr/a.ics",
+      )
+    })
+
+    it("keeps the comma between two groups of Lorraine", async () => {
+      const url =
+        "https://planning.univ-lorraine.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=101,102&projectId=5&calType=ical&nbWeeks=4"
+
+      expect(await fetchWith(url)).toContain("?resources=101,102&projectId=5&")
+    })
+
+    it.each([
+      ["https://planning.univ-rennes1.fr/a.ics", "univrennes1"],
+      ["https://planning.univ-rennes.fr/a.ics", "univrennes1"],
+      ["https://tempo.univ-rennes2.fr/a.ics", null],
+      ["https://plannings.u-bourgogne.fr/a.ics", "univbourgogne"],
+      ["https://plannings.ube.fr/a.ics", "univbourgogne"],
+      ["https://gestion-edt.ube.fr/a.ics", "univbourgogne"],
+      ["WebCal://PLANNINGS.UBE.FR/a.ics", "univbourgogne"],
+      // Another school that only mentions the name keeps its rules.
+      ["https://adelb.univ-lyon1.fr/a.ics#plannings.ube.fr", "univlyon1"],
+      [
+        "https://upplanning.appli.univ-poitiers.fr/a.ics?from=gestion-edt.ube.fr",
+        "univpoitiers",
+      ],
+      ["https://adecampus.univ-rouen.fr/a.ics#univ-rennes.fr", "univrouen"],
+      ["https://notuniv-rennes.fr/a.ics", null],
+    ])("resolves %s to %s", async (url, school) => {
+      icalFetcher.fetch.mockResolvedValueOnce([
+        fetcherCalendarEventFactory.build(),
+      ])
+      const debug: Record<string, unknown> = {}
+      await service.fetchEvents({ url }, null, debug)
+      expect(debug.strategy).toBe(school)
+    })
+
+    it.each([null, "univbourgogne"])(
+      "opens a webcal link of Bourgogne with the school %s",
+      async (school) => {
+        const link =
+          "://plannings.ube.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?data=00ff,1"
+
+        expect(await fetchWith(`webcal${link}`, school)).toBe(`https${link}`)
+      },
+    )
 
     describe("bounded ADE export windows", () => {
       beforeEach(() => {
@@ -454,18 +536,6 @@ describe("FetchService", () => {
 
         expect(parsedUrl.searchParams.get("firstDate")).toBe("2019-08-26")
         expect(parsedUrl.searchParams.get("lastDate")).toBe("2040-08-14")
-      })
-
-      it("normalizes St-Etienne dates before its project rewrite", async () => {
-        const transformedUrl = await fetchWith(
-          adeUrl(
-            "univ-st-etienne.fr",
-            "firstDate=2020-01-01&lastDate=2020-01-02",
-          ),
-        )
-
-        expectBoundedWindow(transformedUrl)
-        expect(new URL(transformedUrl).searchParams.get("projectId")).toBe("3")
       })
 
       it("normalizes Lyon 1 dates while retaining its exported project", async () => {
