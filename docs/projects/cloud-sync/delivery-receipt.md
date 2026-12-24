@@ -7,14 +7,15 @@ Run `web-parity-1`, generation 1. Backend: T3 Code delegated tasks. The mandate 
 | T03 | none | merged as `9cc803e1` | 1 | #727 | `e9d0d8fb`, approved in round 3 | renumbered, moved, cancelled and back over HTTP on that head. The activity screen itself is still to be opened on a phone |
 | T04 | none | merged as `6eeecfdf` | 1 | #726 | `532c73c0`, approved in round 3 | workspace saved by the previous website reopened unchanged; rollback compared on 155 titles |
 | T08 | T04 | merged as `56981303` | 1 | #732 | `55b044e7`, approved in round 2 | deferred to E01, exercised by T12 for the website. The replay equals the research on 73,464 edits |
-| T11 | T04 | in review as #735 | 1 | #735 | | required, on the ticket |
-| T12 | T03, T08, T11 | waiting | | | | required, on the ticket |
-| T13 | T11 | waiting | | | | required, on the ticket |
+| T11 | T04 | merged as `512f6679` | 1 | #735 | `5de7fc63`, changes asked in round 4; the repair at `37f580f6` read by the orchestrator, with 10,000 random edits | the previous website, then this one, with an old tab open, in Chromium, Firefox and WebKit |
+| T12 | T03, T08, T11 | dispatched | 1 | | | required, on the ticket |
+| T13 | T11 | dispatched | 1 | | | required, on the ticket |
 | T14 | T11, T12, T08 | waiting | | | | required, on the ticket |
 | E02 | T11 to T14 | waiting | | none | | integrated, Chromium, Firefox and WebKit |
-| T48 | none | ready | | | | required, on the ticket |
+| T48 | none | merged as `988c69c0` | 1 | #742 | review R6 | every public page, the calendar and printing on the built server, in the three browsers |
 | T34 | T51, T53 | waiting | | | | required, on the ticket |
-| T44, T45 | T11, T50 | waiting | | | | deferred to E04 |
+| T45 | T11, T50 | dispatched | 1 | | | deferred to E04 |
+| T44 | T11, T50 | ready | | | | deferred to E04 |
 | T57 | T12 to T14, T17, T34, T44, T45, T48, T54 | waiting | | | | required, on the ticket |
 | E04 | T44, T45, T48, T57 | waiting | | none | | integrated, Chromium, Firefox and WebKit |
 
