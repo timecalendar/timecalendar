@@ -18,13 +18,25 @@ export type ClassIdentity = {
   start: string
 }
 
+const HALF_OR_WHOLE_EMOJI = /[\ud800-\udfff]/
+
+const repairCharacter = (character: string): string =>
+  character.length === 1 && HALF_OR_WHOLE_EMOJI.test(character)
+    ? "\ufffd"
+    : character
+
 /**
  * Half an emoji becomes U+FFFD, as it does in any UTF-8 text. Ids, titles and
  * places are read this way before they are compared, stored or hashed: otherwise
  * two different classes could share one key.
+ *
+ * No `u` flag here: Babel can rewrite such a pattern into one that also takes
+ * the character before the half, which gives another key.
  */
 export const repairText = (text: string): string =>
-  text.replace(/[\ud800-\udfff]/gu, "\ufffd")
+  HALF_OR_WHOLE_EMOJI.test(text)
+    ? Array.from(text, repairCharacter).join("")
+    : text
 
 /** The key of a title or of a place, "" for none. */
 export const readTextKey = (value: unknown): SubjectKey =>

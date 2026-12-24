@@ -1,16 +1,20 @@
-import { getString, setString } from "@/storage"
-
 import {
-  encodeExamOverrides,
-  EXAM_OVERRIDES_KEYS,
   type ExamOverridesSet,
-  parseExamOverrides,
   withClearedExamSubject,
   withClearedExamUid,
   withDismissedExamSubject,
   withDismissedExamUid,
   withForcedExamSubject,
   withForcedExamUid,
+} from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+
+import { getString, setString } from "@/storage"
+
+import {
+  encodeExamOverrides,
+  EXAM_OVERRIDES_KEYS,
+  parseExamOverrides,
 } from "./exam-overrides"
 
 // Imperative read/write seam over @/storage for local exam overrides (same
@@ -36,30 +40,22 @@ export function clearExamByUid(uid: string): void {
   writeExamOverrides(withClearedExamUid(getExamOverrides(), uid))
 }
 
-export function markExamBySubject(
-  rawTitleOrKey: string,
-  uidToClear?: string,
-): void {
-  writeExamOverrides(
-    withForcedExamSubject(getExamOverrides(), rawTitleOrKey, uidToClear),
-  )
+export function markExamBySubject(key: SubjectKey, uidToClear?: string): void {
+  writeExamOverrides(withForcedExamSubject(getExamOverrides(), key, uidToClear))
 }
 
 export function dismissExamBySubject(
-  rawTitleOrKey: string,
+  key: SubjectKey,
   uidToClear?: string,
 ): void {
   writeExamOverrides(
-    withDismissedExamSubject(getExamOverrides(), rawTitleOrKey, uidToClear),
+    withDismissedExamSubject(getExamOverrides(), key, uidToClear),
   )
 }
 
-export function clearExamBySubject(
-  rawTitleOrKey: string,
-  uidToClear?: string,
-): void {
+export function clearExamBySubject(key: SubjectKey, uidToClear?: string): void {
   writeExamOverrides(
-    withClearedExamSubject(getExamOverrides(), rawTitleOrKey, uidToClear),
+    withClearedExamSubject(getExamOverrides(), key, uidToClear),
   )
 }
 

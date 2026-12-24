@@ -9,8 +9,6 @@ name: CI build & deploy
 # and its tests, the web image, its E2E and its Storybook tests, and the Helm
 # chart each run only when one of their inputs changed. The cheap repository
 # checks (disclosure scan, hooks, GHCR retention, e2e lifecycle) always run.
-# The shared rules (client-core/) are also checked when the phone's copy of them
-# changes.
 # The nightly schedule and a manual dispatch run everything. The server and
 # web static checks (format, lint, typecheck: native Oxfmt, Oxlint and
 # TypeScript 7, a few seconds after install) follow the same server/web scope
@@ -109,8 +107,8 @@ jobs:
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         web="$(touches "^(web/|design/|client-core/|openapi/)|$shared")"
-        # The phone's files that client-core/test/{phone,events}.test.ts read.
-        phone_rules='mobile/src/features/(calendar/data/(exam-detection|exam-overrides)|subject-customization/data/(normalize|types|emojis)|onboarding/draft/types|personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets))\.ts$'
+        # The phone's files that client-core/test/events.test.ts reads.
+        phone_rules='mobile/src/features/personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then
@@ -244,7 +242,7 @@ jobs:
       run: pnpm --filter @timecalendar/web... audit --audit-level=high
 
   # @timecalendar/client-core (client-core/), the rules web shares with the
-  # phone: its own checks, and its table of examples run on the phone's copy.
+  # phone: its own checks. ci-mobile.yml runs the phone's.
   client-core:
     name: Shared rules checks
     needs: scope

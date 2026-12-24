@@ -1,3 +1,5 @@
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -22,8 +24,6 @@ import {
 } from "@/design"
 import {
   displayEventTitle,
-  type ExamOverridesSet,
-  normalizeExamSubjectKey,
   resolveLocale,
   useExamOverrideActions,
   useExamOverrides,
@@ -149,7 +149,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       return
     }
 
-    const subjectKey = normalizeExamSubjectKey(rawTitle)
+    const subjectKey = normalizeSubjectKey(rawTitle)
     const count =
       subjectKey.length > 0 ? (hub.examSubjectCounts?.get(subjectKey) ?? 0) : 0
     if (rawTitle !== undefined && count > 1) {
@@ -168,8 +168,8 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
             onPress: () =>
               applyDismiss(
                 source === "manual-subject" && autoDetected !== true
-                  ? examActions.clearBySubject(rawTitle, event.id)
-                  : examActions.dismissBySubject(rawTitle, event.id),
+                  ? examActions.clearBySubject(subjectKey, event.id)
+                  : examActions.dismissBySubject(subjectKey, event.id),
               ),
           },
           { text: t("common.cancel"), style: "cancel" },

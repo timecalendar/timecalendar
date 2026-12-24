@@ -1,11 +1,10 @@
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 import { useParsedStoredString } from "@/storage"
 
-import {
-  EXAM_OVERRIDES_KEYS,
-  type ExamOverridesSet,
-  parseExamOverrides,
-} from "./exam-overrides"
+import { EXAM_OVERRIDES_KEYS, parseExamOverrides } from "./exam-overrides"
 import {
   clearExamBySubject,
   clearExamByUid,
@@ -25,9 +24,9 @@ export interface ExamOverrideActions {
   markByUid: (uid: string) => boolean
   dismissByUid: (uid: string) => boolean
   clearByUid: (uid: string) => boolean
-  markBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
-  dismissBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
-  clearBySubject: (rawTitleOrKey: string, uidToClear?: string) => boolean
+  markBySubject: (key: SubjectKey, uidToClear?: string) => boolean
+  dismissBySubject: (key: SubjectKey, uidToClear?: string) => boolean
+  clearBySubject: (key: SubjectKey, uidToClear?: string) => boolean
   restoreSnapshot: (snapshot: ExamOverridesSet) => boolean
   failed: boolean
 }
@@ -40,16 +39,12 @@ export function useExamOverrideActions(): ExamOverrideActions {
     dismissByUid: (uid: string) =>
       run("dismissByUid", () => dismissExamByUid(uid)),
     clearByUid: (uid: string) => run("clearByUid", () => clearExamByUid(uid)),
-    markBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("markBySubject", () => markExamBySubject(rawTitleOrKey, uidToClear)),
-    dismissBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("dismissBySubject", () =>
-        dismissExamBySubject(rawTitleOrKey, uidToClear),
-      ),
-    clearBySubject: (rawTitleOrKey: string, uidToClear?: string) =>
-      run("clearBySubject", () =>
-        clearExamBySubject(rawTitleOrKey, uidToClear),
-      ),
+    markBySubject: (key: SubjectKey, uidToClear?: string) =>
+      run("markBySubject", () => markExamBySubject(key, uidToClear)),
+    dismissBySubject: (key: SubjectKey, uidToClear?: string) =>
+      run("dismissBySubject", () => dismissExamBySubject(key, uidToClear)),
+    clearBySubject: (key: SubjectKey, uidToClear?: string) =>
+      run("clearBySubject", () => clearExamBySubject(key, uidToClear)),
     restoreSnapshot: (snapshot: ExamOverridesSet) =>
       run("restoreSnapshot", () => restoreExamOverrides(snapshot)),
     failed,

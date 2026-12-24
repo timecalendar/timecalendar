@@ -1,3 +1,5 @@
+import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
+
 import {
   and,
   calendarEvents,
@@ -19,7 +21,6 @@ import {
   decodePersonalEventRows,
   decodeSyncedEventRows,
   startOfDayInZone,
-  toExamOverridesLookup,
   useCalendarClock,
   useCalendarEventsSnapshot,
   useExamOverrides,

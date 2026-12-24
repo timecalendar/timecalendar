@@ -43,7 +43,7 @@ OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-update
 
 `submit: true` alone builds and uploads in one run.
 
-**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` touching `mobile/**` (not `*.md`) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
+**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` touching `mobile/**` or `client-core/**` (not `*.md`) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
 
 **Local** (iOS needs macOS), from `mobile/`:
 
@@ -66,7 +66,7 @@ Without `ANDROID_KEYSTORE_PATH`, Gradle signs with the debug keystore (dev and E
 
 The client checks on launch without blocking, downloads in the background and applies silently on the next return to foreground. On a device, background and reopen the app to pick an update up.
 
-**Preview.** Pushes to `main` touching `mobile/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
+**Preview.** Pushes to `main` touching `mobile/**` or `client-core/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
 
 **Production.** Dispatch **Mobile updates** with `channel=production` and either `action=publish` (`ref` on `main`, default the last successful preview publish; `rollout` 1 to 100, default 10) or `action=rollback`.
 

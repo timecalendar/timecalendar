@@ -1,10 +1,12 @@
 import {
-  buildSubjectOverride,
-  hasCustomization,
-  normalizeHexColor,
-  rowToSubjectOverride,
   SUBJECT_NOTE_MAX_LENGTH,
   SUBJECT_TITLE_MAX_LENGTH,
+} from "@timecalendar/client-core/limits"
+
+import {
+  buildSubjectOverride,
+  hasCustomization,
+  rowToSubjectOverride,
   type SubjectOverrideRow,
   subjectOverrideToRow,
 } from "./types"
@@ -23,19 +25,6 @@ function row(partial: Partial<SubjectOverrideRow> = {}): SubjectOverrideRow {
     ...partial,
   }
 }
-
-describe("normalizeHexColor", () => {
-  it("accepts six hex digits with or without #, upper-cased", () => {
-    expect(normalizeHexColor("#1565c0")).toBe("#1565C0")
-    expect(normalizeHexColor(" 1565C0 ")).toBe("#1565C0")
-  })
-
-  it("rejects anything else", () => {
-    for (const value of ["", "#FFF", "#GGGGGG", "red", "#1565C0FF", null])
-      expect(normalizeHexColor(value)).toBeUndefined()
-    expect(normalizeHexColor(undefined)).toBeUndefined()
-  })
-})
 
 describe("row mappers", () => {
   it("decodes a row and encodes it back", () => {

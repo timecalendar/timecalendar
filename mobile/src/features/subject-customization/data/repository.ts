@@ -1,3 +1,5 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import {
   and,
   calendarEvents,
@@ -10,7 +12,6 @@ import {
   subjectOverrides,
 } from "@/db"
 
-import { normalizeSubjectKey } from "./normalize"
 import type { SubjectOccurrenceRow } from "./subjects"
 import {
   buildSubjectOverride,

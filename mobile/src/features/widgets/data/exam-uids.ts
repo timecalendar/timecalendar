@@ -1,8 +1,9 @@
+import { isExamType } from "@timecalendar/client-core/exams"
+
 import { calendarEvents, db, inArray, sql, useLiveQuery } from "@/db"
 import {
   decodeSyncedEventRows,
   isExamCalendarEvent,
-  isExamType,
 } from "@/features/calendar/data"
 
 // The calendar domain event does not carry the server `type`, so the widget's

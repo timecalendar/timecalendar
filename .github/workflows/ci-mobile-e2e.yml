@@ -144,7 +144,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        run: pnpm install --frozen-lockfile --filter mobile
+        run: pnpm install --frozen-lockfile --filter "mobile..."
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -272,7 +272,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        run: pnpm install --frozen-lockfile --filter mobile
+        run: pnpm install --frozen-lockfile --filter "mobile..."
 
       # Survives `prebuild --clean` (lives outside the repo); speeds pod install.
       - name: Cache CocoaPods downloads

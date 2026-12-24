@@ -1,12 +1,15 @@
+import {
+  type ExamResolution,
+  type ExamSignals,
+  resolveExamStatus,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { useTranslation } from "react-i18next"
 
 import type { HeaderMenuSection } from "@/components/chrome"
 import { haptics } from "@/design"
 import {
   type EventDetails,
-  type ExamResolution,
-  type ExamSignals,
-  resolveExamStatus,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -79,17 +82,18 @@ export function useExamMenu({
 
   const allSessions = () => {
     if (subject === undefined) return
+    const key = normalizeSubjectKey(subject)
     // A course override that already says `target` is rewritten (it also
     // clears this session's own override); otherwise detection is restored
     // when it agrees, and the course is overridden when it does not.
     const keepsOverride = inherited.isOverridden && inherited.isExam === target
     if (!keepsOverride && inherited.autoDetected === target) {
-      feedback(actions.clearBySubject(subject, event.id))
+      feedback(actions.clearBySubject(key, event.id))
     } else {
       feedback(
         target
-          ? actions.markBySubject(subject, event.id)
-          : actions.dismissBySubject(subject, event.id),
+          ? actions.markBySubject(key, event.id)
+          : actions.dismissBySubject(key, event.id),
       )
     }
   }
