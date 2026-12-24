@@ -7,12 +7,8 @@ import {
 } from "dexie"
 import { copyCutSubjects } from "./cutSubjects"
 import { OutdatedPageError } from "./storeErrors"
-import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
-import {
-  WORKSPACE_TABLES,
-  type WorkspaceRows,
-  type WorkspaceTable,
-} from "./workspaceRows"
+import type { Backend, TableAccess } from "./workspaceBackend"
+import { WORKSPACE_TABLES, type WorkspaceRows } from "./workspaceRows"
 
 // The only file that knows Dexie. A change of `SCHEMA_VERSION` makes every tab
 // still running older code read-only until it is reloaded. A later version may
@@ -20,14 +16,16 @@ import {
 
 export const DATABASE_NAME = "tc-local"
 const SCHEMA_VERSION = 2
-/** Dexie multiplies its versions by ten in the browser's database. */
-const NATIVE_VERSION = SCHEMA_VERSION * 10
 
-type RowTable<T extends WorkspaceTable> = Table<WorkspaceRows[T], string>
+/** A database of rows: this browser's own, or the one of an account. */
+export type DatabaseShape<Rows> = {
+  name: string
+  version: number
+  tables: readonly (keyof Rows & string)[]
+  define: (db: Dexie) => void
+}
 
-const createDatabase = () => {
-  // This store keeps its own copy in memory: a second one would only cost.
-  const db = new Dexie(DATABASE_NAME, { cache: "disabled" })
+const defineLocal = (db: Dexie) => {
   db.version(1).stores({
     calendars: "id, &token",
     subjects: "key",
@@ -43,7 +41,7 @@ const createDatabase = () => {
   // the older code must not write under that key any more. The browser saves all
   // of this with the new version number, or nothing.
   db.version(SCHEMA_VERSION).upgrade(async (transaction) => {
-    const { all, save } = tableAccess(transaction)
+    const { all, save } = tableAccess<WorkspaceRows>(transaction)
     const copies = await copyCutSubjects(await all("timetables"), () =>
       all("subjects"),
     )
@@ -51,14 +49,13 @@ const createDatabase = () => {
       new Map([["subjects", new Map(copies.map((row) => [row.key, row]))]]),
     )
   })
-  return db
 }
 
 // Tables of the transaction itself. With those of `db`, Dexie would have to
 // guess which transaction is running, and can guess wrong between two of them.
-const tableAccess = (transaction: Transaction): TableAccess => {
-  const table = <T extends WorkspaceTable>(name: T) =>
-    transaction.table(name) as RowTable<T>
+const tableAccess = <Rows>(transaction: Transaction): TableAccess<Rows> => {
+  const table = <T extends keyof Rows & string>(name: T) =>
+    transaction.table(name) as Table<Rows[T], string>
   return {
     all: async (name) => table(name).toArray(),
     save: async (writes) => {
@@ -66,7 +63,7 @@ const tableAccess = (transaction: Transaction): TableAccess => {
         const kept = [...rows.values()].filter((row) => row !== null)
         const removed = [...rows].flatMap(([key, row]) => (row ? [] : [key]))
         return [
-          table(name).bulkPut(kept as WorkspaceRows[typeof name][]),
+          table(name).bulkPut(kept as Rows[typeof name][]),
           table(name).bulkDelete(removed),
         ]
       })
@@ -81,26 +78,43 @@ const pause = (milliseconds: number) =>
     setTimeout(resolve, milliseconds)
   })
 
-const isNewer = (database: IDBDatabase) => database.version > NATIVE_VERSION
+/** Opens this browser's own database (`openDatabase`). */
+export const openLocalDatabase = (onOutdated: () => void) =>
+  openDatabase<WorkspaceRows>(
+    {
+      name: DATABASE_NAME,
+      version: SCHEMA_VERSION,
+      tables: WORKSPACE_TABLES,
+      define: defineLocal,
+    },
+    onOutdated,
+  )
 
 /**
- * Opens the browser's database; rejects when the browser refuses. `onOutdated`
- * is called once this page's code is older than the database, or when another
+ * Opens a database; rejects when the browser refuses. `onOutdated` is called
+ * once this page's code is older than the database, and `onDeleted` when another
  * tab deletes it: nothing can be written from here any more.
  */
-export async function openLocalDatabase(
+export async function openDatabase<Rows>(
+  { name: databaseName, version, tables, define }: DatabaseShape<Rows>,
   onOutdated: () => void,
-): Promise<WorkspaceBackend> {
-  const db = createDatabase()
+  onDeleted = onOutdated,
+): Promise<Backend<Rows>> {
+  // The screens keep their own copy in memory: a second one would only cost.
+  const db = new Dexie(databaseName, { cache: "disabled" })
+  define(db)
+  // Dexie multiplies its versions by ten in the browser's database.
+  const isNewer = (database: IDBDatabase) => database.version > version * 10
   let left = false
   const leave = () => {
     left = true
     // Without this option Dexie opens the new database again by itself.
     db.close({ disableAutoOpen: true })
   }
-  db.on("versionchange", () => {
+  db.on("versionchange", ({ newVersion }) => {
     leave()
-    onOutdated()
+    if (newVersion === null) onDeleted()
+    else onOutdated()
     return false
   })
   // Dexie does open it again when the browser closes the connection (cleared
@@ -128,22 +142,18 @@ export async function openLocalDatabase(
       // the browser was still deleting the site data.
       if (!left) await db.open()
       let abort = () => {}
-      const run = db.transaction(
-        "rw",
-        WORKSPACE_TABLES as string[],
-        (transaction) => {
-          // A browser can save half of what a closing page was writing.
-          abort = () => transaction.abort()
-          window.addEventListener("pagehide", abort)
-          // The connection of the transaction itself: nothing can have replaced
-          // it since the check. Rows of the old shape never reach a newer schema.
-          if (isNewer(transaction.idbtrans.db)) {
-            onOutdated()
-            throw new OutdatedPageError()
-          }
-          return work(tableAccess(transaction))
-        },
-      )
+      const run = db.transaction("rw", [...tables], (transaction) => {
+        // A browser can save half of what a closing page was writing.
+        abort = () => transaction.abort()
+        window.addEventListener("pagehide", abort)
+        // The connection of the transaction itself: nothing can have replaced
+        // it since the check. Rows of the old shape never reach a newer schema.
+        if (isNewer(transaction.idbtrans.db)) {
+          onOutdated()
+          throw new OutdatedPageError()
+        }
+        return work(tableAccess<Rows>(transaction))
+      })
       return run.finally(() => window.removeEventListener("pagehide", abort))
     },
     watch: (name, onRows, onError) => {

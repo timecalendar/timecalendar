@@ -62,7 +62,9 @@ export const applySyncResults =
       if (syncedAt !== calendar.lastSyncedAt)
         await tx.keep("timetables", { token: synced.token, events, syncedAt })
       await tx.set("calendars", calendar.id, {
-        name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME,
+        ...(tx.isAccount
+          ? {}
+          : { name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME }),
         lastSyncedAt: syncedAt,
         ...(synced.schoolId ? { schoolId: synced.schoolId } : {}),
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),

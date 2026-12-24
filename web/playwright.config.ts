@@ -30,7 +30,7 @@ export default defineConfig(lyrolabPlaywright, {
     },
     ...(["firefox", "webkit"] as const).map((name) => ({
       name,
-      testMatch: "workspace-storage.spec.ts",
+      testMatch: ["workspace-storage.spec.ts", "account-storage.spec.ts"],
       use: {
         browserName: name,
         viewport: { width: 1440, height: 900 },

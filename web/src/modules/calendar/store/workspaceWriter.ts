@@ -42,6 +42,8 @@ export type ItemChange = { table: ItemTable; key: string } & (
 
 /** What a write can do. Everything it does is saved, or nothing is. */
 export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
+  /** The workspace of an account: a calendar's name is the student's own. */
+  isAccount: boolean
   get: <T extends WorkspaceTable>(
     table: T,
     key: string,
@@ -77,54 +79,71 @@ export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b)
 
+/** Whether two rows hold the same, in any order: an account gives another one. */
+const isSameRow = (a: Fields | undefined, b: Fields) =>
+  a !== undefined &&
+  Object.keys({ ...a, ...b }).every((name) =>
+    same(a[name] ?? null, b[name] ?? null),
+  )
+
 /**
  * The tables with the changes of this transaction, which are sent at its end.
  * Every operation waits for `load` once, then reads and writes in one go: those
  * made on a table at the same time run in the order they were called. One that
  * only writes does not start a read of the table, but waits for one under way.
  */
-function openDraft(tables: TableAccess) {
-  const writes: TableWrites = new Map()
+export function openDraft<Rows>(
+  tables: TableAccess<Rows>,
+  keyOf: (table: keyof Rows & string, row: object) => string,
+) {
+  type Name = keyof Rows & string
+  const writes: TableWrites<Rows> = new Map()
+  const order: [Name, string][] = []
   /** Read once per transaction: nobody else can write meanwhile. */
-  const rows = new Map<WorkspaceTable, Map<string, object | null>>()
-  const loads = new Map<WorkspaceTable, Promise<void>>()
-  const read = async (table: WorkspaceTable) => {
+  const rows = new Map<Name, Map<string, object | null>>()
+  const loads = new Map<Name, Promise<void>>()
+  const read = async (table: Name) => {
     const saved = await tables.all(table)
     rows.set(
       table,
       new Map([
-        ...saved.map((row) => [keyOf(table, row), row] as const),
+        ...saved.map(
+          (row) => [keyOf(table, row as object), row as object] as const,
+        ),
         ...(writes.get(table) ?? []),
       ]),
     )
   }
   return {
     writes,
-    load: (table: WorkspaceTable) => {
+    order,
+    load: (table: Name) => {
       const load = loads.get(table) ?? read(table)
       loads.set(table, load)
       return load
     },
-    loading: (table: WorkspaceTable) => loads.get(table),
-    rowsOf: <T extends WorkspaceTable>(table: T) =>
+    loading: (table: Name) => loads.get(table),
+    rowsOf: <T extends Name>(table: T) =>
       [...(rows.get(table)?.values() ?? [])].filter(
         (row) => row !== null,
-      ) as WorkspaceRows[T][],
-    rowOf: <T extends WorkspaceTable>(table: T, key: string) =>
-      (rows.get(table)?.get(key) ?? undefined) as WorkspaceRows[T] | undefined,
-    write: (table: WorkspaceTable, key: string, row: object | null) => {
+      ) as Rows[T][],
+    rowOf: <T extends Name>(table: T, key: string) =>
+      (rows.get(table)?.get(key) ?? undefined) as Rows[T] | undefined,
+    write: (table: Name, key: string, row: object | null) => {
       const written = writes.get(table) ?? new Map<string, object | null>()
+      if (!written.has(key)) order.push([table, key])
       writes.set(table, written.set(key, row))
       rows.get(table)?.set(key, row)
     },
   }
 }
 
-type Draft = ReturnType<typeof openDraft>
+type Draft = ReturnType<typeof openDraft<WorkspaceRows>>
 
 const recordInto = (
   { load, loading, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
+  isAccount: boolean,
 ): WorkspaceTransaction => {
   const set = (
     table: ItemTable,
@@ -160,6 +179,7 @@ const recordInto = (
     }
   }
   return {
+    isAccount,
     get: async (table, key) => {
       await load(table)
       return rowOf(table, key)
@@ -214,17 +234,17 @@ export async function writeWorkspace<R>(
   work: WorkspaceWork<R>,
   { withTimetables = true } = {},
 ) {
+  const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
-      const draft = openDraft(tables)
-      const unrecorded = recordInto(draft, [])
-      let comparison = await importLegacyBlock(
-        unrecorded,
-        comparisons.get(backend),
-      )
+      const draft = openDraft(tables, keyOf)
+      const unrecorded = recordInto(draft, [], isAccount)
+      let comparison = isAccount
+        ? null
+        : await importLegacyBlock(unrecorded, comparisons.get(backend))
       const search = await fillClassCopies(unrecorded, searches.get(backend))
       const changes: ItemChange[] = []
-      const value = await work(recordInto(draft, changes))
+      const value = await work(recordInto(draft, changes, isAccount))
       // The edit can make room for a calendar of the same block.
       if (comparison?.isWaiting)
         comparison = await importLegacyBlock(
@@ -233,18 +253,23 @@ export async function writeWorkspace<R>(
           comparison.raw,
         )
       const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
-      for (const { key, ...subject } of await copyCutSubjects(
+      const copies = await copyCutSubjects(
         refreshed.filter((row) => row !== null) as TimetableRow[],
         () => unrecorded.all("subjects"),
-      ))
+      )
+      for (const { key, ...subject } of copies)
         await unrecorded.set("subjects", key, subject, { key })
-      await rememberEdits(unrecorded, changes, comparison !== null)
+      if (!isAccount)
+        await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
         for (const { token } of calendars)
           draft.write("timetables", token, null)
       // Every read is over: nothing is waited for between two writes.
-      await tables.save(draft.writes)
+      await tables.save(draft.writes, {
+        order: draft.order,
+        copies: new Set(copies.map(({ key }) => key)),
+      })
       return {
         comparison,
         search,
@@ -252,7 +277,7 @@ export async function writeWorkspace<R>(
         changes,
         withTimetables,
         /** The old block cannot be read, and may hold calendars. */
-        isBlockMissing: !comparison && calendars.length === 0,
+        isBlockMissing: !isAccount && !comparison && calendars.length === 0,
       }
     },
   )
@@ -274,7 +299,7 @@ export const undoWork =
       if (change.type === "remove") {
         await tx.add(table, change.row as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
-        if (same(row, change.row)) await tx.remove(table, key)
+        if (isSameRow(row, change.row)) await tx.remove(table, key)
       } else if (row) {
         const restored = Object.entries(change.before).filter(([name]) =>
           same(row[name], change.after[name]),

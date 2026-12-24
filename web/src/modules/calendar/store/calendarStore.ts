@@ -3,6 +3,11 @@ import { create } from "zustand"
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import {
+  ACCOUNT_STORAGE_KEY,
+  readAccountDatabase,
+  readAccountMarker,
+} from "../../sync/session/accountMarker"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -13,6 +18,7 @@ import type {
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
+  importPreferences,
   PREFERENCES_STORAGE_KEY,
   readPreferences,
   savePreferences,
@@ -48,10 +54,10 @@ import {
 } from "./workspaceView"
 import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
 
-// The student's workspace lives in this browser only. The rows are in the
-// browser's database; this store is the copy the screens read. Nothing writes
-// to the copy: an edit goes to the database, and every tab then reads it back.
-// So a screen never shows an edit that was not saved.
+// The student's workspace, of this browser or of an account (`modules/sync`).
+// The rows are in a database; this store is the copy the screens read. Nothing
+// writes to the copy: an edit goes to the database, and every tab then reads it
+// back. So a screen never shows an edit that was not saved.
 
 /** Where edits are kept: for good, or for this visit only and why. */
 export type StorageMode = "saved" | "blocked" | "full"
@@ -91,9 +97,18 @@ export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
 const { setState, getState } = useWorkspaceStore
 
-type OpenWorkspace = { backend: WorkspaceBackend; close: () => void }
+type ShownWorkspace = {
+  backend: WorkspaceBackend
+  /** Stops showing it. The database stays open until `backend.close`. */
+  stop: () => void
+}
+/** `turn` tells apart the workspaces that this page showed one after another. */
+type OpenWorkspace = ShownWorkspace & { turn: number }
 
+let turns = 0
 let opened: Promise<OpenWorkspace> | null = null
+/** An account that the student did not ask to keep in this browser. */
+let leavesNoTrace = false
 
 type AllRows = { [T in ShownTable]: WorkspaceRows[T][] }
 type ShownTable = Exclude<WorkspaceTable, "meta">
@@ -210,13 +225,28 @@ async function importOldBlock(backend: WorkspaceBackend): Promise<unknown> {
   }
 }
 
-async function openBackend(): Promise<WorkspaceBackend> {
+export const markOutdated = () => setState({ outdated: true })
+
+/** The account kept in this browser, null when it has none. */
+async function openAccountBackend(): Promise<WorkspaceBackend | null> {
+  const { resumeAccount } = await import("../../sync/session/accountSession")
+  return resumeAccount()
+}
+
+/** Opens what this browser keeps: an account, or the workspace without one. */
+export async function openBackend(): Promise<WorkspaceBackend> {
+  const keptIn = readAccountDatabase()
   try {
-    return await openLocalDatabase(() => setState({ outdated: true }))
+    const account = readAccountMarker() && (await openAccountBackend())
+    return account || (await openLocalDatabase(markOutdated))
   } catch (error) {
     reportStoreError("open", error)
     setState({ storage: "blocked" })
-    return createMemoryBackend()
+    const memory = createMemoryBackend()
+    if (!keptIn) return memory
+    // Never what this browser held before, in place of the account.
+    const leave = () => void switchWorkspace()
+    return { ...memory, account: { leavesNoTrace: true, keptIn, leave } }
   }
 }
 
@@ -236,14 +266,103 @@ async function copyInMemory(saved: WorkspaceBackend) {
   return memory
 }
 
-function followOtherTabs(backendNow: () => WorkspaceBackend) {
+/** Calls back when another tab writes `key`. */
+function onOtherTab(key: string, callBack: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === LEGACY_STORAGE_KEY) void importOldBlock(backendNow())
-    if (event.key === PREFERENCES_STORAGE_KEY)
-      setState({ preferences: readPreferences() })
+    if (event.key === key) callBack()
   }
   window.addEventListener("storage", onStorage)
   return () => window.removeEventListener("storage", onStorage)
+}
+
+/** Follows a page that signs in or out in this browser. */
+function followAccount({ account }: WorkspaceBackend) {
+  const check = () => {
+    if (readAccountDatabase() === (account?.keptIn ?? null)) return
+    if (account) account.leave()
+    else void switchWorkspace()
+  }
+  const unfollow = onOtherTab(ACCOUNT_STORAGE_KEY, check)
+  // A page that comes back as it was left heard nothing meanwhile.
+  window.addEventListener("pageshow", check)
+  document.addEventListener("visibilitychange", check)
+  check()
+  return () => {
+    unfollow()
+    window.removeEventListener("pageshow", check)
+    document.removeEventListener("visibilitychange", check)
+  }
+}
+
+/** Shows a workspace of this browser, once the old block is in it. */
+async function showLocal(opened: WorkspaceBackend): Promise<ShownWorkspace> {
+  let backend = opened
+  const unfollow = onOtherTab(
+    LEGACY_STORAGE_KEY,
+    () => void importOldBlock(backend),
+  )
+  const error = await importOldBlock(backend)
+  let view = mirror(backend)
+  try {
+    const hasCalendars = await view.loaded
+    // An outdated page could not import: it does not know that it has none.
+    const isKnown = hasCalendars || !getState().outdated
+    if (error && !hasCalendars && isKnown) {
+      const memory = await copyInMemory(backend)
+      view.stop()
+      backend.close()
+      setState({ storage: failureOf(error) === "full" ? "full" : "blocked" })
+      backend = memory
+      view = mirror(backend)
+      await view.loaded
+    }
+    if (isKnown) view.show()
+  } catch (readError) {
+    reportStoreError("read", readError)
+  }
+  return {
+    backend,
+    stop: () => {
+      unfollow()
+      view.stop()
+    },
+  }
+}
+
+async function showAccount(backend: WorkspaceBackend): Promise<ShownWorkspace> {
+  const view = mirror(backend)
+  try {
+    await view.loaded
+    view.show()
+  } catch (error) {
+    reportStoreError("read", error)
+  }
+  return { backend, stop: view.stop }
+}
+
+async function show(
+  backend: WorkspaceBackend,
+  turn: number,
+): Promise<OpenWorkspace> {
+  leavesNoTrace = backend.account?.leavesNoTrace ?? false
+  if (!leavesNoTrace) importPreferences()
+  const unfollow = [
+    onOtherTab(PREFERENCES_STORAGE_KEY, () => {
+      if (!leavesNoTrace) setState({ preferences: readPreferences() })
+    }),
+  ]
+  const workspace = await (backend.account
+    ? showAccount(backend)
+    : showLocal(backend))
+  unfollow.push(followAccount(backend))
+  return {
+    ...workspace,
+    turn,
+    stop: () => {
+      unfollow.forEach((stop) => stop())
+      workspace.stop()
+    },
+  }
 }
 
 /**
@@ -257,45 +376,41 @@ function followOtherTabs(backendNow: () => WorkspaceBackend) {
 export function openWorkspace(
   open: () => Promise<WorkspaceBackend> = openBackend,
 ): Promise<OpenWorkspace> {
-  opened ??= (async () => {
+  opened ??= (async (turn) => {
     setState({ preferences: readPreferences() })
-    let backend = await open()
-    const unfollow = followOtherTabs(() => backend)
-    const error = await importOldBlock(backend)
-    let view = mirror(backend)
-    try {
-      const hasCalendars = await view.loaded
-      // An outdated page could not import: it does not know that it has none.
-      const isKnown = hasCalendars || !getState().outdated
-      if (error && !hasCalendars && isKnown) {
-        const memory = await copyInMemory(backend)
-        view.stop()
-        backend.close()
-        setState({ storage: failureOf(error) === "full" ? "full" : "blocked" })
-        backend = memory
-        view = mirror(backend)
-        await view.loaded
-      }
-      if (isKnown) view.show()
-    } catch (readError) {
-      reportStoreError("read", readError)
-    }
-    return {
-      backend,
-      close: () => {
-        unfollow()
-        view.stop()
-        backend.close()
-      },
-    }
-  })()
+    return show(await open(), turn)
+  })(turns)
   return opened
+}
+
+/**
+ * Opens another workspace in place of this one, at once empty on the screens.
+ * An edit made meanwhile waits for the new one. `open` gets the one it replaces,
+ * null when the page had not opened any.
+ */
+export function switchWorkspace(
+  open: (
+    previous: WorkspaceBackend | null,
+  ) => Promise<WorkspaceBackend> = openBackend,
+): Promise<OpenWorkspace> {
+  const replaced = opened
+  const next = (async (turn) => {
+    const previous = await replaced?.catch(() => null)
+    previous?.stop()
+    setState({ ...INITIAL, preferences: readPreferences() }, true)
+    const backend = await open(previous?.backend ?? null)
+    previous?.backend.close()
+    return show(backend, turn)
+  })(++turns)
+  opened = next
+  return next
 }
 
 /** Closes the workspace and empties the store (tests). */
 export async function closeWorkspace() {
   const workspace = await opened?.catch(() => null)
-  workspace?.close()
+  workspace?.stop()
+  workspace?.backend.close()
   opened = null
   setState(INITIAL, true)
 }
@@ -311,13 +426,15 @@ export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
 export async function saveEdit<R>(
   work: WorkspaceWork<R>,
 ): Promise<SavedEdit<R> | null> {
-  const { backend } = await openWorkspace()
+  const { backend, turn } = await openWorkspace()
   try {
     const { value, changes } = await write(backend, work)
     return {
       value,
       undo: async () => {
-        await saveEdit(undoWork(changes))
+        // Never into the workspace of somebody else.
+        if ((await openWorkspace()).turn === turn)
+          await saveEdit(undoWork(changes))
       },
     }
   } catch (error) {
@@ -385,7 +502,7 @@ export const workspaceActions = {
   setPreferences: (patch: Partial<WorkspacePreferences>) => {
     const preferences = { ...getState().preferences, ...patch }
     setState({ preferences })
-    savePreferences(preferences)
+    if (!leavesNoTrace) savePreferences(preferences)
   },
   saveSubject: (input: edits.SaveSubjectInput) =>
     saveEdit(edits.saveSubject(input)),

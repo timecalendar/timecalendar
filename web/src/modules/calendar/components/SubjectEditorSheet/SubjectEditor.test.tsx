@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -65,6 +65,24 @@ describe("SubjectEditor", () => {
       customTitle: "Algo",
       emoji: "💻",
       note: "Amphi B",
+    })
+  })
+
+  it("keeps what is typed when data arrives", async () => {
+    const { user, onClose } = renderEditor()
+    const name = renameTo("Alg")
+    await act(() =>
+      writeWorkspace(
+        backend,
+        saveSubject({ rawTitle: TITLE, customTitle: "Elsewhere" }),
+      ),
+    )
+    expect(name).toHaveValue("Alg")
+    await user.type(name, "o")
+    await user.click(save())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(useWorkspaceStore.getState().subjects[KEY]).toMatchObject({
+      customTitle: "Algo",
     })
   })
 

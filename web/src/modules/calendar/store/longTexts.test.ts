@@ -30,10 +30,8 @@ const asSavedBefore = (text: string) =>
 const [FIRST, SECOND] = [`${START}A`, `${START}B`]
 const CUT = asSavedBefore(FIRST)
 const CUT_KEY = normalizeSubjectKey(CUT)
-const [FIRST_KEY, SECOND_KEY] = [FIRST, SECOND].map(normalizeSubjectKey) as [
-  string,
-  string,
-]
+const FIRST_KEY = normalizeSubjectKey(FIRST)
+const SECOND_KEY = normalizeSubjectKey(SECOND)
 
 const RULE = { rawTitle: CUT, customColor: "#2E7D32", note: "PC" }
 const NONE = {

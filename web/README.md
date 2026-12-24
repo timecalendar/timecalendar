@@ -95,6 +95,34 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   one that has the new key. What it writes goes to a mark by id, which counts as
   the newest once it receives its copy.
 
+### With an account
+
+`src/modules/sync/` keeps the data of a signed-in student. No screen opens an
+account yet: without one, a page only looks for `tc_web_account_v1` in
+`localStorage` and loads nothing of this folder's store.
+
+- An account has a database of its own, with its items, what was not sent yet and
+  the texts to offer back, or the same rows in memory when the student did not
+  ask to stay signed in (`store/accountStore.ts`). The sync engine sees a
+  `SyncStorage` (`@timecalendar/client-core/sync`), and the screens keep using
+  `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
+- In memory, nothing of the account is written in the browser, preferences
+  included.
+- The browser's own database is not touched while an account is open.
+  `leaveAccount` puts it back as it was, or erases it with `tc_web_workspace_v1`.
+- A sign-out first empties the tables, then deletes the database: a sleeping tab
+  can hold it open, but has nothing left to show. What could not be deleted is
+  tried again at the next start (`closeLeft`).
+- `createSender` lets one tab at a time talk to the server. The others show what
+  it saves.
+- `store/workspaceRecords.ts` has the names and values that differ between a row
+  of the screens and an item of the account. A field that no screen knows goes
+  through unchanged. The account only knows a cleared field: an undo that takes a
+  field away sends it as cleared.
+- A mark on a class whose key is only of this browser is never sent.
+- `e2e/account-storage.spec.ts` runs the real store in three browsers, in a page
+  without a screen (`e2e/account-page.ts`).
+
 ## Getting started
 
 From the repository root, install the workspace and build the API client types:
