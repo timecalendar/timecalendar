@@ -39,12 +39,12 @@ Repairs, each merged with its own tests. Independent review: the last round of R
 | The name that goes with a new link has no time | #828 | `46369eb0` |
 | Each missed deletion is counted once after a restore | #832 | `167d010d` |
 | The copy set aside stays when a device joins another account | #840 | `f9d0cfb1` |
-| A merged calendar keeps the later edit | #846 | open |
+| A merged calendar keeps the later edit | #846 | `e381cb40` |
 | Deleted texts follow the data they come from | #842 | open, after #824 |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge #846 and #824, then #842 and the stricter judge, then the second half of T54. Then the last round of R2 on all
+**Next action:** merge #824, then #842 and the stricter judge, then the second half of T54. Then the last round of R2 on all
 repairs. The switches stay off until it is clean.
 
 ## Code only
