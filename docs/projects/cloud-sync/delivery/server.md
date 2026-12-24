@@ -45,3 +45,12 @@ the thread "Sign-in setup".
 
 | Setting needed | Purpose | Ticket | Sent to the setup thread |
 | --- | --- | --- | --- |
+
+## Facts from other threads
+
+- T53 is merged as `85e3c7b1` (#743): `pnpm worker up` starts a local Keycloak, a mailbox and stand-ins for Google and Apple, described in
+  `server/README.md`. T16 and T17 run against it, so test tokens are not needed as a replacement.
+- T16: an access token carries several audiences. The guard checks that `app` is in the list.
+- T17: the Apple token is read with the client `account-deletion` through version 2 of Keycloak's route, with the token of the second sign-in,
+  after the same checks as any other token. The role `read-token` is not used. #746 corrects D07, T16 and T17: read them after its merge.
+- Until the repair of `tokens.mjs`: no `--new` with `--method google` or `apple`. Nobody stops the shared login containers.
