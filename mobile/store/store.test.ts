@@ -382,12 +382,12 @@ describe.each(states)("$folder app-privacy.md", ({ folder, withAccount }) => {
     expect(answered).toEqual(declared)
   })
 
-  it("says for each type whether it is linked, once an account exists", () => {
+  it("says for each type whether it is linked", () => {
     for (const [heading, body] of Object.entries(answers))
       expect({
         heading,
         answers: body.match(/^Linked: (Yes|No)$/gm)?.length ?? 0,
-      }).toEqual({ heading, answers: withAccount ? 1 : 0 })
+      }).toEqual({ heading, answers: 1 })
   })
 })
 
