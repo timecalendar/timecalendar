@@ -69,11 +69,15 @@ export type PersonalEventRow = {
   description?: string | null
 }
 
-/** No screen writes one yet. */
+/** One thing to do for a class or an event of the student's own. */
 export type TaskRow = {
   id: string
-  /** A copy of its class, or the id of its personal event. */
-  owner: ClassCopy | string
+  /**
+   * A copy of its class, never rewritten, or the id of its personal event. The id
+   * of a class alone comes from a phone that did not know its class: it finds
+   * none, until the student gives the task to one.
+   */
+  owner: ClassCopy | string | { classId: string }
   text: string
   done: boolean
   /** The order in the list: compared as a text, then by id. */

@@ -43,10 +43,16 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   with the form rules of `@timecalendar/client-core/events`, and
   `useWorkspaceEvents()` puts it among the classes, with a `personalId`. A
   workspace that has personal events and no calendar opens on the timetable.
-  Tasks have their table too, but no screen shows or writes them yet. What a
-  student removes together, such as an event and its tasks, goes in one `work`,
-  so that one undo brings all of it back. Give `tx.add` the whole item: an undo
-  does not remove one that the same `work` changed afterwards.
+- What a student removes together, such as an event and its tasks, goes in one
+  `work`, so that one undo brings all of it back. Give `tx.add` the whole item: an
+  undo does not remove one that the same `work` changed afterwards.
+- A task is a row with an `owner`: a copy of its class, or the id of a personal
+  event. `matchWorkspaceTasks()` finds the owners again at each display, with
+  `@timecalendar/client-core/tasks`, and `store/taskEdits.ts` writes. The page of
+  the tasks shows every row, also one whose owner this version cannot read. Never
+  delete or rewrite a task because its class is not found: the class can come back.
+- The undo of a task is in its list (`useTaskUndo`), not in a toast: the keyboard
+  cannot reach a toast while a dialog is open.
 - A later version of the database may add tables, and never remove one: a tab
   of the previous version can still be open.
 - `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It

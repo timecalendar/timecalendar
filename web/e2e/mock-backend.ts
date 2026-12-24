@@ -27,6 +27,9 @@ const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
 const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+/** What the school changed since, by the url of the calendar and its classes. */
+type Change = "gone" | "moved"
+const changesByUrl = new Map<string, Record<string, Change>>()
 const requestedSyncTokens = new Set<string>()
 let nextUrlTokenId = 1
 
@@ -131,6 +134,25 @@ const sharedEvents = [
   },
 ]
 
+/** The classes of a calendar as the school gives them now. */
+function eventsOf(token: string) {
+  const [url = ""] = [...tokensByUrl].find(([, saved]) => saved === token) ?? []
+  const changes = changesByUrl.get(url) ?? {}
+  const later = (date: string) =>
+    new Date(Date.parse(date) + 2 * 60 * 60_000).toISOString()
+  return sharedEvents
+    .filter(({ uid }) => changes[uid] !== "gone")
+    .map((event) =>
+      changes[event.uid] === "moved"
+        ? {
+            ...event,
+            startsAt: later(event.startsAt),
+            endsAt: later(event.endsAt),
+          }
+        : event,
+    )
+}
+
 function parseJsonRecord(raw: string): Record<string, unknown> {
   const value: unknown = JSON.parse(raw || "{}")
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -151,6 +173,12 @@ const server = createServer((req, res) => {
     }
     if (req.method === "GET" && req.url === "/__test/sync-tokens") {
       res.end(JSON.stringify({ tokens: [...requestedSyncTokens] }))
+      return
+    }
+    if (req.method === "POST" && req.url === "/__test/changes") {
+      const { url, changes } = parseJsonRecord(raw)
+      changesByUrl.set(url as string, changes as Record<string, Change>)
+      res.end(JSON.stringify({ ok: true }))
       return
     }
     if (req.method === "GET" && req.url === "/schools") {
@@ -207,7 +235,7 @@ const server = createServer((req, res) => {
             schoolName: "Université Claude Bernard Lyon 1",
             lastUpdatedAt: new Date().toISOString(),
           },
-          events: sharedEvents,
+          events: eventsOf(token),
         }))
       res.end(JSON.stringify(matched))
       return

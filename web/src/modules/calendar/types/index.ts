@@ -1,4 +1,5 @@
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
@@ -107,6 +108,10 @@ export type WorkspaceEvent = CalendarEventData & {
   isCustomized?: boolean
   /** Tri-state local exam resolution (occurrence > subject > auto). */
   examResolution?: ExamResolution
+  /** The timetable leaves it out: it is hidden, or its calendar is. */
+  isHidden?: boolean
+  /** Its tasks; absent without any. */
+  taskCount?: TaskCount
 }
 
 export type * from "./workspace"

@@ -6,8 +6,9 @@ import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { countTasksLeftBy } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { workspaceActions } from "../../store/calendarStore"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
 import { CalendarListItemUI } from "./CalendarListItemUI"
@@ -33,7 +34,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
-  const [lastRemoveName, setLastRemoveName] = useState("")
+  const [removed, setRemoved] = useState({ name: "", taskCount: 0 })
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const headingId = useId()
 
@@ -102,7 +103,18 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
           setPending({ type: "recolor", calendar }),
         )}
         onRemove={fromMenu((calendar) => {
-          setLastRemoveName(calendar.name)
+          const { tasks, eventCache, personalEvents } =
+            useWorkspaceStore.getState()
+          setRemoved({
+            name: calendar.name,
+            taskCount: countTasksLeftBy(
+              calendar.id,
+              tasks,
+              calendars,
+              eventCache,
+              personalEvents,
+            ),
+          })
           setPending({ type: "remove", calendar })
         })}
       />
@@ -128,9 +140,8 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
 
       <RemoveCalendarSheetUI
         open={pending?.type === "remove"}
-        name={
-          pending?.type === "remove" ? pending.calendar.name : lastRemoveName
-        }
+        name={removed.name}
+        taskCount={removed.taskCount}
         onCancel={() => setPending(null)}
         onConfirm={() => void confirmRemove()}
       />

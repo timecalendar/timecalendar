@@ -6,6 +6,7 @@ import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
 import { useIsMobile } from "../../business/useIsMobile"
 import { useNow } from "../../business/useNow"
 import { usePersonalEventForm } from "../../business/usePersonalEventForm"
+import { useTaskEditing } from "../../business/useTaskEditing"
 import { useTimetableNavigation } from "../../business/useTimetableNavigation"
 import { useTimetableShortcuts } from "../../business/useTimetableShortcuts"
 import { useWorkspaceDialogs } from "../../business/useWorkspaceDialogs"
@@ -33,7 +34,8 @@ export function OpenedWorkspace() {
   const now = useNow()
   const preferences = useWorkspaceStore((state) => state.preferences)
   const { setPreferences } = workspaceActions
-  const workspace = useWorkspaceEvents()
+  const taskEditing = useTaskEditing()
+  const workspace = useWorkspaceEvents(taskEditing.edited)
   const { events, calendars, hidden, marks, hasTimetable, showCalendarNames } =
     workspace
   const goneExams = useMemo(() => collectGoneExams(marks, now), [marks, now])
@@ -105,6 +107,8 @@ export function OpenedWorkspace() {
               onAddCalendar={() => dialogs.openAddDialog("school")}
               onOpenSubjects={dialogs.openSubjects}
               onOpenHidden={dialogs.openHidden}
+              taskCount={workspace.openTaskCount}
+              onOpenTasks={dialogs.openTasks}
             />
           )}
           <Box
@@ -147,6 +151,9 @@ export function OpenedWorkspace() {
           distinctSubjects={workspace.distinctSubjects}
           hidden={hidden}
           events={events}
+          tasks={workspace.tasks}
+          taskEvents={workspace.taskEvents}
+          taskEditing={taskEditing}
           now={now}
           showCalendarNames={showCalendarNames}
           onAdded={onAdded}
@@ -157,6 +164,8 @@ export function OpenedWorkspace() {
           form={personalEventForm}
           onPlaced={navigation.goTo}
           mainRef={timetableRef}
+          tasks={workspace.tasks}
+          taskEditing={taskEditing}
         />
       </TimetableScreenUI>
       {hasTimetable && (

@@ -309,13 +309,16 @@ export const changePersonalEvent =
     return true
   }
 
-/** Removes an event. False when it no longer exists. */
+/**
+ * Removes an event with its tasks, in one edit: one undo brings back all of them.
+ * False when it no longer exists.
+ */
 export const removePersonalEvent =
   (id: string): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await tx.get("personalEvents", id))) return false
-    // The tasks of the event are to be removed here, so that one undo brings
-    // back both.
+    for (const task of await tx.all("tasks"))
+      if (task.owner === id) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)
     return true
   }
