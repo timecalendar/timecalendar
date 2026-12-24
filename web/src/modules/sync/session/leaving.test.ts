@@ -106,6 +106,28 @@ afterEach(async () => {
   await emptyBrowser()
 })
 
+it("erases the calendar that was added, though a page saw the account before it was joined", async () => {
+  const [tab, late] = [await open(), await open()]
+  await tab.note("Algo", "Before")
+  await tab.signIn("A")
+  removeCookie()
+  let read = 0
+  const { asleep, wake } = sleepAt(
+    late,
+    (step, name) =>
+      step === "transaction" && name !== DATABASE_NAME && (read += 1) === 2,
+  )
+  const slow = late.reload()
+  await asleep
+  await tab.join()
+  await tab.signOut(() => refuse(tab, isLocal))
+  expect(tab.state().left?.isCleaned).toBe(false)
+  wake()
+  await slow
+  expect(late.workspace().status).toBe("ready")
+  expect(await late.notes()).toEqual([])
+})
+
 describe("the cookie of a sign-out", () => {
   it.each([
     ["says nothing", () => {}],

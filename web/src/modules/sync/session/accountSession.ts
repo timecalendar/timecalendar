@@ -701,8 +701,8 @@ async function open(): Promise<WorkspaceBackend> {
     }
     if (found) {
       // It was never joined, unless another page does it now.
-      const ending = await endKept(found.kept, found.state!.revision)
-      if (ending) await finish(found.kept, ending)
+      const ended = await endKept(found.kept, found.state!.revision)
+      if (ended) await finish(found.kept, ended.ending)
       continue
     }
     if (shown === "local" || !isOffered) return openOwnBackend()
