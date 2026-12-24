@@ -6,7 +6,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **status** | **string** | &#x60;none&#x60;: this person never started an account. &#x60;closed&#x60;: it was deleted, and its login is about to be. | [default to undefined]
-**account** | [**AccountSummary**](AccountSummary.md) | Null unless &#x60;status&#x60; is &#x60;open&#x60;. | [default to undefined]
+**account** | [**AccountSummary**](AccountSummary.md) |  | [default to undefined]
 **person** | **string** | The person of the token, as an opaque text. Not kept on a device after joining. | [default to undefined]
 
 ## Example

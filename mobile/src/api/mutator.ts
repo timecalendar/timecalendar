@@ -40,6 +40,7 @@ const DEFAULT_TIMEOUT_MS = 15000
 const CONTACT_PATH = "/contact"
 const EXPORT_GUIDES_PATH = "/v1/export-guides"
 const EXPORT_GUIDES_MAX_BODY_BYTES = 512 * 1024
+const CLOSED_ACCOUNTS_PATH = "/v1/closed-accounts/"
 const inFlightControllers = new Set<AbortController>()
 
 export function cancelInFlightApiRequests(): void {
@@ -93,6 +94,19 @@ const parseBody = async (
   }
 }
 
+// The routes of accounts and sync carry what a student typed, and access tokens.
+// Development logs name their route only, without the id in the address.
+const getAccountRoute = (pathname: string): string | undefined => {
+  if (pathname.startsWith(CLOSED_ACCOUNTS_PATH)) {
+    return `${CLOSED_ACCOUNTS_PATH}{id}`
+  }
+  return ["/v1/account", "/v1/sync"].some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  )
+    ? pathname
+    : undefined
+}
+
 type InternalApiResponse = ApiResponse<unknown>
 
 const durationBucket = (milliseconds: number): string => {
@@ -117,9 +131,12 @@ const request = async (
     pathname === "/v1/calendars/delete" ||
     pathname === "/notification-subscription" ||
     pathname === "/notification-subscription/unsubscribe"
+  const accountRoute = getAccountRoute(pathname)
+  const loggedPath = accountRoute ?? pathname
   const redactPayload =
     __DEV__ &&
-    (pathname === CONTACT_PATH ||
+    (accountRoute !== undefined ||
+      pathname === CONTACT_PATH ||
       sensitiveMigrationReport ||
       sensitiveTokenPath)
   const sensitiveExportGuide = pathname === EXPORT_GUIDES_PATH
@@ -127,7 +144,7 @@ const request = async (
   let responseStatus: number | undefined
 
   if (__DEV__ && !sensitiveExportGuide) {
-    if (redactPayload) console.log(`[api] → ${method} ${pathname}`)
+    if (redactPayload) console.log(`[api] → ${method} ${loggedPath}`)
     else console.log(`[api] → ${method} ${fullUrl}`, options.body ?? "")
   }
 
@@ -166,7 +183,7 @@ const request = async (
           `[api] ← ${method} ${EXPORT_GUIDES_PATH} status=${response.status} duration=${durationBucket(Date.now() - startedAt)} outcome=response`,
         )
       } else if (redactPayload)
-        console.log(`[api] ← ${response.status} ${method} ${pathname}`)
+        console.log(`[api] ← ${response.status} ${method} ${loggedPath}`)
       else
         console.log(
           `[api] ← ${response.status} ${method} ${fullUrl}`,

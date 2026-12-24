@@ -13,7 +13,8 @@ export const INSTANT: ApiPropertyOptions = {
 }
 
 export const EXAM: ApiPropertyOptions = {
-  enum: ["yes", "no"],
+  type: String,
+  enum: ["yes", "no", null],
   nullable: true,
   description: "Null: decided by the title, as without an account.",
 }

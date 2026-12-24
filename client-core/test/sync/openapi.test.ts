@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs"
 import { Ajv } from "ajv"
 import { describe, expect, it } from "vitest"
-import type {
-  AnyRecord,
-  SyncAnswer,
-  SyncRequest,
+import {
+  type AnyRecord,
+  getPerson,
+  type SyncAnswer,
+  type SyncRequest,
 } from "../../src/sync/contract"
 import { EXAMPLES } from "./examples"
 
@@ -21,32 +22,28 @@ const document = JSON.parse(
   ),
 ) as { paths: Record<string, Record<string, Route>> }
 
-/**
- * OpenAPI 3.0 says `nullable` where JSON Schema says "or null". With `isClosed`,
- * a name that the document does not have is an error.
- */
-const toJsonSchema = (value: unknown, isClosed: boolean): unknown => {
-  if (Array.isArray(value))
-    return value.map((item) => toJsonSchema(item, isClosed))
+/** A name that the document does not have becomes an error. */
+const close = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(close)
   if (typeof value !== "object" || value === null) return value
-  const { nullable, ...rest } = value as Json
-  const schema = Object.fromEntries(
-    Object.entries(rest).map(([key, child]) => [
-      key,
-      toJsonSchema(child, isClosed),
-    ]),
+  const schema: Json = Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [key, close(child)]),
   )
-  if (isClosed && schema["type"] === "object" && schema["properties"])
-    schema["additionalProperties"] = false
-  return nullable === true ? { anyOf: [schema, { type: "null" }] } : schema
+  return schema["type"] === "object" && schema["properties"]
+    ? { ...schema, additionalProperties: false }
+    : schema
 }
 
+/**
+ * Ajv reads `nullable` as OpenAPI 3.0 does: null needs a `type` beside it, and
+ * its place in an `enum`. It throws on a `nullable` without a type.
+ */
 const createChecker = (isClosed: boolean) => {
   const ajv = new Ajv({
     strict: false,
     allErrors: true,
     validateFormats: false,
-  }).addSchema(toJsonSchema(document, isClosed) as Json, "openapi")
+  }).addSchema((isClosed ? close(document) : document) as Json, "openapi")
   return (pointer: string, message: unknown): string[] => {
     const validate = ajv.getSchema(`openapi#${pointer}`)
     if (!validate) throw new Error(`Not in the document: ${pointer}`)
@@ -75,7 +72,29 @@ const syncMessages = EXAMPLES.flatMap((example) =>
     : [],
 )
 
+const findNullables = (value: unknown, path: string): [string, Json][] => {
+  if (typeof value !== "object" || value === null) return []
+  const schema = value as Json
+  return [
+    ...(schema["nullable"] === true ? [[path, schema] as [string, Json]] : []),
+    ...Object.entries(schema).flatMap(([key, child]) =>
+      findNullables(child, `${path}/${key}`),
+    ),
+  ]
+}
+
 describe("openapi/openapi.json", () => {
+  it("accepts null wherever it says nullable", () => {
+    const nullables = findNullables(document, "")
+    expect(nullables.length).toBeGreaterThan(0)
+    const refusing = nullables.filter(
+      ([, schema]) =>
+        typeof schema["type"] !== "string" ||
+        (Array.isArray(schema["enum"]) && !schema["enum"].includes(null)),
+    )
+    expect(refusing.map(([path]) => path)).toEqual([])
+  })
+
   it.each(EXAMPLES)("accepts $route $status: $name", (example) => {
     const [method = "", path = ""] = example.route.split(" ")
     const route = document.paths[path]?.[method.toLowerCase()]
@@ -93,6 +112,19 @@ describe("openapi/openapi.json", () => {
         example.answer,
       ),
     ).toEqual([])
+  })
+
+  it("accepts the person that `getPerson` names, and no other form", () => {
+    const person = getPerson("https://login.example.test/realm", "abc")
+    const isStart = (body: unknown) =>
+      check("/components/schemas/StartAccountRequest", body)
+    const isState = (body: unknown) =>
+      check("/components/schemas/AccountState", body)
+
+    expect(isStart({ person })).toEqual([])
+    expect(isState({ status: "none", account: null, person })).toEqual([])
+    for (const wrong of [person.toUpperCase(), person.slice(1), null])
+      expect(isStart({ person: wrong })).not.toEqual([])
   })
 
   // The messages leave the values open, for a newer app. `SyncFieldsByKind` has

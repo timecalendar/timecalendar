@@ -41,7 +41,7 @@ export class Calendar {
   school?: School
 
   @RelationId((calendar: Calendar) => calendar.school)
-  schoolId?: string
+  schoolId?: string | null
 
   @Column()
   @Index("IDX_calendar_lastUpdatedAt")

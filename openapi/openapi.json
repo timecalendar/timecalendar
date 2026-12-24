@@ -3409,7 +3409,6 @@
             "description": "`none`: this person never started an account. `closed`: it was deleted, and its login is about to be."
           },
           "account": {
-            "nullable": true,
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AccountSummary"
@@ -4024,7 +4023,6 @@
             "description": "By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared."
           },
           "calendar": {
-            "nullable": true,
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CalendarForPublic"

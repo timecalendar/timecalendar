@@ -39,9 +39,6 @@ export interface AccountState {
      * `none`: this person never started an account. `closed`: it was deleted, and its login is about to be.
      */
     'status': AccountStateStatusEnum;
-    /**
-     * Null unless `status` is `open`.
-     */
     'account': AccountSummary | null;
     /**
      * The person of the token, as an opaque text. Not kept on a device after joining.
@@ -812,9 +809,6 @@ export interface SyncLiveRecord {
      * By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
      */
     'fields': { [key: string]: any; };
-    /**
-     * Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it.
-     */
     'calendar'?: CalendarForPublic | null;
 }
 /**

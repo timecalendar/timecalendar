@@ -10,6 +10,7 @@ design is in [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/d
 | `account/deletion`                | Delete an account, end the other sessions, say whether an account was deleted |
 | `account/errors`                  | The one shape of an error, and every code                                     |
 | `sync/controllers`, `sync/models` | `POST /v1/sync` and its messages                                              |
+| `sync/body`                       | The reader of the body of `/v1/sync`: 1 MB, and errors in our shape           |
 | `sync/kinds`                      | One file for each kind of data                                                |
 | `sync/calendars`                  | The link between an account and the calendars of the server                   |
 | `client-configuration`            | What an app may offer                                                         |
@@ -22,6 +23,8 @@ design is in [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/d
    `new AccountException("OTHER_ACCOUNT")` before reading anything. `POST /v1/account` names the `person` instead, because there is
    no account yet.
 4. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
+
+5. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
 
 A module with a signed-in route imports `AccountIdentityModule`.
 
@@ -61,7 +64,11 @@ The names of the metrics are in `config/observability/account-metrics.ts`.
 | `sync_accepted`        | The changes already applied, with their result                            |
 | `client_version_limit` | The lowest app versions, one row for `sync` and one for `signIn`          |
 
-**A new table with an `accountId` needs a foreign key to `account` with `ON DELETE CASCADE`.** `account/account-tables.test.ts`
-fails without it.
+**A new table that belongs to an account needs a foreign key to `account` with `ON DELETE CASCADE`.** `account/account-tables.test.ts`
+reads the schema after every migration, and fails without it. A column that names an account and must outlive it goes in the list of
+that test, with the reason.
+
+The id in `/v1/closed-accounts/{id}` never reaches a trace: `config/observability/clean-paths.ts`. Another route with such an id goes
+there too.
 
 `bigint` columns come back as numbers from an entity, and as text from a raw query.

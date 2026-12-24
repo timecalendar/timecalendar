@@ -2,9 +2,9 @@ import { Matches } from "class-validator"
 import {
   ApiExtraModels,
   ApiProperty,
-  getSchemaPath,
   type ApiPropertyOptions,
 } from "@nestjs/swagger"
+import { nullableRef, type OrNull } from "modules/shared/helpers/nullable-ref"
 
 export class AccountSummary {
   @ApiProperty({
@@ -50,11 +50,10 @@ export class AccountState {
   status: "none" | "open" | "closed"
 
   @ApiProperty({
-    nullable: true,
-    allOf: [{ $ref: getSchemaPath(AccountSummary) }],
+    ...nullableRef(AccountSummary),
     description: "Null unless `status` is `open`.",
   })
-  account: AccountSummary | null
+  account: OrNull<AccountSummary>
 
   @ApiProperty({
     ...PERSON,

@@ -38,4 +38,4 @@ pnpm generate:api-clients --from-document
 
 `openapi/dart` stays as it is while the old app lives. To write it again, start
 the server, install Flutter, Maven and jq, then run `./generate-openapi-client.sh`
-in this folder.
+in this folder. It writes no other client, and refuses `-t js`.
