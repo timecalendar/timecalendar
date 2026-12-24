@@ -148,7 +148,6 @@ describe("the question", () => {
       ]),
     )
     expect(result.sheet).toBeNull()
-    expect(result.doNotAdd).toEqual([])
     expect(does(result.add)).toEqual(["put"])
     expect(after.queue).toEqual([])
     expect(after.records).toHaveLength(2)

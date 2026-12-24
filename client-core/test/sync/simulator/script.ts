@@ -14,6 +14,27 @@ export type Busy = {
   readonly value?: string
 }
 
+export type SignIn = {
+  a: "signIn"
+  d: number
+  account: number
+  choice: "add" | "doNotAdd" | "cancel"
+  /** What happens while the sheet is on the screen. */
+  under?: Under
+  fates?: readonly Fate[]
+}
+
+/** Under the sheet that asks to join an account. */
+export type Under =
+  /** Another tab: the session is now the one of this person. */
+  | { a: "session"; account: number }
+  | Extract<
+      Action,
+      {
+        a: "add" | "edit" | "delete" | "sync" | "restoreServer" | "backUpServer"
+      }
+    >
+
 export type Action =
   | { a: "add"; d: number; kind: number; n: number }
   | {
@@ -59,8 +80,10 @@ export type Action =
     }
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }
-  | { a: "signIn"; d: number; account: number; choice: "add" | "doNotAdd" }
+  | SignIn
   | { a: "signOut"; d: number; mode: "keep" | "remove" | "ended" }
+  /** The data from before joining, on a device that signed out. */
+  | { a: "putBack"; d: number }
   /** The app is killed at its nth next step. */
   | { a: "kill"; d: number; after: number }
   /** A copy of the device, at once or from the last backup. */
@@ -80,7 +103,8 @@ export type Action =
   | { a: "clock"; d: number; minutes: number }
   | { a: "wait"; hours: number }
   | { a: "backUpServer" }
-  | { a: "restoreServer" }
+  /** From the last backup, or from an older one. */
+  | { a: "restoreServer"; back?: number }
   /** 180 days pass for the memory of the changes. */
   | { a: "forget" }
 
@@ -157,6 +181,20 @@ const DRAWS: {
     const { kind, n, field: name } = field(random)
     return { busy: { before: random.upTo(3), kind, n, field: name } }
   }
+  const under = (random: Random): Under => {
+    const a = random.pick([
+      "session",
+      "add",
+      "edit",
+      "delete",
+      "sync",
+      "restoreServer",
+    ] as const)
+    if (a === "session") return { a, account: random.upTo(1) }
+    if (a === "restoreServer") return { a }
+    if (a === "sync") return { a, ...device(random), fates: [] }
+    return a === "edit" ? { a, ...field(random) } : { a, ...item(random) }
+  }
   const tab = (random: Random) => (random.isTrue(0.25) ? { tab: 1 } : {})
   return {
     add: [8, item],
@@ -221,7 +259,16 @@ const DRAWS: {
       (random) => ({
         ...device(random),
         account: random.upTo(1),
-        choice: random.pick(["add", "doNotAdd"] as const),
+        choice: random.pick([
+          "add",
+          "add",
+          "add",
+          "doNotAdd",
+          "doNotAdd",
+          "cancel",
+        ] as const),
+        ...(random.isTrue(0.3) && { under: under(random) }),
+        ...(random.isTrue(0.2) && { fates: fates(random) }),
       }),
     ],
     signOut: [
@@ -231,6 +278,7 @@ const DRAWS: {
         mode: random.pick(["keep", "remove", "ended"] as const),
       }),
     ],
+    putBack: [1, device],
     kill: [4, (random) => ({ ...device(random), after: random.upTo(12) })],
     clone: [1, device],
     backUp: [2, device],
@@ -252,7 +300,10 @@ const DRAWS: {
     ],
     wait: [2, (random) => ({ hours: random.pick([0.1, 1, 24, 400]) })],
     backUpServer: [2, nothing],
-    restoreServer: [2, nothing],
+    restoreServer: [
+      2,
+      (random) => (random.isTrue(0.3) ? { back: 1 + random.upTo(2) } : {}),
+    ],
     forget: [1, nothing],
   }
 })()
@@ -270,6 +321,14 @@ const MUTABLE: readonly ActionName[] = [
   "move",
 ]
 
+const ABOUT_ACCOUNTS: ReadonlySet<ActionName> = new Set([
+  "signIn",
+  "signOut",
+  "putBack",
+  "backUpServer",
+  "restoreServer",
+])
+
 /**
  * Each script uses few kinds and leaves out some actions, so that the devices
  * meet on the same items.
@@ -286,11 +345,15 @@ export function drawScript(
   const names = (Object.keys(DRAWS) as ActionName[]).filter(
     (name) => !muted.has(name),
   )
-  const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
+  // Some scripts are about the account itself: restores in a row, and joining.
+  const isAboutAccounts = random.isTrue(0.35)
+  const weightOf = (name: ActionName) =>
+    DRAWS[name][0] * (isAboutAccounts && ABOUT_ACCOUNTS.has(name) ? 4 : 1)
+  const total = names.reduce((sum, name) => sum + weightOf(name), 0)
   const draw = (): Action => {
     let left = random.next() * total
     const name =
-      names.find((one) => (left -= DRAWS[one][0]) < 0) ?? ("sync" as const)
+      names.find((one) => (left -= weightOf(one)) < 0) ?? ("sync" as const)
     return { a: name, ...DRAWS[name][1](random) } as Action
   }
   const kinds = [0, 1, 2, 3, 4, 5].filter(() => random.isTrue())
@@ -347,7 +410,8 @@ export async function shorten(
         actions: best.actions.with(index, { ...action, ...changed }),
       })
     if ("busy" in action) await at({ busy: undefined })
-    if ("fates" in action && action.fates.length > 0) await at({ fates: [] })
+    if ("fates" in action && action.fates?.length) await at({ fates: [] })
+    if ("under" in action) await at({ under: undefined })
   }
   return best
 }

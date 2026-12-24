@@ -160,13 +160,13 @@ type Side = {
   /** Lost with a reason, before they reached the account. */
   givenUp: Set<string>
   dead: Set<string>
-  deadAtBackUp: Set<string>
+  /** At each backup of the server: what was deleted, and what was reached. */
+  backUps: Pick<Side, "dead" | "reached">[]
   live: Dump
   /** The last fields of each deleted item. */
   last: Map<string, Fields>
   /** Every item that was live once, by its key, but for what a restore took. */
   reached: Set<string>
-  reachedAtBackUp: Set<string>
   /** The texts of the offers that a student took: every device has the item. */
   givenBack: string
   /** The offers of the devices that are signed out at the end. */
@@ -216,11 +216,10 @@ export class Judge {
     allowed: new Set(),
     givenUp: new Set(),
     dead: new Set(),
-    deadAtBackUp: new Set(),
+    backUps: [],
     live: new Map(),
     last: new Map(),
     reached: new Set(),
-    reachedAtBackUp: new Set(),
     givenBack: "",
     offeredOut: "",
   }))
@@ -708,6 +707,92 @@ export class Judge {
       this.#side(account).allowed.add(name)
   }
 
+  /** Emptied subjects and marks go up without a question: nobody typed them. */
+  allowsEmptied(account: number, dump: Dump): void {
+    const isEmptied = ({ kind, fields }: LocalRecord) =>
+      (kind === "subject" || kind === "classMark") &&
+      Object.entries(fields).every(
+        ([name, value]) =>
+          ["rawTitle", "class"].includes(name) || value === null || !value,
+      )
+    this.allows(
+      account,
+      new Map([...dump].filter(([, record]) => isEmptied(record))),
+    )
+  }
+
+  /**
+   * The data of a device went into an account that it joins. From now on that
+   * account may not lose it. Nobody typed it there: it only fills.
+   */
+  added(device: number, account: number, live: Dump, after: Dump): void {
+    this.#see(after)
+    const pending = this.#pendingOf(device)
+    const side = this.#side(account)
+    for (const [key, record] of after) {
+      const name = this.#nameOf(key, record)
+      side.known.add(name)
+      for (const [field, one] of Object.entries(record.fields)) {
+        const what = `${name}.${field}`
+        const value = encode(one)
+        const isTheirs = this.#fieldsOf(live, name)?.[field] !== undefined
+        if (isTheirs || value === NOTHING) continue
+        const writes = this.#writes.get(what) ?? []
+        if (pending.writes.get(what)?.value === value) continue
+        const known = writes.findLast(
+          (write) =>
+            write.value === value &&
+            (write.account === null || write.account === account),
+        )
+        const write: Write = known ?? {
+          what,
+          key,
+          at: this.#now(),
+          value,
+          previous: null,
+          device,
+          account,
+          isFill: true,
+          replaced: null,
+          isUncertain: false,
+          isClockChanged: false,
+          isSent: false,
+          isIdForgotten: false,
+          isCompared: false,
+          isTakenAway: false,
+          isSentAgain: false,
+          excuse: null,
+        }
+        if (!known) this.#writes.set(what, [...writes, write])
+        if (write.account === null) {
+          write.account = account
+          write.isFill = true
+        }
+        pending.writes.set(what, write)
+      }
+    }
+  }
+
+  /**
+   * The same student starts an account again that a restore erased, or joins the
+   * one that another device started. The account keeps the values it has.
+   */
+  startedAgain(device: number, account: number, after: Dump): void {
+    const { writes, deletions } = this.#pendingOf(device)
+    const { dead } = this.#side(account)
+    for (const [what, write] of writes) {
+      if (this.#valueIn(after, what) === write.value) {
+        write.isFill = true
+        continue
+      }
+      writes.delete(what)
+      if (!dead.has(write.key)) this.#excuse([write], "joined")
+    }
+    for (const deletion of deletions)
+      this.#excuseDeletion(deletion, "restoredItem")
+    deletions.clear()
+  }
+
   remember = (device: number): Pending => copyOf(this.#pendingOf(device))
 
   copied(to: number, from: number, pending: Pending, dump: Dump): void {
@@ -834,21 +919,25 @@ export class Judge {
   // --- The server ------------------------------------------------------------
 
   backedUp(): void {
-    for (const side of this.#sides) {
-      side.deadAtBackUp = new Set(side.dead)
-      side.reachedAtBackUp = new Set(side.reached)
-    }
+    for (const { dead, reached, backUps } of this.#sides)
+      backUps.push({ dead: new Set(dead), reached: new Set(reached) })
   }
 
-  /** `ahead`: the devices that can give back what the server forgot. */
+  /**
+   * `ahead`: the devices that can give back what the server forgot. `back`: 0 for
+   * the last backup.
+   */
   serverRestored(
     account: number,
     dump: Dump,
     devices: readonly Dump[],
     ahead: readonly Giver[],
+    back: number,
   ): void {
     this.#restored.add(account)
     const side = this.#side(account)
+    const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
+    if (!backUp) throw new Error("A restore needs a backup")
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -884,15 +973,15 @@ export class Judge {
     for (const deletion of this.#deletions)
       if (
         deletion.account === account &&
-        !side.deadAtBackUp.has(deletion.key) &&
+        !backUp.dead.has(deletion.key) &&
         !isWaiting(deletion)
       ) {
         // The account had it: what happened to its device no longer matters.
         if (side.dead.has(deletion.key)) deletion.excuse = null
         this.#excuseDeletion(deletion, "restoredItem")
       }
-    side.dead = new Set(side.deadAtBackUp)
-    side.reached = new Set(side.reachedAtBackUp)
+    side.dead = new Set(backUp.dead)
+    side.reached = new Set(backUp.reached)
     side.live = dump
     for (const write of [...this.#writes.values()].flat())
       if (write.isClockChanged && this.#isForgotten(write))

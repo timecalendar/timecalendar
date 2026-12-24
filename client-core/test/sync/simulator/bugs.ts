@@ -6,9 +6,7 @@ import { type Plugin, runnerImport } from "vite"
 
 const ENGINE = "src/sync/engine"
 const SERVER = "test/sync/simulator/server.ts"
-/** T54 plants the bugs of these two in src/sync/comparison. */
-const COMPARISON = "test/sync/simulator/compare.ts"
-const COMMON_POINT = "test/sync/simulator/commonPoint.ts"
+const COMPARISON = "src/sync/comparison"
 
 type Patch = readonly [file: string, find: string, replace: string]
 export type Bug = {
@@ -52,7 +50,11 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     what: "`seen` stays above the restore point",
     research: ["F3T/noCap", "F2/noCap"],
     patches: [
-      [COMMON_POINT, "seen: Math.min(row.seen, commonPoint)", "seen: row.seen"],
+      [
+        `${COMPARISON}/history.ts`,
+        "seen: Math.min(row.seen, commonPoint)",
+        "seen: row.seen",
+      ],
     ],
   },
   {
@@ -117,7 +119,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     research: ["F3T/noRepair", ...inThree("noRepair")],
     patches: [
       [
-        COMPARISON,
+        `${COMPARISON}/history.ts`,
         "memory.position > commonPoint",
         "memory.position > commonPoint && false",
       ],
@@ -129,9 +131,9 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     research: inThree("absent"),
     patches: [
       [
-        COMPARISON,
-        'repair(local, "create", Object.keys(local.fields))',
-        'add.push({ do: "remove", kind: local.kind, record: local.record })',
+        `${COMPARISON}/items.ts`,
+        "      plan.rows.set(key, [repair, ...rows])\n",
+        "      plan.remove(key)\n",
       ],
     ],
   },
@@ -140,7 +142,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     what: "a comparison creates again, under a new id, an item already waiting",
     research: inBoth("createId"),
     patches: [
-      [COMPARISON, "if (creation) {", "if (creation && rows.length === 0) {"],
+      [`${COMPARISON}/items.ts`, "    if (!creation) {", "    if (true) {"],
     ],
   },
   {
@@ -590,6 +592,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "repairHidesInComparison",
+    what: "the same, when the deletion comes with a full download",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "rows.filter(({ at }) => at !== null)",
+        "rows",
+      ],
+    ],
+  },
+  {
     name: "stale",
     what: "what was decided is written although the student wrote meanwhile",
     research: [],
@@ -661,9 +675,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        COMMON_POINT,
-        "isOnlyHere(row) || (row.accepted ?? 0) > commonPoint",
-        "isOnlyHere(row)",
+        `${COMPARISON}/history.ts`,
+        "row.accepted !== null && row.accepted <= commonPoint",
+        "row.accepted !== null",
       ],
     ],
   },
@@ -673,9 +687,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        COMMON_POINT,
-        "[...device.restores, device].toReversed()",
-        "[...device.restores].toReversed()",
+        `${COMPARISON}/history.ts`,
+        "epochsOf(memory).findLast(",
+        "memory.restores.findLast(",
       ],
     ],
   },

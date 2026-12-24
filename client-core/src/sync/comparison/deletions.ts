@@ -33,11 +33,21 @@ type Context = {
    * when joining, and after a restore when the deletion is newer than it.
    */
   readonly isUnseenAt: (version: number) => boolean
+  /**
+   * This device has not heard of the deletions above it. It offers their texts
+   * without holding the item, as it does when they come in a page: its tables
+   * may have been emptied.
+   */
+  readonly heardUpTo: number
 }
 
 /** False for what is emptied and never deleted, and for a waiting newer kind. */
 const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
   isKnownKind(kind) ? KINDS[kind].deletable : rows.length === 0
+
+/** A value that is only sent back hides nothing: nobody typed it now. */
+const getTypedFields = (rows: readonly QueueRow[]) =>
+  rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
 
 /** The last text of the account, with what was typed here and never sent. */
 function getLastText(
@@ -45,7 +55,7 @@ function getLastText(
   rows: readonly QueueRow[],
   marker: AnyRecord | undefined,
 ): Fields {
-  const names = rows.flatMap(({ fields }) => fields)
+  const names = getTypedFields(rows)
   const typedHere = Object.entries(item?.fields ?? {}).filter(([name]) =>
     names.includes(name),
   )
@@ -63,10 +73,11 @@ function sayOtherText(
   rows: readonly QueueRow[],
   discarded: Fields,
 ) {
+  const names = getTypedFields(rows)
   for (const [name, value] of Object.entries(item.fields)) {
     const inAccount = discarded[name]
     if (inAccount === undefined) continue
-    if (rows.some(({ fields }) => fields.includes(name))) continue
+    if (names.includes(name)) continue
     plan.addDifference(item, name, value, inAccount, discarded)
   }
 }
@@ -111,12 +122,25 @@ export function applyDeletions(context: Context) {
     })
     plan.remove(key)
   }
+  const isLost = new Set(lost.map(keyOf))
+  for (const [key, marker] of account.deleted) {
+    const { kind, record, version, discarded } = marker
+    if (!discarded || version <= context.heardUpTo || isLost.has(key)) continue
+    lost.push({
+      kind,
+      record,
+      fields: discarded,
+      deletedHere: plan.rowsOf(key).some(isDeletion),
+      isUnseen: true,
+    })
+    isLost.add(key)
+  }
   // Deleted here and in the account: the rows have nothing left to say.
   for (const [key, rows] of plan.rows) {
     const marker = account.deleted.get(key)
     if (!marker || plan.records.has(key)) continue
     const { kind, record, discarded } = marker
-    if (discarded && rows.some(isDeletion))
+    if (discarded && rows.some(isDeletion) && !isLost.has(key))
       lost.push({
         kind,
         record,

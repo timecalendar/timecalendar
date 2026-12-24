@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { compare as realCompare } from "../../../src/sync/comparison"
 import type {
   AccountAnswer,
   JoinStep,
@@ -29,7 +30,6 @@ import {
   setTitle,
   task,
 } from "./device"
-import { standInCompare } from "../simulator/compare"
 
 // Answers that come late, two tabs, and what an account does to a device when it
 // is joined or left (the review of T50, points 2 and 3, and script 10).
@@ -390,7 +390,7 @@ describe("joining an account", () => {
       offeredAt: iso(NOW),
       closed: false,
     }
-    const compare = vi.fn(standInCompare)
+    const compare = vi.fn(realCompare)
     const device = await createDevice(
       [
         ...joined({ ...of, status: "kept" }, [event()], [row({})]),

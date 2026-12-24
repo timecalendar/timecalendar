@@ -42,16 +42,18 @@ export type SimulatedServer = {
   addCalendar: (address: string, calendar: CalendarOnServer) => void
   backUp: () => void
   /**
-   * Puts the last backup back, then gives every account a new epoch. False when
-   * there is none, or when an account is younger than it: see T54.
+   * Puts a backup back, 0 for the last one, then gives every account a new epoch.
+   * An account that is younger than the backup is erased. False without a backup.
    */
-  restore: () => boolean
+  restore: (back: number) => boolean
   /** The epochs of an account, and where it is in the present one. */
   getCourse: (person: string) => Course | null
   /** The change ids are kept 180 days. */
   forgetChanges: () => void
   /** The live records of a person, for the judge. */
   read: (person: string) => readonly AnyRecord[]
+  /** `kind/record` of the items whose deletion the account remembers. */
+  readDeleted: (person: string) => readonly string[]
 }
 
 type Answer<T> = { answer: T } | { error: ErrorCode }
@@ -666,7 +668,7 @@ export function createModel({
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
-  let backup: Map<string, StoredAccount> | null = null
+  const backups: ReadonlyMap<string, StoredAccount>[] = []
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
 
@@ -744,11 +746,11 @@ export function createModel({
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     backUp() {
-      backup = copyAll(accounts)
+      backups.push(copyAll(accounts))
     },
-    restore() {
-      const { size } = accounts
-      if (!backup || backup.size < size) return false
+    restore(back) {
+      const backup = backups.at(-1 - (back % (backups.length || 1)))
+      if (!backup) return false
       accounts = copyAll(backup)
       for (const account of accounts.values()) startEpoch(account, newId())
       return true
@@ -762,6 +764,10 @@ export function createModel({
     forgetChanges() {
       for (const account of accounts.values()) account.known.clear()
     },
+    readDeleted: (person) =>
+      [...(accounts.get(person)?.records ?? [])].flatMap(([key, stored]) =>
+        isLive(stored) ? [] : [key],
+      ),
     read: (person) =>
       [...(accounts.get(person)?.records.values() ?? [])]
         .filter(isLive)

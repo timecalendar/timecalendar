@@ -800,7 +800,10 @@ class Engine {
       const { sheet, differences } = comparison
       const question = this.#getQuestion(sheet, choice)
       if (question) return question
-      const chosen = sheet && choice === "doNotAdd" ? "doNotAdd" : "add"
+      // A refusal counts for the whole joining. The device's own account has no
+      // such choice.
+      const isRefused = choice === "doNotAdd" && comparison.doNotAdd.length > 0
+      const chosen = isRefused ? "doNotAdd" : "add"
       if (!(await this.#apply(operations(chosen), device))) continue
       return { step: "done", result: await this.#finishJoining(differences) }
     }

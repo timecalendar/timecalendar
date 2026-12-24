@@ -54,6 +54,7 @@ function resume(
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
+    heardUpTo: isRestored ? commonPoint : memory.position,
   })
   mergeAccount(plan, account, {
     isValueSentBack: isAhead,
@@ -103,7 +104,15 @@ function join({
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
-  applyDeletions({ plan, account, device, now, isUnseenAt: () => true })
+  applyDeletions({
+    plan,
+    account,
+    device,
+    now,
+    isUnseenAt: () => true,
+    // What it does not hold was never its own.
+    heardUpTo: Number.POSITIVE_INFINITY,
+  })
   const completed = mergeAccount(plan, account, {
     isValueSentBack: false,
     isDifferenceSaid: true,
@@ -133,7 +142,9 @@ function join({
       : null,
     differences: plan.differences,
     add: [...(isFull ? copy : []), ...plan.getOperations()],
-    doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
+    // Also without a sheet: the student may have refused on an earlier one, and
+    // this download then holds nothing more to ask about.
+    doNotAdd: [...copy, ...replaceBy(account)],
   }
 }
 
