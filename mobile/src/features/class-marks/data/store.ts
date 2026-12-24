@@ -1,0 +1,196 @@
+import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import { useSyncExternalStore } from "react"
+
+import {
+  calendarEvents,
+  classMarks,
+  db,
+  personalEvents,
+  type StudentEdit,
+  subjectOverrides,
+  subscribeToTableChanges,
+  userCalendars,
+  writeStudentEdits,
+} from "@/db"
+import {
+  loadTimetable,
+  readTimetable,
+  type StudentTimetable,
+} from "@/features/event-checklists/data/timetable"
+import { recordUnknownError } from "@/firebase"
+
+import { buildMarkBook, emptyMarkBook, type MarkBook } from "./book"
+import { saveMarks } from "./copies"
+import {
+  type MarkRows,
+  type PlacedMarks,
+  placeMarks,
+  readMarkRows,
+} from "./match"
+import type { HiddenEventsSet } from "./types"
+
+/** What takes one action back. It goes to `undoMarks` whole. */
+export type MarkUndo = readonly StudentEdit[]
+
+// One answer for the whole app, made after a change of the database and never while a
+// screen draws. It is made again at once after a refresh of the timetable and after an
+// edit, before any screen can read the new classes: nobody sees a class without its mark.
+
+const TABLES = [
+  classMarks,
+  subjectOverrides,
+  personalEvents,
+  calendarEvents,
+  userCalendars,
+]
+
+/** What the book was made from. */
+interface Source {
+  rows: MarkRows
+  placed: PlacedMarks | null
+  /** The rows as text, to tell a change from a repeated signal. */
+  text: string
+}
+
+let book = emptyMarkBook()
+let source: Source | undefined
+let isConnected = false
+const listeners = new Set<() => void>()
+
+const textOf = ({ classes, subjects, events }: MarkRows): string =>
+  JSON.stringify([classes, [...subjects.values()], [...events]])
+
+/** Most students marked nothing: their timetable is not read for it. */
+const needsTimetable = ({ classes, subjects }: MarkRows): boolean =>
+  classes.length > 0 || [...subjects.values()].some(({ hidden }) => hidden)
+
+/**
+ * The screens that show the classes read them again one after the other. Until they all
+ * did, one may still show a class that just left: it keeps the marks it had, until
+ * other classes leave. Its id is on no class any more, so it marks nothing else.
+ */
+function keepLeavingClasses(
+  next: MarkBook,
+  before: StudentTimetable,
+  now: StudentTimetable,
+): void {
+  const hasLeft = (uid: string) => !now.classes.has(uid)
+  const isNewLeave = [...before.classes.keys()].some(hasLeft)
+  const keep = (from: readonly string[], to: string[]) => {
+    const known = new Set(to)
+    for (const uid of from)
+      if (
+        !known.has(uid) &&
+        hasLeft(uid) &&
+        (!isNewLeave || before.classes.has(uid))
+      )
+        to.push(uid)
+  }
+  const isEvent = (uid: string) => source?.rows.events.has(uid) === true
+  const classesOf = (uids: readonly string[]) =>
+    uids.filter((uid) => !isEvent(uid))
+  keep(book.hidden.uidHiddenEvents, next.hidden.uidHiddenEvents)
+  keep(classesOf(book.exams.forcedUids), next.exams.forcedUids)
+  keep(classesOf(book.exams.dismissedUids), next.exams.dismissedUids)
+}
+
+const reuse = <T extends HiddenEventsSet | ExamOverridesSet>(
+  before: T,
+  next: T,
+): T => (JSON.stringify(before) === JSON.stringify(next) ? before : next)
+
+/** Reads the marks as they are now. Throws when the database cannot be read. */
+function read(loadToday: () => StudentTimetable = readTimetable): Source {
+  const rows = readMarkRows(db)
+  const text = textOf(rows)
+  const today = needsTimetable(rows) ? loadToday() : null
+  const isSame =
+    source?.text === text && (source.placed?.timetable ?? null) === today
+  if (source && isSame) return source
+
+  const placed = today && placeMarks(rows, today)
+  const next = buildMarkBook(rows, placed)
+  const before = source?.placed?.timetable
+  if (before && placed && before !== today)
+    keepLeavingClasses(next, before, placed.timetable)
+  book = {
+    ...next,
+    hidden: reuse(book.hidden, next.hidden),
+    exams: reuse(book.exams, next.exams),
+  }
+  source = { rows, placed, text }
+  for (const listener of listeners) listener()
+  return source
+}
+
+function refresh(loadToday?: () => StudentTimetable): void {
+  try {
+    read(loadToday)
+  } catch (error) {
+    // The marks already shown stay on screen.
+    recordUnknownError(error, "class-marks/read")
+  }
+}
+
+function connect(): void {
+  if (isConnected) return
+  // For the life of the app: some mark is on screen all the time.
+  subscribeToTableChanges(TABLES, refresh)
+  isConnected = true
+  refresh()
+}
+
+/**
+ * At the start of the app, once the old app is imported and before the first screen. A
+ * failure does not stop the app: each refresh does it again, before it writes.
+ */
+export function startClassMarks(): void {
+  try {
+    db.transaction(saveMarks)
+  } catch (error) {
+    recordUnknownError(error, "class-marks/save")
+  }
+  if (isConnected) refresh()
+  else connect()
+}
+
+/** Right after the timetable was replaced: the database tells it a moment later. */
+export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
+
+/** Writes the edits that `plan` makes from the marks of now, and shows the result. */
+export function editMarks(
+  plan: (rows: MarkRows, placed: PlacedMarks) => readonly StudentEdit[],
+): MarkUndo {
+  const { rows, placed } = read()
+  const edits = plan(rows, placed ?? placeMarks(rows, readTimetable()))
+  if (edits.length === 0) return []
+  const { undo } = writeStudentEdits(edits)
+  refresh()
+  return undo
+}
+
+/** Takes back one action, and nothing else. */
+export function undoMarks(edits: MarkUndo): void {
+  if (edits.length === 0) return
+  writeStudentEdits(edits)
+  refresh()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  connect()
+  return () => void listeners.delete(listener)
+}
+
+export const getMarkBook = (): MarkBook => book
+
+export const useMarkBook = (): MarkBook =>
+  useSyncExternalStore(subscribe, getMarkBook)
+
+/** The classes the student hid, in the shape every filter reads. */
+export const useHiddenEvents = (): HiddenEventsSet =>
+  useSyncExternalStore(subscribe, () => book.hidden)
+
+/** The exam marks of the student, in the shape of the shared rules. */
+export const useExamOverrides = (): ExamOverridesSet =>
+  useSyncExternalStore(subscribe, () => book.exams)

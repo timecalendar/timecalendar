@@ -246,6 +246,37 @@ describe("the block, an open editor, an undo and an old tab all reach", () => {
     expect(notes()).toEqual(["Old tab", "Second"])
   })
 
+  it("a subject that had no edit when the editor opened", async () => {
+    await visit({ ...block, subjects: {}, examOverrides: NONE })
+    const [opened] = subjects()
+    await refresh(FIRST, SECOND)
+    const { key, rawTitle } = opened!
+    const input = { key, rawTitle, note: "Tablette" }
+    const saved = await workspaceActions.saveSubject(input)
+    await visit()
+    const notes = () => [
+      events().map(({ subjectNote }) => subjectNote),
+      subjects().map(({ rawTitle: title, rule }) => [title, rule?.note]),
+    ]
+    expect(notes()).toEqual([
+      ["Tablette", "Tablette"],
+      [
+        [FIRST, "Tablette"],
+        [SECOND, "Tablette"],
+      ],
+    ])
+    await saved?.undo()
+    expect(notes()[0]).toEqual([undefined, undefined])
+  })
+
+  it("a subject that an old tab edits first", async () => {
+    await visit({ ...block, subjects: {}, examOverrides: NONE })
+    await refresh(FIRST)
+    await oldTabSaves(block)
+    expect(events()).toMatchObject([{ subjectNote: "PC", type: "exam" }])
+    expect(state().subjects[FIRST_KEY]?.rawTitle).toBe(FIRST)
+  })
+
   it("one mark of a class", async () => {
     await visit({
       ...block,
