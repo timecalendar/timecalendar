@@ -7,9 +7,9 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
 | T51 | none | six repairs, then #744 and #749 to take in | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
-| T50 corrections | T50 | proofs read, checks green on `da15758d` | 1 | #749 | | check: `change needed`, two repairs and one test gap being fixed |
+| T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
-| T42 | T50 | ready, starts when a place is free | | | | R2 |
+| T42 | T50 | building from `e4b9b4cb` | 1 | | | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
 | T16 | T51, T53 | waiting | | | | R2 |
 | T17 | T51, T53 | waiting | | | | R2 |
@@ -19,8 +19,8 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** when T51 returns, start its review with another model before the merge. When the review of T50 returns, correct the
-contract in a small pull request if needed and tell the other threads, then start T42.
+**Next action:** when T51 returns, check its six repairs and its checks, merge, tell the three other threads, then start T20, T16 and T17 as
+places become free.
 
 **Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document (#744). T49 reports that a complete
 regeneration of `openapi/javascript` does not compile, because `build.sh` breaks the type names of the export guide. T51 repairs the
