@@ -198,7 +198,8 @@ Apple, mail and storage. Only T39 needs the whole list. The runs on preprod of T
 **Realms**
 
 - [ ] The `app-realm` module accepts offline session lengths, refresh rules, languages, a public phone client, and Apple
-  with `store_token` and the role `read-token`. The optional scope `offline_access` is open to both clients.
+  with `store_token`. The client `account-deletion` may read that token, and both interactive clients name it in the audience of
+  their access tokens. The optional scope `offline_access` is open to both clients.
   The realms `timecalendarpreprod` and `timecalendarproduction` are applied with the values of
   [D07](decisions/D07-identity.md), the same as those of the local realm of T53. *Agent.* Used by T39.
 - [ ] **Proven on the preprod realm with real credentials,** using a throwaway script: Google, Apple with a real
@@ -290,3 +291,6 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
