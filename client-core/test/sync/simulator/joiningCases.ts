@@ -47,11 +47,20 @@ const join = (
 ): SignIn => ({ a: "signIn", d, account: 0, choice, ...more })
 /** The backup before the last one. */
 const restoreOlder: Action = { a: "restoreServer", back: 1 }
-const leaveWith = (d: number, mode: "keep" | "remove"): Action => ({
-  a: "signOut",
-  d,
-  mode,
-})
+const leaveWith = (
+  d: number,
+  mode: "keep" | "remove",
+  { online = false } = {},
+): Action => ({ a: "signOut", d, mode, ...(online && { online }) })
+/** A value of between the two backups, then a later one. */
+const secondThenLater: readonly Action[] = [
+  type(0, "second"),
+  sync(0),
+  backUpServer,
+  type(0, "later"),
+  sync(0),
+  sync(1),
+]
 const putBack = (d: number): Action => ({ a: "putBack", d })
 
 /** The titles, names or texts of what a device shows. */
@@ -252,6 +261,28 @@ const RESTORES: readonly Case[] = [
   ),
 ]
 
+const WRONG_ORDER: readonly Case[] = [
+  define(
+    "restore: two backups in the wrong order, and the phones sync in between",
+    script([EVENT], 1, [
+      ...secondThenLater,
+      restoreOlder,
+      sync(0),
+      sync(1),
+      restoreServer,
+    ]),
+    {
+      accepts: ["wrongOrder"],
+      check: holds("personalEvent", { title: "second" }),
+    },
+  ),
+  define(
+    "restore: two backups in the wrong order, and nobody syncs in between",
+    script([EVENT], 1, [...secondThenLater, restoreOlder, restoreServer]),
+    { check: holds("personalEvent", { title: "later" }) },
+  ),
+]
+
 const CALENDARS: readonly Case[] = [
   define(
     "calendars: merged, removed, then asked for again",
@@ -334,6 +365,29 @@ const CALENDARS: readonly Case[] = [
       sync(0),
     ]),
     { check: ends("calendar", "later", "name") },
+  ),
+  define(
+    "calendars: one group through two links gives two calendars",
+    apart(
+      [CALENDAR],
+      [
+        // Two addresses: nothing says that both show the same group.
+        add(0, 0, 0),
+        add(1, 0, 1),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        sync(1),
+        sync(0),
+      ],
+    ),
+    {
+      check: ({ accounts, devices }) => {
+        const seen = [accounts[0], ...devices.map(({ records }) => records)]
+        for (const records of seen)
+          demand(records?.length === 2, "two calendars everywhere", records)
+      },
+    },
   ),
   define(
     "calendars: two phones subscribed apart, and the name typed first in the account stays",
@@ -535,6 +589,27 @@ const ERASED: readonly Case[] = [
     },
   ),
   define(
+    "erased account: another phone starts it again, then this one leaves with a network",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        sync(1),
+        add(0, 1),
+        sync(0),
+        restoreServer,
+        sync(1),
+        join(1, "add"),
+        sync(1),
+        leaveWith(0, "remove", { online: true }),
+      ],
+    ),
+    // It heard that its account is gone, and listed the event only it holds.
+  ),
+  define(
     "unread restore: the network stops in the download, and the device leaves",
     script(
       [EVENT],
@@ -586,6 +661,7 @@ const ERASED: readonly Case[] = [
 /** The scripts about several accounts and several restores. */
 export const JOINING_CASES: readonly Case[] = [
   ...RESTORES,
+  ...WRONG_ORDER,
   ...CALENDARS,
   ...JOINING,
   ...ERASED,

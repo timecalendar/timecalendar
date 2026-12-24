@@ -81,7 +81,13 @@ export type Action =
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }
   | SignIn
-  | { a: "signOut"; d: number; mode: "keep" | "remove" | "ended" }
+  | {
+      a: "signOut"
+      d: number
+      mode: "keep" | "remove" | "ended"
+      /** It reaches the server first, and hears of a restore. */
+      online?: boolean
+    }
   /** The data from before joining, on a device that signed out. */
   | { a: "putBack"; d: number }
   /** The app is killed at its nth next step. */
@@ -276,6 +282,7 @@ const DRAWS: {
       (random) => ({
         ...device(random),
         mode: random.pick(["keep", "remove", "ended"] as const),
+        ...(random.isTrue() && { online: true }),
       }),
     ],
     putBack: [1, device],
@@ -330,6 +337,30 @@ const ABOUT_ACCOUNTS: ReadonlySet<ActionName> = new Set([
 ])
 
 /**
+ * Two devices share an account, a restore erases it, and one of them starts it
+ * again. Chance alone almost never draws these steps in this order.
+ */
+function drawErased(random: Random, draw: () => Action): Action[] {
+  const join = (d: number): Action => ({
+    a: "signIn",
+    d,
+    account: 0,
+    choice: "add",
+  })
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const steps: Action[] = [
+    join(0),
+    sync(0),
+    join(1),
+    sync(1),
+    { a: "restoreServer" },
+    sync(1),
+    join(1),
+  ]
+  return steps.flatMap((step) => (random.isTrue(0.3) ? [draw(), step] : [step]))
+}
+
+/**
  * Each script uses few kinds and leaves out some actions, so that the devices
  * meet on the same items.
  */
@@ -357,15 +388,19 @@ export function drawScript(
     return { a: name, ...DRAWS[name][1](random) } as Action
   }
   const kinds = [0, 1, 2, 3, 4, 5].filter(() => random.isTrue())
+  // Otherwise the first backup is older than every account: it erases them.
+  const signedIn = random.isTrue(isAboutAccounts ? 0.35 : 0.7)
+  const isErased = !signedIn && isAboutAccounts && random.isTrue()
+  const actions = Array.from({ length: 1 + random.upTo(longest - 1) }, draw)
   return {
     devices: 2 + random.upTo(1),
-    signedIn: random.isTrue(0.7),
+    signedIn,
     oldApp: random.isTrue(0.3),
     accounts: 1 + random.upTo(1),
     kinds: kinds.length > 0 ? kinds : [1, 2],
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
-    actions: Array.from({ length: 1 + random.upTo(longest - 1) }, draw),
+    actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
   }
 }
 

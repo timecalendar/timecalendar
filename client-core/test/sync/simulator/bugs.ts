@@ -404,6 +404,14 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "replacedAccount",
+    what: "the server says that an erased account belongs to somebody else, once it is started again",
+    research: [],
+    patches: [
+      [SERVER, "closedIds.has(asked) ||", "account || closedIds.has(asked) ||"],
+    ],
+  },
+  {
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],

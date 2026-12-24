@@ -237,7 +237,10 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
         fail(`${key}.${name} had another value, and nobody says it`)
     }
     const owner = eventOf(present)
-    if (owner && !after.dump.has(owner)) fail(`${keyNow} lost its event`)
+    // An event that another device could not send was never here.
+    const wasHere = event !== null && before.dump.has(event)
+    if (owner && wasHere && !after.dump.has(owner))
+      fail(`${keyNow} lost its event`)
   }
   checkOrder(joining)
   if (account.size > 0) checkSetAside(joining)

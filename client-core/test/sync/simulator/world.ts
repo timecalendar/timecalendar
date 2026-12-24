@@ -1055,7 +1055,9 @@ export class World {
       .flatMap((one) => (one.do === "hold" ? [one.download] : []))
       .findLast((one) => one.account === memory?.account)
     const isUnread = heard !== undefined && heard.epoch !== memory?.epoch
-    if ((isGone || isUnread) && dump.size > 0) return false
+    // A deletion that waits says nothing to an account that is gone.
+    if (isGone) return dump.size === 0
+    if (isUnread && dump.size > 0) return false
     return this.judge.isEverythingSent(id, account, dump)
   }
 
@@ -1068,8 +1070,10 @@ export class World {
     const others = await this.#others(device)
     const isAllThere = await this.#isAllInAccount(device)
     const step = await this.#run(device, 0, (client) => client.putBack(-1))
+    let told: ReadonlySet<string> = new Set()
     if (step !== "killed" && step.step === "ask") {
       const { list } = step
+      told = new Set([...list.waiting, ...list.refused].map(keyOf))
       if (list.count === 0 || list.revision !== revision)
         throw new Violation("PUT BACK", "asks about something else")
       await this.#run(device, 0, (client) => client.putBack(list.revision))
@@ -1083,7 +1087,10 @@ export class World {
     if (!device.copy || !isSameDump(toDump(now.records), device.copy))
       throw new Violation("PUT BACK", "this is not the copy of before joining")
     if (device.account !== null)
-      this.judge.leaves(device.id, device.account, holding, others, "removed")
+      this.judge.leaves(device.id, device.account, holding, others, "removed", {
+        told,
+        hasHeard: false,
+      })
     Object.assign(device, { account: null, undo: null, form: null, copy: null })
   }
 
@@ -1095,6 +1102,7 @@ export class World {
   async #signOut(
     device: Device,
     mode: "keep" | "remove" | "ended",
+    isOnline = false,
   ): Promise<void> {
     if (device.session === null) return
     if (mode === "ended") {
@@ -1102,10 +1110,21 @@ export class World {
       device.session = null
       return
     }
-    device.rest = "offline"
+    this.#requests = 0
+    device.rest = isOnline ? "ok" : "offline"
     const left = await this.#run(device, 0, (client) => client.prepareSignOut())
     device.rest = "ok"
     if (left === "killed") return
+    // The server knows, whatever the device believes.
+    const isAccountGone =
+      isOnline &&
+      (await this.#needsStart(device)) &&
+      (await this.#dump(device)).size > 0
+    if (left.count === 0 && isAccountGone)
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device.id} asked the server, and says nothing of an account that is gone`,
+      )
     if (left.count === 0 && !(await this.#isAllInAccount(device)))
       throw new Violation(
         "SIGN OUT",
@@ -1128,8 +1147,16 @@ export class World {
         throw new Violation("SIGN OUT", "`remove` left something on the device")
       // The dump of before: what the student agreed to remove.
       const others = await this.#others(device)
+      const told = new Set([...left.waiting, ...left.refused].map(keyOf))
       if (device.account !== null)
-        this.judge.leaves(device.id, device.account, holding, others, "removed")
+        this.judge.leaves(
+          device.id,
+          device.account,
+          holding,
+          others,
+          "removed",
+          { told, hasHeard: isOnline },
+        )
       Object.assign(device, {
         account: null,
         undo: null,
@@ -1238,6 +1265,7 @@ export class World {
 
   async #restoreServer(back = 0): Promise<void> {
     const ids = this.#describeAccounts().map(({ id }) => id)
+    const holders = await this.#listHolders()
     if (!this.server.restore(back)) return
     for (let account = 0; account < this.#script.accounts; account += 1) {
       const signedIn = this.devices.filter(
@@ -1270,8 +1298,32 @@ export class World {
         })
       }
       const restored = this.#readAccount(account)
-      this.judge.serverRestored(account, restored, dumps, ahead, back)
+      this.judge.serverRestored(
+        account,
+        restored,
+        dumps,
+        ahead,
+        back,
+        holders.filter((one) => one.account === account),
+      )
     }
+  }
+
+  /** Every device, and whether it knows the present course of its account. */
+  async #listHolders() {
+    const present = this.devices.filter(({ isGone }) => !isGone)
+    return Promise.all(
+      present.map(async (device) => {
+        const { memory } = await device.disk.storage.read([])
+        const course = this.server.getCourse(String(device.account))
+        return {
+          id: device.id,
+          account: device.account,
+          dump: await this.#dump(device),
+          hasSynced: course !== null && memory?.epoch === course.epoch,
+        }
+      }),
+    )
   }
 
   // --- A script --------------------------------------------------------------
@@ -1458,7 +1510,7 @@ export class World {
       case "signOut":
         return device.isWithoutQueue
           ? undefined
-          : this.#signOut(device, action.mode)
+          : this.#signOut(device, action.mode, action.online)
       case "kill":
         device.killAfter = action.after
         return

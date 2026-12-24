@@ -2843,7 +2843,7 @@ const FROM_RANDOM: readonly Case[] = [
       restoreServer,
       { a: "signOut", d: 1, mode: "remove" },
     ]),
-    { accepts: ["removed"] },
+    { accepts: ["unheard"] },
   ),
   define(
     "random: a calendar was deleted and added again, and a restore brings the first one back",

@@ -668,6 +668,8 @@ export function createModel({
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
+  /** The accounts that were deleted: their ids still belong to somebody. */
+  const closedIds = new Set<string>()
   const backups: ReadonlyMap<string, StoredAccount>[] = []
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
@@ -676,12 +678,13 @@ export function createModel({
     person: string,
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
+    if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
     const account = accounts.get(person)
-    if (!account)
-      return {
-        error: closed.has(person) ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
-      }
-    return account.id === asked ? { account } : { error: "OTHER_ACCOUNT" }
+    if (account?.id === asked) return { account }
+    // An id that nobody has is the one of an account that a restore erased.
+    const isKnown =
+      closedIds.has(asked) || [...accounts.values()].some((a) => a.id === asked)
+    return { error: isKnown ? "OTHER_ACCOUNT" : "ACCOUNT_NOT_STARTED" }
   }
   const describe = (
     person: string,
@@ -742,7 +745,11 @@ export function createModel({
       return { answer: { matches } }
     },
     deleteAccount(person) {
-      if (accounts.delete(person)) closed.add(person)
+      const account = accounts.get(person)
+      if (!account) return
+      accounts.delete(person)
+      closed.add(person)
+      closedIds.add(account.id)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     backUp() {
