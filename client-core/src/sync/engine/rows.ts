@@ -15,6 +15,10 @@ export const isOnlyHere = (row: QueueRow): boolean => row.accepted === null
 export const isDeleting = (row: QueueRow): boolean =>
   row.action === "delete" && row.refused.length === 0
 
+/** A new item, or a calendar added again: it is neither accepted nor refused. */
+export const isCreating = (row: QueueRow): boolean =>
+  row.action === "create" && isWaiting(row)
+
 /** Past this number the oldest are forgotten: the server refuses more. */
 const MOST_REPLACED = 500
 

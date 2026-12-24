@@ -230,13 +230,13 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "const changed = Object.keys(edit.fields)",
-        "const changed = Object.keys({ ...context.records[0]?.fields, ...edit.fields })",
+        "return Object.keys(fields).flatMap((field) => {",
+        "return Object.keys({ ...records[0]?.fields, ...fields }).flatMap((field) => {",
       ],
       [
         `${ENGINE}/queueEdit.ts`,
         "{ memory, rows, now, newId }: Context,\n): Operations {",
-        "context: Context,\n): Operations {\n  const { memory, rows, now, newId } = context",
+        "{ memory, rows, records, now, newId }: Context,\n): Operations {",
       ],
     ],
   },
@@ -442,8 +442,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...createAgain(rows, changed, newId)",
-        "...createAgain(rows.map((row) => ({ ...row, at: now })), changed, newId)",
+        "? createAgain(creation, rows, changed, newId)",
+        "? createAgain({ ...creation, at: context.now }, rows, changed, newId)",
       ],
     ],
   },
@@ -542,6 +542,54 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/request.ts`,
         'if (row.action === "delete") return 0',
         'if (row.action === "delete") return 2',
+      ],
+    ],
+  },
+  {
+    name: "throwsWaiting",
+    what: "adding a calendar again throws the waiting edits away",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "records.some((one) => keyOf(one) === keyOf(edit))",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "pageOverLink",
+    what: "a page takes away the calendar whose link waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "calendar !== undefined && !isLinkWaiting",
+        "calendar !== undefined",
+      ],
+    ],
+  },
+  {
+    name: "comparisonOverLink",
+    what: "a comparison takes away the calendar whose link waits",
+    research: [],
+    patches: [
+      [
+        COMPARISON,
+        "calendar !== undefined && !rows.some(isCreating)",
+        "calendar !== undefined",
+      ],
+    ],
+  },
+  {
+    name: "secondLinkWins",
+    what: "the server replaces a living calendar with the one of a later link",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'present.kind !== "calendar" || isAlive || !known',
+        'present.kind !== "calendar" || !known',
       ],
     ],
   },

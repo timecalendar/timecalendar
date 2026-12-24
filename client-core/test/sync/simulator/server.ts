@@ -40,6 +40,9 @@ export type SimulatedServer = {
   deleteAccount: (person: string) => void
   /** A school link the server knows, for the creation of a calendar. */
   addCalendar: (address: string, calendar: CalendarOnServer) => void
+  /** Deletes the calendars of a school link. Returns their tokens. */
+  loseCalendars: (address: string) => ReadonlySet<string>
+  hasCalendar: (id: string) => boolean
   backUp: () => void
   /**
    * Puts the last backup back, then gives every account a new epoch. False when
@@ -618,7 +621,7 @@ function startEpoch(account: StoredAccount, epoch: string) {
 export class ServerCalendars {
   readonly byToken = new Map<
     string,
-    { source: string; calendar: CalendarOnServer }
+    { address: string; source: string; calendar: CalendarOnServer }
   >()
   readonly byId = new Map<string, CalendarOnServer>()
   readonly #sources = new Map<string, string>()
@@ -626,9 +629,19 @@ export class ServerCalendars {
   /** The address, the school and the import settings: all three count. */
   add(address: string, calendar: CalendarOnServer, settings?: Fields | null) {
     const source = JSON.stringify([address, calendar.schoolId, settings])
-    this.byToken.set(calendar.token, { source, calendar })
+    this.byToken.set(calendar.token, { address, source, calendar })
     this.byId.set(calendar.id, calendar)
     this.#sources.set(calendar.id, source)
+  }
+
+  lose(address: string): ReadonlySet<string> {
+    const lost = [...this.byToken].filter(([, one]) => one.address === address)
+    for (const [token, { calendar }] of lost) {
+      this.byToken.delete(token)
+      this.byId.delete(calendar.id)
+      this.#sources.delete(calendar.id)
+    }
+    return new Set(lost.map(([token]) => token))
   }
 
   sourceOf = (id: string | null | undefined) => this.#sources.get(id ?? "")
@@ -743,6 +756,8 @@ export function createModel({
       if (accounts.delete(person)) closed.add(person)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
+    loseCalendars: (address) => calendars.lose(address),
+    hasCalendar: (id) => calendars.byId.has(id),
     backUp() {
       backup = copyAll(accounts)
     },

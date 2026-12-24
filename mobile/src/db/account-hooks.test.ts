@@ -422,8 +422,7 @@ describe("a calendar that the server lost, added again", () => {
     expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
   })
 
-  // The engine keeps it from the second part of T19 on. Then `failing` goes.
-  it.failing("leaves a rename that waits, with its own time", async () => {
+  it("leaves a rename that waits, with its own time", async () => {
     writeDeviceData([newCalendar, missing])
     await signIn()
     student(change({ name: "Mon L3" }))
