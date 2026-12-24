@@ -44,7 +44,7 @@ QA: required. The page is public. On a local environment.
 
 - `web/src/app/support/`, `privacy-policy/` as models, server side of `web/`
 - [R05](../../research/R05-auth.md) section 11.2, [D08](../../decisions/D08-web-session-and-storage.md)
-- `platform/kubernetes/clusters/do-fra1-cluster01/20-apps/timecalendar-preprod/values.yaml` for Redis, in a pull request of its own that is merged first
+- `platform/kubernetes/clusters/do-fra1-cluster01/20-apps/timecalendar-preprod/values.yaml` for Redis, in a pull request of its own that is handed over to the setup thread. Without this setting the website works as it does today
 
 ## Size and confidence drivers
 
