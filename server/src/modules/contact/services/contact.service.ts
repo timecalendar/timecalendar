@@ -53,14 +53,15 @@ export class ContactService {
 
   async sendMessage(message: SendMessageDto) {
     const provider = this.feedbackProvider.name
+    const email = withoutLoginCodes(message.email)
     const link = message.calendarUrl?.trim()
     const linkReference =
       link && !isLoginCode(link) ? await this.keepLink(link) : undefined
     try {
       await this.feedbackProvider.send({
         message: withoutLoginCodes(message.message),
-        email: message.email,
-        name: emailToName(message.email),
+        email,
+        name: emailToName(email),
         data: removeUndefinedValues({
           schoolId: message.schoolId,
           schoolName: written(message.schoolName),

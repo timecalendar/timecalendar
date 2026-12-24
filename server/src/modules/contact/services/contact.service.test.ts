@@ -122,12 +122,12 @@ describe("ContactService", () => {
         schoolName: "otpauth://totp/private",
         gradeName: "L3 fido:/123",
         calendarName: "otpauth://totp/private",
-        email: "a@b.fr",
+        email: "otpauth://totp/a:a@b.fr?secret=private",
       })
       expect(send).toHaveBeenCalledWith({
         message: "My code [login code, not kept]",
-        email: "a@b.fr",
-        name: "A",
+        email: "[login code, not kept]",
+        name: expect.any(String),
         data: {
           schoolName: "[login code, not kept]",
           gradeName: "L3 [login code, not kept]",

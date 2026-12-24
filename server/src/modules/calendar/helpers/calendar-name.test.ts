@@ -28,6 +28,12 @@ describe("calendar-name", () => {
       expect(trimCalendarName("  My Calendar  ")).toBe("My Calendar")
     })
 
+    it("keeps nothing of a code that opens an account", () => {
+      expect(trimCalendarName("otpauth://totp/a?secret=invented")).toBe(
+        "[login code, not kept]",
+      )
+    })
+
     it("passes a non-string through unchanged so @IsString() can reject it", () => {
       expect(trimCalendarName(42)).toBe(42)
       expect(trimCalendarName(null)).toBeNull()
