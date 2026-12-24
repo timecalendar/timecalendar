@@ -166,3 +166,41 @@ async function followOldTab(
   if (exam === undefined) return
   for (const { key } of records) await tx.set("classMarks", key, { exam })
 }
+
+/**
+ * Takes back what `fillClassCopies` did since the marks were `before`, while the
+ * timetables that it read are still there. What the student changed since stays.
+ */
+export async function takeBackClassCopies(
+  tx: WorkspaceTransaction,
+  before: readonly ClassMarkRow[],
+) {
+  const previous = new Map(before.map((mark) => [mark.key, mark]))
+  const isFilled = ({ key }: ClassMarkRow) => {
+    const mark = previous.get(key)
+    return mark !== undefined && !hasCopy(mark)
+  }
+  const copied = (await tx.all("classMarks")).filter(hasCopy)
+  const filled = copied.filter(isFilled)
+  if (filled.length === 0) return
+
+  const calendars = await tx.all("calendars")
+  const timetable = readTimetable(
+    calendars,
+    mergeTimetables(await tx.all("timetables"), {}, calendars),
+  )
+  for (const { records } of matchClassMarks(copied, timetable).marked) {
+    const source = records.find(isFilled)
+    // The student changes all the marks of a class at once.
+    const isUnchanged =
+      source &&
+      (source.exam ?? null) === (previous.get(source.key)?.exam ?? null)
+    if (!isUnchanged) continue
+    for (const { key } of records) {
+      const mark = previous.get(key)
+      if (mark) await tx.set("classMarks", key, { exam: mark.exam })
+    }
+  }
+  for (const { key } of filled)
+    await tx.set("classMarks", key, { class: undefined })
+}

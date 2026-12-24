@@ -44,7 +44,6 @@ async function openMissing() {
     applyRefresh({
       calendars: [],
       missing: ["old-token"],
-      unread: [],
       syncedAt: at(1),
     }),
   )

@@ -1,17 +1,12 @@
 import type { NewCalendarInput, SavedCalendar, SyncedCalendar } from "../types"
-import {
-  missingSince,
-  newsOf,
-  type Refresh,
-  type Verdicts,
-  verdictsOf,
-} from "./missingAt"
+import { takeBackClassCopies } from "./classMarkEdits"
+import { newsOf, type Refresh, saveVerdicts, verdictsOf } from "./missingAt"
 import {
   addCalendar,
   applySyncResults,
   CalendarChangedError,
 } from "./workspaceEdits"
-import type { CalendarRow } from "./workspaceRows"
+import type { CalendarRow, ClassMarkRow } from "./workspaceRows"
 import {
   type EventCache,
   mergeTimetables,
@@ -22,10 +17,6 @@ import type { WorkspaceWork } from "./workspaceWriter"
 // A calendar that the server no longer has. It stays here with its last
 // classes, marked with the time of the refresh that said so.
 
-/** What this page knows and a full storage did not save. */
-type Held = { eventCache: EventCache; verdicts: Verdicts }
-const NOTHING_HELD: Held = { eventCache: {}, verdicts: {} }
-
 /**
  * Saves a refresh: the timetables that came back, and which calendars the
  * server no longer has. An answer older than what is saved changes nothing.
@@ -34,14 +25,8 @@ const NOTHING_HELD: Held = { eventCache: {}, verdicts: {} }
 export const applyRefresh =
   (refresh: Refresh): WorkspaceWork<SyncedCalendar[]> =>
   async (tx) => {
-    const calendars = await tx.all("calendars")
-    const verdicts = verdictsOf(refresh)
-    const news = newsOf(refresh, calendars)
-    for (const row of calendars) {
-      const missingAt = missingSince(row, verdicts)
-      if (missingAt !== (row.missingAt ?? null))
-        await tx.set("calendars", row.id, { missingAt })
-    }
+    const news = newsOf(refresh, await tx.all("calendars"))
+    await saveVerdicts(verdictsOf(refresh))(tx)
     await applySyncResults(news, refresh.syncedAt)(tx)
     return news
   }
@@ -50,7 +35,8 @@ export const applyRefresh =
  * Gives a calendar that was imported again to the one it replaces, which keeps
  * its id, colour and place. `seen` is the one that the student saw: rejects with
  * `CalendarChangedError` when it is no longer that one, or no longer missing. It
- * is added when it was removed meanwhile.
+ * is added when it was removed meanwhile. `held` are the timetables of this page,
+ * which a full storage did not save.
  *
  * Resolves with the work that brings the old one back; null when it was added.
  */
@@ -59,7 +45,7 @@ export const replaceCalendar =
     seen: Pick<SavedCalendar, "id" | "token">,
     input: NewCalendarInput,
     synced?: { result: SyncedCalendar; syncedAt: string },
-    held: Held = NOTHING_HELD,
+    held: EventCache = {},
   ): WorkspaceWork<{
     calendar: SavedCalendar
     undo: WorkspaceWork<void> | null
@@ -68,14 +54,14 @@ export const replaceCalendar =
     const replaced = await tx.get("calendars", seen.id)
     if (!replaced)
       return { calendar: await addCalendar(input, synced)(tx), undo: null }
-    const missingAt = missingSince(replaced, held.verdicts)
-    if (replaced.token !== seen.token || !missingAt)
-      throw new CalendarChangedError(!missingAt)
+    if (replaced.token !== seen.token || !replaced.missingAt)
+      throw new CalendarChangedError(!replaced.missingAt)
 
     const saved = await tx.get("timetables", replaced.token)
-    const timetable = mergeTimetables(saved ? [saved] : [], held.eventCache, [
-      replaced,
-    ])[replaced.token]
+    const timetable = mergeTimetables(saved ? [saved] : [], held, [replaced])[
+      replaced.token
+    ]
+    const marks = await tx.all("classMarks")
     // The last classes stay until the first ones of the new calendar.
     await tx.forget("timetables", replaced.token)
     if (timetable)
@@ -90,7 +76,7 @@ export const replaceCalendar =
     if (synced) await applySyncResults([synced.result], synced.syncedAt)(tx)
     return {
       calendar: toSavedCalendars([(await tx.get("calendars", seen.id))!])[0]!,
-      undo: putBack({ ...replaced, missingAt }, input.token, timetable),
+      undo: putBack(replaced, input.token, timetable, marks),
     }
   }
 
@@ -98,17 +84,20 @@ export const replaceCalendar =
  * Brings a replaced calendar back with its classes, which the server cannot send
  * again. The refreshes of the new one changed fields too: they all go back. What
  * the student changed since stays, and nothing happens once the new one is gone.
+ * `marks` are those on the classes before.
  */
 const putBack =
   (
     replaced: CalendarRow,
     newToken: string,
     timetable: EventCache[string] | undefined,
+    marks: readonly ClassMarkRow[],
   ): WorkspaceWork<void> =>
   async (tx) => {
     const { id, token, name, visible, missingAt } = replaced
     const row = await tx.get("calendars", id)
     if (row?.token !== newToken) return
+    await takeBackClassCopies(tx, marks)
     await tx.forget("timetables", newToken)
     if (timetable) await tx.keep("timetables", { ...timetable, token })
     await tx.set("calendars", id, {

@@ -57,7 +57,6 @@ describe("parseCalendarRefresh", () => {
     expect(parseCalendarRefresh(answer, ["one"])).toEqual({
       calendars: [],
       missing: [],
-      unread: ["one"],
     })
   })
 
@@ -66,7 +65,7 @@ describe("parseCalendarRefresh", () => {
     answer.statuses.push({ token: "one", status: "found" })
     const refresh = parseCalendarRefresh(answer, ["one", "two"])
     expect(tokensOf(refresh)).toEqual(["two"])
-    expect(refresh).toMatchObject({ missing: [], unread: ["one"] })
+    expect(refresh.missing).toEqual([])
   })
 
   it("accepts the same status twice", () => {

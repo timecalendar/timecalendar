@@ -90,7 +90,7 @@ export type WorkspaceStore = WorkspaceState & {
   readFailed: boolean
   /**
    * What the refreshes that could not be saved said of each calendar. It is
-   * already in `calendars`.
+   * already in `calendars`, and the next write saves it.
    */
   heldVerdicts: Verdicts
 }
@@ -215,18 +215,23 @@ function mirror(backend: WorkspaceBackend) {
  */
 async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   if (getState().outdated) throw new OutdatedPageError()
-  try {
-    const written = await writeWorkspace(backend, work).catch(
-      (error: unknown) => {
-        if (failureOf(error) !== "full") throw error
-        return writeWorkspace(backend, work, {
-          withTimetables: false,
-          verdicts: getState().heldVerdicts,
-        })
-      },
-    )
-    setState({ importFailed: written.isBlockMissing })
+  const attempt = async (withTimetables: boolean) => {
+    const verdicts = getState().heldVerdicts
+    const written = await writeWorkspace(backend, work, {
+      withTimetables,
+      verdicts,
+    })
+    setState(({ heldVerdicts }) => ({
+      importFailed: written.isBlockMissing,
+      heldVerdicts: stillHeld(heldVerdicts, verdicts),
+    }))
     return written
+  }
+  try {
+    return await attempt(true).catch((error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      return attempt(false)
+    })
   } catch (error) {
     // The page can become outdated in the middle of a write.
     throw getState().outdated ? new OutdatedPageError() : error
@@ -484,14 +489,11 @@ async function applySyncResults(
   syncedAt: string,
   /** The tokens of the calendars that the server no longer has. */
   missing: readonly string[] = [],
-  /** The tokens of those it has, and whose classes could not be read. */
-  unread: readonly string[] = [],
 ) {
   const { backend } = await openWorkspace()
   const refresh: Refresh = {
     calendars: [...results],
     missing: [...missing],
-    unread: [...unread],
     syncedAt,
   }
   try {
@@ -547,10 +549,8 @@ async function replaceMissingCalendar(
   synced?: { result: SyncedCalendar; syncedAt: string },
 ) {
   const { turn } = await openWorkspace()
-  const { eventCache, heldVerdicts: verdicts } = getState()
-  const saved = await saveEdit(
-    replaceCalendar(seen, input, synced, { eventCache, verdicts }),
-  )
+  const { eventCache } = getState()
+  const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
   if (!saved) return null
   const { calendar, undo } = saved.value
   return { value: calendar, undo: undo && undoIn(turn, undo) }

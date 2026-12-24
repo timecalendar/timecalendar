@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
 const PORT = Number(process.env.PORT || 4199)
@@ -27,13 +28,56 @@ const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
 const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+
+type Recording = {
+  shown: {
+    calendars: { token: string; name: string }[]
+    eventCache: Record<
+      string,
+      { events: ({ start: string; end: string } & Record<string, unknown>)[] }
+    >
+  }
+}
+const RECORDINGS = new URL(
+  "../src/modules/calendar/store/fixtures/v1/",
+  import.meta.url,
+)
 /**
- * The calendars of the recordings are still on the server, without a timetable:
- * the page keeps what the student saved. Every other unknown one is gone, and
- * the one that the server forgot in the recordings.
+ * The calendars of the recordings are still on the server, with the classes that
+ * the student saved, except the one that it forgot there. Every other unknown
+ * one is gone.
  */
-const isRecorded = (token: string) =>
-  token.startsWith("tok_") && token !== "tok_server_forgot"
+const recorded = new Map(
+  readdirSync(RECORDINGS)
+    .map(
+      (file) =>
+        JSON.parse(
+          readFileSync(new URL(file, RECORDINGS), "utf8"),
+        ) as Recording,
+    )
+    .flatMap(({ shown }) =>
+      shown.calendars.map(({ token, name }) => ({
+        calendar: {
+          id: `cal-${token}`,
+          token,
+          name,
+          schoolId: null,
+          schoolName: null,
+          lastUpdatedAt: null,
+        },
+        events: (shown.eventCache[token]?.events ?? []).map(
+          ({ start, end, canceled, ...event }) => ({
+            ...event,
+            startsAt: start,
+            endsAt: end,
+            fields: { canceled },
+          }),
+        ),
+      })),
+    )
+    .filter(({ calendar }) => calendar.token !== "tok_server_forgot")
+    .map((answer) => [answer.calendar.token, answer] as const),
+)
 const requestedSyncTokens = new Set<string>()
 let nextUrlTokenId = 1
 
@@ -216,14 +260,16 @@ const server = createServer((req, res) => {
           },
           events: sharedEvents,
         }))
+      const calendars = [
+        ...matched,
+        ...tokens.flatMap((token) => recorded.get(token) ?? []),
+      ]
+      const found = new Set(calendars.map(({ calendar }) => calendar.token))
       const statuses = tokens.map((token) => ({
         token,
-        status:
-          resolveCalendarName(token) === null && !isRecorded(token)
-            ? "not_found"
-            : "found",
+        status: found.has(token) ? "found" : "not_found",
       }))
-      res.end(JSON.stringify({ calendars: matched, statuses }))
+      res.end(JSON.stringify({ calendars, statuses }))
       return
     }
     if (req.method === "PATCH" && req.url?.startsWith("/v1/calendars/")) {

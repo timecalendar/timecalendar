@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { matchMarks } from "../business/classMarks"
 import { hiddenTest } from "../business/hiddenClasses"
 import {
@@ -11,7 +11,7 @@ import { useWorkspaceStore, workspaceActions } from "./calendarStore"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
 import { CalendarChangedError, removeCalendar } from "./workspaceEdits"
-import { keyOf, WORKSPACE_TABLES } from "./workspaceRows"
+import { classMarkOf, keyOf, WORKSPACE_TABLES } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
 const at = (minute: number) =>
@@ -110,11 +110,7 @@ describe("two tabs", () => {
     calendars: Parameters<typeof applyRefresh>[0]["calendars"],
     missing: string[],
     syncedAt: string,
-  ) =>
-    writeWorkspace(
-      backend,
-      applyRefresh({ calendars, missing, unread: [], syncedAt }),
-    )
+  ) => writeWorkspace(backend, applyRefresh({ calendars, missing, syncedAt }))
 
   it("both say that a calendar is missing, then that it is back", async () => {
     await addAll(["one"])
@@ -161,24 +157,6 @@ describe("two tabs", () => {
     backend.transaction = transaction
     expect(classesOf("one")).toEqual(["one-old"])
     expect(calendarOf("one")?.missingAt).toBe(at(5))
-  })
-})
-
-describe("a calendar that the server has and whose classes cannot be read", () => {
-  it("keeps its last classes and is not missing, and the others refresh", async () => {
-    await addAll(["one", "two"])
-    await workspaceActions.applySyncResults([answerOf("two", "new")], at(5), [
-      "one",
-    ])
-    await workspaceActions.applySyncResults(
-      [answerOf("two", "newer")],
-      at(6),
-      [],
-      ["one"],
-    )
-    expect(calendarOf("one")).not.toHaveProperty("missingAt")
-    expect(classesOf("one")).toEqual(["one-old"])
-    expect(classesOf("two")).toEqual(["newer"])
   })
 })
 
@@ -329,6 +307,85 @@ describe("adding a missing calendar again", () => {
     isBack()
   })
 
+  describe("with an exam mark that stands for two classes of one id", () => {
+    const first = makeEventData({ uid: "same", title: "TD" })
+    const second = makeEventData({
+      uid: "same",
+      title: "CM",
+      start: "2026-12-15T08:30:00.000Z",
+      end: "2026-12-15T10:30:00.000Z",
+    })
+    const marks = async () =>
+      (await backend.transaction((tables) => tables.all("classMarks"))).sort(
+        (a, b) => a.key.localeCompare(b.key),
+      )
+    /** The new calendar has only one of the two, and refreshes once. */
+    const replaceByOne = async () => {
+      const saved = await workspaceActions.replaceCalendar(
+        { id: calendarOf("two")!.id, token: "two" },
+        { token: "two-again", name: "Nom two" },
+        {
+          result: makeSynced("two-again", "Nom two", [first]),
+          syncedAt: at(8),
+        },
+      )
+      await workspaceActions.applySyncResults(
+        [makeSynced("two-again", "Nom two", [first])],
+        at(9),
+      )
+      return saved!.undo!
+    }
+    const byId = classMarkOf("same")
+
+    beforeEach(async () => {
+      await workspaceActions.applySyncResults(
+        [makeSynced("two", "Nom two", [first, second])],
+        at(6),
+      )
+      const shown = readEvents().find(({ title }) => title === "TD")!
+      await workspaceActions.setEventExamStatus(shown, true, "occurrence")
+      await workspaceActions.applySyncResults([], at(7), ["two"])
+      // A tab of the version before knows the id only.
+      await backend.transaction((tables) =>
+        tables.save(
+          new Map([
+            [
+              "classMarks",
+              new Map([[byId.key, { ...byId, exam: "dismissed" }]]),
+            ],
+          ]),
+        ),
+      )
+    })
+
+    it("gives back every mark as it was", async () => {
+      const before = await marks()
+      expect(before.map(({ exam }) => exam)).toEqual(
+        expect.arrayContaining(["dismissed", "forced"]),
+      )
+      const undo = await replaceByOne()
+      expect(await marks()).not.toEqual(before)
+      await undo()
+      expect(await marks()).toEqual(before)
+      // Nor does a later write attach it to one of the two.
+      await workspaceActions.toggleCalendar(calendarOf("one")!.id)
+      expect(await marks()).toEqual(before)
+    })
+
+    it("keeps what the student changed meanwhile", async () => {
+      const undo = await replaceByOne()
+      const [shown] = readEvents().filter(({ uid }) => uid === "same")
+      await workspaceActions.setEventExamStatus(shown!, true, "occurrence")
+      await undo()
+      expect((await marks()).map(({ exam }) => exam)).toEqual([
+        "forced",
+        "forced",
+      ])
+      const mark = (await marks()).find(({ key }) => key === byId.key)
+      expect(mark).toEqual({ ...byId, exam: "forced" })
+    })
+  })
+
   it("keeps what the student changed before the undo", async () => {
     const { id, undo } = await addAgain()
     await workspaceActions.recolorCalendar(id, "#10B981")
@@ -398,6 +455,23 @@ describe("adding a missing calendar again", () => {
     expect(state().calendars).toEqual(before.calendars)
     expect(state().eventCache).toEqual(before.eventCache)
     expect(state().failure).toBeNull()
+  })
+
+  it("replaces nothing when the one that took its place is missing too", async () => {
+    const { id } = await addAgain()
+    await workspaceActions.applySyncResults([], at(8), ["two-again"])
+    const before = state()
+    const refused = await workspaceActions
+      .replaceCalendar(
+        { id, token: "two" },
+        { token: "two-late", name: "Nom two" },
+        { result: answerOf("two-late", "late"), syncedAt: at(9) },
+      )
+      .catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(CalendarChangedError)
+    expect(refused).toMatchObject({ isAvailable: false })
+    expect(state().calendars).toEqual(before.calendars)
+    expect(classesOf("two-again")).toEqual(["again"])
   })
 
   it("replaces nothing when the server found it again", async () => {
@@ -494,6 +568,52 @@ describe("a full storage", () => {
     expect(await savedTimetables()).toEqual(["one", "two"])
   })
 
+  /** Another page of this browser, with a store of its own. */
+  const openOtherPage = async () => {
+    vi.resetModules()
+    const page = await import("./calendarStore")
+    await page.openWorkspace(() => Promise.resolve(backend))
+    onTestFinished(() => page.closeWorkspace())
+    return {
+      note: (length: number) =>
+        page.workspaceActions.saveSubject({
+          rawTitle: "Anglais",
+          note: "n".repeat(length),
+        }),
+    }
+  }
+
+  it("makes room to save that a calendar is missing, and another page keeps its classes", async () => {
+    const other = await openOtherPage()
+    room.bytes = used()
+    await workspaceActions.applySyncResults([answerOf("one", "new")], at(5), [
+      "two",
+    ])
+    expect(await savedTimetables()).toEqual(["two"])
+    expect(await other.note(4000)).toBeNull()
+    expect(await savedTimetables()).toEqual(["two"])
+  })
+
+  it("keeps the classes when nothing makes room, and an older answer comes back late", async () => {
+    await workspaceActions.applySyncResults([], at(5), ["one"])
+    room.bytes = used()
+    await writeWorkspace(backend, removeCalendar(calendarOf("one")!.id))
+    room.bytes = used()
+    // Only the classes of the missing calendar are left.
+    await workspaceActions.applySyncResults([], at(6), ["two"])
+    const rows = await backend.transaction((tables) => tables.all("calendars"))
+    expect(rows[0]).not.toHaveProperty("missingAt")
+
+    await workspaceActions.applySyncResults([makeSynced("two", "Nom")], at(3))
+    expect(classesOf("two")).toEqual(["two-old"])
+    expect(calendarOf("two")?.missingAt).toBe(at(6))
+    room.bytes = Infinity
+    await workspaceActions.applySyncResults([makeSynced("two", "Nom")], at(4))
+    await reload()
+    expect(classesOf("two")).toEqual(["two-old"])
+    expect(calendarOf("two")?.missingAt).toBe(at(6))
+  })
+
   describe("without room for a refresh that says that it is missing", () => {
     beforeEach(async () => {
       room.bytes = 0
@@ -520,6 +640,17 @@ describe("a full storage", () => {
       expect(await savedTimetables()).toEqual(["two"])
     })
 
+    it("saves it with the next edit that has room, for the other pages", async () => {
+      const other = await openOtherPage()
+      room.bytes = used() + 200
+      expect(await note(20)).not.toBeNull()
+      room.bytes = used()
+      expect(await other.note(20)).not.toBeNull()
+      expect(await savedTimetables()).toEqual(["two"])
+      await reload()
+      expect(calendarOf("two")?.missingAt).toBe(at(5))
+    })
+
     it("can be added again, and undone", async () => {
       room.bytes = Infinity
       const { id } = calendarOf("two")!
@@ -538,13 +669,6 @@ describe("a full storage", () => {
       await workspaceActions.applySyncResults([answerOf("two", "back")], at(6))
       expect(calendarOf("two")).not.toHaveProperty("missingAt")
       expect(classesOf("two")).toEqual(["back"])
-    })
-
-    it("stops saying so when the classes of a later answer cannot be read", async () => {
-      room.bytes = Infinity
-      await workspaceActions.applySyncResults([], at(6), [], ["two"])
-      expect(calendarOf("two")).not.toHaveProperty("missingAt")
-      expect(classesOf("two")).toEqual(["two-old"])
     })
   })
 })

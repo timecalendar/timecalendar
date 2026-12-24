@@ -73,3 +73,37 @@ it.each([
   expect(useWorkspaceStore.getState().calendars).toEqual(calendars)
   expect(useWorkspaceStore.getState().eventCache).toEqual(eventCache)
 })
+
+it.each([
+  ["is not there", []],
+  [
+    "cannot be read",
+    [{ ...makeSynced(TOKENS[0], "M1"), events: [{ title: "?" }] }],
+  ],
+])(
+  "changes nothing of a calendar that is found and %s, missing or not",
+  async (_, calendars) => {
+    // The first one was missing, and has the only classes left.
+    await workspaceActions.applySyncResults([], "2026-12-02T10:00:00.000Z", [
+      TOKENS[0],
+    ])
+    server.use(
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json({
+          calendars,
+          statuses: TOKENS.map((token) => ({ token, status: "found" })),
+        }),
+      ),
+    )
+    const before = useWorkspaceStore.getState()
+    const apply = vi.spyOn(workspaceActions, "applySyncResults").mockClear()
+    renderSync()
+
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce())
+    await apply.mock.results[0]!.value
+    const after = useWorkspaceStore.getState()
+    expect(after.calendars[0]?.missingAt).toBe("2026-12-02T10:00:00.000Z")
+    expect(after.calendars).toEqual(before.calendars)
+    expect(after.eventCache).toEqual(before.eventCache)
+  },
+)

@@ -28,7 +28,7 @@ const readCalendar = (raw: unknown): SyncedCalendar[] => {
  * Reads the answer to a refresh of `tokens`. Throws when it has another shape,
  * says nothing of one of them or contradicts itself: only a clear answer can
  * change what is saved. A calendar that the server has and that cannot be read
- * is `unread`: it keeps its last classes, and the others refresh.
+ * is left out: nothing of it changes, and the others refresh.
  */
 export function parseCalendarRefresh(
   payload: unknown,
@@ -54,12 +54,8 @@ export function parseCalendarRefresh(
     if (!tokens.includes(token) || statusOf.get(token) !== "found")
       throw new Error("A calendar should not be there")
 
-  const read = calendars.flatMap(readCalendar)
-  const readTokens = new Set(read.map(({ calendar }) => calendar.token))
-  const found = tokens.filter((token) => statusOf.get(token) === "found")
   return {
-    calendars: read,
+    calendars: calendars.flatMap(readCalendar),
     missing: tokens.filter((token) => statusOf.get(token) === "not_found"),
-    unread: found.filter((token) => !readTokens.has(token)),
   }
 }

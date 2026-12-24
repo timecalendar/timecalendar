@@ -1,5 +1,6 @@
 import type { CalendarRefresh, SyncedCalendar } from "../types"
 import { isLater } from "./workspaceView"
+import type { WorkspaceWork } from "./workspaceWriter"
 
 // Whether the server still has a calendar, from the dates of what it said. The
 // latest answer wins, whichever is saved last.
@@ -22,11 +23,10 @@ const isAsRecent = (date: string, other: string | null | undefined) =>
   !other || isLater(date, other)
 
 export const verdictsOf = (refresh: Refresh): Verdicts => {
-  const { calendars, missing, unread, syncedAt } = refresh
+  const { calendars, missing, syncedAt } = refresh
   const verdicts: Record<string, Verdict> = {}
   for (const { calendar } of calendars)
     verdicts[calendar.token] = { syncedAt, missing: false }
-  for (const token of unread) verdicts[token] = { syncedAt, missing: false }
   for (const token of missing) verdicts[token] = { syncedAt, missing: true }
   return verdicts
 }
@@ -63,6 +63,16 @@ export function missingSince(
     ? verdict.syncedAt
     : missingAt
 }
+
+export const saveVerdicts =
+  (verdicts: Verdicts): WorkspaceWork<void> =>
+  async (tx) => {
+    for (const row of await tx.all("calendars")) {
+      const missingAt = missingSince(row, verdicts)
+      if (missingAt !== (row.missingAt ?? null))
+        await tx.set("calendars", row.id, { missingAt })
+    }
+  }
 
 export const withVerdicts = <C extends Dated & { missingAt?: string }>(
   calendars: readonly C[],

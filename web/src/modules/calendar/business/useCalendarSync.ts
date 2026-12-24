@@ -49,7 +49,6 @@ export function useCalendarSync() {
         query.data.calendars,
         query.data.syncedAt,
         query.data.missing,
-        query.data.unread,
       )
   }, [query.data])
 

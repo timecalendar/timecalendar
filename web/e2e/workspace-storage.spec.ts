@@ -29,7 +29,11 @@ type SavedCalendar = {
 /** What the previous version wrote, and what it showed when reopened. */
 type Recording = {
   raw: string
-  shown: { calendars: SavedCalendar[]; subjects: Record<string, unknown> }
+  shown: {
+    calendars: SavedCalendar[]
+    subjects: Record<string, unknown>
+    eventCache: Record<string, { events: { uid: string }[] }>
+  }
 }
 
 const recording = (name: string) =>
@@ -78,6 +82,37 @@ const readRows = <T>(page: Page, table: string) =>
     [DATABASE, table] as const,
   ) as Promise<T[]>
 
+/** Waits until every calendar is refreshed, or known to be missing, since. */
+const expectRefreshed = (page: Page, since: string) =>
+  expect
+    .poll(async () =>
+      (await readRows<SavedCalendar>(page, "calendars")).filter(
+        ({ lastSyncedAt = "", missingAt }) =>
+          (missingAt ?? lastSyncedAt) < since,
+      ),
+    )
+    .toEqual([])
+
+/** The ids of the saved classes, by calendar. */
+const classesOf = async (page: Page) =>
+  Object.fromEntries(
+    (
+      await readRows<{ token: string; events: { uid: string }[] }>(
+        page,
+        "timetables",
+      )
+    ).map(({ token, events }) => [token, events.map(({ uid }) => uid)]),
+  )
+
+/** Those of a recording. One saved nothing, for want of room. */
+const recordedClasses = ({ calendars, eventCache }: Recording["shown"]) =>
+  Object.fromEntries(
+    calendars.map(({ token }) => [
+      token,
+      (eventCache[token]?.events ?? []).map(({ uid }) => uid),
+    ]),
+  )
+
 /** Clicks every calendar's checkbox, `rounds` times, as fast as it can. */
 const toggleAll = (page: Page, rounds: number) =>
   page.evaluate(async (count) => {
@@ -113,6 +148,7 @@ test.describe("the update from the previous version", () => {
 
       // The first time, and again once it is imported.
       for (const visit of ["first", "second"]) {
+        const since = new Date().toISOString()
         await page.goto("/app")
         if (shown.calendars.length === 0) {
           await expect(welcome(page)).toBeVisible()
@@ -132,6 +168,8 @@ test.describe("the update from the previous version", () => {
           expect.arrayContaining(Object.keys(shown.subjects)),
         )
         expect(await readBlock(page)).toBe(raw)
+        await expectRefreshed(page, since)
+        expect(await classesOf(page)).toEqual(recordedClasses(shown))
       }
     })
   }
@@ -166,8 +204,10 @@ test.describe("the update from the previous version", () => {
 
   test("brings in what an old tab still saves", async ({ page, context }) => {
     await leaveBlock(page, TWELVE.raw)
+    const since = new Date().toISOString()
     await page.goto("/app")
     await expect(toggles(page)).toHaveCount(12)
+    await expectRefreshed(page, since)
     await toggleOf(page, "Calendrier 2").click()
 
     // An old tab writes its whole block again, with its own edit.
@@ -415,11 +455,11 @@ test.describe("the update of subjects saved under a cut title", () => {
 
 test.describe("two tabs", () => {
   // The refreshes of the second one write every calendar too, as missing.
-  for (const { when, raw, isMissing } of [
-    { when: "", raw: TWELVE.raw, isMissing: false },
+  for (const { when, rename, isMissing } of [
+    { when: "", rename: (text: string) => text, isMissing: false },
     {
       when: ", with calendars that the server no longer has",
-      raw: TWELVE.raw.replaceAll("tok_twelve", "gone_twelve"),
+      rename: (text: string) => text.replaceAll("tok_twelve", "gone_twelve"),
       isMissing: true,
     },
   ])
@@ -427,7 +467,7 @@ test.describe("two tabs", () => {
       page,
       context,
     }) => {
-      await leaveBlock(page, raw)
+      await leaveBlock(page, rename(TWELVE.raw))
       const other = await context.newPage()
       const tabs = [page, other]
       for (const tab of tabs) await recordWrites(tab)
@@ -452,14 +492,17 @@ test.describe("two tabs", () => {
       for (const tab of tabs)
         for (const { name, visible } of before)
           await expect(toggleOf(tab, name)).toBeChecked({ checked: !visible })
-      const missing = async () =>
-        (await readRows<SavedCalendar>(page, "calendars")).filter(
-          ({ missingAt }) => missingAt,
-        ).length
-      await expect.poll(missing).toBe(isMissing ? 12 : 0)
+      const since = new Date().toISOString()
       await page.reload()
       for (const { name, visible } of before)
         await expect(toggleOf(page, name)).toBeChecked({ checked: !visible })
+      await expectRefreshed(page, since)
+      const after = await readRows<SavedCalendar>(page, "calendars")
+      expect(after.filter(({ missingAt }) => missingAt)).toHaveLength(
+        isMissing ? 12 : 0,
+      )
+      const { shown } = JSON.parse(rename(JSON.stringify(TWELVE))) as Recording
+      expect(await classesOf(page)).toEqual(recordedClasses(shown))
     })
 
   for (const nth of [1, 7]) {
@@ -477,12 +520,15 @@ test.describe("two tabs", () => {
             row,
           ]),
         )
-      const before = await byName()
 
       const closed = await context.newPage()
       const { held } = await holdWrite(closed, nth)
+      const since = new Date().toISOString()
       await closed.goto("/app")
       await expect(toggles(closed)).toHaveCount(12)
+      // Only the edits write from now on.
+      await expectRefreshed(closed, since)
+      const before = await byName()
       const order = await toggles(closed).evaluateAll((boxes) =>
         boxes.map((box) =>
           (box.getAttribute("aria-label") ?? "").replace("Afficher ", ""),
