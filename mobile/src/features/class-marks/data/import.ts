@@ -1,4 +1,7 @@
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import {
+  normalizeSubjectKey,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 
 import {
   eq,
@@ -14,7 +17,7 @@ import {
 } from "@/features/event-checklists/data/timetable"
 import { getString, isStringArray, STORAGE_KEYS } from "@/storage"
 
-import { findTitle, markSubject, markUid } from "./edits"
+import { findTitle, markSubject, markUid, unmarkUid } from "./edits"
 import {
   type MarkRows,
   type PlacedMarks,
@@ -30,7 +33,8 @@ import type { Marks } from "./types"
 
 interface List {
   name: string
-  of: "class" | "subject"
+  /** The ids of classes, the titles of subjects, or the keys of subjects. */
+  of: "class" | "subject" | "subjectKey"
   marks: Marks
 }
 
@@ -50,10 +54,10 @@ const TEXTS: readonly { storageKey: string; lists: readonly List[] }[] = [
       { name: "forcedUids", of: "class", marks: { exam: "forced" } },
       {
         name: "dismissedSubjects",
-        of: "subject",
+        of: "subjectKey",
         marks: { exam: "dismissed" },
       },
-      { name: "forcedSubjects", of: "subject", marks: { exam: "forced" } },
+      { name: "forcedSubjects", of: "subjectKey", marks: { exam: "forced" } },
     ],
   },
 ]
@@ -89,9 +93,14 @@ function compare(
   now: string[] | undefined,
 ): Difference | null {
   if (now === undefined) return null
-  // Two spellings of a title are one subject: it stays while one of them does.
+  // Two spellings of a title are one subject: it stays while one of them does. A key is
+  // used as it is: the key of a key can be the one of another subject.
   const idOf = (entry: string) =>
-    list.of === "subject" ? normalizeSubjectKey(entry) : entry.trim()
+    list.of === "subjectKey"
+      ? entry
+      : list.of === "subject"
+        ? normalizeSubjectKey(entry)
+        : entry.trim()
   const idsBefore = new Set(before?.map(idOf))
   const idsNow = new Set(now.map(idOf))
   const removed = (before ?? []).filter((entry) => !idsNow.has(idOf(entry)))
@@ -126,19 +135,24 @@ function openPresent(tx: Transaction): { read: () => Present } {
   }
 }
 
-const editsOf = (
+function editsOf(
   { rows, place }: Present,
-  list: List,
-  entries: readonly string[],
-  marks: Marks,
-): StudentEdit[] =>
-  entries.flatMap((entry) => {
-    if (list.of === "class") return markUid(rows, place(), entry, marks) ?? []
-    const key = normalizeSubjectKey(entry)
-    // The exam marks name a subject by its key, the hidden ones by its title.
-    const title = marks.hidden ? entry.trim() : findTitle(place(), key)
-    return markSubject(rows, key, marks, title)
+  difference: Difference,
+  change: "added" | "removed",
+): StudentEdit[] {
+  const { list } = difference
+  const marks = change === "added" ? list.marks : cleared(list.marks)
+  return difference[change].flatMap((entry) => {
+    if (list.of === "class")
+      return change === "removed"
+        ? unmarkUid(rows, place(), entry, list.marks)
+        : (markUid(rows, place(), entry, marks) ?? [])
+    if (list.of === "subject")
+      return markSubject(rows, normalizeSubjectKey(entry), marks, entry.trim())
+    const key = entry as SubjectKey
+    return markSubject(rows, key, marks, findTitle(place(), key))
   })
+}
 
 function importText(
   tx: Transaction,
@@ -162,21 +176,15 @@ function importText(
   const differences = lists.flatMap(
     (list) => compare(list, before[list.name], now[list.name]) ?? [],
   )
-  const apply = (
-    { list, isFirst }: Difference,
-    entries: readonly string[],
-    marks: Marks,
-  ) => {
-    if (entries.length === 0) return
-    const edits = editsOf(present.read(), list, entries, marks)
-    if (isFirst) writeDeviceData(edits, { tx })
+  const apply = (difference: Difference, change: "added" | "removed") => {
+    if (difference[change].length === 0) return
+    const edits = editsOf(present.read(), difference, change)
+    if (difference.isFirst) writeDeviceData(edits, { tx })
     else writeStudentEdits(edits, { tx })
   }
   // An id that went from one list to another leaves the first one, then joins.
-  for (const difference of differences)
-    apply(difference, difference.removed, cleared(difference.list.marks))
-  for (const difference of differences)
-    apply(difference, difference.added, difference.list.marks)
+  for (const difference of differences) apply(difference, "removed")
+  for (const difference of differences) apply(difference, "added")
 
   const imported = { content, importedAt: new Date().toISOString() }
   tx.insert(importedTexts)

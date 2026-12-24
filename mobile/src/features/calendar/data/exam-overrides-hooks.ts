@@ -1,6 +1,7 @@
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
+  type ClassToMark,
   type MarkUndo,
   removeLostExam,
   setClassExam,
@@ -13,14 +14,14 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 type Saved = MarkUndo | undefined
 
 export interface ExamOverrideActions {
-  markByUid: (uid: string) => Saved
-  dismissByUid: (uid: string) => Saved
+  markByUid: (target: ClassToMark) => Saved
+  dismissByUid: (target: ClassToMark) => Saved
   /** The class follows its subject again, then the detection. */
-  clearByUid: (uid: string) => Saved
-  /** `uidToClear`: the class it was done from loses the mark of its own. */
-  markBySubject: (key: SubjectKey, uidToClear?: string) => Saved
-  dismissBySubject: (key: SubjectKey, uidToClear?: string) => Saved
-  clearBySubject: (key: SubjectKey, uidToClear?: string) => Saved
+  clearByUid: (target: ClassToMark) => Saved
+  /** `toClear`: the class it was done from loses the mark of its own. */
+  markBySubject: (key: SubjectKey, toClear?: ClassToMark) => Saved
+  dismissBySubject: (key: SubjectKey, toClear?: ClassToMark) => Saved
+  clearBySubject: (key: SubjectKey, toClear?: ClassToMark) => Saved
   /** `key`: the record of a mark whose class is gone. */
   removeLost: (key: string) => Saved
   /** Takes back one action, and leaves every mark made since. */
@@ -39,16 +40,18 @@ export function useExamOverrideActions(): ExamOverrideActions {
     return edits
   }
   return {
-    markByUid: (uid) => save("markByUid", () => setClassExam(uid, "forced")),
-    dismissByUid: (uid) =>
-      save("dismissByUid", () => setClassExam(uid, "dismissed")),
-    clearByUid: (uid) => save("clearByUid", () => setClassExam(uid, null)),
-    markBySubject: (key, uid) =>
-      save("markBySubject", () => setSubjectExam(key, "forced", uid)),
-    dismissBySubject: (key, uid) =>
-      save("dismissBySubject", () => setSubjectExam(key, "dismissed", uid)),
-    clearBySubject: (key, uid) =>
-      save("clearBySubject", () => setSubjectExam(key, null, uid)),
+    markByUid: (target) =>
+      save("markByUid", () => setClassExam(target, "forced")),
+    dismissByUid: (target) =>
+      save("dismissByUid", () => setClassExam(target, "dismissed")),
+    clearByUid: (target) =>
+      save("clearByUid", () => setClassExam(target, null)),
+    markBySubject: (key, toClear) =>
+      save("markBySubject", () => setSubjectExam(key, "forced", toClear)),
+    dismissBySubject: (key, toClear) =>
+      save("dismissBySubject", () => setSubjectExam(key, "dismissed", toClear)),
+    clearBySubject: (key, toClear) =>
+      save("clearBySubject", () => setSubjectExam(key, null, toClear)),
     removeLost: (key) => save("removeLost", () => removeLostExam(key)),
     undo: (edits) => run("undo", () => undoMarks(edits)),
     failed,

@@ -119,6 +119,19 @@ describe("the triggers of a test database", () => {
     expect(takeUnlistedWrites()).toEqual([`${file} save personal_events`])
   })
 
+  it("find a write that is awaited, without its function", async () => {
+    const save = new Script(
+      `(async function save(db, table) { await db.update(table).set({ title: "Mine" }) })`,
+      { filename: join(ROOT, "src/features/new/data/repository.ts") },
+    ).runInThisContext() as (
+      client: typeof db,
+      table: typeof personalEvents,
+    ) => Promise<void>
+    insertPersonalEvent("pers-3")
+    await save(db, personalEvents)
+    expect(takeUnlistedWrites()).toEqual(["? ? personal_events"])
+  })
+
   it("find who gave a write to the prepared statements", () => {
     const file = "src/features/new/data/repository.ts"
     const save = new Script(

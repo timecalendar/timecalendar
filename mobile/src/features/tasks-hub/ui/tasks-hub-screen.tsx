@@ -25,6 +25,7 @@ import {
   displayEventTitle,
   type MarkUndo,
   resolveLocale,
+  toClassShown,
   useExamOverrideActions,
 } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
@@ -137,6 +138,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
 
   const dismissExam = (exam: UpcomingExam) => {
     const { event, source, autoDetected } = exam
+    const shown = toClassShown(event)
     const rawTitle =
       event.identity.source === "synced"
         ? (event.originalTitle ?? event.title)
@@ -153,8 +155,8 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (source === "manual-occurrence") {
       applyDismiss(
         autoDetected === true
-          ? examActions.dismissByUid(event.id)
-          : examActions.clearByUid(event.id),
+          ? examActions.dismissByUid(shown)
+          : examActions.clearByUid(shown),
       )
       return
     }
@@ -171,15 +173,15 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
         [
           {
             text: t("tasksHub.exam.dismissScope.onlyThis"),
-            onPress: () => applyDismiss(examActions.dismissByUid(event.id)),
+            onPress: () => applyDismiss(examActions.dismissByUid(shown)),
           },
           {
             text: t("tasksHub.exam.dismissScope.allSessions", { count }),
             onPress: () =>
               applyDismiss(
                 source === "manual-subject" && autoDetected !== true
-                  ? examActions.clearBySubject(subjectKey, event.id)
-                  : examActions.dismissBySubject(subjectKey, event.id),
+                  ? examActions.clearBySubject(subjectKey, shown)
+                  : examActions.dismissBySubject(subjectKey, shown),
               ),
           },
           { text: t("common.cancel"), style: "cancel" },
@@ -189,17 +191,18 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       return
     }
 
-    applyDismiss(examActions.dismissByUid(event.id))
+    applyDismiss(examActions.dismissByUid(shown))
   }
 
   const restoreExam = (exam: UpcomingExam) => {
     const { event, source } = exam
+    const shown = toClassShown(event)
     // Per-row restore always targets just this session (markByUid overrides a
     // subject-wide dismissal without silently clearing the subject rule).
     const saved =
       source === "dismissed-subject"
-        ? examActions.markByUid(event.id)
-        : examActions.clearByUid(event.id)
+        ? examActions.markByUid(shown)
+        : examActions.clearByUid(shown)
     if (saved) haptics.selection()
     else haptics.error()
   }

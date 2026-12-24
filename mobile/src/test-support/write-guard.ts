@@ -54,11 +54,13 @@ function callers(): { file: string; name: string }[] {
 function check(table: string): void {
   const calls = callers()
   const file = calls[0]?.file
-  if (
-    file === undefined ||
-    WRITERS.has(file) ||
-    /\.test\.tsx?$|^src\/test-support\//u.test(file)
-  )
+  if (file === undefined) {
+    // An awaited write runs later, when the function that made it has left the stack.
+    // Neither the two functions nor a test awaits one.
+    found.add(`? ? ${table}`)
+    return
+  }
+  if (WRITERS.has(file) || /\.test\.tsx?$|^src\/test-support\//u.test(file))
     return
   const names = calls.flatMap((call) =>
     call.file === file && call.name !== "" ? [call.name] : [],
@@ -84,7 +86,7 @@ export function watchWrites({ sqlite }: NodeExpoDatabase): void {
   }
 }
 
-/** The writes found since the last call, as "file function table". */
+/** The writes found since the last call, as "file function table", "?" when unknown. */
 export function takeUnlistedWrites(): string[] {
   const writes = [...found]
   found.clear()
