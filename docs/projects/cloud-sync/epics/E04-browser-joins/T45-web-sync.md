@@ -3,50 +3,49 @@ kind: ticket
 id: T45
 epic: E04
 status: planned
-traces-to: [P01, P02, P06, D02, D08]
-depends-on: [T44, T15, T27]
+traces-to: [P01, P02, P05, P06, D02, D03, D08]
+depends-on: [T50, T11]
 size: L
 confidence: medium
 ---
 
-# T45: [timecalendar] The browser shows and changes what the phone has
+# T45: [timecalendar] The browser remembers what has not been sent, or keeps nothing
 
 ## Outcome
 
-After sign-in, the calendars, events, tasks, colours and marks of the account appear, and edits travel both ways.
+The website has the storage of the sync engine in two forms: a database of its own for the account, or memory only. Two tabs never send the same edit twice, and sign-out leaves nothing behind.
 
 ## Scope
 
-- The storage adapter of the package on Dexie and in memory, with the same queue for both.
+- The storage with the interface of T50, on Dexie and in memory, with the same queue for both. The write function of T11 adds the rows of the queue.
 - One tab sends at a time, the others repaint.
-- Calls go through our web server, which adds the access token and refreshes it once per session. Each call names the account of the data on screen. On `OTHER_ACCOUNT` the tab empties itself.
+- What the browser held before stays aside: its own copy for 30 days when the box was ticked, hidden and untouched when it was not. It can be put back before sign-out erases the rest.
+- Sign-out clears the rows, then removes the account's database, with what this browser had given to the account, the block of the old version included. The other tabs are told: they empty their memory, let go of the database and show the signed-out page.
+- Each call names the account of the data on screen. On `OTHER_ACCOUNT` the tab empties itself.
 - Forms keep what is typed when data arrives.
-- The simple cases of joining: empty browser, or empty account.
-- Removing or renaming a calendar while signed in changes the account only, with the same dialog as T31.
+- Edits attached to titles and ids that today's website cuts at 300 characters are converted once to the full text, before anything can be sent.
 
-**Depends on:** it needs the session (T44), screens for every kind of data (T15), and a format proven by the phone (T27).
+**Depends on:** the interface and the tests of T50, and the store of T11.
 
 ## Definition of done
 
-- The simulator passes with the web adapter.
-- No edit is sent twice or lost when the sending tab is closed.
-- A tab of one student never writes to, nor receives from, the account of the next.
+- The same tests pass on both forms and on the storage in memory of T50.
+- Unticked, the storage of the browser is the same before sign-in and after sign-out.
+- A tab that holds the database open cannot keep the rows.
 
 ## Acceptance and verification
 
-- The prototype's table of tests, on the real store, in three browsers.
-- Playwright with two contexts and one account against the real server.
-- Playwright: student one leaves a tab asleep, student two signs in, the tab wakes with an unsent edit.
+- The prototype's table of tests, on the real store, in three browsers: a sending tab closed, two tabs editing one item, a tab asleep during a sign-out.
 
 ## Product QA
 
-QA: required. A phone and two tabs on preprod, all six kinds, offline.
+QA: deferred-to-epic E04. Nothing changes without an account.
 
 ## Likely work sites and reading
 
-- `web/src/modules/sync/`, server side of `web/`
-- [X03](../../research/X03-web-store-and-parity.md) part 5
+- `web/src/modules/sync/` (new), `web/src/modules/calendar/store/`
+- [X03](../../research/X03-web-store-and-parity.md) parts 2 and 5, [D08](../../decisions/D08-web-session-and-storage.md)
 
 ## Size and confidence drivers
 
-The core is shared and proven. Tabs, locks and memory mode are specific to the web.
+The engine is shared. Tabs, locks and memory mode are specific to the web, and a prototype exists.

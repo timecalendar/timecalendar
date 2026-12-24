@@ -1,0 +1,51 @@
+---
+kind: ticket
+id: T55
+epic: E03
+status: planned
+traces-to: [P01, P02, P04, P06, D01, D03, D04, D07]
+depends-on: [T09, T10, T43, T26, T25, T27, T19, T16, T20, T21]
+size: L
+confidence: medium
+---
+
+# T55: [timecalendar] Joining the phone: a second phone shows what the first one has
+
+## Outcome
+
+A phone signs in and confirms, its data goes up. An empty phone signs in, everything comes down. Later edits follow in both directions, for the six kinds.
+
+## Scope
+
+- The real session, storage, engine and server take the place of the stand-ins in the runner.
+- The two simple cases: the account does not exist yet, and the phone is empty. A phone with data and an account with data stop at "not available yet" until T56.
+- The list of write paths outside the write function is empty: tasks, marks, events, subjects and calendars all go through it, and through the queue.
+- The phone uses the form rules of T13 and the task rules of T14 when they are in `client-core/`, and its copies are deleted.
+- The simulator runs with the storage of the phone on SQLite.
+- The findings of the review of the group.
+
+## Definition of done
+
+- An edit sent by one phone is on the other within ten seconds of opening it.
+- Without an account, the app behaves as before, and every journey of the nightly tests passes.
+- An accepted change stops protecting its field. One that waits or was refused keeps the student's text on screen.
+
+## Acceptance and verification
+
+- Two emulators on one account and one local environment: each of the six kinds, both directions, airplane mode.
+- Kill during a download, hotel Wi-Fi page instead of an answer, 413, storage full.
+- An update from the previous preview build, and an import from the old Flutter app, with a full database, then sign-in.
+- The app opens and scrolls as before during a first download of 865 records.
+
+## Product QA
+
+QA: required. Two devices on a local environment, all six kinds, airplane mode. An iPhone simulator for one of them when a Mac is available, otherwise the epic says that it is still to do.
+
+## Likely work sites and reading
+
+- `mobile/src/features/sync/`, `account/`
+- [X05](../../research/X05-mobile-capture-spike.md), [design.md](../../design.md) "When a device syncs"
+
+## Size and confidence drivers
+
+The first ticket where every part of the phone meets. It may start with the kinds that are ready.

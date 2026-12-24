@@ -5,18 +5,21 @@ epic: E01
 status: planned
 traces-to: [P08, P09, D05]
 depends-on: []
-size: M
+size: L
 confidence: high
 ---
 
-# T49: [timecalendar] Removing a calendar never takes it away from somebody else
+# T49: [timecalendar] A calendar never disappears without a word
 
 ## Outcome
 
-Any app version can remove a calendar from its own device. Every other device that holds it keeps it: today a new phone
-restored from the old one, tomorrow all the devices of one account. Our copy is deleted when nobody opened it for a year.
+Removing a calendar on one device leaves it on the others: a new phone restored from the old one, or all the devices of
+one account. When the server really no longer has one of five calendars, the student reads it on that calendar, its
+last classes stay visible, and the four others refresh.
 
 ## Scope
+
+*Removing*
 
 - `POST /v1/calendars/delete` checks the token, answers as today, and leaves the calendar in place.
 - A server command deletes one calendar on a written request to support. It asks for the token, and shows when the
@@ -25,34 +28,42 @@ restored from the old one, tomorrow all the devices of one account. Our copy is 
   request. This concerns the privacy policy in French and English, and `mobile/store/data-safety.md`, which today both
   promise an immediate deletion.
 - The daily job that deletes calendars nobody opened for 365 days stays as it is.
-- The description of the route in the OpenAPI document changes too, and the generated clients with it.
+
+*Missing*
+
+- The answer of the calendar sync route gains a list with one status per token: found, or not found. Old clients ignore it.
+- The phone replaces events only for calendars that came back. With a single missing calendar the refresh succeeds.
+- The phone and the website show "Ce calendrier n'est plus disponible" on the calendar, with actions to add it again and to remove it.
+- French and English, readable by a screen reader.
 
 ## Definition of done
 
-- No route deletes a calendar.
-- A device that still holds the calendar opens it after another one removed it.
+- No route deletes a calendar, and a device that still holds one opens it after another device removed it.
+- No answer of the server can empty a calendar that is missing from it.
 
 ## Acceptance and verification
 
 - Server tests on Postgres: request, opening afterwards, request repeated, unknown token, the 365-day job before and
-  after a request.
+  after a request, the list of statuses.
 - A refresh from the phone, from the website and from the Flutter app each count as an opening.
-- The answers of the route keep their codes, so that the installed v4 apps empty their queue of removals.
+- The answers of the removal route keep their codes, so that installed apps empty their queue of removals.
+- Phone tests on real SQLite: 1 of 1 and 1 of 5 missing. Web store tests and a story for the state.
 - `mobile/store/store.test.ts` passes.
 
 ## Product QA
 
 QA: required. On a local environment, one calendar on an emulator and on the website: remove on one, refresh on the other.
+Then delete one of two calendars in the database, and refresh on both.
 
 ## Likely work sites and reading
 
 - `server/src/modules/calendar/controllers/calendar-v1.controller.ts`, `services/calendar.service.ts:118`,
-  `repositories/calendar.repository.ts`
-- `server/src/modules/data-retention/`, for its tests
-- `mobile/src/features/calendar-sources/data/user-calendars/pending-deletes.ts`
+  `repositories/calendar.repository.ts:284`, `server/src/modules/data-retention/` for its tests
+- `mobile/src/features/calendar-sources/data/user-calendars/pending-deletes.ts`, `mobile/src/features/calendar/data/sync/sync.ts:91`,
+  `sync/repository.ts:58`, `web/src/modules/calendar/store/`
 - `web/src/locales/*/privacyPolicy.json`, key `identifiers`; `mobile/store/data-safety.md`, "Overview"
-- [D05](../../decisions/D05-calendars.md), "Removing a calendar never deletes it for others"
+- [D05](../../decisions/D05-calendars.md), "Removing a calendar never deletes it for others", [R06](../../research/R06-edge-cases.md) case D3
 
 ## Size and confidence drivers
 
-Less code than today on the route. The command and the texts make the size.
+Small changes with clear tests, in the three applications. The command and the texts take part of the size.

@@ -16,11 +16,12 @@ traces-to: [P02, P03, P06, P09]
 - Restoring the same backup twice with a numbered generation gives the same number twice. A model
   showed a device missing changes for that reason ([A04](../research/A04-attack-independent.md),
   attack 5).
-- Installed versions live for years. The Flutter app does not send its version. v4.0 does.
+- Installed versions live for years. The Flutter app does not send its version. The new app does.
 - An over-the-air update reaches every build whose native parts are the same. The app version is not
-  part of that comparison, so v4.0 and the first version with accounts could share updates, and v4.0
-  could gain a sign-in that Apple never reviewed. `fingerprint.config.js` separates them on
+  part of that comparison. A public version without the queue, or reviewed by the stores without accounts, could therefore
+  receive sign-in by an update. `fingerprint.config.js` can separate two versions on
   purpose, [measured on this project](../../v4-launch/research/N01-native-parts.md).
+- No version of the new app is public yet.
 - The provider restores by copying the whole cluster, shared by about 20 databases. Ours must then be
   extracted from the copy. No such restore was ever rehearsed, and no copy exists outside the provider
   ([R08](../research/R08-privacy-security-ops.md), section 5).
@@ -79,12 +80,11 @@ After an update that brings a new field or kind, the app downloads the whole acc
 **Public configuration.** `GET /v1/client-configuration` gives the switches and the minimum version. The
 app keeps the last answer. Without an answer it does not offer sign-in.
 
-**The version that brings accounts is a store build with its own update channel.**
-`fingerprint.config.js` separates it from v4.0. **Its first public build contains the queue of
-[D03](D03-device-memory.md),** so an update withdrawn in this channel never leaves an app that forgets edits. CI
-checks it. The app also checks its own native version before offering sign-in. `expo-secure-store`, the second
-address scheme and the version header are in v4.0 ([Before version 4](../../v4-launch/README.md)). `expo-secure-store`
-is set with `configureAndroidBackup: false`, because the app has its own backup rules.
+**4.0.0 is the first public version of the new app, and it contains the queue of [D03](D03-device-memory.md).** An update
+withdrawn later can then never leave an app that forgets edits. CI refuses a phone build or an update without the queue.
+The public configuration also gives the first version that may offer sign-in: the first one the stores reviewed with accounts.
+If a version had to be public before it contains the queue, `fingerprint.config.js` separates the later ones from it.
+`expo-secure-store` is set with `configureAndroidBackup: false`, because the app has its own backup rules.
 
 **Phone migrations only add** tables and columns. The old blocks of text are never written again and
 never deleted, so an older version still starts.
@@ -96,7 +96,8 @@ never deleted, so an older version still starts.
 | The provider's recovery only | Still loses the last minutes, which only devices hold, and disappears with the provider account |
 | A number that grows at each restore | Two restores of one backup give the same number |
 | Block old versions | A student loses the timetable because of a feature they may not use |
-| Ship sign-in by over-the-air update | Apple's rules forbid adding features that way, and v4.0 was reviewed as having no account |
+| Ship sign-in by over-the-air update | Apple's rules forbid adding features that way |
+| 4.0.0 without accounts, then a separate update channel for the version with accounts | Two channels to correct for months, and the students' data moves twice. The owner is in no hurry to publish 4.0.0 |
 | Flipt for the switches | Installed, not enabled in production. The table works today |
 
 ## Tradeoffs and consequences
@@ -107,8 +108,7 @@ never deleted, so an older version still starts.
   with one device that missed two restores.
 - After a restore, when two devices hold different later versions of the same field, the first one to
   sync decides. An item deleted after the backup can come back ([D02](D02-conflict-rules.md)).
-- Once the separation is merged, urgent corrections for v4.0 need a store build. It is merged as late
-  as possible.
+- 4.0.0 waits for the queue. Between the merge of the account screen and that of the queue, no public build is made.
 - The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
   restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
   device can replace a value written since the restore.

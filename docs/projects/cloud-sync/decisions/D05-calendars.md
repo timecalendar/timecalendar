@@ -13,8 +13,8 @@ A calendar on the server is anonymous. Whoever knows its token can read, rename 
 several people can hold the same one. The phone uses the server's id as its own key.
 
 - `POST /v1/calendars/delete` needs only the token and deletes the row at once, for everybody
-  ([V01](../research/V01-coordinator-checks.md)). It arrived with pull request #706, which
-  reaches production with version 4.
+  ([V01](../research/V01-coordinator-checks.md)). It arrived with pull request #706, in
+  production since 2026-12-23.
 - The name is stored on the shared row, so one person's private name shows on another's phone.
 - Importing the same school link on two devices gives two server calendars. For most systems the
   classes have the same ids in both; for feeds with random ids they do not

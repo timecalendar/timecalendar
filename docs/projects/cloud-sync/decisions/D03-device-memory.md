@@ -90,9 +90,9 @@ wait.
 
 ## Tradeoffs and consequences
 
-- **This choice relies on one condition:** no app without the queue can run on a phone that syncs. The version with
-  accounts has its own update channel ([D11](D11-restore-pause-versions.md)), and its first public build contains
-  the queue. If that cannot be guaranteed, the triggers become necessary.
+- **This choice relies on one condition:** no app without the queue can run on a phone that syncs. 4.0.0, the first public
+  version, contains the queue, and CI refuses any build or update without it ([D11](D11-restore-pause-versions.md)). If that
+  cannot be guaranteed, the triggers become necessary.
 - If the app's tables are emptied while an edit waits, that edit is lost, because only its name is in the queue.
 - The queue was tested in Node with SQLite files, never on a real phone. The shipped code runs the same scripts
   on the phone's database layer before any student uses it.

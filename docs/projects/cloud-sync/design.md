@@ -7,7 +7,7 @@ status: approved
 
 ## Current context and constraints
 
-- **Phone.** Expo app, version 4, not yet in the stores. SQLite through Drizzle for calendars,
+- **Phone.** Expo app, version 4, not yet in the stores: 4.0.0 is its first public version, and it contains this project. SQLite through Drizzle for calendars,
   subjects, personal events and tasks. Hidden classes and exam marks are two blocks of text in MMKV.
   Every write goes through repositories, except the reset, the import from the old Flutter app and a seed
   used in development.
@@ -15,8 +15,8 @@ status: approved
   personal events or tasks.
 - **Server.** NestJS on Postgres, with BullMQ on Redis. It knows calendars and nothing about people.
   A calendar is anonymous, and its token is its only protection.
-- **Installed versions stay for years.** The public Flutter app and v4.0 will keep calling today's
-  routes. No client sends its version.
+- **Installed versions stay for years.** The public Flutter app will keep calling today's
+  routes. It does not send its version. The phone app and the website do.
 - **Shared infrastructure.** One Keycloak serves all Lyro Lab products. One Postgres cluster holds about
   20 databases. Merging in the platform repository applies the change.
 - **Preprod receives server and web changes as soon as they are merged,** before their tests finish.
@@ -136,7 +136,7 @@ All are in the OpenAPI document, and both apps call them through the generated c
 
 ```http
 POST /v1/sync
-TimeCalendar-Client: TimeCalendar/4.1.0 (ios; build=57; channel=production; sync=1)
+TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync=1)
 ```
 
 ```json
@@ -244,7 +244,7 @@ after one comparison is reported in the metrics and is not tried again until som
 ### Moving existing data on the phone
 
 Migrations only add. Four things move, once, at the first start of the version that needs them. They
-need no account, and they wait until v4.0 is public and stable:
+need no account. Students of the Flutter app go through them once, inside the update to 4.0.0:
 
 1. Hidden classes and exam marks go from blocks of text to rows. The import remembers the source text
    and applies only differences, so a phone that returns to an older version and comes back loses nothing.
@@ -259,7 +259,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 ### Compatibility
 
 - The server ships first. New routes and columns are unused until a client calls them.
-- Requests and answers recorded from the Flutter app, v4.0 and each later version are replayed against
+- Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
@@ -358,26 +358,23 @@ reference and last error) on the account screen.
 | --- | --- |
 | Three switches in `feature_flag` ([D11](decisions/D11-restore-pause-versions.md)) | Pause sync, hide sign-in, stop new accounts. Within a minute, without a release |
 | Minimum version for sync | Stops one bad app version without touching the others |
-| Native version check in the app | A version reviewed without accounts never shows sign-in |
-| `fingerprint.config.js` | Separates the update channel of the version with accounts from v4.0 |
+| First version that may offer sign-in, in the public configuration | A version the stores reviewed without accounts never shows sign-in |
+| Check of the queue in CI | No build and no update of the phone app lacks the queue |
 | TestFlight and Play test groups | Only testers have the version with accounts, so no list of people is needed |
 | Staged release in both stores | Limits the first public days |
 
 **Order imposed by compatibility:**
 
-1. Before version 4 is submitted: v4.0 sends its version and holds the native parts of sign-in
-   ([Before version 4](../v4-launch/README.md)).
-2. Local work without accounts: website, server fixes, among them a calendar removal that leaves the shared one in place,
-   and the phone's data moves once v4.0 is stable.
-3. Accounts and sync on the server, switched off.
-4. The phone version with accounts, then accounts on the web. The web can be corrected in minutes, the
-   phone cannot, so the phone's format is settled by tests before it ships.
+1. The server's tables and routes, switched off. The phone's tables and data moves, and the website's store.
+2. The queue on the phone, before any public build of 4.0.0.
+3. Accounts and sync on preprod, for the phone and the website.
+4. The setup of production, still switched off, then 4.0.0 in the stores, then sign-in offered on phones, then on the web. The web can
+   be corrected in minutes, the phone cannot, so the phone's format is settled by tests before it ships.
 
 **Rollback:**
 
 - *Server:* the previous image runs on the new tables, because migrations only add.
-- *Phone, by update:* every version in the channel with accounts contains the same queue, from its first public
-  build. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
+- *Phone, by update:* every public version contains the same queue, from 4.0.0 on. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
 - *Phone, by store:* impossible. The switches and the minimum version do that job.
 - *Whole feature:* removal is announced. The server refuses new changes and keeps answering downloads for
   60 days, so that each device can hold a full copy. Signing out and deleting still work. Then the tables
@@ -436,13 +433,14 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 
 | Risk | What reduces it |
 | --- | --- |
-| Google and Apple were tested with stand-ins only | Proven on preprod with real credentials before any screen depends on them. Email and password alone is an acceptable opening |
+| Google and Apple were tested with stand-ins only | The screens are built against stand-ins with the same settings, and nothing opens before the proof on preprod with real credentials. Email and password alone is an acceptable opening |
 | The Apple extension could block a Keycloak upgrade for every product | It is used unmodified. If it falls behind, Apple sign-in is switched off, not the upgrade: the provider is first removed from the realms by Terraform, then the file from the image |
 | A rare script where devices disagree | Nightly runs. Two consecutive weeks without a new failure before opening |
-| The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. Our backups are built after it |
-| Share of calendars whose classes have random ids is unknown | Counted on production during setup, before the class copies ship |
-| The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are built in the simulator first, before the server and the phone |
-| An app without the queue on a phone that syncs would lose edits silently | Separate update channel, and the check in CI |
+| The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change |
+| Calendars whose classes have random ids | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md) |
+| The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |
+| An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI checks every build and update |
+| Parts built at the same time read a rule in two ways | One contract with example messages that both sides run, then a ticket that joins them and passes the random scripts |
 | Nightly device tests have failed since mid-November | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until five nights pass |
 
 ## Approval

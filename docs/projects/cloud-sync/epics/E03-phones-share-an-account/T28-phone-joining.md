@@ -3,8 +3,8 @@ kind: ticket
 id: T28
 epic: E03
 status: planned
-traces-to: [P01, P02, P05, D04, D05]
-depends-on: [T27]
+traces-to: [P01, P02, P04, P05, D04, D05]
+depends-on: [T50, T52]
 size: L
 confidence: medium
 ---
@@ -13,38 +13,36 @@ confidence: medium
 
 ## Outcome
 
-A phone with data that signs in to an account with data asks one question with names and counts. The student adds, does not add, or cancels, and can compare what differed.
+A phone with data that signs in to an account with data asks one question with names and counts. The student adds, does not add, or cancels, and can compare what differed. The two simple cases, an empty phone and an account that does not exist yet, have their own short sheet.
 
 ## Scope
 
-- The account is downloaded beside the data of the phone and compared. Only calendar tokens leave the phone before the answer.
-- The sheet with its variants, the list of differences, all from [screens.md](../../screens.md).
-- One transaction for the result, with the copy of the phone's data, in tables that sync never reads. It is erased at the first start after 30 days, also on a restored phone.
+- The sheet with its variants, which names the account and the method, the list of differences, all from [screens.md](../../screens.md).
+- One transaction for the result, with the copy of the phone's data set aside. The copy is erased at the first start after 30 days, also on a restored phone.
 - The same school calendar becomes one, and the rows of the phone move to it.
+- Only calendar tokens leave the phone before the answer.
 - The old Flutter import must have finished first.
 
-**Depends on:** it completes the joining started in T27.
+**Depends on:** the types of T50 and the tables of T52. The decisions come from the comparison of T42, replaced by prepared results until T56.
 
 ## Definition of done
 
-- [Annuler] changes nothing on the phone or in the account, whenever it is pressed.
-- No data of a classmate with the same timetable enters without the question.
+- [Annuler] changes nothing on the phone, whenever it is pressed.
+- Every variant of the sheet opens in a story, in both languages, both themes, with a screen reader and large text.
 
 ## Acceptance and verification
 
-- The cases 1 to 15 of [edge-cases.md](../../edge-cases.md), each as a test on real SQLite.
-- Kill at each step.
-- No space left for the copy.
+- The transaction on real SQLite: kill at each step, no space left for the copy, applied twice.
 
 ## Product QA
 
-QA: required. On preprod: second phone with the same timetable, tablet of another person, account chosen by mistake.
+QA: deferred-to-epic E03. The sheet appears for nobody before T56, which runs it on two phones.
 
 ## Likely work sites and reading
 
-- `mobile/src/features/calendar-sources/data/user-calendars/`
+- `mobile/src/features/account/`, `calendar-sources/data/user-calendars/`
 - [D04](../../decisions/D04-joining-and-leaving.md), [A04](../../research/A04-attack-independent.md) attack 1
 
 ## Size and confidence drivers
 
-Few screens, many cases. The rules are written and the core is tested in T42.
+Few screens, many cases. The rules are written.

@@ -4,8 +4,8 @@ id: T22
 epic: E03
 status: planned
 traces-to: [P04, D07]
-depends-on: [T16]
-size: M
+depends-on: [T53]
+size: L
 confidence: medium
 ---
 
@@ -23,7 +23,7 @@ The pages of the login service carry the name and colours of TimeCalendar, in Fr
 - Emails in both languages.
 - Published as a versioned package. The package exists already, empty.
 
-**Depends on:** its pages are run on the local login server of T16.
+**Depends on:** its pages are run on the local login server of T53.
 
 ## Definition of done
 

@@ -14,8 +14,8 @@ Two epics, four tickets, about four pull requests. No ticket depends on another,
 
 ## Order
 
-1. T01 and T02 are merged before the commit of the v4 candidate is tagged. A candidate built earlier has to be built and
-   checked again.
+1. T01 and T02 are merged before the commit of the v4 candidate is tagged. The candidate also waits for
+   [Cloud sync](../cloud-sync/roadmap.md#after-delivery).
 2. T03 joins the server promotion if it is ready.
 3. T04 begins first, because it can reveal a fault in the app.
 
@@ -31,10 +31,9 @@ The owner does these, in this order:
 2. **Promote the server and the website** to a version that contains T01 and T03, with
    `platform/docs/runbooks/timecalendar-production-promotion.md`. The new sentence of the privacy policy goes live with it.
    Production runs `9aeadaf5` since 2026-12-23, which contains #706 but not T01 and T03.
-3. **Launch v4.0** with the "v4 cutover" section of [mobile/RELEASES.md](../../../mobile/RELEASES.md).
-
-[Cloud sync](../cloud-sync/README.md) starts after that, except for the tickets that its README names. One of them, T05, ships
-in 4.0.0 and is delivered here.
+3. **Launch v4.0** with the "v4 cutover" section of [mobile/RELEASES.md](../../../mobile/RELEASES.md), at the stage that
+   [Cloud sync](../cloud-sync/roadmap.md#after-delivery) describes. 4.0.0 contains that project. One of its tickets, T05, is
+   delivered here.
 
 ## Approval
 

@@ -12,7 +12,8 @@ autonomy: end
 ## Intent
 
 Version 4 goes to the stores with the parts that are hard to add later, and on a server that does what its store
-pages promise. Everything that can wait for the launch is in [Cloud sync](../cloud-sync/README.md).
+pages promise. 4.0.0 also contains [Cloud sync](../cloud-sync/README.md), which is a project of its own: the candidate is built when
+both are ready.
 
 ## State
 
@@ -39,9 +40,9 @@ pages promise. Everything that can wait for the launch is in [Cloud sync](../clo
 - Next action: review those three when they arrive, then run the integrated QA of both epics, T05 included
 - Asked to the owner: one look at the preprod metrics of T01, when they want
 
-## What goes before the launch, and what goes after
+## What goes where
 
-A piece of work goes before the launch for one of two reasons: installed phones will keep it for years, or the launch
+A piece of work is in this project for one of two reasons: installed phones will keep it for years, or the launch
 would be unsafe or untrue without it.
 
 | Work | When | Why |
@@ -51,7 +52,7 @@ would be unsafe or untrue without it.
 | An imported link cannot reach our own network ([T03](epics/E02-safe-launch/T03-safe-import.md)) | Before, does not block | The hole is open today. It leaves with the same server promotion |
 | The nightly phone tests pass ([T04](epics/E02-safe-launch/T04-device-tests-green.md)) | Before, does not block | They cover import and personal events, on the app about to ship |
 | Opening the app again shows an up-to-date timetable ([T05 of Cloud sync](../cloud-sync/epics/E01-reliable-calendar/T05-fresh-timetable.md)) | **Before** | The owner wants it in 4.0.0. Today, after one success, a return to the app never refreshes. It moves no student data |
-| Everything else: a calendar removed on one device stays on the others, tasks that follow their class, website parity, accounts, sync | After | [Cloud sync](../cloud-sync/roadmap.md). Part of it moves student data, which v4.0 must not risk |
+| Everything else: a calendar removed on one device stays on the others, tasks that follow their class, website parity, accounts, sync | **Before**, in [Cloud sync](../cloud-sync/roadmap.md) | The owner wants sync built before 4.0.0, which is not urgent. Students of the Flutter app then move their data once |
 
 The launch itself (screenshots, store pages, candidate, staged release) stays described in
 [mobile/RELEASES.md](../../../mobile/RELEASES.md), section "v4 cutover".

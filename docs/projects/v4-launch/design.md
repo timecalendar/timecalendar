@@ -33,7 +33,7 @@ Measured on a copy of `main` ([N01](research/N01-native-parts.md)):
   misses it.
 - **`expo-secure-store` changes nothing a student or a reviewer can see:** no Face ID text, no biometric permission, and
   our backup rules stay in place.
-- **The version with accounts can still have its own update channel** when both apps hold the same native parts. One
+- **Two versions with the same native parts can still have separate update channels,** if one is needed one day. One
   configuration file separates them, on the real project.
 
 Merging T02 changes the native fingerprint, so preview testers receive a new build instead of an update.
