@@ -51,8 +51,8 @@ still has twice: here, and in `mobile/src/features/personal-events/`.
 
 The messages and the rules are in
 [design.md](../docs/projects/cloud-sync/design.md), "Data and contracts". This
-package gives them types, examples, and the interfaces between the parts. The
-engine itself is not written yet, and no app uses any of it.
+package gives them types, examples, the interfaces between the parts, and the
+engine that both apps ship. No app uses any of it yet.
 
 | Folder               | Import               | What it holds                                                                                          | Filled by |
 | -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
@@ -62,9 +62,7 @@ engine itself is not written yet, and no app uses any of it.
 | `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
 
-The folders of T19 and T16 do not exist yet: each ticket creates its own, with an
-`index.ts`, and changes nothing in `package.json`. A change of the contract is a
-pull request of its own.
+A change of the contract is a pull request of its own.
 
 ### A storage
 
@@ -83,6 +81,8 @@ writes the list in one transaction, or nothing.
   late answer never writes over an edit, nor after a sign-out. A counter in memory
   is enough for the phone, where one process writes. The website keeps it in the
   database, because every tab writes.
+- **Calls take effect in the order they were made.** A `read` or an `apply` called
+  after an `apply` sees its result, also when nobody waited for that one.
 - **The student's edits** do not go through `apply`. The write function of each
   app saves the item and the rows given by `QueueEdit` in one transaction, and
   changes the revision. Deleting an event is one edit: the function deletes its
@@ -109,8 +109,88 @@ for (const { name, run } of STORAGE_CASES)
   })
 ```
 
-`createMemoryStorage` needs `newId` as soon as it is given `queueEdit`. The least a
-`QueueEdit` must do is in `test/sync/queueEdit.ts`, until the engine is there.
+`createMemoryStorage` needs `newId` as soon as it is given `queueEdit`.
+
+### The engine
+
+```ts
+import {
+  createSyncClient,
+  queueEdit,
+} from "@timecalendar/client-core/sync/engine"
+
+const client = createSyncClient({
+  storage,
+  network,
+  platform,
+  server,
+  whenDeleted,
+  compare,
+})
+await client.start() // once, when the app opens
+const { retryAfterMs } = await client.syncNow()
+```
+
+`compare` is the comparison of `sync/comparison`. The engine reads the queue and the
+items it is about to send, never every item, but for the comparison and for one count
+after each start.
+
+What an app has to know:
+
+- **It sets the timers.** `syncNow` ends when nothing is left to send or to receive,
+  or says in `retryAfterMs` when to try again. That time has a random part, so that
+  devices do not all come back together. Two calls at once are one sync, then another.
+- **`syncNow` rejects when the storage cannot write**, on a full disk for example.
+  While joining, the same failure is the answer `noSpace`.
+- **A join that fails has changed nothing**, during a pause too, which `readAccount`
+  does not see. While the student is signed in, call `beginJoin` again at the usual
+  moments of a sync: it starts afresh, and passes once the pause is over.
+- **What is new is written once it is all there.** A client keeps the pages in memory
+  until the last one, so an app that is closed in the middle asks for them again.
+- **An edit of an item that is no longer there writes nothing**: neither the item nor a
+  row. Another tab, or a download, may have removed it a moment before.
+- **Undoing a deletion creates new items**, with new ids. The deletion is on its way.
+- **Bringing a text back** (`restoreOffer`) gives the item an id that every device
+  computes alike (`getDerivedId`), so two devices bring back one item. A task whose
+  event is gone and that no offer can bring back stays on the account screen, to be
+  read.
+
+| File                              | What it decides                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `client.ts`                       | When to ask, what to do with a failure, joining, leaving. Every read and every write |
+| `queueEdit.ts`                    | The rows of an edit                                                                  |
+| `request.ts`                      | What goes in one message                                                             |
+| `answer.ts`                       | What an answer changes                                                               |
+| `offers.ts`                       | The texts that a deletion throws away, and bringing them back                        |
+| `calendars.ts`                    | A calendar that the account already has                                              |
+| `fullDownload.ts`                 | From a full download to the comparison                                               |
+| `draft.ts`, `rows.ts`, `items.ts` | The device as it will be, the rows of the queue, what is read in an item             |
+
+### The simulator
+
+`test/sync/simulator` plays scripts: devices and tabs that edit, lose requests, are
+killed between two steps, copied, restored from a backup, signed out, with wrong
+clocks, on a server that can be restored too. At the end every device must hold the
+same as the account, and a judge looks for each text a student typed. It accepts what
+decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
+finding to report, never an exception to add so that a script passes.
+
+```sh
+pnpm simulate                      # two minutes of random scripts, new ones each time
+pnpm simulate --from 1             # those of the pull requests
+pnpm simulate --seed 1234          # a seed again, made short, step by step
+pnpm simulate --case "contract 5"  # a script written by hand, step by step
+pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
+```
+
+- `cases.ts` holds the scripts written by hand. Each one names the exceptions it needs.
+- `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
+  find each of them. A new rule comes with its script and its bug.
+- `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
+  seed and the script when it fails.
+- **The real server** takes the place of the model (`server.ts`) through
+  `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+- **The real comparison** takes the place of `compare.ts`, in one line of `world.ts`.
 
 ### The comparison
 

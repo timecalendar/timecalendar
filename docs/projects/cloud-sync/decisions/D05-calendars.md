@@ -42,6 +42,8 @@ plus a link to the server calendar.**
   a year later cannot bring a removed calendar back. Accounts are never compared with each other.
   An edit of the merged id is sent again for the one that stays, and counts as seen what the merge wrote there. A deletion of it is not: removing the second of two equal
   calendars never removes the first.
+  A student who sees two copies of a calendar and removes the older one keeps the new one: the device sends the removal
+  first. If the new copy was already on its way, the account had merged the two, and the removal takes both away.
 - **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
   imports the link again, and the change carries the new token. The first device that does it wins: the others receive
   its calendar, and a second link is ignored. A living calendar is never replaced this way, so an old request cannot
@@ -107,3 +109,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (adding again a calendar that the server no longer has): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- D05, amendment (removing the older of two copies of a calendar): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780

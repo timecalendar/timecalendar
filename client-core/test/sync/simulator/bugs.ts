@@ -1,0 +1,761 @@
+import { type Plugin, runnerImport } from "vite"
+
+// The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
+// code that ships. The research had three designs, so several of them are the same
+// mistake: each one is written once here, with all its names there.
+
+const ENGINE = "src/sync/engine"
+const SERVER = "test/sync/simulator/server.ts"
+/** T54 plants the bugs of these two in src/sync/comparison. */
+const COMPARISON = "test/sync/simulator/compare.ts"
+const COMMON_POINT = "test/sync/simulator/commonPoint.ts"
+
+type Patch = readonly [file: string, find: string, replace: string]
+export type Bug = {
+  readonly name: string
+  readonly what: string
+  /** Its names in the research, or none for a rule that is newer than it. */
+  readonly research: readonly string[]
+  readonly patches: readonly Patch[]
+}
+
+const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
+const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
+
+export const RESEARCH_BUGS: readonly Bug[] = [
+  {
+    name: "zero",
+    what: "a repair replaces a value that another repair wrote",
+    research: ["F3T/zero", "F2/zero"],
+    patches: [
+      [
+        SERVER,
+        "(change.at === null || present.typed > typed)",
+        "present.typed > typed",
+      ],
+    ],
+  },
+  {
+    name: "noProof",
+    what: "the server does not count as seen what a replaced edit wrote",
+    research: ["F3T/noProof"],
+    patches: [
+      [
+        SERVER,
+        "for (const id of (change.replaces ?? []).slice(-500)) {",
+        "for (const id of []) {",
+      ],
+    ],
+  },
+  {
+    name: "noCap",
+    what: "`seen` stays above the restore point",
+    research: ["F3T/noCap", "F2/noCap"],
+    patches: [
+      [COMMON_POINT, "seen: Math.min(row.seen, commonPoint)", "seen: row.seen"],
+    ],
+  },
+  {
+    name: "noAccepted",
+    what: "a new edit does not count its own accepted version as seen",
+    research: ["F3T/noAccepted"],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: Math.max(position, getOwnVersion(rows, field))",
+        "seen: position",
+      ],
+    ],
+  },
+  {
+    name: "noIds",
+    what: "the server does not remember the ids of the changes",
+    research: ["F3T/noIds", ...inThree("noIds")],
+    patches: [
+      [SERVER, "const first = known.get(change.id)", "const first = undefined"],
+    ],
+  },
+  {
+    name: "also",
+    what: "a new edit forgets the ids it replaces",
+    research: ["F3T/also", "F3/also"],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "{ replaced: before, removed: before.filter(isOnlyHere) }",
+        "{ replaced: [], removed: before.filter(isOnlyHere) }",
+      ],
+    ],
+  },
+  {
+    name: "alsoDelete",
+    what: "a deletion forgets the ids it replaces",
+    research: ["F3/alsoDelete"],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "{ replaced: rows, removed: rows }",
+        "{ replaced: [], removed: rows }",
+      ],
+    ],
+  },
+  {
+    name: "alsoServer",
+    what: "the server applies an edit that another one already replaced",
+    research: ["F3/alsoServer"],
+    patches: [
+      [
+        SERVER,
+        "for (const id of change.replaces ?? [])",
+        "for (const id of [])",
+      ],
+    ],
+  },
+  {
+    name: "noRepair",
+    what: "after a restore, nobody gives back what the server forgot",
+    research: ["F3T/noRepair", ...inThree("noRepair")],
+    patches: [
+      [
+        COMPARISON,
+        "memory.position > commonPoint",
+        "memory.position > commonPoint && false",
+      ],
+    ],
+  },
+  {
+    name: "absent",
+    what: "an item missing from a full download is deleted here",
+    research: inThree("absent"),
+    patches: [
+      [
+        COMPARISON,
+        'repair(local, "create", Object.keys(local.fields))',
+        'add.push({ do: "remove", kind: local.kind, record: local.record })',
+      ],
+    ],
+  },
+  {
+    name: "createId",
+    what: "a comparison creates again, under a new id, an item already waiting",
+    research: inBoth("createId"),
+    patches: [
+      [COMPARISON, "if (creation) {", "if (creation && rows.length === 0) {"],
+    ],
+  },
+  {
+    name: "forgets",
+    what: "an accepted edit is forgotten before the position passes it",
+    research: inBoth("forgets"),
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "accepted !== null && accepted <= position",
+        "accepted !== null",
+      ],
+    ],
+  },
+  {
+    name: "newId",
+    what: "a new id at every try",
+    research: inThree("newId"),
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "const { changes } = outgoing\n",
+        `if (outgoing.changes.length > 0 && !this.isRenamed) {
+          this.isRenamed = true
+          const sent = new Set(outgoing.changes.map(({ id }) => id))
+          const rows = snapshot.queue.filter(({ id }) => sent.has(id))
+          await this.#apply([
+            { do: "unqueue", ids: [...sent] },
+            ...rows.map((row) => ({
+              do: "queue",
+              row: { ...row, id: this.#options.platform.newId() },
+            })),
+          ], snapshot)
+          continue
+        }
+        this.isRenamed = false
+        const { changes } = outgoing\n`,
+      ],
+    ],
+  },
+  {
+    name: "overwrites",
+    what: "a download replaces a value that is not sent yet",
+    research: inThree("overwrites"),
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "Object.entries(fields).filter(([name]) => !own.has(name))",
+        "Object.entries(fields)",
+      ],
+    ],
+  },
+  {
+    name: "oldEpoch",
+    what: "the server keeps its epoch after a restore",
+    research: inThree("oldEpoch"),
+    patches: [
+      [
+        SERVER,
+        "for (const account of accounts.values()) startEpoch(account, newId())",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "noFull",
+    what: "an updated app does not download everything again",
+    research: inThree("noFull"),
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "if (memory.format !== this.#format) {",
+        "if (false) {",
+      ],
+    ],
+  },
+  {
+    name: "undelete",
+    what: "a download brings back an item whose deletion is not sent yet",
+    research: inThree("undelete"),
+    patches: [[`${ENGINE}/answer.ts`, "if (rows.some(isDeleting) || ", "if ("]],
+  },
+  {
+    name: "allFields",
+    what: "an edit of one field also sends the others",
+    research: inBoth("allFields"),
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "const changed = Object.keys(edit.fields)",
+        "const changed = Object.keys({ ...context.records[0]?.fields, ...edit.fields })",
+      ],
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "{ memory, rows, now, newId }: Context,\n): Operations {",
+        "context: Context,\n): Operations {\n  const { memory, rows, now, newId } = context",
+      ],
+    ],
+  },
+  {
+    name: "tasks",
+    what: "the server keeps the tasks of a deleted event",
+    research: inBoth("tasks"),
+    patches: [
+      [
+        SERVER,
+        'if (kind === "personalEvent")\n      items.push(',
+        "if (false)\n      items.push(",
+      ],
+    ],
+  },
+  {
+    name: "creation",
+    what: "a creation sends every field of the item, not the ones it names",
+    research: ["F3/creation"],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "    row.fields.flatMap((field) => {",
+        '    (row.action === "create" ? Object.keys(record.fields) : row.fields).flatMap((field) => {',
+      ],
+    ],
+  },
+  {
+    name: "asNull",
+    what: "a value that is no longer here is sent as an empty one",
+    research: ["F3/asNull"],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "return value === undefined ? [] : [[field, value] as const]",
+        "return [[field, value ?? null]]",
+      ],
+      [
+        `${ENGINE}/request.ts`,
+        "const values = record ? getValues(row, record) : {}",
+        "const values = getValues(row, record ?? { ...row, fields: {} })",
+      ],
+    ],
+  },
+  {
+    name: "marker",
+    what: "the deletion of an item that the server never knew leaves no trace",
+    research: ["F3/marker"],
+    patches: [
+      [
+        SERVER,
+        "if (live.length === 0 || !isLive(items[0])) mark(kind, record)",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "sameRow",
+    what: "a second edit takes the id of the first one",
+    research: ["F3/sameRow"],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        '        id: newId(),\n        action: "set",',
+        '        id: before.find(isOnlyHere)?.id ?? newId(),\n        action: "set",',
+      ],
+    ],
+  },
+  {
+    name: "firstTime",
+    what: "an edit keeps the time of the one it replaces",
+    research: ["F2/firstTime"],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "        at: now,\n        seen: Math.max",
+        "        at: rows.find((row) => isAbout(row, field))?.at ?? now,\n        seen: Math.max",
+      ],
+    ],
+  },
+  {
+    name: "noRaise",
+    what: "an accepted edit does not give its version to the next one",
+    research: ["F2/noRaise"],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "seen: Math.max(later.seen, version)",
+        "seen: later.seen",
+      ],
+    ],
+  },
+  {
+    name: "deletes",
+    what: "a deletion that comes from the account is queued as one of the student",
+    research: ["F2/deletes"],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    draft.unqueue(rows)\n    draft.remove(ref)\n",
+        `  draft.unqueue(rows)
+  draft.remove(ref)
+  draft.enqueue({
+    ...ref, id: crypto.randomUUID(), action: "delete", fields: [],
+    at: new Date().toISOString(), seen: 0, replaces: [], accepted: null, refused: [],
+  })\n`,
+      ],
+    ],
+  },
+  {
+    name: "noCount",
+    what: "the number of items is not compared",
+    research: ["F2/noCount"],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "if (!this.#isCountDue || inAccount === null) return true",
+        "return true",
+      ],
+    ],
+  },
+  {
+    name: "byName",
+    what: "an answer also ends a later edit of the same field",
+    research: ["F2/byName"],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "  const row = draft.row(change.id)\n\n",
+        `  const row = draft.row(change.id)
+  draft.unqueue(draft.rowsOf(change).filter((one) =>
+    one.id !== change.id && one.fields.some((name) => name in (change.set ?? {}))))\n\n`,
+      ],
+    ],
+  },
+  {
+    name: "echo",
+    what: "a value that comes from the account is queued as one of the student",
+    research: ["F2/echo"],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "  draft.put({\n    ...ref,\n    fields: Object.fromEntries(",
+        `  for (const name of Object.keys(fields))
+    if (!own.has(name)) draft.enqueue({
+      ...ref, id: crypto.randomUUID(), action: "set", fields: [name],
+      at: new Date().toISOString(), seen: 0, replaces: [], accepted: null, refused: [],
+    })
+  draft.put({\n    ...ref,\n    fields: Object.fromEntries(`,
+      ],
+    ],
+  },
+]
+
+/** Rules that are newer than the research: the contract, and what was found here. */
+export const NEW_BUGS: readonly Bug[] = [
+  {
+    name: "discarded",
+    what: "the text sent with a deletion is not read",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  const local = draft.record(ref)?.fields\n  const rows",
+        "  discarded = undefined\n  const local = draft.record(ref)?.fields\n  const rows",
+      ],
+    ],
+  },
+  {
+    name: "unknownEvent",
+    what: "the text of a task whose event is deleted here too is thrown away",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "!isKnown.has(", "!isEvent.has("]],
+  },
+  {
+    name: "deletionSeen",
+    what: "a deletion says that it saw what a repair still hides",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: getSeen(memory.position, rows)",
+        "seen: memory.position",
+      ],
+    ],
+  },
+  {
+    name: "unreadMerge",
+    what: "an edit of a merged calendar is lost when the page does not hold the one that stays",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'one.status === "merged" ? one.into : []',
+        "false ? one : []",
+      ],
+    ],
+  },
+  {
+    name: "redated",
+    what: "a corrected creation gives the time of the correction to every field",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "...createAgain(rows, changed, newId)",
+        "...createAgain(rows.map((row) => ({ ...row, at: now })), changed, newId)",
+      ],
+    ],
+  },
+  {
+    name: "leftBehind",
+    what: "an edit refused with its creation stays refused when that one goes again",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "if (!isBehind && !isAgain) {",
+        "if (!isAgain) {",
+      ],
+    ],
+  },
+  {
+    name: "stuckWhole",
+    what: "an edit refused with its creation is not sent again when it is corrected",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        'action === "set" && refused.some(({ field }) => field === null)',
+        'action === "set" && refused.length < 0',
+      ],
+    ],
+  },
+  {
+    name: "keepsCopy",
+    what: "a device without the calendar that stays keeps the values of the copy",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "if (isUnknown && draft.record(ref))",
+        "if (isUnknown && draft.queue.length < 0)",
+      ],
+    ],
+  },
+  {
+    name: "countWaits",
+    what: "the items are not counted while an edit waits behind a refused creation",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "if (isMoved || getSendable(queue).length > 0) return true",
+        "if (isMoved || queue.some((row) => row.accepted === null && row.refused.length === 0)) return true",
+      ],
+    ],
+  },
+  {
+    name: "mergeUndeletes",
+    what: "a merge brings back a calendar whose deletion is not sent yet",
+    research: [],
+    patches: [
+      [`${ENGINE}/calendars.ts`, "some(isDeleting)", "some(() => false)"],
+    ],
+  },
+  {
+    name: "ownText",
+    what: "a text not sent yet is not offered back when its item is deleted",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "Object.keys(own).some((name) => offeredBack.includes(name))",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "forgetsOwn",
+    what: "an older text replaces the one typed here, when a page ends between an event and its tasks",
+    research: [],
+    patches: [[`${ENGINE}/answer.ts`, "isCut: more", "isCut: false"]],
+  },
+  {
+    name: "savesHalf",
+    what: "the position of a page is saved although other pages follow",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "if (!result.restart && result.more && result.results.length === 0) {",
+        "if (false) {",
+      ],
+    ],
+  },
+  {
+    name: "removalLast",
+    what: "the creation goes before the removal",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        'if (row.action === "delete") return 0',
+        'if (row.action === "delete") return 2',
+      ],
+    ],
+  },
+  {
+    name: "sentAgainLast",
+    what: "the values of a calendar sent again after a restore follow the edits of the student",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "(creations.get(keyOf(row))?.at ?? null) === null",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "keepsUnknown",
+    what: "a creation that the server refuses to write, and the account does not have, stays here only",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'row?.action === "create" && !context.told.has(keyOf(row))',
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "replacesOther",
+    what: "a creation says that it replaces an edit of a field that it does not hold",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "row.fields.every((field) => fields.includes(field))",
+        "row.fields.length >= 0",
+      ],
+    ],
+  },
+  {
+    name: "repairHides",
+    what: "a value that is only sent back hides the newer text that a deletion threw away",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, "rows.filter(({ at }) => at !== null)", "rows"],
+    ],
+  },
+  {
+    name: "stale",
+    what: "what was decided is written although the student wrote meanwhile",
+    research: [],
+    patches: [
+      [
+        "src/sync/testing/memoryStorage.ts",
+        'if (expected !== revision) return "stale"',
+        "",
+      ],
+    ],
+  },
+  {
+    name: "randomRestore",
+    what: "two devices restore a deleted item under two ids",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = restoredRef({ kind, record })",
+        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = { kind, record: crypto.randomUUID() }",
+      ],
+    ],
+  },
+  {
+    name: "restoreWins",
+    what: "a restored item replaces what another device typed in it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "fields: Object.keys(fields),\n    at: null,",
+        'fields: Object.keys(fields),\n    at: "2099-01-01T00:00:00.000Z",',
+      ],
+    ],
+  },
+  {
+    name: "tasksOfDeleted",
+    what: "a download brings back the tasks of an event that is deleted here",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "|| isEventDeletedHere(draft.queue, { fields })",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "offersOfEvent",
+    what: "the offer of a task stays alone when its event is deleted here",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        '...(edit.do === "delete" ? getOffersDeletedHere(edit, context) : []),',
+        "",
+      ],
+    ],
+  },
+  {
+    name: "sameRequest",
+    what: "the server does not count as seen what the same request wrote",
+    research: [],
+    patches: [[SERVER, "this.#written.get(name) ?? 0", "0"]],
+  },
+  {
+    name: "acceptedAbove",
+    what: "an edit accepted above the restore point is not sent again",
+    research: [],
+    patches: [
+      [
+        COMMON_POINT,
+        "isOnlyHere(row) || (row.accepted ?? 0) > commonPoint",
+        "isOnlyHere(row)",
+      ],
+    ],
+  },
+  {
+    name: "presentEpoch",
+    what: "the present epoch of the device is left out of the common point",
+    research: [],
+    patches: [
+      [
+        COMMON_POINT,
+        "[...device.restores, device].toReversed()",
+        "[...device.restores].toReversed()",
+      ],
+    ],
+  },
+  {
+    name: "mergedCreation",
+    what: "an edit sent again after a merge does not name the creation",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "replaces: finished.map(({ id }) => id)",
+        "replaces: []",
+      ],
+    ],
+  },
+  {
+    name: "mergedEdits",
+    what: "what was typed for a calendar that merged is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "if (value !== undefined && !isTaken(field)) move(row, field, value)",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "corrected",
+    what: "an old refusal also stops the corrected text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "  const row = draft.row(change.id)\n  if (!row) return\n",
+        "  const row = draft.row(change.id) ?? draft.queue.find(isOnlyHere)\n  if (!row) return\n",
+      ],
+    ],
+  },
+]
+
+/** Puts the bug in the code while it is loaded. The files stay as they are. */
+function plant({ name, patches }: Bug): Plugin {
+  return {
+    name: `planted-bug-${name}`,
+    enforce: "pre",
+    transform(code, id) {
+      return patches.reduce((text, [file, find, replace]) => {
+        if (!id.endsWith(`/${file}`)) return text
+        if (text.split(find).length !== 2)
+          throw new Error(`${name}: not found exactly once in ${file}`)
+        return text.replace(find, () => replace)
+      }, code)
+    },
+  }
+}
+
+/** The scripts that see the bug: the first one, or all of them. */
+export async function findBug(
+  bug: Bug,
+  { isAll = false } = {},
+): Promise<readonly string[]> {
+  const load = async <T>(file: string) => {
+    const { module } = await runnerImport<T>(`${import.meta.dirname}/${file}`, {
+      configFile: false,
+      logLevel: "error",
+      plugins: [plant(bug)],
+    })
+    return module
+  }
+  const { CASES } = await load<typeof import("./cases")>("cases.ts")
+  const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
+  const found: string[] = []
+  // The scripts written for one bug are the last ones.
+  for (const one of CASES.toReversed()) {
+    const { failure } = await runCase(one)
+    // Anything else is an engine that no longer runs, which proves nothing.
+    if (failure?.name !== "Violation") continue
+    found.push(one.name)
+    if (!isAll) break
+  }
+  return found
+}
