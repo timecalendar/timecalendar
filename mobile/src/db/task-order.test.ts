@@ -8,7 +8,8 @@ const task = (uuid: string) => ({
 const place = (rest: string, ...moved: [uuid: string, at?: number][]) =>
   placeTasks(
     rest.split(" ").filter(Boolean).map(task),
-    moved.map(([uuid, at]) => ({ task: task(uuid), at })),
+    moved.map(([uuid]) => task(uuid)),
+    new Map(moved.map(([uuid, at]) => [uuid, at])),
   )
     .map(({ uuid }) => uuid)
     .join(" ")

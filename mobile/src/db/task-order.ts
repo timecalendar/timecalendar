@@ -23,28 +23,26 @@ const isSorted = (tasks: readonly PlacedTask[]): boolean =>
  * `rest` is in the order the student last saw. It can disagree with the positions:
  * an older version moves tasks and knows nothing of positions. So the list is never
  * sorted again. Each task goes where its position fits, and a task that an undo
- * brings back goes to its former place (`at`, from 1).
+ * brings back goes to its former place (`places`, from 1).
  */
 export function placeTasks<T extends PlacedTask>(
   rest: readonly T[],
-  moved: readonly { task: T; at?: number | undefined }[],
+  moved: readonly T[],
+  places: ReadonlyMap<string, number | undefined>,
 ): T[] {
   const back = moved
-    .filter(({ at }) => at !== undefined)
-    .sort((a, b) => a.at! - b.at!)
+    .filter(({ uuid }) => places.get(uuid) !== undefined)
+    .sort((a, b) => places.get(a.uuid)! - places.get(b.uuid)!)
   const asSeen = [...rest]
-  for (const { task, at } of back) asSeen.splice(Math.max(at! - 1, 0), 0, task)
+  for (const task of back)
+    asSeen.splice(Math.max(places.get(task.uuid)! - 1, 0), 0, task)
 
   // When both parts follow the positions and the whole does not, another device
   // changed the list since: the positions win.
-  const isPlaceKnown =
-    isSorted(asSeen) ||
-    !isSorted(rest) ||
-    !isSorted(back.map(({ task }) => task))
+  const isPlaceKnown = isSorted(asSeen) || !isSorted(rest) || !isSorted(back)
   const list = isPlaceKnown ? asSeen : [...rest]
   const others = moved
-    .filter(({ at }) => !isPlaceKnown || at === undefined)
-    .map(({ task }) => task)
+    .filter(({ uuid }) => !isPlaceKnown || places.get(uuid) === undefined)
     .sort(compareTasks)
   for (const task of others) {
     // Between two tasks when it fits there, else at one of the ends.

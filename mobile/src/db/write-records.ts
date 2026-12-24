@@ -587,9 +587,8 @@ function settleList({ tx, moved }: Context, eventUid: string): void {
     tx,
     placeTasks(
       tasks.filter(({ uuid }) => !moved.has(uuid)),
-      tasks
-        .filter(({ uuid }) => moved.has(uuid))
-        .map((task) => ({ task, at: moved.get(task.uuid) })),
+      tasks.filter(({ uuid }) => moved.has(uuid)),
+      moved,
     ),
   )
 }
