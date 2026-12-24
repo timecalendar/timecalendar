@@ -11,18 +11,20 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
 | T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
-| T19, add a missing calendar again | #780 | building from `a998a42f` | 1 | | | R2 |
+| T19, add a missing calendar again | #780, #811 | open at `bd824884`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
 | T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
-| T21 | T50, T51 | in checks, code read by the orchestrator at `a21a6be5` | 1 | #797 | | R2 |
-| T36 | T51 | waiting for a free place | | | | R8. Its platform part before its merge |
-| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server after T21 | 1 | | | Its own, before the merge |
+| T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
+| T36 | T51 | building from `4e8e03a9` | 1 | | | R8. Its platform part before it is handed over |
+| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
+| Leaving an account that may lack what was sent, found by T54 | #780 | in repair of its checks, code read by the orchestrator at `ed21783a` | 1 | #811 | | T54 |
+| R2 review | the six tickets of the group | running on `4e8e03a9` | 1 | | | |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge T21, then start T36 and R2. R2 reads the group when its six tickets are merged. T21 must be merged before sync is switched on anywhere.
+**Next action:** merge #811, then #812. Give the findings of R2 to T54. Three rare cases after a restore are with the advisor (task `cloud-sync-server-1-advisor-leaving-r1`).
 
 ## Code only
 
