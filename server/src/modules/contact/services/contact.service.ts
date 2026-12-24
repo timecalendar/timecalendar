@@ -13,6 +13,7 @@ import {
   type FeedbackProvider,
 } from "modules/contact/providers/feedback-provider"
 import { ContactMetricsService } from "modules/contact/services/contact-metrics.service"
+import { isLoginCode } from "modules/shared/http/login-code"
 import { removeUndefinedValues } from "modules/shared/helpers/remove-undefined-values"
 
 export const CONTACT_UNAVAILABLE_MESSAGE =
@@ -20,11 +21,14 @@ export const CONTACT_UNAVAILABLE_MESSAGE =
 
 /** What the feedback tool reads when a link has no site we can name. */
 export const UNREADABLE_LINK = "unreadable link"
+/** What it reads when the "link" is a code that opens an account. */
+export const LOGIN_CODE = "login code, not kept"
 /** The `error` of a link kept because a student reported it. */
 export const REPORTED_LINK_ERROR = "Reported from the contact form"
 export const REPORTED_LINK_MAX_LENGTH = 2_048
 
 const siteOf = (link: string) => {
+  if (isLoginCode(link)) return LOGIN_CODE
   try {
     return new URL(link).hostname || UNREADABLE_LINK
   } catch {
@@ -46,7 +50,8 @@ export class ContactService {
   async sendMessage(message: SendMessageDto) {
     const provider = this.feedbackProvider.name
     const link = message.calendarUrl?.trim()
-    const linkReference = link ? await this.keepLink(link) : undefined
+    const linkReference =
+      link && !isLoginCode(link) ? await this.keepLink(link) : undefined
     try {
       await this.feedbackProvider.send({
         message: message.message,
@@ -80,11 +85,11 @@ export class ContactService {
    */
   private async keepLink(link: string) {
     try {
-      const { id } = await this.calendarFailures.create(
+      const kept = await this.calendarFailures.create(
         link.slice(0, REPORTED_LINK_MAX_LENGTH),
         REPORTED_LINK_ERROR,
       )
-      return id
+      return kept?.id
     } catch (error) {
       // Only the name: the message of a database error can hold the link.
       const name = error instanceof Error ? error.name : "unknown error"

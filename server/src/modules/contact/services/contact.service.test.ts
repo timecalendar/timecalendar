@@ -10,6 +10,7 @@ import type { CalendarFailureRepository } from "modules/calendar-sync/repositori
 import {
   CONTACT_UNAVAILABLE_MESSAGE,
   ContactService,
+  LOGIN_CODE,
   REPORTED_LINK_ERROR,
   REPORTED_LINK_MAX_LENGTH,
   UNREADABLE_LINK,
@@ -109,6 +110,12 @@ describe("ContactService", () => {
         expect(JSON.stringify(send.mock.calls)).not.toMatch(/private/)
       },
     )
+
+    it("neither keeps nor sends a code that opens an account", async () => {
+      await sendLink("moodlemobile://https://moodle.example?qrlogin=private")
+      expect(keep).not.toHaveBeenCalled()
+      expect(sentData()).toEqual({ calendarSite: LOGIN_CODE })
+    })
 
     it("cuts a link that is too long", async () => {
       await sendLink(`https://example.fr/${"x".repeat(5_000)}`)

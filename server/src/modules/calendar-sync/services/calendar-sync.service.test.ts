@@ -71,6 +71,30 @@ describe("CalendarSyncService", () => {
       .findBy({ calendar: { id: calendarId } })
 
   describe("createCalendar", () => {
+    it("refuses the code that opens an account without keeping it", async () => {
+      icalFetcher.fetch.mockClear()
+      await assertChanges(
+        dataSource,
+        [
+          [Calendar, 0],
+          [CalendarFailure, 0],
+        ],
+        async () => {
+          await expect(
+            service.createCalendar({
+              url: '{"jeton":"ABC","login":"DEF","url":"https://school.example"}',
+              schoolName: "",
+              customData: null,
+            }),
+          ).rejects.toMatchObject({
+            status: 400,
+            response: { message: "Unsupported calendar URL" },
+          })
+        },
+      )
+      expect(icalFetcher.fetch).not.toHaveBeenCalled()
+    })
+
     it("records the full rejected source without creating a calendar or fetching", async () => {
       const url = "https://edt.univ-tlse3.fr/calendar?data=private#selection"
       icalFetcher.fetch.mockClear()

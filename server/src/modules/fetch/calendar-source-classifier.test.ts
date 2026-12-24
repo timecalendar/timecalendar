@@ -23,6 +23,23 @@ describe("classifyCalendarSource", () => {
     })
   })
 
+  it.each([
+    '{"jeton":"ABC","login":"DEF","url":"https://school.example/hp/mobile"}',
+    '{ "avecPageConnexion" : false, "Jeton" : "ABC" }',
+    "%7B%22jeton%22%3A%22ABC%22%7D",
+    "moodlemobile://https://moodle.example?qrlogin=ABC&userid=1",
+    "https://school.example/?next=moodlemobile://https://moodle.example",
+    "otpauth://totp/School:student?secret=ABC",
+    "otpauth-migration://offline?data=ABC",
+    "FIDO:/123",
+    " fido:/123",
+  ])("rejects the code that opens an account %s", (source) => {
+    expect(classifyCalendarSource(source)).toEqual({
+      accepted: false,
+      reason: "login-code",
+    })
+  })
+
   const uiUrls = [
     "https://edt.univ-lyon1.fr/",
     "https://edt.univ-lyon1.fr/jsp/standard/index.jsp",
@@ -59,6 +76,10 @@ describe("classifyCalendarSource", () => {
     "https://planning.univ-rennes.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?calType=ical",
     "https://edt.univ-tlse3.fr/calendar/export.ics",
     "webcal://example.com/calendar.ics",
+    // Links of calendars, whatever the words they hold.
+    "https://moodle.example/calendar/export_execute.php?userid=1&authtoken=ABC",
+    "https://school.example/ical/jeton/calendar.ics",
+    "https://school.example/calendar.ics?group=fido:1",
   ])("accepts non-UI source %s", (source) => {
     expect(classifyCalendarSource(source)).toEqual({
       accepted: true,

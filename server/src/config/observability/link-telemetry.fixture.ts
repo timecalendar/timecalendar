@@ -93,6 +93,8 @@ async function run() {
     "http://refused.example/a.ics",
     "http://10.20.30.40/a.ics",
     "http://missing.example/a.ics",
+    // The code of a student, which must not reach a span.
+    '{"jeton":"SECRETCODE","url":"http://accepted.example"}',
   ]) {
     spanExporter.reset()
     const outcome = await trace

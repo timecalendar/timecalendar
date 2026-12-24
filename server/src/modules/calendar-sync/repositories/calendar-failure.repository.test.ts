@@ -22,7 +22,22 @@ describe("CalendarFailureRepository", () => {
         [[CalendarFailure, 1]],
         () => repository.create("https://calendar.com", "Error"),
       )
-      expect(calendar.id).toBeDefined()
+      expect(calendar?.id).toBeDefined()
+    })
+
+    const code = '{"jeton":"ABC","login":"DEF","url":"https://school.example"}'
+
+    it.each([
+      [code, "Error"],
+      ["https://school.example", `Cannot read ${code}`],
+    ])("keeps nothing of a code that opens an account", async (url, error) => {
+      await assertChanges(
+        app.get(DataSource),
+        [[CalendarFailure, 0]],
+        async () => {
+          expect(await repository.create(url, error)).toBeNull()
+        },
+      )
     })
   })
 })
