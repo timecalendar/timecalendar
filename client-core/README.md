@@ -43,7 +43,7 @@ engine itself is not written yet, and no app uses any of it.
 | `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
 
-The last three folders do not exist yet: each ticket creates its own, with an
+The folders of T19 and T16 do not exist yet: each ticket creates its own, with an
 `index.ts`, and changes nothing in `package.json`. A change of the contract is a
 pull request of its own.
 
@@ -92,6 +92,30 @@ for (const { name, run } of STORAGE_CASES)
 
 `createMemoryStorage` needs `newId` as soon as it is given `queueEdit`. The least a
 `QueueEdit` must do is in `test/sync/queueEdit.ts`, until the engine is there.
+
+### The comparison
+
+`compare` reads a device and a full download, and says what to send, what to keep
+and what to ask. It has two ways, chosen from what the device remembers:
+
+- **The data belongs to this account** (a restore, an update, a count that differs):
+  no question. After a restore, a device that went further than the common point
+  sends back each value that differs, and every device sends what the account lacks.
+- **The data joins the account:** the account's values stay, the values that differ
+  are listed, and a sheet is needed when the device holds something the account lacks.
+
+| Row                                        | `id`, `at`                            | `seen`                                                      |
+| ------------------------------------------ | ------------------------------------- | ----------------------------------------------------------- |
+| What a device sends again by itself        | New id, `at: null`: it never replaces | The common point, else the position of the download         |
+| An edit that waits, or that a restore lost | Its own id and time                   | Lowered to the common point after a restore, else unchanged |
+| An edit of a calendar that was merged      | New id, its own time                  | As above. `replaces` also names the finished creation       |
+
+The result is the difference between what the device holds and what it must hold, so
+a second comparison has nothing to do. To the operations that the contract names, it
+adds `offer` and `dropOffer` for the deletions it meets: the caller does not make
+them again. `test/sync/comparison/pairs.ts` makes random pairs of data sets, and
+`random.test.ts` plants a mistake for each rule and checks that the pairs find it.
+`node test/tools/run.mjs compareSpeed` measures 10,000 items.
 
 ### A screen
 
