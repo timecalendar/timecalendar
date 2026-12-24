@@ -57,7 +57,11 @@ row of `calendar` that other people may have too. `account_calendar` links the t
   removed, its link gets a `deletedAt`, and the daily cleanup of the sync deletes the row 30 days later with the texts of the item.
 - **Locks.** A new link takes `FOR KEY SHARE` on the calendar before it reads it. Code that deletes a calendar locks the row, then looks for
   a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
-- When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`.
+- When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`. A row of
+  `calendar` with a `deletedAt` counts as gone too, by the rule of `not_found` in `POST /v1/calendars/sync`.
+- **Added again.** An edit of such an item may carry `link`. It is used only when the calendar is gone and the token finds one. The item then
+  gets a new version, or is merged into the one that has the same calendar. In every other case the token is ignored, and never a reason to
+  refuse the edit.
 
 ## Starting and deleting
 
