@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { ExportGuideAssetValidator } from "modules/export-guide/assets/export-guide-asset.validator"
-import {
-  createInitialExportGuideCatalogue,
-  INITIAL_EXPORT_GUIDE_VERSION,
-} from "modules/export-guide/data/initial-export-guide-catalogue"
+import { createInitialExportGuideCatalogue } from "modules/export-guide/data/initial-export-guide-catalogue"
 import { ExportGuideSchoolRepository } from "modules/export-guide/repositories/export-guide-school.repository"
 import { ExportGuidePublicationService } from "modules/export-guide/services/export-guide-publication.service"
 import { ExportGuideCatalogueStore } from "modules/export-guide/stores/export-guide-catalogue.store"
@@ -85,10 +82,10 @@ describe("ExportGuidePublicationService", () => {
     expect(publication.prune(new Date(boundary), cacheAge, new Set())).toEqual(
       [],
     )
-    expect(store.find(INITIAL_EXPORT_GUIDE_VERSION)).toBeDefined()
+    expect(store.find("2026-09-07.1")).toBeDefined()
     expect(
       publication.prune(new Date(boundary + 1), cacheAge, new Set()),
-    ).toEqual([INITIAL_EXPORT_GUIDE_VERSION])
+    ).toEqual(["2026-09-07.1"])
   })
 
   it("rejects conflicting storage metadata declared for one URL", async () => {

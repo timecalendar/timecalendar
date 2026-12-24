@@ -10,11 +10,12 @@ import {
 import { ExportGuideValidationError } from "modules/export-guide/validation/export-guide-validation.error"
 
 /**
- * Phones download the pictures from the public storage, under this version. A
- * changed picture needs a new version, and all the pictures must be in the
- * public storage under it before a server with that version starts.
+ * Phones download the pictures from the public storage, in the folder of this
+ * version, and keep them by address. So a changed picture takes a new file name,
+ * and must be in the public storage before a server that names it starts. The
+ * version itself can stay: phones ask for its content again each time.
  */
-export const INITIAL_EXPORT_GUIDE_VERSION = "2026-12-25.1"
+export const INITIAL_EXPORT_GUIDE_VERSION = "2026-09-07.1"
 
 export const resolveInitialExportGuideAssetOrigin = (value: string): string => {
   let url: URL
@@ -102,7 +103,7 @@ const frPages: Record<string, readonly ExportGuidePageV1[]> = {
       description:
         "Copiez l'adresse du lien iCal généré afin de l'ajouter dans TimeCalendar.",
       image: image(
-        "fr/ade/url.png",
+        "fr/ade/url-2.png",
         19173,
         714,
         349,
@@ -130,8 +131,8 @@ const frPages: Record<string, readonly ExportGuidePageV1[]> = {
       description:
         "Conservez Toutes les semaines publiées, puis copiez l'URL affichée dans la zone de texte.",
       image: image(
-        "fr/hplanning/url.png",
-        33735,
+        "fr/hplanning/url-2.png",
+        33672,
         440,
         481,
         "Fenêtre d'exportation Hyperplanning",
@@ -251,7 +252,7 @@ const enPages: Record<string, readonly ExportGuidePageV1[]> = {
       description:
         "Copy the generated iCal link address so you can add it to TimeCalendar.",
       image: image(
-        "en/ade/url.png",
+        "en/ade/url-2.png",
         19173,
         714,
         349,
@@ -279,8 +280,8 @@ const enPages: Record<string, readonly ExportGuidePageV1[]> = {
       description:
         "Keep All published weeks selected, then copy the URL shown in the text area.",
       image: image(
-        "en/hplanning/url.png",
-        33735,
+        "en/hplanning/url-2.png",
+        33672,
         440,
         481,
         "Hyperplanning export dialog",
