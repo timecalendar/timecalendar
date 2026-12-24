@@ -66,11 +66,29 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   with `normalizeSubjectKey` alone, and a mark with `classMarkOf`. As before,
   two titles or two ids with the same first 299 characters share their edits. An
   exam word is looked for in the whole title, never in the cut one.
-- A class mark is keyed by `getIdOnlyMarkKey` of
-  `@timecalendar/client-core/classes`, with the id of the class next to it. An
-  id that an account cannot use has a key of this browser only: one above 512
-  bytes, or one cut in the middle of an emoji, because an account reads every
-  half emoji as the same character.
+- What a student marks on one class (`hidden`, `exam`) is a row of `classMarks`
+  with a copy of the class: the shared rules find the class again when the school
+  moves it (`business/classMarks.ts`). Its key comes from the whole id and title.
+  A screen hands over the class, never a key: `markClass`
+  (`store/classMarkEdits.ts`) changes every mark that applies to it.
+- A mark known by the id of its class alone comes from the version before, or
+  from a class that cannot be copied. Its key is `getIdOnlyMarkKey`, or a key of
+  this browser when an account cannot use the id: one above 512 bytes, or one cut
+  in the middle of an emoji. At the start of each write it receives the copy of
+  its class, once and outside the undo, when exactly one class of all the saved
+  calendars has this id. Its key does not change. Without a copy it still applies
+  by its id, as an exam only: it never hides a class.
+- An undo of a class mark takes the field away again, where other tables write
+  `null`: a cleared field counts, and would mask an older mark on the class.
+- A class is hidden by its own mark or by the `hidden` of its subject.
+  `useWorkspaceEvents` leaves it out, so every view, the search, the printed page
+  and the count agree. A class that is no longer in the timetable hides nothing,
+  and stays in the list of hidden events. Personal events are never hidden.
+- A page of the version before keeps the copies and `hidden`, which it does not
+  know: it shows the hidden classes, and they are hidden again after the update.
+  It shows the exam marks made here by the id of their class, but cannot remove
+  one that has the new key. What it writes goes to a mark by id, which counts as
+  the newest once it receives its copy.
 
 ## Getting started
 
