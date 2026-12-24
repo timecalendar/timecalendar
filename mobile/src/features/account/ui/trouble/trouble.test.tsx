@@ -17,6 +17,7 @@ import type { ReactElement } from "react"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import { type AccountSession, AccountProvider } from "@/features/account/data"
+import { readTexts } from "@/test-support/read-texts"
 
 import { HomeAccountLines, useHomeAccountLines } from "./home-lines"
 import { AccountItemNotice } from "./item-notice"
@@ -486,7 +487,53 @@ describe("the line of Home about a deleted text", () => {
     expect(line()).toBeNull()
   })
 
-  it.each([STATES.signedOut, STATES.accountDeleted, STATES.joining])(
+  it.each([STATES.signedOut, STATES.accountDeleted])(
+    "is there without an account, on a phone that keeps its data: $status",
+    async (state) => {
+      await open(<Home />, homeWith(state, OFFERS), null)
+      expect(screen.getByText(/Dentiste/)).toBeOnTheScreen()
+      // Two lines at most: the message about the account, then one text.
+      expect(
+        screen
+          .getAllByTestId(/^home-[a-z-]+$/)
+          .map(({ props }) => props["testID"])
+          .filter((id) => !/-(close|restore)$/.test(id)),
+      ).toEqual(
+        state.status === "accountDeleted"
+          ? ["home-account-deleted", "home-offered-text"]
+          : ["home-offered-text"],
+      )
+    },
+  )
+
+  it("says nothing else about the account when a signed-out phone offers a text", async () => {
+    await open(<Home />, homeWith(STATES.signedOut, [EVENT]), null)
+    const said = readTexts(screen.container)
+    expect(said).toEqual([
+      "“Dentiste” was deleted, but you had changed it on another device.",
+      "Restore",
+      "Close",
+    ])
+    expect(said.join(" ")).not.toMatch(/account|sign|sync/i)
+  })
+
+  it.each([STATES.signedOut, STATES.accountDeleted, STATES.upToDate])(
+    "costs no other draw when there is none: $status",
+    async (state) => {
+      const client = homeWith(state)
+      const listOffers = jest.spyOn(client, "listOffers")
+      const lines = jest.fn()
+      function CountedLines() {
+        lines(useHomeAccountLines().offer)
+        return null
+      }
+      await open(<CountedLines />, client, null)
+      expect(listOffers).toHaveBeenCalledTimes(1)
+      expect(lines.mock.calls).toEqual([[null]])
+    },
+  )
+
+  it.each([STATES.joining, STATES.otherAccount])(
     "is absent, and reads nothing, when $status",
     async (state) => {
       const client = homeWith(state, OFFERS)
@@ -496,4 +543,90 @@ describe("the line of Home about a deleted text", () => {
       expect(listOffers).not.toHaveBeenCalled()
     },
   )
+})
+
+describe("when the next student joins on this phone", () => {
+  const OF_THE_NEXT: SyncState = {
+    ...STATES.upToDate,
+    supportCode: "9999-9999",
+  }
+
+  function DrawnNames({ drawn }: { drawn: (string | undefined)[] }) {
+    drawn.push(useHomeAccountLines().offer?.name)
+    return <OfferedTextsList />
+  }
+
+  it("never draws a text of the one before, with a first read that is late and fails", async () => {
+    const drawn: (string | undefined)[] = []
+    const client = homeWith(STATES.upToDate, [EVENT])
+    await open(<DrawnNames drawn={drawn} />, client)
+    expect(drawn.at(-1)).toBe("Dentiste")
+
+    // "Keep", then a sign-in. No answer of the storage comes any more.
+    await act(() => client.signOut("keep"))
+    await settle()
+    expect(drawn.at(-1)).toBe("Dentiste")
+    const failures: (() => void)[] = []
+    jest
+      .spyOn(client, "listOffers")
+      .mockImplementation(
+        () =>
+          new Promise((_resolve, reject) =>
+            failures.push(() => reject(new Error("disk"))),
+          ),
+      )
+    drawn.length = 0
+    await act(() => client.show({ state: STATES.joining }))
+    await act(() => client.show({ state: OF_THE_NEXT }))
+    await settle()
+    expect(failures).not.toEqual([])
+    for (const fail of failures) fail()
+    await settle()
+    expect(screen.queryByText(/Dentiste/)).toBeNull()
+
+    // Back to a state in which the text of the one before was read.
+    await act(() => client.show({ state: STATES.signedOut }))
+    await settle()
+    expect(screen.queryByText(/Dentiste/)).toBeNull()
+    expect([...new Set(drawn)]).toEqual([undefined])
+  })
+
+  it("does not use an answer that was asked before the change", async () => {
+    const drawn: (string | undefined)[] = []
+    const client = homeWith(STATES.upToDate)
+    const answers: ((offers: readonly NamedOffer[]) => void)[] = []
+    const late = () =>
+      new Promise<readonly NamedOffer[]>((resolve) => answers.push(resolve))
+    // One for Home, one for the account screen.
+    jest
+      .spyOn(client, "listOffers")
+      .mockImplementationOnce(late)
+      .mockImplementationOnce(late)
+    await open(<DrawnNames drawn={drawn} />, client)
+    await act(() => client.show({ state: OF_THE_NEXT }))
+    expect(answers).toHaveLength(2)
+    await act(async () => {
+      for (const answer of answers) answer([EVENT])
+    })
+    await settle()
+    expect([...new Set(drawn)]).toEqual([undefined])
+    expect(screen.queryByTestId("account-offers")).toBeNull()
+  })
+
+  it("hides the items refused by the account before", async () => {
+    const client = createStandInClient({
+      state: STATES.itemsRefused,
+      refused: REFUSED,
+    })
+    await open(<RefusedContent />, client)
+    expect(screen.getByText("Dentiste")).toBeOnTheScreen()
+    jest.spyOn(client, "listRefused").mockRejectedValue(new Error("disk"))
+    await act(() =>
+      client.show({
+        state: { ...STATES.itemsRefused, supportCode: "9999-9999" },
+      }),
+    )
+    await settle()
+    expect(screen.queryByText("Dentiste")).toBeNull()
+  })
 })

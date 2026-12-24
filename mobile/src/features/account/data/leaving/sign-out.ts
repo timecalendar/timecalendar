@@ -9,6 +9,7 @@ import { recordUnknownError } from "@/firebase"
 
 import { createFlow, type Flow } from "./flow"
 import { leaveData, removeData } from "./leaving"
+import { countLeft, hasUnshown } from "./left"
 
 /** "putBack" is the copy set aside, which takes the place of what the phone shows. */
 export type SignOutChoice = "keep" | "remove" | "putBack"
@@ -67,12 +68,12 @@ export function createSignOut(client: SyncClient): SignOut {
     flow.show({ step: "leaving" })
     try {
       const answer = await ask(choice, list)
-      // An edit was made since the list was read: the student reads the new one.
-      flow.show(
-        answer.step === "ask"
-          ? { step: "warn", choice, list: answer.list }
-          : { step: "done" },
-      )
+      if (answer.step === "done") flow.show({ step: "done" })
+      // Something was written since the list was read. The student is asked again
+      // only about an item that they were not told of.
+      else if (hasUnshown(answer.list, list))
+        flow.show({ step: "warn", choice, list: answer.list })
+      else await goOn(choice, answer.list)
     } catch (error) {
       fail(error)
     }
@@ -85,7 +86,7 @@ export function createSignOut(client: SyncClient): SignOut {
     try {
       const list = await client.prepareSignOut()
       if (own !== turn) return
-      if (list.count > 0) flow.show({ step: "warn", choice, list })
+      if (countLeft(choice, list) > 0) flow.show({ step: "warn", choice, list })
       else await goOn(choice, list)
     } catch (error) {
       if (own === turn) fail(error)

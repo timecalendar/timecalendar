@@ -3,6 +3,7 @@ import type { SignOutList } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
   NOT_IN_ACCOUNT,
+  OFFERS,
   REFUSED,
   STATES,
   type StandInClient,
@@ -113,7 +114,16 @@ it("asks again when an edit was made between the question and the answer", async
   const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })
   await press(REMOVE)
   await act(() =>
-    client.show({ notInAccount: { ...NOT_IN_ACCOUNT, count: 4 } }),
+    client.show({
+      notInAccount: {
+        ...NOT_IN_ACCOUNT,
+        waiting: [
+          ...NOT_IN_ACCOUNT.waiting,
+          { kind: "subject", record: "maths" },
+        ],
+        count: 4,
+      },
+    }),
   )
   // Still the list that was read. The answer is about this one.
   expect(screen.getByText(/^3 changes/)).toBeOnTheScreen()
@@ -125,6 +135,139 @@ it("asks again when an edit was made between the question and the answer", async
 
   await press("sign-out-go-on")
   expect(client.getState().status).toBe("signedOut")
+})
+
+describe("the texts that a deletion threw away", () => {
+  const [EVENT] = OFFERS
+
+  it("keeps the data in one tap: they stay offered on this phone", async () => {
+    const { client } = await open({ offers: OFFERS })
+    await press(KEEP)
+    expect(client.calls).toEqual([["prepareSignOut"], ["signOut", "keep"]])
+    expect(await client.listOffers()).toEqual(OFFERS)
+  })
+
+  it("are not in the number of [Keep]", async () => {
+    await open({ notInAccount: NOT_IN_ACCOUNT, offers: OFFERS })
+    await press(KEEP)
+    expect(
+      screen.getByText(/^3 changes are not in your account yet/),
+    ).toBeOnTheScreen()
+  })
+
+  it.each([
+    ["remove", REMOVE, removeData, ["signOut", "remove"]],
+    ["putBack", "sign-out-put-back", leaveData, ["putBack"]],
+  ] as const)(
+    "asks before %s ends them, and lists each one by name",
+    async (_choice, button, leave, call) => {
+      const { client } = await open({
+        state: {
+          ...STATES.upToDate,
+          setAside: { savedAt: "2026-03-12T07:30:00Z" },
+        },
+        // The student had closed the line. The text can still come back.
+        offers: OFFERS.map((offer) => ({ ...offer, closed: true })),
+      })
+      await press(button)
+      expect(
+        screen.getByText(/^2 changes are not in your account\./),
+      ).toBeOnTheScreen()
+      expect(leave).not.toHaveBeenCalled()
+      expect(screen.queryByTestId("sign-out-retry")).toBeNull()
+
+      await press("sign-out-view")
+      expect(screen.getByText("Deleted texts")).toBeOnTheScreen()
+      for (const { name } of OFFERS)
+        expect(screen.getByText(name)).toBeOnTheScreen()
+      await press("sign-out-refused-back")
+      await press("sign-out-go-on")
+      expect(left(client)).toEqual([call])
+    },
+  )
+
+  it("lists a deleted event with its tasks as one item", async () => {
+    expect(EVENT!.tasks).not.toEqual([])
+    await open({ offers: [EVENT!] })
+    await press(REMOVE)
+    expect(screen.getByText(/^1 change is not in/)).toBeOnTheScreen()
+    await press("sign-out-view")
+    expect(
+      screen
+        .getAllByTestId(/^sign-out-(offered|refused)-[0-9a-f]{8}-/)
+        .map(({ props }) => props["testID"]),
+    ).toEqual([`sign-out-offered-${EVENT!.record}`])
+    expect(screen.getByText("Dentiste")).toBeOnTheScreen()
+  })
+
+  it("shows as many rows as the number says, with an item in both lists", async () => {
+    const [refused] = REFUSED
+    await open({
+      state: STATES.itemsRefused,
+      notInAccount: ONE_REFUSED,
+      refused: REFUSED,
+      offers: [...OFFERS, { ...EVENT!, record: refused!.record }],
+    })
+    await press(REMOVE)
+    expect(screen.getByText(/^3 changes are not in/)).toBeOnTheScreen()
+    await press("sign-out-view")
+    expect(
+      screen.getAllByTestId(/^sign-out-(offered|refused)-[0-9a-f]{8}-/),
+    ).toHaveLength(3)
+  })
+
+  it("sends again when something waits, whatever is offered", async () => {
+    await open({ notInAccount: NOT_IN_ACCOUNT, offers: OFFERS })
+    await press(REMOVE)
+    expect(screen.getByText(/^5 changes are not in/)).toBeOnTheScreen()
+    expect(screen.getByTestId("sign-out-retry")).toBeOnTheScreen()
+    expect(screen.queryByTestId("sign-out-view")).toBeNull()
+  })
+
+  it("asks again when a sync brought one after the question", async () => {
+    const { client } = await open({ offers: [EVENT!] })
+    await press(REMOVE)
+    await act(() => client.show({ offers: OFFERS }))
+    await press("sign-out-go-on")
+    expect(screen.getByText(/^2 changes are not in/)).toBeOnTheScreen()
+    expect(client.getState().status).toBe("upToDate")
+  })
+})
+
+describe("something was written after the question, and nothing new is lost", () => {
+  it.each([
+    ["a refused item", { notInAccount: ONE_REFUSED, refused: REFUSED }],
+    [
+      "an edit that waits, offline",
+      { state: STATES.offline, notInAccount: NOT_IN_ACCOUNT },
+    ],
+    ["a text thrown away", { offers: OFFERS }],
+  ] satisfies [string, Partial<StandInScene>][])(
+    "asks once: %s",
+    async (_name, scene) => {
+      const { offers = [] }: Partial<StandInScene> = scene
+      const { client } = await open(scene)
+      await press(REMOVE)
+      // The revision changes, as with a refresh of the timetable.
+      await act(() => client.show({ offers }))
+      await press("sign-out-go-on")
+      expect(client.getState().status).toBe("signedOut")
+      // The engine refused the old list, and erased with the one it gave.
+      expect(left(client)).toEqual([
+        ["signOut", "remove"],
+        ["signOut", "remove"],
+      ])
+      expect(router.dismiss).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("asks once when one of the items has left meanwhile", async () => {
+    const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })
+    await press(REMOVE)
+    await act(() => client.show({ notInAccount: ONE_REFUSED }))
+    await press("sign-out-go-on")
+    expect(client.getState().status).toBe("signedOut")
+  })
 })
 
 it("sends once more with [Try again], then goes on when nothing is left", async () => {

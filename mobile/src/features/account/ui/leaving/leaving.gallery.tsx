@@ -1,6 +1,7 @@
 import {
   createStandInClient,
   NOT_IN_ACCOUNT,
+  OFFERS,
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
@@ -123,7 +124,7 @@ export const RefusedItems: Story = {
     state: {
       step: "refused",
       choice: "remove",
-      list: refusedList,
+      list: { ...refusedList, offered: OFFERS, count: 3 },
       items: REFUSED,
     },
   },
