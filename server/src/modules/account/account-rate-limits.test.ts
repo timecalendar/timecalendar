@@ -20,7 +20,8 @@ describe("the requests of one person about their account", () => {
     "are limited, and not those of another one: %s %s",
     async (method, path, { limit }) => {
       const ask = async (subject: string) => {
-        await test.db.query(`TRUNCATE "account", "closed_account" CASCADE`)
+        for (const table of ["account", "closed_account"])
+          await test.db.query(`DELETE FROM "${table}"`)
         const account = await test.addAccount(subject)
         const isStart = method === "post" && path === "/v1/account"
         const body = isStart
