@@ -12,6 +12,7 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import { getDerivedId } from "../engine/derivedIds"
 import {
   getEventOf,
   has,
@@ -98,9 +99,13 @@ export class Plan {
     }
   }
 
-  /** The same edit, for the calendar that stays after a merge. */
+  /**
+   * The same edit, for the calendar that stays after a merge. Every copy of this
+   * device gives it the same id, as when the merge comes in a page.
+   */
   readdress(row: QueueRow, record: string, replaces: readonly string[]) {
-    this.addRow({ ...row, id: this.#newId(), record, replaces })
+    const id = getDerivedId("moved", row.id, record)
+    this.addRow({ ...row, id, record, replaces })
   }
 
   put(record: LocalRecord) {

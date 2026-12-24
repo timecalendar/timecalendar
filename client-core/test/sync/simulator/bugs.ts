@@ -396,6 +396,54 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
   {
+    name: "erasedLeft",
+    what: "a device leaves an erased account without a word",
+    research: [],
+    patches: [[`${ENGINE}/client.ts`, "!isAccountErased(memory) &&", ""]],
+  },
+  {
+    name: "unreadLeft",
+    what: "a device leaves before the comparison that follows a restore",
+    research: [],
+    patches: [[`${ENGINE}/client.ts`, "!isRestoreUnread(snapshot) &&", ""]],
+  },
+  {
+    name: "unreadForgotten",
+    what: "signing out forgets that the server was restored",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "...this.#leaveDownload(snapshot),",
+        '{ do: "erase", parts: ["download"] },',
+      ],
+    ],
+  },
+  {
+    name: "refusalForgotten",
+    what: "a refusal is forgotten when the account changes under the sheet",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0',
+        'sheet !== null && choice === "doNotAdd"',
+      ],
+    ],
+  },
+  {
+    name: "movedApart",
+    what: "two copies of a device send the same moved edit under two ids",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/plan.ts`,
+        'getDerivedId("moved", row.id, record)',
+        "this.#newId()",
+      ],
+    ],
+  },
+  {
     name: "discarded",
     what: "the text sent with a deletion is not read",
     research: [],
@@ -760,11 +808,11 @@ export async function findBug(
     })
     return module
   }
-  const { CASES } = await load<typeof import("./cases")>("cases.ts")
+  const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
   const found: string[] = []
   // The scripts written for one bug are the last ones.
-  for (const one of CASES.toReversed()) {
+  for (const one of ALL_CASES.toReversed()) {
     const { failure } = await runCase(one)
     // Anything else is an engine that no longer runs, which proves nothing.
     if (failure?.name !== "Violation") continue

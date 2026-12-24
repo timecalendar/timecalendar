@@ -1,0 +1,539 @@
+import {
+  add,
+  all,
+  backUpServer,
+  CALENDAR,
+  type Case,
+  clear,
+  clock,
+  clone,
+  color,
+  define,
+  demand,
+  ends,
+  EVENT,
+  holds,
+  note,
+  offers,
+  offersNothing,
+  remove,
+  restoreServer,
+  script,
+  signIn,
+  step,
+  SUBJECT,
+  sync,
+  TASK,
+  title,
+  type,
+} from "./cases"
+import type { Action, Script, SignIn } from "./script"
+import type { End } from "./world"
+
+// Scripts written by hand about joining an account and restoring the server.
+// Two of them come from the corrections of the contract, seven from T42.
+
+/** Nobody is signed in at the beginning, and every device is empty. */
+const apart = (
+  kinds: readonly number[],
+  actions: readonly Action[],
+  more: Partial<Script> = {},
+): Script => script(kinds, 0, actions, { signedIn: false, ...more })
+const join = (
+  d: number,
+  choice: SignIn["choice"],
+  more: Partial<SignIn> = {},
+): SignIn => ({ a: "signIn", d, account: 0, choice, ...more })
+/** The backup before the last one. */
+const restoreOlder: Action = { a: "restoreServer", back: 1 }
+const leaveWith = (d: number, mode: "keep" | "remove"): Action => ({
+  a: "signOut",
+  d,
+  mode,
+})
+const putBack = (d: number): Action => ({ a: "putBack", d })
+
+/** The titles, names or texts of what a device shows. */
+const shows =
+  (d: number, ...expected: readonly string[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.records ?? []).map(
+      ({ fields }) => fields["title"] ?? fields["name"] ?? fields["text"],
+    )
+    demand(
+      found.length === expected.length &&
+        expected.every((text) => found.includes(text)),
+      `device ${d} to show ${expected.join(", ")}`,
+      found,
+    )
+  }
+const isEmpty =
+  (account: number) =>
+  ({ accounts }: End): void => {
+    demand(
+      accounts[account]?.length === 0,
+      `account ${account} to be empty`,
+      accounts[account],
+    )
+  }
+
+const RESTORES: readonly Case[] = [
+  define(
+    "restore: a note that one phone still holds, on an event another one changed",
+    script([EVENT], 1, [
+      type(0, "held", note),
+      sync(0),
+      restoreServer,
+      type(1, "moved"),
+      sync(1),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      check: holds("personalEvent", { title: "moved", description: "held" }),
+    },
+  ),
+  define(
+    "restore: a phone misses two of them, with an edit that waits",
+    script([EVENT], 1, [
+      type(0, "first"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      type(1, "#000001", color),
+      type(0, "second"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      type(0, "third", note),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(0),
+    ]),
+    {
+      check: holds("personalEvent", {
+        title: "second",
+        color: "#000001",
+        description: "third",
+      }),
+    },
+  ),
+  define(
+    "restore: an edit accepted after the backup, then changed by its author",
+    script([EVENT], 1, [
+      type(0, "accepted"),
+      sync(0),
+      sync(1),
+      restoreServer,
+      type(0, "changed again"),
+      sync(1),
+      sync(0),
+      sync(1),
+    ]),
+    { check: ends("personalEvent", "changed again") },
+  ),
+  define(
+    "restore: a phone that joined after a first one, then an older backup",
+    apart(
+      [EVENT, TASK],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        backUpServer,
+        type(0, "of the first"),
+        sync(0),
+        backUpServer,
+        restoreServer,
+        sync(0),
+        join(1, "add"),
+        type(1, "of the second", note),
+        sync(1),
+        restoreOlder,
+        sync(1),
+        sync(0),
+      ],
+    ),
+    {
+      check: holds("personalEvent", {
+        title: "of the first",
+        description: "of the second",
+      }),
+    },
+  ),
+  define(
+    "restore: an edit waits on a phone during it",
+    script([EVENT], 1, [
+      type(1, "waits"),
+      type(0, "accepted", note),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    {
+      check: holds("personalEvent", {
+        title: "waits",
+        description: "accepted",
+      }),
+    },
+  ),
+  define(
+    "restore: the text sent back does not hide the one that a deletion threw away",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "sent before"),
+        sync(0),
+        restoreServer,
+        // It compares, and has no network left to send its text back.
+        step(0),
+        step(0),
+        type(1, "typed since"),
+        sync(1),
+        remove(2),
+        sync(2),
+        backUpServer,
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["restore"],
+      check: offers(0, "personalEvent", 0, "typed since"),
+    },
+  ),
+]
+
+const CALENDARS: readonly Case[] = [
+  define(
+    "calendars: merged, removed, then asked for again",
+    apart(
+      [CALENDAR],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        join(1, "add"),
+        sync(1),
+        remove(1),
+        sync(1),
+        add(1),
+        sync(1),
+        sync(0),
+      ],
+    ),
+    { check: holds("calendar", { visible: true }) },
+  ),
+  define(
+    "calendars: the answer of a merge is lost, a rename, a deletion, and a copy repeats it all",
+    script([CALENDAR], 1, [
+      remove(1),
+      sync(1),
+      sync(0),
+      add(0),
+      add(1),
+      type(0, "the first one"),
+      sync(0),
+      step(1, "loseAnswer"),
+      type(1, "renamed"),
+      remove(1),
+      clone(1),
+      sync(1),
+      sync(2),
+      sync(0),
+    ]),
+    {
+      accepts: ["duplicate"],
+      check: all(ends("calendar", "the first one", "name"), (end) => {
+        for (const d of [0, 1, 2]) shows(d, "the first one")(end)
+      }),
+    },
+  ),
+  define(
+    "calendars: the answer of a merge is lost, then a rename that a copy repeats",
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      sync(0),
+      step(1, "loseAnswer"),
+      type(1, "renamed"),
+      clone(1),
+      sync(1),
+      sync(2),
+      sync(0),
+    ]),
+    { check: ends("calendar", "renamed", "name") },
+  ),
+  define(
+    "calendars: two copies learn of a merge after a restore, and send one rename once",
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      sync(0),
+      step(1, "loseAnswer"),
+      type(1, "renamed"),
+      clone(1),
+      backUpServer,
+      restoreServer,
+      sync(1),
+      sync(0),
+      type(0, "later"),
+      sync(0),
+      // Its edit now looks newer than the text that replaced it.
+      clock(2, -60),
+      sync(2),
+      sync(0),
+    ]),
+    { check: ends("calendar", "later", "name") },
+  ),
+  define(
+    "calendars: two phones subscribed apart, and the name typed first in the account stays",
+    apart(
+      [CALENDAR],
+      [
+        add(0),
+        type(0, "of the account"),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "of the phone"),
+        join(1, "add"),
+        sync(1),
+      ],
+    ),
+    {
+      check: ends("calendar", "of the account", "name"),
+    },
+  ),
+]
+
+const JOINING: readonly Case[] = [
+  define(
+    "joining: different notes on both sides",
+    apart(
+      [SUBJECT],
+      [
+        add(0),
+        type(0, "of the account", note),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "of the phone", note),
+        type(1, "🎻", 2),
+        join(1, "add"),
+        sync(1),
+      ],
+    ),
+    {
+      check: holds("subject", { note: "of the account", emoji: "🎻" }),
+    },
+  ),
+  define(
+    "joining: the session changes under the sheet, the other person has no account",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        type(0, "own"),
+        join(0, "add", { under: { a: "session", account: 1 } }),
+      ],
+      { accounts: 2 },
+    ),
+    { check: all(shows(0, "own"), isEmpty(0), isEmpty(1)) },
+  ),
+  define(
+    "joining: the session changes under the sheet, the other person has an account",
+    apart(
+      [EVENT],
+      [
+        add(1),
+        type(1, "of the other person"),
+        signIn(1, 1),
+        sync(1),
+        add(0),
+        type(0, "own"),
+        join(0, "add", { under: { a: "session", account: 1 } }),
+      ],
+      { accounts: 2 },
+    ),
+    {
+      check: all(shows(0, "own"), shows(1, "of the other person"), isEmpty(0)),
+    },
+  ),
+  define(
+    "joining: cancelled under the sheet, then not added, then put back",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        type(0, "of the account"),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "own"),
+        join(1, "cancel"),
+        join(1, "doNotAdd"),
+        type(1, "typed in the account", note),
+        sync(1),
+        leaveWith(1, "keep"),
+        putBack(1),
+        sync(0),
+      ],
+    ),
+    {
+      check: all(
+        holds("personalEvent", {
+          title: "of the account",
+          description: "typed in the account",
+        }),
+        shows(1, "own"),
+      ),
+    },
+  ),
+  define(
+    "joining: refused, and the account changes under the sheet until nothing is left to ask",
+    apart(
+      [SUBJECT],
+      [
+        join(0, "add"),
+        add(0, 0, 1),
+        type(0, "of the account"),
+        // Emptied, it says nothing: no sheet asks about it.
+        add(1),
+        clear(1, title),
+        add(1, 0, 1),
+        join(1, "doNotAdd", { under: { a: "sync", d: 0, fates: [] } }),
+        sync(1),
+      ],
+    ),
+    {
+      check: all(ends("subject", "of the account"), shows(1, "of the account")),
+    },
+  ),
+  define(
+    "joining: from one account to another, the first one keeps what it had",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        type(0, "own"),
+        join(0, "add"),
+        sync(0),
+        leaveWith(0, "keep"),
+        signIn(0, 1),
+        sync(0),
+      ],
+      { accounts: 2 },
+    ),
+    {
+      check: ({ accounts }) => {
+        const titles = accounts.map((items) =>
+          items.map(({ fields }) => fields["title"]),
+        )
+        const expected = JSON.stringify([["own"], ["own"]])
+        demand(JSON.stringify(titles) === expected, expected, titles)
+      },
+    },
+  ),
+]
+
+const ERASED: readonly Case[] = [
+  define(
+    "erased account: the only copy is listed before the device lets it go",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        restoreServer,
+        sync(0),
+        leaveWith(0, "remove"),
+      ],
+    ),
+    { check: isEmpty(0) },
+  ),
+  define(
+    "erased account: it starts again with all that its devices hold",
+    apart(
+      [EVENT, TASK],
+      [
+        add(0),
+        type(0, "held"),
+        add(0, 1),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        type(1, "of the second", note),
+        sync(1),
+        restoreServer,
+        sync(0),
+        sync(1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        sync(0),
+      ],
+    ),
+    {
+      check: all(
+        holds("personalEvent", {
+          title: "held",
+          description: "of the second",
+        }),
+        offersNothing(0, 1),
+      ),
+    },
+  ),
+  define(
+    "unread restore: the network stops in the download, and the device leaves",
+    script(
+      [EVENT],
+      2,
+      [
+        add(0),
+        sync(0),
+        restoreServer,
+        step(0),
+        step(0),
+        leaveWith(0, "remove"),
+      ],
+      { page: 1 },
+    ),
+  ),
+  define(
+    "unread restore: signed out with its data, then the copy put back",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        type(0, "own"),
+        add(1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        sync(0),
+        backUpServer,
+        restoreServer,
+        step(0),
+        leaveWith(0, "keep"),
+        putBack(0),
+      ],
+    ),
+    { check: shows(0, "own") },
+  ),
+]
+
+/** The scripts about several accounts and several restores. */
+export const JOINING_CASES: readonly Case[] = [
+  ...RESTORES,
+  ...CALENDARS,
+  ...JOINING,
+  ...ERASED,
+]

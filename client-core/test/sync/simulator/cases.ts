@@ -26,28 +26,28 @@ type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks">>
 
 // --- The kinds of `KIND_CHOICES`, and their fields ---------------------------
 
-const CALENDAR = 0
-const EVENT = 1
-const TASK = 2
+export const CALENDAR = 0
+export const EVENT = 1
+export const TASK = 2
 const HIDDEN = 3
 const MARK = 4
-const SUBJECT = 5
+export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
-const [title, color, note] = [0, 1, 3]
+export const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
 
-const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
+export const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
   a: "edit",
   d,
   kind,
   n,
   field,
 })
-const type = (
+export const type = (
   d: number,
   value: string,
   field = title,
@@ -60,21 +60,26 @@ const type = (
   field,
   value,
 })
-const clear = (d: number, field: number): Action => ({
+export const clear = (d: number, field: number): Action => ({
   a: "clear",
   d,
   kind: 0,
   n: 0,
   field,
 })
-const add = (d: number, kind = 0, n = 0): Action => ({ a: "add", d, kind, n })
-const remove = (d: number, kind = 0, n = 0): Action => ({
+export const add = (d: number, kind = 0, n = 0): Action => ({
+  a: "add",
+  d,
+  kind,
+  n,
+})
+export const remove = (d: number, kind = 0, n = 0): Action => ({
   a: "delete",
   d,
   kind,
   n,
 })
-const undo = (d: number): Action => ({ a: "undo", d })
+export const undo = (d: number): Action => ({ a: "undo", d })
 const move = (d: number, n: number, to: number): Action => ({
   a: "move",
   d,
@@ -94,8 +99,8 @@ const saveForm = (
   mode,
 })
 const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
-const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
-const step = (
+export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+export const step = (
   d: number,
   fate: "ok" | "loseRequest" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "step", d, fate })
@@ -106,14 +111,18 @@ const typeDuringAnswer = (d: number, value: string, field = title): Action => ({
   fate: "ok",
   busy: { before: 0, kind: 0, n: 0, field, value },
 })
-const wait = (hours: number): Action => ({ a: "wait", hours })
-const clock = (d: number, minutes: number): Action => ({
+export const wait = (hours: number): Action => ({ a: "wait", hours })
+export const clock = (d: number, minutes: number): Action => ({
   a: "clock",
   d,
   minutes,
 })
-const signOut = (d: number): Action => ({ a: "signOut", d, mode: "keep" })
-const signIn = (
+export const signOut = (d: number): Action => ({
+  a: "signOut",
+  d,
+  mode: "keep",
+})
+export const signIn = (
   d: number,
   account = 0,
   choice: "add" | "doNotAdd" = "add",
@@ -122,15 +131,15 @@ const backUp: Action = { a: "backUp", d: 0 }
 /** The backup of device 0 on a new device. The old one lives on, or not. */
 const copy: Action = { a: "fromBackup", d: 0 }
 const replace: Action = { a: "fromBackup", d: 0, lost: true }
-const clone = (d: number): Action => ({ a: "clone", d })
+export const clone = (d: number): Action => ({ a: "clone", d })
 const withoutQueue: Action = { a: "withoutQueue", d: 0 }
 const withQueue: Action = { a: "withQueue", d: 0 }
-const downgrade = (d: number): Action => ({ a: "downgrade", d })
-const upgrade = (d: number): Action => ({ a: "upgrade", d })
+export const downgrade = (d: number): Action => ({ a: "downgrade", d })
+export const upgrade = (d: number): Action => ({ a: "upgrade", d })
 const restart = upgrade
 const wipe: Action = { a: "wipe", d: 0 }
-const backUpServer: Action = { a: "backUpServer" }
-const restoreServer: Action = { a: "restoreServer" }
+export const backUpServer: Action = { a: "backUpServer" }
+export const restoreServer: Action = { a: "restoreServer" }
 const forget: Action = { a: "forget" }
 const slow = (
   d: number,
@@ -140,7 +149,7 @@ const slow = (
   fate: "ok" | "loseAnswer" = "ok",
 ): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
 /** The student deletes an item while a request of the same device is on its way. */
-const removeDuring = (d: number, kind = 0, n = 0): Action => ({
+export const removeDuring = (d: number, kind = 0, n = 0): Action => ({
   a: "slow",
   d,
   e: d,
@@ -152,7 +161,7 @@ const removeDuring = (d: number, kind = 0, n = 0): Action => ({
   fate: "ok",
 })
 
-const script = (
+export const script = (
   kinds: readonly number[],
   shared: number,
   actions: readonly Action[],
@@ -168,7 +177,7 @@ const script = (
   actions,
   ...more,
 })
-const define = (
+export const define = (
   name: string,
   defined: Script,
   { accepts = [], check = null, breaks = null }: Expected = {},
@@ -176,7 +185,7 @@ const define = (
 
 // --- What is there at the end ------------------------------------------------
 
-function demand(isTrue: boolean, what: string, found: unknown): void {
+export function demand(isTrue: boolean, what: string, found: unknown): void {
   if (!isTrue)
     throw new Violation(
       "CASE",
@@ -187,7 +196,7 @@ const ofKind = (records: readonly LocalRecord[], kind: string) =>
   records.filter((one) => one.kind === kind)
 
 /** The account holds exactly these items of a kind, in any order. */
-const holds =
+export const holds =
   (kind: string, ...expected: readonly Fields[]) =>
   ({ accounts: [account = []] }: End): void => {
     const found = ofKind(account, kind)
@@ -212,7 +221,7 @@ const hasTitle =
     demand(found.includes(value), `a ${kind} with ${value}`, found)
   }
 /** One item of a kind, and the last text typed in its first field. */
-const ends = (kind: string, value: string, field = "title") =>
+export const ends = (kind: string, value: string, field = "title") =>
   holds(kind, { [field]: value })
 
 const offersOf = ({ devices }: End, d: number, isClosed = false) =>
@@ -220,7 +229,7 @@ const offersOf = ({ devices }: End, d: number, isClosed = false) =>
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
 
 /** One open line on this device, about an item with this number of tasks. */
-const offers =
+export const offers =
   (d: number, kind: string, tasks: number, ...texts: readonly string[]) =>
   (end: End): void => {
     const found = offersOf(end, d)
@@ -233,7 +242,7 @@ const offers =
       found,
     )
   }
-const offersNothing =
+export const offersNothing =
   (...devices: readonly number[]) =>
   (end: End): void => {
     for (const d of devices)
@@ -259,7 +268,7 @@ const neverSends =
     const wrong = sentBy(end, d).filter(isWrong)
     demand(wrong.length === 0, `device ${d} to send no ${what}`, wrong)
   }
-const all =
+export const all =
   (...checks: readonly ((end: End) => void)[]) =>
   (end: End): void => {
     for (const check of checks) check(end)
@@ -3234,7 +3243,7 @@ const FROM_RANDOM: readonly Case[] = [
   ),
 ]
 
-/** Every script written by hand, in the order of their groups. */
+/** The scripts of one account, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
   ...DELETIONS,
