@@ -521,6 +521,39 @@ describe("an event typed on both sides", () => {
       )
   })
 
+  it.each([
+    { name: "fills one never set", server: {}, kept: "yes", isSaid: false },
+    {
+      name: "leaves one that was cleared",
+      server: { exam: null },
+      kept: null,
+      isSaid: true,
+    },
+    {
+      name: "keeps the one of the account",
+      server: { exam: "no" },
+      kept: "no",
+      isSaid: true,
+    },
+  ])("with an exam mark $name", async ({ server, kept, isSaid }) => {
+    const { result, after, sent } = await compareWith(
+      {
+        records: [
+          item("personalEvent", OTHER_EVENT, { ...DENTIST, exam: "yes" }),
+        ],
+      },
+      account(50, [
+        stored("personalEvent", EVENT, 40, { ...DENTIST, ...server }),
+      ]),
+    )
+    const expected = { ...DENTIST, exam: kept }
+    expect(find(after.records, event(EVENT))?.fields).toEqual(expected)
+    expect(find(sent.records, event(EVENT))?.fields).toEqual(expected)
+    expect(result.differences.map(({ field }) => field)).toEqual(
+      isSaid ? ["exam"] : [],
+    )
+  })
+
   it("meets one other at most: two equal ones here stay two", async () => {
     const { sent, after } = await compareWith(
       {

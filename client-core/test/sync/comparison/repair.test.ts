@@ -174,6 +174,7 @@ describe("after a restore", () => {
             ...DENTIST,
             title: "Orthodontiste",
             location: null,
+            exam: null,
           }),
         ],
         memory: memory({ epoch: BEFORE, position: 70 }),
@@ -182,6 +183,7 @@ describe("after a restore", () => {
         stored("personalEvent", EVENT, 20, {
           ...DENTIST,
           description: "Apporter la radio",
+          exam: "yes",
         }),
       ]),
     )
@@ -189,12 +191,14 @@ describe("after a restore", () => {
     expect(after.queue.map(({ fields }) => fields)).toEqual([
       ["title"],
       ["location"],
+      ["exam"],
     ])
     expect(find(sent.records, event)?.fields).toEqual({
       ...DENTIST,
       title: "Orthodontiste",
       location: null,
       description: "Apporter la radio",
+      exam: null,
     })
   })
 

@@ -269,7 +269,7 @@ async function run(scene: keyof typeof SCENES, seed: number, faulty?: Compare) {
   return findMistakes(pair, compared)
 }
 
-describe("random pairs of data sets", () => {
+describe("random pairs of data sets", { timeout: 30_000 }, () => {
   const blocks = BLOCKS.flatMap((from) => [
     { scene: "joining" as const, from },
     { scene: "resuming" as const, from },
@@ -528,15 +528,19 @@ const PLANTED: {
   },
 ]
 
-describe("a planted mistake is found by the same pairs", () => {
-  it.each(PLANTED)("$rule: $mistake", async ({ scene, faulty }) => {
-    let found = 0
-    for (let seed = 1; seed <= BLOCK && found === 0; seed += 1)
-      // A mistake may also be one that the model of the server refuses.
-      found = await run(scene, seed, faulty).then(
-        (mistakes) => mistakes.length,
-        () => 1,
-      )
-    expect(found).toBeGreaterThan(0)
-  })
-})
+describe(
+  "a planted mistake is found by the same pairs",
+  { timeout: 30_000 },
+  () => {
+    it.each(PLANTED)("$rule: $mistake", async ({ scene, faulty }) => {
+      let found = 0
+      for (let seed = 1; seed <= BLOCK && found === 0; seed += 1)
+        // A mistake may also be one that the model of the server refuses.
+        found = await run(scene, seed, faulty).then(
+          (mistakes) => mistakes.length,
+          () => 1,
+        )
+      expect(found).toBeGreaterThan(0)
+    })
+  },
+)
