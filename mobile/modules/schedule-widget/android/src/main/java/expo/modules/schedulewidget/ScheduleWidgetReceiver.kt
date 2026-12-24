@@ -1,5 +1,6 @@
 package expo.modules.schedulewidget
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
@@ -15,8 +16,10 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
       Intent.ACTION_TIME_CHANGED,
       Intent.ACTION_TIMEZONE_CHANGED,
       Intent.ACTION_LOCALE_CHANGED -> {
-        val pending = goAsync()
-        ScheduleWidgetUpdater.update(context) { pending.finish() }
+        // A broadcast has one pending result. On a language change Glance has already
+        // taken it and finishes it itself, so this returns null.
+        val pending: BroadcastReceiver.PendingResult? = goAsync()
+        ScheduleWidgetUpdater.update(context) { pending?.finish() }
       }
     }
   }
