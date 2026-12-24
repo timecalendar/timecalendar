@@ -1,9 +1,9 @@
 import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
 import { useCreateCalendarMutation } from "../../data/queries/calendars"
-import { workspaceActions } from "../../store/calendarStore"
 import type { CreatedCalendar, FormHelpers, SchoolOption } from "../../types"
 import { importErrorMessage, type CalendarAddedHandler } from "./addCalendarTab"
 import { IcalForm, type IcalFormFields, type IcalFormValues } from "./IcalForm"
+import { useImportTarget } from "./replacedCalendar"
 import { useTranslation } from "react-i18next"
 
 /** Imports a calendar from an iCal link, optionally for a picked school. */
@@ -16,32 +16,35 @@ export function IcalImport({
 }) {
   const { t } = useTranslation("calendar")
   const mutation = useCreateCalendarMutation()
+  const { replaced, actions } = useImportTarget()
+  const schoolId = school?.id ?? replaced?.schoolId
+  const schoolName = school?.name ?? replaced?.schoolName
 
   const submit = (
     values: IcalFormValues,
     { setError }: FormHelpers<IcalFormFields>,
   ) => {
-    const name = values.name || undefined
+    const name = replaced?.name ?? (values.name || undefined)
     const save = async (created: CreatedCalendar) => {
       try {
         const saved = await saveSyncedCalendar(
-          workspaceActions,
+          actions,
           created.token,
           created.synced,
           {
             name,
             color: values.color,
-            schoolId: school?.id,
-            schoolName: school?.name,
+            schoolId,
+            schoolName,
           },
         )
-        if (saved) onDone(saved.calendar, saved.result)
+        if (saved) onDone(saved.calendar, saved.result, saved.undo)
       } catch (error) {
         setError("root", { message: importErrorMessage(error, t) })
       }
     }
     mutation.mutate(
-      { url: values.url, name, ...(school ? { schoolId: school.id } : {}) },
+      { url: values.url, name, ...(schoolId ? { schoolId } : {}) },
       {
         onSuccess: (created) => void save(created),
         onError: (error) =>
@@ -53,6 +56,7 @@ export function IcalImport({
   return (
     <IcalForm
       autoFocus={!school}
+      linkOnly={replaced !== null}
       pending={mutation.isPending}
       onSubmit={submit}
     />
