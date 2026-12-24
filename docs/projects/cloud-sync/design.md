@@ -49,17 +49,17 @@ flowchart LR
 **Screens never talk to sync.** They read and write the local store, signed in or not. The sync client
 moves changes between that store and the server. Removing it leaves the app of today.
 
-| Part | Responsibility | Where |
-| --- | --- | --- |
-| `client-core` | Rules shared by phone and web, and the sync client itself. No storage and no network ([D09](decisions/D09-shared-rules-and-web-parity.md)) | `client-core/` |
-| Phone storage adapter, runner | Remembers edits, applies answers in one transaction, decides when to sync ([D03](decisions/D03-device-memory.md)) | `mobile/src/features/sync/` |
-| Phone session | The only code that reads or refreshes a token ([D07](decisions/D07-identity.md)) | `mobile/src/features/account/` |
-| Web storage adapter | The same, on IndexedDB or in memory ([D08](decisions/D08-web-session-and-storage.md)) | `web/src/modules/sync/` |
-| Web session | Cookie, tokens in Redis, forwarding of account calls | server side of `web/` |
-| `account` module | Start, read, delete an account, sign out other devices, clean-up jobs | `server/src/modules/account/` |
-| `sync` module | The endpoint, one definition per kind of data, calendar links | `server/src/modules/sync/` |
-| `client-configuration` module | Switches and minimum versions ([D11](decisions/D11-restore-pause-versions.md)) | `server/src/modules/client-configuration/` |
-| Realm, sender domain, alerts, backups | Written as code | platform repository |
+| Part                                  | Responsibility                                                                                                                             | Where                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `client-core`                         | Rules shared by phone and web, and the sync client itself. No storage and no network ([D09](decisions/D09-shared-rules-and-web-parity.md)) | `client-core/`                             |
+| Phone storage adapter, runner         | Remembers edits, applies answers in one transaction, decides when to sync ([D03](decisions/D03-device-memory.md))                          | `mobile/src/features/sync/`                |
+| Phone session                         | The only code that reads or refreshes a token ([D07](decisions/D07-identity.md))                                                           | `mobile/src/features/account/`             |
+| Web storage adapter                   | The same, on IndexedDB or in memory ([D08](decisions/D08-web-session-and-storage.md))                                                      | `web/src/modules/sync/`                    |
+| Web session                           | Cookie, tokens in Redis, forwarding of account calls                                                                                       | server side of `web/`                      |
+| `account` module                      | Start, read, delete an account, sign out other devices, clean-up jobs                                                                      | `server/src/modules/account/`              |
+| `sync` module                         | The endpoint, one definition per kind of data, calendar links                                                                              | `server/src/modules/sync/`                 |
+| `client-configuration` module         | Switches and minimum versions ([D11](decisions/D11-restore-pause-versions.md))                                                             | `server/src/modules/client-configuration/` |
+| Realm, sender domain, alerts, backups | Written as code                                                                                                                            | platform repository                        |
 
 **When a device syncs:** at start, at each return to the front, two seconds after an edit, when the network
 returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
@@ -71,65 +71,65 @@ an edit made offline waits on the phone until the app is opened again.
 
 ### On the server
 
-| Table | Holds | Notes |
-| --- | --- | --- |
-| `account` | Own random id, issuer, subject, `epoch`, list of restores, `version`, stored size, creation date, date of last use, date of the warning for an unused account, date it was blocked by support | Unique on issuer and subject. No name, email or school |
-| `closed_account` | Id of a deleted account, issuer, subject, date, and the dates when the deletion record was written and the login erased | Not linked to `account`, so that deleting an account really deletes its row. Issuer and subject are erased a day after the deletion is complete, the id and the date after 400 days ([D10](decisions/D10-privacy-deletion-retention.md)) |
-| `sync_record` | Account, kind, record id, version, fields as JSON, version and typing time of each field, `deleted_at` | Primary key on account, kind and id. Index on account and version. Also holds the marker of a deleted id, even one the server never knew, and of a calendar id that was merged into another. Erased with the account |
-| `account_calendar` | Account, subscription id, `calendar_id`, address key | Foreign keys to both. One live row per account and address key ([D05](decisions/D05-calendars.md)) |
-| `sync_accepted` | Account, change id, result without any text, date, and what the change really wrote: `kind`, `record`, and the version of each field | Lets a repeated change return its first result, and says what the change that replaces it had seen. The record is the one written: for a merged calendar, the one that stays. Also holds the ids a change replaced, which wrote nothing. Kept 180 days |
-| `client_version_limit` | One row for sync and one for sign-in: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
+| Table                  | Holds                                                                                                                                                                                         | Notes                                                                                                                                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `account`              | Own random id, issuer, subject, `epoch`, list of restores, `version`, stored size, creation date, date of last use, date of the warning for an unused account, date it was blocked by support | Unique on issuer and subject. No name, email or school                                                                                                                                                                                                 |
+| `closed_account`       | Id of a deleted account, issuer, subject, date, and the dates when the deletion record was written and the login erased                                                                       | Not linked to `account`, so that deleting an account really deletes its row. Issuer and subject are erased a day after the deletion is complete, the id and the date after 400 days ([D10](decisions/D10-privacy-deletion-retention.md))               |
+| `sync_record`          | Account, kind, record id, version, fields as JSON, version and typing time of each field, `deleted_at`                                                                                        | Primary key on account, kind and id. Index on account and version. Also holds the marker of a deleted id, even one the server never knew, and of a calendar id that was merged into another. Erased with the account                                   |
+| `account_calendar`     | Account, subscription id, `calendar_id`, address key                                                                                                                                          | Foreign keys to both. One live row per account and address key ([D05](decisions/D05-calendars.md))                                                                                                                                                     |
+| `sync_accepted`        | Account, change id, result without any text, date, and what the change really wrote: `kind`, `record`, and the version of each field                                                          | Lets a repeated change return its first result, and says what the change that replaces it had seen. The record is the one written: for a merged calendar, the one that stays. Also holds the ids a change replaced, which wrote nothing. Kept 180 days |
+| `client_version_limit` | One row for sync and one for sign-in: the lowest version of the phone app allowed                                                                                                             | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no                                                                                                                                |
 
 `version` on `account` is the counter. The address key is a hash of the cleaned address, the school and
 the import settings, so no copy of a school address enters an account table.
 
 ### The five kinds
 
-| Kind | Record id | Fields, those needed at creation in bold |
-| --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
-| `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
-| `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
-| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
-| `task` | Existing id | **`owner`**, **`text`**, `done`, `position` |
+| Kind            | Record id                                                                               | Fields, those needed at creation in bold                                                                                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `calendar`      | Subscription id, made on the device                                                     | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
+| `subject`       | Title key, or its fingerprint when it is long                                           | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden`                                                                                                                                                                  |
+| `classMark`     | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam`                                                                                                                                              |
+| `personalEvent` | Existing id                                                                             | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam`                                                                                                                                     |
+| `task`          | Existing id                                                                             | **`owner`**, **`text`**, `done`, `position`                                                                                                                                                                                          |
 
 Exam marks are not a kind: they are the `exam` field of a subject, of a class or of a personal event.
 Subjects and class marks are emptied, never deleted. A subject with a blank title has no record.
 
-| Value | Form |
-| --- | --- |
-| `exam` | `"yes"`, `"no"`, or null for automatic |
-| `hidden` | true, false or null |
-| `visible`, `done` | true or false |
-| `color` | `#RRGGBB`. Null on a calendar and a subject only |
-| `time` | `{ "startsAt", "endsAt" }`, ISO instants in UTC |
-| `class` | The copy of the class: `uid`, `title`, `titleKey`, `start`, `end`, `location`, `calendarId`, `hadTwin` |
-| `owner` | `{ "class": … }` with the same copy, `{ "personalEvent": "<id>" }`, or `{ "classId": "<id>" }` for a task from before copies existed, whose class was already gone. That id is cleaned as for the mark of such a class, and has 1 to 512 bytes. It never finds a class. The task is listed without a name, and attaching it replaces the whole `owner` |
-| `position` | 1 to 128 characters among `0-9A-Za-z`, compared byte by byte, then by record id |
-| `title`, `emoji`, `note` of a subject, `location`, `description` | Text or null |
-| Every other text | Never null. Empty is a value |
+| Value                                                            | Form                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `exam`                                                           | `"yes"`, `"no"`, or null for automatic                                                                                                                                                                                                                                                                                                                 |
+| `hidden`                                                         | true, false or null                                                                                                                                                                                                                                                                                                                                    |
+| `visible`, `done`                                                | true or false                                                                                                                                                                                                                                                                                                                                          |
+| `color`                                                          | `#RRGGBB`. Null on a calendar and a subject only                                                                                                                                                                                                                                                                                                       |
+| `time`                                                           | `{ "startsAt", "endsAt" }`, ISO instants in UTC                                                                                                                                                                                                                                                                                                        |
+| `class`                                                          | The copy of the class: `uid`, `title`, `titleKey`, `start`, `end`, `location`, `calendarId`, `hadTwin`                                                                                                                                                                                                                                                 |
+| `owner`                                                          | `{ "class": … }` with the same copy, `{ "personalEvent": "<id>" }`, or `{ "classId": "<id>" }` for a task from before copies existed, whose class was already gone. That id is cleaned as for the mark of such a class, and has 1 to 512 bytes. It never finds a class. The task is listed without a name, and attaching it replaces the whole `owner` |
+| `position`                                                       | 1 to 128 characters among `0-9A-Za-z`, compared byte by byte, then by record id                                                                                                                                                                                                                                                                        |
+| `title`, `emoji`, `note` of a subject, `location`, `description` | Text or null                                                                                                                                                                                                                                                                                                                                           |
+| Every other text                                                 | Never null. Empty is a value                                                                                                                                                                                                                                                                                                                           |
 
 **In a record, an absent field means "never set" and `null` means "cleared".** The difference decides
 what may be filled when joining.
 
 **Limits.** Checked on the device first, enforced by the server, compared by a test.
 
-| Limit | Value |
-| --- | --- |
-| Calendars per account | 30 |
-| Live records per account | 10,000, and 50,000 with deletion markers |
-| Stored text per account | 20 MB, about 40 times a typical student |
-| One record | 64 kB (1 kB is 1,024 bytes) |
-| One request, one answer page | 1 MB |
-| Requests per account | 60 a minute |
-| Tokens in one request for matching calendars | 100 |
-| Ids in `replaces` | The server reads the last 500. More are never refused |
-| Record id | 1 to 512 bytes in UTF-8 |
-| What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
-| Emoji | 32 characters |
-| Task | 2,000 characters |
-| Note, description | 10,000 characters |
-| What the school writes: `rawTitle`, and the title and place inside a class copy | 2,000 characters. Real titles reach 1,258 |
+| Limit                                                                           | Value                                                 |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Calendars per account                                                           | 30                                                    |
+| Live records per account                                                        | 10,000, and 50,000 with deletion markers              |
+| Stored text per account                                                         | 20 MB, about 40 times a typical student               |
+| One record                                                                      | 64 kB (1 kB is 1,024 bytes)                           |
+| One request, one answer page                                                    | 1 MB                                                  |
+| Requests per account                                                            | 60 a minute                                           |
+| Tokens in one request for matching calendars                                    | 100                                                   |
+| Ids in `replaces`                                                               | The server reads the last 500. More are never refused |
+| Record id                                                                       | 1 to 512 bytes in UTF-8                               |
+| What the student types on one line: title, place, calendar name, subject name   | 500 characters. A screen may accept less, never more  |
+| Emoji                                                                           | 32 characters                                         |
+| Task                                                                            | 2,000 characters                                      |
+| Note, description                                                               | 10,000 characters                                     |
+| What the school writes: `rawTitle`, and the title and place inside a class copy | 2,000 characters. Real titles reach 1,258             |
 
 Text is cleaned before it is stored: characters Postgres cannot hold are removed, broken emoji halves are
 removed, accents take one standard form. Lengths are then counted in Unicode code points. A text is refused when too
@@ -141,30 +141,30 @@ fingerprint. Only a class whose own id is longer than 512 bytes cannot be marked
 
 ### Routes
 
-| Route | Does |
-| --- | --- |
-| `GET /v1/client-configuration` | Public. Switches, minimum versions |
-| `GET /v1/account` | Says who signed in (`person`), and whether an account exists: none, open, or closed. Also answers during a pause and for a blocked account: deleting needs this id |
-| `POST /v1/account` | Starts it, for the person named. Called only when the student confirms |
-| `POST /v1/account/calendar-matches` | Receives calendar tokens, returns the subscriptions of this account that show the same calendars. Stores nothing |
-| `POST /v1/sync` | Sends changes and returns what is new. With no changes and position zero, it is a plain download |
-| `POST /v1/account/sign-out-others` | Ends every other session of this student in Keycloak, one by one. Phones and browsers stop at their next token renewal, within 5 minutes |
-| `GET /v1/closed-accounts/{id}` | Public. Answers yes or no: was this account deleted? A device asks when its session was refused |
-| `DELETE /v1/account` | Deletes ([D10](decisions/D10-privacy-deletion-retention.md)). The confirmation with Apple travels beside the session, and both must name the same person |
-| `POST /v1/calendars/sync` | Public. Refreshes the calendars of the tokens it receives, and says for each token whether the server has its calendar. A calendar whose classes were never saved is left out of the calendars. `POST /calendars/sync` answers a bare array, the only answer that installed apps can read, and sends such a calendar without classes |
-| `POST /v1/calendars/delete` | Exists today. Answers as before, and leaves the shared calendar in place ([D05](decisions/D05-calendars.md)) |
+| Route                               | Does                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/client-configuration`      | Public. Switches, minimum versions                                                                                                                                                                                                                                                                                                   |
+| `GET /v1/account`                   | Says who signed in (`person`), and whether an account exists: none, open, or closed. Also answers during a pause and for a blocked account: deleting needs this id                                                                                                                                                                   |
+| `POST /v1/account`                  | Starts it, for the person named. Called only when the student confirms                                                                                                                                                                                                                                                               |
+| `POST /v1/account/calendar-matches` | Receives calendar tokens, returns the subscriptions of this account that show the same calendars. Stores nothing                                                                                                                                                                                                                     |
+| `POST /v1/sync`                     | Sends changes and returns what is new. With no changes and position zero, it is a plain download                                                                                                                                                                                                                                     |
+| `POST /v1/account/sign-out-others`  | Ends every other session of this student in Keycloak, one by one. Phones and browsers stop at their next token renewal, within 5 minutes                                                                                                                                                                                             |
+| `GET /v1/closed-accounts/{id}`      | Public. Answers yes or no: was this account deleted? A device asks when its session was refused                                                                                                                                                                                                                                      |
+| `DELETE /v1/account`                | Deletes ([D10](decisions/D10-privacy-deletion-retention.md)). The confirmation with Apple travels beside the session, and both must name the same person                                                                                                                                                                             |
+| `POST /v1/calendars/sync`           | Public. Refreshes the calendars of the tokens it receives, and says for each token whether the server has its calendar. A calendar whose classes were never saved is left out of the calendars. `POST /calendars/sync` answers a bare array, the only answer that installed apps can read, and sends such a calendar without classes |
+| `POST /v1/calendars/delete`         | Exists today. Answers as before, and leaves the shared calendar in place ([D05](decisions/D05-calendars.md))                                                                                                                                                                                                                         |
 
 All are in the OpenAPI document, and both apps call them through the generated clients.
 
-| Route | Request | Answer |
-| --- | --- | --- |
-| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
-| `GET /v1/account` | | `{ "person", "status": "none", "open" or "closed", "account": { "id", "createdAt" } }`. `account` is null unless open |
-| `POST /v1/account` | `{ "person" }`. Without it: `400` | The same, `open`. Repeating it gives the same account |
-| `POST /v1/account/calendar-matches` | `{ "account", "tokens" }` | `{ "matches": [{ "token", "subscription" }] }`. A calendar the account does not have has no line |
-| `POST /v1/account/sign-out-others` | `{ "account" }` | `{ "currentSessionKept": true }` |
-| `DELETE /v1/account` | `{ "account", "appleConfirmation" }`: the access token of the second sign-in, or null | `{ "apple": "withdrawn", "failed" or "skipped" }` |
-| `GET /v1/closed-accounts/{id}` | | `{ "closed": true or false }`. Also false for an id that never existed |
+| Route                               | Request                                                                               | Answer                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/client-configuration`      | Header `TimeCalendar-Client`                                                          | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
+| `GET /v1/account`                   |                                                                                       | `{ "person", "status": "none", "open" or "closed", "account": { "id", "createdAt" } }`. `account` is null unless open                                                                          |
+| `POST /v1/account`                  | `{ "person" }`. Without it: `400`                                                     | The same, `open`. Repeating it gives the same account                                                                                                                                          |
+| `POST /v1/account/calendar-matches` | `{ "account", "tokens" }`                                                             | `{ "matches": [{ "token", "subscription" }] }`. A calendar the account does not have has no line                                                                                               |
+| `POST /v1/account/sign-out-others`  | `{ "account" }`                                                                       | `{ "currentSessionKept": true }`                                                                                                                                                               |
+| `DELETE /v1/account`                | `{ "account", "appleConfirmation" }`: the access token of the second sign-in, or null | `{ "apple": "withdrawn", "failed" or "skipped" }`                                                                                                                                              |
+| `GET /v1/closed-accounts/{id}`      |                                                                                       | `{ "closed": true or false }`. Also false for an id that never existed                                                                                                                         |
 
 `person` is the first 32 hexadecimal digits of the SHA-256 of the issuer, a line break and the subject. The sheet shows an
 address and keeps the `person` read with it. `POST /v1/account` for another person is `409 OTHER_ACCOUNT`, checked before `410`,
@@ -175,20 +175,20 @@ it, so the device downloads it and compares as always.
 **Every error** is `{ "statusCode": 409, "code": "OTHER_ACCOUNT", "message": "…" }`. The device reads `code` only. An
 answer without this shape, or a code it does not know, means "try later".
 
-| Status | `code` | When | The device |
-| --- | --- | --- | --- |
-| 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
-| 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
-| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
-| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
-| 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
-| 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
-| 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
-| 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
-| 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
-| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account. Never from `GET /v1/account`, signing out or deleting | Tries later |
-| 503 | `NEW_ACCOUNTS_PAUSED` | Starting an account while new ones are paused | Says that it is unavailable |
-| 503 | `NOT_OFFERED` | The route has no code yet. Nothing changes | Tries later |
+| Status | `code`                | When                                                                                                | The device                                                                                                                                                                                                 |
+| ------ | --------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`     | A bug of the app                                                                                    | Tries later                                                                                                                                                                                                |
+| 401    | `UNAUTHENTICATED`     | Token absent or refused                                                                             | Refreshes once, then waits                                                                                                                                                                                 |
+| 404    | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore                                                             | Asks nothing, waits. Offers to start again on the account screen                                                                                                                                           |
+| 409    | `OTHER_ACCOUNT`       | The session now belongs to somebody else, for example in an old browser tab                         | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
+| 409    | `OTHER_PERSON`        | Deletion: Apple confirmed for somebody else                                                         | Asks again                                                                                                                                                                                                 |
+| 410    | `ACCOUNT_DELETED`     | Deleted                                                                                             | Signs out. A phone keeps the data, a browser removes it                                                                                                                                                    |
+| 413    | `TOO_LARGE`           | The request is above 1 MB                                                                           | Sends half                                                                                                                                                                                                 |
+| 426    | `UPDATE_REQUIRED`     | Version too old for sync                                                                            | Stops syncing, says so                                                                                                                                                                                     |
+| 429    | `TOO_MANY_REQUESTS`   | Too many in a minute                                                                                | Waits for the time in `Retry-After`                                                                                                                                                                        |
+| 503    | `SYNC_PAUSED`         | Sync is off, or support blocked this account. Never from `GET /v1/account`, signing out or deleting | Tries later                                                                                                                                                                                                |
+| 503    | `NEW_ACCOUNTS_PAUSED` | Starting an account while new ones are paused                                                       | Says that it is unavailable                                                                                                                                                                                |
+| 503    | `NOT_OFFERED`         | The route has no code yet. Nothing changes                                                          | Tries later                                                                                                                                                                                                |
 
 "Tries later" waits longer each time, with a random part.
 
@@ -201,40 +201,85 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 
 ```json
 {
-  "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02", "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
-  "position": 4210, "sentAt": "2026-10-04T09:12:31Z", "format": 1,
+  "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+  "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "position": 4210,
+  "sentAt": "2026-10-04T09:12:31Z",
+  "format": 1,
   "changes": [
-    { "id": "cccc0002-0000-4000-8000-000000000002", "kind": "personalEvent",
-      "record": "eeee0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:55:02Z", "seen": 4198,
-      "replaces": ["cccc0001-0000-4000-8000-000000000001"], "set": { "title": "Dentiste, contrôle" } },
-    { "id": "cccc0003-0000-4000-8000-000000000003", "kind": "personalEvent",
-      "record": "eeee0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:55:02Z", "seen": 4198,
-      "set": { "location": null } },
-    { "id": "cccc0004-0000-4000-8000-000000000004", "kind": "task",
-      "record": "aaaa0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:56:40Z", "seen": 4205, "delete": true }
+    {
+      "id": "cccc0002-0000-4000-8000-000000000002",
+      "kind": "personalEvent",
+      "record": "eeee0001-0000-4000-8000-000000000001",
+      "at": "2026-10-04T08:55:02Z",
+      "seen": 4198,
+      "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+      "set": { "title": "Dentiste, contrôle" }
+    },
+    {
+      "id": "cccc0003-0000-4000-8000-000000000003",
+      "kind": "personalEvent",
+      "record": "eeee0001-0000-4000-8000-000000000001",
+      "at": "2026-10-04T08:55:02Z",
+      "seen": 4198,
+      "set": { "location": null }
+    },
+    {
+      "id": "cccc0004-0000-4000-8000-000000000004",
+      "kind": "task",
+      "record": "aaaa0001-0000-4000-8000-000000000001",
+      "at": "2026-10-04T08:56:40Z",
+      "seen": 4205,
+      "delete": true
+    }
   ]
 }
 ```
 
 ```json
 {
-  "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f", "restart": false, "restores": null,
+  "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "restart": false,
+  "restores": null,
   "results": [
     { "id": "cccc0002-0000-4000-8000-000000000002", "status": "ok", "version": 4212 },
     { "id": "cccc0003-0000-4000-8000-000000000003", "status": "ok", "version": 4213 },
     { "id": "cccc0004-0000-4000-8000-000000000004", "status": "ok", "version": 4214 }
   ],
   "records": [
-    { "kind": "subject", "record": "algèbre linéaire", "version": 4211,
-      "fields": { "rawTitle": "Algèbre linéaire", "color": "#2F6FED" } },
-    { "kind": "personalEvent", "record": "eeee0001-0000-4000-8000-000000000001", "version": 4213,
-      "fields": { "title": "Dentiste, contrôle", "color": "#2F6FED", "location": null,
-        "time": { "startsAt": "2026-10-20T13:00:00Z", "endsAt": "2026-10-20T13:30:00Z" } } },
-    { "kind": "task", "record": "aaaa0001-0000-4000-8000-000000000001", "version": 4214, "deleted": true,
-      "discarded": { "owner": { "personalEvent": "eeee0001-0000-4000-8000-000000000001" },
-        "text": "Apporter la carte Vitale", "done": false, "position": "V" } }
+    {
+      "kind": "subject",
+      "record": "algèbre linéaire",
+      "version": 4211,
+      "fields": { "rawTitle": "Algèbre linéaire", "color": "#2F6FED" }
+    },
+    {
+      "kind": "personalEvent",
+      "record": "eeee0001-0000-4000-8000-000000000001",
+      "version": 4213,
+      "fields": {
+        "title": "Dentiste, contrôle",
+        "color": "#2F6FED",
+        "location": null,
+        "time": { "startsAt": "2026-10-20T13:00:00Z", "endsAt": "2026-10-20T13:30:00Z" }
+      }
+    },
+    {
+      "kind": "task",
+      "record": "aaaa0001-0000-4000-8000-000000000001",
+      "version": 4214,
+      "deleted": true,
+      "discarded": {
+        "owner": { "personalEvent": "eeee0001-0000-4000-8000-000000000001" },
+        "text": "Apporter la carte Vitale",
+        "done": false,
+        "position": "V"
+      }
+    }
   ],
-  "position": 4214, "more": false, "count": 2
+  "position": 4214,
+  "more": false,
+  "count": 2
 }
 ```
 
@@ -294,22 +339,22 @@ The server, in one transaction:
    download from position zero also carries the list of restores.
    The last page carries `count`, the number of live records of the account.
 
-| `status` of a change | Meaning | With |
-| --- | --- | --- |
-| `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation |
-| `older` | Changed later elsewhere, and that value stays | `version` of that value. `refused`, if any |
-| `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
-| `merged` | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
-| `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
+| `status` of a change | Meaning                                                                                                                                                          | With                                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`                 | Applied, or already applied before. Deleting what is already deleted is `ok` too                                                                                 | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation                  |
+| `older`              | Changed later elsewhere, and that value stays                                                                                                                    | `version` of that value. `refused`, if any                                                                                                               |
+| `gone`               | The item is deleted. The device offers the text back                                                                                                             | `version` of the deletion                                                                                                                                |
+| `merged`             | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok`                                                                                           |
+| `refused`            | Nothing was applied                                                                                                                                              | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 
-| `reason` | Meaning |
-| --- | --- |
-| `too_long`, `invalid` | The text, or the form of the value. A device reads a reason it does not know as `invalid` |
-| `unknown_field`, `unknown_kind` | From an app newer than the server |
-| `not_deletable` | A subject or a class mark |
-| `incomplete` | A record the server does not know, without the needed fields |
-| `calendar_not_found` | Creation only. The link is wrong, or the server no longer has the calendar |
-| `too_many_calendars`, `account_full`, `record_too_large` | A limit above |
+| `reason`                                                 | Meaning                                                                                   |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `too_long`, `invalid`                                    | The text, or the form of the value. A device reads a reason it does not know as `invalid` |
+| `unknown_field`, `unknown_kind`                          | From an app newer than the server                                                         |
+| `not_deletable`                                          | A subject or a class mark                                                                 |
+| `incomplete`                                             | A record the server does not know, without the needed fields                              |
+| `calendar_not_found`                                     | Creation only. The link is wrong, or the server no longer has the calendar                |
+| `too_many_calendars`, `account_full`, `record_too_large` | A limit above                                                                             |
 
 One change carries one field. Only the creation of an item carries several: its valid fields are applied, and the
 others are refused by name. When the item exists already, each field is decided alone, and the result is `older` only if
@@ -441,7 +486,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - **Deletion is enforced by the schema:** the row of `account` is really deleted, and every table with an account
   column is erased by the foreign key. A test lists the tables and fails for a new one without it.
 - **A request names its account.** A browser tab or a phone that still holds the data of one person can never write
-  it into the account of the next one, nor receive that person's data.
+  it into the account of the next one, nor receive that person's data. Beside the account, the device keeps the
+  fingerprint of the login that joined it, only on the device, to say whose data it holds. It is erased with the memory
+  of the account.
 - **Addresses given for import** are checked before connecting and at each redirect. Private and internal
   addresses are refused, and the size is capped. This flaw exists today and is corrected before any
   account exists.
@@ -454,41 +501,41 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 
 ### External services, credentials and console settings
 
-| Item | Used for | Managed by | Needs a person |
-| --- | --- | --- | --- |
-| Keycloak 26.8.4 image with the Apple extension and the login theme | Sign-in | Keycloak and platform repositories | No |
-| Realms `timecalendarpreprod` and `timecalendarproduction` | Sign-in | Terraform, `app-realm` module extended with session lengths, refresh rules, language, Apple, a public phone client | No |
-| Host `sso.timecalendar.app` | Login address | Terraform and ingress | No |
-| Google Cloud, one project per environment, one web client each | Google sign-in | Project by Terraform. Client and branding in the console | Yes |
-| Google brand verification | Our name on Google's page | Console | Yes, 2 to 3 working days |
-| Apple App ID capability, two Services IDs, one key | Apple sign-in and withdrawal | Apple console | Yes |
-| Apple private relay sender | Mail to hidden addresses | Apple console | Yes |
-| Amazon SES domain `mail.timecalendar.app`, sender `noreply@` | Verification and reset mail | Terraform. The SMTP key is made by hand | Yes |
-| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, permission of the client `account-deletion` to read it, and its name in the audience of the students' access tokens | Reading the fresh Apple token in order to withdraw it | Image and Terraform | No |
-| The same Apple key, in the server's secret | Signing the withdrawal request to Apple | Sealed by a workflow | No |
-| Secret of the `account-deletion` client | Deleting the Keycloak user, ending other sessions | Sealed by a workflow, seen by nobody | No |
-| Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
-| Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
-| Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket | Encrypted dumps, deletion records | Terraform | No |
-| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster | Yes |
-| App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
+| Item                                                                                                                                                                                                   | Used for                                              | Managed by                                                                                                         | Needs a person           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| Keycloak 26.8.4 image with the Apple extension and the login theme                                                                                                                                     | Sign-in                                               | Keycloak and platform repositories                                                                                 | No                       |
+| Realms `timecalendarpreprod` and `timecalendarproduction`                                                                                                                                              | Sign-in                                               | Terraform, `app-realm` module extended with session lengths, refresh rules, language, Apple, a public phone client | No                       |
+| Host `sso.timecalendar.app`                                                                                                                                                                            | Login address                                         | Terraform and ingress                                                                                              | No                       |
+| Google Cloud, one project per environment, one web client each                                                                                                                                         | Google sign-in                                        | Project by Terraform. Client and branding in the console                                                           | Yes                      |
+| Google brand verification                                                                                                                                                                              | Our name on Google's page                             | Console                                                                                                            | Yes, 2 to 3 working days |
+| Apple App ID capability, two Services IDs, one key                                                                                                                                                     | Apple sign-in and withdrawal                          | Apple console                                                                                                      | Yes                      |
+| Apple private relay sender                                                                                                                                                                             | Mail to hidden addresses                              | Apple console                                                                                                      | Yes                      |
+| Amazon SES domain `mail.timecalendar.app`, sender `noreply@`                                                                                                                                           | Verification and reset mail                           | Terraform. The SMTP key is made by hand                                                                            | Yes                      |
+| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, permission of the client `account-deletion` to read it, and its name in the audience of the students' access tokens | Reading the fresh Apple token in order to withdraw it | Image and Terraform                                                                                                | No                       |
+| The same Apple key, in the server's secret                                                                                                                                                             | Signing the withdrawal request to Apple               | Sealed by a workflow                                                                                               | No                       |
+| Secret of the `account-deletion` client                                                                                                                                                                | Deleting the Keycloak user, ending other sessions     | Sealed by a workflow, seen by nobody                                                                               | No                       |
+| Secret of the `app` web client, key that encrypts web sessions                                                                                                                                         | Web sign-in                                           | Sealed by a workflow                                                                                               | No                       |
+| Key that hashes accounts in the deletion record                                                                                                                                                        | Deletion proof                                        | Sealed by a workflow                                                                                               | No                       |
+| Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket                                                             | Encrypted dumps, deletion records                     | Terraform                                                                                                          | No                       |
+| Two `age` key pairs for the dumps                                                                                                                                                                      | Encryption of the backups                             | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster     | Yes                      |
+| App Store and Play: privacy answers, deletion address, reviewer account                                                                                                                                | Store review                                          | Texts in the repository, entered by hand                                                                           | Yes                      |
 
 Locally, `pnpm worker up` starts a Keycloak from an exported realm with a seeded student and a stand-in for
 Google and Apple. Agents need no real credential.
 
 ## Failure handling and observability
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| No network, our API down, sync paused | Edits wait on the device | By itself |
-| Answer lost after the server accepted | The change is sent again | Recognised by its id |
-| App killed while applying an answer | Nothing was applied | The page is asked again |
-| Keycloak down | No new sign-in. Signed-in devices work, and sync stops at the next token renewal | By itself. Nobody is signed out |
-| Redis lost | Web students sign in again | No data lost |
-| Database restored | Every device downloads and compares, field by field | [D11](decisions/D11-restore-pause-versions.md) |
-| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. No job ever deletes an account because its Keycloak user is missing |
-| Account deletion interrupted | Content is already gone. Keycloak user remains | The job repeats, and an alert fires after an hour |
-| One bad record | Refused alone | Support sees the count and the reason, never the text |
+| Failure                               | Effect                                                                           | Recovery                                                                                         |
+| ------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| No network, our API down, sync paused | Edits wait on the device                                                         | By itself                                                                                        |
+| Answer lost after the server accepted | The change is sent again                                                         | Recognised by its id                                                                             |
+| App killed while applying an answer   | Nothing was applied                                                              | The page is asked again                                                                          |
+| Keycloak down                         | No new sign-in. Signed-in devices work, and sync stops at the next token renewal | By itself. Nobody is signed out                                                                  |
+| Redis lost                            | Web students sign in again                                                       | No data lost                                                                                     |
+| Database restored                     | Every device downloads and compares, field by field                              | [D11](decisions/D11-restore-pause-versions.md)                                                   |
+| Keycloak restored to an earlier day   | Some students may have an account with no login                                  | Their devices keep the data. No job ever deletes an account because its Keycloak user is missing |
+| Account deletion interrupted          | Content is already gone. Keycloak user remains                                   | The job repeats, and an alert fires after an hour                                                |
+| One bad record                        | Refused alone                                                                    | Support sees the count and the reason, never the text                                            |
 
 **Metrics,** with no label that identifies a person: sync requests by outcome, platform and version group;
 duration; changes by kind and result; full downloads by reason; accounts; age of the oldest unfinished
@@ -499,14 +546,14 @@ account reference.
 
 **Alerts,** in the TimeCalendar folder:
 
-| # | Alert | Starts at | Level |
-| --- | --- | --- | --- |
-| 1 | Login page unreachable | 5 minutes | page |
-| 2 | Sync failing | Above 5% of errors for 15 minutes, 20 requests at least | ticket |
-| 3 | Sync down | Above 50% for 10 minutes, 20 requests at least | page |
-| 4 | Account deletion stuck | Oldest above 1 hour | ticket |
-| 5 | Backup too old | Above 26 hours | ticket |
-| 6 | Records refused, or full downloads | Above a small floor for 30 minutes | ticket |
+| #   | Alert                              | Starts at                                               | Level  |
+| --- | ---------------------------------- | ------------------------------------------------------- | ------ |
+| 1   | Login page unreachable             | 5 minutes                                               | page   |
+| 2   | Sync failing                       | Above 5% of errors for 15 minutes, 20 requests at least | ticket |
+| 3   | Sync down                          | Above 50% for 10 minutes, 20 requests at least          | page   |
+| 4   | Account deletion stuck             | Oldest above 1 hour                                     | ticket |
+| 5   | Backup too old                     | Above 26 hours                                          | ticket |
+| 6   | Records refused, or full downloads | Above a small floor for 30 minutes                      | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 
@@ -515,14 +562,14 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 
 ## Rollout and rollback
 
-| Mechanism | Purpose |
-| --- | --- |
-| Three switches in `feature_flag` ([D11](decisions/D11-restore-pause-versions.md)) | Pause sync, hide sign-in, stop new accounts. Within a minute, without a release |
-| Minimum version for sync | Stops one bad app version without touching the others |
-| First version that may offer sign-in, in the public configuration | A version the stores reviewed without accounts never shows sign-in |
-| Check of the queue in CI | No public build or update of the phone app exists while one write path avoids the queue |
-| TestFlight and Play test groups | Only testers have the version with accounts, so no list of people is needed |
-| Staged release in both stores | Limits the first public days |
+| Mechanism                                                                         | Purpose                                                                                 |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Three switches in `feature_flag` ([D11](decisions/D11-restore-pause-versions.md)) | Pause sync, hide sign-in, stop new accounts. Within a minute, without a release         |
+| Minimum version for sync                                                          | Stops one bad app version without touching the others                                   |
+| First version that may offer sign-in, in the public configuration                 | A version the stores reviewed without accounts never shows sign-in                      |
+| Check of the queue in CI                                                          | No public build or update of the phone app exists while one write path avoids the queue |
+| TestFlight and Play test groups                                                   | Only testers have the version with accounts, so no list of people is needed             |
+| Staged release in both stores                                                     | Limits the first public days                                                            |
 
 **Order imposed by compatibility:**
 
@@ -534,10 +581,10 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 
 **Rollback:**
 
-- *Server:* the previous image runs on the new tables, because migrations only add.
-- *Phone, by update:* every public version contains the same queue, from 4.0.0 on. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
-- *Phone, by store:* impossible. The switches and the minimum version do that job.
-- *Whole feature:* removal is announced. The server refuses new changes and keeps answering downloads for
+- _Server:_ the previous image runs on the new tables, because migrations only add.
+- _Phone, by update:_ every public version contains the same queue, from 4.0.0 on. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
+- _Phone, by store:_ impossible. The switches and the minimum version do that job.
+- _Whole feature:_ removal is announced. The server refuses new changes and keeps answering downloads for
   60 days, so that each device can hold a full copy. Signing out and deleting still work. Then the tables
   and the realm are removed. Phones keep everything they hold.
 
@@ -554,15 +601,15 @@ in-memory model. Every night it is the real server on Postgres.
 - The 79 hand-written scripts of the research are therefore permanent tests, including the copied phones.
 - A failing random script is added as a permanent test with its fix.
 
-| Level | What it proves |
-| --- | --- |
-| Shared rules | One table of examples run by phone and web tests |
-| Server on real Postgres | Two devices at the same moment, a sync during a deletion, one account against another, everything switched off |
-| Phone data layer on real SQLite | Same transaction for an edit and its place in the queue. Every write to a synced table seen by test triggers has its row in the queue |
-| Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version |
-| Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
-| Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
-| Load | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower |
+| Level                               | What it proves                                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared rules                        | One table of examples run by phone and web tests                                                                                      |
+| Server on real Postgres             | Two devices at the same moment, a sync during a deletion, one account against another, everything switched off                        |
+| Phone data layer on real SQLite     | Same transaction for an edit and its place in the queue. Every write to a synced table seen by test triggers has its row in the queue |
+| Data moves                          | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version                             |
+| Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak                                                                |
+| Devices                             | Sign-in and sign-out journeys. One script with two phones and a browser on the same account                                           |
+| Load                                | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower                         |
 
 **Rehearsed before anybody outside the team signs in:** restore of the database, restore with devices ahead,
 a forgotten restore command, account deletion, deletion with Keycloak failing, a sign-in outage, sync
@@ -592,17 +639,17 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 
 ## Open risks
 
-| Risk | What reduces it |
-| --- | --- |
-| Google and Apple were tested with stand-ins only | The screens are built against stand-ins with the same settings, and nothing opens before the proof on preprod with real credentials. Email and password alone is an acceptable opening |
-| The Apple extension could block a Keycloak upgrade for every product | It is used unmodified. If it falls behind, Apple sign-in is switched off, not the upgrade: the provider is first removed from the realms by Terraform, then the file from the image |
-| A rare script where devices disagree | Nightly runs. Two consecutive weeks without a new failure before opening |
-| The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change |
-| Calendars whose classes have random ids | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md) |
-| The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |
-| An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI refuses a public build or update while one write path avoids it |
-| Parts built at the same time read a rule in two ways | One contract with example messages that both sides run, then a ticket that joins them and passes the random scripts |
-| Nightly device tests have failed since mid-November | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until five nights pass |
+| Risk                                                                                                                                                                                                                                                                          | What reduces it                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google and Apple were tested with stand-ins only                                                                                                                                                                                                                              | The screens are built against stand-ins with the same settings, and nothing opens before the proof on preprod with real credentials. Email and password alone is an acceptable opening |
+| The Apple extension could block a Keycloak upgrade for every product                                                                                                                                                                                                          | It is used unmodified. If it falls behind, Apple sign-in is switched off, not the upgrade: the provider is first removed from the realms by Terraform, then the file from the image    |
+| A rare script where devices disagree                                                                                                                                                                                                                                          | Nightly runs. Two consecutive weeks without a new failure before opening                                                                                                               |
+| The shared Postgres cluster runs an old version                                                                                                                                                                                                                               | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change                                                            |
+| Calendars whose classes have random ids                                                                                                                                                                                                                                       | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md)                                                              |
+| The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server                                                                    |
+| An app without the queue on a phone that syncs would lose edits silently                                                                                                                                                                                                      | 4.0.0, the first public version, contains the queue, and CI refuses a public build or update while one write path avoids it                                                            |
+| Parts built at the same time read a rule in two ways                                                                                                                                                                                                                          | One contract with example messages that both sides run, then a ticket that joins them and passes the random scripts                                                                    |
+| Nightly device tests have failed since mid-November                                                                                                                                                                                                                           | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until five nights pass                                                                                     |
 
 ## Approval
 

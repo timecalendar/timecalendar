@@ -132,6 +132,7 @@ const ROW: QueueRow = {
 const MEMORY: SyncMemory = {
   status: "on",
   account: "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+  person: "4f0c1d2e3b5a69788796a5b4c3d2e1f0",
   server: "https://api.example.org",
   epoch: "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
   position: 12,

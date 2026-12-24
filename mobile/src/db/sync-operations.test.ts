@@ -225,6 +225,7 @@ function compareHere(downloaded = ACCOUNT_RECORDS): Comparison {
     download: DOWNLOAD,
     downloaded,
     account: "open",
+    person: "person-1",
     calendarMatches: MATCHES,
     now: NOW.toISOString(),
     newId: () => `row-${(count += 1)}`,
@@ -234,6 +235,7 @@ function compareHere(downloaded = ACCOUNT_RECORDS): Comparison {
 const MEMORY = {
   status: "on",
   account: "account-1",
+  person: "person-1",
   epoch: "epoch-1",
   position: 50,
 } as unknown as SyncMemory
@@ -326,6 +328,7 @@ describe("[Add]", () => {
       download: DOWNLOAD,
       downloaded: ACCOUNT_RECORDS,
       account: "open",
+      person: "person-1",
       calendarMatches: MATCHES,
       now: NOW.toISOString(),
       newId: () => "never",
