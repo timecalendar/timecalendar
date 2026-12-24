@@ -96,6 +96,7 @@
     "notStarted": "Your changes stay in this browser."
   },
   "tooLong": {
+    "saved": "Too long to sync.",
     "hint": "Too long to sync. Shorten it to find it elsewhere."
   },
   "storage": {

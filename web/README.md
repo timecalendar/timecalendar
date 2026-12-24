@@ -125,21 +125,64 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
 - In memory, nothing of the account is written in the browser, preferences
   included.
-- The browser's own database is not touched while an account is open.
-  `leaveAccount` puts it back as it was, or erases it with `tc_web_workspace_v1`.
-- A sign-out first empties the tables, then deletes the database: a sleeping tab
-  can hold it open, but has nothing left to show. What could not be deleted is
-  tried again at the next start (`closeLeft`).
+- **A browser keeps one account at most.** `whatToShow`
+  (`session/whatToShow.ts`) alone decides what a page shows, from the account
+  kept here and who is signed in on our server:
+
+  | Kept here              | Nobody signed in, or no answer | Its student | Somebody else              |
+  | ---------------------- | ------------------------------ | ----------- | -------------------------- |
+  | Nothing                | The local calendar             | -           | Their account              |
+  | An account, joined     | That account                   | That one    | A question, to remove it   |
+  | An account, not joined | The local calendar (\*)        | That one    | Their account, no question |
+
+  (\*) The account without an answer, for example offline. A page that comes back
+  from the sign-in (`?signedIn`) shows nothing until our server answers once.
+
+- Which account is kept is a row in the `meta` table of the browser's own database
+  (`givenToAccount`), and nowhere else. `tc_web_account_v1` only says to look, and
+  its value means nothing. A database that cannot be read is an error, never "no
+  account".
+- What the browser held before the account stays in its own database, closed: no
+  page writes there, and the account starts with a copy, to read only until the
+  student says whether to add it. A sign-out, a
+  cancelled sign-in or an account never joined opens it again as it was. What was
+  added to the account is erased with it, and everything after 30 days.
+- `followSession({ read, end })` is how the website says who is signed in. When
+  the kept account is of somebody else, `useAccountSession` has a `question`:
+  `cancel` ends the new session, `remove(confirmed)` removes the kept account.
+  Nothing about the question is stored, so each page asks for itself.
+- **An edit belongs to the calendar on screen when its form opened.** A form takes
+  its actions from `useFormActions()`, or `tieActions()` when it opens from an
+  event. Once the page shows another calendar they refuse (`outdated`), the form
+  stays open with its text, and nothing is replayed elsewhere.
+- One session has one `id`. What was started for another id does nothing, however
+  late it ends. A removal checks the confirmed revision in the transaction that
+  ends the account, and asks again when it changed.
+- How an account ends is written in its own database, in the transaction that
+  erases it: no edit is accepted after that. A page that closes in the middle
+  leaves a sign-out that the next one finishes, before it shows anything.
+- Without Web Locks no account can be opened (`canOpenAccount`). Opening and ending
+  an account wait for no lock. A page whose account is in memory holds a lock of
+  its own (`session/memoryPages.ts`): another page ends it by taking that lock.
+  Only the lock of `createSender` is taken from a page that sleeps.
+- A page that keeps nothing moves to the account that another page of the same
+  student keeps, once all its own edits are sent.
 - `createSender` lets one tab at a time talk to the server. The others show what
   it saves.
 - `store/workspaceRecords.ts` has the names and values that differ between a row
   of the screens and an item of the account. A field that no screen knows goes
   through unchanged. The account only knows a cleared field: an undo that takes a
   field away sends it as cleared.
+- A calendar that is added again in the place of a missing one is sent as a
+  creation once more, the only change that carries a link. In an account it has
+  no undo: the old calendar no longer exists. When the account puts another
+  calendar behind a subscription, it is no longer missing, and the last classes
+  of the one before stay until the first refresh (`moveTimetables`).
 - An account never takes a deleted id again. The undo of a removal therefore adds
   the event or the task under a new id, whether the removal was sent or not
   (`undoWork`).
-- A mark on a class whose key is only of this browser is never sent.
+- A mark on a class whose key is only of this browser is never sent. It has a
+  refused row in the queue, so it counts in the warning of a sign-out.
 - `e2e/account-storage.spec.ts` runs the real store in three browsers, in a page
   without a screen (`e2e/account-page.ts`).
 

@@ -105,6 +105,17 @@ const putBefore = (database: IDBDatabase, rows: Record<string, object[]>) =>
     transaction.onabort = reject
   })
 
+it("says that the first read of a closed database failed", async () => {
+  const tab = await openTab()
+  tab.close()
+  const onRows = vi.fn()
+  const onError = vi.fn()
+  const stop = tab.watch("calendars", onRows, onError)
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled())
+  expect(onRows).not.toHaveBeenCalled()
+  stop()
+})
+
 describe("the update from subjects saved under a cut title", () => {
   const start = "Groupe ".repeat(50)
   const cutKey = `${start.slice(0, 299)}…`.toLowerCase()
