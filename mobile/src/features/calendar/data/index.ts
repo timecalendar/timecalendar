@@ -69,39 +69,11 @@ export {
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
+export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
 export {
-  EXAM_EVENT_TYPE,
-  type ExamOverridesInput,
-  type ExamResolution,
-  type ExamResolutionSource,
-  type ExamSignals,
-  findExamKeyword,
-  foldExamText,
-  hasExamKeyword,
-  isExamCalendarEvent,
-  isExamEvent,
-  isExamType,
-  resolveExamCalendarEvent,
-  resolveExamStatus,
-} from "./exam-detection"
-export {
-  EMPTY_EXAM_OVERRIDES,
-  emptyExamOverrides,
   encodeExamOverrides,
   EXAM_OVERRIDES_KEYS,
-  type ExamOverridesLookup,
-  type ExamOverridesSet,
-  getSubjectExamOverride,
-  normalizeExamSubjectKey,
   parseExamOverrides,
-  type SubjectExamOverride,
-  toExamOverridesLookup,
-  withClearedExamSubject,
-  withClearedExamUid,
-  withDismissedExamSubject,
-  withDismissedExamUid,
-  withForcedExamSubject,
-  withForcedExamUid,
 } from "./exam-overrides"
 export {
   type ExamOverrideActions,

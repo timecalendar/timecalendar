@@ -1,5 +1,6 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import { toSubjectOverrideMap } from "./apply"
-import { normalizeSubjectKey } from "./normalize"
 import type { SubjectOverride } from "./types"
 
 // The Subjects manager's model: every course detected in calendar_events,

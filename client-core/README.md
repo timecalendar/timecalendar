@@ -13,19 +13,25 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 | `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
 | `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
 
-`web/` uses it. `mobile/` still has its own copy of these rules, and does not
-depend on the package yet.
+`web/` and `mobile/` use it. The form of an event is the one rule that the phone
+still has twice: here, and in `mobile/src/features/personal-events/`.
 
 - The source is plain TypeScript: no React, storage, schema library, DOM,
   network, or regular expression with Unicode classes. `test/purity.test.ts`
   keeps it that way.
-- `examples/rules.json` is the table of examples. It runs on the package, on the
-  website (`web/src/modules/calendar/business/sharedRules.test.ts`) and on the
-  phone's files (`test/phone.test.ts`). `examples/classes.json` runs on the
-  package and on the website (`sharedClasses.test.ts`). `examples/events.json`
-  runs on the package and on the phone's files (`test/events.test.ts`), and on the
-  form of the website (`sharedEvents.test.tsx`). Change a rule in both copies at once,
-  and add its example.
+- `examples/rules.json` and `examples/classes.json` are tables of examples.
+  Both run on the package, on the website (`sharedRules.test.ts` and
+  `sharedClasses.test.ts` in `web/src/modules/calendar/business/`) and on the
+  phone (`shared-rules.test.ts` and `shared-classes.test.ts` in
+  `mobile/src/features/calendar/data/`). Change a rule here, and add its example.
+- `test/events.test.ts` compares the phone's copy of the form of an event with
+  this one, on `examples/events.json`. The form of the website runs the same table
+  (`sharedEvents.test.tsx`). Change such a rule in both copies at once, and add
+  its example.
+- Each app compiles the source with its own tools. A pattern with the `u` flag
+  must not name halves of emojis: Babel can rewrite it into another pattern.
+- A change here reaches the students' phones with the next app update, like a
+  change in `mobile/`.
 - Students' saved customizations are stored under the subject key: a change to
   `normalizeSubjectKey` loses them. Compute it once, from a raw title, and use a
   stored key as it is: the key of a key can be the key of another subject. The

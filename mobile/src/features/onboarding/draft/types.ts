@@ -1,3 +1,5 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
+
 import type {
   ExportGuideCatalogue,
   ExportGuideLoadFailure,
@@ -72,14 +74,12 @@ export const initialImportJourneyState = (): ImportJourneyState => ({
   draftRevision: 0,
 })
 
-export const NAME_MAX_LENGTH = 100
-
 export function normalizeImportName(raw: string): string {
   return raw.trim()
 }
 
 export function isImportNameWithinLimit(raw: string): boolean {
-  return normalizeImportName(raw).length <= NAME_MAX_LENGTH
+  return normalizeImportName(raw).length <= CALENDAR_NAME_MAX_LENGTH
 }
 
 export type SafeIntranetDecision =

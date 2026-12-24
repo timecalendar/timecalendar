@@ -1,13 +1,16 @@
+import type {
+  ExamOverridesInput,
+  ExamResolutionSource,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import {
   addDaysInZone,
   type CalendarEvent,
   type CalendarVisibilityFilter,
   dayKey,
   epochDayOfKey,
-  type ExamOverridesInput,
-  type ExamResolutionSource,
   isShownByUser,
-  normalizeExamSubjectKey,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
@@ -259,7 +262,7 @@ export function countUpcomingExamSubjects(
   const counts = new Map<string, number>()
   for (const { event } of exams) {
     if (event.identity.source !== "synced") continue
-    const key = normalizeExamSubjectKey(event.originalTitle ?? event.title)
+    const key = normalizeSubjectKey(event.originalTitle ?? event.title)
     if (key.length === 0) continue
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }

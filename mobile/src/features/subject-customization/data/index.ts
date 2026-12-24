@@ -24,7 +24,6 @@ export {
   useSubjectOverrides,
   useSubjectOverrideSnapshot,
 } from "./hooks"
-export { normalizeSubjectKey } from "./normalize"
 export {
   deleteSubjectOverride,
   listSubjectOccurrences,
@@ -42,10 +41,7 @@ export {
 export {
   buildSubjectOverride,
   hasCustomization,
-  normalizeHexColor,
   rowToSubjectOverride,
-  SUBJECT_NOTE_MAX_LENGTH,
-  SUBJECT_TITLE_MAX_LENGTH,
   type SubjectOverride,
   type SubjectOverrideInput,
   subjectOverrideToRow,

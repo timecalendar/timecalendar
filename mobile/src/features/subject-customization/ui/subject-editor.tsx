@@ -1,3 +1,16 @@
+import {
+  getSubjectExamOverride,
+  hasExamKeyword,
+  type SubjectExamOverride,
+} from "@timecalendar/client-core/exams"
+import {
+  SUBJECT_NOTE_MAX_LENGTH,
+  SUBJECT_TITLE_MAX_LENGTH,
+} from "@timecalendar/client-core/limits"
+import {
+  normalizeHexColor,
+  type SubjectKey,
+} from "@timecalendar/client-core/subjects"
 import { router } from "expo-router"
 import { type ComponentProps, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -26,17 +39,11 @@ import {
   TextField,
 } from "@/design"
 import {
-  getSubjectExamOverride,
-  hasExamKeyword,
-  type SubjectExamOverride,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
 import {
-  normalizeHexColor,
   SUBJECT_EMOJIS,
-  SUBJECT_NOTE_MAX_LENGTH,
-  SUBJECT_TITLE_MAX_LENGTH,
   type SubjectEntry,
   useSubjectActions,
 } from "@/features/subject-customization/data"
@@ -112,7 +119,7 @@ function previewMetadata(entry: SubjectEntry, values: EditorValues) {
 
 function applySubjectExamRule(
   rule: SubjectExamOverride,
-  key: string,
+  key: SubjectKey,
   actions: ReturnType<typeof useExamOverrideActions>,
 ): boolean {
   if (rule === "forced") return actions.markBySubject(key)
@@ -283,7 +290,9 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
   const { t } = useTranslation()
   const examOverrides = useExamOverrides()
   const examActions = useExamOverrideActions()
-  const initialExamRule = getSubjectExamOverride(examOverrides, entry.key)
+  // A key already, stored or made from the feed title: never compute it again.
+  const subjectKey = entry.key as SubjectKey
+  const initialExamRule = getSubjectExamOverride(examOverrides, subjectKey)
   const [initial] = useState(() => initialValues(entry, initialExamRule))
   const [values, setValues] = useState(initial)
   const [saving, setSaving] = useState(false)
@@ -340,7 +349,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
         : true
       if (!subjectOk) return false
       if (values.examRule !== initial.examRule) {
-        return applySubjectExamRule(values.examRule, entry.key, examActions)
+        return applySubjectExamRule(values.examRule, subjectKey, examActions)
       }
       return true
     })

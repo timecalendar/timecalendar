@@ -1,3 +1,4 @@
+import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
 import { fromZonedTime } from "date-fns-tz"
 import type { TFunction } from "i18next"
 
@@ -7,7 +8,6 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
-  type ExamOverridesInput,
   formatTime,
   startOfDayInZone,
   type TimedCalendarEventV1,

@@ -1,24 +1,17 @@
-import { normalizeSubjectKey } from "@/features/subject-customization/data"
-import { remove } from "@/storage"
-
-import {
-  findExamKeyword,
-  isExamCalendarEvent,
-  resolveExamStatus,
-} from "./exam-detection"
 import {
   emptyExamOverrides,
-  encodeExamOverrides,
-  EXAM_OVERRIDES_KEYS,
-  getSubjectExamOverride,
-  normalizeExamSubjectKey,
-  parseExamOverrides,
-  withClearedExamSubject,
-  withClearedExamUid,
-  withDismissedExamSubject,
-  withDismissedExamUid,
   withForcedExamSubject,
   withForcedExamUid,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
+import { remove } from "@/storage"
+
+import { isExamCalendarEvent } from "./exam-detection"
+import {
+  encodeExamOverrides,
+  EXAM_OVERRIDES_KEYS,
+  parseExamOverrides,
 } from "./exam-overrides"
 import {
   clearExamBySubject,
@@ -31,7 +24,9 @@ import {
   restoreExamOverrides,
 } from "./exam-overrides-store"
 
-describe("exam-overrides parsing & state transitions", () => {
+const ECOS = normalizeSubjectKey("ECOS")
+
+describe("exam-overrides parsing", () => {
   it("total-parses absent, corrupt, and partially valid JSON", () => {
     expect(parseExamOverrides(undefined)).toEqual(emptyExamOverrides())
     expect(parseExamOverrides("not-json")).toEqual(emptyExamOverrides())
@@ -62,113 +57,11 @@ describe("exam-overrides parsing & state transitions", () => {
     }
     expect(parseExamOverrides(encodeExamOverrides(sample))).toEqual(sample)
   })
-
-  it("matches normalizeSubjectKey verbatim", () => {
-    const samples = [
-      undefined,
-      "",
-      "  TD  Économie\u200B  ",
-      "E\u0301valuation   G2",
-      "INF3042_GR2_TD_S1",
-    ]
-    for (const sample of samples) {
-      expect(normalizeExamSubjectKey(sample)).toBe(normalizeSubjectKey(sample))
-    }
-  })
-
-  it("maintains mutual exclusion between forced and dismissed lists", () => {
-    let state = emptyExamOverrides()
-    state = withForcedExamUid(state, "u1")
-    expect(state.forcedUids).toEqual(["u1"])
-    state = withDismissedExamUid(state, "u1")
-    expect(state.forcedUids).toEqual([])
-    expect(state.dismissedUids).toEqual(["u1"])
-    state = withClearedExamUid(state, "u1")
-    expect(state).toEqual(emptyExamOverrides())
-
-    state = withForcedExamUid(state, "u2")
-    state = withForcedExamSubject(state, "  ECOS  ", "u2")
-    expect(state.forcedUids).toEqual([])
-    expect(state.forcedSubjects).toEqual(["ecos"])
-    expect(getSubjectExamOverride(state, "ECOS")).toBe("forced")
-
-    state = withDismissedExamSubject(state, "ecos")
-    expect(state.forcedSubjects).toEqual([])
-    expect(state.dismissedSubjects).toEqual(["ecos"])
-    expect(getSubjectExamOverride(state, "ECOS")).toBe("dismissed")
-
-    state = withClearedExamSubject(state, "ecos")
-    expect(getSubjectExamOverride(state, "ECOS")).toBe("auto")
-  })
 })
 
-describe("resolveExamStatus precedence", () => {
-  it("lets occurrence override beat subject rule and automatic detection", () => {
-    const overrides = withForcedExamUid(
-      withDismissedExamSubject(emptyExamOverrides(), "TD Physique"),
-      "ev-special",
-    )
-    const forcedRes = resolveExamStatus(
-      {
-        uid: "ev-special",
-        source: "synced",
-        type: "td",
-        title: "TD Physique",
-        tags: [],
-      },
-      overrides,
-    )
-    expect(forcedRes).toMatchObject({
-      isExam: true,
-      source: "manual-occurrence",
-      autoDetected: false,
-      isOverridden: true,
-    })
-
-    const otherRes = resolveExamStatus(
-      {
-        uid: "ev-other",
-        source: "synced",
-        type: "exam",
-        title: "TD Physique",
-        tags: [],
-      },
-      overrides,
-    )
-    expect(otherRes).toMatchObject({
-      isExam: false,
-      source: "dismissed-subject",
-      autoDetected: true,
-      isOverridden: true,
-    })
-  })
-
-  it("lets dismissed occurrence beat forced subject and server type", () => {
-    const overrides = withDismissedExamUid(
-      withForcedExamSubject(emptyExamOverrides(), "ECOS"),
-      "ev-skip",
-    )
-    expect(
-      resolveExamStatus(
-        {
-          uid: "ev-skip",
-          source: "synced",
-          type: "exam",
-          title: "ECOS",
-          tags: [],
-        },
-        overrides,
-      ),
-    ).toMatchObject({
-      isExam: false,
-      source: "dismissed-occurrence",
-      autoDetected: true,
-      isOverridden: true,
-    })
-  })
-
+describe("exam marks on the phone's events", () => {
   it("never applies subject rules to personal events, but honors uid overrides", () => {
-    const subjectRule = withForcedExamSubject(emptyExamOverrides(), "ECOS")
+    const subjectRule = withForcedExamSubject(emptyExamOverrides(), ECOS)
     expect(
       isExamCalendarEvent(
         {
@@ -194,26 +87,6 @@ describe("resolveExamStatus precedence", () => {
       ),
     ).toBe(true)
   })
-
-  it("reports the matched keyword for explanatory copy", () => {
-    expect(findExamKeyword("Partiel d'Algèbre")).toBe("partiel")
-    expect(findExamKeyword("TD Analyse")).toBeUndefined()
-    expect(
-      resolveExamStatus({
-        uid: "e1",
-        source: "synced",
-        type: "class",
-        title: "Partiel d'Algèbre",
-        tags: [],
-      }),
-    ).toMatchObject({
-      isExam: true,
-      source: "keyword",
-      autoDetected: true,
-      isOverridden: false,
-      matchedKeyword: "partiel",
-    })
-  })
 })
 
 describe("exam-overrides MMKV store", () => {
@@ -233,13 +106,13 @@ describe("exam-overrides MMKV store", () => {
     clearExamByUid("ev-1")
     expect(getExamOverrides()).toEqual(emptyExamOverrides())
 
-    markExamBySubject("ECOS", "ev-2")
+    markExamBySubject(ECOS, "ev-2")
     expect(getExamOverrides().forcedSubjects).toEqual(["ecos"])
 
-    dismissExamBySubject("ECOS")
+    dismissExamBySubject(ECOS)
     expect(getExamOverrides().dismissedSubjects).toEqual(["ecos"])
 
-    clearExamBySubject("ECOS")
+    clearExamBySubject(ECOS)
     expect(getExamOverrides()).toEqual(emptyExamOverrides())
 
     restoreExamOverrides(snapshot)

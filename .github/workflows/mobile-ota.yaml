@@ -7,6 +7,7 @@ run-name: "Mobile updates: ${{ github.event_name == 'push' && 'publish to previe
       - main
     paths:
       - mobile/**
+      - client-core/**
       - "!**.md"
   workflow_dispatch:
     inputs:
@@ -89,7 +90,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install mobile dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
+        run: pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
 
       - name: Dispatch preview build(s) for any new iOS or Android fingerprint
         working-directory: mobile

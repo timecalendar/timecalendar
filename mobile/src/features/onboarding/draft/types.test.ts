@@ -1,6 +1,7 @@
+import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
+
 import {
   isImportNameWithinLimit,
-  NAME_MAX_LENGTH,
   normalizeImportName,
   safeIntranetUrl,
 } from "./types"
@@ -33,12 +34,14 @@ describe("normalizeImportName", () => {
 
 describe("isImportNameWithinLimit", () => {
   it("accepts exactly the maximum and rejects one over, measured after trimming", () => {
-    const at = "x".repeat(NAME_MAX_LENGTH)
+    const at = "x".repeat(CALENDAR_NAME_MAX_LENGTH)
     expect(isImportNameWithinLimit(at)).toBe(true)
     // Padding must not push a legal value over the limit — the server measures
     // the trimmed value too.
     expect(isImportNameWithinLimit(`   ${at}   `)).toBe(true)
-    expect(isImportNameWithinLimit("x".repeat(NAME_MAX_LENGTH + 1))).toBe(false)
+    expect(
+      isImportNameWithinLimit("x".repeat(CALENDAR_NAME_MAX_LENGTH + 1)),
+    ).toBe(false)
   })
 
   it("accepts the empty string (Skip's value)", () => {

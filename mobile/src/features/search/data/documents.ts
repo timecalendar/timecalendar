@@ -1,11 +1,14 @@
+import {
+  type ExamOverridesInput,
+  toExamOverridesLookup,
+} from "@timecalendar/client-core/exams"
+
 import type { calendarEvents, checklistItems, personalEvents } from "@/db"
 import {
   type CalendarEvent,
   decodePersonalEventRows,
   decodeSyncedEventRows,
-  type ExamOverridesInput,
   isVisibleCalendarEvent,
-  toExamOverridesLookup,
 } from "@/features/calendar/data"
 import {
   applySubjectOverride,
