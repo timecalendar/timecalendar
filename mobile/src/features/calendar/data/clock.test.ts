@@ -101,6 +101,15 @@ describe("useCalendarClock", () => {
     expect(view.result.current).toEqual(new Date("2026-10-25T01:30:00.000Z"))
   })
 
+  it("does not take the same time on the next day for the same minute", async () => {
+    const view = await renderHook(() => useCalendarClock())
+    await act(async () => appStateListener?.("background"))
+
+    jest.setSystemTime(new Date("2026-06-16T08:34:10.000Z"))
+    await act(async () => appStateListener?.("active"))
+    expect(view.result.current).toEqual(new Date("2026-06-16T08:34:10.000Z"))
+  })
+
   it("rolls the display-zone day at midnight from the same minute tick", async () => {
     jest.setSystemTime(new Date("2026-06-15T23:59:59.900Z"))
     const view = await renderHook(() => useCalendarClock())
