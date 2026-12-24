@@ -291,8 +291,8 @@ export async function updateName(id: string, name: string): Promise<void> {
 }
 
 /**
- * The names a refresh brings, all or none. Nobody typed them here, and nothing else
- * is written: a hidden calendar stays hidden. A name that belongs to the student stays:
+ * The names a refresh brings, and the dates of the classes, all or none. Nobody typed
+ * them here, and nothing else is written: a hidden calendar stays hidden. A name that belongs to the student stays:
  * then only what the server says is kept beside it. With `subscriptionId`, a calendar
  * that was removed and added again during the refresh keeps its new name.
  */
@@ -300,6 +300,8 @@ export async function updateNames(
   names: readonly {
     id: string
     name: string
+    /** When the server last read the classes of this calendar at the school. */
+    lastUpdatedAt?: string | undefined
     subscriptionId?: string | undefined
   }[],
 ): Promise<void> {
@@ -313,16 +315,33 @@ export async function updateNames(
         .all()
         .map((row) => [row.id, row]),
     )
-    const news = names.flatMap(({ id, name, subscriptionId }) => {
-      const row = known.get(id)
-      if (!row) return []
-      if (subscriptionId !== undefined && row.subscriptionId !== subscriptionId)
-        return []
-      const isOwn = isOwnName(row, holdsAccount)
-      // Their own name differs from the server's at every refresh: that is no news.
-      if (row.serverName === name && (isOwn || row.name === name)) return []
-      return [describe(id, { ...(!isOwn && { name }), calendar: { name } })]
-    })
+    const news = names.flatMap(
+      ({ id, name, lastUpdatedAt, subscriptionId }) => {
+        const row = known.get(id)
+        if (!row) return []
+        if (
+          subscriptionId !== undefined &&
+          row.subscriptionId !== subscriptionId
+        )
+          return []
+        const isOwn = isOwnName(row, holdsAccount)
+        // Their own name differs from the server's at every refresh: that is no news.
+        const isNameNew =
+          row.serverName !== name || (!isOwn && row.name !== name)
+        const isDateNew =
+          lastUpdatedAt !== undefined && lastUpdatedAt !== row.lastUpdatedAt
+        if (!isNameNew && !isDateNew) return []
+        return [
+          describe(id, {
+            ...(isNameNew && !isOwn && { name }),
+            calendar: {
+              ...(isNameNew && { name }),
+              ...(isDateNew && { lastUpdatedAt }),
+            },
+          }),
+        ]
+      },
+    )
     if (news.length > 0) writeDeviceData(news, { tx })
   })
 }
