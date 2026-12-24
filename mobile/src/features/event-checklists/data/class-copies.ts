@@ -31,21 +31,18 @@ import {
 // the task takes a copy of its class while the id is still the right one, and after
 // that an id alone finds nothing.
 
-type Task = { uuid: string; eventUid: string; updatedAt: string | null }
+type Task = { uuid: string; eventUid: string }
 
 const taskColumns = () => ({
   uuid: checklistItems.uuid,
   eventUid: trimmedChecklistEventUid(),
-  updatedAt: checklistItems.updatedAt,
 })
 
-/** The student changed nothing: no new date, and no time for an account. */
-const repair = ({ uuid, updatedAt }: Task, owner: TaskOwner): StudentEdit => ({
+const repair = ({ uuid }: Task, owner: TaskOwner): StudentEdit => ({
   do: "change",
   kind: "task",
   record: uuid,
   fields: { owner },
-  details: { updatedAt },
   isRepair: true,
 })
 

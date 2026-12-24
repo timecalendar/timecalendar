@@ -1560,6 +1560,7 @@
   "tasksHub.quickAdd.picker.hint": "Attaches the task to this event",
   "tasksHub.quickAdd.picker.empty.title": "No upcoming classes",
   "tasksHub.quickAdd.picker.empty.caption": "Import a timetable or create a personal event to add tasks to it.",
+  "tasksHub.quickAdd.tooLong": "{{limit, number}} characters at most.",
   "tasksHub.quickAdd.failure": "The task couldn’t be added. Try again.",
   "tasksHub.quickAdd.success": "Task added",
   "tasksHub.summary.title": "Tasks & exams",

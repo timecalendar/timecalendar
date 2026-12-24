@@ -110,8 +110,8 @@ jobs:
         # constants.ts: web compares the privacy policy with its retention periods.
         # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
         web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
-        # The phone's files that client-core/test/{events,tasks}.test.ts read.
-        phone_rules='mobile/src/features/(personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)|event-checklists/ui/reorder-math)\.ts$'
+        # The phone's file that client-core/test/tasks.test.ts reads.
+        phone_rules='mobile/src/features/event-checklists/ui/reorder-math\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then

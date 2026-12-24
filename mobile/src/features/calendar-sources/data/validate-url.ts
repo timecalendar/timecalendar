@@ -59,8 +59,7 @@ export function normalizeCalendarUrl(raw: string): CalendarUrlNormalization {
 }
 
 // The manual-entry form's view of a normalization: a localizable error KEY the
-// screen maps to t(), or null when the URL is acceptable (mirrors
-// personal-events/form/validate.ts).
+// screen maps to t(), or null when the URL is acceptable.
 export function icalUrlErrorKey(
   normalized: CalendarUrlNormalization,
 ): string | null {

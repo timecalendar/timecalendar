@@ -18,6 +18,7 @@ import {
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
+import { saveTaskPositionsAtStart } from "./first-positions"
 import { importTasks } from "./import"
 import { reorderTasks } from "./repository"
 import { readTasks } from "./tasks"
@@ -98,6 +99,7 @@ function countPlaces(): Record<string, number> {
 async function startUpdatedApp(): Promise<void> {
   await migrateAppDatabase()
   saveTaskOwnersAtStart()
+  saveTaskPositionsAtStart()
 }
 
 const hasOwnerColumn = () =>
@@ -144,7 +146,7 @@ describe.each([
       `UPDATE checklist_items SET is_checked = 1 WHERE uuid = 't0'`,
     )
     database.runSync(
-      `UPDATE checklist_items SET "order" = 9 WHERE uuid = 't476'`,
+      `UPDATE checklist_items SET "order" = 0 WHERE uuid = 't476'`,
     )
 
     // And the update again.

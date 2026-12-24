@@ -23,8 +23,8 @@ function writeNumber(value: number, width: number) {
 }
 
 /**
- * `count` positions after `last`, in order, with room between two of them. Null
- * when `last` leaves no room, which only a damaged list does.
+ * `count` positions after `last`, "" for none, in order, with room between two of
+ * them. Null when `last` leaves no room, which only a damaged list does.
  */
 export function placeAfter(last: string, count: number): string[] | null {
   const index = Array.from(last).findIndex((digit) => digit !== LAST_DIGIT)
