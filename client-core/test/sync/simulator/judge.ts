@@ -89,6 +89,11 @@ type Write = {
   acceptedAt: readonly number[]
   /** Why another value had won over it already, before a restore of the server. */
   hadLost: Exception | null
+  /**
+   * The older values that only a device held, never sent, when a restore took this
+   * one from the account, or the later one that had replaced it.
+   */
+  metNeverSent: readonly Write[]
   excuse: Exception | null
 }
 /** One item that a student deleted. */
@@ -413,6 +418,7 @@ export class Judge {
           isTakenAway: false,
           acceptedAt: [],
           hadLost: null,
+          metNeverSent: [],
           excuse: isRefused(value) ? "refused" : null,
         }
         if (isRefused(value)) {
@@ -834,6 +840,8 @@ export class Judge {
           isCompared: false,
           isTakenAway: false,
           acceptedAt: [],
+          hadLost: null,
+          metNeverSent: [],
           excuse: null,
         }
         if (!known) this.#writes.set(what, [...writes, write])
@@ -1069,6 +1077,7 @@ export class Judge {
   /**
    * `ahead`: the devices that can give back what the server forgot. `back`: 0 for
    * the last backup. `holders`: every device with data of this account.
+   * `everybody`: what each device shows, in this account or not.
    */
   serverRestored(
     account: number,
@@ -1077,6 +1086,7 @@ export class Judge {
     ahead: readonly Giver[],
     back: number,
     holders: readonly Holder[],
+    everybody: readonly Dump[],
   ): void {
     this.#restored.add(account)
     const side = this.#side(account)
@@ -1114,6 +1124,7 @@ export class Judge {
       )
     for (const [what, writes] of this.#writes) {
       let isTaken = false
+      let neverSent: readonly Write[] = []
       // The last one first: what it had replaced goes with it.
       for (const write of writes.toReversed()) {
         // Yes, no and nothing come again: the backup may hold an earlier one.
@@ -1139,6 +1150,23 @@ export class Judge {
           write.excuse ??= "restore"
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
+        // The account had it until now, and the backup does not.
+        if (
+          write.account === account &&
+          this.#holds(side.live, write) &&
+          !this.#holds(dump, write)
+        )
+          neverSent = writes.filter(
+            (one) =>
+              one.value !== write.value &&
+              !one.isSent &&
+              everybody.some((held) => this.#holds(held, one)),
+          )
+        if (write.account === account && !waiting.has(write))
+          write.metNeverSent = [
+            ...write.metNeverSent,
+            ...neverSent.filter(({ at }) => at < write.at),
+          ]
       }
     }
     // The account forgets a deletion of after the backup, sent already.
@@ -1407,6 +1435,8 @@ export class Judge {
       else if (later.at - source.at <= this.slowest) used.push("delay")
       else if (isWrongOrder) used.push("wrongOrder")
       else if (isOfRemovedCopy(later)) used.push("duplicate")
+      // The first device to sync decides (D02, 3).
+      else if (later.metNeverSent.includes(source)) used.push("restore")
       else
         return new Violation(
           "LAST",

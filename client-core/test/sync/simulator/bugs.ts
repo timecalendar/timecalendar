@@ -716,6 +716,26 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "mergeReplaces",
+    what: "a calendar that merges puts its values over those of the one that stays",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "!(name in kept.fields) && !this.#isOlder(change, own, name, typed)",
+        "!this.#isOlder(change, own, name, typed)",
+      ],
+      [
+        SERVER,
+        "        ...kept.fields,\n",
+        `        ...Object.fromEntries(
+          Object.entries(kept.fields).filter(([name]) => !taken.includes(name)),
+        ),
+`,
+      ],
+    ],
+  },
+  {
     name: "repairHidesInComparison",
     what: "the same, when the deletion comes with a full download",
     research: [],

@@ -3862,6 +3862,118 @@ const COPIED_CALENDAR: readonly Case[] = [
   ),
 ]
 
+/**
+ * A restore takes the later of two values, and the older one was never sent: the
+ * first device to sync decides (D02, 3). Without that, the later one stays.
+ */
+const NEVER_SENT: readonly Case[] = [
+  define(
+    "never sent: a calendar waits, a restore takes the name that another device gave it later",
+    // Seed 60539175 on the draws of #827.
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        signIn(1),
+        backUpServer,
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: holds("calendar", { visible: true }) },
+  ),
+  define(
+    "never sent: a device joins after a restore took the later value, and its older one stays",
+    // Seed 70123862 on the draws of #827.
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        backUpServer,
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        restoreServer,
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: ends("subject", "older") },
+  ),
+  define(
+    "never sent: without a restore, the later name of a calendar that waits elsewhere stays",
+    script(
+      [CALENDAR],
+      0,
+      [add(0), signIn(0), signIn(1), add(1), type(1, "typed later"), sync(1)],
+      { signedIn: false },
+    ),
+    { check: holds("calendar", { name: "typed later" }) },
+  ),
+  define(
+    "never sent: the backup already had the later name of a calendar that waits elsewhere",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        signIn(1),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    { check: holds("calendar", { name: "typed later" }) },
+  ),
+  define(
+    "never sent: without a restore, the later value of the account stays when a device joins",
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+  define(
+    "never sent: the backup already had the later value, which stays when a device joins",
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        backUpServer,
+        restoreServer,
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+]
+
 /** The scripts of this file, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3874,4 +3986,5 @@ export const CASES: readonly Case[] = [
   ...REVIEWED,
   ...COPIED_PHONE,
   ...COPIED_CALENDAR,
+  ...NEVER_SENT,
 ]

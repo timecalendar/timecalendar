@@ -1385,6 +1385,7 @@ export class World {
         ahead,
         back,
         holders.filter((one) => one.account === account),
+        holders.map(({ dump }) => dump),
       )
     }
   }
