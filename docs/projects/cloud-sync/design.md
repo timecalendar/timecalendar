@@ -277,6 +277,8 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   bring the rest.
 - A live calendar also has `calendar`, what the server knows about it: `id`, `token`, `name`, `schoolName`, `schoolId`,
   `lastUpdatedAt`, `createdAt`. It is null when the server no longer has it. Never the school address.
+  Its `name` is the shared one, empty for a calendar imported in an account. Every screen shows the name of the
+  subscription, Activity included.
 - A deleted record has `"deleted": true` in place of `fields`, and may have `discarded`. A calendar that was merged has
   `mergedInto`, the id that stays.
 
@@ -394,13 +396,15 @@ work as follows.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase uses
-the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue
-too, and follows the same rule.
+the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
+the offers too, and follows the same rule.
 
-"Not in the account" is what the queue holds, except in three cases where the account may lack what was sent before, so
-every item of the device is listed: a restore erased the account, a restore was seen and its comparison is not done, or
-the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is listed too, unless
-there is no account left where its item could come back.
+"Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
+too: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists
+counts once. "Keep" erases no offer, so its warning leaves them out. In three cases the account may lack what was sent
+before, so every item of the device is listed too: a restore erased the account, a restore was seen and its comparison is
+not done, or the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is
+listed too, unless there is no account left where its item could come back.
 
 Step 5 is the only repair. It runs after a first sign-in, an update, a return to an older version, another
 `epoch`, a position above the account's counter, and a `count` that differs. A difference that is still there

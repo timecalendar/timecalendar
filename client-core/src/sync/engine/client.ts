@@ -89,13 +89,37 @@ const isRestoreUnread = ({ memory, download }: Snapshot) =>
 const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
   memory ? memory.status === "deleted" : setAside !== null
 
+const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
+  offers
+    .toSorted((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
+    .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
+
 /**
- * What leaving would lose, read with every record. The queue is not enough when
+ * What leaving would lose: what is not in the account, and every text thrown away
+ * that is still offered. A closed one too, because the engine closes some by
+ * itself and the student can still bring them back.
+ */
+function getLeft(snapshot: Snapshot): SignOutList {
+  const { waiting, refused } = getUnsent(snapshot)
+  const offered = nameOffers(snapshot.offers)
+  return {
+    waiting,
+    refused,
+    offered,
+    count: new Set([...waiting, ...refused, ...offered].map(keyOf)).size,
+    revision: snapshot.revision,
+  }
+}
+
+/**
+ * What is not in the account, read with every record. The queue is not enough when
  * the account may lack what was sent before: then every item is listed, because
  * one too many is better than one too few. A deletion that waits is listed too,
  * unless there is no account left where its item could come back.
  */
-function getLeft(snapshot: Snapshot): NotInAccount {
+function getUnsent(
+  snapshot: Snapshot,
+): Pick<NotInAccount, "waiting" | "refused"> {
   const { memory, queue, records } = snapshot
   const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)
   const inQueue = getNotInAccount(queue)
@@ -114,7 +138,6 @@ function getLeft(snapshot: Snapshot): NotInAccount {
       ...gone,
     ],
     refused: refusedHere,
-    count: records.length + gone.length,
   }
 }
 
@@ -940,8 +963,7 @@ class Engine {
 
   prepareSignOut = async (): Promise<SignOutList> => {
     await this.syncNow()
-    const snapshot = await this.#read("all")
-    return { ...getLeft(snapshot), revision: snapshot.revision }
+    return getLeft(await this.#read("all"))
   }
 
   /**
@@ -957,7 +979,7 @@ class Engine {
     await this.#write((snapshot) => {
       const left = getLeft(snapshot)
       const isAsShown = snapshot.revision === revision || left.count === 0
-      list = isAsShown ? null : { ...left, revision: snapshot.revision }
+      list = isAsShown ? null : left
       return isAsShown ? decide(snapshot) : null
     }, "all")
     return list ? { step: "ask", list } : { step: "done" }
@@ -1080,9 +1102,7 @@ class Engine {
 
   listOffers = async (): Promise<readonly NamedOffer[]> => {
     const { offers } = await this.#read(NO_REFS)
-    return offers
-      .toSorted((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
-      .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
+    return nameOffers(offers)
   }
 
   restoreOffer = async (ref: RecordRef): Promise<void> => {

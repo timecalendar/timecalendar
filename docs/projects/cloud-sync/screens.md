@@ -260,7 +260,9 @@ the network failed or because the account refused it:
 | --- | --- |
 | Keep | "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez." / "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again." |
 | Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même] [Annuler]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway] [Cancel]" |
-| Remove, when only refused items are left | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the list of these items |
+| Remove, when nothing waits to be sent | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the refused items and the texts thrown away, by name |
+
+"Keep" counts only what waits or was refused. A text thrown away stays offered on the phone.
 
 While data is set aside, one more button: "Remettre les données d'avant le 12 mars" / "Put back the
 data from before 12 March". It replaces what the phone shows, so it uses the same warning as "Remove".

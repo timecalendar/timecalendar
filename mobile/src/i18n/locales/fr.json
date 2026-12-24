@@ -1453,6 +1453,7 @@
   "calendarSources.qrScan.reportHint": "Ouvre le formulaire avec cette URL de calendrier en échec",
   "calendarSources.importFailure.checkStatus": "Vérifier l’état du service",
   "calendarSources.importFailure.checkStatusHint": "Ouvre la page d’état de TimeCalendar dans le navigateur intégré",
+  "calendarSources.untitled": "Mon emploi du temps",
   "gallery.listCell.storyTitle": "Cellule de liste",
   "gallery.listCell.story.groupedForm": "Formulaire groupé",
   "gallery.listCell.story.longStrings": "Textes longs",

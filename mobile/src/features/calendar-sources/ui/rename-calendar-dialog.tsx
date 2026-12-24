@@ -77,6 +77,12 @@ export function RenameCalendarDialog({
     ) {
       return
     }
+    // Saved as it was: without an account it would go to everybody who has the
+    // calendar, though the student changed nothing.
+    if (currentValue.trim() === initialValue) {
+      cancel()
+      return
+    }
 
     submitting.current = true
     try {
