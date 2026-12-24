@@ -16,6 +16,10 @@ name: CI build & deploy
 # TypeScript 7, a few seconds after install) follow the same server/web scope
 # and need no image or services.
 #
+# The server's unit and integration tests run from the checkout, in shards,
+# beside the image build. The image itself is checked in the job that builds it:
+# its E2E smoke, its runtime lifecycle and the OpenAPI spec it emits.
+#
 # Preprod deploys are never blocked by CI/tests: on main, build-server and
 # build-web push main-<sha> (the tag argocd-image-updater watches), sha-<sha>
 # and <sha> directly as soon as each image finishes building, even if lint,
@@ -516,14 +520,16 @@ jobs:
         DISCLOSURE_PATTERNS: ${{ secrets.DISCLOSURE_PATTERNS }}
       run: node ci/disclosure-scan.mjs --base origin/main
 
-  # Builds and loads the server image for the `test` job. On main it pushes
-  # main-<sha>, sha-<sha> and <sha> immediately so preprod deploys without
-  # waiting for tests or other CI checks.
+  # Builds the server image, then checks that same image on the same runner:
+  # moving a 550 MB image to another job costs over a minute. On main it pushes
+  # main-<sha>, sha-<sha> and <sha> right after the build so preprod deploys
+  # without waiting for tests or other CI checks.
   build-server:
-    name: Build server image
+    name: Build and check server image
     needs: scope
     if: needs.scope.outputs.server == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -533,6 +539,9 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+      with:
+        # This job holds packages: write and runs scripts from the checkout.
+        persist-credentials: false
 
     # A commit that leaves server/ untouched is a full layer-cache hit, which
     # reuses the cached image config and its `created` time. Preprod's
@@ -543,6 +552,9 @@ jobs:
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v4
+      with:
+        # The runner is thrown away with the builder.
+        cleanup: false
 
     - name: Build server image
       uses: docker/build-push-action@v7
@@ -553,7 +565,10 @@ jobs:
         file: ./server/Dockerfile
         tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
         cache-from: type=gha
-        cache-to: type=gha,mode=max
+        # Only main writes the layer cache: the export takes about a minute, and
+        # a pull request's entries, which no other branch can read, crowd the
+        # repository's 10 GB cache.
+        cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
         load: true
 
     - name: Login to image repository
@@ -577,88 +592,8 @@ jobs:
         cache-from: type=gha
         push: true
 
-    - name: Save server image to tarball
-      run: docker save ${{ env.IMAGE_NAME }}:${{ github.sha }} -o /tmp/server-image.tar
-
-    - name: Upload server image artifact
-      uses: actions/upload-artifact@v7
-      with:
-        name: server-image
-        path: /tmp/server-image.tar
-        retention-days: 1
-
-  # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
-  # deploys without waiting for tests or other CI checks.
-  build-web:
-    name: Build web image
-    needs: scope
-    if: needs.scope.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE_NAME: ghcr.io/timecalendar/timecalendar-web
-    steps:
-
-    - name: Checkout main
-      uses: actions/checkout@v7
-
-    # Same reason as build-server: a full layer-cache hit would otherwise
-    # reuse an older `created` time, and newest-build would never advance.
-    - name: Stamp image creation time with commit time
-      run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
-
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
-
-    - name: Login to image repository
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: docker/login-action@v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Build (and on main push) the web image
-      uses: docker/build-push-action@v7
-      with:
-        # The repository root is the pnpm workspace web installs from;
-        # web/Dockerfile.dockerignore narrows the context to what it needs.
-        context: .
-        file: ./web/Dockerfile
-        tags: |
-          ${{ env.IMAGE_NAME }}:main-${{ github.sha }}
-          ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
-          ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-        push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-  test:
-    name: Run tests
-    runs-on: ubuntu-latest
-    needs: [scope, build-server]
-    if: needs.scope.outputs.server == 'true'
-    steps:
-
-    - name: Checkout main
-      uses: actions/checkout@v7
-
-    - name: Download server image artifact
-      uses: actions/download-artifact@v8
-      with:
-        name: server-image
-        path: /tmp
-
-    - name: Load server image
-      run: docker load -i /tmp/server-image.tar
-
     - name: Start Postgres and Redis
       run: docker compose --env-file ./ci/.env.test -f server/docker-compose.yml up -d postgres redis
-
-    - name: Run tests
-      run: docker run --env-file="./ci/.env.test" -e CI=true --network host ghcr.io/timecalendar/timecalendar:${{ github.sha }} npm run test
 
     # The in-process Nest HTTP smoke (`server/test/*.e2e-spec.ts`). It has no
     # backing-service dependency; `ci/e2e-server.sh` still owns the real
@@ -692,6 +627,111 @@ jobs:
 
     - name: Check the API still works for the released apps
       run: ./openapi/check-released.sh
+
+  # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
+  # deploys without waiting for tests or other CI checks.
+  build-web:
+    name: Build web image
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_NAME: ghcr.io/timecalendar/timecalendar-web
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    # Same reason as build-server: a full layer-cache hit would otherwise
+    # reuse an older `created` time, and newest-build would never advance.
+    - name: Stamp image creation time with commit time
+      run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+      with:
+        # The runner is thrown away with the builder.
+        cleanup: false
+
+    - name: Login to image repository
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build (and on main push) the web image
+      uses: docker/build-push-action@v7
+      with:
+        # The repository root is the pnpm workspace web installs from;
+        # web/Dockerfile.dockerignore narrows the context to what it needs.
+        context: .
+        file: ./web/Dockerfile
+        tags: |
+          ${{ env.IMAGE_NAME }}:main-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          ${{ env.IMAGE_NAME }}:${{ github.sha }}
+        cache-from: type=gha
+        # Only main writes the layer cache: the export takes about a minute, and
+        # a pull request's entries, which no other branch can read, crowd the
+        # repository's 10 GB cache.
+        cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+        push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+  # Jest from the checkout, in shards: each runner has its own Postgres, and
+  # each Jest worker its own database. The image is checked in build-server.
+  test:
+    name: Server tests (shard ${{ matrix.shard }}/3)
+    needs: scope
+    if: needs.scope.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    # They boot while the dependencies install.
+    - name: Start Postgres and Redis
+      run: docker compose -f server/docker-compose.yml up -d postgres redis
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/timecalendar
+
+    # The databases are thrown away with the runner, so nothing needs to reach
+    # the disk: every test file creates a database and every test truncates it.
+    - name: Wait for Postgres and Redis
+      run: |
+        docker compose -f server/docker-compose.yml up -d --wait postgres redis
+        docker compose -f server/docker-compose.yml exec -T postgres psql -U postgres \
+          -c "ALTER SYSTEM SET fsync = off" \
+          -c "ALTER SYSTEM SET synchronous_commit = off" \
+          -c "ALTER SYSTEM SET full_page_writes = off" \
+          -c "SELECT pg_reload_conf()"
+
+    - name: Run tests
+      working-directory: ./server
+      env:
+        NODE_OPTIONS: --max-old-space-size=4096
+      run: pnpm run test --shard=${{ matrix.shard }}/3
 
   # Summary check: fails unless every other job succeeded or was skipped by
   # scope, without blocking preprod image pushes from build-server / build-web.

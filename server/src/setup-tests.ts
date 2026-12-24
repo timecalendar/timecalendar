@@ -1,5 +1,17 @@
 require("dotenv").config({ path: `${__dirname}/../.env`, quiet: true })
 
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+// Booting the export-guide module publishes the initial catalogue on disk, and
+// two workers publishing into one directory collide. Each test file gets its
+// own. Set before the imports below: `config/constants` reads it when loaded.
+const exportGuideCataloguesPath = mkdtempSync(
+  join(tmpdir(), "timecalendar-export-guide-"),
+)
+process.env.EXPORT_GUIDE_CATALOGUES_PATH = exportGuideCataloguesPath
+
 import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { WTF_DEBUG } from "config/constants"
 import { sleep } from "modules/shared/helpers/sleep"
@@ -34,6 +46,7 @@ beforeEach(() => SharedDatabaseModule.clearTestDatabase())
 afterAll(async () => {
   await clearNestTestApps()
   await SharedDatabaseModule.closeTestConnection()
+  rmSync(exportGuideCataloguesPath, { recursive: true, force: true })
 
   if (wtfDebug) {
     wtf.dump()

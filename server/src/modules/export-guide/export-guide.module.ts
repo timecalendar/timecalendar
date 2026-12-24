@@ -1,7 +1,10 @@
 import { join } from "path"
 import { Module } from "@nestjs/common"
 import { TypeOrmModule } from "@nestjs/typeorm"
-import { S3_PUBLIC_BUCKET_CLIENT_URL } from "config/constants"
+import {
+  EXPORT_GUIDE_CATALOGUES_PATH,
+  S3_PUBLIC_BUCKET_CLIENT_URL,
+} from "config/constants"
 import {
   ExportGuideAssetReader,
   HttpExportGuideAssetReader,
@@ -49,7 +52,7 @@ import { School } from "modules/school/models/school.entity"
     },
     {
       provide: EXPORT_GUIDE_CATALOGUE_DIRECTORY,
-      useValue: join(process.cwd(), "export-guide-catalogues"),
+      useValue: EXPORT_GUIDE_CATALOGUES_PATH,
     },
     ExportGuideCatalogueStore,
     ExportGuideSchoolRepository,
