@@ -12,6 +12,7 @@ import {
 } from "@/design"
 import type {
   HubTask,
+  LostExam,
   TasksHub,
   TaskWithoutClass,
   UpcomingExam,
@@ -29,6 +30,7 @@ import {
   LedgerAddRow,
   LedgerDismissedExamRow,
   LedgerExamRow,
+  LedgerExamWithoutClassRow,
   type LedgerFormat,
   LedgerTaskRow,
   LedgerTaskWithoutClassRow,
@@ -36,13 +38,14 @@ import {
 
 // The hub body once there is something to show (states A, B, C, C′):
 // optional filter, then Upcoming exams in its own card (distinct from tasks so
-// checkboxes can actually reach zero), then each non-empty task bucket card,
+// checkboxes can actually reach zero), the exams whose class is gone, then each non-empty task bucket card,
 // the tasks without a class, then the folded Completed row, then State B's one-line exam fact.
 
 export type TaskWithItem = Pick<HubTask, "item">
 
 export interface LedgerStreamProps {
   hub: Pick<TasksHub, "groups" | "exams" | "dismissedExams" | "now" | "zone">
+  examsWithoutClass: readonly LostExam[]
   format: LedgerFormat
   onToggle: (task: TaskWithItem) => void
   onDelete: (task: TaskWithItem) => void
@@ -50,17 +53,20 @@ export interface LedgerStreamProps {
   onEdit: (task: TaskWithoutClass) => void
   onDismissExam?: ((exam: UpcomingExam) => void) | undefined
   onRestoreExam?: ((exam: UpcomingExam) => void) | undefined
+  onRemoveExam: (exam: LostExam) => void
   onAdd: () => void
 }
 
 export function LedgerStream({
   hub,
+  examsWithoutClass,
   format,
   onToggle,
   onDelete,
   onEdit,
   onDismissExam,
   onRestoreExam,
+  onRemoveExam,
   onAdd,
 }: LedgerStreamProps) {
   const { t } = useTranslation()
@@ -70,12 +76,13 @@ export function LedgerStream({
   const [showAllOverdue, setShowAllOverdue] = useState(false)
   const { groups, exams } = hub
   const dismissedExams = hub.dismissedExams ?? []
-  const state = streamState(groups, exams)
+  const state = streamState(groups, exams, examsWithoutClass)
   // A filter left on Tasks or Exams never outlives the control showing it.
   const filter = state.showFilter ? selectedFilter : "all"
   const stream = buildDeadlineStream({
     groups,
     exams,
+    examsWithoutClass,
     now: hub.now,
     zone: hub.zone,
     filter,
@@ -99,7 +106,7 @@ export function LedgerStream({
         <LedgerFilter
           filter={filter}
           tasks={groups.openCount}
-          exams={exams.length}
+          exams={exams.length + examsWithoutClass.length}
           onChange={setSelectedFilter}
         />
       ) : null}
@@ -111,6 +118,12 @@ export function LedgerStream({
           format={format}
         />
       ) : null}
+
+      <ExamsWithoutClassSection
+        exams={stream.examsWithoutClass}
+        onRemove={onRemoveExam}
+        format={format}
+      />
 
       {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
       {!state.hasTasks && filter !== "exams" ? (
@@ -259,6 +272,41 @@ function WithoutClassSection({
             onToggle={() => onToggle(task)}
             onDelete={() => onDelete(task)}
             onEdit={() => onEdit(task)}
+            {...format}
+          />
+        ))}
+      </ListSection>
+    </View>
+  )
+}
+
+export function ExamsWithoutClassSection({
+  exams,
+  onRemove,
+  format,
+}: {
+  exams: readonly LostExam[]
+  onRemove: (exam: LostExam) => void
+  format: LedgerFormat
+}) {
+  const { t } = useTranslation()
+  if (exams.length === 0) return null
+  return (
+    <View testID="tasks-hub-exams-without-class">
+      <SectionHeader
+        title={t("tasksHub.examsWithoutClass.title")}
+        count={exams.length}
+        testID="tasks-hub-exams-without-class"
+      />
+      <ListSection
+        footer={t("tasksHub.examsWithoutClass.footer")}
+        testID="tasks-hub-exams-without-class-card"
+      >
+        {exams.map((exam) => (
+          <LedgerExamWithoutClassRow
+            key={exam.key}
+            exam={exam}
+            onRemove={() => onRemove(exam)}
             {...format}
           />
         ))}

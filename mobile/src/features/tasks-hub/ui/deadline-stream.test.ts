@@ -2,6 +2,7 @@ import {
   countdownFor,
   groupTasks,
   type HubTask,
+  type LostExam,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
 import {
@@ -50,6 +51,11 @@ function exam(event: typeof today): UpcomingExam {
   return { event, countdown: countdownFor(event, NOW, ZONE) }
 }
 
+const lostExam: LostExam = {
+  key: "lost",
+  savedClass: { title: "Partiel", start: "2026-12-17T07:30:00Z" },
+}
+
 function stream(
   tasks: HubTask[],
   exams: UpcomingExam[],
@@ -58,6 +64,7 @@ function stream(
   return buildDeadlineStream({
     groups: groupTasks(tasks, NOW, ZONE),
     exams,
+    examsWithoutClass: [],
     now: NOW,
     zone: ZONE,
     filter: "all",
@@ -69,6 +76,15 @@ function stream(
 const taskIds = (tasks: HubTask[]) => tasks.map((entry) => entry.item.uuid)
 
 describe("buildDeadlineStream", () => {
+  it("has the exams whose class is gone under All and Exams only", () => {
+    const shown = (filter: DeadlineStreamInput["filter"]) =>
+      stream([], [], { filter, examsWithoutClass: [lostExam] })
+        .examsWithoutClass
+    expect(shown("all")).toEqual([lostExam])
+    expect(shown("exams")).toEqual([lostExam])
+    expect(shown("tasks")).toEqual([])
+  })
+
   it("separates upcoming exams from checkable task buckets", () => {
     const exams = [exam(nextMonth), exam(wednesday)]
     const tasks = [
@@ -156,7 +172,7 @@ describe("buildDeadlineStream", () => {
 
 describe("streamState", () => {
   it("reports empty when nothing exists", () => {
-    expect(streamState(groupTasks([], NOW, ZONE), [])).toEqual({
+    expect(streamState(groupTasks([], NOW, ZONE), [], [])).toEqual({
       hasTasks: false,
       hasExams: false,
       allDone: false,
@@ -166,20 +182,34 @@ describe("streamState", () => {
   })
 
   it("shows the filter only when both tasks and exams exist", () => {
-    const withBoth = streamState(groupTasks([task("t1", today)], NOW, ZONE), [
-      exam(friday),
-    ])
+    const withBoth = streamState(
+      groupTasks([task("t1", today)], NOW, ZONE),
+      [exam(friday)],
+      [],
+    )
     expect(withBoth.showFilter).toBe(true)
 
-    const onlyExams = streamState(groupTasks([], NOW, ZONE), [exam(friday)])
+    const onlyExams = streamState(groupTasks([], NOW, ZONE), [exam(friday)], [])
     expect(onlyExams.showFilter).toBe(false)
     expect(onlyExams.hasExams).toBe(true)
     expect(onlyExams.hasTasks).toBe(false)
   })
 
+  it("counts an exam whose class is gone: the page is not empty", () => {
+    const alone = streamState(groupTasks([], NOW, ZONE), [], [lostExam])
+    expect(alone).toMatchObject({
+      empty: false,
+      hasExams: true,
+      showFilter: false,
+    })
+    const withTask = groupTasks([task("t1", today)], NOW, ZONE)
+    expect(streamState(withTask, [], [lostExam]).showFilter).toBe(true)
+  })
+
   it("detects allDone when every task is checked", () => {
     const done = streamState(
       groupTasks([task("t1", today, true)], NOW, ZONE),
+      [],
       [],
     )
     expect(done.allDone).toBe(true)

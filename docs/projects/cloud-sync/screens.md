@@ -225,6 +225,18 @@ Deleting an event or a task keeps the message with [Annuler] that exists today f
 name and date of the class it came from, and can be edited, ticked, deleted or attached to another
 class with [Rattacher à un cours] / [Attach to a class].
 
+**Examens sans cours** / **Exams without a class.** A group of the page "Tâches", right under "Examens à venir", shown
+under "Tout" and "Examens". It lists each exam the student marked whose class is not found, until its end. No countdown
+and no link to a class. It never feeds Home, the next exam, reminders, widgets or search.
+
+| | French | English |
+| --- | --- | --- |
+| Under the name | Était prévu : {{when}} | Was planned: {{when}} |
+| Footer | Le cours n’est plus dans votre calendrier. L’examen a peut-être été déplacé ou annulé : vérifiez auprès de votre établissement. | The class is no longer in your calendar. The exam may have been moved or cancelled: check with your school. |
+| Button | Retirer | Remove |
+| Button, spoken | Retirer {{title}} des examens | Remove {{title}} from exams |
+| After removal | Retiré des examens, [Annuler] | Removed from exams, [Undo] |
+
 ## Signing out
 
 **On a phone or tablet**

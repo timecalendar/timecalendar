@@ -6,6 +6,7 @@ import { availableGalleryEntries } from "@/design/gallery"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 
+import { featureGalleryEntries } from "./gallery-entries"
 import { GalleryIndexScreen } from "./gallery-index-screen"
 
 const mockScreenOptions = jest.fn()
@@ -40,7 +41,10 @@ describe.each(["ios", "android"] as const)(
       expect(mockScreenOptions).toHaveBeenLastCalledWith({
         title: "Component gallery",
       })
-      const expectedIds = availableGalleryEntries().map((entry) => entry.id)
+      const expectedIds = [
+        ...availableGalleryEntries(),
+        ...featureGalleryEntries,
+      ].map((entry) => entry.id)
       const renderedIds = screen
         .getAllByTestId(/^gallery-story-/)
         .map((node) => String(node.props.testID).replace("gallery-story-", ""))
