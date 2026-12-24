@@ -2,9 +2,11 @@ import dns from "node:dns"
 import http from "node:http"
 import https from "node:https"
 import { isIP, LookupFunction } from "node:net"
+import tls from "node:tls"
 import { context } from "@opentelemetry/api"
 import { suppressTracing } from "@opentelemetry/core"
 import { AxiosAdapter, AxiosError, getAdapter } from "axios"
+import { INTERMEDIATE_CERTIFICATES } from "modules/shared/http/intermediate-certificates"
 import {
   ADDRESS_NOT_REACHABLE,
   LinkRefusedError,
@@ -72,16 +74,29 @@ class PublicHttpAgent extends http.Agent {
   }
 }
 
+// `ca` replaces the default list, so the list has to come with it. Reading it
+// takes a while: do it once, at the first https link.
+let secureContext: tls.SecureContext | undefined
+const getSecureContext = () =>
+  (secureContext ??= tls.createSecureContext({
+    ca: [...tls.getCACertificates("default"), ...INTERMEDIATE_CERTIFICATES],
+  }))
+
 class PublicHttpsAgent extends https.Agent {
   createConnection(
     options: https.RequestOptions,
     callback?: ConnectionCallback,
   ) {
     if (refuseAddress(options.host, callback)) return undefined
-    return super.createConnection(
-      { ...options, lookup: lookupPublicAddress },
-      callback,
-    )
+    // The agent accepts the options of `tls.connect`, its types do not say so.
+    const connection: https.RequestOptions & {
+      secureContext: tls.SecureContext
+    } = {
+      ...options,
+      lookup: lookupPublicAddress,
+      secureContext: getSecureContext(),
+    }
+    return super.createConnection(connection, callback)
   }
 }
 
