@@ -3996,6 +3996,48 @@ const AFTER_RESTORE: readonly Case[] = [
     { check: ends("subject", "typed later") },
   ),
   define(
+    "restore: a value that had lost for a slow network, and the restore takes the other",
+    // Seed 736106.
+    script([SUBJECT], 1, [
+      backUpServer,
+      type(1, "#111111", color),
+      slow(1, 0, 5, color),
+      sync(0),
+      { a: "signOut", d: 1, mode: "remove", online: true },
+      wipe,
+      restoreServer,
+    ]),
+    { accepts: ["delay"] },
+  ),
+  define(
+    "restore: a phone of an erased account holds the value too, and only joins",
+    // Seed 781746.
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        sync(0),
+        signIn(2),
+        restoreServer,
+        signIn(2),
+        sync(2),
+        backUpServer,
+        type(2, "typed twice"),
+        type(0, "typed twice"),
+        sync(2),
+        { a: "signOut", d: 2, mode: "remove", online: true },
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["joined", "restore"],
+      check: ends("subject", "subject title 1"),
+    },
+  ),
+  define(
     "sign out: two values lost to a later one, that a restore took and nobody holds",
     // Seed 391950, once the script below was settled.
     script([SUBJECT], 1, [

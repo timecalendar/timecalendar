@@ -1132,6 +1132,15 @@ export class Judge {
       [side.live, ...holders.map((one) => one.dump)].some((one) =>
         this.#holds(one, write),
       )
+    // Beaten before the restore, and no device holds it: it was lost by then.
+    for (const write of [...this.#writes.values()].flat())
+      if (
+        write.account === account &&
+        write.hadLost &&
+        !waiting.has(write) &&
+        !everybody.some((held) => this.#holds(held, write))
+      )
+        write.excuse ??= write.hadLost
     // It had lost to a later value, which the restore meets now.
     const lostToLater = (write: Write, writes: readonly Write[]) =>
       write.isCompared &&
@@ -1356,9 +1365,6 @@ export class Judge {
       write.account === account &&
       write.excuse === null &&
       !write.isFill &&
-      // It had lost to another link, that a restore took since. No device gives a
-      // link back by itself, so the student adds the calendar again.
-      !(isLink(write) && write.hadLost !== null) &&
       !(write.isUncertain && this.#restored.has(account))
     const sources = writes.filter(({ value }) => value === final)
     if (sources.length === 0) {

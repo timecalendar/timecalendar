@@ -1354,14 +1354,21 @@ export class World {
       const dumps = await Promise.all(signedIn.map((one) => this.#dump(one)))
       const course = this.server.getCourse(String(account))
       if (ids[account] !== this.#idOf(account)) this.#erased.add(account)
+      const restored = this.#readAccount(account)
       const ahead: Giver[] = []
       for (const [index, { disk }] of signedIn.entries()) {
         const { memory, queue } = await disk.storage.read([])
         const dump = dumps[index]
         if (!memory || !dump) continue
-        // It starts the account again, or joins it, with all that it holds.
+        // It starts the account again with all that it holds, or joins it: then
+        // the account keeps the values it has (D02, 5).
         if (!course || memory.account !== this.#idOf(account)) {
-          ahead.push({ dump, fields: "all" })
+          const lacked = [...dump].flatMap(([key, { fields }]) =>
+            Object.keys(fields)
+              .filter((name) => !(name in (restored.get(key)?.fields ?? {})))
+              .map((name) => `${key}.${name}`),
+          )
+          ahead.push({ dump, fields: course ? new Set(lacked) : "all" })
           continue
         }
         const commonPoint = getCommonPoint(memory, course)
@@ -1377,7 +1384,6 @@ export class World {
           fields: reached > commonPoint ? "all" : new Set(waiting),
         })
       }
-      const restored = this.#readAccount(account)
       this.judge.serverRestored(
         account,
         restored,
