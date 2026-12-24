@@ -1,6 +1,7 @@
 // The hidden classes and the exam marks of the student: what they are today, and what
 // changes them.
 export {
+  type ClassToMark,
   hideClass,
   hideSubject,
   removeLostExam,

@@ -9,7 +9,7 @@ import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Alert, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
-import {} from "@/features/calendar/data"
+import * as classMarks from "@/features/class-marks/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   countdownFor,
@@ -898,6 +898,21 @@ describe("TasksHubScreen", () => {
         buttons?.[1]?.onPress?.()
       })
       expect(getExams().dismissedSubjects).toEqual(["partiel bdd"])
+
+      // The class as it was shown: a refresh can give its id to another one.
+      const mark = jest.spyOn(classMarks, "setClassExam")
+      await act(async () => {
+        buttons?.[0]?.onPress?.()
+      })
+      expect(mark).toHaveBeenCalledWith(
+        expect.objectContaining({
+          uid: "partiel",
+          title: partiel.title,
+          start: partiel.startsAt.toISOString(),
+        }),
+        "dismissed",
+      )
+      mark.mockRestore()
       alert.mockRestore()
     })
 

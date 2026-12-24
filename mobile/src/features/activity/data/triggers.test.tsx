@@ -59,8 +59,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 }))
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
   findAll: jest.fn(),
-  updateName: jest.fn(),
-  upsert: jest.fn(),
+  updateNames: jest.fn(),
 }))
 jest.mock("@/api/mutator", () => ({
   ...jest.requireActual<object>("@/api/mutator"),
@@ -82,7 +81,6 @@ const mockActivityFindAll = findAll as jest.Mock
 const mockSyncFindAll = (
   jest.requireMock("@/features/calendar-sources/data/user-calendars") as {
     findAll: jest.Mock
-    updateName: jest.Mock
   }
 ).findAll
 const mockOnForegroundMessage = onForegroundMessage as jest.Mock

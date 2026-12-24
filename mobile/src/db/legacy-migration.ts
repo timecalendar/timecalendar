@@ -9,6 +9,7 @@ import type {
 import { DATASETS, ERROR_CODES } from "@/features/legacy-migration/data/types"
 import { STORAGE_KEYS } from "@/storage"
 
+import { ID_PADDING } from "./record-kinds"
 import type { Transaction } from "./write-records"
 
 const KNOWN_STORAGE_KEYS = new Set<string>(Object.values(STORAGE_KEYS))
@@ -180,9 +181,10 @@ export function createMigrationRepository(
     // Its padding is not a part of the id of an event: the exact one first.
     if (store === "personal_events")
       return sqlite.getFirstSync<Row>(
-        `SELECT * FROM personal_events WHERE trim(uid, char(32, 9, 10, 13)) = trim(?, char(32, 9, 10, 13))
+        `SELECT * FROM personal_events WHERE trim(uid, ?) = ?
          ORDER BY uid = ? DESC LIMIT 1`,
-        id,
+        ID_PADDING,
+        id.trim(),
         id,
       )
     const primary = store === "user_calendars" ? "id" : "uuid"

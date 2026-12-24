@@ -344,7 +344,8 @@ describe("useSyncCalendars", () => {
       expect(result.current.isError).toBe(false)
     })
 
-    it("issues no write when every returned name already matches", async () => {
+    // Only the repository can tell: the name of the server may be stale beside it.
+    it("gives the names that already match too, for the repository to compare", async () => {
       // syncResponse carries the same "ENSEEIHT" the local snapshot holds.
       mockFetch.mockResolvedValueOnce(syncResponse)
 
@@ -353,7 +354,9 @@ describe("useSyncCalendars", () => {
         await result.current.sync()
       })
 
-      expect(mockUpdateNames).not.toHaveBeenCalled()
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "ENSEEIHT" },
+      ])
     })
 
     // The correctness crux (design D1): a hidden calendar must converge on the
