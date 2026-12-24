@@ -10,10 +10,10 @@ Run `web-parity-1`, generation 1. Backend: T3 Code delegated tasks. The mandate 
 | T11 | T04 | merged as `512f6679` | 1 | #735 | `5de7fc63`, changes asked in round 4; the repair at `37f580f6` read by the orchestrator, with 10,000 random edits | the previous website, then this one, with an old tab open, in Chromium, Firefox and WebKit |
 | T12 | T03, T08, T11 | merged as `54675361` | 1 | #753 | review R5 | test feed at 1280 and 390 px: a class moved, given another id, cancelled, back again, and printing. On preprod in the three browsers |
 | T13 | T11 | merged as `957ab8c7` | 1 | #751 | review R5 | add, change, repeat an edit from a class, remove and undo, on preprod in the three browsers |
-| T14 | T11, T12, T08 | in review | 1 | #774 | review R5 | required, on the ticket |
+| T14 | T11, T12, T08 | merged as `6b2f3abd` | 1 | #774 | review R5 | tasks of a personal event on preprod in the three browsers, at 390 and 1280 px: add, change the order, tick, remove, undo, reload, and the page of tasks |
 | E02 | T11 to T14 | waiting | | none | | integrated, Chromium, Firefox and WebKit |
 | T48 | none | merged as `988c69c0` | 1 | #742 | review R6 | every public page, the calendar and printing on the built server, in the three browsers |
-| T34 | T51, T53 | merged as `b7d399ff` | 1 | #772 | review R7, changes asked. Repaired in #798, read again by the reviewer | local login server. On preprod the deletion page only says where to write, in the three browsers, at 390 and 1280 px. The sign-in stays off everywhere |
+| T34 | T51, T53 | merged as `b7d399ff` | 1 | #772 | review R7, changes asked. Repaired in #798 (`96bfe5db`), read again by the reviewer | local login server. On preprod the deletion page only says where to write, in the three browsers, at 390 and 1280 px. Again after #798, with the sign-in settings of preprod. The sign-in stays off everywhere |
 | T45 | T11, T50 | merged as `dad42c76` | 1 | #758 | review R6, see below | deferred to E04. The change of the database was tried on preprod in the three browsers |
 | T44 | T11, T50 | merged as `91e8fbae` | 1 | #765 | review R6, see below | deferred to E04. On preprod no page has a word about an account, in the three browsers, at 390 and 1280 px |
 | T57 | T12 to T14, T17, T34, T44, T45, T48, T54 | waiting | | | | required, on the ticket |
@@ -21,6 +21,15 @@ Run `web-parity-1`, generation 1. Backend: T3 Code delegated tasks. The mandate 
 
 At most three workers at a time. The order for the store, the menu and the details view, and the reviews R5, R6 and R7, are in the
 [roadmap](roadmap.md#parallel-work).
+
+## Review R5 (T12, T13, T14)
+
+Round 1: changes asked, 11 findings, 3 of them blocking: a restored edit wrote over a newer exam mark, a full storage named the
+wrong class, and a later edit of a task was not saved. Repaired in #814 (`7237b31a`) and #815 (`eb178150a`). Round 2: the
+repairs hold, by the 145 tests of the project and by the variations that the reviewer wrote for the blocking findings. The
+reviewer's session stopped before its written answer, so the orchestrator read its tests and its log, and closed the review.
+Five rare cases, each of which needs several unlikely things at once, are accepted. After the merge, T11 to T14 and T34 were
+tried again on preprod in the three browsers (`7237b31a`), with a calendar saved by the previous website.
 
 ## Review R6 (T44, T45, T48)
 
