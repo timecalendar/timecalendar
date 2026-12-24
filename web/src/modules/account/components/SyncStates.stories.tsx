@@ -110,7 +110,14 @@ export const ReloadAsksAgain: Story = {
     await playPath(context)
     await screen.findByText(/^3 /)
     shownAccount().client.show({
-      notInAccount: { ...NOT_IN_ACCOUNT, count: 4 },
+      notInAccount: {
+        waiting: [
+          ...NOT_IN_ACCOUNT.waiting,
+          { kind: "subject", record: "maths" },
+        ],
+        refused: NOT_IN_ACCOUNT.refused,
+        count: 4,
+      },
     })
     await press(context.globals, "state.reload")
     const alert = await screen.findByText(/^4 /)

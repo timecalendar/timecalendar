@@ -120,7 +120,8 @@ all. A task deleted for itself is offered alone.
    between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
+   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there
+   ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
    stays. If the two links were different, the second is lost.
@@ -185,3 +186,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
+- D02, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`

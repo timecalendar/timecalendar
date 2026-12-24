@@ -19,6 +19,12 @@ export type Holding = {
   readonly offers: readonly OfferedText[]
 }
 
+/** The copy set aside: what the student would put back, and since when. */
+export type Copy = {
+  readonly savedAt: string
+  readonly dump: Dump
+}
+
 export type Joining = {
   /** The device before the last answer of the student. */
   readonly before: Holding
@@ -27,8 +33,12 @@ export type Joining = {
   readonly account: Dump
   /** The items whose deletion the account remembers. */
   readonly deleted: ReadonlySet<string>
-  /** The copy set aside, null when there is none. */
-  readonly setAside: Dump | null
+  /** Null when there is none. */
+  readonly setAside: Copy | null
+  /** The copy of an earlier joining, before this one. */
+  readonly earlierCopy: Copy | null
+  /** Its 30 days are over: the app erases it at its next start. */
+  readonly isCopyOver: boolean
   readonly addressOf: (token: string) => string
 }
 
@@ -120,7 +130,7 @@ function listLacking({
 /** D04: one sheet when something typed would be added, or to start an account. */
 export function checkQuestion(
   sheet: JoiningSheet | null,
-  joining: Parameters<typeof listLacking>[0],
+  joining: Joining,
   { isOpen, isOther }: { isOpen: boolean; isOther: boolean },
 ): void {
   const lacking = listLacking(joining)
@@ -136,7 +146,13 @@ export function checkQuestion(
     fail(`the sheet says that the account is ${sheet.account}`)
   if (sheet.isFromOtherAccount !== isOther)
     fail(`the sheet says isFromOtherAccount: ${sheet.isFromOtherAccount}`)
-  const items = [...joining.before.dump.values()].filter(saysSomething)
+  const { earlierCopy, before } = joining
+  const replaced = before.dump.size > 0 ? earlierCopy : null
+  if (sheet.replaces?.savedAt !== replaced?.savedAt && !joining.isCopyOver)
+    fail(
+      `the sheet says that it replaces the copy of ${sheet.replaces?.savedAt}, not ${replaced?.savedAt}`,
+    )
+  const items = [...before.dump.values()].filter(saysSomething)
   const count = (contents: JoiningSheet["onDevice"]) =>
     contents.calendars.length +
     contents.personalEvents +
@@ -167,9 +183,20 @@ export function checkUntouched(before: Holding, after: Holding): void {
 }
 
 function checkSetAside({ before, setAside }: Joining): void {
-  if (before.dump.size === 0) return
-  if (!setAside || !isSameDump(setAside, before.dump))
+  if (!setAside || !isSameDump(setAside.dump, before.dump))
     fail("the data of the device is not set aside")
+}
+
+/** D04: there is one copy, and only [Ne pas ajouter] replaces it. */
+export function checkCopyKept(joining: Joining): void {
+  const { setAside, earlierCopy, isCopyOver } = joining
+  if (isCopyOver) return
+  const isSame =
+    earlierCopy && setAside
+      ? setAside.savedAt === earlierCopy.savedAt &&
+        isSameDump(setAside.dump, earlierCopy.dump)
+      : setAside === earlierCopy
+  if (!isSame) fail("the copy that was already set aside is not the same")
 }
 
 /** [Ne pas ajouter]: the data of the account, and nothing to send. */
@@ -178,7 +205,8 @@ export function checkNotAdded(joining: Joining): void {
   if (!isSameDump(after.dump, account))
     fail("not added, and the device does not show the account")
   if (after.queue.length > 0) fail("not added, and something will be sent")
-  checkSetAside(joining)
+  if (joining.before.dump.size > 0) checkSetAside(joining)
+  else checkCopyKept(joining)
 }
 
 /** The account kept every value it had, and the device lost none of its own. */
@@ -248,7 +276,10 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
       fail(`${keyNow} lost its event`)
   }
   checkOrder(joining)
-  if (account.size > 0) checkSetAside(joining)
+  const isCopied =
+    !joining.earlierCopy && account.size > 0 && before.dump.size > 0
+  if (isCopied) checkSetAside(joining)
+  else checkCopyKept(joining)
 }
 
 /** Tasks only this device had go after those of the account, in their order. */

@@ -38,7 +38,7 @@ export function getState(
   if (session.isOtherAccount) return { status: "otherAccount" }
   if (session.isJoining) return { status: "joining", keeps }
   if (memory?.status === "deleted")
-    return { status: "accountDeleted", isDataKept }
+    return { status: "accountDeleted", isDataKept, setAside }
   if (memory?.status !== "on") return { status: "signedOut", keeps, setAside }
 
   const { waiting, refused } = getNotInAccount(queue)

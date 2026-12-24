@@ -407,7 +407,11 @@ describe("an answer that is not the one expected", () => {
     })
     device.answer(failsWith("ACCOUNT_DELETED"))
     const { state } = await device.client.syncNow()
-    expect(state).toEqual({ status: "accountDeleted", isDataKept: false })
+    expect(state).toEqual({
+      status: "accountDeleted",
+      isDataKept: false,
+      setAside: null,
+    })
     expect((await device.read()).records).toEqual([])
     await device.client.closeAccountDeleted()
     expect(device.client.getState().status).toBe("signedOut")
