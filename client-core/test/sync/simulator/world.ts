@@ -979,10 +979,13 @@ export class World {
 
     let tried = await attempt((client) => client.beginJoin(identity), false)
     let asked = 0
+    /** The copy that the last sheet said would be replaced. */
+    let said: string | undefined
     for (; tried.step !== "killed" && tried.step.step === "ask"; asked += 1) {
       if (isOurs)
         throw new Violation("JOIN", "a question about the own account")
       if (asked > 4) throw new Violation("END", "The joining sheet never ends")
+      said = tried.step.sheet.replaces?.savedAt
       checkQuestion(tried.step.sheet, tried.joining, {
         isOpen: this.#idOf(account) !== undefined,
         isOther: old !== null && old !== account,
@@ -1018,15 +1021,19 @@ export class World {
     if (!hasAnswered)
       checkQuestion(null, joining, { isOpen: true, isOther: false })
     const { before, after } = joining
-    const isRefused = hasAnswered && choice === "doNotAdd"
+    // D04: [Do not add] replaces an older copy only when the sheet said so. Then
+    // nothing was left to ask, and the account has it all.
+    const { earlierCopy } = joining
+    const isCopySaid =
+      !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
+    const isRefused = hasAnswered && choice === "doNotAdd" && isCopySaid
     if (isRefused || !isAgain) tried.leave()
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
-    if (isRefused) return checkNotAdded(joining)
-    checkAdded(
-      joining,
-      step !== "killed" && step.step === "done" ? step.result : null,
-    )
+    const result =
+      step !== "killed" && step.step === "done" ? step.result : null
+    if (isRefused) return checkNotAdded(joining, result)
+    checkAdded(joining, result)
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain) {

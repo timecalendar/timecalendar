@@ -30,14 +30,14 @@ export const CALENDAR = 0
 export const EVENT = 1
 export const TASK = 2
 const HIDDEN = 3
-const MARK = 4
+export const MARK = 4
 export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
 export const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
 /** Of an event. */
-const exam = 4
+export const exam = 4
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
@@ -280,6 +280,18 @@ export const offers =
         found[0].tasks.length === tasks &&
         texts.every((text) => textsOf(found).includes(text)),
       `device ${d} to offer one ${kind} with ${tasks} tasks and ${texts.join(", ")}`,
+      found,
+    )
+  }
+/** One open line on this device for each of these texts, and no other. */
+export const lines =
+  (d: number, ...texts: readonly string[]) =>
+  (end: End): void => {
+    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    demand(
+      found.length === texts.length &&
+        texts.every((text) => found.includes(text)),
+      `device ${d} to offer ${texts.join(" and ")}, each in a line`,
       found,
     )
   }
@@ -2819,7 +2831,8 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { check: offers(2, "personalEvent", 0, "newer") },
+    // Nothing says which was typed last, so the older one has a line too.
+    { check: lines(2, "newer", "older") },
   ),
   define(
     "random: a restore takes a text, and its item is deleted before it comes back",

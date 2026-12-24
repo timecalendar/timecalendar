@@ -200,11 +200,16 @@ export function checkCopyKept(joining: Joining): void {
 }
 
 /** [Ne pas ajouter]: the data of the account, and nothing to send. */
-export function checkNotAdded(joining: Joining): void {
+export function checkNotAdded(
+  joining: Joining,
+  result: JoinResult | null,
+): void {
   const { after, account } = joining
   if (!isSameDump(after.dump, account))
     fail("not added, and the device does not show the account")
   if (after.queue.length > 0) fail("not added, and something will be sent")
+  if (result && result.differences.length > 0)
+    fail("not added, and the last screen speaks of two values")
   if (joining.before.dump.size > 0) checkSetAside(joining)
   else checkCopyKept(joining)
 }
@@ -283,8 +288,10 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
     if (!isSameOwner) fail(`${keyNow} went to another owner`)
   }
   checkOrder(joining)
-  const isCopied =
-    !joining.earlierCopy && account.size > 0 && before.dump.size > 0
+  // All its items may be deleted, and one with another text than here.
+  const hasOther =
+    account.size > 0 || (result !== null && result.differences.length > 0)
+  const isCopied = !joining.earlierCopy && hasOther && before.dump.size > 0
   if (isCopied) checkSetAside(joining)
   else checkCopyKept(joining)
 }

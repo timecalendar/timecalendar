@@ -1082,6 +1082,11 @@ export class Judge {
         `device ${device} says nothing of ${unsaid.what}, which it offers back`,
       )
     this.#excuse(this.#onlyOffered(offers), reason)
+    /** It waits on another device, which will send it. */
+    const isElsewhere = (write: Write) =>
+      others.some(
+        (other) => this.#pendingOf(other.id).writes.get(write.what) === write,
+      )
     // Yes and no come again: the other device may hold an earlier one.
     const isStillIn = (one: Dump, write: Write) =>
       this.#holds(one, write) && !this.#isTypedAgain(write)
@@ -1094,6 +1099,7 @@ export class Judge {
             // What waits is in the list of this device, restore or not.
             writes.get(write.what) !== write &&
             this.#holds(dump, write) &&
+            !isElsewhere(write) &&
             !isStillIn(this.#side(account).live, write) &&
             !others.some((other) => isStillIn(other.dump, write)),
         ),
@@ -1104,12 +1110,10 @@ export class Judge {
         [...writes.values()]
           .flatMap((write) => this.#onlyShownBefore(write))
           .filter(
-            (write) => !others.some((other) => isStillIn(other.dump, write)),
+            (write) =>
+              !isElsewhere(write) &&
+              !others.some((other) => isStillIn(other.dump, write)),
           ),
-      )
-    const isElsewhere = (write: Write) =>
-      others.some(
-        (other) => this.#pendingOf(other.id).writes.get(write.what) === write,
       )
     // The account deleted it, or its event, and it left the screen: nothing waits
     // any more. Its text is in an offer, which `#onlyOffered` looks at.
