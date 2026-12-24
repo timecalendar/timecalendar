@@ -1,5 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+
 import {
   calendarEvents,
   checklistItems,
@@ -68,6 +70,9 @@ beforeEach(() => {
     .run()
   insertPersonalEvent("  pers-1  ")
 })
+
+/** The last position there is. */
+const FULL = "z".repeat(ACCOUNT_LIMITS.texts.task.position)
 
 const listOf = (event: string) =>
   readTasks()
@@ -160,6 +165,37 @@ describe("changes of a task", () => {
       ({ position }) => position,
     )
     expect(new Set(positions).size).toBe(3)
+  })
+
+  it("the neighbours that make room are not edits of the student", () => {
+    db.update(checklistItems).set({ position: "V" }).run()
+    const before = readTaskRows()
+    reorderTasks("C-1", ["b", "a", "c"])
+    const after = readTaskRows()
+    expect(after.get("a")!.updatedAt).not.toBe(before.get("a")!.updatedAt)
+    expect(after.get("c")!.position).not.toBe("V")
+    for (const uuid of ["b", "c"])
+      expect(after.get(uuid)!.updatedAt).toBe(before.get(uuid)!.updatedAt)
+  })
+
+  it("undo of an attach leaves the neighbours where another device put them", () => {
+    const there = addTask("C-2", "Already there")
+    const put = (position: string) =>
+      writeSyncOperations([
+        { do: "put", kind: "task", record: there, fields: { position } },
+      ])
+    // Nothing fits after it: the task that comes takes the room of this one.
+    put(FULL)
+    const { updatedAt } = readTaskRows().get(there)!
+    const undo = attachTask("b", "C-2")
+    expect(texts("C-2")).toEqual(["Already there", "Task b"])
+    expect(readTaskRows().get(there)).toMatchObject({ updatedAt })
+    expect(readTaskRows().get(there)!.position).not.toBe(FULL)
+
+    put("k")
+    undoTaskEdit(undo)
+    expect(readTaskRows().get(there)!.position).toBe("k")
+    expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
   })
 
   it("reorder keeps the tasks it was not told about, and changes nothing when it fails", () => {

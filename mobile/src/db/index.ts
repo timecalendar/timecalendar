@@ -175,6 +175,7 @@ export {
   readTaskOwner,
   trimmedId,
 } from "./record-kinds"
+export { getTaskOrder, setTaskOrder, type TaskOrder } from "./task-order-source"
 export type {
   DeviceWrite,
   StudentEdit,

@@ -52,7 +52,8 @@ export function locate<T extends TimetableClass>(
   saved: SavedClass | null | undefined,
   timetable: Timetable<T>,
 ): Located<T> {
-  if (!saved) return null
+  // A stored copy can be damaged, and only an object can be remembered.
+  if (!saved || typeof saved !== "object") return null
   let ofTimetable = known.get(timetable)
   if (!ofTimetable) {
     ofTimetable = new WeakMap()

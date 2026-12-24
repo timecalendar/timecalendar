@@ -163,10 +163,16 @@ const isClassCopy = (saved: unknown): saved is SavedClass => {
   return true
 }
 
-const isTaskOwner = (saved: Row): boolean =>
-  "class" in saved
+/** With two of them, nothing says which one is right. */
+function isTaskOwner(saved: Row): boolean {
+  const [name, another] = ["class", "personalEvent", "classId"].filter(
+    (variant) => variant in saved,
+  )
+  if (name === undefined || another !== undefined) return false
+  return name === "class"
     ? isClassCopy(saved.class)
-    : typeof (saved.personalEvent ?? saved.classId) === "string"
+    : typeof saved[name] === "string"
+}
 
 /**
  * The copy of a class behind a mark. A damaged one is not an absent one: the id beside

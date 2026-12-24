@@ -7,6 +7,7 @@ import {
 import {
   db,
   eq,
+  getTaskOrder,
   ID_PADDING,
   newId,
   personalEvents,
@@ -16,7 +17,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 
-import { saveTaskPositions } from "./first-positions"
+import { saveTaskPositions, saveTaskPositionsAtStart } from "./first-positions"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
 
@@ -28,11 +29,12 @@ export type TaskUndo = readonly StudentEdit[]
 
 /** The tasks of a class or an event, in the order the student sees. */
 function readList(eventUid: string): PlacedTask[] {
+  // The start of the app could not give them, for example without room to write.
+  if (getTaskOrder() !== "position") saveTaskPositions()
   const read = () => loadTasks().byEvent.get(eventUid) ?? []
   let tasks = read()
-  // The start of the app could not give them, for example without room to write.
   if (tasks.some(({ position }) => position === null)) {
-    db.transaction(saveTaskPositions)
+    saveTaskPositions()
     tasks = read()
   }
   return tasks.map(({ item, position }) => ({
@@ -41,11 +43,24 @@ function readList(eventUid: string): PlacedTask[] {
   }))
 }
 
+/** An edit that numbers a list again: not over an order that is not saved yet. */
+function writeOrdered(edits: readonly StudentEdit[]): TaskUndo {
+  // When it fails again the edit still goes: the tasks that stay keep their order.
+  if (getTaskOrder() !== "position") saveTaskPositionsAtStart()
+  return writeStudentEdits(edits).undo
+}
+
 const place = ({ id, position }: PlacedTask): StudentEdit => ({
   do: "change",
   kind: "task",
   record: id,
   fields: { position },
+})
+
+/** A task that only makes room: the student did not move it. */
+const makeRoom = (task: PlacedTask): StudentEdit => ({
+  ...place(task),
+  isRepair: true,
 })
 
 /**
@@ -57,7 +72,7 @@ function placeLast(list: readonly PlacedTask[], uuid: string) {
   const neighbours: StudentEdit[] = []
   for (const task of placeTask(list, uuid, list.length))
     if (task.id === uuid) position = task.position
-    else neighbours.push(place(task))
+    else neighbours.push(makeRoom(task))
   return { position, neighbours }
 }
 
@@ -136,7 +151,7 @@ export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
 
 /**
  * Puts the tasks of a class or event in this order. Those it does not name come
- * after, and only the tasks that moved are written.
+ * after. Only the tasks that moved are written, and those that make room for them.
  */
 export function reorderTasks(event: string, order: readonly string[]): void {
   let list = readList(event.trim())
@@ -145,7 +160,9 @@ export function reorderTasks(event: string, order: readonly string[]): void {
     ...new Set([...order.filter((id) => present.has(id)), ...present]),
   ]
   const positions = new Map<string, string>()
+  const moved = new Set<string>()
   const move = (uuid: string, index: number) => {
+    moved.add(uuid)
     for (const { id, position } of placeTask(list, uuid, index))
       positions.set(id, position)
     list = list
@@ -164,13 +181,15 @@ export function reorderTasks(event: string, order: readonly string[]): void {
   }
   if (positions.size === 0) return
   writeStudentEdits(
-    [...positions].map(([id, position]) => place({ id, position })),
+    [...positions].map(([id, position]) =>
+      moved.has(id) ? place({ id, position }) : makeRoom({ id, position }),
+    ),
   )
 }
 
 export const removeTask = (uuid: string): TaskUndo =>
-  writeStudentEdits([{ do: "delete", kind: "task", record: uuid }]).undo
+  writeOrdered([{ do: "delete", kind: "task", record: uuid }])
 
 export function undoTaskEdit(undo: TaskUndo): void {
-  writeStudentEdits(undo)
+  writeOrdered(undo)
 }

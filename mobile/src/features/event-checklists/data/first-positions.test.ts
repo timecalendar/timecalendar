@@ -1,6 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { checklistItems, db, eq, writeSyncOperations } from "@/db"
+import {
+  checklistItems,
+  db,
+  eq,
+  writeStudentEdits,
+  writeSyncOperations,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { recordUnknownError } from "@/firebase"
 import {
@@ -18,7 +24,13 @@ import {
 
 import { saveTaskOwnersAtStart } from "./class-copies"
 import { saveTaskPositionsAtStart } from "./first-positions"
-import { addTask, reorderTasks } from "./repository"
+import {
+  addTask,
+  attachTask,
+  removeTask,
+  reorderTasks,
+  undoTaskEdit,
+} from "./repository"
 import { readTasks, type Task } from "./tasks"
 
 // The update that orders the tasks by position: no list may change on the screen.
@@ -273,6 +285,157 @@ it("shows the order of before when the phone has no room, and saves it later", a
   expect(uuidsOf("C-0")).toEqual(["c", "b", "a", last])
   start()
   expect(uuidsOf("C-0")).toEqual(["c", "b", "a", last])
+})
+
+describe("a first start that was interrupted", () => {
+  const breakSecondUpdate = () => {
+    let updates = 0
+    database.onExecute = (source) => {
+      if (/^update/iu.test(source) && (updates += 1) > 1)
+        throw new Error("interrupted")
+    }
+  }
+  const failToStart = () => {
+    breakSecondUpdate()
+    saveTaskPositionsAtStart()
+    database.onExecute = undefined
+    expect(recordUnknownError).toHaveBeenCalledTimes(1)
+  }
+
+  /** x, y, z in the order of the version before, and positions that say y, x, z. */
+  const insertHalfPlaced = (event: string) => {
+    for (const [index, uuid] of ["x", "y", "z"].entries())
+      insertOldTask(uuid, event, index + 1)
+    setPlace("x", { position: "B" })
+    setPlace("y", { position: "A" })
+  }
+
+  beforeEach(async () => {
+    await commitSync(classes("C", 2))
+    insertHalfPlaced("C-0")
+    saveTaskOwnersAtStart()
+    failToStart()
+  })
+
+  it("shows the order of the version before", () => {
+    expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
+  })
+
+  it("keeps it when a task is deleted, and brought back", () => {
+    const undo = removeTask("z")
+    expect(uuidsOf("C-0")).toEqual(["x", "y"])
+    undoTaskEdit(undo)
+    expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
+    start()
+    expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
+  })
+
+  it("keeps it when a task goes to another class", () => {
+    attachTask("z", "C-1")
+    expect(uuidsOf("C-0")).toEqual(["x", "y"])
+  })
+
+  it("keeps it when the positions still cannot be saved", () => {
+    breakSecondUpdate()
+    removeTask("z")
+    database.onExecute = undefined
+    expect(uuidsOf("C-0")).toEqual(["x", "y"])
+    start()
+    expect(uuidsOf("C-0")).toEqual(["x", "y"])
+  })
+
+  it("keeps it when an account changes a task of the list", () => {
+    writeSyncOperations([
+      { do: "put", kind: "task", record: "z", fields: { position: "0" } },
+    ])
+    expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
+    start()
+    expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
+  })
+
+  it("asks nothing more of an edit once it is done", () => {
+    start()
+    const queries: string[] = []
+    database.onExecute = (source) => queries.push(source)
+    removeTask("z")
+    expect(queries.filter((query) => /pragma|over list/iu.test(query))).toEqual(
+      [],
+    )
+  })
+})
+
+it("keeps the order of the tasks of an event deleted and brought back before the positions are done", () => {
+  insertPersonalEvent("pers-1")
+  for (const [index, uuid] of ["x", "y", "z"].entries())
+    insertOldTask(uuid, "pers-1", index + 1)
+  setPlace("x", { position: "B" })
+  setPlace("y", { position: "A" })
+  database.onExecute = (source) => {
+    if (/^update/iu.test(source)) throw new Error("interrupted")
+  }
+  saveTaskPositionsAtStart()
+  database.onExecute = undefined
+  const { undo } = writeStudentEdits([
+    { do: "delete", kind: "personalEvent", record: "pers-1" },
+  ])
+  writeStudentEdits(undo)
+  expect(uuidsOf("pers-1")).toEqual(["x", "y", "z"])
+})
+
+it.each([
+  ["", false],
+  [", after a start that failed", true],
+])(
+  "has nothing to do at the next start when one id holds two lists%s",
+  (_name, fails) => {
+    insertPersonalEvent("both")
+    insertOldTask("lost", "both", 1)
+    insertOldTask("found", "both", 2)
+    const own = (uuid: string, position: string, owner: object) =>
+      db
+        .update(checklistItems)
+        .set({ position, owner: JSON.stringify(owner) })
+        .where(eq(checklistItems.uuid, uuid))
+        .run()
+    own("lost", "b", { classId: "both" })
+    own("found", "a", { personalEvent: "both" })
+
+    if (fails) {
+      database.onExecute = (source) => {
+        if (/^update/iu.test(source)) throw new Error("interrupted")
+      }
+      saveTaskPositionsAtStart()
+      database.onExecute = undefined
+    }
+    start()
+    const rows = readTaskRows()
+    const queries: string[] = []
+    database.onExecute = (source) => queries.push(source)
+    saveTaskPositionsAtStart()
+    expect(queries).toHaveLength(4)
+    expect(queries.filter((query) => /^(insert|update)/iu.test(query))).toEqual(
+      [],
+    )
+    expect(readTaskRows()).toEqual(rows)
+  },
+)
+
+it("reads the table a few times at the first start, whatever the number of classes", () => {
+  for (let index = 0; index < 60; index += 1)
+    for (const order of [1, 2])
+      insertOldTask(`t${index}-${order}`, `GONE-${index}`, order)
+  const queries: string[] = []
+  database.onExecute = (source) => queries.push(source)
+  start()
+  database.onExecute = undefined
+  expect(
+    queries.filter(
+      (query) =>
+        /^select/iu.test(query) &&
+        /from "checklist_items"/iu.test(query) &&
+        !/where "checklist_items"."uuid" =/iu.test(query),
+    ).length,
+  ).toBeLessThan(10)
 })
 
 it("reads the tasks no more at the starts after the update", async () => {

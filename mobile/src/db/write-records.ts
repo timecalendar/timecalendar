@@ -23,6 +23,7 @@ import {
 import { emptyEveryTable } from "./reset"
 import { calendarEvents, checklistItems, userCalendars } from "./schema"
 import { createStatements, type Statements } from "./statements"
+import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
 export type Transaction = Parameters<
@@ -66,7 +67,8 @@ type Change<K extends RecordKind> = {
   details?: RecordDetails[K]
   /**
    * The device repairs something, such as positions that have no room left. Nobody
-   * typed it: an account receives it without a time, and an undo leaves it.
+   * typed it: the item keeps its date, an account receives it without a time, and an
+   * undo leaves it.
    */
   isRepair?: true | undefined
 } & Partial<OnServer<K>> &
@@ -123,6 +125,8 @@ export type DeviceWrite =
       unavailableSince?: string | null
       subscriptionId?: string
     }
+  /** Every task has its position now: `order` follows in every list. */
+  | { do: "numberTasks" }
   /** Empties every table that belongs to one server. */
   | { do: "empty" }
 
@@ -207,6 +211,8 @@ interface Context {
   restored: Map<string, string>
   /** The classes and events whose tasks have to be numbered again. */
   lists: Set<string>
+  /** False while `order` alone says what the student saw (task-order-source.ts). */
+  hasPositions: boolean
 }
 
 const MARKS: ReadonlySet<string> = new Set(["exam", "hidden"])
@@ -493,6 +499,7 @@ function save(context: Context, edit: Save): Outcome {
       .get()
   const beside = besideFields(edit, row, now)
   const shown = edit.do === "change" ? edit.shown : undefined
+  const isRepair = edit.do === "change" ? edit.isRepair : undefined
   const reduce = (
     action: ReducedEdit["do"],
     record: string,
@@ -505,7 +512,7 @@ function save(context: Context, edit: Save): Outcome {
       Object.keys(before).map((name) => [name, fields[name]]),
     ),
     calendar: edit.calendar,
-    isRepair: edit.do === "change" ? edit.isRepair : undefined,
+    isRepair,
   })
 
   if (!row) {
@@ -572,7 +579,7 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
-    ...(changed ? touched(kind, now) : {}),
+    ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }
   if (Object.keys(update).length > 0)
@@ -757,34 +764,36 @@ const tasksOf = ({ tx, statements }: Queries, eventUid: string) =>
     )
     .all({ eventUid })
 
+const { order, position, uuid } = checklistItems
+
 /** The rule of `compareTasks` (`client-core`), then the tasks without a position. */
-const byPlace = sql`${checklistItems.position} is null, ${checklistItems.position}, case when ${checklistItems.position} is null then ${checklistItems.order} end, ${checklistItems.uuid}`
+const byPlace = sql`${position} is null, ${position}, case when ${position} is null then ${order} end, ${uuid}`
 
 /**
  * Keeps the integer `order` in line with the positions, at the end of the call. Only
  * an older build reads it: it knows nothing of the positions.
+ *
+ * While the positions could not be saved, `order` is all that is left of what the
+ * student saw: the tasks keep it, and those that arrive come after.
  */
-function numberTasks({ tx, statements }: Queries, eventUid: string): void {
-  const tasks = statements
-    .reuse("order of a list", () =>
-      tx
-        .select({ uuid: checklistItems.uuid, order: checklistItems.order })
-        .from(checklistItems)
-        .where(
-          eq(trimmedId(checklistItems.eventUid), sql.placeholder("eventUid")),
-        )
-        .orderBy(byPlace)
-        .prepare(),
+function numberTasks({ tx, statements, lists, hasPositions }: Context): void {
+  const list = trimmedId(checklistItems.eventUid)
+  const tasks = tx
+    .select({ uuid, list, order })
+    .from(checklistItems)
+    // One read of the table, whatever the number of lists.
+    .where(
+      sql`${list} in (select value from json_each(${JSON.stringify([...lists])}))`,
     )
-    .all({ eventUid })
-  for (const [index, { uuid, order }] of tasks.entries())
-    if (order !== index + 1)
-      statements.update(
-        checklistItems,
-        { order: index + 1 },
-        checklistItems.uuid,
-        uuid,
-      )
+    .orderBy(hasPositions ? byPlace : sql`${order}, ${byPlace}`)
+    .all()
+  const counts = new Map<string, number>()
+  for (const task of tasks) {
+    const rank = (counts.get(task.list) ?? 0) + 1
+    counts.set(task.list, rank)
+    if (task.order !== rank)
+      statements.update(checklistItems, { order: rank }, uuid, task.uuid)
+  }
 }
 
 function write(context: Context, change: DeviceWrite): Outcome {
@@ -796,6 +805,14 @@ function write(context: Context, change: DeviceWrite): Outcome {
       return remove(context, change)
     case "describeCalendar":
       return describeCalendar(context, change)
+    case "numberTasks":
+      for (const { list } of context.tx
+        .selectDistinct({ list: trimmedId(checklistItems.eventUid) })
+        .from(checklistItems)
+        .all())
+        context.lists.add(list)
+      context.hasPositions = true
+      return { record: "", outcome: "saved" }
     case "empty":
       emptyEveryTable(context.tx)
       return { record: "", outcome: "saved" }
@@ -828,9 +845,10 @@ export function createRecordWriter(
         hooks,
         restored: new Map(),
         lists: new Set(),
+        hasPositions: getTaskOrder() !== "integer",
       }
       const outcomes = changes.map((change) => write(context, change))
-      for (const list of context.lists) numberTasks(context, list)
+      if (context.lists.size > 0) numberTasks(context)
       return {
         records: outcomes.map(({ record, outcome }) => ({ record, outcome })),
         // The last write is taken back first.

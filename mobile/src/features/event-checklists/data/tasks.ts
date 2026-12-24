@@ -11,12 +11,14 @@ import {
   calendarEvents,
   checklistItems,
   db,
+  getTaskOrder,
   ID_PADDING,
   inArray,
   personalEvents,
   readTaskOwner,
   sql,
   subscribeToTableChanges,
+  type TaskOrder,
   type TaskOwner,
   trackTableChanges,
   userCalendars,
@@ -123,13 +125,27 @@ function readOwnerOnce(row: Row): Owner {
   return owner
 }
 
-/**
- * Its place when it has no position: after the others, in the order of an older
- * version. `saveTaskPositionsAtStart` gives one to each task, so this only shows when
- * it failed.
- */
+/** Without a position it comes after the others, in the order of an older version. */
 const placeOf = ({ position, order }: Row): string =>
   position ?? `~${String(Math.max(order, 0)).padStart(16, "0")}`
+
+const compareText = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0
+
+const byInteger = (a: Found, b: Found): number =>
+  a.row.order - b.row.order || compareText(a.id, b.id)
+
+/**
+ * The list of a class or an event as the version before sorted it: by `order`, except
+ * a class that the school made again. Its tasks come from several lists, and each one
+ * has an `order` of its own.
+ */
+function compareAsBefore(tasks: readonly Found[]): typeof byInteger {
+  const lists = new Set(tasks.map(({ row }) => row.eventUid.trim()))
+  return lists.size === 1
+    ? byInteger
+    : (a, b) => compareText(a.position, b.position) || byInteger(a, b)
+}
 
 const toTask =
   (eventUid: string | null) =>
@@ -144,8 +160,14 @@ const toTask =
     position: row.position,
   })
 
-/** Reads and finds every task. `readTasks` keeps the answer. */
-export function loadTasks(reader: Reader = db): TaskBook {
+/**
+ * Reads and finds every task. `readTasks` keeps the answer. With "integer", each list
+ * has the order that the version before showed.
+ */
+export function loadTasks(
+  reader: Reader = db,
+  order: TaskOrder = getTaskOrder(),
+): TaskBook {
   const rows = reader.select().from(checklistItems).all()
   const eventRows: EventRow[] =
     rows.length === 0 ? [] : reader.select().from(personalEvents).all()
@@ -172,14 +194,17 @@ export function loadTasks(reader: Reader = db): TaskBook {
   const byEvent = new Map(
     [...groups].map(([uid, own]) => [
       uid,
-      own.sort(compareTasks).map(toTask(uid)),
+      own
+        .sort(order === "integer" ? compareAsBefore(own) : compareTasks)
+        .map(toTask(uid)),
     ]),
   )
+  const withoutOwner =
+    order === "integer"
+      ? [...matched.withoutOwner].sort(byInteger)
+      : matched.withoutOwner
   return {
-    tasks: [
-      ...[...byEvent.values()].flat(),
-      ...matched.withoutOwner.map(toTask(null)),
-    ],
+    tasks: [...[...byEvent.values()].flat(), ...withoutOwner.map(toTask(null))],
     byEvent,
     classRows:
       byEvent.size === 0
