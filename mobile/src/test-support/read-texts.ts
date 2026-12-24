@@ -7,12 +7,12 @@ export function readTexts(node: TestInstance): string[] {
       .map((child) => (typeof child === "string" ? child : textOf(child)))
       .join("")
   const isText = (one: TestInstance) => one.type === "Text"
+  const isInsideText = (one: TestInstance) => {
+    let { parent } = one
+    while (parent && !isText(parent)) parent = parent.parent
+    return parent !== null
+  }
   return node
     .queryAll(isText)
-    .filter((one) => {
-      let { parent } = one
-      while (parent && !isText(parent)) parent = parent.parent
-      return parent === null
-    })
-    .map(textOf)
+    .flatMap((one) => (isInsideText(one) ? [] : [textOf(one)]))
 }

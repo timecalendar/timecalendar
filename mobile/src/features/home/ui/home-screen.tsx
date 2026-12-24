@@ -83,6 +83,20 @@ const STICKY_BAR_HEIGHT = 52
 const HEADER_ACTIONS_CLEARANCE =
   HEADER_ICON_BUTTON_SIZE * 2 + Spacing.one + Spacing.half + Spacing.two
 
+/** The setup fills the page and does not scroll, unless a line stands above it. */
+const isSetupAlone = (
+  { mode }: HomeScreenController,
+  lines: ReturnType<typeof useHomeAccountLines>,
+) => mode === "setup" && lines.isEmpty
+
+/** On iOS the header already keeps the page under the status bar. */
+const getTopInset = (safeTop: number, compactHeight: boolean) =>
+  Platform.OS === "ios"
+    ? compactHeight
+      ? Spacing.half
+      : Spacing.one
+    : safeTop + (compactHeight ? Spacing.one : Spacing.two)
+
 // The Home tab root:
 // Open clean arrival header + full-width real Calendar preview surface on top,
 // flowing into TimeCalendar's native grouped canvas (#F2F2F7 light / #000 dark)
@@ -128,9 +142,7 @@ export function HomeScreen() {
     ],
   })
   const accountLines = useHomeAccountLines()
-  const hasAccountLines = accountLines.isPaused || accountLines.offer !== null
-  const setup = home.mode === "setup"
-  const fillsPage = setup && !hasAccountLines
+  const fillsPage = isSetupAlone(home, accountLines)
   const tasks = useHomeTaskUndo()
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
@@ -138,11 +150,7 @@ export function HomeScreen() {
   const compactHeight = !isPane && heightClass === "short"
   const topInset = isPane
     ? Spacing.two
-    : ios
-      ? compactHeight
-        ? Spacing.half
-        : Spacing.one
-      : safeInsets.top + (compactHeight ? Spacing.one : Spacing.two)
+    : getTopInset(safeInsets.top, compactHeight)
   const scrollsUnderHeader = !isPane && ios
   const [scrollY] = useState(() => new Animated.Value(0))
   const stickyOpacity = scrollY.interpolate({

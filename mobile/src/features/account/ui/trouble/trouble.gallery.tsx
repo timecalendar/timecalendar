@@ -12,7 +12,12 @@ import { ScrollView, StyleSheet, View } from "react-native"
 
 import { FilterChipRow } from "@/components/chrome"
 import type { GalleryMeta, GalleryStory } from "@/design/gallery"
-import { AccountProvider } from "@/features/account/data"
+import {
+  AccountProvider,
+  type AccountSession,
+  type SignInResult,
+} from "@/features/account/data"
+import { AccountContent } from "@/features/account/ui/account-content"
 import type { DeviceKind } from "@/features/account/ui/shared/device"
 import { Spacing } from "@/theme"
 
@@ -31,6 +36,7 @@ const meta: GalleryMeta<object> = {
   stories: [
     "Stopped",
     "StoppedTablet",
+    "Session",
     "RefusedItems",
     "Offers",
     "Home",
@@ -42,9 +48,11 @@ export default meta
 
 function Scene({
   scene,
+  session,
   children,
 }: {
   scene: Partial<StandInScene>
+  session?: Partial<AccountSession>
   children: ReactNode
 }) {
   const [client] = useState(() => createStandInClient(scene))
@@ -54,6 +62,7 @@ function Scene({
         client,
         identity: IDENTITIES.google,
         signIn: () => Promise.resolve("unavailable"),
+        ...session,
       }}
     >
       {children}
@@ -64,9 +73,12 @@ function Scene({
 /** Chips that pick one scene. */
 function Scenes<Name extends string>({
   names,
+  isPage = false,
   children,
 }: {
   names: readonly [Name, ...Name[]]
+  /** The scene scrolls by itself. */
+  isPage?: boolean
   children: (name: Name) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -85,9 +97,13 @@ function Scenes<Name extends string>({
           onPress: () => setPicked(label),
         }))}
       />
-      <ScrollView contentContainerStyle={styles.page}>
-        {children(shown)}
-      </ScrollView>
+      {isPage ? (
+        children(shown)
+      ) : (
+        <ScrollView contentContainerStyle={styles.page}>
+          {children(shown)}
+        </ScrollView>
+      )}
     </View>
   )
 }
@@ -119,6 +135,50 @@ export const Stopped: Story = {
 export const StoppedTablet: Story = {
   name: "gallery.account.trouble.story.stoppedTablet",
   render: () => stopped("tablet"),
+}
+
+const ended = (result: SignInResult | null) => ({
+  signInStatus: { method: null, result },
+})
+const SESSIONS = {
+  google: {},
+  apple: { identity: IDENTITIES.apple },
+  appleHidden: { identity: IDENTITIES.appleHidden },
+  email: { identity: IDENTITIES.email },
+  offline: ended("offline"),
+  wrongClock: ended("wrongClock"),
+  unavailable: ended("unavailable"),
+  failed: ended("failed"),
+} satisfies Record<string, Partial<AccountSession>>
+
+/** The whole account screen once the session has ended. */
+export const Session: Story = {
+  name: "gallery.account.trouble.story.session",
+  render: () => (
+    <Scenes
+      names={[
+        "google",
+        "apple",
+        "appleHidden",
+        "email",
+        "offline",
+        "wrongClock",
+        "unavailable",
+        "failed",
+      ]}
+      isPage
+    >
+      {(name) => (
+        <Scene
+          key={name}
+          scene={{ state: STATES.sessionEnded }}
+          session={SESSIONS[name]}
+        >
+          <AccountContent />
+        </Scene>
+      )}
+    </Scenes>
+  ),
 }
 
 export const RefusedItems: Story = {
@@ -154,6 +214,7 @@ function HomeFixture() {
 const HOME = {
   sessionEnded: { state: STATES.sessionEnded },
   updateRequired: { state: STATES.updateRequired },
+  accountDeleted: { state: STATES.accountDeleted },
   deletedHere: { state: STATES.upToDate, offers: OFFERS.slice(0, 1) },
   deletedElsewhere: { state: STATES.upToDate, offers: OFFERS.slice(1) },
   both: { state: STATES.sessionEnded, offers: OFFERS },
@@ -167,6 +228,7 @@ export const Home: Story = {
         "both",
         "sessionEnded",
         "updateRequired",
+        "accountDeleted",
         "deletedHere",
         "deletedElsewhere",
       ]}

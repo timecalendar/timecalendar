@@ -3,7 +3,7 @@ import type { Href } from "expo-router"
 import { useTranslation } from "react-i18next"
 
 import { ListRow, ListSection } from "@/design"
-import { isTooLong } from "@/features/account/data/refused"
+import { getRefusedText } from "@/features/account/data/refused"
 
 /** The items the account refused, by name, and what the student can do. */
 export function RefusedRows({
@@ -22,9 +22,7 @@ export function RefusedRows({
       {items.map((item) => {
         const row = {
           label: item.name,
-          subtitle: isTooLong(item)
-            ? t("account.leaving.refused.tooLong")
-            : t("account.trouble.notSynced"),
+          subtitle: t(getRefusedText(item)),
           testID: `${testID}-${item.record}`,
         }
         const href = getHref?.(item)

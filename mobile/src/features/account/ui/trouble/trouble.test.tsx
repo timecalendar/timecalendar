@@ -44,9 +44,10 @@ async function open(
   ui: ReactElement,
   client: StandInClient,
   identity: AccountSession["identity"] = IDENTITIES.google,
+  session: Partial<AccountSession> = {},
 ) {
   const view = await render(
-    <AccountProvider value={{ client, identity, signIn }}>
+    <AccountProvider value={{ client, identity, signIn, ...session }}>
       {ui}
     </AccountProvider>,
   )
@@ -84,25 +85,61 @@ describe("when sync stops", () => {
     },
   )
 
-  it.each(["offline", "wrongClock", "unavailable", "failed"] as const)(
-    "says that the edits are safe when the sign-in ends with %s",
-    async (result) => {
-      signIn.mockResolvedValue(result)
+  it.each([
+    ["offline", /No internet connection/],
+    ["wrongClock", /Check your phone.s date and time/],
+    ["unavailable", /Sign-in is unavailable right now/],
+    ["failed", /Your changes stay on this phone. Try again./],
+  ] as const)(
+    "says why signing in again ended with %s",
+    async (result, text) => {
       const client = createStandInClient({ state: STATES.sessionEnded })
-      await open(<Stopped status="sessionEnded" />, client)
-      await press("account-sign-in-again")
-      expect(
-        screen.getByText(/Your changes stay on this phone. Try again./),
-      ).toBeOnTheScreen()
+      await open(<Stopped status="sessionEnded" />, client, undefined, {
+        signInStatus: { method: null, result },
+      })
+      expect(screen.getByText(text)).toBeOnTheScreen()
+      expect(screen.queryByText(/without an account/)).toBeNull()
     },
   )
 
-  it("says nothing when the student closes the sign-in page", async () => {
-    signIn.mockResolvedValue("closed")
+  it.each(["closed", "signedIn"] as const)(
+    "says nothing more after %s",
+    async (result) => {
+      const client = createStandInClient({ state: STATES.sessionEnded })
+      await open(<Stopped status="sessionEnded" />, client, undefined, {
+        signInStatus: { method: null, result },
+      })
+      expect(screen.queryByTestId("account-sign-in-again-problem")).toBeNull()
+    },
+  )
+
+  it("waits for the page of the sign-in, and forgets its result on leaving", async () => {
+    const clearSignInResult = jest.fn()
     const client = createStandInClient({ state: STATES.sessionEnded })
-    await open(<Stopped status="sessionEnded" />, client)
-    await press("account-sign-in-again")
-    expect(screen.queryByTestId("account-sign-in-again-problem")).toBeNull()
+    const view = await open(
+      <Stopped status="sessionEnded" />,
+      client,
+      undefined,
+      { signInStatus: { method: "google", result: null }, clearSignInResult },
+    )
+    expect(
+      screen.getByTestId("account-sign-in-again").props.accessibilityState,
+    ).toMatchObject({ busy: true })
+    clearSignInResult.mockClear()
+    await view.unmount()
+    expect(clearSignInResult).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers the three ways when the phone does not know the last one", async () => {
+    const client = createStandInClient({ state: STATES.sessionEnded })
+    await open(<Stopped status="sessionEnded" />, client, null, {
+      signInStatus: { method: null, result: "offline" },
+    })
+    for (const method of ["apple", "google", "email"])
+      expect(screen.getByTestId(`account-sign-in-${method}`)).toBeOnTheScreen()
+    expect(screen.queryByTestId("account-sign-in-again")).toBeNull()
+    // Said once, by the buttons.
+    expect(screen.getAllByText(/No internet connection/)).toHaveLength(1)
   })
 
   it("starts an account lost by our server again, through the joining sheet", async () => {
@@ -145,6 +182,15 @@ describe("the refused items", () => {
       withRefused([...REFUSED, refusedFor("invalid")]),
     )
     expect(screen.getByText("2 items are not synced.")).toBeOnTheScreen()
+  })
+
+  it.each([
+    ["account_full", /^Your account is full\./],
+    ["too_many_calendars", /^Your account already has 30 calendars\./],
+    ["invalid", "Not synced. Edit it to try again."],
+  ] as const)("says what to do about %s", async (reason, text) => {
+    await open(<RefusedContent />, withRefused([refusedFor(reason)]))
+    expect(screen.getByText(text)).toBeOnTheScreen()
   })
 
   it("does not ask the student to correct a calendar that our server does not take yet", async () => {
@@ -303,6 +349,47 @@ describe("the line of Home about the pause", () => {
     await open(<Home />, client)
     await act(() => client.show({ state: STATES.upToDate }))
     expect(screen.queryByTestId("home-sync-paused")).toBeNull()
+  })
+})
+
+describe("the line of Home about an account deleted from another device", () => {
+  const line = () => screen.queryByTestId("home-account-deleted")
+
+  it("stays until it is closed, also after the app is opened again", async () => {
+    const client = homeWith(STATES.accountDeleted, OFFERS)
+    const view = await open(<Home />, client, null)
+    expect(
+      screen.getByText(
+        "This account was deleted. Your data stays on this device.",
+      ),
+    ).toBeOnTheScreen()
+    await view.unmount()
+
+    const again = await open(<Home />, client, null)
+    await press("home-account-deleted-close")
+    expect(client.calls).toEqual([["closeAccountDeleted"]])
+    expect(line()).toBeNull()
+    await again.unmount()
+
+    await open(<Home />, client, null)
+    expect(line()).toBeNull()
+  })
+
+  it("is closed for the account screen too", async () => {
+    const client = homeWith(STATES.accountDeleted)
+    await open(<Home />, client, null)
+    await press("home-account-deleted-close")
+    expect(client.getState().status).toBe("signedOut")
+  })
+
+  it("stays when the phone refuses to write", async () => {
+    const client = homeWith(STATES.accountDeleted)
+    jest
+      .spyOn(client, "closeAccountDeleted")
+      .mockRejectedValue(new Error("disk full"))
+    await open(<Home />, client, null)
+    await press("home-account-deleted-close")
+    expect(line()).toBeOnTheScreen()
   })
 })
 

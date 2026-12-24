@@ -788,13 +788,32 @@ describe("what Home says about the account", () => {
     "notStarted",
     "itemsRefused",
     "upToDate",
-    "accountDeleted",
   ] as const)("says nothing when %s", async (status) => {
     setDay()
     await openHome({ state: STATES[status] })
     expect(screen.queryByTestId("home-sync-paused")).toBeNull()
     expect(screen.queryByTestId("home-offered-text")).toBeNull()
+    expect(screen.queryByTestId("home-account-deleted")).toBeNull()
   })
+
+  it.each([
+    ["en", "This account was deleted. Your data stays on this device."],
+    ["fr", "Ce compte a été supprimé. Vos données restent sur cet appareil."],
+  ])(
+    "in %s, says once that the account was deleted",
+    async (language, text) => {
+      await i18n.changeLanguage(language)
+      setDay()
+      await openHome({ state: STATES.accountDeleted })
+      expect(screen.getByText(text)).toBeOnTheScreen()
+      // The day stays readable under it.
+      expect(screen.getByTestId("home-event-phys")).toBeOnTheScreen()
+      await act(async () => {
+        fireEvent.press(screen.getByTestId("home-account-deleted-close"))
+      })
+      expect(screen.queryByText(text)).toBeNull()
+    },
+  )
 
   it("offers a deleted text back, with the day still under it", async () => {
     setDay()
@@ -805,6 +824,14 @@ describe("what Home says about the account", () => {
       fireEvent.press(screen.getByTestId("home-offered-text-restore"))
     })
     expect(screen.queryByText(/Dentiste/)).toBeNull()
+  })
+
+  it("says that the account was deleted on a phone without a timetable", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    await openHome({ state: STATES.accountDeleted })
+    expect(screen.getByTestId("home-account-deleted")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-setup")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", true)
   })
 
   it("says both on a phone without a timetable, and lets the page scroll", async () => {

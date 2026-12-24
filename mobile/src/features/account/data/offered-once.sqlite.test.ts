@@ -2,6 +2,7 @@
 import type {
   Download,
   OfferedText,
+  SyncMemory,
   SyncOperation,
 } from "@timecalendar/client-core/sync"
 import { OFFERS } from "@timecalendar/client-core/sync/testing"
@@ -57,5 +58,29 @@ describe("the line about a deleted text", () => {
     await write({ do: "erase", parts: ["download"] })
     expect(readLines()).toEqual([])
     expect(readDevice().offers).toHaveLength(1)
+  })
+})
+
+describe("the line about an account deleted from another device", () => {
+  it("is still there after a kill, and closed for good", async () => {
+    const memory: SyncMemory = {
+      status: "deleted",
+      account: "account-1",
+      server: "https://api.example.test",
+      epoch: "epoch-1",
+      position: 3,
+      restores: [],
+      format: 1,
+      lastSyncAt: null,
+      stopped: null,
+      lastError: null,
+      countDifference: null,
+    }
+    await write({ do: "remember", memory })
+    expect(readDevice().memory?.status).toBe("deleted")
+
+    // What the contract asks of `closeAccountDeleted`.
+    await write({ do: "erase", parts: ["memory"] })
+    expect(readDevice().memory).toBeNull()
   })
 })

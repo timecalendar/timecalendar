@@ -20,6 +20,14 @@ export const SCREEN_TEXTS = {
       ],
       itemsRefused: ["1 élément est trop long pour être synchronisé.", "Voir"],
     },
+    session: {
+      google: [
+        "Vous étiez connecté avec Google : lea.m@example.fr",
+        "Synchronisation en pause depuis le 12 mars",
+        "Se reconnecter",
+        "Se déconnecter",
+      ],
+    },
     "refused-items": [
       "Dentiste",
       "Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs.",
@@ -35,6 +43,9 @@ export const SCREEN_TEXTS = {
     home: {
       sessionEnded: ["8:12 · Synchronisation en pause"],
       updateRequired: ["8:12 · Synchronisation en pause"],
+      accountDeleted: [
+        "Ce compte a été supprimé. Vos données restent sur cet appareil.",
+      ],
       deletedHere: [
         "« Dentiste » a été supprimé, mais vous l’aviez modifié sur un autre appareil.",
         "Restaurer",
@@ -61,6 +72,14 @@ export const SCREEN_TEXTS = {
       ],
       itemsRefused: ["1 item is too long to sync.", "View"],
     },
+    session: {
+      google: [
+        "You were signed in with Google: lea.m@example.fr",
+        "Sync paused since 12 March",
+        "Sign in again",
+        "Sign out",
+      ],
+    },
     "refused-items": [
       "Dentiste",
       "Too long to sync. Shorten it to find it elsewhere.",
@@ -74,6 +93,9 @@ export const SCREEN_TEXTS = {
     home: {
       sessionEnded: ["8:12 · Sync paused"],
       updateRequired: ["8:12 · Sync paused"],
+      accountDeleted: [
+        "This account was deleted. Your data stays on this device.",
+      ],
       deletedHere: [
         "“Dentiste” was deleted, but you had changed it on another device.",
         "Restore",

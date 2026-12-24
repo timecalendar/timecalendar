@@ -12,6 +12,7 @@ import {
 import { Button, ThemedText } from "@/design"
 import { useAccount } from "@/features/account/data"
 import { useOffers } from "@/features/account/data/use-client-list"
+import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
 import { isSameItem, useOfferSentence, useRestore } from "./use-restore"
@@ -20,7 +21,7 @@ const openAccount = () => router.push("/account")
 
 /** What Home says about the account: two lines at most, and most often none. */
 export function useHomeAccountLines() {
-  const { state } = useAccount()
+  const { state, client } = useAccount()
   const offers = useOffers()
   const { problem, restore, close } = useRestore()
   // Meanwhile another device may have brought the text back.
@@ -28,11 +29,18 @@ export function useHomeAccountLines() {
     problem && offers?.some((one) => isSameItem(one, problem.offer))
       ? problem
       : null
+  // The student has to do something. A problem on our side is not one.
+  const isPaused =
+    state.status === "sessionEnded" || state.status === "updateRequired"
+  const isDeleted = state.status === "accountDeleted"
+  const offer = told?.offer ?? offers?.find(({ closed }) => !closed) ?? null
   return {
-    // The student has to do something. A problem on our side is not one.
-    isPaused:
-      state.status === "sessionEnded" || state.status === "updateRequired",
-    offer: told?.offer ?? offers?.find(({ closed }) => !closed) ?? null,
+    isEmpty: !isPaused && !isDeleted && offer === null,
+    isPaused,
+    /** From another device. Said until the student closes it. */
+    isDeleted,
+    closeDeleted: () => closeDeleted(client),
+    offer,
     problem: told?.reason ?? null,
     restore,
     close,
@@ -51,10 +59,11 @@ export function HomeAccountLines({
   updatedText: string | undefined
   style?: StyleProp<ViewStyle>
 }) {
-  if (!lines.isPaused && !lines.offer) return null
+  if (lines.isEmpty) return null
   return (
     <View style={style}>
       {lines.isPaused ? <SyncPausedLine updatedText={updatedText} /> : null}
+      {lines.isDeleted ? <DeletedLine close={lines.closeDeleted} /> : null}
       {lines.offer ? <OfferLine {...lines} offer={lines.offer} /> : null}
     </View>
   )
@@ -85,6 +94,26 @@ function SyncPausedLine({ updatedText }: { updatedText: string | undefined }) {
         </ThemedText>
       </View>
     </Pressable>
+  )
+}
+
+function DeletedLine({ close }: { close: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <View testID="home-account-deleted">
+      <ThemedText type="callout">
+        {t("account.leaving.deletedElsewhere")}
+      </ThemedText>
+      <View style={styles.actions}>
+        <Button
+          variant="text"
+          size="small"
+          label={t("account.leaving.close")}
+          onPress={close}
+          testID="home-account-deleted-close"
+        />
+      </View>
+    </View>
   )
 }
 

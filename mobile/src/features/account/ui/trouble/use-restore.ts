@@ -32,9 +32,8 @@ export function useRestore() {
     } catch (error) {
       recordUnknownError(error, "account/offered-text")
       setProblem({ offer, reason: "failed" })
-    } finally {
-      isRunning.current = false
     }
+    isRunning.current = false
   }
 
   const restore = (offer: NamedOffer) =>

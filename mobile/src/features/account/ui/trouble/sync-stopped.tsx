@@ -1,6 +1,6 @@
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { router } from "expo-router"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
@@ -15,12 +15,16 @@ import {
 import { useAccount } from "@/features/account/data"
 import { isTooLong } from "@/features/account/data/refused"
 import { useRefused } from "@/features/account/data/use-client-list"
+import { SignInButtons } from "@/features/account/ui/session/sign-in-buttons"
+import {
+  isProblem,
+  PROBLEMS,
+} from "@/features/account/ui/session/sign-in-problem"
 import { useFormatDay } from "@/features/account/ui/shared/day"
 import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
-import { recordUnknownError } from "@/firebase"
 import { Spacing } from "@/theme"
 
 type In<S extends SignedInState["status"]> = Extract<
@@ -107,39 +111,37 @@ function SessionEnded({
   device: string
 }) {
   const { t } = useTranslation()
-  const { identity, signIn } = useAccount()
-  const [step, setStep] = useState<"idle" | "running" | "failed">("idle")
+  const { identity, signIn, signInStatus, clearSignInResult } = useAccount()
+  const { method: running, result } = signInStatus
 
-  const signInAgain = async (method: Parameters<typeof signIn>[0]) => {
-    setStep("running")
-    try {
-      const result = await signIn(method)
-      const isFine = result === "signedIn" || result === "closed"
-      setStep(isFine ? "idle" : "failed")
-    } catch (error) {
-      recordUnknownError(error, "account/sign-in-again")
-      setStep("failed")
-    }
+  // Said once: not again when the student comes back to the screen.
+  useEffect(() => clearSignInResult, [clearSignInResult])
+
+  const getProblem = () => {
+    // The last button says its own problems.
+    if (!identity || !isProblem(result)) return undefined
+    // "Continue without an account" is no way out here.
+    return result === "failed"
+      ? t("account.trouble.signInFailed", { device })
+      : t(PROBLEMS[result])
   }
 
   return (
     <Notice
       since={state.since}
-      problem={
-        step === "failed"
-          ? t("account.trouble.signInFailed", { device })
-          : undefined
-      }
+      problem={getProblem()}
       action={
         identity ? (
           <Button
             variant="filled"
             label={t("account.trouble.signInAgain")}
-            busy={step === "running"}
-            onPress={() => void signInAgain(identity.method)}
+            busy={running !== null}
+            onPress={() => void signIn(identity.method)}
             testID="account-sign-in-again"
           />
-        ) : null
+        ) : (
+          <SignInButtons />
+        )
       }
     >
       {t("account.trouble.sessionEnded", { device })}

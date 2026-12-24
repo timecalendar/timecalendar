@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next"
 import type { StyleProp, TextStyle } from "react-native"
 
 import { ThemedText } from "@/design"
-import { isTooLong } from "@/features/account/data/refused"
+import { getRefusedText } from "@/features/account/data/refused"
 import { useRefused } from "@/features/account/data/use-client-list"
 
 export type AccountItem =
@@ -43,11 +43,7 @@ export function AccountItemNotice({
       style={style}
       testID="account-item-notice"
     >
-      {t(
-        isTooLong(refused)
-          ? "account.leaving.refused.tooLong"
-          : "account.trouble.notSynced",
-      )}
+      {t(getRefusedText(refused))}
     </ThemedText>
   )
 }

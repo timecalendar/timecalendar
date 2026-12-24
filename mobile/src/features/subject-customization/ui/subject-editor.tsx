@@ -38,7 +38,7 @@ import {
   pageBlockStyle,
   TextField,
 } from "@/design"
-import { AccountItemNotice } from "@/features/account/ui/trouble"
+import { AccountItemNotice } from "@/features/account/ui/trouble/item-notice"
 import {
   useExamOverrideActions,
   useExamOverrides,
