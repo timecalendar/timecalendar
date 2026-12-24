@@ -305,12 +305,12 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox-webkit
 
     # With a cache hit the browser download is skipped; the system
     # dependencies are not cached and always install.
-    - name: Install Playwright Chromium
-      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium
+    - name: Install Playwright browsers
+      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
 
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e

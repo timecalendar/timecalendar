@@ -1,0 +1,264 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"b2eb6a9e-4234-40e1-a287-11355092391c\",\"token\":\"tok_kept\",\"name\":\"BUT GEA groupe 3\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-04T07:00:00.000Z\"},{\"id\":\"d0e14726-ec7a-433b-89f6-4b10b301ec7a\",\"token\":\"tok_server_forgot\",\"name\":\"Ancienne promo\",\"color\":\"#3B82F6\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"day\",\"sidebarOpen\":true},\"eventCache\":{\"tok_kept\":{\"events\":[{\"uid\":\"a-2\",\"title\":\"Algorithmique\",\"start\":\"2026-11-10T08:00:00.000Z\",\"end\":\"2026-11-10T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-3\",\"title\":\"DS Physique\",\"start\":\"2026-11-12T08:00:00.000Z\",\"end\":\"2026-11-12T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-4\",\"title\":\"Anglais\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"td\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":true},{\"uid\":\"a-9\",\"title\":\"Journée d’intégration\",\"start\":\"2026-11-06T08:00:00.000Z\",\"end\":\"2026-11-06T10:00:00.000Z\",\"allDay\":true,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":\"Rendez-vous à 9 h\",\"teachers\":[\"Mme Martin\"],\"tags\":[{\"name\":\"Obligatoire\",\"color\":\"#00AA00\"}],\"canceled\":false}],\"syncedAt\":\"2026-11-04T07:00:00.000Z\"},\"tok_server_forgot\":{\"events\":[{\"uid\":\"o-1\",\"title\":\"Compta\",\"start\":\"2026-11-09T08:00:00.000Z\",\"end\":\"2026-11-09T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{\"anglais\":{\"rawTitle\":\"Anglais\",\"emoji\":\"🌍\"}},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "b2eb6a9e-4234-40e1-a287-11355092391c",
+        "token": "tok_kept",
+        "name": "BUT GEA groupe 3",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-04T07:00:00.000Z"
+      },
+      {
+        "id": "d0e14726-ec7a-433b-89f6-4b10b301ec7a",
+        "token": "tok_server_forgot",
+        "name": "Ancienne promo",
+        "color": "#3B82F6",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "day",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_kept": {
+        "events": [
+          {
+            "uid": "a-2",
+            "title": "Algorithmique",
+            "start": "2026-11-10T08:00:00.000Z",
+            "end": "2026-11-10T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-3",
+            "title": "DS Physique",
+            "start": "2026-11-12T08:00:00.000Z",
+            "end": "2026-11-12T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-4",
+            "title": "Anglais",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "td",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": true
+          },
+          {
+            "uid": "a-9",
+            "title": "Journée d’intégration",
+            "start": "2026-11-06T08:00:00.000Z",
+            "end": "2026-11-06T10:00:00.000Z",
+            "allDay": true,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": "Rendez-vous à 9 h",
+            "teachers": ["Mme Martin"],
+            "tags": [
+              {
+                "name": "Obligatoire",
+                "color": "#00AA00"
+              }
+            ],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-04T07:00:00.000Z"
+      },
+      "tok_server_forgot": {
+        "events": [
+          {
+            "uid": "o-1",
+            "title": "Compta",
+            "start": "2026-11-09T08:00:00.000Z",
+            "end": "2026-11-09T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {
+      "anglais": {
+        "rawTitle": "Anglais",
+        "emoji": "🌍"
+      }
+    },
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": [
+    {
+      "uid": "a-4",
+      "title": "🌍 Anglais",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "td",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": true,
+      "key": "b2eb6a9e-4234-40e1-a287-11355092391c:a-4:2026-11-04T08:00:00.000Z",
+      "calendarId": "b2eb6a9e-4234-40e1-a287-11355092391c",
+      "calendarName": "BUT GEA groupe 3",
+      "calendarColor": "#E91E63",
+      "originalTitle": "Anglais",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-9",
+      "title": "Journée d’intégration",
+      "start": "2026-11-06T08:00:00.000Z",
+      "end": "2026-11-06T10:00:00.000Z",
+      "allDay": true,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": "Rendez-vous à 9 h",
+      "teachers": ["Mme Martin"],
+      "tags": [
+        {
+          "name": "Obligatoire",
+          "color": "#00AA00"
+        }
+      ],
+      "canceled": false,
+      "key": "b2eb6a9e-4234-40e1-a287-11355092391c:a-9:2026-11-06T08:00:00.000Z",
+      "calendarId": "b2eb6a9e-4234-40e1-a287-11355092391c",
+      "calendarName": "BUT GEA groupe 3",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "o-1",
+      "title": "Compta",
+      "start": "2026-11-09T08:00:00.000Z",
+      "end": "2026-11-09T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d0e14726-ec7a-433b-89f6-4b10b301ec7a:o-1:2026-11-09T08:00:00.000Z",
+      "calendarId": "d0e14726-ec7a-433b-89f6-4b10b301ec7a",
+      "calendarName": "Ancienne promo",
+      "calendarColor": "#3B82F6",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-2",
+      "title": "Algorithmique",
+      "start": "2026-11-10T08:00:00.000Z",
+      "end": "2026-11-10T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "b2eb6a9e-4234-40e1-a287-11355092391c:a-2:2026-11-10T08:00:00.000Z",
+      "calendarId": "b2eb6a9e-4234-40e1-a287-11355092391c",
+      "calendarName": "BUT GEA groupe 3",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-3",
+      "title": "DS Physique",
+      "start": "2026-11-12T08:00:00.000Z",
+      "end": "2026-11-12T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "b2eb6a9e-4234-40e1-a287-11355092391c:a-3:2026-11-12T08:00:00.000Z",
+      "calendarId": "b2eb6a9e-4234-40e1-a287-11355092391c",
+      "calendarName": "BUT GEA groupe 3",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "keyword",
+        "autoDetected": true,
+        "isOverridden": false,
+        "matchedKeyword": "ds"
+      }
+    }
+  ]
+}

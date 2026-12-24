@@ -8,7 +8,7 @@ import RadioGroup from "@mui/material/RadioGroup"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import type { ExamScope } from "../store/subjectReducers"
+import type { ExamScope } from "../store/workspaceEdits"
 
 export type SessionScopeDialogUIProps = {
   open: boolean

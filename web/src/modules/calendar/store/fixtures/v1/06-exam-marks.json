@@ -1,0 +1,313 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"a8fd468a-4f24-433c-90c8-542229d0a209\",\"token\":\"tok_exams\",\"name\":\"L2 Physique\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{\"tok_exams\":{\"events\":[{\"uid\":\"a-1\",\"title\":\"Algorithmique\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-2\",\"title\":\"Algorithmique\",\"start\":\"2026-11-10T08:00:00.000Z\",\"end\":\"2026-11-10T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-3\",\"title\":\"DS Physique\",\"start\":\"2026-11-12T08:00:00.000Z\",\"end\":\"2026-11-12T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-4\",\"title\":\"Anglais\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"td\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":true},{\"uid\":\"a-5\",\"title\":\"Partiel de chimie\",\"start\":\"2026-11-20T08:00:00.000Z\",\"end\":\"2026-11-20T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-6\",\"title\":\"Partiel de chimie\",\"start\":\"2026-11-21T08:00:00.000Z\",\"end\":\"2026-11-21T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"a-7\",\"title\":\"Optique\",\"start\":\"2026-11-22T08:00:00.000Z\",\"end\":\"2026-11-22T10:00:00.000Z\",\"allDay\":false,\"type\":\"exam\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{},\"examOverrides\":{\"forcedUids\":[\"a-1\",\"a-6\"],\"dismissedUids\":[\"a-3\",\"no-longer-in-the-timetable\"],\"forcedSubjects\":[\"anglais\"],\"dismissedSubjects\":[\"partiel de chimie\"]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "a8fd468a-4f24-433c-90c8-542229d0a209",
+        "token": "tok_exams",
+        "name": "L2 Physique",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_exams": {
+        "events": [
+          {
+            "uid": "a-1",
+            "title": "Algorithmique",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-2",
+            "title": "Algorithmique",
+            "start": "2026-11-10T08:00:00.000Z",
+            "end": "2026-11-10T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-3",
+            "title": "DS Physique",
+            "start": "2026-11-12T08:00:00.000Z",
+            "end": "2026-11-12T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-4",
+            "title": "Anglais",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "td",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": true
+          },
+          {
+            "uid": "a-5",
+            "title": "Partiel de chimie",
+            "start": "2026-11-20T08:00:00.000Z",
+            "end": "2026-11-20T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-6",
+            "title": "Partiel de chimie",
+            "start": "2026-11-21T08:00:00.000Z",
+            "end": "2026-11-21T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "a-7",
+            "title": "Optique",
+            "start": "2026-11-22T08:00:00.000Z",
+            "end": "2026-11-22T10:00:00.000Z",
+            "allDay": false,
+            "type": "exam",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {},
+    "examOverrides": {
+      "forcedUids": ["a-1", "a-6"],
+      "dismissedUids": ["a-3", "no-longer-in-the-timetable"],
+      "forcedSubjects": ["anglais"],
+      "dismissedSubjects": ["partiel de chimie"]
+    }
+  },
+  "events": [
+    {
+      "uid": "a-1",
+      "title": "Algorithmique",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-1:2026-11-03T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "manual-occurrence",
+        "autoDetected": false,
+        "isOverridden": true
+      }
+    },
+    {
+      "uid": "a-4",
+      "title": "Anglais",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": true,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-4:2026-11-04T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "manual-subject",
+        "autoDetected": false,
+        "isOverridden": true
+      }
+    },
+    {
+      "uid": "a-2",
+      "title": "Algorithmique",
+      "start": "2026-11-10T08:00:00.000Z",
+      "end": "2026-11-10T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-2:2026-11-10T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "a-3",
+      "title": "DS Physique",
+      "start": "2026-11-12T08:00:00.000Z",
+      "end": "2026-11-12T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-3:2026-11-12T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "dismissed-occurrence",
+        "autoDetected": true,
+        "isOverridden": true,
+        "matchedKeyword": "ds"
+      }
+    },
+    {
+      "uid": "a-5",
+      "title": "Partiel de chimie",
+      "start": "2026-11-20T08:00:00.000Z",
+      "end": "2026-11-20T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-5:2026-11-20T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "dismissed-subject",
+        "autoDetected": true,
+        "isOverridden": true,
+        "matchedKeyword": "partiel"
+      }
+    },
+    {
+      "uid": "a-6",
+      "title": "Partiel de chimie",
+      "start": "2026-11-21T08:00:00.000Z",
+      "end": "2026-11-21T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-6:2026-11-21T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "manual-occurrence",
+        "autoDetected": true,
+        "isOverridden": true,
+        "matchedKeyword": "partiel"
+      }
+    },
+    {
+      "uid": "a-7",
+      "title": "Optique",
+      "start": "2026-11-22T08:00:00.000Z",
+      "end": "2026-11-22T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "a8fd468a-4f24-433c-90c8-542229d0a209:a-7:2026-11-22T08:00:00.000Z",
+      "calendarId": "a8fd468a-4f24-433c-90c8-542229d0a209",
+      "calendarName": "L2 Physique",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": true,
+        "source": "server-type",
+        "autoDetected": true,
+        "isOverridden": false
+      }
+    }
+  ]
+}

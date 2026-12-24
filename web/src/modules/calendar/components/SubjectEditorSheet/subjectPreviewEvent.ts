@@ -1,4 +1,5 @@
 import type { SubjectExamOverride } from "@timecalendar/client-core/exams"
+import { cutTitle } from "../../business/longTitles"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -17,7 +18,7 @@ export function buildSubjectPreviewEvent(
   subject: DistinctSubject,
   { customTitle, color, emoji, examRule }: SubjectPreviewFields,
 ): WorkspaceEvent {
-  const title = formatSubjectDisplayTitle(subject.rawTitle, {
+  const title = formatSubjectDisplayTitle(cutTitle(subject.rawTitle), {
     rawTitle: subject.rawTitle,
     customTitle: customTitle.trim() || undefined,
     emoji: emoji || undefined,

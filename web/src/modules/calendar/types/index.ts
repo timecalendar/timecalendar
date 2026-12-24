@@ -68,6 +68,12 @@ export type SyncedCalendar = {
   events: CalendarEventData[]
 }
 
+/** A calendar just created by the server, with its first sync. */
+export type CreatedCalendar = {
+  token: string
+  synced: SyncedCalendar[]
+}
+
 /** A calendar the student added to the workspace. */
 export type SavedCalendar = {
   /** Local id, stable across renames. */

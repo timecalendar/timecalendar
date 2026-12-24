@@ -6,8 +6,9 @@ import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore } from "../../store/calendarStore"
-import { EMPTY_WORKSPACE } from "../../store/workspaceReducers"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
+import { createMemoryBackend } from "../../store/workspaceBackend"
+import { openTestWorkspace } from "../../testing/workspace"
 import type { AddCalendarTab } from "../../types"
 import { AddCalendarDialog } from "./AddCalendarDialog"
 
@@ -47,9 +48,8 @@ const renderDialog = (initialTab: AddCalendarTab) => {
   return { onAdded, onClose, user: userEvent.setup() }
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+beforeEach(async () => {
+  await openTestWorkspace()
   pointApiAtTestServer()
 })
 
@@ -119,6 +119,34 @@ describe("AddCalendarDialog — iCal link", () => {
     })
     expect(calendars[0]).not.toHaveProperty("schoolName")
     expect(eventCache.newtoken123?.events).toHaveLength(1)
+  })
+
+  it("stays open, with what was typed, when the browser cannot save", async () => {
+    vi.spyOn(console, "error").mockReturnValue()
+    const backend = createMemoryBackend()
+    await openTestWorkspace(backend)
+    backend.transaction = () =>
+      Promise.reject(new DOMException("full", "QuotaExceededError"))
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, () =>
+        HttpResponse.json({ token: "newtoken123" }),
+      ),
+      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+    )
+    const { user, onAdded, onClose } = renderDialog("ical")
+    const link = screen.getByRole("textbox", { name: /Lien iCal/ })
+    await user.type(link, "https://ent.example.com/cal.ics")
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().failure).toEqual({ reason: "full" }),
+    )
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(link).toHaveValue("https://ent.example.com/cal.ics")
+    expect(useWorkspaceStore.getState().calendars).toEqual([])
   })
 
   it("shows the API failure in an alert", async () => {

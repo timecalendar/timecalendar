@@ -6,11 +6,12 @@ import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import {
   isCalendarLimitReached,
   MAX_CALENDARS,
-} from "../../store/workspaceReducers"
+} from "../../store/workspaceDefaults"
 import type { AddCalendarTab } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalImport } from "./IcalImport"
@@ -33,12 +34,13 @@ export function AddCalendarDialog({
   initialTab = "school",
 }: AddCalendarDialogProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()
   const limitReached = useWorkspaceStore(isCalendarLimitReached)
 
   const done: CalendarAddedHandler = (calendar, synced) => {
-    toast.success(t("addCalendar.added", { name: calendar.name }))
+    toast.success(savedMessage(t("addCalendar.added", { name: calendar.name })))
     onAdded(calendar, synced)
     onClose()
   }
