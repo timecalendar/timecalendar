@@ -8,6 +8,7 @@ import {
   tieActions,
   type WorkspaceActions,
 } from "../store/calendarStore"
+import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
 import type { Task } from "./tasks"
 
@@ -21,8 +22,15 @@ type Typed = { text: string; actions: WorkspaceActions }
 type Draft = Typed & {
   task: Task
   place: string
-  saving?: Promise<boolean>
+  saving?: { text: string; done: Promise<boolean> }
+  /** Its id once saved, when another tab removed the task meanwhile. */
+  newId: string
 }
+
+/** The tasks of an event can also be edited in the page. */
+const isOfEvent = ({ place, task: { owner } }: Draft, event: WorkspaceEvent) =>
+  place === event.key ||
+  ("personalEvent" in owner && owner.personalEvent === event.personalId)
 
 /** What a list that closes has saved, and what it could not. */
 export type LeftTexts = {
@@ -51,24 +59,34 @@ export function useTaskEditing() {
       if (drafts.current.delete(id)) publish()
     }
 
-    /** False when it is not saved: the text stays in its field. */
+    /**
+     * Saves the last text of a task, after the one that is being saved. False
+     * when it is not saved: the text stays in its field.
+     */
     const save = async (id: string): Promise<boolean> => {
       const draft = drafts.current.get(id)
       if (!draft) return true
-      const { task, text } = draft
+      const { task, text, saving } = draft
+      if (saving) {
+        const saved = await saving.done
+        return saving.text === text ? saved : save(id)
+      }
       if (cleanTaskText(text) === task.text) {
         cancel(id)
         return true
       }
       if (validateTaskText(text)) return false
-      draft.saving ??= draft.actions.saveTaskText(task, text).then((saved) => {
+      const write = async () => {
+        const saved = await draft.actions.saveTaskText(task, text, draft.newId)
         delete draft.saving
-        if (saved === null) return false
-        // Not when the student went on typing meanwhile.
-        if (draft.text === text) cancel(id)
+        if (!saved?.value) return false
+        draft.task = { ...task, text: cleanTaskText(text) }
+        // Not when the student went on typing, or gave it up, meanwhile.
+        if (draft.text === text && drafts.current.get(id) === draft) cancel(id)
         return true
-      })
-      return draft.saving
+      }
+      draft.saving = { text, done: write() }
+      return draft.saving.done
     }
 
     /** Null when it is not saved: the text goes back to its field. */
@@ -95,6 +113,7 @@ export function useTaskEditing() {
           place: placeKeyOf(place),
           text: task.text,
           actions: tieActions(),
+          newId: newId(),
         })
         publish()
       },
@@ -114,6 +133,28 @@ export function useTaskEditing() {
       newTextOf: (event: WorkspaceEvent) =>
         newTexts.current.get(event.key)?.text ?? "",
       add,
+      /**
+       * Saves what is being typed for an event before it is removed, so that its
+       * tasks go, and come back, with their last text. Says what could not be
+       * saved: the event must stay then.
+       */
+      saveAll: async (
+        event: WorkspaceEvent,
+      ): Promise<"notSaved" | "tooLong" | null> => {
+        const own = [...drafts.current].filter(([, draft]) =>
+          isOfEvent(draft, event),
+        )
+        const typed = newTexts.current.get(event.key)?.text ?? ""
+        const all = [...own.map(([, { text }]) => text), typed]
+        if (all.some((text) => validateTaskText(text) === "textTooLong"))
+          return "tooLong"
+        for (const [id, { text }] of own) {
+          if (validateTaskText(text)) cancel(id)
+          else if (!(await save(id))) return "notSaved"
+        }
+        const isAdded = validateTaskText(typed) || (await add(event))
+        return isAdded ? null : "notSaved"
+      },
       /** Saves what was being typed in a list that closes. */
       leave: async (place: TaskPlace): Promise<LeftTexts> => {
         const left: LeftTexts = { added: null, hasTooLong: false }

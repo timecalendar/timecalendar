@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react"
+import Box from "@mui/material/Box"
+import { useEffect, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import type { EventSelection } from "../../business/useEventSelection"
@@ -8,6 +9,7 @@ import type { WorkspaceTasks } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
@@ -51,9 +53,17 @@ export function PersonalEventDialogs({
     if (removed) closeEvent()
   }, [removed, closeEvent])
 
+  const [isRemoving, setRemoving] = useState(false)
+  const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
+    const unsaved = await taskEditing.saveAll(shown)
+    if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
+    return unsaved ? null : workspaceActions.removePersonalEvent(id)
+  }
   const remove = async () => {
-    if (!event?.personalId) return
-    const saved = await workspaceActions.removePersonalEvent(event.personalId)
+    if (!event?.personalId || isRemoving) return
+    setRemoving(true)
+    const saved = await removeWithTasks(event, event.personalId)
+    setRemoving(false)
     if (!saved) return
     closeEvent()
     toast.success(savedMessage(t("personalEvents.removed")), {
@@ -74,12 +84,15 @@ export function PersonalEventDialogs({
         onRemove={() => void remove()}
         tasks={
           event && (
-            <EventTasks
-              key={event.key}
-              event={event}
-              tasks={tasks.tasksOf(event)}
-              editing={taskEditing}
-            />
+            // Nothing is typed in tasks that are on their way out.
+            <Box inert={isRemoving}>
+              <EventTasks
+                key={event.key}
+                event={event}
+                tasks={tasks.tasksOf(event)}
+                editing={taskEditing}
+              />
+            </Box>
           )
         }
       />
