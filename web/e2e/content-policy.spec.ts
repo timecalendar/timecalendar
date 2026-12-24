@@ -308,6 +308,8 @@ test("a report leaves a count in the log, and nothing of the address", async ({
   const server = spawn(process.execPath, [".output/server/index.mjs"], {
     env: {
       ...process.env,
+      // As in production: with CI set, the server dies without a clean stop.
+      CI: "",
       PORT: String(port),
       HOST: "127.0.0.1",
       VITE_BACKEND_URL: MOCK_BACKEND_URL,
