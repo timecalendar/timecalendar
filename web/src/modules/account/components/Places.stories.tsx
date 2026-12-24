@@ -76,7 +76,11 @@ export const DeletedElsewhere: Story = {
 export const DeletedElsewhereEnglishDark = inEnglishDark(DeletedElsewhere)
 
 export const AccountDeleted: Story = {
-  args: { scene: { state: { status: "accountDeleted", isDataKept: false } } },
+  args: {
+    scene: {
+      state: { status: "accountDeleted", isDataKept: false, setAside: null },
+    },
+  },
 }
 export const AccountDeletedEnglishDark = inEnglishDark(AccountDeleted)
 

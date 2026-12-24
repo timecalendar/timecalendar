@@ -26,16 +26,19 @@ import {
   type SyncStorage,
 } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
+import { isExpired } from "../../../src/sync/engine/offers"
 import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import { getCommonPoint } from "./commonPoint"
 import {
   checkAdded,
+  checkCopyKept,
   checkEnded,
   checkNotAdded,
   checkOffers,
   checkQuestion,
   checkUntouched,
+  type Copy,
   isSameDump,
   type Joining,
 } from "./joining"
@@ -1045,7 +1048,7 @@ export class World {
     const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
-    if (joining.setAside) device.copy = joining.setAside
+    if (joining.setAside) device.copy = joining.setAside.dump
     if (isRefused) return checkNotAdded(joining)
     checkAdded(
       joining,
@@ -1077,6 +1080,7 @@ export class World {
     const old = device.account
     const leave = await this.#prepareLeaving(device, "joined")
     const before = await this.#read(device)
+    const earlierCopy = await this.#readSetAside(device)
     const dump = this.#readAccount(account)
     const deleted = new Set(this.server.readDeleted(String(account)))
     const accounts = this.#describeAccounts()
@@ -1109,8 +1113,13 @@ export class World {
       account: dump,
       deleted,
       setAside: await this.#readSetAside(device),
+      earlierCopy,
+      isCopyOver:
+        earlierCopy !== null &&
+        isExpired(earlierCopy.savedAt, this.#now + device.clock * MINUTE),
       addressOf: (token) => this.#addresses.get(token) ?? token,
     }
+    if (!isJoined || isOurs) checkCopyKept(joining)
     return { step, joining, isJoined, leave }
   }
 
@@ -1126,10 +1135,12 @@ export class World {
   }
 
   /** The copy, read as the student would put it back. */
-  async #readSetAside({ disk }: Device): Promise<Dump | null> {
-    if (!(await disk.storage.read([])).setAside) return null
+  async #readSetAside({ disk }: Device): Promise<Copy | null> {
+    const { setAside } = await disk.storage.read([])
+    if (!setAside) return null
     const { storage } = await this.#openDisk([...disk.log, [{ do: "putBack" }]])
-    return toDump((await storage.read("all")).records)
+    const { records } = await storage.read("all")
+    return { savedAt: setAside.savedAt, dump: toDump(records) }
   }
 
   /** Something happens while the sheet is on the screen. */

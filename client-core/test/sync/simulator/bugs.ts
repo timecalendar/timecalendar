@@ -452,6 +452,38 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "copyReplaced",
+    what: "[Add], or a joining without a question, replaces the copy that is already set aside",
+    research: [],
+    patches: [
+      [`${COMPARISON}/compare.ts`, "isFull && !device.setAside", "isFull"],
+    ],
+  },
+  {
+    name: "copyKept",
+    what: "[Do not add] leaves an older copy in the place of the data that it takes away",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "const copy: SyncOperation[] = hasOwn",
+        "const copy: SyncOperation[] = hasOwn && !device.setAside",
+      ],
+    ],
+  },
+  {
+    name: "copyUnsaid",
+    what: "the sheet does not say that a copy would be replaced",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "replaces: hasOwn ? device.setAside : null",
+        "replaces: null",
+      ],
+    ],
+  },
+  {
     name: "movedApart",
     what: "two copies of a device send the same moved edit under two ids",
     research: [],
