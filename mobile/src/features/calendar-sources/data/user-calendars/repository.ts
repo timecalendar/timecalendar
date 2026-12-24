@@ -136,20 +136,28 @@ const isOwnName = (
 
 /**
  * Adds a calendar. One that is already here is shown again, as the server has it, but
- * a name that belongs to the student stays.
+ * a name that belongs to the student stays. `ownName`: the one they just typed, when
+ * the server did not get it.
  */
-export async function upsert(calendar: UserCalendar): Promise<void> {
-  db.transaction((tx) => addCalendar(tx, calendar))
+export async function upsert(
+  calendar: UserCalendar,
+  ownName?: string,
+): Promise<void> {
+  db.transaction((tx) => addCalendar(tx, calendar, ownName))
 }
 
-function addCalendar(tx: Transaction, calendar: UserCalendar): void {
+function addCalendar(
+  tx: Transaction,
+  calendar: UserCalendar,
+  ownName = calendar.name,
+): void {
   const present = tx
     .select()
     .from(userCalendars)
     .where(eq(userCalendars.id, calendar.id))
     .get()
-  const { name } =
-    present && isOwnName(present, hasOwnNames(tx)) ? present : calendar
+  const name =
+    present && isOwnName(present, hasOwnNames(tx)) ? present.name : ownName
   writeStudentEdits(
     [
       {
@@ -181,7 +189,8 @@ export async function isAvailableAgain(
 /**
  * The name to send when the student imports the link of this calendar again: everyone
  * who has the calendar reads it. So never the name that belongs to the student, only
- * the last one the server had. Nothing when that one is not known.
+ * the last one the server had, and an empty one when that one is not known. Nothing
+ * when the calendar is gone from this phone.
  */
 export async function nameToShare(
   subscriptionId: string,
@@ -190,7 +199,7 @@ export async function nameToShare(
     const row = readSubscription(tx, subscriptionId)
     if (!row) return undefined
     if (row.serverName !== null) return row.serverName
-    return isOwnName(row, hasOwnNames(tx)) ? undefined : row.name
+    return isOwnName(row, hasOwnNames(tx)) ? "" : row.name
   })
 }
 
@@ -211,6 +220,7 @@ const readSubscription = (tx: Transaction, subscriptionId: string) =>
 export async function addAgain(
   subscriptionId: string,
   calendar: UserCalendar,
+  ownName?: string,
 ): Promise<"added" | "availableAgain"> {
   return db.transaction((tx) => {
     const missing = readSubscription(tx, subscriptionId)
@@ -222,7 +232,7 @@ export async function addAgain(
       .get()
     // Another calendar of this phone already has this link: it stays as it is.
     if (!missing || (holder && holder.subscriptionId !== subscriptionId)) {
-      addCalendar(tx, calendar)
+      addCalendar(tx, calendar, ownName)
       return "added"
     }
     writeStudentEdits(

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { getSchools } from "@/modules/school/data/queries/schools"
+import { openWorkspace } from "../../store/calendarStore"
 import type { CalendarRefresh } from "../../types"
 import {
   createCalendarFn,
@@ -120,11 +121,17 @@ export type CreateCalendarInput = {
   schoolId?: string
 }
 
+/** In an account the name is the student's own: others can share this calendar. */
+const createCalendar = async ({ name, ...input }: CreateCalendarInput) => {
+  const { backend } = await openWorkspace()
+  return createCalendarFn({
+    data: backend.account || !name ? input : { ...input, name },
+  })
+}
+
 /** Creates a calendar from an iCal link; returns its token and first events. */
 export function useCreateCalendarMutation() {
-  return useMutation({
-    mutationFn: (data: CreateCalendarInput) => createCalendarFn({ data }),
-  })
+  return useMutation({ mutationFn: createCalendar })
 }
 
 export type ImportSchoolGroupsInput = {
@@ -140,7 +147,7 @@ export function useImportSchoolGroupsMutation() {
       const { url } = await getSchoolGroupsIcalUrlFn({
         data: { schoolId, groups },
       })
-      return createCalendarFn({ data: { url, name, schoolId } })
+      return createCalendar({ url, name, schoolId })
     },
   })
 }

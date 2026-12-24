@@ -61,10 +61,16 @@ const loseOne = () =>
     }),
   )
 
-const createdAs = (token: string) =>
+const createdAs = (token: string) => {
+  const created = vi.fn()
   server.use(
-    http.post(`${TEST_API_URL}/calendars`, () => HttpResponse.json({ token })),
+    http.post(`${TEST_API_URL}/calendars`, async ({ request }) => {
+      created(await request.json())
+      return HttpResponse.json({ token })
+    }),
   )
+  return created
+}
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -214,13 +220,17 @@ describe("a calendar that the server no longer has", () => {
     })
     await addCalendars()
     loseOne()
-    createdAs(ADDED_AGAIN)
+    const created = createdAs(ADDED_AGAIN)
     const user = await openPage()
     await importLink(user, await openAddAgain(user))
 
     expect(await screen.findByText(`« Nom ${MISSING} » ajouté`)).toBeVisible()
     expect(state().calendars[0]?.token).toBe(ADDED_AGAIN)
     expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull()
+    // Its name is the student's own: others can share the new calendar.
+    expect(created).toHaveBeenCalledExactlyOnceWith(
+      expect.not.objectContaining({ name: expect.anything() as unknown }),
+    )
   })
 
   it("is not replaced once it is available again", async () => {

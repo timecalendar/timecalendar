@@ -17,9 +17,11 @@ const PLACES = [
   "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
-  // Removing or renaming a calendar of an account sends nothing. Without an account the
-  // requests and the names are as before: `requests.test.tsx`.
+  // Removing or renaming a calendar of an account sends nothing, and importing one does
+  // not send the name. Without an account the requests and the names are as before:
+  // `requests.test.tsx` and `import-name.test.tsx`.
   "features/calendar-sources/data/user-calendars/actions.ts",
+  "features/calendar-sources/data/user-calendars/add-calendar.ts",
   "features/calendar-sources/data/user-calendars/rename.ts",
   // The question before it is deleted. Without an account it does not speak of one:
   // tested beside the screen.

@@ -278,6 +278,8 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   bring the rest.
 - A live calendar also has `calendar`, what the server knows about it: `id`, `token`, `name`, `schoolName`, `schoolId`,
   `lastUpdatedAt`, `createdAt`. It is null when the server no longer has it. Never the school address.
+  Its `name` is the shared one, empty for a calendar imported in an account. Every screen shows the name of the
+  subscription, Activity included.
 - A deleted record has `"deleted": true` in place of `fields`, and may have `discarded`. A calendar that was merged has
   `mergedInto`, the id that stays.
 
