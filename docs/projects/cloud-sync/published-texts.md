@@ -47,8 +47,8 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE08 | Server logs | 15 days | D10 today. Outside, by hand: platform repository |
 | RE09 | Account and content, unused | 24 months | D10 today. Constant of T17 |
 | RE10 | Warning before that | 30 days | D10 today. Constant of T17 |
-| RE11 | Text of a deleted item | 30 days | D10 today. Constant of T20 |
-| RE12 | Memory of accepted changes | 180 days | D10 today. Constant of T20 |
+| RE11 | Text of a deleted item | 30 days | Compared today: `RETENTION_DELETED_ITEM_TEXTS_DAYS` |
+| RE12 | Memory of accepted changes | 180 days | Compared today: `RETENTION_ACCEPTED_CHANGES_DAYS` |
 | RE13 | Random id of a deleted account | 400 days | D10 today. Constant of T17 |
 | RE14 | Encrypted backups | 30 days | D10 today. Outside, by hand: platform repository (T37) |
 | RE15 | Proof of deletion | 40 days | D10 today. Outside, by hand: platform repository (T37) |

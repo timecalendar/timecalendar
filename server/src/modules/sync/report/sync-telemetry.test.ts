@@ -1,0 +1,149 @@
+import { fork } from "node:child_process"
+import { join } from "node:path"
+import type {
+  FixtureRequest,
+  Left,
+} from "modules/sync/report/sync-telemetry.fixture"
+import { SyncModule } from "modules/sync/sync.module"
+import createTestModule from "test-utils/create-test-module"
+import {
+  createAccount,
+  eventChange,
+  requestOf,
+  type TestAccount,
+} from "test-utils/sync/sync-state"
+import { DataSource } from "typeorm"
+
+// The fixture compiles a part of the server in a process of its own.
+jest.setTimeout(90_000)
+
+/** No other text of the server looks like it. */
+const MARK = "Zanzibar"
+const BROKEN = `${MARK} breaks Postgres`
+
+const runFixture = (database: string, requests: FixtureRequest[]) =>
+  new Promise<Left & { output: string }>((resolve, reject) => {
+    const child = fork(join(__dirname, "sync-telemetry.fixture.ts"), [], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        SYNC_FIXTURE_DATABASE: database,
+        SYNC_FIXTURE_REQUESTS: JSON.stringify(requests),
+        TS_NODE_TRANSPILE_ONLY: "true",
+        OTEL_ENABLED: "false",
+      },
+      execArgv: [
+        "--require",
+        "ts-node/register",
+        "--require",
+        "tsconfig-paths/register",
+      ],
+      silent: true,
+    })
+    let output = ""
+    let left: Left | undefined
+    for (const stream of [child.stdout, child.stderr])
+      stream?.on("data", (chunk: Buffer) => {
+        output += chunk.toString()
+      })
+    child.once("message", (message: Left) => {
+      left = message
+    })
+    child.once("error", reject)
+    child.once("exit", (code) => {
+      if (!left || left.error)
+        return reject(new Error(`${left?.error ?? code}\n${output}`))
+      resolve({ ...left, output })
+    })
+  })
+
+/** Every place of a request where a student or a school may have written. */
+const requestsWithMark = (account: TestAccount): FixtureRequest[] => {
+  const event = eventChange("one", "event", {
+    title: MARK,
+    description: `${MARK} description`,
+    location: `${MARK} ${"x".repeat(500)}`,
+    [`new_${MARK}`]: MARK,
+  })
+  const subject = {
+    ...event,
+    id: "subject",
+    kind: "subject",
+    // The id of a subject is the title that the school gave.
+    record: `${MARK} subject`,
+    set: { rawTitle: MARK, note: MARK, color: MARK },
+  }
+  const good = requestOf(account, [event, subject])
+  const send = (body: unknown) => ({
+    subject: account.subject,
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  })
+  return [
+    send(good),
+    // The same again, from memory.
+    send(good),
+    send(requestOf(account, [{ ...event, id: "kind", kind: MARK }])),
+    send(requestOf(account, [{ ...event, id: "form", record: { MARK } }])),
+    send(requestOf(account, [eventChange("broken", "e", { title: BROKEN })])),
+    // Cut just after the mark, then with something wrong before it.
+    send(`{"account": "${account.id}", "changes": "${MARK}`),
+    send(`{"account": ${MARK}}`),
+    send({ ...good, sentAt: MARK }),
+    { ...send(good), subject: "somebody-else" },
+  ]
+}
+
+describe("a text of a student", () => {
+  it("stays out of the logs, the traces, the metrics, the queues and the errors", async () => {
+    const module = await createTestModule({ imports: [SyncModule] })
+    const dataSource = module.get(DataSource)
+    const account = await createAccount(dataSource)
+    // Postgres then repeats the whole row in its error.
+    await dataSource.query(
+      `ALTER TABLE "sync_record" ADD CONSTRAINT "CHK_fixture"
+       CHECK ("fields" ->> 'title' IS DISTINCT FROM '${BROKEN}')`,
+    )
+    const [{ database }] = await dataSource.query(
+      `SELECT current_database() AS "database"`,
+    )
+    const url = new URL(process.env.DATABASE_URL!)
+    url.pathname = `/${database}`
+
+    let left: Awaited<ReturnType<typeof runFixture>>
+    try {
+      left = await runFixture(url.href, requestsWithMark(account))
+    } finally {
+      await dataSource.query(
+        `ALTER TABLE "sync_record" DROP CONSTRAINT "CHK_fixture"`,
+      )
+    }
+
+    expect(left.statuses).toEqual([200, 200, 200, 200, 500, 400, 400, 400, 404])
+    // The test sees what it looks for: the student gets the text back.
+    expect(left.answers[0]).toContain(MARK)
+
+    const { traces, metrics, logs, redis, output } = left
+    // Each place holds what the server says of these requests.
+    expect(output).toContain("Postgres refused a query (23514)")
+    expect(output).toContain("ok (200)")
+    expect(traces).toContain("/v1/sync")
+    expect(traces).toContain("sync_record")
+    expect(metrics).toContain("sync")
+    expect(redis).toContain("rl:sync:")
+
+    for (const [place, text] of Object.entries({
+      traces,
+      metrics,
+      logs,
+      redis,
+      output,
+    })) {
+      expect([place, text.includes(MARK)]).toEqual([place, false])
+      // Nor who the student is.
+      expect([place, text.includes(account.id)]).toEqual([place, false])
+    }
+    expect(left.answers[4]).toBe(
+      '{"statusCode":500,"message":"Internal server error"}',
+    )
+  })
+})

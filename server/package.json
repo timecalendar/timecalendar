@@ -65,6 +65,7 @@
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/testing": "^11.2.12",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
     "@openfeature/core": "^1.12.0",
     "@openfeature/nestjs-sdk": "^0.2.7",
@@ -146,6 +147,7 @@
     "rootDir": "src",
     "testRegex": ".*\\.(spec|test)\\.ts$",
     "transform": {
+      "/client-core/.+\\.ts$": "./test-utils/client-core-transform.js",
       "^.+\\.ts$": "ts-jest",
       "^.+\\.m?js$": [
         "babel-jest",
