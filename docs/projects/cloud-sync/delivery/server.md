@@ -6,8 +6,8 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | building from `177b211f` | 1 | | | R1, before the merge |
-| T50 corrections | T50 | building from `main` | 1 | | | short check |
+| T51 | none | building, corrections and T49 to take in | 1 | #745 | | R1, before the merge |
+| T50 corrections | T50 | proofs read, checks green on `da15758d` | 1 | #749 | | short check running |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | ready, starts when a place is free | | | | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
