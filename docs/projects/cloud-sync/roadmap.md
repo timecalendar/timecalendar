@@ -223,9 +223,9 @@ What was done, and what is left, is in the [receipt of the setup](delivery/setup
 
 - [x] Four private buckets at Cloudflare R2, two per environment: backups with expiry after 30 days, and deletion records
   with expiry after 40 days. A key opens one bucket only. *Agent, 2026-12-24.* Used by T17 and T37.
-- [ ] Two `age` key pairs, as in `platform/docs/backup-strategy.md`. Public halves in the platform repository. The
-  production private key stays offline, on the owner's laptop and on paper. The preprod private key goes to a
-  protected GitHub environment, so that the restore workflow can run. *Owner, 10 minutes.* Used by T37.
+- [x] Two `age` key pairs, as in `platform/docs/backup-strategy.md`. Public halves in the platform repository. The
+  production private key stays with the owner, in two copies, never in GitHub or the cluster. The preprod private key is
+  in a protected GitHub environment, so that the restore workflow can run. *Owner, 2026-12-24.* Used by T37.
 - [x] For each environment: a database user that can only read, and a key that can only write the backups. For the
   preprod restore workflow: a key that can read the preprod backups, and a database user that can create and remove
   a separate database. *Agent, on the model of `<sister-app>-restore-drill.yml`.* Used by T37.
@@ -235,8 +235,8 @@ What was done, and what is left, is in the [receipt of the setup](delivery/setup
 - [x] Three students with an email and a password on the preprod realm, stored as `PREPROD_STUDENT_1` to
   `PREPROD_STUDENT_3` in the GitHub secrets of the TimeCalendar repository and on the machine that runs the
   agents. They are never used to test a deletion. *Agent.* Used by T39 and the QA of E03 and E04.
-- [ ] Agents can use an iPhone simulator on the Mac mini, with a TimeCalendar preview build and a development
-  build. *Owner, 15 minutes.* Used by the QA of T55 and T56, and of E01 and E03. Without it, the iPhone
+- [x] Agents can use an iPhone simulator on the Mac mini, with a TimeCalendar preview build and a development
+  build. *Agent, 2026-12-24.* Used by the QA of T55 and T56, and of E01 and E03. Without it, the iPhone
   journeys wait for the owner's first session on real phones, and each epic says so.
 
 About 3 hours of the owner in total, most of it in the consoles of Apple and Google.

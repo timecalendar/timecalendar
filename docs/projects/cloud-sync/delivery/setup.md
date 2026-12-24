@@ -20,6 +20,8 @@ does that on preprod, after the reviews R2 and R7 and their repairs.
 | Sessions of the website | A Valkey of their own on preprod. In production the secret is ready and the Valkey is not deployed |
 | Backup storage | Four buckets, one key for each, and one key that only reads preprod |
 | Backup database users | One per environment. It reads its own database and nothing else |
+| Backup keys | Two `age` key pairs, public halves in the platform repository. They are post-quantum, so they need age 1.3.0 or newer |
+| iPhone simulator | An iPhone 17 with iOS 27.0 on the Mac mini, a preview and a development build of `d9d7d40e5`, and Maestro 2.8.0. The steps are in the README of the simulator folder on that Mac |
 | Test students | `PREPROD_STUDENT_1` to `PREPROD_STUDENT_3`, each a JSON with `email` and `password` |
 
 Decided on the way:
@@ -48,12 +50,11 @@ a new Apple key. The key that hashes the deletion records must never change.
 | Deletion record written and removed with the address the server receives | pass | pass |
 | Each R2 key refused on the other buckets | pass | pass |
 | Backup user reads, and is refused a change and the other environment | pass | pass |
+| Preview build on the simulator: Maestro taps through the welcome screens, and the schools of preprod appear | pass | |
 | Restart of the login server for other products | | about 1,100 requests in two restarts, none failed |
 
 ## Left
 
-- The two `age` key pairs (owner, 10 minutes).
-- An iPhone simulator for the agents (owner).
 - On the preprod realm: Apple with a real address, a refresh after a shortened idle limit, the withdrawal at Apple, and the mail to a
   hidden address with its final text.
 - The next image of the theme, for #788.
