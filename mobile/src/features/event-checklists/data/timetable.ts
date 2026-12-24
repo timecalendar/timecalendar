@@ -8,13 +8,14 @@ import {
 import {
   calendarEvents,
   db,
+  notInArray,
   type SavedClass,
   type Transaction,
   trackTableChanges,
   userCalendars,
 } from "@/db"
 
-export type Reader = Pick<Transaction, "select">
+export type Reader = Pick<Transaction, "select" | "selectDistinct">
 
 export type StudentClass = TimetableClass & { end: string }
 
@@ -53,6 +54,32 @@ export function loadTimetable(reader: Reader = db): StudentTimetable {
     calendars,
   }
 }
+
+/** The calendars that show at least one class. */
+export const readShownCalendars = (reader: Reader): ReadonlySet<string> =>
+  new Set(
+    reader
+      .selectDistinct({ id: calendarEvents.userCalendarId })
+      .from(calendarEvents)
+      .all()
+      .map(({ id }) => id),
+  )
+
+/** Is there a calendar that shows no class: empty, or not loaded yet? */
+export const hasEmptyCalendar = (reader: Reader): boolean =>
+  reader
+    .select({ id: userCalendars.id })
+    .from(userCalendars)
+    .where(
+      notInArray(
+        userCalendars.id,
+        reader
+          .selectDistinct({ id: calendarEvents.userCalendarId })
+          .from(calendarEvents),
+      ),
+    )
+    .limit(1)
+    .all().length > 0
 
 /** The copy a task keeps of the class that has this id now. Null when none has. */
 export function copyPresentClass(

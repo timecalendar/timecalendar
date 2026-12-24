@@ -69,6 +69,64 @@ describe("one sync", () => {
     expect(state.status).toBe("upToDate")
   })
 
+  it("sends the edits of a new item right behind its creation", async () => {
+    const other = task("Another task", "other")
+    const rows = [
+      row({ id: "other", kind: "task", record: "other", fields: ["text"] }),
+      row({ id: "creation", action: "create", fields: Object.keys(FIELDS) }),
+      row({ id: "between", kind: "task", record: "other", fields: ["done"] }),
+      row({ id: "title", fields: ["title"] }),
+      row({ id: "color", fields: ["color"] }),
+    ]
+    const device = await createDevice(joined({}, [event(), other], rows))
+    device.answer(page())
+    await device.client.syncNow()
+    expect(device.requests[0]?.changes.map(({ id }) => id)).toEqual([
+      "other",
+      "creation",
+      "title",
+      "color",
+      "between",
+    ])
+  })
+
+  it("sends the values that a calendar only gives back before the edits", async () => {
+    const calendar = (record: string) => ({
+      kind: "calendar",
+      record,
+      fields: { name: "Mine", visible: true, color: "#111111" },
+      calendar: {
+        id: `on-server-${record}`,
+        token: `token-${record}`,
+        name: "L3 Info",
+        schoolName: null,
+        lastUpdatedAt: iso(NOW),
+        createdAt: iso(NOW),
+      },
+    })
+    const ofCalendar = (record: string, more: Parameters<typeof row>[0]) =>
+      row({ kind: "calendar", record, ...more })
+    const rows = [
+      ofCalendar("again", {
+        id: "creation",
+        action: "create",
+        fields: ["name", "visible"],
+      }),
+      ofCalendar("again", { id: "edit", fields: ["color"] }),
+      ofCalendar("known", { id: "given back", at: null, fields: ["color"] }),
+    ]
+    const device = await createDevice(
+      joined({}, [calendar("again"), calendar("known")], rows),
+    )
+    device.answer(page())
+    await device.client.syncNow()
+    expect(device.requests[0]?.changes.map(({ id }) => id)).toEqual([
+      "given back",
+      "creation",
+      "edit",
+    ])
+  })
+
   it("never downloads a value over the one that waits here", async () => {
     const waiting = row({ id: "edit" })
     const device = await createDevice(

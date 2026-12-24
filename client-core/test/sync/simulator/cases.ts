@@ -2743,6 +2743,28 @@ const FROM_RANDOM: readonly Case[] = [
     { check: holds("calendar", { color: "#aaaaaa" }) },
   ),
   define(
+    "between pages: a damaged device reads that its new calendar was merged, before the one that stays",
+    script(
+      [CALENDAR, HIDDEN],
+      1,
+      [
+        type(1, "#aaaaaa", calendarColor),
+        sync(1),
+        sync(0),
+        wipe,
+        add(0, 1, 1),
+        add(0),
+        step(0, "loseAnswer"),
+        // The page of the next answer is full, and brings no result.
+        add(1, 1, 2),
+        sync(1),
+        sync(0),
+      ],
+      { page: 2 },
+    ),
+    { check: holds("calendar", { color: "#aaaaaa" }) },
+  ),
+  define(
     "random: a copy sends an edit that a restore took and that came back since",
     script([EVENT], 1, [
       type(0, "typed once"),
@@ -2835,7 +2857,6 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2 },
     ),
-    { accepts: ["sentAgain"] },
   ),
   define(
     "random: a page ends between a deleted event and its task, which was edited here",
@@ -2909,7 +2930,6 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2 },
     ),
-    { accepts: ["forgotten"] },
   ),
   define(
     "random: an event is restored on two devices before the page of its task, done on one of them",
@@ -3082,7 +3102,6 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2 },
     ),
-    { accepts: ["sentAgain"] },
   ),
   define(
     "random: a title is cleared, a restore takes it, and every device is damaged",
@@ -3598,6 +3617,207 @@ const REVIEWED: readonly Case[] = [
   ),
 ]
 
+/**
+ * A new event waits on a phone and on its copy, and the copy types a text. The
+ * account has the text by the creation, and the page of that answer is cut.
+ * `others` are the new events between the creation and the edit in the queue: as
+ * many as the page holds, and the edit itself no longer comes with its creation.
+ */
+const cutOnTheCopy = (
+  more: readonly Action[],
+  {
+    page = 2,
+    others = page - 1,
+    first = [],
+  }: { page?: number; others?: number; first?: readonly Action[] } = {},
+): Script =>
+  script(
+    [EVENT],
+    0,
+    [
+      ...Array.from({ length: 1 + others }, () => add(0)),
+      clone(0),
+      ...first,
+      type(2, "typed on the copy"),
+      step(2),
+      sync(1),
+      ...more,
+    ],
+    { page },
+  )
+const removeData = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+/** Each device that had the event, but the one that typed the text, tells it. */
+const isOffered =
+  (...devices: readonly number[]) =>
+  (end: End) => {
+    for (const d of devices)
+      offers(d, "personalEvent", 0, "typed on the copy")(end)
+  }
+
+const hasTheTextOfTheCopy = ({ accounts: [account = []] }: End) =>
+  demand(
+    account.some(({ fields }) => fields.title === "typed on the copy"),
+    "the text of the copy in the account",
+    account,
+  )
+
+const COPIED_PHONE: readonly Case[] = [
+  define(
+    "copied phone: the page is full after the creation, and the first phone deletes the event",
+    cutOnTheCopy([remove(0), sync(0), sync(1), sync(2)]),
+    { check: isOffered(0, 1, 2) },
+  ),
+  define(
+    "copied phone: the page has room, and the first phone deletes the event",
+    script([EVENT], 0, [
+      add(0),
+      add(0),
+      clone(0),
+      type(2, "typed on the copy"),
+      step(2),
+      sync(1),
+      remove(0),
+      sync(0),
+      sync(1),
+      sync(2),
+    ]),
+    { check: isOffered(0, 1, 2) },
+  ),
+  define(
+    "copied phone: the first phone deletes the event, and the copy is removed before it hears",
+    cutOnTheCopy([remove(0), sync(0), removeData(2)]),
+    { check: isOffered(0, 1) },
+  ),
+  define(
+    "copied phone: the copy is removed, then the first phone deletes the event",
+    cutOnTheCopy([removeData(2), remove(0), sync(0), sync(1)]),
+    { check: isOffered(0, 1) },
+  ),
+  define(
+    "copied phone: the first phone typed an older text, and the copy is removed",
+    cutOnTheCopy([removeData(2), sync(0), sync(1)], {
+      first: [type(0, "older, on the first phone")],
+    }),
+    {
+      check: hasTheTextOfTheCopy,
+    },
+  ),
+  define(
+    "copied phone: the creation fills the page alone, and the first phone deletes the event",
+    cutOnTheCopy([remove(0), sync(0), sync(1), sync(2)], { page: 1 }),
+    { check: isOffered(0, 1, 2) },
+  ),
+  define(
+    "copied phone, far edit: the first phone deletes the event",
+    cutOnTheCopy([remove(0), sync(0), sync(1), sync(2)], { others: 2 }),
+    { check: isOffered(0, 1, 2) },
+  ),
+  define(
+    "copied phone, far edit: the first phone deletes the event, and the copy is removed before it hears",
+    cutOnTheCopy([remove(0), sync(0), removeData(2)], { others: 2 }),
+    { check: isOffered(0, 1) },
+  ),
+  define(
+    "copied phone, far edit: the first phone typed an older text, and the copy is removed",
+    cutOnTheCopy([removeData(2), sync(0), sync(1)], {
+      others: 2,
+      first: [type(0, "older, on the first phone")],
+    }),
+    { check: hasTheTextOfTheCopy },
+  ),
+  define(
+    "copied phone: without a copy, a phone that deletes its own event is offered nothing",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        add(0),
+        type(0, "own"),
+        step(0, "loseAnswer"),
+        sync(1),
+        remove(0),
+        sync(0),
+        sync(1),
+      ],
+      { page: 2 },
+    ),
+    { check: offersNothing(0, 1) },
+  ),
+  define(
+    "copied phone: a time is typed on the copy, whose answer is lost, and the first phone deletes the event",
+    // Seed 20132590, as it was found.
+    script(
+      [EVENT],
+      1,
+      [
+        add(1),
+        add(2),
+        add(3),
+        edit(0, color),
+        clone(3),
+        {
+          ...slow(3, 2, 1, 2),
+          n: 1,
+          fate: "loseRequest",
+        } as Action,
+        step(3),
+        {
+          ...removeDuring(2, 0, 1),
+          e: 1,
+          minutes: 5,
+          fate: "loseAnswer",
+        } as Action,
+      ],
+      { page: 4 },
+    ),
+  ),
+]
+
+/**
+ * A phone was damaged and its student added the calendar again, so it shows two
+ * copies. The account has merged them, and the answer that says so is lost.
+ */
+const twoCopies = (...edits: readonly Action[]): Script =>
+  script([CALENDAR], 1, [
+    { a: "wipe", d: 1 },
+    step(1),
+    add(1),
+    {
+      a: "sync",
+      d: 1,
+      fates: ["ok", "loseAnswer", "loseAnswer", "loseAnswer"],
+    },
+    ...edits,
+  ])
+/** The first copy is the one that was added again, the other one stays. */
+const rename = (copy: "again" | "stays", value: string): Action => ({
+  ...type(1, value),
+  n: copy === "again" ? 0 : 1,
+})
+const COPIED_CALENDAR: readonly Case[] = [
+  define(
+    "two copies: both are renamed, the one that stays first",
+    twoCopies(rename("stays", "first name"), rename("again", "last name")),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+  define(
+    "two copies: both are renamed, the one that stays last",
+    twoCopies(rename("again", "first name"), rename("stays", "last name")),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+  define(
+    "two copies: both are renamed, and another phone renames the calendar in between",
+    twoCopies(
+      rename("stays", "first name"),
+      type(0, "name in between"),
+      sync(0),
+      rename("again", "last name"),
+    ),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+]
+
 /** Every script written by hand, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3608,4 +3828,6 @@ export const CASES: readonly Case[] = [
   ...FROM_RANDOM,
   ...ADDED_AGAIN,
   ...REVIEWED,
+  ...COPIED_PHONE,
+  ...COPIED_CALENDAR,
 ]

@@ -10,7 +10,7 @@ import {
   type RecordRef,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
-import { inArray } from "drizzle-orm"
+import { inArray, notInArray } from "drizzle-orm"
 
 import {
   type Fields,
@@ -21,7 +21,12 @@ import {
   type Row,
   trimmedId,
 } from "./record-kinds"
-import { personalEvents, syncUnknown, userCalendars } from "./schema"
+import {
+  calendarEvents,
+  personalEvents,
+  syncUnknown,
+  userCalendars,
+} from "./schema"
 import type { Writer } from "./write-records"
 
 // The items of this phone as an account names them: the other way round of what
@@ -174,6 +179,13 @@ export function createRowReader(tx: Writer) {
       tx
         .select({ uid: personalEvents.uid })
         .from(personalEvents)
+        // On the same id, a page shows the class.
+        .where(
+          notInArray(
+            trimmedId(personalEvents.uid),
+            tx.select({ uid: calendarEvents.uid }).from(calendarEvents),
+          ),
+        )
         .all()
         .map((event) => event.uid.trim()),
     )

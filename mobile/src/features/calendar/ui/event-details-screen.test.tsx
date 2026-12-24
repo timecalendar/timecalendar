@@ -13,6 +13,7 @@ import { Alert, Platform, Share, StyleSheet } from "react-native"
 import { haptics, PaneProvider } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
 import { type EventDetails, useEventDetails } from "@/features/calendar/data"
+import * as classMarks from "@/features/class-marks/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -253,6 +254,8 @@ function recurring(overrides: Partial<EventDetails> = {}, count = 3) {
   })
 }
 
+const EV_1_START = "2026-06-16T09:00:00.000Z"
+
 function eventDetails(overrides: Partial<EventDetails> = {}): EventDetails {
   return {
     kind: "synced",
@@ -261,7 +264,7 @@ function eventDetails(overrides: Partial<EventDetails> = {}): EventDetails {
     color: "#1E88E5",
     groupColor: "#0D47A1",
     type: "cm",
-    startsAt: new Date("2026-06-16T09:00:00.000Z"),
+    startsAt: new Date(EV_1_START),
     endsAt: new Date("2026-06-16T10:30:00.000Z"),
     allDay: false,
     exportedAt: new Date("2026-06-15T22:00:00.000Z"),
@@ -835,7 +838,9 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("hide", "Hide")
       expect(Alert.alert).not.toHaveBeenCalled()
       expect(screen.queryByTestId("event-details-scope")).toBeNull()
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "ev-1", start: EV_1_START }),
+      )
       expect(hideActions.hideByName).not.toHaveBeenCalled()
       expect(success).toHaveBeenCalledTimes(1)
       expect(back).toHaveBeenCalled()
@@ -856,9 +861,27 @@ describe.each(["ios", "android"] as const)(
       }
       expect(hideActions.hideByUid).not.toHaveBeenCalled()
       await pickScope(view, "Hide", "this")
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "ev-1", start: EV_1_START }),
+      )
       expect(hideActions.hideByName).not.toHaveBeenCalled()
       expect(back).toHaveBeenCalled()
+    })
+
+    it("hides the class that was shown when a refresh gives its id to another", async () => {
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("hide", "Hide")
+      recurring({ title: "English", startsAt: new Date("2026-06-18T07:00Z") })
+      await view.rerender(<EventDetailsScreen />)
+      await pickScope(view, "Hide", "this")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith({
+        uid: "ev-1",
+        title: "Algorithms",
+        start: EV_1_START,
+        location: "Room A1",
+        calendarId: "cal-1",
+      })
     })
 
     it("hides every session of a recurring course", async () => {
@@ -912,7 +935,9 @@ describe.each(["ios", "android"] as const)(
       expect(await menuItems()).toEqual(["Share", "Mark as exam", "Hide"])
       await pressMenuItem("hide", "Hide")
       expect(Alert.alert).not.toHaveBeenCalled()
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.hideByUid).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "ev-1", start: EV_1_START }),
+      )
     })
 
     it("offers Unhide for a hidden event and un-hides uid and name entries", async () => {
@@ -927,7 +952,7 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("unhide", "Unhide event")
       expect(hideActions.showAgain).toHaveBeenCalledWith({
         classes: ["ev-1"],
-        subjects: ["Algorithms"],
+        subjects: ["algorithms"],
       })
       expect(success).toHaveBeenCalledTimes(1)
       expect(back).not.toHaveBeenCalled()
@@ -947,7 +972,7 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("unhide", "Unhide event")
       expect(hideActions.showAgain).toHaveBeenCalledWith({
         classes: [],
-        subjects: ["Algorithms"],
+        subjects: ["algorithms"],
       })
     })
 
@@ -1293,6 +1318,21 @@ describe.each(["ios", "android"] as const)(
       expect(getExams().forcedUids).toEqual([])
       expect(getExams().dismissedUids).toEqual([])
       expect(view.queryByTestId("event-details-exam-badge")).toBeNull()
+    })
+
+    it("marks the class that was shown when a refresh gives its id to another", async () => {
+      const mark = jest.spyOn(classMarks, "setClassExam")
+      recurring()
+      const view = await render(<EventDetailsScreen />)
+      await pressMenuItem("exam-mark", "Mark as exam")
+      recurring({ title: "English", startsAt: new Date("2026-06-18T07:00Z") })
+      await view.rerender(<EventDetailsScreen />)
+      await pickScope(view, "Mark as exam", "this")
+      expect(mark).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Algorithms", start: EV_1_START }),
+        "forced",
+      )
+      mark.mockRestore()
     })
 
     it("marks every session, excludes one, restores it, then resets the course", async () => {

@@ -1,6 +1,14 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { calendarEvents, classMarks, db, subjectOverrides } from "@/db"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
+import {
+  calendarEvents,
+  classMarks,
+  db,
+  personalEvents,
+  subjectOverrides,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { getString, setString, STORAGE_KEYS } from "@/storage"
 import {
@@ -95,6 +103,13 @@ describe("the first start", () => {
     })
   })
 
+  it("uses the key of a subject as it is stored", () => {
+    // The key of this key is the one of another subject.
+    const key = normalizeSubjectKey("E\u200b\u0301conomie")
+    saveOldTexts({ forcedSubjects: [key] })
+    expect(marksOfToday().forcedSubjects).toEqual([key])
+  })
+
   it("does nothing without a text, or with an empty one", () => {
     expect(marksOfToday()).toEqual(NOTHING)
     removeOldTexts()
@@ -136,7 +151,7 @@ describe("the first start", () => {
   })
 
   it("moves the mark of a personal event onto the event", () => {
-    insertPersonalEvent(" pers-1 ")
+    insertPersonalEvent(" \u00a0pers-1\u00a0")
     insertPersonalEvent("pers-2")
     saveOldTexts({
       // The old app never hid a personal event by its id: nothing to move.
@@ -154,6 +169,20 @@ describe("the first start", () => {
     expect(readMarkTable()).toEqual([])
     expect(getMarkBook().lostHides).toEqual([])
   })
+})
+
+it("keeps both events when their ids only differ by blanks", () => {
+  insertPersonalEvent("e")
+  insertPersonalEvent("\u00a0e\u00a0")
+  database.sqlite.exec(
+    "UPDATE personal_events SET description = 'only here' WHERE uid != 'e'",
+  )
+  saveOldTexts({ forcedUids: ["e"] })
+  expect(marksOfToday().forcedUids).toContain("e")
+  expect(db.select().from(personalEvents).all()).toMatchObject([
+    { uid: "e", exam: "forced", description: null },
+    { uid: "\u00a0e\u00a0", exam: null, description: "only here" },
+  ])
 })
 
 describe("a class unknown at the import", () => {
@@ -201,6 +230,18 @@ describe("a damaged text", () => {
     })
   })
 
+  it("of a mark does not stop the import", async () => {
+    hideClass("C-1")
+    db.update(classMarks)
+      .set({
+        class: '{"titleKey":{"toString":0},"start":"2026-10-05T06:00:00Z"}',
+      })
+      .run()
+    saveOldTexts({ forcedUids: ["C-1"] })
+    await commitSync(TIMETABLE)
+    expect(marksOfToday().forcedUids).toEqual(["C-1"])
+  })
+
   it("keeps the half that can be read", () => {
     setString(
       STORAGE_KEYS.hiddenEvents,
@@ -243,7 +284,7 @@ describe("the next starts", () => {
       forcedSubjects: ["droit"],
     })
     marksOfToday()
-    showAgain({ classes: ["C-1"], subjects: ["Droit"] })
+    showAgain({ classes: ["C-1"], subjects: ["droit" as never] })
     setClassExam("C-1", null)
     setSubjectExam("droit" as never, null)
     expect(marksOfToday()).toEqual(NOTHING)
@@ -277,6 +318,62 @@ describe("the next starts", () => {
       forcedSubjects: [],
       dismissedSubjects: [],
     })
+  })
+
+  it("show again a class whose id the school gave to another one", async () => {
+    saveOldTexts({ uidHiddenEvents: ["C-1"], forcedUids: ["C-1"] })
+    marksOfToday()
+    await commitSync([
+      classRow({ uid: "NEW" }),
+      classRow({
+        uid: "C-1",
+        title: "Anglais",
+        start: "2026-10-28T06:00:00.000Z",
+      }),
+    ])
+    expect(marksOfToday()).toMatchObject({
+      uidHiddenEvents: ["NEW"],
+      forcedUids: ["NEW"],
+    })
+    // "Show all" in the version before, which only knows the id.
+    saveOldTexts({})
+    expect(marksOfToday()).toEqual(NOTHING)
+  })
+
+  it("take one mark away after the school swapped two ids", async () => {
+    const [first, second] = [TIMETABLE[0]!, TIMETABLE[1]!]
+    saveOldTexts({
+      uidHiddenEvents: ["C-1", "C-2"],
+      forcedUids: ["C-1", "C-2"],
+    })
+    marksOfToday()
+    await commitSync([
+      { ...first, uid: "C-2" },
+      { ...second, uid: "C-1" },
+    ])
+    expect(marksOfToday().forcedUids).toEqual(["C-1", "C-2"])
+    // The version before shows the class that has this id today.
+    saveOldTexts({ uidHiddenEvents: ["C-2"], forcedUids: ["C-2"] })
+    expect(marksOfToday()).toEqual({
+      ...NOTHING,
+      uidHiddenEvents: ["C-2"],
+      forcedUids: ["C-2"],
+    })
+    saveOldTexts({})
+    expect(marksOfToday()).toEqual(NOTHING)
+  })
+
+  it("keep what the student said of the class that has the id now", async () => {
+    const [first, second] = [TIMETABLE[0]!, TIMETABLE[1]!]
+    saveOldTexts({ forcedUids: ["C-1"] })
+    marksOfToday()
+    await commitSync([
+      { ...first, uid: "C-2" },
+      { ...second, uid: "C-1" },
+    ])
+    setClassExam("C-1", "dismissed")
+    saveOldTexts({})
+    expect(marksOfToday()).toEqual({ ...NOTHING, dismissedUids: ["C-1"] })
   })
 
   it("change a mark that went from one list to the other", () => {

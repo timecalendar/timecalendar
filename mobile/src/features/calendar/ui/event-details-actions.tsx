@@ -1,3 +1,4 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Stack, useRouter } from "expo-router"
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -18,6 +19,7 @@ import {
   formatEventDateRange,
   personalEventFormRoute,
   resolveLocale,
+  toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
@@ -196,7 +198,7 @@ function useHideMenu(
             onPress: () => {
               const shown = showAgain({
                 classes: hiddenByUid ? [event.id] : [],
-                subjects: hiddenByName ? [title] : [],
+                subjects: hiddenByName ? [normalizeSubjectKey(title)] : [],
               })
               if (shown) haptics.success()
               else haptics.error()
@@ -209,7 +211,7 @@ function useHideMenu(
   }
 
   const label = t("eventDetails.hide.action")
-  const hideThis = () => leaveOn(hideByUid(event.id))
+  const hideThis = () => leaveOn(hideByUid(toClassShown(event)))
   const hideAll = () => {
     if (title !== undefined) leaveOn(hideByName(title))
   }

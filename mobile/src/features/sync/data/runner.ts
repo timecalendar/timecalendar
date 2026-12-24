@@ -10,7 +10,10 @@ export const EDIT_WAIT_MS = 2 * SECOND
 export const QUIET_MS = 2 * SECOND
 const FIRST_WAIT_MS = 5 * SECOND
 const LONGEST_WAIT_MS = 60 * 60 * SECOND
-/** A longer time than a timer can hold would end at once. */
+/**
+ * A longer time than a timer can hold would end at once. It is cut in several timers:
+ * the time that the server asked for stays whole.
+ */
 const LONGEST_TIMER_MS = 24 * 60 * 60 * SECOND
 
 type Asking = "everything" | "checksOnly" | "nothing"
@@ -85,9 +88,10 @@ export function createSyncRunner({
     const nextTry = Math.min(checkAt ?? Infinity, retryAt ?? Infinity)
     const next = Math.min(nextTry, editAt ?? Infinity)
     if (next === Infinity) return
+    const wait = Math.max(0, next - now())
     timer = setTimeout(
-      next < nextTry ? sendEdit : wake,
-      Math.max(0, next - now()),
+      wait > LONGEST_TIMER_MS ? plan : next < nextTry ? sendEdit : wake,
+      Math.min(wait, LONGEST_TIMER_MS),
     )
   }
 
@@ -136,7 +140,7 @@ export function createSyncRunner({
       // The edit may have come after the engine read the queue for the last time.
       if (isAway && leftWhileRunning) send()
     } else {
-      retryAt = now() + Math.min(wait, LONGEST_TIMER_MS)
+      retryAt = now() + wait
       editAt = null
       checkAt = null
     }
