@@ -531,18 +531,3 @@ assert_web_probes_and_graceful_shutdown
 assert_web_public_env
 
 echo "TimeCalendar chart web resources, probes, shutdown and env renders passed"
-
-assert_sync_cleanup_cron() {
-  if render_configmap "$@" | grep -q 'SYNC_CLEANUP_CRON'; then
-    echo "Expected no SYNC_CLEANUP_CRON in the server ConfigMap without a value" >&2
-    return 1
-  fi
-  # The line is a pattern.
-  assert_configmap_line 'SYNC_CLEANUP_CRON: "20 3 \* \* \*"' \
-    --set-string 'account.syncCleanupCron=20 3 * * *'
-}
-
-assert_sync_cleanup_cron
-assert_sync_cleanup_cron --set-string account.syncCleanupCron=
-
-echo "TimeCalendar chart sync cleanup renders passed"

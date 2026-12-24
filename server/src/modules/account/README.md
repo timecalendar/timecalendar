@@ -92,10 +92,13 @@ All are in `config/constants.ts`. Empty means absent, and what depends on it sta
 | `ACCOUNT_KEPT_LOGINS`                                                                      |        | The logins no job erases                                             |
 | `ACCOUNT_SMTP_URL`                                                                         | yes    | The mail about an unused account                                     |
 | `ACCOUNT_SMTP_FROM`                                                                        |        | The same                                                             |
-| `ACCOUNT_DELETION_CRON`, `UNUSED_ACCOUNTS_CRON`, `UNUSED_LOGINS_CRON`, `SYNC_CLEANUP_CRON` |        | When each job runs                                                   |
+| `ACCOUNT_DELETION_CRON`, `UNUSED_ACCOUNTS_CRON`, `UNUSED_LOGINS_CRON`                      |        | When each job runs                                                   |
+| `SYNC_CLEANUP_CRON`                                                                        |        | The daily cleanup of the sync, like `20 3 * * *`. Off when absent    |
+| `RETENTION_DELETED_ITEM_TEXTS_DAYS`                                                        |        | Days before it erases the texts of a deleted item. 30 when absent    |
+| `RETENTION_ACCEPTED_CHANGES_DAYS`                                                          |        | Days before it forgets an accepted change. 180 when absent           |
 
-`RETENTION_DELETED_ITEM_TEXTS_DAYS` (30) and `RETENTION_ACCEPTED_CHANGES_DAYS` (180) are promises of the privacy policy, and the
-job of `SYNC_CLEANUP_CRON` keeps them.
+The two periods are whole numbers of days, and promises of the privacy policy. Without `SYNC_CLEANUP_CRON` nothing keeps them: set it
+before sync is switched on.
 
 The names of the metrics are in `config/observability/account-metrics.ts`.
 
