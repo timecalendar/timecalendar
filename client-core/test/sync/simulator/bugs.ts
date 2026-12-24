@@ -656,8 +656,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = restoredRef({ kind, record })",
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = { kind, record: crypto.randomUUID() }",
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing) restore(item, crypto.randomUUID())",
       ],
     ],
   },
@@ -772,6 +772,18 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/client.ts`,
         "({ account }) => session === this.#session && account === asked.account,",
         "() => true,",
+      ],
+    ],
+  },
+  {
+    name: "takenText",
+    what: "a text that only a restore took is not offered back when its item is deleted",
+    research: [],
+    patches: [
+      [
+        COMPARISON,
+        "if (!isAhead || one.version <= commonPoint || !isKnownKind(one.kind))",
+        "if (one.kind || !isKnownKind(one.kind))",
       ],
     ],
   },

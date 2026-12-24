@@ -85,6 +85,8 @@ type Write = {
   isTakenAway: boolean
   /** The account has it by a creation, and its own row goes with another clock. */
   isSentAgain: boolean
+  /** Why another value had won over it already, before a restore of the server. */
+  hadLost: Exception | null
   excuse: Exception | null
 }
 /** One item that a student deleted. */
@@ -377,6 +379,7 @@ export class Judge {
           isCompared: false,
           isTakenAway: false,
           isSentAgain: false,
+          hadLost: null,
           excuse: isRefused(value) ? "refused" : null,
         }
         if (isRefused(value)) {
@@ -903,6 +906,12 @@ export class Judge {
   ): void {
     this.#restored.add(account)
     const side = this.#side(account)
+    for (const write of [...this.#writes.values()].flat())
+      if (write.account === account && side.live.has(write.key))
+        write.hadLost ??= this.#whyLost(
+          write,
+          this.#valueIn(side.live, write.what),
+        )
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -1222,11 +1231,15 @@ export class Judge {
   }
 
   /** An earlier value had already won when the item was deleted. */
-  #whyBeaten(account: number, what: string, last: Write): Exception | null {
+  #whyBeaten(account: number, last: Write): Exception | null {
     const fields = this.#side(account).last.get(last.key)
-    const value = encode(fields?.[what.slice(what.lastIndexOf(".") + 1)])
-    if (!last.isCompared || !fields || value === last.value) return null
-    const winners = (this.#writes.get(what) ?? []).filter(
+    return fields ? this.#whyLost(last, encode(fields[fieldOf(last)])) : null
+  }
+
+  /** The case of D02, 2 that let an earlier value win over this one. */
+  #whyLost(last: Write, value: string): Exception | null {
+    if (!last.isCompared || value === last.value) return null
+    const winners = (this.#writes.get(last.what) ?? []).filter(
       (one) => one.value === value && one.at < last.at,
     )
     if (winners.some(({ isUncertain }) => isUncertain)) return "clock"
@@ -1270,7 +1283,7 @@ export class Judge {
         this.#use(last.excuse)
         continue
       }
-      const beaten = this.#whyBeaten(account, `${item}.${field}`, last)
+      const beaten = this.#whyBeaten(account, last) ?? last.hadLost
       if (beaten) {
         this.#use(beaten)
         continue

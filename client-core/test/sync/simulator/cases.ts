@@ -3563,6 +3563,39 @@ const REVIEWED: readonly Case[] = [
     ]),
     { check: holds("personalEvent", { exam: null }) },
   ),
+  define(
+    "restored: a text had lost to a slow request, a restore brings it back, and its item is deleted",
+    script([EVENT], 1, [
+      type(1, "wins, five minutes on the way"),
+      type(0, "loses"),
+      sync(0),
+      backUpServer,
+      slow(1, 1, 5, color),
+      sync(0),
+      remove(0),
+      restoreServer,
+    ]),
+    { accepts: ["delay"], check: offersNothing(0) },
+  ),
+  define(
+    "restored: a text had won over an earlier one, a restore takes it, and its item is deleted",
+    script(
+      [EVENT],
+      1,
+      [
+        type(1, "loses"),
+        type(0, "wins"),
+        backUpServer,
+        sync(0),
+        sync(1),
+        remove(2),
+        restoreServer,
+        sync(2),
+      ],
+      { devices: 3 },
+    ),
+    { check: offers(0, "personalEvent", 0, "wins") },
+  ),
 ]
 
 /** Every script written by hand, in the order of their groups. */
