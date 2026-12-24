@@ -126,6 +126,16 @@ export const SessionEnded: Story = {
 export const SessionEndedEnglishDark = inEnglishDark(SessionEnded)
 export const SessionEndedPhone = onPhone(SessionEnded)
 
+export const SessionEndedHiddenAddress: Story = {
+  args: {
+    scene: { state: STATES.sessionEnded },
+    session: { identity: IDENTITIES.appleHidden },
+  },
+}
+export const SessionEndedHiddenAddressEnglishDark = inEnglishDark(
+  SessionEndedHiddenAddress,
+)
+
 export const SessionEndedUnsaved: Story = {
   args: { scene: { state: { ...STATES.sessionEnded, ...UNSAVED } } },
 }

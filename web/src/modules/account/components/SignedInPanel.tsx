@@ -36,7 +36,12 @@ export function SignedInPanel({
   const { session } = useAccount()
   return (
     <Stack spacing={4}>
-      {session.identity && <IdentityLineUI identity={session.identity} />}
+      {session.identity && (
+        <IdentityLineUI
+          identity={session.identity}
+          hasEnded={state.status === "sessionEnded"}
+        />
+      )}
       {state.status === "sessionEnded" ? (
         <SessionEndedPanel state={state} onSignOut={() => onOpen("signOut")} />
       ) : state.status === "notStarted" ? (

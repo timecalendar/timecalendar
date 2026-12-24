@@ -6,6 +6,7 @@ import {
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
 import {
   dialog,
@@ -25,6 +26,26 @@ const tooMany = (waiting: number) => ({
     record: String(index),
   })),
   count: waiting + NOT_IN_ACCOUNT.refused.length,
+})
+
+describe("a session that has ended", () => {
+  it.each([
+    ["google", "avec Google : lea.m@example.fr"],
+    ["email", "avec une adresse e-mail : lea.m@example.fr"],
+    ["appleHidden", "avec Apple (adresse masquée)"],
+  ] as const)("says who was signed in with %s", async (method, text) => {
+    const { client } = open(
+      { state: STATES.upToDate },
+      { identity: IDENTITIES[method] },
+    )
+    const sheet = await openSheet()
+    expect(sheet).toHaveTextContent(`Vous êtes connecté ${text}`)
+    client.show({ state: STATES.sessionEnded })
+    await waitFor(() =>
+      expect(sheet).toHaveTextContent(`Vous étiez connecté ${text}`),
+    )
+    expect(sheet).not.toHaveTextContent("Vous êtes connecté")
+  })
 })
 
 describe("signing out", () => {
@@ -129,9 +150,12 @@ describe("signing out", () => {
     const account = open({ state: STATES.upToDate }, { end })
     await openSheet()
     account.client.show({ state: { status: "otherAccount" } })
-    const page = await gonePage("Vous êtes déconnecté.")
+    const page = await gonePage("Un autre compte est connecté")
+    expect(page).toHaveTextContent(
+      "Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte.",
+    )
     expect(page).not.toHaveTextContent("Google")
-    await press("Terminé")
+    await press("Ouvrir le calendrier")
     await menuItem()
 
     account.client.show({ state: STATES.upToDate })
@@ -141,9 +165,12 @@ describe("signing out", () => {
     expect(end).not.toHaveBeenCalled()
     expect(names(account)).toEqual([])
   })
+})
 
+describe("signing out the other devices", () => {
   it("signs out the other devices, and the focus comes back", async () => {
     const signOutOthers = vi.fn(() => Promise.resolve())
+    const said = vi.spyOn(toast, "success")
     open({ state: STATES.upToDate }, { signOutOthers })
     await openSheet()
     await press("Déconnecter mes autres appareils")
@@ -157,9 +184,40 @@ describe("signing out", () => {
       ).toBeNull(),
     )
     expect(signOutOthers).toHaveBeenCalledOnce()
+    expect(said.mock.calls).toEqual([
+      ["Vos autres appareils seront déconnectés dans 5 minutes au plus."],
+    ])
     expect(
       screen.getByRole("button", { name: "Déconnecter mes autres appareils" }),
     ).toHaveFocus()
+  })
+
+  it("says that the other devices may still be signed in, and tries again", async () => {
+    const name = "Déconnecter mes autres appareils"
+    const signOutOthers = vi
+      .fn(() => Promise.resolve())
+      .mockRejectedValueOnce(new Error("offline"))
+    const failed = vi.spyOn(toast, "error")
+    open({ state: STATES.upToDate }, { signOutOthers })
+    await openSheet()
+    await press(name)
+    const question = await dialog(name)
+    await press(name)
+    expect(await within(question).findByRole("alert")).toHaveTextContent(
+      "Vos autres appareils sont peut-être encore connectés. Réessayez.",
+    )
+    expect(question).toBeVisible()
+    expect(failed).not.toHaveBeenCalled()
+
+    // Closed, it is read. The next time, the question starts again.
+    await leaveWithEscape(name)
+    await press(name)
+    expect(within(await dialog(name)).queryByRole("alert")).toBeNull()
+    await press(name)
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name })).toBeNull(),
+    )
+    expect(signOutOthers).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -237,7 +295,7 @@ describe("deleting the account", () => {
     const page = await gonePage("Compte et synchronisation")
     await waitFor(() =>
       expect(within(page).getByRole("status")).toHaveTextContent(
-        "Compte supprimé. Vos données n’ont pas pu être retirées de ce navigateur. Réessayez.",
+        "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
       ),
     )
     expect(screen.queryByRole("button", { name: "Terminé" })).toBeNull()

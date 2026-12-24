@@ -33,13 +33,17 @@ export function AccountGonePageUI({
   onClose,
   onRetry,
 }: AccountGonePageUIProps) {
-  const { t } = useTranslation("account")
+  const { t } = useTranslation(["account", "common"])
   const page = useRef<HTMLElement>(null)
   // The button that led here is gone with its dialog. Not the button of this
   // page: the key pressed twice would close it unread.
   useEffect(() => page.current?.focus(), [])
 
-  const title = gone.kind === "deleted" ? t("title") : t("signOut.done")
+  const title = {
+    deleted: t("title"),
+    otherAccount: t("otherAccount.title"),
+    signedOut: t("signOut.done"),
+  }[gone.kind]
   const removal = gone.kind === "deleted" ? gone.removal : "done"
   const provider =
     gone.kind === "signedOut" && gone.method !== "email" ? gone.method : null
@@ -61,6 +65,9 @@ export function AccountGonePageUI({
         titleComponent="h1"
         description={
           <Stack spacing={2}>
+            {gone.kind === "otherAccount" && (
+              <Typography>{t("otherAccount.body")}</Typography>
+            )}
             {provider && (
               <Typography>
                 {t("signOut.provider", { method: provider })}
@@ -90,7 +97,9 @@ export function AccountGonePageUI({
               loading={isClosing || removal === "running"}
               onClick={onClose}
             >
-              {t("joining.finish")}
+              {gone.kind === "otherAccount"
+                ? t("navigation.openCalendar", { ns: "common" })
+                : t("joining.finish")}
             </AppButton>
           )
         }

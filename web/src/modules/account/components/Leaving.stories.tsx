@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, userEvent, waitFor } from "storybook/test"
+import { toast } from "sonner"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -122,6 +123,7 @@ export const OtherAccount: Story = {
   args: { scene: { state: { status: "otherAccount" } }, path: [] },
 }
 export const OtherAccountEnglishDark = inEnglishDark(OtherAccount)
+export const OtherAccountPhone = onPhone(OtherAccount)
 
 export const OtherDevices: Story = {
   args: {
@@ -131,6 +133,39 @@ export const OtherDevices: Story = {
 }
 export const OtherDevicesEnglishDark = inEnglishDark(OtherDevices)
 export const OtherDevicesPhone = onPhone(OtherDevices)
+
+const OTHER_DEVICES_NOW = ["title", "otherDevices.open", "otherDevices.open"]
+
+export const OtherDevicesDone: Story = {
+  // A message lives outside the page: the next story would still show it.
+  beforeEach: () => () => {
+    toast.dismiss()
+  },
+  args: { scene: { state: STATES.upToDate }, path: OTHER_DEVICES_NOW },
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByText(/5 minutes/)
+    await checkLayout()
+  },
+}
+export const OtherDevicesDoneEnglishDark = inEnglishDark(OtherDevicesDone)
+export const OtherDevicesDonePhone = onPhone(OtherDevicesDone)
+
+/** Our server did not answer: the dialog stays open. */
+export const OtherDevicesFailed: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: { signOutOthers: () => Promise.reject(new Error("offline")) },
+    path: OTHER_DEVICES_NOW,
+  },
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByRole("alert")
+    await checkLayout()
+  },
+}
+export const OtherDevicesFailedEnglishDark = inEnglishDark(OtherDevicesFailed)
+export const OtherDevicesFailedPhone = onPhone(OtherDevicesFailed)
 
 export const DeleteAccount: Story = {
   args: { scene: { state: STATES.upToDate }, path: DELETE },

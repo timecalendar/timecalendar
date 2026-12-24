@@ -25,7 +25,9 @@
   },
   "identity": {
     "address": "You are signed in with {method, select, apple {Apple} google {Google} other {an email address}}: {address}",
-    "hidden": "You are signed in with Apple (hidden address)"
+    "hidden": "You are signed in with Apple (hidden address)",
+    "addressEnded": "You were signed in with {method, select, apple {Apple} google {Google} other {an email address}}: {address}",
+    "hiddenEnded": "You were signed in with Apple (hidden address)"
   },
   "joining": {
     "title": "Add this browser’s data to your account?",
@@ -36,7 +38,7 @@
     "events": "{count, plural, one {# personal event} other {# personal events}}",
     "tasks": "{count, plural, one {# task} other {# tasks}}",
     "subjects": "{count, plural, one {# subject} other {# subjects}}",
-    "classMarks": "{count, plural, one {# marked or hidden class} other {# marked or hidden classes}}",
+    "classMarks": "{count, plural, one {# marked or hidden event} other {# marked or hidden events}}",
     "accountEmpty": "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync.",
     "shared": "Do you share this device? Check that these calendars are yours.",
     "add": "Add",
@@ -136,7 +138,13 @@
   },
   "otherDevices": {
     "open": "Sign out my other devices",
-    "body": "Your other devices will receive nothing more. What they already hold stays on them."
+    "body": "Your other devices will receive nothing more. What they already hold stays on them.",
+    "done": "Your other devices will be signed out within 5 minutes.",
+    "failed": "Your other devices may still be signed in. Try again."
+  },
+  "otherAccount": {
+    "title": "Another account is signed in",
+    "body": "This page no longer shows the previous account. To get it back, sign in with that account again."
   },
   "delete": {
     "open": "Delete my account",
@@ -149,7 +157,7 @@
     "unknown": "We do not know whether your account was deleted. Try again.",
     "done": "Account deleted. Your data was removed from this browser.",
     "removing": "Account deleted. Your data is being removed from this browser.",
-    "removalFailed": "Account deleted. Your data could not be removed from this browser. Try again.",
+    "removalFailed": "Account deleted. Some data may still be in this browser. Try again.",
     "appleByHand": "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
     "elsewhere": "This account was deleted. Its data was removed from this browser.",
     "elsewhereKept": "This account was deleted. Your data stays on this device."

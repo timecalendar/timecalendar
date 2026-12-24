@@ -224,12 +224,14 @@ describe("the calendar", () => {
     await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
     account.client.show({ state: { status: "otherAccount" } })
     const page = await screen.findByRole("main", {
-      name: "Vous êtes déconnecté.",
+      name: "Un autre compte est connecté",
     })
     expect(screen.getAllByRole("main")).toEqual([page])
     expect(screen.queryByRole("menu")).toBeNull()
 
-    await userEvent.click(screen.getByRole("button", { name: "Terminé" }))
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ouvrir le calendrier" }),
+    )
     expect(await screen.findByRole("button", { name: "Menu" })).toBeVisible()
   })
 

@@ -87,16 +87,20 @@ describe("what a person leaves on the page", () => {
       "somebody else signs in",
       ({ client }: FakeAccount) =>
         client.show({ state: { status: "otherAccount" } }),
+      "Un autre compte est connecté",
+      "Ouvrir le calendrier",
     ],
     [
       "another tab signs out",
       ({ client }: FakeAccount) => client.show({ state: STATES.signedOut }),
+      "Vous êtes déconnecté.",
+      "Terminé",
     ],
-  ])("goes when %s", async (_, leave) => {
+  ])("goes when %s", async (_, leave, title, button) => {
     const { account, answer, queryClient } = setUp({ state: STATES.upToDate })
     await leaveTraces()
     leave(account)
-    await gonePage("Vous êtes déconnecté.")
+    await gonePage(title)
     await waitFor(() => expect(screen.queryByText(NAME)).toBeNull())
     expect(alphaMenu()).toBeNull()
     expect(queryClient.getQueryData(["calendars"])).toBeUndefined()
@@ -104,7 +108,7 @@ describe("what a person leaves on the page", () => {
     const shown = vi.spyOn(toast, "success")
     answer.resolve()
     await answer.promise
-    await press("Terminé")
+    await press(button)
     expect(await search()).toHaveValue("")
     expect(shown).not.toHaveBeenCalled()
     expect(screen.queryByText(LATE)).toBeNull()
@@ -144,9 +148,9 @@ describe("what a person leaves on the page", () => {
     await press("Supprimer mon compte")
     await dialog("Supprimer votre compte ?")
     account.client.show({ state: { status: "otherAccount" } })
-    await gonePage("Vous êtes déconnecté.")
+    await gonePage("Un autre compte est connecté")
     account.client.show({ state: STATES.signedOut })
-    await press("Terminé")
+    await press("Ouvrir le calendrier")
     await search()
     expect(screen.queryByRole("dialog")).toBeNull()
   })

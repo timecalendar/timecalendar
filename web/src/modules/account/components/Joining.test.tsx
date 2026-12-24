@@ -109,7 +109,7 @@ describe("joining", () => {
   })
 
   it.each([
-    [{ classMarks: 2 }, "2 cours marqués ou masqués"],
+    [{ classMarks: 2 }, "2 événements marqués ou masqués"],
     [{ subjects: 1, classMarks: 1 }, "1 matière"],
   ])("says what is here when it is only %o", async (only, text) => {
     const onDevice = { ...SHEETS.bothEmpty.onDevice, ...only }
@@ -123,9 +123,9 @@ describe("joining", () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
     await dialog(/^Ajouter les données/)
     account.client.show({ state: { status: "otherAccount" } })
-    await gonePage("Vous êtes déconnecté.")
+    await gonePage("Un autre compte est connecté")
     account.client.show({ state: STATES.signedOut })
-    await press("Terminé")
+    await press("Ouvrir le calendrier")
     const sheet = await openSheet()
     expect(sheet).toHaveTextContent("Continuer avec Google")
     expect(sheet).not.toHaveTextContent("L3 Info")
