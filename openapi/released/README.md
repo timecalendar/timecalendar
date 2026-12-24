@@ -1,7 +1,7 @@
 # The released API
 
 `openapi.json` here is the API that **production serves**: the document of commit
-`c7e9d91026f470b5b9269e8ae1f80550cdb8f033`. CI compares the document of each
+`56981303f56cdc0756289d2dd50c36ade691f524`. CI compares the document of each
 change with it and fails when an app that works today would stop working:
 
 - a route is removed, even one marked as deprecated;
