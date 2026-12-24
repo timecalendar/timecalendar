@@ -1,0 +1,52 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/schools",
+    "headers": {
+      "accept": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "schools": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "code": "nuages",
+          "name": "Institut des Nuages",
+          "seoUrl": "institut-des-nuages",
+          "siteUrl": "https://nuages.example.org",
+          "imageUrl": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/schools/nuages.png",
+          "imageUrlDark": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/schools/nuages-dark.png",
+          "intranetUrl": "https://intranet.nuages.example.org",
+          "visible": true,
+          "createdAt": "2026-12-24T10:31:27.988Z",
+          "updatedAt": "2026-12-24T10:31:27.988Z",
+          "deletedAt": null,
+          "assistant": {
+            "slug": "ade",
+            "requireIntranetAccess": true,
+            "requireCalendarName": true,
+            "isNative": false
+          },
+          "fallbackAssistant": {
+            "slug": "generic",
+            "requireIntranetAccess": true,
+            "requireCalendarName": true,
+            "isNative": false
+          },
+          "exportGuide": {
+            "providerSlug": "ade",
+            "requireProgramme": true,
+            "requireConnect": true,
+            "catalogueVersion": "2026-09-07.1"
+          }
+        }
+      ]
+    }
+  }
+}

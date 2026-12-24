@@ -105,6 +105,7 @@
     "react-doctor": "react-doctor . --no-telemetry --no-score --no-supply-chain --verbose --no-cache --blocking none",
     "react-doctor:changed": "react-doctor . --no-telemetry --no-score --no-supply-chain --verbose --no-cache --scope changed --base origin/main --blocking warning",
     "test": "jest --ci",
+    "record:installed-version": "APP_VARIANT=development jest --ci --runInBand --forceExit --testMatch \"**/tools/record-installed-version/record.ts\"",
     "test:perf": "node --test perf/*.test.mjs",
     "test:playtest": "node --test scripts/playtest.test.mjs",
     "test:lint-rules": "node --test tools/eslint-rules/*.test.js",

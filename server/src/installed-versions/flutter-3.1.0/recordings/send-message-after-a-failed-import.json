@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/contact",
+    "headers": {
+      "user-agent": "Dart/3.11 (dart:io)",
+      "content-type": "application/json",
+      "accept-encoding": "gzip"
+    },
+    "body": {
+      "email": "someone@example.com",
+      "message": "Bonjour",
+      "calendarIds": [],
+      "schoolId": "11111111-1111-4111-8111-111111111111",
+      "gradeName": "Licence Orage",
+      "deviceInfo": "Invented phone (Android 14)",
+      "calendarUrl": "https://nuages.example.org/ical/orage.ics"
+    }
+  },
+  "answer": {
+    "status": 201,
+    "headers": {}
+  }
+}

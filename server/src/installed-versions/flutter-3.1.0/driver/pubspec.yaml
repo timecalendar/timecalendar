@@ -1,0 +1,14 @@
+name: record_installed_version
+description: Sends the requests of the Flutter app to the recorder of the server.
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+# The versions of app/pubspec.lock.
+dependencies:
+  dio: 5.9.2
+  built_collection: 5.1.1
+  built_value: 8.12.6
+  timecalendar_api:
+    path: ../../../../../openapi/dart

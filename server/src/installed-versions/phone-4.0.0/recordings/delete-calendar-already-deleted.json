@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/calendars/delete",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "token": "invented-token-of-nothing"
+    }
+  },
+  "answer": {
+    "status": 204,
+    "headers": {}
+  }
+}
