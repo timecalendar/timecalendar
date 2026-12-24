@@ -66,7 +66,7 @@ describe("examples/sync.json", () => {
     for (const [index, result] of answer.results.entries())
       if ("older" in result) {
         const names = Object.keys(sent[index]?.set ?? {})
-        expect(names).toEqual(expect.arrayContaining(result.older ?? []))
+        expect(names).toEqual(expect.arrayContaining([...(result.older ?? [])]))
       }
     if (request.epoch === null) expect(request.position).toBe(0)
     const versions = answer.records.map(({ version }) => version)
