@@ -66,15 +66,25 @@ const needsTimetable = ({ classes, subjects }: MarkRows): boolean =>
 
 /**
  * The screens that show the classes read them again one after the other. Until they all
- * did, one may still show a class that just left: it keeps the marks it had. Its id is
- * on no class any more, so it marks nothing else.
+ * did, one may still show a class that just left: it keeps the marks it had, until
+ * other classes leave. Its id is on no class any more, so it marks nothing else.
  */
-function keepLeavingClasses(next: MarkBook, placed: PlacedMarks | null): void {
-  if (!placed) return
+function keepLeavingClasses(
+  next: MarkBook,
+  before: StudentTimetable,
+  now: StudentTimetable,
+): void {
+  const hasLeft = (uid: string) => !now.classes.has(uid)
+  const isNewLeave = [...before.classes.keys()].some(hasLeft)
   const keep = (from: readonly string[], to: string[]) => {
     const known = new Set(to)
     for (const uid of from)
-      if (!known.has(uid) && !placed.timetable.classes.has(uid)) to.push(uid)
+      if (
+        !known.has(uid) &&
+        hasLeft(uid) &&
+        (!isNewLeave || before.classes.has(uid))
+      )
+        to.push(uid)
   }
   const isEvent = (uid: string) => source?.rows.events.has(uid) === true
   const classesOf = (uids: readonly string[]) =>
@@ -100,8 +110,9 @@ function read(loadToday: () => StudentTimetable = readTimetable): Source {
 
   const placed = today && placeMarks(rows, today)
   const next = buildMarkBook(rows, placed)
-  if (source?.placed && source.placed.timetable !== today)
-    keepLeavingClasses(next, placed)
+  const before = source?.placed?.timetable
+  if (before && placed && before !== today)
+    keepLeavingClasses(next, before, placed.timetable)
   book = {
     ...next,
     hidden: reuse(book.hidden, next.hidden),

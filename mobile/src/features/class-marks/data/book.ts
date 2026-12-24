@@ -84,8 +84,9 @@ export function buildMarkBook(
     })),
     hiddenClasses: hiddenClasses.sort((a, b) => byStart(a.start, b.start)),
     lostHides: (placed?.matched.notFound ?? [])
-      .filter((record) => record.hidden)
-      .map((record) => ({ key: record.key, savedClass: record.class ?? null }))
+      .flatMap(({ key, hidden, class: savedClass }) =>
+        hidden ? [{ key, savedClass: savedClass ?? null }] : [],
+      )
       .sort((a, b) => byStart(a.savedClass?.start, b.savedClass?.start)),
   }
 }

@@ -112,9 +112,9 @@ export function clearLostMarks(
   marks: Marks,
 ): StudentEdit[] {
   const wanted = new Set(keys)
-  return records
-    .filter(({ key }) => wanted.has(key))
-    .flatMap((record) => changeRecords([record], marks, record))
+  return records.flatMap((record) =>
+    wanted.has(record.key) ? changeRecords([record], marks, record) : [],
+  )
 }
 
 /** The name of a subject at the school. */

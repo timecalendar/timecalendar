@@ -198,6 +198,16 @@ describe("a class that is not found", () => {
     expect(getMarkBook().hidden.uidHiddenEvents).toEqual(["C-1"])
   })
 
+  it("keeps no id of the refresh before that, in a school that gives new ids each time", async () => {
+    hideClass("C-1")
+    for (const uid of ["C-10", "C-20", "C-30"])
+      await commitSync([{ ...ALGEBRA, uid }, LAW])
+    expect(getMarkBook().hidden.uidHiddenEvents.toSorted()).toEqual([
+      "C-20",
+      "C-30",
+    ])
+  })
+
   it("is not taken from another class that uses its id again", async () => {
     hideClass("C-1")
     await commitSync([
