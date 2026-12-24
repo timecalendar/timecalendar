@@ -365,17 +365,15 @@ export class ChangeApplier {
     const { kind: name, record } = change
     const present = this.work.find(name, record)
     if (present?.deletedAt) return { status: "ok", version: present.version }
-    if (!present)
-      // The marker stops a late edit from bringing the item back. An account
-      // that holds as many as it can refuses any new item: no marker is needed.
-      return {
-        status: "ok",
-        version: this.work.hasRoomForAnItem()
-          ? this.work.mark(name, record).version
-          : this.work.version,
-      }
-
-    const items = [present, ...(kind.actions.deletedWith?.(present) ?? [])]
+    // Its tasks may be here without it: an event can be refused, and they not.
+    const along = kind.actions.deletedWith?.(record) ?? []
+    const items = present ? [present, ...along] : along
+    // The marker stops a late edit from bringing the item back. An account
+    // that holds as many as it can refuses any new item: no marker is needed.
+    const marker =
+      !present && this.work.hasRoomForAnItem()
+        ? this.work.mark(name, record)
+        : null
     // One unseen text among them all, and each one carries its content.
     const hasUnseenText = items.some((item) => {
       const offeredBack = this.kinds.get(item.kind)?.rules.offeredBack ?? []
@@ -385,11 +383,14 @@ export class ChangeApplier {
           this.seenOf(change, item, field),
       )
     })
-    const [{ version }] = items.map((item) =>
+    const [first] = items.map((item) =>
       this.work.mark(item.kind, item.recordId, {
         discarded: hasUnseenText ? item.fields : null,
       }),
     )
-    return { status: "ok", version }
+    return {
+      status: "ok",
+      version: (marker ?? first)?.version ?? this.work.version,
+    }
   }
 }
