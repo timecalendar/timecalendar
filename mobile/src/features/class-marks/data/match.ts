@@ -70,15 +70,15 @@ export function placeMarks(
       row,
       () => false,
     )
+    // The key of the title in a copy comes from the shared rules, like SubjectKey.
+    const present = (
+      row.classUid === null ? null : copyPresentClass(timetable, row.classUid)
+    ) as MarkRecord["class"]
     return {
       ...fields,
       key: row.key,
       classUid: row.classUid,
-      class:
-        fields.class ??
-        (row.classUid === null
-          ? null
-          : copyPresentClass(timetable, row.classUid)),
+      class: fields.class ?? present,
     }
   })
   return {
