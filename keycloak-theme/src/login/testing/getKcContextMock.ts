@@ -10,7 +10,7 @@ const providers = ["google", "apple"].map((alias) => ({
 
 /** The data of Keycloak with the settings of the TimeCalendar realm. */
 export const { getKcContextMock } = createGetKcContextMock({
-  kcContextExtension: { themeName: "timecalendar", properties: {} },
+  kcContextExtension: { themeName: "timecalendar" as const, properties: {} },
   kcContextExtensionPerPage: {
     "login.ftl": {},
     "login-verify-email.ftl": {},

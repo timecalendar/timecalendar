@@ -13,7 +13,7 @@ const PHONE_APP = "fr.samuelprak.timecalendar"
 // The address comes from the URL, which anybody can write: only our own apps
 // are accepted, never another website.
 const isOurApp = (address: string) => {
-  const [scheme] = address.split("://")
+  const [scheme = ""] = address.split("://")
   if (scheme === PHONE_APP || scheme.startsWith(`${PHONE_APP}.`)) return true
   try {
     const { protocol, hostname } = new URL(address)

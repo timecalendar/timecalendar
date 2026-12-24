@@ -28,8 +28,8 @@ it("has every text in French and in English", () => {
 })
 
 it("fills the same holes in both languages", () => {
-  for (const key of Object.keys(fr))
-    expect(holes(fr[key]), key).toEqual(holes(en[key]))
+  for (const [key, text] of Object.entries(fr))
+    expect(holes(text), key).toEqual(holes(en[key] ?? ""))
 })
 
 it("names no other product, and has no apostrophe that Keycloak removes", () => {

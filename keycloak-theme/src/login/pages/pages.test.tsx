@@ -53,12 +53,10 @@ describe("sign-in", () => {
       screen.getByRole("link", { name: "Continuer avec Apple" }),
       screen.getByLabelText("Adresse e-mail"),
     ]
-    order.slice(1).forEach((element, index) => {
-      expect(
-        order[index].compareDocumentPosition(element) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-    })
+    const sorted = order.toSorted((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    )
+    expect(sorted).toEqual(order)
   })
 
   it("says what is wrong and puts the cursor in the password", async () => {
