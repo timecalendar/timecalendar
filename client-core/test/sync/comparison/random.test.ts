@@ -14,7 +14,9 @@ import { KINDS } from "../../../src/sync/contract"
 import { type Compared, compareWith, find } from "./helpers"
 import { createJoining, createRandom, createResuming, type Pair } from "./pairs"
 
-const PAIRS = 400
+/** In blocks, so that each test is short on a busy machine. */
+const BLOCKS = [0, 100, 200, 300]
+const BLOCK = 100
 
 const isDeletion = ({ action }: QueueRow) => action === "delete"
 const knownFields: Record<string, readonly string[]> = Object.fromEntries(
@@ -268,10 +270,14 @@ async function run(scene: keyof typeof SCENES, seed: number, faulty?: Compare) {
 }
 
 describe("random pairs of data sets", () => {
-  it.each(["joining", "resuming"] as const)(
-    "%s: nothing typed disappears, and a second time changes nothing",
-    async (scene) => {
-      for (let seed = 1; seed <= PAIRS; seed += 1)
+  const blocks = BLOCKS.flatMap((from) => [
+    { scene: "joining" as const, from },
+    { scene: "resuming" as const, from },
+  ])
+  it.each(blocks)(
+    "$scene, after $from: nothing typed disappears, and a second time changes nothing",
+    async ({ scene, from }) => {
+      for (let seed = from + 1; seed <= from + BLOCK; seed += 1)
         expect({ seed, mistakes: await run(scene, seed) }).toEqual({
           seed,
           mistakes: [],
@@ -525,7 +531,7 @@ const PLANTED: {
 describe("a planted mistake is found by the same pairs", () => {
   it.each(PLANTED)("$rule: $mistake", async ({ scene, faulty }) => {
     let found = 0
-    for (let seed = 1; seed <= 100 && found === 0; seed += 1)
+    for (let seed = 1; seed <= BLOCK && found === 0; seed += 1)
       // A mistake may also be one that the model of the server refuses.
       found = await run(scene, seed, faulty).then(
         (mistakes) => mistakes.length,
