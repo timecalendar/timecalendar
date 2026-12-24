@@ -7,10 +7,9 @@ import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
 import {
   getJoining,
-  isBeforeAnswer,
   isNotAvailableYet,
+  type Joining,
   type JoiningState,
-  useJoiningState,
 } from "@/features/account/data/joining"
 import { hasJoined } from "@/features/account/data/session/identity"
 import { DEVICE_KIND } from "@/features/account/ui/shared/device"
@@ -21,19 +20,11 @@ import { JoiningEnd } from "./end"
 import { JoiningFailed } from "./failure"
 import { JoiningNotYet } from "./not-yet"
 import { JoiningQuestion } from "./question"
-
-/**
- * A long write blocks the app: a touch or a swipe made meanwhile arrives just after the
- * end. It was meant for the page before, so the end stays, or comes back.
- */
-const LATE_TOUCH_MS = 300
+import { useJoiningSheet } from "./use-joining-sheet"
 
 type DoneState = Extract<JoiningState, { step: "done" }>
 
-/**
- * The sheet that opens after a sign-in: it begins the joining, asks, and tells
- * the end. Closing it by any way before the answer is [Cancel].
- */
+/** The sheet that opens after a sign-in: it begins the joining, asks, and tells the end. */
 export function JoiningContent({
   client,
   identity,
@@ -46,106 +37,68 @@ export function JoiningContent({
 }) {
   const { t } = useTranslation()
   const joining = getJoining(client)
-  const state = useJoiningState(joining)
-  const isClosed = useRef(false)
-
-  const close = (to: "back" | "home" = "back") => {
-    if (isClosed.current) return
-    isClosed.current = true
-    if (!router.canDismiss()) router.replace("/")
-    else if (to === "home") router.dismissTo("/")
-    else router.dismiss()
-  }
-  const cancel = () => {
-    if (joining.cancel()) close()
-  }
-  const finish = () => close(endsFirstLaunch ? "home" : "back")
-
-  useEffect(() => {
-    joining.begin(identity)
-  }, [joining, identity])
-  const closeRef = useRef(close)
-  useEffect(() => {
-    closeRef.current = close
-  })
-  const isEmptyPage = state.step === "idle" && identity === null
-  useEffect(() => {
-    if (isEmptyPage) closeRef.current()
-  }, [isEmptyPage])
-
-  const isEnd = state.step === "done"
-  const isSilentEnd = isEnd && state.isSilent
-  const isEndSeen = useRef(false)
-  useEffect(() => {
-    isEndSeen.current = false
-    if (!isEnd) return
-    const timer = setTimeout(() => {
-      isEndSeen.current = true
-      if (isSilentEnd) closeRef.current()
-    }, LATE_TOUCH_MS)
-    return () => clearTimeout(timer)
-  }, [isEnd, isSilentEnd])
-  useEffect(
-    () => () => {
-      const isUnseenEnd =
-        !isClosed.current &&
-        !isEndSeen.current &&
-        joining.getState().step === "done"
-      if (isUnseenEnd && !joining.cancel()) router.push("/account/joining")
-      else joining.leave()
-    },
-    [joining],
-  )
+  const sheet = useJoiningSheet({ joining, identity, endsFirstLaunch })
 
   return (
     <>
       <Stack.Screen options={{ title: t("account.joining.header") }} />
       <SheetHeader
         cancel={
-          isBeforeAnswer(state) || isSilentEnd
-            ? { label: t("common.cancel"), onPress: cancel }
+          sheet.isCancellable
+            ? { label: t("common.cancel"), onPress: sheet.cancel }
             : {
                 label: t("account.joining.close"),
-                onPress: () => {
-                  if (!isEnd) close()
-                  else if (isEndSeen.current) finish()
-                },
+                onPress: sheet.closeFromHeader,
               }
         }
         testID="joining"
       />
-      {state.step === "ask" && isNotAvailableYet(state.sheet) ? (
-        <JoiningNotYet device={DEVICE_KIND} onClose={cancel} />
-      ) : state.step === "ask" ? (
-        <JoiningQuestion
-          sheet={state.sheet}
-          identity={state.identity}
-          device={DEVICE_KIND}
-          isSignedIn={hasJoined(state.identity)}
-          onAnswer={joining.answer}
-          onCancel={cancel}
-        />
-      ) : state.step === "failed" ? (
-        <JoiningFailed
-          reason={state.reason}
-          device={DEVICE_KIND}
-          onRetry={joining.retry}
-          onClose={() => close()}
-        />
-      ) : state.step === "done" && !state.isSilent ? (
-        <LoadedEnd
-          state={state}
-          onDone={finish}
-          onSetUpNotifications={() => {
-            finish()
-            router.push("/notification-settings")
-          }}
-        />
-      ) : (
-        <JoiningWait />
-      )}
+      <JoiningPage joining={joining} sheet={sheet} />
     </>
   )
+}
+
+function JoiningPage({
+  joining,
+  sheet: { state, cancel, close, finish },
+}: {
+  joining: Joining
+  sheet: ReturnType<typeof useJoiningSheet>
+}) {
+  if (state.step === "ask")
+    return isNotAvailableYet(state.sheet) ? (
+      <JoiningNotYet device={DEVICE_KIND} onClose={cancel} />
+    ) : (
+      <JoiningQuestion
+        sheet={state.sheet}
+        identity={state.identity}
+        device={DEVICE_KIND}
+        isSignedIn={hasJoined(state.identity)}
+        onAnswer={joining.answer}
+        onCancel={cancel}
+      />
+    )
+  if (state.step === "failed")
+    return (
+      <JoiningFailed
+        reason={state.reason}
+        device={DEVICE_KIND}
+        onRetry={joining.retry}
+        onClose={close}
+      />
+    )
+  if (state.step === "done" && !state.isSilent)
+    return (
+      <LoadedEnd
+        state={state}
+        onDone={finish}
+        onSetUpNotifications={() => {
+          finish()
+          router.push("/notification-settings")
+        }}
+      />
+    )
+  return <JoiningWait />
 }
 
 export function JoiningWait() {

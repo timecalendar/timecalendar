@@ -7,6 +7,7 @@ import {
 } from "@timecalendar/client-core/sync"
 
 import type { LoginSession, Tokens } from "@/api/login-server"
+import { readClaims } from "@/features/account/data/session/id-token"
 import { getIssuer } from "@/features/account/data/session/login-settings"
 
 // The server of the simulator of client-core: the rules of D02 and D11, in memory.
@@ -40,8 +41,7 @@ const toPart = (value: unknown) =>
     .replaceAll("/", "_")
     .replaceAll("=", "")
 
-const readSubject = (token: string): string =>
-  (JSON.parse(atob(token.split(".")[1]!)) as { sub: string }).sub
+const readSubject = (token: string): string => String(readClaims(token)?.sub)
 
 export const toResponse = (
   status: number,
