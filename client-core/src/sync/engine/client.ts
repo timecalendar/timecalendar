@@ -92,25 +92,29 @@ const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
 /**
  * What leaving would lose, read with every record. The queue is not enough when
  * the account may lack what was sent before: then every item is listed, because
- * one too many is better than one too few. A deletion that waits loses nothing.
+ * one too many is better than one too few. A deletion that waits is listed too,
+ * unless there is no account left where its item could come back.
  */
 function getLeft(snapshot: Snapshot): NotInAccount {
   const { memory, queue, records } = snapshot
-  const isQueueEnough =
-    !isAccountErased(memory) &&
-    !isRestoreUnread(snapshot) &&
-    !isAccountDeleted(snapshot)
-  if (isQueueEnough) return getNotInAccount(queue)
+  const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)
+  const inQueue = getNotInAccount(queue)
+  if (!isInNoAccount && !isRestoreUnread(snapshot)) return inQueue
   const present = new Set(records.map(keyOf))
-  const { refused } = getNotInAccount(queue)
+  const { waiting, refused } = inQueue
+  const deletions = waiting.filter((ref) => !present.has(keyOf(ref)))
+  const gone = isInNoAccount ? [] : deletions
   const refusedHere = refused.filter((ref) => present.has(keyOf(ref)))
   const isRefused = new Set(refusedHere.map(keyOf))
   return {
-    waiting: records
-      .filter((one) => !isRefused.has(keyOf(one)))
-      .map(({ kind, record }) => ({ kind, record })),
+    waiting: [
+      ...records
+        .filter((one) => !isRefused.has(keyOf(one)))
+        .map(({ kind, record }) => ({ kind, record })),
+      ...gone,
+    ],
     refused: refusedHere,
-    count: records.length,
+    count: records.length + gone.length,
   }
 }
 

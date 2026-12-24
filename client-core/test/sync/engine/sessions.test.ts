@@ -483,6 +483,18 @@ describe("leaving before the comparison that follows a restore", () => {
     })
   })
 
+  it("lists a deletion that waits: its item is still in the account", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    await device.client.syncNow()
+    await device.save([{ do: "delete", kind: "personalEvent", record: EVENT }])
+    // The task of the event went with it.
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [{ kind: "personalEvent", record: EVENT }],
+      count: 1,
+    })
+  })
+
   it("still knows it signed out, and after a sign-in that fails", async () => {
     const device = await restored()
     device.answer(firstPage)
