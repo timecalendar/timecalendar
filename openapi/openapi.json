@@ -752,6 +752,7 @@
     },
     "/v1/account": {
       "get": {
+        "description": "Also answers during a pause and for a blocked account: deleting needs this id, and always works.",
         "operationId": "AccountController_getAccount",
         "parameters": [],
         "responses": {
@@ -812,20 +813,13 @@
             }
           },
           "503": {
-            "description": "`SYNC_PAUSED`, `NOT_OFFERED`",
+            "description": "`NOT_OFFERED`",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AccountError"
                 },
                 "examples": {
-                  "SYNC_PAUSED": {
-                    "value": {
-                      "statusCode": 503,
-                      "code": "SYNC_PAUSED",
-                      "message": "Sync is paused."
-                    }
-                  },
                   "NOT_OFFERED": {
                     "value": {
                       "statusCode": 503,

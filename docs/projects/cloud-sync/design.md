@@ -144,7 +144,7 @@ fingerprint. Only a class whose own id is longer than 512 bytes cannot be marked
 | Route | Does |
 | --- | --- |
 | `GET /v1/client-configuration` | Public. Switches, minimum versions |
-| `GET /v1/account` | Says who signed in (`person`), and whether an account exists: none, open, or closed |
+| `GET /v1/account` | Says who signed in (`person`), and whether an account exists: none, open, or closed. Also answers during a pause and for a blocked account: deleting needs this id |
 | `POST /v1/account` | Starts it, for the person named. Called only when the student confirms |
 | `POST /v1/account/calendar-matches` | Receives calendar tokens, returns the subscriptions of this account that show the same calendars. Stores nothing |
 | `POST /v1/sync` | Sends changes and returns what is new. With no changes and position zero, it is a plain download |
@@ -186,7 +186,7 @@ answer without this shape, or a code it does not know, means "try later".
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
 | 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
 | 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
-| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account | Tries later |
+| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account. Never from `GET /v1/account`, signing out or deleting | Tries later |
 | 503 | `NEW_ACCOUNTS_PAUSED` | Starting an account while new ones are paused | Says that it is unavailable |
 | 503 | `NOT_OFFERED` | The route has no code yet. Nothing changes | Tries later |
 
