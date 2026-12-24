@@ -4,6 +4,7 @@ import {
   type OfferedText,
   type QueueEdit,
 } from "@timecalendar/client-core/sync"
+import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
 import { markClass } from "../../calendar/store/classMarkEdits"
@@ -82,14 +83,6 @@ async function openStorage(keeps: "device" | "nothing") {
     },
   }
 }
-
-// Loaded without its types: the options of this site refuse a line of that file.
-const { STORAGE_CASES } = await vi.importActual<{
-  STORAGE_CASES: readonly {
-    name: string
-    run: (tested: Awaited<ReturnType<typeof openStorage>>) => Promise<void>
-  }[]
-}>("@timecalendar/client-core/sync/testing")
 
 describe.each(["device", "nothing"] as const)("a storage of %s", (keeps) => {
   it.each(STORAGE_CASES)("$name", async ({ run }) => {
