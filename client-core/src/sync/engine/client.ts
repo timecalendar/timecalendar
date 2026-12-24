@@ -74,6 +74,9 @@ type Pages = {
   readonly records: PageAnswer["records"]
 }
 
+/** Who a request was about. Its answer says nothing about anybody else. */
+type Asked = { readonly session: number; readonly account: string }
+
 /** The storage refused a write, for lack of room as a rule. */
 class WriteFailure extends Error {}
 
@@ -124,7 +127,8 @@ class Engine {
   /** Another number once the account or the person changed: work begun before stops. */
   #session = 0
   #joining: Joining | null = null
-  #isOtherAccount = false
+  /** The account that is not the one of the person signed in. */
+  #otherAccount: string | null = null
   #network: Session["network"] = "works"
   #failures = 0
   #mostBytes = MOST_BYTES
@@ -168,7 +172,7 @@ class Engine {
       snapshot,
       {
         isJoining: this.#joining !== null,
-        isOtherAccount: this.#isOtherAccount,
+        isOtherAccount: this.#isOfOther(snapshot.memory),
         network: this.#network,
       },
       { keeps: storage.keeps, isDataKept: whenDeleted === "keepData" },
@@ -228,16 +232,20 @@ class Engine {
     return result === "applied"
   }
 
-  /** Changes what the device remembers, if it is still about this account. */
+  /**
+   * Changes what the device remembers after an answer, if it still syncs this
+   * account. Looked at in each try: another tab may have left it meanwhile.
+   */
   #remember(
-    account: string,
+    { session, account }: Asked,
     change: (memory: SyncMemory) => Partial<SyncMemory>,
   ): Promise<boolean> {
-    return this.#write(({ memory }) =>
-      memory?.account === account
+    return this.#write((snapshot) => {
+      const memory = this.#getSyncing(snapshot)
+      return session === this.#session && memory?.account === account
         ? [{ do: "remember", memory: { ...memory, ...change(memory) } }]
-        : null,
-    )
+        : null
+    })
   }
 
   start = async (): Promise<void> => {
@@ -279,6 +287,10 @@ class Engine {
     return { state: this.#state, retryAfterMs }
   }
 
+  #isOfOther(memory: SyncMemory | null): boolean {
+    return memory !== null && memory.account === this.#otherAccount
+  }
+
   /** The account whose data is here, when this client may sync it now. */
   #getSyncing({ memory }: Snapshot): SyncMemory | null {
     const isSyncing =
@@ -286,7 +298,7 @@ class Engine {
       memory.server === this.#options.server &&
       memory.stopped?.reason !== "sessionEnded" &&
       !this.#joining &&
-      !this.#isOtherAccount
+      !this.#isOfOther(memory)
     return isSyncing ? memory : null
   }
 
@@ -316,7 +328,7 @@ class Engine {
       }
       if (held) {
         const failure = await this.#downloadPage(account, held)
-        if (failure) return this.#fail(account, failure)
+        if (failure) return this.#fail({ session, account }, failure)
         continue
       }
       if (memory.format !== this.#format) {
@@ -359,7 +371,7 @@ class Engine {
       if (session !== this.#session) return this.#end()
       if (answer.status !== "ok") {
         if (this.#isMadeSmaller(answer, changes.length)) continue
-        return this.#fail(account, answer)
+        return this.#fail({ session, account }, answer)
       }
       this.#works()
       const result = answer.answer
@@ -502,7 +514,7 @@ class Engine {
     if (known?.here === here && known.inAccount === inAccount) return true
     if (hasCompared) {
       const countDifference = { here, inAccount }
-      await this.#remember(account, () => ({ countDifference }))
+      await this.#remember({ session, account }, () => ({ countDifference }))
       return true
     }
     await this.#beginDownload(memory)
@@ -618,19 +630,22 @@ class Engine {
     return isTooLarge
   }
 
-  async #fail(account: string, failure: Failure): Promise<SyncRun> {
+  async #fail(asked: Asked, failure: Failure): Promise<SyncRun> {
     if (failure.status === "none") {
       this.#network = failure.isOffline ? "offline" : "paused"
-      await this.#remember(account, () => ({ lastError: "NO_ANSWER" }))
+      await this.#remember(asked, () => ({ lastError: "NO_ANSWER" }))
       return this.#tryLater()
     }
     const { code, retryAfter } = failure
     if (code === "ACCOUNT_DELETED") {
-      await this.accountDeleted()
+      const session = this.#changeSession()
+      await this.#endAccount(
+        ({ account }) => session === this.#session && account === asked.account,
+      )
       return this.#end()
     }
     if (code === "OTHER_ACCOUNT") {
-      this.#isOtherAccount = true
+      this.#otherAccount = asked.account
       return this.#end()
     }
     // Tried again at each sync: an update or a new start ends it.
@@ -641,7 +656,7 @@ class Engine {
           ? "notStarted"
           : null
     this.#network = reason ? "works" : "paused"
-    await this.#remember(account, ({ stopped }) => ({
+    await this.#remember(asked, ({ stopped }) => ({
       lastError: code,
       ...(reason && {
         stopped:
@@ -656,7 +671,7 @@ class Engine {
   #changeSession(joining: Joining | null = null): number {
     this.#session += 1
     this.#joining = joining
-    this.#isOtherAccount = false
+    this.#otherAccount = null
     this.#works()
     this.#show()
     return this.#session
@@ -884,11 +899,26 @@ class Engine {
       setAside ? [{ do: "putBack" }] : null,
     )
 
+  /**
+   * What the app says is about the account that this client showed. Before the
+   * first read, it is the one that is found, and no other after that.
+   */
+  #isAboutShown(): (memory: SyncMemory) => boolean {
+    let shown = this.#shown?.memory?.account
+    return ({ account }) => {
+      shown ??= account
+      return account === shown
+    }
+  }
+
   sessionEnded = async (): Promise<void> => {
+    const isAbout = this.#isAboutShown()
     this.#changeSession()
     const since = this.#now()
     await this.#write(({ memory }) =>
-      memory?.status === "on" && memory.stopped?.reason !== "sessionEnded"
+      memory?.status === "on" &&
+      memory.stopped?.reason !== "sessionEnded" &&
+      isAbout(memory)
         ? [
             {
               do: "remember",
@@ -900,10 +930,16 @@ class Engine {
   }
 
   accountDeleted = async (): Promise<void> => {
+    const isAbout = this.#isAboutShown()
     this.#changeSession()
+    await this.#endAccount(isAbout)
+  }
+
+  /** `isAbout` is asked in each try: another tab may have joined meanwhile. */
+  async #endAccount(isAbout: (memory: SyncMemory) => boolean): Promise<void> {
     const isDataKept = this.#options.whenDeleted === "keepData"
     await this.#write(({ memory }) =>
-      memory
+      memory && isAbout(memory)
         ? [
             {
               do: "erase",

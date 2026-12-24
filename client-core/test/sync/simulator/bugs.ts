@@ -752,6 +752,30 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "forgetsFirst",
+    what: "a long list of replaced edits forgets the first one, the only one that was sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        ".toSorted(([, a], [, b]) => a - b)",
+        ".toReversed()",
+      ],
+    ],
+  },
+  {
+    name: "silentRestore",
+    what: "nothing happens when the student brings back a task whose event is gone",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (offered) {\n",
+        "    if (!offered) return\n    if (offered) {\n",
+      ],
+    ],
+  },
+  {
     name: "corrected",
     what: "an old refusal also stops the corrected text",
     research: [],

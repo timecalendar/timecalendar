@@ -1725,7 +1725,7 @@ const RULES: readonly Case[] = [
     },
   ),
   define(
-    "contract 7: the line of the task was closed: it stays readable, and restoring it loses nothing",
+    "contract 7: the line of the task was closed, and nothing is left of its event: the task comes back alone",
     script([EVENT, TASK], 2, [
       { ...type(1, "unseen"), kind: 1 },
       sync(1),
@@ -1738,7 +1738,7 @@ const RULES: readonly Case[] = [
       { a: "restoreOffer", d: 1, n: 0, closed: true },
       sync(1),
     ]),
-    { check: all(offersNothing(1), canRead(1, "unseen")) },
+    { check: all(offersNothing(1), holds("task", { text: "unseen" })) },
   ),
   define(
     "contract 7: the closed line of a task comes back with the event, when that one is offered",
@@ -3521,6 +3521,23 @@ const ADDED_AGAIN: readonly Case[] = [
   ),
 ]
 
+/** What the review of the finished engine found. */
+const REVIEWED: readonly Case[] = [
+  define(
+    "review: an answer is lost, then 501 edits offline, and the clock is changed before they leave",
+    script([EVENT], 1, [
+      type(0, "old"),
+      step(0, "loseAnswer"),
+      ...Array.from({ length: 501 }, () => edit(0)),
+      type(0, "last"),
+      clock(0, DAY),
+      sync(0),
+      sync(1),
+    ]),
+    { check: ends("personalEvent", "last") },
+  ),
+]
+
 /** Every script written by hand, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3530,4 +3547,5 @@ export const CASES: readonly Case[] = [
   ...GUARDS,
   ...FROM_RANDOM,
   ...ADDED_AGAIN,
+  ...REVIEWED,
 ]

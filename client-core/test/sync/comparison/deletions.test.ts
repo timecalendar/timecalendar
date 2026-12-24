@@ -169,6 +169,21 @@ describe("an item that the account deleted", () => {
     ])
   })
 
+  it("is offered, although nothing was typed in it, when a task of it is", async () => {
+    const { after } = await compareWith(
+      {
+        records: onDevice.slice(0, 1),
+        offers: [offer(eventTask, VITALE)],
+        memory: memory(),
+      },
+      account(55, [marker(eventTask, 51), marker(event, 55)]),
+    )
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual([
+      offer(event, DENTIST, { tasks: [item("task", EVENT_TASK, VITALE)] }),
+    ])
+  })
+
   it("leaves out a task that was deleted for itself before its event", async () => {
     const other = { kind: "task", record: OTHER_TASK }
     const { after } = await compareWith(

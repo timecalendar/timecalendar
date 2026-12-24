@@ -1143,23 +1143,26 @@ export class World {
     const before = await this.#dump(device)
     const process = device.tabs[0]
     if (process) process.isStudent = true
-    await this.#run(device, 0, (client) => client.restoreOffer(offer))
+    const run = await this.#run(device, 0, (client) =>
+      client.restoreOffer(offer),
+    )
     if (process) process.isStudent = false
     const { memory, offers } = await device.disk.storage.read([])
     const isStillThere = offers.some(
       (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
     )
+    const after = await this.#dump(device)
+    const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
+    if (run !== "killed" && isStillThere && isSame)
+      throw new Violation(
+        "OFFER",
+        `device ${device.id} brings ${keyOf(offer)} back, and nothing happens`,
+      )
     if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
-    this.judge.typed(
-      device.id,
-      device.account,
-      before,
-      await this.#dump(device),
-      {
-        isSignedIn: memory?.status === "on",
-        isFill: true,
-      },
-    )
+    this.judge.typed(device.id, device.account, before, after, {
+      isSignedIn: memory?.status === "on",
+      isFill: true,
+    })
   }
 
   async #act(action: Action): Promise<void> {
