@@ -108,7 +108,9 @@ all. A task deleted for itself is offered alone.
    the edit itself in a later one. Another device replaced the value in between, and the clock of the first device was
    changed before it sent the edit.
 3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
-   restore command was forgotten, a value written since the restore can also be replaced.
+   restore command was forgotten, a value written since the restore can also be replaced. When the server is restored a
+   second time, from a newer backup than the first time, a device that synced in between gives back only what did not change
+   between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
@@ -117,6 +119,8 @@ all. A task deleted for itself is offered alone.
    stays. If the two links were different, the second is lost.
 8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
+9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
+   and removed its data before it heard of the restore.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -162,3 +166,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (two rare cases of the second loss, an eighth loss, and what `seen` counts): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D02, amendment (two restores in the wrong order in the third loss, and a ninth loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
