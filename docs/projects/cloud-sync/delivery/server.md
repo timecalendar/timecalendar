@@ -74,7 +74,7 @@ the thread "Sign-in setup".
   `components.backend.env`: preprod and production use the company chart, not `k8s/timecalendar`. #775 (`dfa24dbcf`) added them to
   `k8s/timecalendar`, which deploys nothing today, so it has no effect. T17 and T20 add nothing to that chart; their settings go to
   "Sign-in setup" as a list. The four flags must exist in Flipt before Flipt is enabled for an environment.
-- #782: `GET /v1/account` answers during a pause and for a blocked account, because the website needs the id to delete (D11). Announced to Phone,
+- #782 (`436d1953c`): `GET /v1/account` answers during a pause and for a blocked account, because the website needs the id to delete (D11). Announced to Phone,
   Website and T19. T17: after the erasing transaction is committed, no refusal code; `410 ACCOUNT_DELETED` on a repeat means it is gone.
 - With the next pull request: `server/src/modules/feature-flag/README.md` line 80 also names the `k8s/timecalendar` chart, correct it.
 
