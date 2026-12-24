@@ -444,6 +444,11 @@
                 "value": "Deuxième étage",
                 "version": 6,
                 "typed": "2026-09-28T10:00:00Z"
+              },
+              "exam": {
+                "value": "yes",
+                "version": 6,
+                "typed": "2026-09-28T10:00:00Z"
               }
             }
           },
@@ -620,7 +625,8 @@
                 "endsAt": "2026-10-20T13:30:00Z"
               },
               "location": "12 rue des Lilas",
-              "description": "Deuxième étage"
+              "description": "Deuxième étage",
+              "exam": "yes"
             }
           },
           {
