@@ -71,6 +71,8 @@ const checks = {
         assert.equal(access.azp, azp)
         assert.equal(access.email, "alice@example.test")
         assert.ok(access.aud.includes("app"))
+        // Lets the server read the Apple token when an account is deleted.
+        assert.ok(access.aud.includes("account-deletion"))
         // What linking another provider from the app needs, and nothing more.
         assert.deepEqual(access.resource_access, {
           account: { roles: ["manage-account-links"] },
@@ -91,6 +93,7 @@ const checks = {
         "http://timecalendar-worker-0123456789ab.timecalendar.localhost:41234/auth/callback",
       ],
       ["app", "http://localhost:3006/auth/callback"],
+      ["app", "https://web.timecalendar.host:1443/auth/callback"],
       ["timecalendar-mobile", "fr.samuelprak.timecalendar://oauth/callback"],
       [
         "timecalendar-mobile",
