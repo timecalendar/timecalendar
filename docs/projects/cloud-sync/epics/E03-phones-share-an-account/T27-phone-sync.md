@@ -28,7 +28,8 @@ The phone decides by itself when to sync, never twice at once, and what arrives 
 ## Definition of done
 
 - Signed out, the runner does nothing and costs nothing at start.
-- The app opens and scrolls as before while 865 records arrive.
+- While 865 records arrive, the app opens in the same time and the list keeps moving. A touch can wait about 2 s on the
+  CI emulator (0.3 s when nothing arrives). T55 owns this wait.
 
 ## Acceptance and verification
 

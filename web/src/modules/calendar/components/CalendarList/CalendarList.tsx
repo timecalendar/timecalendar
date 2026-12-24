@@ -5,7 +5,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import { countTasksLeftBy } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import {
@@ -36,7 +36,7 @@ type PendingAction = {
   actions: WorkspaceActions
 }
 
-type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
+type OpenMenu = Omit<PendingAction, "type"> & { anchor: HTMLElement }
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
 export function CalendarList({
@@ -45,6 +45,7 @@ export function CalendarList({
   onAddAgain,
 }: CalendarListProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
@@ -57,16 +58,22 @@ export function CalendarList({
       ? calendars.find(({ id }) => id === pending.calendar.id)
       : undefined
 
-  const ask = (type: PendingAction["type"], calendar: SavedCalendar) =>
-    setPending({ type, calendar, actions: tieActions() })
+  const ask = (
+    type: PendingAction["type"],
+    calendar: SavedCalendar,
+    actions: WorkspaceActions,
+  ) => setPending({ type, calendar, actions })
 
   const closeMenu = () => setMenu(null)
-  const fromMenu = (run: (calendar: SavedCalendar) => void) => () => {
-    if (menu) run(menu.calendar)
-    closeMenu()
-  }
+  /** The menu names a calendar: what follows is for the page that had it. */
+  const fromMenu =
+    (run: (calendar: SavedCalendar, actions: WorkspaceActions) => void) =>
+    () => {
+      if (menu) run(menu.calendar, menu.actions)
+      closeMenu()
+    }
 
-  const askToRemove = (calendar: SavedCalendar) => {
+  const askToRemove = (calendar: SavedCalendar, actions = tieActions()) => {
     const { tasks, eventCache, personalEvents } = useWorkspaceStore.getState()
     setRemoved({
       name: calendar.name,
@@ -78,7 +85,7 @@ export function CalendarList({
         personalEvents,
       ),
     })
-    ask("remove", calendar)
+    ask("remove", calendar, actions)
   }
 
   const addAgain = (calendar: SavedCalendar) => {
@@ -107,11 +114,12 @@ export function CalendarList({
     void pending?.actions.toggleCalendar(id)
   }
 
-  const saveName = async (id: string, name: string) => {
+  const saveName = async (id: string, name: string, isShared: boolean) => {
     setPending(null)
-    if (await pending?.actions.renameCalendar(id, name))
-      // The server has the new name too: it lasts, whatever this browser can do.
-      toast.success(t("calendarList.renamed", { name }))
+    if (!(await pending?.actions.renameCalendar(id, name))) return
+    const message = t("calendarList.renamed", { name })
+    // A name that the server has lasts, whatever this browser can do.
+    toast.success(isShared ? message : savedMessage(message))
   }
 
   return (
@@ -131,7 +139,9 @@ export function CalendarList({
             calendar={calendar}
             menuOpen={menu?.calendar.id === calendar.id}
             onToggle={() => void workspaceActions.toggleCalendar(calendar.id)}
-            onOpenMenu={(anchor) => setMenu({ anchor, calendar })}
+            onOpenMenu={(anchor) =>
+              setMenu({ anchor, calendar, actions: tieActions() })
+            }
             notice={
               calendar.missingAt && (
                 <MissingCalendarNoticeUI
@@ -159,8 +169,8 @@ export function CalendarList({
         anchor={menu?.anchor ?? null}
         open={menu !== null}
         onClose={closeMenu}
-        onRename={fromMenu((calendar) => ask("rename", calendar))}
-        onRecolor={fromMenu((calendar) => ask("recolor", calendar))}
+        onRename={fromMenu((...of) => ask("rename", ...of))}
+        onRecolor={fromMenu((...of) => ask("recolor", ...of))}
         onRemove={fromMenu(askToRemove)}
       />
 
@@ -168,7 +178,7 @@ export function CalendarList({
         calendar={pending?.type === "rename" ? pending.calendar : null}
         isRefused={() => pending?.actions.refuseWhenOutdated() ?? false}
         onClose={() => setPending(null)}
-        onRenamed={(id, name) => void saveName(id, name)}
+        onRenamed={(...renamed) => void saveName(...renamed)}
       />
 
       <CalendarColorSheetUI

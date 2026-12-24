@@ -246,8 +246,8 @@ About 3 hours of the owner in total, most of it in the consoles of Apple and Goo
 No ticket and no epic check waits for these. The owner opens the feature, step by step.
 
 1. **Real phones, first session (about 1 hour).** The seven checks of [R05](research/R05-auth.md), section 17, on
-   an iPhone and an Android phone with a preview build. The same session reads the times of T10 on the Android phone, if
-   T55 could not.
+   an iPhone and an Android phone with a preview build. The same session reads the times of T10 and the two
+   waits of a touch of T55 on the Android phone, if T55 could not.
 2. **Texts.** The owner approves the privacy policy, the store pages and the review notes written by T35, and
    answers the forms of App Store Connect and the Play Console. Then one pull request sets the date in the constant of
    T35.
@@ -297,3 +297,6 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 - Roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
+- Roadmap, amendment (T55 owns the wait of a touch while many records arrive, and tries again a joining that did not end):
+  approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T27-r1, round 1), 2026-12-24,
+  verdict `approve_with_edits`, all edits applied; mandate: "auto until the end"; evidence #793 at `2a925596`

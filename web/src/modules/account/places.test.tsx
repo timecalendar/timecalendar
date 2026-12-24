@@ -17,7 +17,7 @@ import {
 } from "@/modules/calendar/testing/workspace"
 import { renderWithProvidersAsync } from "@/test/render"
 import * as accountSource from "./data/accountSource"
-import { makeAccount } from "./testing/fakeAccount"
+import { makeAccount, makeQuestion } from "./testing/fakeAccount"
 
 // The places of the website that may mention the account, and no others. With
 // the switch off, nobody sees them and their code is not even downloaded.
@@ -174,7 +174,13 @@ describe("the calendar", () => {
   })
 
   it("says nothing about an account while the switch is off, and loads nothing", async () => {
-    opened.mockResolvedValue(makeAccount({ state: STATES.accountDeleted }))
+    opened.mockResolvedValue(
+      makeAccount(
+        { state: STATES.accountDeleted },
+        {},
+        { question: makeQuestion() },
+      ),
+    )
     await openCalendar()
     expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
     expect(opened).not.toHaveBeenCalled()
@@ -186,6 +192,18 @@ describe("the calendar", () => {
     await waitFor(() => expect(opened).toHaveBeenCalledOnce())
     expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
     expect(screens.loads).toBe(0)
+  })
+
+  it("stays usable, and shows nothing, when the account cannot be opened", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined)
+    opened.mockRejectedValue(new TypeError("lea.m@example.fr"))
+    await openCalendar("on")
+    await waitFor(() =>
+      expect(logged.mock.calls).toEqual([["[account] open: TypeError"]]),
+    )
+    logged.mockRestore()
+    expect(screen.getByRole("menu")).toBeVisible()
+    expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
   })
 
   it("offers the account in the menu and on the empty calendar", async () => {
@@ -212,12 +230,35 @@ describe("the calendar", () => {
     await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
     account.client.show({ state: { status: "otherAccount" } })
     const page = await screen.findByRole("main", {
-      name: "Vous êtes déconnecté.",
+      name: "Un autre compte est connecté",
     })
     expect(screen.getAllByRole("main")).toEqual([page])
     expect(screen.queryByRole("menu")).toBeNull()
 
-    await userEvent.click(screen.getByRole("button", { name: "Terminé" }))
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ouvrir le calendrier" }),
+    )
+    expect(await screen.findByRole("button", { name: "Menu" })).toBeVisible()
+  })
+
+  it("gives its place to the question about another account, and names nothing", async () => {
+    const account = makeAccount({ state: STATES.upToDate })
+    opened.mockResolvedValue(account)
+    await workspaceActions.addCalendar({ token: "token", name: "TD2 Info" })
+    workspaceActions.setPreferences({ sidebarOpen: true })
+    await openCalendar("on")
+    await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
+    expect(document.body).toHaveTextContent("TD2 Info")
+
+    account.ask(makeQuestion())
+    const page = await screen.findByRole("main", {
+      name: "Ce navigateur garde déjà un autre compte",
+    })
+    expect(screen.getAllByRole("main")).toEqual([page])
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+    expect(document.body).not.toHaveTextContent("TD2 Info")
+
+    account.ask(null)
     expect(await screen.findByRole("button", { name: "Menu" })).toBeVisible()
   })
 

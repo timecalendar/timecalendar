@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { deletedElsewhereKey } from "../business/deletedElsewhere"
 import { useAction } from "../business/useAction"
 import { readOffers, useClientList } from "../business/useClientList"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 
 /** The button that had the focus leaves with its line. */
 const focusCalendar = () => document.querySelector<HTMLElement>("main")?.focus()
@@ -12,7 +12,8 @@ const focusCalendar = () => document.querySelector<HTMLElement>("main")?.focus()
 /** One line above the calendar, until the student closes it or uses it. */
 export function AccountNotice() {
   const { t } = useTranslation("account")
-  const { state, client, sheet } = useAccount()
+  const { state, client } = useAccount()
+  const sheet = useAccountSheet()
   const { isRunning, run } = useAction()
   const offer = useClientList(readOffers).find(({ closed }) => !closed)
   const end = (action: () => Promise<void>) => () =>
@@ -22,7 +23,7 @@ export function AccountNotice() {
     })
 
   if (state.status === "accountDeleted")
-    // The sheet says it too, and says more when it was deleted from here.
+    // The sheet says it too.
     return sheet.isOpen ? null : (
       <Alert
         severity="info"

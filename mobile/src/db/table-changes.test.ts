@@ -8,7 +8,7 @@ jest.mock("expo-sqlite", () => ({
     mockAddDatabaseChangeListener(cb),
 }))
 
-const { subscribeToTableChanges } =
+const { subscribeToTableChanges, trackTableChanges } =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("./table-changes") as typeof import("./table-changes")
 
@@ -23,6 +23,9 @@ function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
+let unsubscribe = () => {}
+afterEach(() => unsubscribe())
+
 beforeEach(() => {
   mockAddDatabaseChangeListener.mockReset()
   mockRemove.mockReset()
@@ -32,7 +35,10 @@ beforeEach(() => {
 describe("subscribeToTableChanges", () => {
   it("collapses a burst on observed tables into one trailing call", async () => {
     const listener = jest.fn()
-    subscribeToTableChanges([calendarEvents, personalEvents], listener)
+    unsubscribe = subscribeToTableChanges(
+      [calendarEvents, personalEvents],
+      listener,
+    )
     expect(mockAddDatabaseChangeListener).toHaveBeenCalledTimes(1)
 
     for (let i = 0; i < 10; i += 1) fire("calendar_events")
@@ -48,7 +54,7 @@ describe("subscribeToTableChanges", () => {
 
   it("ignores other tables", async () => {
     const listener = jest.fn()
-    subscribeToTableChanges([calendarEvents], listener)
+    unsubscribe = subscribeToTableChanges([calendarEvents], listener)
     fire("activity_logs")
     await tick()
     expect(listener).not.toHaveBeenCalled()
@@ -56,13 +62,64 @@ describe("subscribeToTableChanges", () => {
 
   it("cancels a pending call and removes the native listener on unsubscribe", async () => {
     const listener = jest.fn()
-    const unsubscribe = subscribeToTableChanges([calendarEvents], listener)
+    unsubscribe = subscribeToTableChanges([calendarEvents], listener)
     fire("calendar_events")
     unsubscribe()
     await tick()
     expect(listener).not.toHaveBeenCalled()
     expect(mockRemove).toHaveBeenCalledTimes(1)
     unsubscribe()
-    expect(mockRemove).toHaveBeenCalledTimes(2)
+    expect(mockRemove).toHaveBeenCalledTimes(1)
+  })
+  it("listens once to the database, and tells everyone in the same task", async () => {
+    const told: string[] = []
+    const leave = [
+      subscribeToTableChanges([calendarEvents], () => {
+        told.push("classes")
+        void Promise.resolve().then(() => told.push("after the first"))
+      }),
+      subscribeToTableChanges([personalEvents], () => told.push("events")),
+      subscribeToTableChanges([calendarEvents, personalEvents], () =>
+        told.push("both"),
+      ),
+    ]
+    unsubscribe = () => leave.forEach((off) => off())
+    expect(mockAddDatabaseChangeListener).toHaveBeenCalledTimes(1)
+
+    fire("calendar_events")
+    fire("personal_events")
+    await tick()
+    expect(told).toEqual(["classes", "both", "events", "after the first"])
+  })
+
+  it("tells the others when one of them fails or leaves", async () => {
+    jest.useFakeTimers()
+    const last = jest.fn()
+    const gone = jest.fn()
+    const leave = [
+      subscribeToTableChanges([calendarEvents], () => {
+        leave[1]?.()
+        throw new Error("cannot read")
+      }),
+      subscribeToTableChanges([calendarEvents], gone),
+      subscribeToTableChanges([calendarEvents], last),
+    ]
+    unsubscribe = () => leave.forEach((off) => off())
+
+    fire("calendar_events")
+    expect(() => jest.runAllTimers()).toThrow("cannot read")
+    jest.useRealTimers()
+    expect(gone).not.toHaveBeenCalled()
+    expect(last).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("trackTableChanges", () => {
+  it("grows with each event, before anyone is told", () => {
+    const revision = trackTableChanges([calendarEvents])
+    const before = revision()
+    fire("calendar_events")
+    fire("personal_events")
+    expect(revision()).toBe(before + 1)
   })
 })

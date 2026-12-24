@@ -12,6 +12,7 @@ import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import type { MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
+import { useCopy } from "@/lib/useCopy"
 import {
   eventInterval,
   formatDuration,
@@ -20,7 +21,6 @@ import {
 } from "../../business/dateHelpers"
 import type { WorkspaceEvent } from "../../types"
 import { LinkifiedTextUI } from "../LinkifiedTextUI"
-import { copyToClipboard } from "./copyToClipboard"
 import { DetailRowUI } from "./DetailRowUI"
 
 const longTextSx = { whiteSpace: "pre-line", overflowWrap: "anywhere" }
@@ -37,6 +37,7 @@ export function EventInfoRowsUI({
   onEditSubject,
 }: EventInfoRowsUIProps) {
   const { t } = useTranslation("calendar")
+  const copyText = useCopy()
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
   const place = event.location ?? ""
@@ -78,7 +79,7 @@ export function EventInfoRowsUI({
                 size="small"
                 aria-label={copy.label}
                 onClick={() =>
-                  void copyToClipboard(place, {
+                  void copyText(place, {
                     success: copy.done,
                     error: t("details.copyFailed"),
                   })

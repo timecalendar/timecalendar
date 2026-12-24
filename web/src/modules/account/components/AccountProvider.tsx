@@ -1,36 +1,15 @@
-import {
-  type ReactNode,
-  useMemo,
-  useReducer,
-  useSyncExternalStore,
-} from "react"
+import { type ReactNode, useMemo, useSyncExternalStore } from "react"
+import { PageVisitContext } from "@/lib/pageVisit"
+import { useDeletion } from "../business/useDeletion"
+import { useVisits } from "../business/useVisits"
 import {
   AccountContext,
   type AccountContextValue,
-  type Ending,
 } from "../data/accountContext"
+import type { Live } from "../data/accountSource"
+import { AccountVisit } from "./AccountVisit"
 
 export type OpenedAccount = Pick<AccountContextValue, "account" | "screens">
-
-type SheetState = { isOpen: boolean; ending: Ending | null; isRead: boolean }
-type SheetAction = "open" | "close" | Ending
-
-// The end of joining stays while the sheet closes, and leaves at the next
-// opening. When it comes while the sheet is closed, it waits for it. A deletion
-// has a page of its own, closed at once.
-const changeSheet = (state: SheetState, action: SheetAction): SheetState => {
-  if (action === "open")
-    return state.isRead
-      ? { isOpen: true, ending: null, isRead: false }
-      : { ...state, isOpen: true }
-  if (action === "close")
-    return {
-      isOpen: false,
-      ending: state.ending?.kind === "deleted" ? null : state.ending,
-      isRead: true,
-    }
-  return { ...state, ending: action, isRead: false }
-}
 
 export type AccountProviderProps = {
   /** Null shows nothing of the account anywhere. */
@@ -38,43 +17,61 @@ export type AccountProviderProps = {
   children: ReactNode
 }
 
-const nothingToFollow = () => () => undefined
+const nothing: Live<null> = {
+  get: () => null,
+  subscribe: () => () => undefined,
+}
+const useLive = <T,>({ get, subscribe }: Live<T | null>) =>
+  useSyncExternalStore<T | null>(subscribe, get, () => null)
 
 /**
- * Gives the account to the calendar, and holds its sheet. Once the account has
- * left, a page replaces the calendar, so that nothing of it stays behind.
+ * Gives the account to the calendar. Once it has left, or while a question comes
+ * first, a page replaces the calendar. Every session starts with new screens, so
+ * that nothing of the one before stays behind: no dialog, no menu, no text being
+ * typed.
  */
 export function AccountProvider({ opened, children }: AccountProviderProps) {
-  const [{ isOpen, ending }, change] = useReducer(changeSheet, {
-    isOpen: false,
-    ending: null,
-    isRead: false,
-  })
-  const left = opened?.account.session.left
-  const because = useSyncExternalStore(
-    left?.subscribe ?? nothingToFollow,
-    () => left?.get() ?? null,
-  )
-  const isGone = because !== null || ending?.kind === "deleted"
+  const account = opened?.account ?? null
+  const visits = useVisits(account)
+  const { visit, session, isCurrent, isChanging, isFirstVisit } = visits
+  const deleting = useDeletion(account, visits)
+  const left = useLive(account?.session.left ?? nothing)
+  const question = useLive(account?.session.question ?? nothing)
+  const arrival = isFirstVisit ? (account?.session.arrival ?? null) : null
   const value = useMemo(
     () =>
       opened && {
         ...opened,
-        sheet: {
-          isOpen,
-          ending,
-          isGone,
-          open: () => change("open"),
-          close: () => change("close"),
-          end: change,
-        },
+        arrival,
+        deleting,
+        isCurrent: () => isCurrent(opened.account.session.id),
       },
-    [opened, isOpen, ending, isGone],
+    [opened, arrival, deleting, isCurrent],
   )
+
+  const renderPage = () => {
+    if (isChanging) return null
+    if (opened && question)
+      return (
+        <opened.screens.KeptAccountPage
+          key={question.identity.person}
+          {...question}
+        />
+      )
+    if (opened && (left || deleting.deletion))
+      return <opened.screens.AccountGone />
+    return (
+      <AccountVisit
+        key={visit.number}
+        sheet={opened && <opened.screens.AccountSheet key={session} />}
+      >
+        {children}
+      </AccountVisit>
+    )
+  }
   return (
-    <AccountContext value={value}>
-      {opened && isGone ? <opened.screens.AccountGone /> : children}
-      {opened && <opened.screens.AccountSheet />}
-    </AccountContext>
+    <PageVisitContext value={visit}>
+      <AccountContext value={value}>{renderPage()}</AccountContext>
+    </PageVisitContext>
   )
 }

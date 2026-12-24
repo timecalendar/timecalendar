@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
@@ -28,6 +28,7 @@ export function useHideClass(
   onHidden: () => void,
 ): HideClass {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [asking, setAsking] = useState<WorkspaceActions | null>(null)
   // A class that cannot be hidden on its own can still be hidden by its name.

@@ -12,7 +12,12 @@ import { SessionEndedPanel } from "./SessionEndedPanel"
 import { SyncStateLine } from "./SyncStateLine"
 
 /** The dialogs above the account screen, one at a time. */
-export type AccountDialog = "signOut" | "otherDevices" | "delete" | "refused"
+export type AccountDialog =
+  | "signOut"
+  | "otherDevices"
+  | "delete"
+  | "refused"
+  | "reload"
 
 export type SignedInPanelProps = {
   state: SignedInState
@@ -31,7 +36,12 @@ export function SignedInPanel({
   const { session } = useAccount()
   return (
     <Stack spacing={4}>
-      {session.identity && <IdentityLineUI identity={session.identity} />}
+      {session.identity && (
+        <IdentityLineUI
+          identity={session.identity}
+          hasEnded={state.status === "sessionEnded"}
+        />
+      )}
       {state.status === "sessionEnded" ? (
         <SessionEndedPanel state={state} onSignOut={() => onOpen("signOut")} />
       ) : state.status === "notStarted" ? (
@@ -47,7 +57,11 @@ export function SignedInPanel({
           </AppButton>
         </Stack>
       ) : (
-        <SyncStateLine state={state} onViewRefused={() => onOpen("refused")} />
+        <SyncStateLine
+          state={state}
+          onViewRefused={() => onOpen("refused")}
+          onAskReload={() => onOpen("reload")}
+        />
       )}
       <OfferedTexts />
       {/* Without a session, only a new sign-in can reach the account. */}
