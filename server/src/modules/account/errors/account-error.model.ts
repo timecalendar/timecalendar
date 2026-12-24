@@ -15,7 +15,8 @@ export const ACCOUNT_ERRORS = {
   },
   ACCOUNT_NOT_STARTED: {
     status: 404,
-    message: "This person has not started an account.",
+    message:
+      "This person has no account, or the account named no longer exists.",
   },
   OTHER_ACCOUNT: {
     status: 409,

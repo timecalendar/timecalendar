@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { Injectable } from "@nestjs/common"
 import type { FullDownloadReason } from "config/observability/account-metrics"
+import { whyRefused } from "modules/account/access/why-refused"
 import { AccountException } from "modules/account/errors/account.exception"
 import type { Login } from "modules/account/login-lock"
 import { Account } from "modules/account/models/account.entity"
@@ -102,14 +103,10 @@ export class SyncService {
     request: ReadRequest,
     account: Account | null,
   ): Promise<Account> {
-    if (!account) {
-      const isDeleted = await this.store.wasDeleted(manager, person)
+    if (account?.id !== request.account)
       throw new AccountException(
-        isDeleted ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
+        await whyRefused(manager, person, request.account),
       )
-    }
-    if (account.id !== request.account)
-      throw new AccountException("OTHER_ACCOUNT")
     if (account.blockedAt) throw new AccountException("SYNC_PAUSED")
     return account
   }

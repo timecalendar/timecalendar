@@ -111,12 +111,13 @@ describe("one sync", () => {
       expect(own).toMatchObject({ records: [], count: 0 })
     })
 
+    const codeOf = (subject: string, named = account) =>
+      service.sync(personOf(subject), requestOf(named)).then(
+        () => "answered",
+        (error: { code: string }) => error.code,
+      )
+
     it("refuses a person without an account, with a deleted one, or paused", async () => {
-      const code = async (subject: string) =>
-        service.sync(personOf(subject), requestOf(account)).then(
-          () => "answered",
-          (error: { code: string }) => error.code,
-        )
       await manager.insert(ClosedAccount, {
         id: "0d52a1f3-0000-4000-8000-00000000000c",
         issuer: ALICE.issuer,
@@ -124,9 +125,21 @@ describe("one sync", () => {
       })
       await setCounters({ blockedAt: new Date() })
 
-      expect(await code("dave")).toBe("ACCOUNT_NOT_STARTED")
-      expect(await code("carol")).toBe("ACCOUNT_DELETED")
-      expect(await code("alice")).toBe("SYNC_PAUSED")
+      expect(await codeOf("dave")).toBe("OTHER_ACCOUNT")
+      expect(await codeOf("carol")).toBe("ACCOUNT_DELETED")
+      expect(await codeOf("alice")).toBe("SYNC_PAUSED")
+    })
+
+    it("says that an account erased by a restore is not started", async () => {
+      const erased = { ...account, id: "0d52a1f3-0000-4000-8000-000000000001" }
+      const deleted = { ...account, id: "0d52a1f3-0000-4000-8000-00000000000d" }
+      await manager.insert(ClosedAccount, { id: deleted.id })
+
+      // Alice has started again since, on another device. Dave has not.
+      for (const subject of ["alice", "dave"]) {
+        expect(await codeOf(subject, erased)).toBe("ACCOUNT_NOT_STARTED")
+        expect(await codeOf(subject, deleted)).toBe("OTHER_ACCOUNT")
+      }
     })
   })
 
