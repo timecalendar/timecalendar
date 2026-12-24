@@ -222,8 +222,8 @@ const PERIODS: Period[] = [
   {
     items: ["deletionProof"],
     says: {
-      fr: "rangée avec les copies de sauvegarde : {period}.",
-      en: "stored with the backup copies: {period}.",
+      fr: "rangée à part des copies de sauvegarde : {period}.",
+      en: "stored apart from the backup copies: {period}.",
     },
     amount: 40,
     unit: "day",

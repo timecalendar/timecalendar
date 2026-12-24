@@ -1,4 +1,8 @@
-import { DatabaseSync, type SQLInputValue } from "node:sqlite"
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type StatementSync,
+} from "node:sqlite"
 
 // `expo-sqlite` over Node's own SQLite: the part of it that Drizzle's expo driver
 // and src/db/ call. With it a test runs the app's real `@/db`, its real driver and
@@ -38,13 +42,16 @@ function readOnce<T>(rows: T[]) {
 }
 
 class NodeExpoStatement {
+  private prepared: StatementSync | undefined
+
   constructor(
     private readonly database: NodeExpoDatabase,
     private readonly source: string,
   ) {}
 
+  /** Once, like the real one. */
   private prepare() {
-    return this.database.sqlite.prepare(this.source)
+    return (this.prepared ??= this.database.sqlite.prepare(this.source))
   }
 
   executeSync(params: SQLInputValue[]) {

@@ -73,6 +73,10 @@ export const setClassExam = (
 ): MarkUndo =>
   editMarks((rows, placed) => editsOnUid(rows, placed, uid, { exam }))
 
+/** Takes the exam mark off a record whose class is not in the timetable. */
+export const removeLostExam = (key: string): MarkUndo =>
+  editMarks((_, placed) => clearLostMarks(placed, [key], { exam: null }))
+
 /** Marks a whole subject, and takes away the mark that one of its classes had. */
 export const setSubjectExam = (
   key: SubjectKey,

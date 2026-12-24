@@ -93,7 +93,7 @@ design. Tickets refer to these numbers.
 | 55 | Renaming a calendar | Covered | Signed in, the name belongs to the student and changes for nobody else. Without an account it changes the shared name, as today | D05 |
 | 56 | The school moves or renames a class | Covered | Tasks and marks follow when the match is certain | D06 |
 | 57 | The school recreates a class with a new id | Covered | Found by title and time | D06 |
-| 58 | The class cannot be found | Covered | Tasks go to "Tâches sans cours". Nothing is hidden or marked by mistake | D06 |
+| 58 | The class cannot be found | Covered | Tasks go to "Tâches sans cours", a marked exam to "Examens sans cours" until its date. Nothing is hidden or marked by mistake | D06 |
 | 59 | A cancelled class comes back | Covered | Its tasks and marks come back with it | D06 |
 | 60 | Changing group in October | Covered | The deletion screen says how many tasks lose their class | D05, D06 |
 | 61 | The school changes its timetable software | Accepted | Subject styles follow the names. Tasks go to "Tâches sans cours" | D06 |

@@ -36,6 +36,7 @@ A phone signs in and confirms, its data goes up. An empty phone signs in, everyt
 - Kill during a download, hotel Wi-Fi page instead of an answer, 413, storage full.
 - An update from the previous preview build, and an import from the old Flutter app, with a full database, then sign-in.
 - The app opens and scrolls as before during a first download of 865 records.
+- The times of T10 on a real phone, signed out and signed in. If no phone is connected, they are read in the first session on real phones ([roadmap.md](../../roadmap.md)), before the 4.0.0 candidate.
 
 ## Product QA
 

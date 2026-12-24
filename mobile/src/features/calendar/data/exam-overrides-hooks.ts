@@ -2,6 +2,7 @@ import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
   type MarkUndo,
+  removeLostExam,
   setClassExam,
   setSubjectExam,
   undoMarks,
@@ -20,6 +21,8 @@ export interface ExamOverrideActions {
   markBySubject: (key: SubjectKey, uidToClear?: string) => Saved
   dismissBySubject: (key: SubjectKey, uidToClear?: string) => Saved
   clearBySubject: (key: SubjectKey, uidToClear?: string) => Saved
+  /** `key`: the record of a mark whose class is gone. */
+  removeLost: (key: string) => Saved
   /** Takes back one action, and leaves every mark made since. */
   undo: (edits: MarkUndo) => boolean
   failed: boolean
@@ -46,6 +49,7 @@ export function useExamOverrideActions(): ExamOverrideActions {
       save("dismissBySubject", () => setSubjectExam(key, "dismissed", uid)),
     clearBySubject: (key, uid) =>
       save("clearBySubject", () => setSubjectExam(key, null, uid)),
+    removeLost: (key) => save("removeLost", () => removeLostExam(key)),
     undo: (edits) => run("undo", () => undoMarks(edits)),
     failed,
   }

@@ -28,6 +28,8 @@ export const WRITERS: ReadonlySet<string> = new Set([
 const ROOT = `${join(__dirname, "..", "..")}/`
 const DRIVER = "src/test-support/node-expo-sqlite.ts"
 const GUARD = "src/test-support/write-guard.ts"
+/** It runs what a writer gives it, so the one that called it counts. */
+const STATEMENTS = "src/db/statements.ts"
 const PATHS: readonly { file: string; function: string }[] = writePaths
 const LISTED = new Set(PATHS.map((path) => `${path.file} ${path.function}`))
 const found = new Set<string>()
@@ -42,7 +44,8 @@ function callers(): { file: string; name: string }[] {
   Error.stackTraceLimit = stackTraceLimit
   return sites.flatMap((site) => {
     const file = site.getFileName()?.replace(ROOT, "") ?? ""
-    return file.startsWith("src/") && file !== DRIVER && file !== GUARD
+    return file.startsWith("src/") &&
+      ![DRIVER, GUARD, STATEMENTS].includes(file)
       ? [{ file, name: site.getFunctionName() ?? "" }]
       : []
   })

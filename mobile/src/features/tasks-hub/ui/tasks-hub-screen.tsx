@@ -29,8 +29,10 @@ import {
 } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
+  type LostExam,
   type TaskWithoutClass,
   type UpcomingExam,
+  useExamsWithoutClass,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -81,6 +83,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const uses24HourClock = useUses24HourClock()
   const accessibilityTextSize = useIsAccessibilityTextSize()
   const hub = useTasksHub()
+  const examsWithoutClass = useExamsWithoutClass(hub.now)
   const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
@@ -201,6 +204,16 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     else haptics.error()
   }
 
+  const removeExam = ({ key }: LostExam) => {
+    const edits = examActions.removeLost(key)
+    if (!edits) {
+      haptics.error()
+      return
+    }
+    haptics.selection()
+    setUndo({ kind: "exam-dismissed", id: key, edits })
+  }
+
   const undoLast = () => {
     if (undo === null) return
     haptics.selection()
@@ -211,7 +224,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   }
 
   const dismissedExams = hub.dismissedExams ?? []
-  const state = streamState(hub.groups, hub.exams)
+  const state = streamState(hub.groups, hub.exams, examsWithoutClass)
   // Loading and State D are one centered block between the header and the
   // bottom inset: laid out below the header (no automatic insets), no bounce,
   // no indicator. Scrolling stays on only at accessibility text sizes or when
@@ -337,12 +350,14 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
               ) : (
                 <LedgerStream
                   hub={hub}
+                  examsWithoutClass={examsWithoutClass}
                   format={format}
                   onToggle={(task) => void toggle(task)}
                   onDelete={(task) => void remove(task)}
                   onEdit={openEdit}
                   onDismissExam={dismissExam}
                   onRestoreExam={restoreExam}
+                  onRemoveExam={removeExam}
                   onAdd={openAdd}
                 />
               )}

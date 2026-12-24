@@ -22,7 +22,12 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
-import { getExams, resetMarks, setClassExam } from "@/test-support/class-marks"
+import {
+  getExams,
+  resetMarks,
+  setClassExam,
+  setLostExams,
+} from "@/test-support/class-marks"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
@@ -696,6 +701,80 @@ describe("TasksHubScreen", () => {
         fireEvent.press(view.getByText("Undo"))
       })
       expect(undoEdit).toHaveBeenCalledWith(EDITS)
+      expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+    })
+  })
+
+  describe("exams without a class", () => {
+    const REMOVE = "tasks-hub-lost-exam-remove-lost"
+    beforeEach(() =>
+      setLostExams([
+        {
+          key: "lost",
+          savedClass: {
+            title: " Physique TD ",
+            start: "2026-12-17T07:30:00Z",
+            end: "2026-12-17T09:30:00Z",
+          },
+        },
+      ]),
+    )
+
+    it("are the page when nothing else is there, with the way to add a task", async () => {
+      const view = await renderHub(hub([]))
+      expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
+      expect(view.getByTestId("tasks-hub-add-inline")).toBeTruthy()
+      expect(view.getByText("Exams without a class")).toBeTruthy()
+      expect(view.getByText("Physique TD")).toBeTruthy()
+      expect(view.getByText("Was planned: Thu 17 Dec at 08:30")).toBeTruthy()
+    })
+
+    it("come right after the upcoming exams, without a countdown or a link", async () => {
+      const view = await renderHub(hub([todayTask], [examOf(partiel)]))
+      expect(
+        view
+          .getAllByTestId(
+            /^tasks-hub-(exams|exams-without-class|bucket-today)$/u,
+          )
+          .map((group) => group.props.testID as string),
+      ).toEqual([
+        "tasks-hub-exams",
+        "tasks-hub-exams-without-class",
+        "tasks-hub-bucket-today",
+      ])
+      const group = within(view.getByTestId("tasks-hub-exams-without-class"))
+      expect(group.queryAllByRole("link")).toEqual([])
+      expect(group.queryByTestId(/countdown/u)).toBeNull()
+      expect(
+        group.getAllByRole("button").map((node) => node.props.testID as string),
+      ).toEqual([REMOVE])
+    })
+
+    it("show under All and Exams, not under Tasks", async () => {
+      const view = await renderHub(hub([todayTask]))
+      const group = () => view.queryByTestId("tasks-hub-exams-without-class")
+      expect(group()).not.toBeNull()
+      expect(view.getByText("Exams 1")).toBeTruthy()
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
+      expect(group()).toBeNull()
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-exams"))
+      expect(group()).not.toBeNull()
+    })
+
+    it("leave with the button, and come back with the undo", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(hub([]))
+      const button = view.getByTestId(REMOVE)
+      expect(button).toHaveTextContent("Retirer")
+      expect(button).toHaveAccessibleName("Retirer Physique TD des examens")
+      await fireEvent.press(button)
+      expect(view.queryByText("Physique TD")).toBeNull()
+      expect(view.getByTestId("tasks-hub-empty")).toBeTruthy()
+      expect(view.getByText("Retiré des examens")).toBeTruthy()
+
+      await fireEvent.press(view.getByText("Annuler"))
+      expect(view.getByText("Physique TD")).toBeTruthy()
       expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
     })
   })

@@ -63,8 +63,11 @@ export async function readHeldCalendars(): Promise<HeldCalendars> {
   const calendars = await findAll()
   return {
     // Deduplicated client-side so the precondition below counts the same things
-    // the server's `@ArrayMaxSize(100)` counts.
-    tokens: [...new Set(calendars.map((calendar) => calendar.token))],
+    // the server's `@ArrayMaxSize(100)` counts. A calendar that came from an
+    // account has an empty token until the server has given its own.
+    tokens: [...new Set(calendars.map((calendar) => calendar.token))].filter(
+      (token) => token !== "",
+    ),
     heldCalendarIds: calendars.map((calendar) => calendar.id),
   }
 }

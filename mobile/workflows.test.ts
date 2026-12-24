@@ -6,6 +6,7 @@ interface Step {
   name?: string
   if?: string
   run?: string
+  env?: Record<string, string>
 }
 interface Workflow {
   on: { push?: { paths?: string[] } }
@@ -146,31 +147,66 @@ describe("a change of the shared rules reaches the phone", () => {
   )
 })
 
-describe("what reaches production was checked", () => {
+describe("what reaches a phone was checked", () => {
+  const RUN = "node mobile/scripts/check-release.js"
+  // With one of these, a job starts after a job that failed.
+  const ANYWAY = /always|failure|cancelled/
+
   it.each([
     {
       name: "mobile-ota.yaml",
-      releases: ["production"],
+      releases: ["preview-dispatch", "production"],
       // Going back is the remedy: a red check must not delay it.
-      when: "inputs.channel == 'production' && inputs.action == 'publish'",
+      when: "inputs.action == 'publish'",
+      channel: "${{ inputs.channel }}",
     },
     {
       name: "mobile-release.yaml",
       releases: ["release-ios", "release-android"],
-      when: "inputs.profile == 'production'",
+      when: undefined,
+      channel: "${{ inputs.profile }}",
     },
-  ])("$name needs the phone checks", ({ name, releases, when }) => {
-    const { jobs } = readWorkflow(name)
-    const steps = jobs.target?.steps ?? []
-    const check = steps.findIndex(({ run }) => run?.includes("check-release"))
-    expect(steps[check]?.if).toBe(when)
-    // The commit is known before, and nothing is needed after.
-    expect(check).toBe(steps.length - 1)
-    for (const release of releases) {
-      expect(jobs[release]?.needs).toBe("target")
-      // With one of these, a job starts after a job that failed.
-      expect(jobs[release]?.if).not.toMatch(/always|failure|cancelled/)
+  ])(
+    "$name checks the commit that was asked for",
+    ({ name, releases, when, channel }) => {
+      const { jobs } = readWorkflow(name)
+      // The commit is known before, and nothing is needed after.
+      const [checkout, check] = jobs.target!.steps!.slice(-2)
+      expect(check).toMatchObject({
+        run: `${RUN} --commit "$COMMIT" --channel "$CHANNEL"`,
+        env: {
+          COMMIT: "${{ steps.target.outputs.ref }}",
+          CHANNEL: channel,
+        },
+      })
+      expect([checkout?.if, check?.if]).toEqual([when, when])
+      for (const release of releases) {
+        expect(jobs[release]?.needs).toBe("target")
+        expect(jobs[release]?.if).not.toMatch(ANYWAY)
+      }
+    },
+  )
+
+  it("checks a commit of main before its update and its builds", () => {
+    const { jobs } = readWorkflow("mobile-ota.yaml")
+    expect(jobs.queue!.steps!.at(-1)?.run).toBe(
+      `${RUN} --commit "$GITHUB_SHA" --channel preview`,
+    )
+    for (const release of ["preview", "preview-binary"]) {
+      expect(jobs[release]?.needs).toBe("queue")
+      expect(jobs[release]?.if).toBe(jobs.queue?.if)
+      expect(jobs[release]?.if).not.toMatch(ANYWAY)
     }
+  })
+
+  it("leaves no job that publishes or builds without a check", () => {
+    for (const name of ["mobile-ota.yaml", "mobile-release.yaml"])
+      for (const [job, { needs }] of Object.entries(readWorkflow(name).jobs))
+        if (job !== "queue" && job !== "target")
+          expect([job, needs]).toEqual([
+            job,
+            expect.stringMatching(/^(?:queue|target)$/),
+          ])
   })
 
   it("checks these workflows when they change", () => {

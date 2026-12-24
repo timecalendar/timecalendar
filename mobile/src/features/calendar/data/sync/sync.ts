@@ -80,11 +80,18 @@ export function resetCalendarSyncCoordinatorForTests(): void {
 }
 
 /**
+ * The calendars a refresh can ask for. One that came from an account has an empty
+ * token until the server has given its own.
+ */
+const findAllWithToken = async () =>
+  (await findAllUserCalendars()).filter(({ token }) => token !== "")
+
+/**
  * Whether a return to the app should start a refresh: the timetable is old
  * enough, at least one calendar is held, and no refresh is running or queued.
  */
 export async function isPassiveRefreshDue(): Promise<boolean> {
-  const calendars = await findAllUserCalendars()
+  const calendars = await findAllWithToken()
   // Read after the await: a notification tap can start a refresh meanwhile.
   const isRunning = activePass !== null || queuedFreshPass !== null
   return !isRunning && isRefreshDue(calendars.map((calendar) => calendar.id))
@@ -108,7 +115,7 @@ export function useSyncCalendars(): UseSyncCalendars {
       return { status: "events-ready", metadata: "current" }
     }
     try {
-      const calendars = await findAllUserCalendars()
+      const calendars = await findAllWithToken()
       const tokens = calendars.map((calendar) => calendar.token)
       if (tokens.length === 0) return { status: "no-calendars" }
 
