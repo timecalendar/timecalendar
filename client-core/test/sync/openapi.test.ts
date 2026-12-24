@@ -101,7 +101,9 @@ describe("openapi/openapi.json", () => {
     "has the fields of each kind: $name",
     ({ request, answer }) => {
       const refused = new Set(
-        answer.results.filter((result) => result.refused).map(({ id }) => id),
+        answer.results
+          .filter((result) => "refused" in result)
+          .map(({ id }) => id),
       )
       const fields = [
         ...request.changes

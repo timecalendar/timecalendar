@@ -17,15 +17,26 @@ export class TaskOfPersonalEvent {
   personalEvent: string
 }
 
-@ApiExtraModels(TaskOfClass, TaskOfPersonalEvent)
+/** A task older than the copies of classes, whose class had already gone. */
+export class TaskOfClassId {
+  @ApiProperty({
+    type: String,
+    description:
+      "The id the school gave to a class that is gone, 1 to 512 bytes.",
+  })
+  classId: string
+}
+
+@ApiExtraModels(TaskOfClass, TaskOfPersonalEvent, TaskOfClassId)
 export class TaskFields {
   @ApiPropertyOptional({
     oneOf: [
       { $ref: getSchemaPath(TaskOfClass) },
       { $ref: getSchemaPath(TaskOfPersonalEvent) },
+      { $ref: getSchemaPath(TaskOfClassId) },
     ],
   })
-  owner?: TaskOfClass | TaskOfPersonalEvent
+  owner?: TaskOfClass | TaskOfPersonalEvent | TaskOfClassId
 
   @ApiPropertyOptional({ type: String })
   text?: string

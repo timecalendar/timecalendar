@@ -32,6 +32,14 @@ export class SyncAccepted {
   @Column("jsonb")
   result: Record<string, unknown>
 
+  /**
+   * The fields this change itself wrote, with the version it gave them. Only
+   * they count as seen when a later change replaces this one. Empty when it
+   * wrote nothing, and for an id that another change replaced.
+   */
+  @Column("jsonb", { default: {} })
+  written: Record<string, number>
+
   @CreateDateColumn({ type: "timestamptz" })
   @Index("IDX_sync_accepted_acceptedAt")
   acceptedAt: Date
