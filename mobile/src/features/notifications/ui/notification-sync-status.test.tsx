@@ -52,10 +52,10 @@ describe.each(["ios", "android"] as const)(
         expect(view.queryByTestId("notifications-sync-error")).toBeNull()
       }
       expect(view.getByTestId("notifications-sync-message")).toHaveTextContent(
-        "Your notification settings aren't synced yet.",
+        "Your notification settings aren't saved yet.",
       )
       const spoken =
-        "Could not sync. Your notification settings aren't synced yet."
+        "Couldn't save. Your notification settings aren't saved yet."
       if (platform === "ios") {
         expect(queued).toHaveBeenCalledWith(spoken, { queue: true })
       } else {
