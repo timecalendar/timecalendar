@@ -193,6 +193,14 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - D07, design and roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
+- D04, D08, `screens.md` and `design.md`, amendment (one account at a time in a browser): approved by advisor (Claude Opus 5.6
+  xhigh, task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`, all required edits
+  applied; mandate: "auto until the end"; evidence: review R6, round 2, in the [receipt](delivery-receipt.md)
+- `screens.md`, amendment (sentences of the website that were missing): written by advisor (Claude Opus 5.6 xhigh, one round),
+  2026-12-24, applied word for word; mandate: "auto until the end"; evidence #784
+- Sessions of the website in a small Valkey of their own, one for each environment, instead of the shared one: decided by
+  advisor (Claude Opus 5.6 xhigh, one round), 2026-12-24; mandate: "auto until the end". The website must not hold the password
+  of the production queues
 
 ## Owner constraints
 

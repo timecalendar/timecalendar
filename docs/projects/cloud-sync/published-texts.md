@@ -58,7 +58,7 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE18 | Data set aside on a device | 30 days | Compared today: `SET_ASIDE_DAYS` of the phone. D04 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
 | RE20 | Session in a browser, kept | 30 days | D08 today. Outside, by hand: sign-in service (T39) |
-| RE21 | Session in a browser, not kept | 12 hours | D08 today. Constant of T34 |
+| RE21 | Session in a browser, not kept | 12 hours | D08 today, compared with the setting of T34 |
 
 ## Privacy policy
 
