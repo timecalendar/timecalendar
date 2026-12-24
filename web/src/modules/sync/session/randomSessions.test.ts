@@ -361,15 +361,32 @@ function openModel(seed: number) {
     hearCookie()
     // It can be over already, and does not say why yet.
     if (view(page).kind === "blank") await pause(10)
-    const shown = view(page)
     const { kept } = facts
-    if (kept?.isUnsure && !page.isBlind) {
-      const isIts =
+    const showsKept = async () => {
+      const shown = view(page)
+      return (
         shown.kind === "account" &&
-        shown.person === kept.person &&
+        shown.person === kept?.person &&
         !shown.isInPage &&
         !(await page.tab.isAsked())
-      if (isIts && kept.isErased) fail("an account that was erased comes back")
+      )
+    }
+    // It was loading: it finds this at once, and has nothing to show until then.
+    if (kept?.isErased && !page.isBlind) {
+      const seen: string[] = []
+      await vi.waitFor(
+        async () => {
+          if (!(await showsKept())) return
+          seen.push(...shownBy(page))
+          fail("an account that was erased comes back")
+        },
+        { interval: 5, timeout: 600 },
+      )
+      expect(seen, "erased, and on the screen").toEqual([])
+    }
+    const shown = view(page)
+    if (kept?.isUnsure && !page.isBlind) {
+      const isIts = await showsKept()
       if (isIts || shown.kind === "question") kept.isUnsure = isUnderWay(kept)
       // In memory, its student can have a page that could not read it.
       const isUnread =

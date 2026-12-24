@@ -515,6 +515,25 @@ describe("the account that this browser keeps", () => {
     expect(await readBrowserStorage()).not.toContain("Late")
   })
 
+  it("shows nothing in a page that was loading when it was deleted", async () => {
+    const [first, second] = [await openJoined("A"), await open()]
+    let opens = 0
+    // It read that the account is there, and opens it now.
+    const { asleep, wake } = sleepAt(
+      second,
+      (step, name) =>
+        step === "open" && name !== DATABASE_NAME && (opens += 1) === 2,
+    )
+    const loading = second.reload()
+    await asleep
+    await first.deleteAccount()
+    wake()
+    await loading
+    // It was not on the screen yet: the page decides again.
+    expect([shows(second), await second.notes()]).toEqual(["local", []])
+    expect(await readBrowserStorage()).not.toContain("Of A")
+  })
+
   it("is deleted when our server says so, and the page says what is lost", async () => {
     const tab = await openJoined("A")
     server.deleted.add("A")
